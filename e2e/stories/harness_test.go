@@ -831,7 +831,7 @@ func (h *Harness) WaitToolExecuting(scriptID string) {
 	h.T.Helper()
 	id := h.LLM.CallID(scriptID)
 	h.eventually(fmt.Sprintf("tool call %s to be executing", scriptID), func() (bool, string) {
-		call, err := h.Stack.Repo.GetToolCall(h.Ctx, id)
+		call, err := rowreads.Of(h.Stack.Repo).GetToolCall(h.Ctx, id)
 		if err != nil || call == nil {
 			return false, fmt.Sprintf("get tool call: %v", err)
 		}

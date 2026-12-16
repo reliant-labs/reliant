@@ -67,10 +67,13 @@ export function durationMs(d: Duration | undefined): number | null {
  * clock (DeliveryTimeRange.relative, control-plane#3500).
  */
 export function wireDeliveryScope(s: DeliveryScope, window: ObsWindow | undefined) {
+  // project_ids is "not with project_id": one project wins over several.
+  const several = !s.projectId && s.projectIds?.length ? { projectIds: [...new Set(s.projectIds)].sort() } : {};
   return {
     orgId: s.orgId,
     projectId: s.projectId || undefined,
     envIds: s.envIds,
+    ...several,
     timeRange: window ? wireTimeRange(window) : undefined,
   };
 }

@@ -194,7 +194,7 @@ func (t *codeContextTool) Execute(tc *rctx.ToolContext, params CodeContextParams
 		return NewTextErrorResponse("symbol is required"), nil
 	}
 
-	root, err := ResolveRepoPath(tc, params.Repo)
+	root, err := ResolveRepoRoot(tc, params.Repo)
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}

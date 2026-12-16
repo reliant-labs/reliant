@@ -341,6 +341,12 @@ func TestMintInstallationToken_TypedOutcomes(t *testing.T) {
 		"needs reconnect":    {http.StatusBadRequest, "failed_precondition", "git_credential_needs_reconnect", gitcredentialclient.ErrNeedsReconnect},
 		"app not linked":     {http.StatusBadRequest, "failed_precondition", "github_app_not_linked", gitcredentialclient.ErrAppNotLinked},
 		"not org member":     {http.StatusForbidden, "permission_denied", "not_org_member", gitcredentialclient.ErrNotOrgMember},
+		"service account org installation required": {http.StatusForbidden, "permission_denied",
+			"github_service_account_org_installation_required", gitcredentialclient.ErrServiceAccountOrgInstallationRequired},
+		"service account permissions": {http.StatusForbidden, "permission_denied",
+			"github_service_account_permissions", gitcredentialclient.ErrServiceAccountPermissions},
+		"service account repo not allowed": {http.StatusForbidden, "permission_denied",
+			"github_service_account_repo_not_allowed", gitcredentialclient.ErrServiceAccountRepoNotAllowed},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

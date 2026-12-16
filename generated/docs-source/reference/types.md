@@ -136,6 +136,7 @@ Tool invocation request from the LLM
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `advertised_group_folder` | string | - |
 | `id` | string | - |
 | `input` | string | - |
 | `name` | string | - |

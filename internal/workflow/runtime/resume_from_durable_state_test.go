@@ -118,7 +118,7 @@ func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, chi
 	require.NoError(t, store.SaveWorkflowCheckpoint(ctx, repo.ORM(), &db.WorkflowCheckpoint{
 		WorkflowID: root, ChatID: chatID, NodeID: "agent_loop", LoopIteration: 2,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "tc-spawn", ChatID: chatID, ThreadID: &parentThread, ToolName: "spawn",
 		Input: []byte(`{"preset":"general","prompt":"go"}`), Status: core.ToolCallStatusBackgrounded,
 		ChildWorkflowID: &childThread, RequestedAt: now, CreatedAt: now, UpdatedAt: now,
@@ -131,12 +131,12 @@ func recordLoad(t *testing.T, repo *db.Repo, chatID, thread, toolCallID string, 
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &thread, ToolName: "load_tool",
 		Input: []byte(`{"name":"x"}`), Status: core.ToolCallStatusCompleted,
 		RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCallResult(ctx, chatID, &db.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), chatID, &db.ToolCallResult{
 		ToolCallID: toolCallID, Content: "loaded", GrantedTools: granted, CreatedAt: now, UpdatedAt: now,
 	}))
 }

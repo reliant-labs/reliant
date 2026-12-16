@@ -6,26 +6,24 @@
  * in one table with a Project column, narrowed by an in-page project filter
  * kept in the URL (`?only=<app>`), so Back, refresh and a shared link keep it.
  *
- * No page asks the reader to pick one project instead (owner, 2026-11-25):
- * every console page shows every project in scope, in one of four ways
- * (severalModeOf):
+ * No page asks the reader to pick one project instead (owner, 2026-11-25),
+ * and every page shows every app in scope AT ONCE, blended: items from every
+ * app in one list, each tagged with its app, under one environment and one
+ * window (owner, 2026-12-14; dev-docs/design/group-console.md). A page shows
+ * several in one of four ways (severalModeOf):
  *
- *   aggregate a dedicated aggregate page (owner, 2026-11-27;
- *             aggregate/registry.ts): figures the backend computes over
- *             every project in scope, and a row per project that opens its
- *             own page. ConsoleLayout renders it in place of the route's
- *             page. Today: the Overview (ProjectsOverview); Tests'
- *             Overview, Coverage, Runs and Flaky tests; Releases,
- *             Experiments and Environments.
- *   self      the page aggregates itself: Services and Storage (a Project
- *             column), Dashboards (the
- *             org-wide list narrowed to the shell's apps), and Observability's
- *             Overview and views, which hand over to the org console's page
- *             (ToOrgObservability), where the shell's nav sends them too: one
- *             read over every project in scope, narrowed by the panel's own
- *             app filter.
- *   sections  every other list page: the page itself once per project
- *             (severalProjectSections.tsx), under one title and this filter.
+ *   blended   a blended page registered for the kind (aggregate/registry.ts,
+ *             built on blend/): ConsoleLayout renders it in place of the
+ *             route's page.
+ *   self      the page blends itself: Services and Storage (an app column),
+ *             Dashboards (the org-wide list narrowed to the shell's apps),
+ *             and Observability's Overview and views, which hand over to the
+ *             org console's page (ToOrgObservability), where the shell's nav
+ *             sends them too: one read over every project in scope, narrowed
+ *             by the panel's own app filter.
+ *   sections  the fallback for a page with no blended version yet: the page
+ *             itself once per project (severalProjectSections.tsx), under
+ *             one title and this filter.
  *   one       a page about one object of one project (a release, a workload,
  *             a dashboard…): that object, as in one-project mode.
  */
@@ -40,12 +38,12 @@ import { deployedAppOf, sectionsAppOf, useShellSeveral } from "../../Layout/side
 import { hasAggregatePage } from "./aggregate/registry";
 import { carriedObsSearch, orgPath, withSearch, type ConsolePage, type ObsNavView } from "./paths";
 
-export type SeveralMode = "aggregate" | "self" | "sections" | "one";
+export type SeveralMode = "blended" | "self" | "sections" | "one";
 
 /** How `page` shows several projects (the module comment). */
 export function severalModeOf(page: ConsolePage): SeveralMode {
-  // A registered aggregate page wins over the page's own way.
-  if (hasAggregatePage(page)) return "aggregate";
+  // A registered blended page wins over the page's own way.
+  if (hasAggregatePage(page)) return "blended";
   switch (page.kind) {
     case "services":
     case "storage":
@@ -145,7 +143,13 @@ export function ProjectFilter({ apps, only, onChange }: { apps: readonly Several
 export function ToOrgObservability({ view }: { view?: ObsNavView }) {
   const search = useSearch({ strict: false }) as Record<string, unknown>;
   const navigate = useNavigate();
-  const target = withSearch(view ? orgPath({ kind: "obs-view", view }) : orgPath({ kind: "observability" }), carriedObsSearch(search));
+  // The page's environment rides along: the org page narrows to it across the group's apps.
+  const target = withSearch(view ? orgPath({ kind: "obs-view", view }) : orgPath({ kind: "observability" }), {
+    ...carriedObsSearch(search),
+    env: typeof search.env === "string" ? search.env : undefined,
+    // The in-page app filter (`?only=`) is the org page's app filter.
+    apps: typeof search.only === "string" && search.only ? [search.only] : undefined,
+  });
   useEffect(() => {
     void navigate({ href: target, replace: true });
   }, [navigate, target]);
