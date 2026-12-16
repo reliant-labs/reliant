@@ -42,6 +42,7 @@ import (
 type Approvals interface {
 	CreateApprovalIfAbsent(ctx context.Context, a *core.Approval) error
 	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, resolvedAt *time.Time) error
+	DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, resolvedAt *time.Time, decidedBy string) error
 	GetApproval(ctx context.Context, id string) (*core.Approval, error)
 }
 

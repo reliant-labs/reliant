@@ -5273,6 +5273,11 @@
               "optional": true
             },
             {
+              "name": "call_arguments",
+              "kind": "string",
+              "optional": true
+            },
+            {
               "name": "secret_use",
               "kind": "message",
               "type_name": "reliant.v1.SecretUse",
@@ -5294,6 +5299,11 @@
               "name": "change_approval",
               "kind": "message",
               "type_name": "reliant.v1.ChangeApprovalCard",
+              "optional": true
+            },
+            {
+              "name": "decided_by",
+              "kind": "string",
               "optional": true
             }
           ],
@@ -21684,6 +21694,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.FileSystemService/ListFilePaths",
+          "name": "ListFilePaths",
+          "input": "reliant.v1.ListFilePathsRequest",
+          "output": "reliant.v1.ListFilePathsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.FileSystemService/ListMachineDirectory",
           "name": "ListMachineDirectory",
           "input": "reliant.v1.ListMachineDirectoryRequest",
@@ -22278,6 +22298,27 @@
               "Mutating": false
             },
             "Description": "ListMachineDirectory lists a directory ANYWHERE on the machine that holds\nthe workspace a request names, for the Files tab's machine view: the home\ndirectory, the chat's scratch directory, /tmp, \"/\". The machine is the\none every other rpc of the request reaches (the project, worktree or\nchat's), and the caller must own it: a viewer of a shared chat, or any\nuser who is not the machine's owner, is refused like an outsider.\n\nIt is read-only. Files it lists open through the viewer rpcs\n(GetFileContent, GetFilePreview, DownloadFile, ...) by their absolute\npath; nothing outside the workspace is written. Listing a credential\nstore (~/.ssh, ~/.aws, browser profiles, ...) is PermissionDenied, as the\nviewer refuses to open one. A machine whose daemon predates this rpc is\nFailedPrecondition with the error reason \"machine_browse_unsupported\";\na path that is a file is FailedPrecondition with \"not_a_directory\"."
+          },
+          {
+            "Name": "ListFilePaths",
+            "InputType": "ListFilePathsRequest",
+            "OutputType": "ListFilePathsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListFilePathsRequest",
+            "OutputTypeFQ": "reliant.v1.ListFilePathsResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListFilePaths lists the workspace's files as one flat list of\nworkspace-relative paths: the candidates of a find-a-file-by-name picker\n(the web's quick file open), which GetFileTree served badly. A tree is\nshaped for a person expanding folders; bounded by depth and a 50k-node\nbudget, it left folders unexpanded that the picker had to count as\nmissing files.\n\nIt lists what a person looking for a file should find: the repository's\n.gitignore rules apply everywhere (a tracked .github/workflows/ci.yml is\nlisted, an ignored .env or .forge/ is not), dependency and build folders\n(node_modules, vendor, dist, ...) are skipped, and symlinked folders are\nnot followed. With `query` it returns only the best matches, so a\nproject with more files than one response holds is still searched\nwhole. A machine whose daemon predates this rpc is FailedPrecondition\nwith the error reason \"file_list_unsupported\"; GetFileTree still works\nthere."
           }
         ],
         "ProtoFile": "reliant/v1/filesystem.proto",
@@ -22923,6 +22964,45 @@
               "Name": "daemon_id",
               "ProtoType": "string",
               "IsOptional": true
+            }
+          ],
+          "ListFilePathsRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "query",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": true
+            }
+          ],
+          "ListFilePathsResponse": [
+            {
+              "Name": "paths",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListMachineDirectoryRequest": [
@@ -24030,6 +24110,46 @@
               "optional": true
             }
           ],
+          "reliant.v1.ListFilePathsRequest": [
+            {
+              "name": "project_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "query",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "limit",
+              "kind": "int32",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListFilePathsResponse": [
+            {
+              "name": "paths",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.ListMachineDirectoryRequest": [
             {
               "name": "project_id",
@@ -24514,6 +24634,8 @@
           "reliant.v1.GetFolderArchiveStatusResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.ListDirectoryRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.ListDirectoryResponse": "reliant/v1/filesystem.proto",
+          "reliant.v1.ListFilePathsRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.ListFilePathsResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.ListMachineDirectoryRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.ListMachineDirectoryResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.MachineDirectoryEntry": "reliant/v1/filesystem.proto",
@@ -92542,6 +92664,20 @@
     },
     {
       "consumer": "Connection",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Connection",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/connection.Grants",
       "methods": [],
@@ -94572,7 +94708,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95575,7 +95710,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95640,6 +95774,17 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Scenario",
+      "field": "Scenarios",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Scenarios",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -95937,7 +96082,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.WorkflowDrafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [

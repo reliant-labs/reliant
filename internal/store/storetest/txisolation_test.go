@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/vault"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // TestTransactionOpenersBeginAtTheirLevel pins the isolation level each
@@ -113,7 +114,7 @@ func TestTransactionOpenersBeginAtTheirLevel(t *testing.T) {
 			return err
 		}},
 		{"Repo.CreateWorkflowDraft", readCommitted, func(ctx context.Context) error {
-			return p.Repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+			return workflowdraftstest.New(t, p.Repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 				ID: "wd-iso", UserID: storetest.SeedUserID, Name: "Iso", Slug: "iso",
 				Definition: "name: iso\n", Status: core.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now,
 			})

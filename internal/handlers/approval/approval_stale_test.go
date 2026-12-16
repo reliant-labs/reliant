@@ -154,13 +154,13 @@ type competingResolutionWriter struct {
 	beforeUpdate func()
 }
 
-func (r *competingResolutionWriter) UpdateApprovalStatus(ctx context.Context, id string, status int32, reason, action, metadata *string) error {
+func (r *competingResolutionWriter) DecideApproval(ctx context.Context, id string, status int32, reason, action, metadata *string, decidedBy string) error {
 	if r.beforeUpdate != nil {
 		f := r.beforeUpdate
 		r.beforeUpdate = nil
 		f()
 	}
-	return r.ApprovalWriter.UpdateApprovalStatus(ctx, id, status, reason, action, metadata)
+	return r.ApprovalWriter.DecideApproval(ctx, id, status, reason, action, metadata, decidedBy)
 }
 
 // A competing resolver commits between the handler's pending read and write.

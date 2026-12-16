@@ -46,7 +46,7 @@ func personRepo() *approval.MockRepository {
 func personWrites() *approval.MockApprovalWriter {
 	return &approval.MockApprovalWriter{
 		GetApprovalFunc: personApprovals().GetApprovalFunc,
-		UpdateApprovalStatusFunc: func(context.Context, string, int32, *string, *string, *string) error {
+		DecideApprovalFunc: func(context.Context, string, int32, *string, *string, *string, string) error {
 			return nil
 		},
 	}
@@ -129,7 +129,7 @@ func TestDecisionsRefuseCredentialsSoftwareHolds(t *testing.T) {
 				require.Equal(t, auth.ReasonPersonRequired, ce.Meta().Get(svcerr.ReasonHeader))
 				require.Contains(t, ce.Message(), "Reliant app")
 				require.Zero(t, approvals.CallCount("GetApproval"), "nothing is read for a refused caller")
-				require.Zero(t, writes.CallCount("UpdateApprovalStatus"), "nothing is written for a refused caller")
+				require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 			})
 		}
 	}
@@ -147,7 +147,7 @@ func TestDecisionsAcceptAPerson(t *testing.T) {
 				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
 
 				require.NoError(t, d.call(svc, asCaller(cred)))
-				require.NotZero(t, writes.CallCount("UpdateApprovalStatus"))
+				require.NotZero(t, writes.CallCount("DecideApproval"))
 			})
 		}
 	}
@@ -208,7 +208,7 @@ func TestDecisionsCredentialMatrix(t *testing.T) {
 
 				if tc.reason == "" {
 					require.NoError(t, err)
-					require.NotZero(t, writes.CallCount("UpdateApprovalStatus"))
+					require.NotZero(t, writes.CallCount("DecideApproval"))
 					return
 				}
 				require.Error(t, err)
@@ -217,7 +217,7 @@ func TestDecisionsCredentialMatrix(t *testing.T) {
 				require.Equal(t, tc.reason, ce.Meta().Get(svcerr.ReasonHeader))
 				require.Equal(t, tc.scopes, ce.Meta().Get(fat.ScopesHeader))
 				require.Zero(t, approvals.CallCount("GetApproval"), "nothing is read for a refused caller")
-				require.Zero(t, writes.CallCount("UpdateApprovalStatus"), "nothing is written for a refused caller")
+				require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 			})
 		}
 	}
@@ -253,7 +253,7 @@ func TestDecisionsRefuseAnIntrospectedWildcard(t *testing.T) {
 			require.Error(t, err)
 			require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "err = %v", err)
 			require.Equal(t, auth.ReasonMachineCredentialCannotDecide, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
-			require.Zero(t, writes.CallCount("UpdateApprovalStatus"), "nothing is written for a refused caller")
+			require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 		})
 	}
 }

@@ -174,6 +174,9 @@ func TestApprovalService_Approve_SignalsApproval(t *testing.T) {
 	approval, err := store.GetApproval(context.Background(), repo.ORM(), approvalID)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), approval.Status)
+	require.NotNil(t, approval.DecidedBy, "the row records who approved it")
+	assert.Equal(t, "test-user", *approval.DecidedBy)
+	assert.Equal(t, "test-user", approvalToProto(approval).GetDecidedBy())
 }
 
 // TestApprovalService_Deny_SignalsDenial verifies that Deny() calls
@@ -210,6 +213,9 @@ func TestApprovalService_Deny_SignalsDenial(t *testing.T) {
 	approval, err := store.GetApproval(context.Background(), repo.ORM(), approvalID)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), approval.Status)
+	require.NotNil(t, approval.DecidedBy, "the row records who denied it")
+	assert.Equal(t, "test-user", *approval.DecidedBy)
+	assert.Equal(t, "test-user", approvalToProto(approval).GetDecidedBy())
 }
 
 // TestApprovalService_Approve_AlreadyProcessed returns FailedPrecondition for

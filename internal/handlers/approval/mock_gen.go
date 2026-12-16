@@ -226,7 +226,7 @@ func (m *MockRepository) CreateContentBlockCalls() []MockRepositoryCreateContent
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockApprovalWriter
-// forge:hash=03f7ca04c59fd04978b94479292ade6865b1094971bc8dadd4d5316636791f20
+// forge:hash=537e6c7b4345c21c0559d5d5f4d8b594efa52b8ffe2146127920e4302166a482
 
 // MockApprovalWriter is a test mock for the ApprovalWriter interface.
 //
@@ -237,8 +237,8 @@ var _ Repository = (*MockRepository)(nil)
 // canonical "MockApprovalWriter.<Method>Func not set" error.
 type MockApprovalWriter struct {
 	contractkit.Recorder
-	GetApprovalFunc          func(context.Context, string) (*db.Approval, error)
-	UpdateApprovalStatusFunc func(context.Context, string, int32, *string, *string, *string) error
+	GetApprovalFunc    func(context.Context, string) (*db.Approval, error)
+	DecideApprovalFunc func(context.Context, string, int32, *string, *string, *string, string) error
 }
 
 // GetApproval records the call and delegates to GetApprovalFunc when set.
@@ -250,13 +250,13 @@ func (m *MockApprovalWriter) GetApproval(ctx context.Context, id string) (*db.Ap
 	return nil, contractkit.MockNotSet("MockApprovalWriter", "GetApproval")
 }
 
-// UpdateApprovalStatus records the call and delegates to UpdateApprovalStatusFunc when set.
-func (m *MockApprovalWriter) UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error {
-	m.Recorder.Record("UpdateApprovalStatus", ctx, id, status, denialReason, actionTaken, metadata)
-	if m.UpdateApprovalStatusFunc != nil {
-		return m.UpdateApprovalStatusFunc(ctx, id, status, denialReason, actionTaken, metadata)
+// DecideApproval records the call and delegates to DecideApprovalFunc when set.
+func (m *MockApprovalWriter) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	m.Recorder.Record("DecideApproval", ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	if m.DecideApprovalFunc != nil {
+		return m.DecideApprovalFunc(ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
 	}
-	return contractkit.MockNotSet("MockApprovalWriter", "UpdateApprovalStatus")
+	return contractkit.MockNotSet("MockApprovalWriter", "DecideApproval")
 }
 
 // MockApprovalWriterGetApprovalCall is one recorded call of MockApprovalWriter.GetApproval, one
@@ -279,29 +279,31 @@ func (m *MockApprovalWriter) GetApprovalCalls() []MockApprovalWriterGetApprovalC
 	return out
 }
 
-// MockApprovalWriterUpdateApprovalStatusCall is one recorded call of MockApprovalWriter.UpdateApprovalStatus, one
+// MockApprovalWriterDecideApprovalCall is one recorded call of MockApprovalWriter.DecideApproval, one
 // field per parameter.
-type MockApprovalWriterUpdateApprovalStatusCall struct {
+type MockApprovalWriterDecideApprovalCall struct {
 	Ctx          context.Context
 	ID           string
 	Status       int32
 	DenialReason *string
 	ActionTaken  *string
 	Metadata     *string
+	DecidedBy    string
 }
 
-// UpdateApprovalStatusCalls returns every recorded UpdateApprovalStatus call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateApprovalStatus").
-func (m *MockApprovalWriter) UpdateApprovalStatusCalls() []MockApprovalWriterUpdateApprovalStatusCall {
-	var out []MockApprovalWriterUpdateApprovalStatusCall
-	for _, c := range m.Recorder.Calls("UpdateApprovalStatus") {
-		var r MockApprovalWriterUpdateApprovalStatusCall
+// DecideApprovalCalls returns every recorded DecideApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideApproval").
+func (m *MockApprovalWriter) DecideApprovalCalls() []MockApprovalWriterDecideApprovalCall {
+	var out []MockApprovalWriterDecideApprovalCall
+	for _, c := range m.Recorder.Calls("DecideApproval") {
+		var r MockApprovalWriterDecideApprovalCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Status, _ = c.Args[2].(int32)
 		r.DenialReason, _ = c.Args[3].(*string)
 		r.ActionTaken, _ = c.Args[4].(*string)
 		r.Metadata, _ = c.Args[5].(*string)
+		r.DecidedBy, _ = c.Args[6].(string)
 		out = append(out, r)
 	}
 	return out

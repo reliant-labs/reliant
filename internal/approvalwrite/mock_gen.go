@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=19f43a7bbc71f729231fe1153acc8b547ab5aef35b28974455bcaa2cba39f6ad
+// forge:hash=bc96b9c797a654da46ddabfae6f3658a66b0a24234e79cae356dde9ecf5dd738
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,6 +31,7 @@ type MockService struct {
 	CreateApprovalFunc       func(context.Context, *core.Approval) error
 	GetApprovalFunc          func(context.Context, string) (*core.Approval, error)
 	UpdateApprovalStatusFunc func(context.Context, string, int32, *string, *string, *string) error
+	DecideApprovalFunc       func(context.Context, string, int32, *string, *string, *string, string) error
 }
 
 // CreateApproval records the call and delegates to CreateApprovalFunc when set.
@@ -58,6 +59,15 @@ func (m *MockService) UpdateApprovalStatus(ctx context.Context, id string, statu
 		return m.UpdateApprovalStatusFunc(ctx, id, status, denialReason, actionTaken, metadata)
 	}
 	return contractkit.MockNotSet("MockService", "UpdateApprovalStatus")
+}
+
+// DecideApproval records the call and delegates to DecideApprovalFunc when set.
+func (m *MockService) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	m.Recorder.Record("DecideApproval", ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	if m.DecideApprovalFunc != nil {
+		return m.DecideApprovalFunc(ctx, id, status, denialReason, actionTaken, metadata, decidedBy)
+	}
+	return contractkit.MockNotSet("MockService", "DecideApproval")
 }
 
 // MockServiceCreateApprovalCall is one recorded call of MockService.CreateApproval, one
@@ -128,11 +138,41 @@ func (m *MockService) UpdateApprovalStatusCalls() []MockServiceUpdateApprovalSta
 	return out
 }
 
+// MockServiceDecideApprovalCall is one recorded call of MockService.DecideApproval, one
+// field per parameter.
+type MockServiceDecideApprovalCall struct {
+	Ctx          context.Context
+	ID           string
+	Status       int32
+	DenialReason *string
+	ActionTaken  *string
+	Metadata     *string
+	DecidedBy    string
+}
+
+// DecideApprovalCalls returns every recorded DecideApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideApproval").
+func (m *MockService) DecideApprovalCalls() []MockServiceDecideApprovalCall {
+	var out []MockServiceDecideApprovalCall
+	for _, c := range m.Recorder.Calls("DecideApproval") {
+		var r MockServiceDecideApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(int32)
+		r.DenialReason, _ = c.Args[3].(*string)
+		r.ActionTaken, _ = c.Args[4].(*string)
+		r.Metadata, _ = c.Args[5].(*string)
+		r.DecidedBy, _ = c.Args[6].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
 // forge:section MockApprovals
-// forge:hash=7b63b309ce36c7b2a9925875bab65e763042a89f2505f1aba09983ee8d2d0124
+// forge:hash=c18fcd42fa3ea98cdc4098043568a4836c55d9f280d784d0070a26f1db8c0e75
 
 // MockApprovals is a test mock for the Approvals interface.
 //
@@ -145,6 +185,7 @@ type MockApprovals struct {
 	contractkit.Recorder
 	CreateApprovalIfAbsentFunc func(context.Context, *core.Approval) error
 	UpdateApprovalStatusFunc   func(context.Context, string, int32, *string, *string, *string, *time.Time) error
+	DecideApprovalFunc         func(context.Context, string, int32, *string, *string, *string, *time.Time, string) error
 	GetApprovalFunc            func(context.Context, string) (*core.Approval, error)
 }
 
@@ -164,6 +205,15 @@ func (m *MockApprovals) UpdateApprovalStatus(ctx context.Context, id string, sta
 		return m.UpdateApprovalStatusFunc(ctx, id, status, denialReason, actionTaken, metadata, resolvedAt)
 	}
 	return contractkit.MockNotSet("MockApprovals", "UpdateApprovalStatus")
+}
+
+// DecideApproval records the call and delegates to DecideApprovalFunc when set.
+func (m *MockApprovals) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, resolvedAt *time.Time, decidedBy string) error {
+	m.Recorder.Record("DecideApproval", ctx, id, status, denialReason, actionTaken, metadata, resolvedAt, decidedBy)
+	if m.DecideApprovalFunc != nil {
+		return m.DecideApprovalFunc(ctx, id, status, denialReason, actionTaken, metadata, resolvedAt, decidedBy)
+	}
+	return contractkit.MockNotSet("MockApprovals", "DecideApproval")
 }
 
 // GetApproval records the call and delegates to GetApprovalFunc when set.
@@ -220,6 +270,38 @@ func (m *MockApprovals) UpdateApprovalStatusCalls() []MockApprovalsUpdateApprova
 		r.ActionTaken, _ = c.Args[4].(*string)
 		r.Metadata, _ = c.Args[5].(*string)
 		r.ResolvedAt, _ = c.Args[6].(*time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockApprovalsDecideApprovalCall is one recorded call of MockApprovals.DecideApproval, one
+// field per parameter.
+type MockApprovalsDecideApprovalCall struct {
+	Ctx          context.Context
+	ID           string
+	Status       int32
+	DenialReason *string
+	ActionTaken  *string
+	Metadata     *string
+	ResolvedAt   *time.Time
+	DecidedBy    string
+}
+
+// DecideApprovalCalls returns every recorded DecideApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DecideApproval").
+func (m *MockApprovals) DecideApprovalCalls() []MockApprovalsDecideApprovalCall {
+	var out []MockApprovalsDecideApprovalCall
+	for _, c := range m.Recorder.Calls("DecideApproval") {
+		var r MockApprovalsDecideApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(int32)
+		r.DenialReason, _ = c.Args[3].(*string)
+		r.ActionTaken, _ = c.Args[4].(*string)
+		r.Metadata, _ = c.Args[5].(*string)
+		r.ResolvedAt, _ = c.Args[6].(*time.Time)
+		r.DecidedBy, _ = c.Args[7].(string)
 		out = append(out, r)
 	}
 	return out

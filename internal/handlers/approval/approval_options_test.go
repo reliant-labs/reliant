@@ -140,6 +140,30 @@ func TestListApprovalsByChat_CardOptionsAndBody(t *testing.T) {
 	assert.NotContains(t, string(wire), "requestState")
 }
 
+// A Reliant confirmation whose summary cuts the call's arguments short
+// carries them in full as call_arguments; a card without them has none.
+func TestListApprovalsByChat_CardCallArguments(t *testing.T) {
+	service, repo := setupTestApprovalService(t)
+	chatID, workflowID := createApprovalTestData(t, repo)
+	full := "{\n  \"name\": \"Launch\"\n}"
+	confirmID := createCardApproval(t, repo, chatID, workflowID, &toolinput.InputRequired{
+		Source: toolinput.SourceReliant, Integration: "ads", Tool: "ads__create_campaign", Key: "confirm",
+		Title: "Ads: Create campaign", BodyMarkdown: "cut … (truncated)", RequestState: secretState, Arguments: full,
+	})
+	googleID := createCardApproval(t, repo, chatID, workflowID, googleCard)
+
+	resp, err := service.ListApprovalsByChat(approvalTestCtx(), connect.NewRequest(&reliantv1.ListApprovalsByChatRequest{ChatId: chatID}))
+	require.NoError(t, err)
+	byID := map[string]*reliantv1.Approval{}
+	for _, a := range resp.Msg.Approvals {
+		byID[a.Id] = a
+	}
+	require.NotNil(t, byID[confirmID])
+	assert.Equal(t, full, byID[confirmID].GetCallArguments())
+	require.NotNil(t, byID[googleID])
+	assert.Nil(t, byID[googleID].CallArguments)
+}
+
 // Metadata that is not a card (malformed, or a card-shaped key of the wrong
 // type) leaves plain approve/deny, and the RPC still answers.
 func TestListApprovalsByChat_UnreadableCardIsPlain(t *testing.T) {

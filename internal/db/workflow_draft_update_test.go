@@ -69,7 +69,7 @@ func TestWorkflowDraftWrites_EachPublishesOneUpdate(t *testing.T) {
 	userID := "user-draft-updates-" + uuid.NewString()[:8]
 
 	draft := newDraftForTest(userID)
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, draft))
 	ups := draftUpdates(t, repo, userID)
 	require.Len(t, ups, 1)
 	requireDraftUpdate(t, ups[0], draft.ID, draft.Slug, 1)
@@ -79,7 +79,7 @@ func TestWorkflowDraftWrites_EachPublishesOneUpdate(t *testing.T) {
 		write   func() error
 		version int64
 	}{
-		{"update", func() error { draft.Name = "renamed"; return repo.UpdateWorkflowDraft(ctx, draft) }, 2},
+		{"update", func() error { draft.Name = "renamed"; return testDrafts(t, repo).UpdateWorkflowDraft(ctx, draft) }, 2},
 		{"update definition", func() error {
 			return testDrafts(t, repo).UpdateWorkflowDraftDefinition(ctx, draft.ID, draft.Name, draft.Slug, "name: y\n", WorkflowDraftStatusDraft)
 		}, 3},
@@ -102,7 +102,7 @@ func TestWorkflowDraftWrites_EachPublishesOneUpdate(t *testing.T) {
 	}
 
 	second := newDraftForTest(userID)
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, second))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, second))
 	require.NoError(t, testDrafts(t, repo).DeleteWorkflowDraftBySlug(ctx, userID, second.Slug))
 	ups = draftUpdates(t, repo, userID)
 	require.Len(t, ups, len(steps)+3)
@@ -118,7 +118,7 @@ func TestWorkflowDraftWrite_RolledBackEmitsNothing(t *testing.T) {
 	draft := newDraftForTest(userID)
 	boom := errors.New("boom")
 	err := repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := repo.CreateWorkflowDraft(txCtx, draft); err != nil {
+		if err := testDrafts(t, repo).CreateWorkflowDraft(txCtx, draft); err != nil {
 			return err
 		}
 		return boom
@@ -127,12 +127,12 @@ func TestWorkflowDraftWrite_RolledBackEmitsNothing(t *testing.T) {
 	require.Empty(t, draftUpdates(t, repo, userID))
 
 	// A write that fails on its own (duplicate slug) also announces nothing.
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, draft))
 	require.Len(t, draftUpdates(t, repo, userID), 1)
 	dup := newDraftForTest(userID)
 	dup.Slug = draft.Slug
 	retries := RecordRetryBackoffs(repo)
-	err = repo.CreateWorkflowDraft(ctx, dup)
+	err = testDrafts(t, repo).CreateWorkflowDraft(ctx, dup)
 	require.ErrorIs(t, err, ErrWorkflowSlugTaken)
 	require.Contains(t, err.Error(), draft.Slug)
 	require.Zero(t, retries.Len(), "a unique violation must not walk the retry ladder")
@@ -146,7 +146,7 @@ func TestUpdateWorkflowForkedFrom_PublishesVersionBump(t *testing.T) {
 	userID := "user-draft-fork-" + uuid.NewString()[:8]
 
 	draft := newDraftForTest(userID)
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, draft))
 	saved, err := testDrafts(t, repo).UpdateWorkflowForkedFrom(ctx, draft.ID, "origin-slug")
 	require.NoError(t, err)
 	require.EqualValues(t, 2, saved.Version)
@@ -162,10 +162,10 @@ func TestWorkflowDraftWrites_RenameCollisionIsDomainError(t *testing.T) {
 	userID := "user-draft-rename-" + uuid.NewString()[:8]
 
 	a, b := newDraftForTest(userID), newDraftForTest(userID)
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, a))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, b))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, a))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, b))
 	b.Slug = a.Slug
-	require.ErrorIs(t, repo.UpdateWorkflowDraft(ctx, b), ErrWorkflowSlugTaken)
+	require.ErrorIs(t, testDrafts(t, repo).UpdateWorkflowDraft(ctx, b), ErrWorkflowSlugTaken)
 	require.ErrorIs(t, testDrafts(t, repo).UpdateWorkflowDraftDefinition(ctx, b.ID, b.Name, a.Slug, "name: z\n", WorkflowDraftStatusDraft), ErrWorkflowSlugTaken)
 	_, err := testDrafts(t, repo).UpsertWorkflowDraft(ctx, &WorkflowDraft{ID: uuid.NewString(), UserID: userID, Name: "n", Slug: a.Slug, Definition: "x", Status: WorkflowDraftStatusDraft})
 	require.NoError(t, err) // upsert resolves the conflict by updating, never erroring
@@ -180,15 +180,15 @@ func TestUpdateWorkflowDraftDefinitionAtVersion_RefusesAStaleVersion(t *testing.
 	ctx := context.Background()
 
 	draft := newDraftForTest("user-draft-cas-" + uuid.NewString()[:8])
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
-	read, err := repo.GetWorkflowDraft(ctx, draft.ID)
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, draft))
+	read, err := testDrafts(t, repo).GetWorkflowDraft(ctx, draft.ID)
 	require.NoError(t, err)
 
 	require.NoError(t, testDrafts(t, repo).UpdateWorkflowDraftDefinitionAtVersion(ctx, draft.ID, read.Version, draft.Name, draft.Slug, "name: a\n", WorkflowDraftStatusDraft))
 	err = testDrafts(t, repo).UpdateWorkflowDraftDefinitionAtVersion(ctx, draft.ID, read.Version, draft.Name, draft.Slug, "name: b\n", WorkflowDraftStatusDraft)
 	require.ErrorIs(t, err, ErrWorkflowDraftVersionConflict)
 
-	got, err := repo.GetWorkflowDraft(ctx, draft.ID)
+	got, err := testDrafts(t, repo).GetWorkflowDraft(ctx, draft.ID)
 	require.NoError(t, err)
 	require.Equal(t, "name: a\n", got.Definition)
 	require.Equal(t, read.Version+1, got.Version)

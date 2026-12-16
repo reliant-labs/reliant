@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // roles is org -> user -> role. A user absent from an org is no member of it.
@@ -114,7 +115,7 @@ func (f *fixture) draft(owner, org, slug, yaml string, shared bool) *core.Workfl
 	if org != "" {
 		d.OrgID = &org
 	}
-	require.NoError(f.t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(f.t, workflowdraftstest.New(f.t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	if shared {
 		_, err := f.repo.ORM().Bun().ExecContext(context.Background(),
 			`UPDATE workflow_drafts SET visibility = 'org', shared_at = now() WHERE id = ?`, d.ID)

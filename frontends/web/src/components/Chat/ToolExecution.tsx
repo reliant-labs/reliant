@@ -55,6 +55,7 @@ import { shouldToolBeCollapsed, TOOL_COLLAPSE_SETTINGS_EVENT } from "../Settings
 import { ApprovalStatus, type Approval } from "../../gen/reliant/v1/approval_pb";
 import { ConnectionProposalCard } from "./ConnectionProposalCard";
 import { SecretRequestCard } from "./SecretRequestCard";
+import { ApprovalDecidedBy } from "./ApprovalDecidedBy";
 import { isWorkflowSaveTool, recordSecretRequestIntent } from "../../lib/secretRequestIntents";
 import { useActiveOrg } from "../../hooks/useOrgs";
 import { canAdministerMembers } from "../../services/controlPlane/members";
@@ -1148,6 +1149,7 @@ function ToolExecutionComponent({
             <span className="min-w-0 truncate text-foreground/80">{agentTitle}</span>
           )}
         </QuietRow>
+        <ApprovalDecidedBy approval={approval} />
         {isDenied && approval?.denialReason && (
           <p className="ml-6 text-meta text-destructive-ink">Denied: {approval.denialReason}</p>
         )}
@@ -1168,6 +1170,7 @@ function ToolExecutionComponent({
         {rowLine}
       </QuietRow>
 
+      <ApprovalDecidedBy approval={approval} />
       {/* Denial reason */}
       {approval?.status === ApprovalStatus.DENIED && approval.denialReason && (
         <p className="ml-6 text-meta text-destructive-ink">Denied: {approval.denialReason}</p>

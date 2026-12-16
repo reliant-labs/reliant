@@ -83,6 +83,10 @@ type ApprovalCreateInput struct {
 	// them back and checks a decision's action_taken against Options.
 	Options      []ApprovalOptionInput `json:"options,omitempty" reliant:"-"`
 	BodyMarkdown string                `json:"body_markdown,omitempty" reliant:"-"`
+	// Arguments is the call's full arguments (JSON) when BodyMarkdown shows
+	// them cut short (toolinput.ApprovalMetadata), recorded under the same
+	// key so the card can show them in full (Approval.call_arguments).
+	Arguments string `json:"arguments,omitempty" reliant:"-"`
 }
 
 // ApprovalOptionInput is one choice on an input card, in
@@ -242,6 +246,9 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	if input.BodyMarkdown != "" {
 		metadata[approvalMetadataBodyMarkdown] = input.BodyMarkdown
 	}
+	if input.Arguments != "" {
+		metadata[approvalMetadataArguments] = input.Arguments
+	}
 	var batchID *string
 	if input.BatchID != "" {
 		batchID = &input.BatchID
@@ -355,6 +362,9 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		}
 		if input.BodyMarkdown != "" {
 			updateData[approvalMetadataBodyMarkdown] = input.BodyMarkdown
+		}
+		if input.Arguments != "" {
+			updateData[approvalUpdateCallArguments] = input.Arguments
 		}
 		// The live card knows to ask the control plane for a grant before
 		// approving, without a refetch.
@@ -472,6 +482,10 @@ func approvalCloseFor(why string) (int32, string) {
 const (
 	approvalMetadataOptions      = "options"
 	approvalMetadataBodyMarkdown = "body_markdown"
+	approvalMetadataArguments    = "arguments"
+	// approvalUpdateCallArguments is the chat update key the live card reads
+	// the full arguments from (Approval.call_arguments).
+	approvalUpdateCallArguments = "call_arguments"
 )
 
 // approvalTypeName is an approval type as its chat_update names it.

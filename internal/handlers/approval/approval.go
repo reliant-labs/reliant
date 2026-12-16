@@ -325,7 +325,15 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 					return fmt.Errorf("failed to record the end user's decision: %w", err)
 				}
 			}
-			if err := s.deps.ApprovalWrites.UpdateApprovalStatus(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata); err != nil {
+			// The person who pressed is recorded on the row (decided_by). An
+			// end user's decision (Engine) is recorded in the metadata instead:
+			// an end user is not a Reliant user, and the row's NULL keeps
+			// meaning the run's owner, the app.
+			decidedBy := userID
+			if d.engine != nil {
+				decidedBy = ""
+			}
+			if err := s.deps.ApprovalWrites.DecideApproval(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata, decidedBy); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
 			}
 			// Approving a capability-grant card is what makes the grant,
@@ -358,6 +366,8 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			db.AttributeApprovalUpdate(updateData, approval)
 			if d.engine != nil {
 				updateData["decided_by"] = d.engine.decidedBy()
+			} else if decidedBy != "" {
+				updateData["decided_by"] = personDecidedBy(decidedBy)
 			}
 			updateDataJSON, err := json.Marshal(updateData)
 			if err != nil {
@@ -430,6 +440,13 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 		s.signalApproval(ctx, approval, signal)
 	}
 	return chatID, len(resolved), len(skipped), nil
+}
+
+// personDecidedBy is the attribution a person's decision carries on the
+// approval's update, and its approval.decided run event with it: the user who
+// approved or denied, as approvals.decided_by records them.
+func personDecidedBy(userID string) map[string]any {
+	return map[string]any{"kind": "user", "user_id": userID}
 }
 
 // batchMessage is a batch response's message: what was done, and how many

@@ -120,7 +120,7 @@ func (s *service) CreateApproval(ctx context.Context, approval *core.Approval) e
 
 // GetApproval reads an approval through the writer's own database handle, so
 // inside a transaction on ctx it joins that transaction: the pending check a
-// decision makes before UpdateApprovalStatus is serialized with the write,
+// decision makes before DecideApproval is serialized with the write,
 // whatever pool the caller's other readers use.
 func (s *service) GetApproval(ctx context.Context, id string) (*core.Approval, error) {
 	return s.deps.Approvals.GetApproval(ctx, id)
@@ -137,6 +137,23 @@ func (s *service) UpdateApprovalStatus(ctx context.Context, id string, status in
 		resolvedAt = &now
 	}
 	if err := s.deps.Approvals.UpdateApprovalStatus(ctx, id, status, denialReason, actionTaken, metadata, resolvedAt); err != nil {
+		return err
+	}
+	approval, err := s.deps.Approvals.GetApproval(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.deps.Activity.EmitChatActivityIfChanged(ctx, approval.ChatID)
+}
+
+// DecideApproval resolves an approval as UpdateApprovalStatus does, stamped
+// resolved now, and records decidedBy, the person who approved or denied it
+// (approvals.decided_by; empty leaves it NULL, read as the chat's owner). It
+// announces its chat's activity, which may move from AWAITING_INPUT back to
+// RUNNING.
+func (s *service) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	now := time.Now()
+	if err := s.deps.Approvals.DecideApproval(ctx, id, status, denialReason, actionTaken, metadata, &now, decidedBy); err != nil {
 		return err
 	}
 	approval, err := s.deps.Approvals.GetApproval(ctx, id)

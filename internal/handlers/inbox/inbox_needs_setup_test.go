@@ -38,13 +38,13 @@ nodes:
 func (f *inboxFixture) saveReviewWorkflow(t *testing.T, yaml string) {
 	t.Helper()
 	now := time.Now().UTC()
-	existing, err := f.repo.GetWorkflowDraftBySlug(f.ctx, f.userID, "review")
+	existing, err := workflowdraftstest.New(t, f.repo).GetWorkflowDraftBySlug(f.ctx, f.userID, "review")
 	require.NoError(t, err)
 	if existing != nil {
 		require.NoError(t, workflowdraftstest.New(t, f.repo).UpdateWorkflowDraftDefinition(f.ctx, existing.ID, "review", "review", yaml, db.WorkflowDraftStatusComplete))
 		return
 	}
-	require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: f.userID, Name: "review", Slug: "review",
 		Definition: yaml, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 	}))

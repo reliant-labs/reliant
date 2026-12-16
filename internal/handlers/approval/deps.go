@@ -30,7 +30,9 @@ type ApprovalWriter interface {
 	// GetApproval joins RunTx's transaction, so the pending check and status
 	// update are serialized together even when Approvals uses another pool.
 	GetApproval(ctx context.Context, id string) (*db.Approval, error)
-	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error
+	// DecideApproval resolves an approval and records decidedBy, the person
+	// who approved or denied it.
+	DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error
 }
 
 // Approvals reads the approvals the handlers decide on and lists a chat's
