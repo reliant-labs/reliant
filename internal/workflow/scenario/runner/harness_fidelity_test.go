@@ -160,5 +160,7 @@ func TestBudgetExhaustedMessage(t *testing.T) {
 		assert.True(t, strings.HasPrefix(busy, nonTerminatingPrefix), busy)
 		assert.Contains(t, busy, "not a non-terminating loop")
 		assert.NotContains(t, busy, "while condition")
+		assert.Contains(t, busy, HostTimeBudgetMarker, "the host's time ran out: release-gate reruns it as a timeout")
 	}
+	assert.NotContains(t, spin, HostTimeBudgetMarker, "a spinning loop fails on any host: never rerun")
 }
