@@ -1,7 +1,7 @@
 /**
  * Chat search is group-aware (project groups, owner 2026-12-16: a group chat
  * lives under its group). In a group's lens it searches the lens's projects
- * (SearchChats' project_ids) and the group's chats (project_group_id), as the
+ * (compatible single-project reads) and the group's chats (project_group_id), as the
  * lens's list reads them; in one project's scope the sidebar's rule leaves a
  * group chat out, even when its primary is that project.
  */
@@ -45,22 +45,29 @@ const plainOutside = chat("plain-p9", "p9", 6);
 const everyChat = [plainP1, g1OnP1, g1OnOutside, g2OnP2, g2OnOutside, plainOutside];
 
 const requests: SearchChatsRequest[] = [];
-let ignoresGroup = false;
+let oldServer = false;
+let saturated = false;
 
 /** The server's SearchChats over everyChat, newest first. */
 function searchChats(req: SearchChatsRequest) {
   requests.push(req);
-  const projects = [req.projectId, ...req.projectIds].filter(Boolean);
-  const group = ignoresGroup ? "" : (req.projectGroupId ?? "");
-  const chats = everyChat
+  const projects = [req.projectId, ...(oldServer ? [] : req.projectIds)].filter(Boolean);
+  const group = oldServer ? "" : (req.projectGroupId ?? "");
+  // Enough newer unrelated ordinary chats to consume an unscoped request's
+  // entire limit. Filtering an unscoped answer alone would lose member hits.
+  const outside = saturated
+    ? Array.from({ length: 40 }, (_, i) => chat(`outside-${i}`, "p9", 10 + i))
+    : [];
+  const chats = [...everyChat, ...outside]
     .filter((c) => (projects.length === 0 || projects.includes(c.projectId)) && (!group || c.projectGroupId === group))
     .reverse();
-  return { chats, total: chats.length };
+  return { chats: chats.slice(0, req.limit), total: chats.length };
 }
 
 beforeEach(() => {
   requests.length = 0;
-  ignoresGroup = false;
+  oldServer = false;
+  saturated = false;
   queryClient.clear();
   useActiveOrgStore.setState({ userId: null, chosenId: null, effectiveId: null, resolved: false, failure: null });
   bindActiveOrgUser("alice");
@@ -97,17 +104,18 @@ describe("useChatSearch in a group's lens", () => {
     const scope = chatListScope(["p1", "p2"]);
     const { result } = search(scope, "g1", { mode: "many", projectIds: ["p1", "p2"], lensGroupId: "g1" });
     await waitFor(() => expect(ids(result.current.results)).toEqual([g2OnP2.id, g1OnOutside.id, g1OnP1.id, plainP1.id]));
-    // Two searches, never one narrowed by both (the server refuses that).
-    expect(requests.map((r) => ({ projectIds: r.projectIds, group: r.projectGroupId ?? "" })).sort((a, b) => a.group.localeCompare(b.group))).toEqual([
-      { projectIds: ["p1", "p2"], group: "" },
-      { projectIds: [], group: "g1" },
+    // Compatible single-project reads, separate from the group search.
+    expect(requests.map((r) => ({ project: r.projectId, group: r.projectGroupId ?? "" }))).toEqual([
+      { project: "p1", group: "" },
+      { project: "p2", group: "" },
+      { project: "", group: "g1" },
     ]);
     // Another group's chat on a member is listed in the lens (as the sidebar has it); one off the members is not.
     expect(ids(result.current.results)).not.toContain(g2OnOutside.id);
   });
 
-  it("a server that ignores the group filter never shows a chat off the group as the group's", async () => {
-    ignoresGroup = true;
+  it("a server that ignores both new filters never shows unrelated ordinary chats in a lens", async () => {
+    oldServer = true;
     const { result } = search(chatListScope(["p1", "p2"]), "g1", { mode: "many", projectIds: ["p1", "p2"], lensGroupId: "g1" });
     await waitFor(() => expect(ids(result.current.results)).toEqual([g2OnP2.id, g1OnOutside.id, g1OnP1.id, plainP1.id]));
     expect(ids(result.current.results)).not.toContain(plainOutside.id);
@@ -117,6 +125,22 @@ describe("useChatSearch in a group's lens", () => {
     const { result } = search(EMPTY_CHAT_SCOPE, "g1", { mode: "many", projectIds: [], lensGroupId: "g1" });
     await waitFor(() => expect(ids(result.current.results)).toEqual([g1OnOutside.id, g1OnP1.id]));
     expect(requests.map((r) => r.projectGroupId)).toEqual(["g1"]);
+  });
+});
+
+describe("useChatSearch project scope compatibility", () => {
+  it("finds selected projects even when unrelated hits would consume the old server's limit", async () => {
+    oldServer = true;
+    saturated = true;
+    const { result } = renderHook(() => useChatSearch(chatListScope(["p1", "p2"]), "needle"), { wrapper });
+    await waitFor(() => expect(ids(result.current.results)).toEqual([g2OnP2.id, g1OnP1.id, plainP1.id]));
+    expect(requests.map((r) => r.projectId)).toEqual(["p1", "p2"]);
+  });
+
+  it("keeps null's all-projects semantics on an old server", async () => {
+    oldServer = true;
+    const { result } = renderHook(() => useChatSearch(null, "needle"), { wrapper });
+    await waitFor(() => expect(ids(result.current.results)).toEqual([...everyChat].reverse().map((c) => c.id)));
   });
 });
 

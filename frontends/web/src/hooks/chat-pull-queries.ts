@@ -14,7 +14,7 @@
  */
 
 import { useMemo } from "react";
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Chat } from "../types/chat";
 import type { SearchChatsResponse } from "../gen/reliant/v1/chat_pb";
 import { protoValueToJs } from "../api/proto-utils";
@@ -107,15 +107,13 @@ function unionById<T extends { id: string }>(lists: readonly T[], also: readonly
 }
 
 /**
- * The SearchChats narrowing of a chat list scope (lib/chatProjectFilter): one
- * project, several (project_ids), or every project for null; null for a
- * scope that names no projects (a lens with none yet), which searches none.
+ * Use single-project requests even for several projects: older servers ignore
+ * project_ids, letting unrelated chats consume the limit. Null searches every
+ * project; a scope with no projects searches none.
  */
-function projectSearchOf(scope: string | null): { projectId?: string; projectIds?: string[] } | null {
-  if (scope === null) return {};
-  const ids = projectIdsOfScope(scope);
-  if (ids.length === 0) return null;
-  return ids.length === 1 ? { projectId: ids[0] } : { projectIds: ids };
+function projectSearchOf(scope: string | null): { projectId?: string }[] {
+  if (scope === null) return [{}];
+  return projectIdsOfScope(scope).map((projectId) => ({ projectId }));
 }
 
 /** What a search covers beyond its chat list scope: the sidebar's group rule. */
@@ -176,17 +174,19 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
   // search naming no org is every org's); a failure falls back to the title
   // match at once; the previous term's hits stay up while the next term
   // loads, but never another org's.
-  const projectSearch = useQuery(
-    withOrgFailure(
-      chatServiceQueries.searchChats(orgRequest({ ...projects, query: term, limit }, org.orgId), {
-        enabled: searchesServer && !!projects && orgQueryEnabled(org),
-        select: chatsOf,
-        retry: false,
-        placeholderData: keepPreviousInOrg(org.orgId),
-      }),
-      org,
+  const projectSearches = useQueries({
+    queries: projects.map((project) =>
+      withOrgFailure(
+        chatServiceQueries.searchChats(orgRequest({ ...project, query: term, limit }, org.orgId), {
+          enabled: searchesServer && orgQueryEnabled(org),
+          select: chatsOf,
+          retry: false,
+          placeholderData: keepPreviousInOrg(org.orgId),
+        }),
+        org,
+      ),
     ),
-  );
+  });
   const groupSearch = useQuery(
     withOrgFailure(
       chatServiceQueries.searchChats(orgRequest({ projectGroupId: groupId ?? "", query: term, limit }, org.orgId), {
@@ -198,9 +198,17 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
       org,
     ),
   );
-  const projectHits = projects ? projectSearch.data : NO_HITS;
+  const projectHits = projectSearches.some((search) => !search.data)
+    ? undefined
+    : projectSearches.reduce<SearchChatsResponse["chats"]>((hits, search, index) => {
+      const projectId = projects[index].projectId;
+      // Validate the project independently of the sidebar's group predicate,
+      // including placeholder results carried over from a different scope.
+      const scoped = (search.data ?? NO_HITS).filter((chat) => !projectId || chat.projectId === projectId);
+      return unionById(hits, scoped);
+    }, []);
   const groupHits = groupId ? groupSearch.data : NO_HITS;
-  const failed = (!!projects && projectSearch.isError) || (!!groupId && groupSearch.isError);
+  const failed = projectSearches.some((search) => search.isError) || (!!groupId && groupSearch.isError);
   const results = useMemo(() => {
     if (!term) return recentOf(chats);
     if (searchesServer && !failed) {
@@ -208,13 +216,13 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
       // A server that ignores the group filter never shows another group's chats.
       const ofGroup = groupHits.filter((chat) => chat.projectGroupId === groupId);
       let hits = unionById(projectHits, ofGroup);
-      // Two searches, one order: most recently active first, as each answered.
-      if (ofGroup.length > 0 && projectHits.length > 0) hits.sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive));
+      // Several searches, one order: most recently active first.
+      hits.sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive));
       if (listed) hits = hits.filter(listed);
       return hits.slice(0, RESULT_LIMIT).map(toHit);
     }
     return titleMatches(chats, term);
   }, [term, chats, searchesServer, failed, projectHits, groupHits, groupId, listed]);
-  const isLoading = searchesServer && ((!!projects && projectSearch.isFetching) || (!!groupId && groupSearch.isFetching));
+  const isLoading = searchesServer && (projectSearches.some((search) => search.isFetching) || (!!groupId && groupSearch.isFetching));
   return { results, isLoading, titleOnly: searchesServer && failed };
 }
