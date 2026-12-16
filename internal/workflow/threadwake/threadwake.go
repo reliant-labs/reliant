@@ -87,8 +87,9 @@ const (
 // UserJWT is the chat owner's current session token when the owner is the
 // one whose input rang the doorbell (auth.OwnerSession), so a long run's
 // later activities act as the user with it instead of with the token the run
-// started with, which expires after an hour. The run keeps whichever of the
-// two lasts longer (auth.NewerJWT). Empty for anyone else's input, an
+// started with, which expires after an hour. The run keeps the owner's
+// session that lasts longer, and never another user's (auth.NewerJWT).
+// Empty for anyone else's input, an
 // agent's, and every signal from before the field existed. Never log it.
 type Signal struct {
 	Thread   string `json:"thread,omitempty"`

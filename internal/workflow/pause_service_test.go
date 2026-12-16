@@ -47,15 +47,17 @@ type signalCall struct {
 	workflowID string
 	runID      string
 	signalName string
+	arg        interface{}
 }
 
 func (m *mockPauseTemporalClient) SignalWorkflow(
-	_ context.Context, workflowID, runID, signalName string, _ interface{},
+	_ context.Context, workflowID, runID, signalName string, arg interface{},
 ) error {
 	m.signalCalls = append(m.signalCalls, signalCall{
 		workflowID: workflowID,
 		runID:      runID,
 		signalName: signalName,
+		arg:        arg,
 	})
 	// signalErr models the LIVE-execution signal (runID == ""). A signal to a
 	// specific run (the post-reset re-signal) always succeeds — that run is fresh.
