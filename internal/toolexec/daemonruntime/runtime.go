@@ -42,6 +42,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/netports"
@@ -1076,6 +1077,17 @@ func (d *daemonClient) registerLabels() map[string]string {
 	return out
 }
 
+// machineFingerprint is DaemonRegister.machine_fingerprint: the salted hash of
+// this machine's OS machine id and OS user (internal/machinefingerprint), "" on
+// a managed daemon, whose identity is its bound credential, and wherever
+// Compute reports none (a container, no readable machine id).
+func (d *daemonClient) machineFingerprint() string {
+	if d.host.Managed() {
+		return ""
+	}
+	return machinefingerprint.Compute()
+}
+
 // machineLabels are the durable labels this daemon declares for its machine
 // (DaemonRegister.machine_labels); nil for none.
 func (d *daemonClient) machineLabels() map[string]string {
@@ -1456,6 +1468,9 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 			// survives restarts and hostname changes instead of being re-derived
 			// from the (volatile) hostname.
 			DaemonId: d.currentDaemonID(),
+			// Lets the gateway find this machine again when DaemonId is
+			// empty (machineFingerprint).
+			MachineFingerprint: d.machineFingerprint(),
 			// This daemon moves to another replica when its gateway drains,
 			// and holds tool results until they are acknowledged
 			// (gateway_session.go).

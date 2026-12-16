@@ -7475,6 +7475,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -76240,6 +76245,10 @@
             {
               "name": "drains_on_restart_request",
               "kind": "bool"
+            },
+            {
+              "name": "machine_fingerprint",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonUpgradeStatus": [
@@ -80156,6 +80165,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -84762,6 +84776,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.Workflow": [
@@ -94637,7 +94656,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95640,7 +95658,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95705,6 +95722,17 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Scenario",
+      "field": "Scenarios",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Scenarios",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -95989,7 +96017,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.WorkflowDrafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -97025,6 +97052,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerAlerting",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
       ],
       "resolution": "composition_expression"
     },

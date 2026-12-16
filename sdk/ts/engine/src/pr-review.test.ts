@@ -273,17 +273,23 @@ describe("sampling", () => {
     expect(await sampleBucket(REPO, 42)).toBe(want);
   });
 
-  it("starts nothing at 0%", async () => {
+  it("disables ordinary reviews and re-reviews at 0%", async () => {
     build({ ...ENV, PR_REVIEW_SAMPLE_PERCENT: "0" });
     for (const n of [1, 2, 3, 42, 43]) {
       expect((await deliver("pull_request", pullRequest("opened", { n }))).status).toBe(204);
+      expect((await deliver("pull_request", pullRequest("labeled", { n, label: "agent:re-review" }))).status).toBe(204);
     }
     expect(fake.calls("StartRun")).toHaveLength(0);
-    expect(logs.filter((l) => l.kind === "skipped" && l.why === "not sampled")).toHaveLength(5);
+    expect(logs.filter((l) => l.kind === "github_ignored" && l.why === "disabled")).toHaveLength(10);
   });
 
-  it("never samples out the re-review label: someone asked for the review", async () => {
-    build({ ...ENV, PR_REVIEW_SAMPLE_PERCENT: "0" });
+  it("bypasses nonzero sampling for the re-review label: someone asked for the review", async () => {
+    const bucket = await sampleBucket(REPO, 42);
+    expect(bucket).toBeGreaterThan(1);
+    build({ ...ENV, PR_REVIEW_SAMPLE_PERCENT: String(bucket - 1) });
+    expect((await deliver("pull_request", pullRequest("opened"))).status).toBe(204);
+    expect(logs.at(-1)).toMatchObject({ kind: "skipped", why: "not sampled" });
+    expect(fake.calls("StartRun")).toHaveLength(0);
     const res = await deliver("pull_request", pullRequest("labeled", { label: "agent:re-review" }), { delivery: "d-9" });
     expect(res.status).toBe(202);
     expect(fake.calls("StartRun")).toHaveLength(1);

@@ -53,7 +53,7 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 		require.False(t, resp.IsError, resp.Content)
 		var result CreateWorkflowResult
 		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &result))
-		draft, err := repo.GetWorkflowDraft(ctx, result.ID)
+		draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, result.ID)
 		require.NoError(t, err)
 		return draft
 	}
