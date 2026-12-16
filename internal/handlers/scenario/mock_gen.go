@@ -65,7 +65,7 @@ func (m *MockProjectReader) GetProjectCalls() []MockProjectReaderGetProjectCall 
 var _ ProjectReader = (*MockProjectReader)(nil)
 
 // forge:section MockRepository
-// forge:hash=4d359e9fa10ae81083ed1c96939d9fd10c1f471fd69094eab032069d85a44eea
+// forge:hash=5b597eda577aee808445d042f33cbed53b4346a954eb82ebca05659ef4266cd7
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -76,59 +76,9 @@ var _ ProjectReader = (*MockProjectReader)(nil)
 // canonical "MockRepository.<Method>Func not set" error.
 type MockRepository struct {
 	contractkit.Recorder
-	GetWorkflowScenarioFunc          func(context.Context, string) (*db.WorkflowScenario, error)
-	ListWorkflowScenariosByDraftFunc func(context.Context, string) ([]*db.WorkflowScenario, error)
-	CreateWorkflowScenarioFunc       func(context.Context, *db.WorkflowScenario) error
-	UpdateWorkflowScenarioResultFunc func(context.Context, string, string, string) error
-	DeleteWorkflowScenarioFunc       func(context.Context, string) error
 	GetProjectWorkflowsJSONFunc      func(context.Context, string) (*string, error)
 	GetDaemonFunc                    func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc func(context.Context, string) ([]*core.ProjectDaemon, error)
-}
-
-// GetWorkflowScenario records the call and delegates to GetWorkflowScenarioFunc when set.
-func (m *MockRepository) GetWorkflowScenario(ctx context.Context, id string) (*db.WorkflowScenario, error) {
-	m.Recorder.Record("GetWorkflowScenario", ctx, id)
-	if m.GetWorkflowScenarioFunc != nil {
-		return m.GetWorkflowScenarioFunc(ctx, id)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "GetWorkflowScenario")
-}
-
-// ListWorkflowScenariosByDraft records the call and delegates to ListWorkflowScenariosByDraftFunc when set.
-func (m *MockRepository) ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*db.WorkflowScenario, error) {
-	m.Recorder.Record("ListWorkflowScenariosByDraft", ctx, workflowDraftID)
-	if m.ListWorkflowScenariosByDraftFunc != nil {
-		return m.ListWorkflowScenariosByDraftFunc(ctx, workflowDraftID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListWorkflowScenariosByDraft")
-}
-
-// CreateWorkflowScenario records the call and delegates to CreateWorkflowScenarioFunc when set.
-func (m *MockRepository) CreateWorkflowScenario(ctx context.Context, scenario *db.WorkflowScenario) error {
-	m.Recorder.Record("CreateWorkflowScenario", ctx, scenario)
-	if m.CreateWorkflowScenarioFunc != nil {
-		return m.CreateWorkflowScenarioFunc(ctx, scenario)
-	}
-	return contractkit.MockNotSet("MockRepository", "CreateWorkflowScenario")
-}
-
-// UpdateWorkflowScenarioResult records the call and delegates to UpdateWorkflowScenarioResultFunc when set.
-func (m *MockRepository) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
-	m.Recorder.Record("UpdateWorkflowScenarioResult", ctx, id, status, result)
-	if m.UpdateWorkflowScenarioResultFunc != nil {
-		return m.UpdateWorkflowScenarioResultFunc(ctx, id, status, result)
-	}
-	return contractkit.MockNotSet("MockRepository", "UpdateWorkflowScenarioResult")
-}
-
-// DeleteWorkflowScenario records the call and delegates to DeleteWorkflowScenarioFunc when set.
-func (m *MockRepository) DeleteWorkflowScenario(ctx context.Context, id string) error {
-	m.Recorder.Record("DeleteWorkflowScenario", ctx, id)
-	if m.DeleteWorkflowScenarioFunc != nil {
-		return m.DeleteWorkflowScenarioFunc(ctx, id)
-	}
-	return contractkit.MockNotSet("MockRepository", "DeleteWorkflowScenario")
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -156,110 +106,6 @@ func (m *MockRepository) ListProjectDaemonsForProject(ctx context.Context, proje
 		return m.ListProjectDaemonsForProjectFunc(ctx, projectID)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListProjectDaemonsForProject")
-}
-
-// MockRepositoryGetWorkflowScenarioCall is one recorded call of MockRepository.GetWorkflowScenario, one
-// field per parameter.
-type MockRepositoryGetWorkflowScenarioCall struct {
-	Ctx context.Context
-	ID  string
-}
-
-// GetWorkflowScenarioCalls returns every recorded GetWorkflowScenario call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetWorkflowScenario").
-func (m *MockRepository) GetWorkflowScenarioCalls() []MockRepositoryGetWorkflowScenarioCall {
-	var out []MockRepositoryGetWorkflowScenarioCall
-	for _, c := range m.Recorder.Calls("GetWorkflowScenario") {
-		var r MockRepositoryGetWorkflowScenarioCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryListWorkflowScenariosByDraftCall is one recorded call of MockRepository.ListWorkflowScenariosByDraft, one
-// field per parameter.
-type MockRepositoryListWorkflowScenariosByDraftCall struct {
-	Ctx             context.Context
-	WorkflowDraftID string
-}
-
-// ListWorkflowScenariosByDraftCalls returns every recorded ListWorkflowScenariosByDraft call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListWorkflowScenariosByDraft").
-func (m *MockRepository) ListWorkflowScenariosByDraftCalls() []MockRepositoryListWorkflowScenariosByDraftCall {
-	var out []MockRepositoryListWorkflowScenariosByDraftCall
-	for _, c := range m.Recorder.Calls("ListWorkflowScenariosByDraft") {
-		var r MockRepositoryListWorkflowScenariosByDraftCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.WorkflowDraftID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryCreateWorkflowScenarioCall is one recorded call of MockRepository.CreateWorkflowScenario, one
-// field per parameter.
-type MockRepositoryCreateWorkflowScenarioCall struct {
-	Ctx      context.Context
-	Scenario *db.WorkflowScenario
-}
-
-// CreateWorkflowScenarioCalls returns every recorded CreateWorkflowScenario call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CreateWorkflowScenario").
-func (m *MockRepository) CreateWorkflowScenarioCalls() []MockRepositoryCreateWorkflowScenarioCall {
-	var out []MockRepositoryCreateWorkflowScenarioCall
-	for _, c := range m.Recorder.Calls("CreateWorkflowScenario") {
-		var r MockRepositoryCreateWorkflowScenarioCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Scenario, _ = c.Args[1].(*db.WorkflowScenario)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryUpdateWorkflowScenarioResultCall is one recorded call of MockRepository.UpdateWorkflowScenarioResult, one
-// field per parameter.
-type MockRepositoryUpdateWorkflowScenarioResultCall struct {
-	Ctx    context.Context
-	ID     string
-	Status string
-	Result string
-}
-
-// UpdateWorkflowScenarioResultCalls returns every recorded UpdateWorkflowScenarioResult call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateWorkflowScenarioResult").
-func (m *MockRepository) UpdateWorkflowScenarioResultCalls() []MockRepositoryUpdateWorkflowScenarioResultCall {
-	var out []MockRepositoryUpdateWorkflowScenarioResultCall
-	for _, c := range m.Recorder.Calls("UpdateWorkflowScenarioResult") {
-		var r MockRepositoryUpdateWorkflowScenarioResultCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Status, _ = c.Args[2].(string)
-		r.Result, _ = c.Args[3].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryDeleteWorkflowScenarioCall is one recorded call of MockRepository.DeleteWorkflowScenario, one
-// field per parameter.
-type MockRepositoryDeleteWorkflowScenarioCall struct {
-	Ctx context.Context
-	ID  string
-}
-
-// DeleteWorkflowScenarioCalls returns every recorded DeleteWorkflowScenario call, oldest first, with
-// its arguments typed. It reads the same log as Calls("DeleteWorkflowScenario").
-func (m *MockRepository) DeleteWorkflowScenarioCalls() []MockRepositoryDeleteWorkflowScenarioCall {
-	var out []MockRepositoryDeleteWorkflowScenarioCall
-	for _, c := range m.Recorder.Calls("DeleteWorkflowScenario") {
-		var r MockRepositoryDeleteWorkflowScenarioCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockRepositoryGetProjectWorkflowsJSONCall is one recorded call of MockRepository.GetProjectWorkflowsJSON, one
@@ -324,6 +170,177 @@ func (m *MockRepository) ListProjectDaemonsForProjectCalls() []MockRepositoryLis
 
 // Compile-time check.
 var _ Repository = (*MockRepository)(nil)
+
+// forge:section MockScenarios
+// forge:hash=746a9687e0be5386d949e1e95b631571903a0fb55c4cac4ce699f96ddf96c1c8
+
+// MockScenarios is a test mock for the Scenarios interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockScenarios.<Method>Func not set" error.
+type MockScenarios struct {
+	contractkit.Recorder
+	FindWorkflowScenarioFunc         func(context.Context, string) (*db.WorkflowScenario, error)
+	ListDraftWorkflowScenariosFunc   func(context.Context, string) ([]*db.WorkflowScenario, error)
+	InsertWorkflowScenarioFunc       func(context.Context, *db.WorkflowScenario) error
+	RecordWorkflowScenarioResultFunc func(context.Context, string, string, string) error
+	RemoveWorkflowScenarioFunc       func(context.Context, string) error
+}
+
+// FindWorkflowScenario records the call and delegates to FindWorkflowScenarioFunc when set.
+func (m *MockScenarios) FindWorkflowScenario(ctx context.Context, id string) (*db.WorkflowScenario, error) {
+	m.Recorder.Record("FindWorkflowScenario", ctx, id)
+	if m.FindWorkflowScenarioFunc != nil {
+		return m.FindWorkflowScenarioFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockScenarios", "FindWorkflowScenario")
+}
+
+// ListDraftWorkflowScenarios records the call and delegates to ListDraftWorkflowScenariosFunc when set.
+func (m *MockScenarios) ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error) {
+	m.Recorder.Record("ListDraftWorkflowScenarios", ctx, draftID)
+	if m.ListDraftWorkflowScenariosFunc != nil {
+		return m.ListDraftWorkflowScenariosFunc(ctx, draftID)
+	}
+	return nil, contractkit.MockNotSet("MockScenarios", "ListDraftWorkflowScenarios")
+}
+
+// InsertWorkflowScenario records the call and delegates to InsertWorkflowScenarioFunc when set.
+func (m *MockScenarios) InsertWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error {
+	m.Recorder.Record("InsertWorkflowScenario", ctx, s)
+	if m.InsertWorkflowScenarioFunc != nil {
+		return m.InsertWorkflowScenarioFunc(ctx, s)
+	}
+	return contractkit.MockNotSet("MockScenarios", "InsertWorkflowScenario")
+}
+
+// RecordWorkflowScenarioResult records the call and delegates to RecordWorkflowScenarioResultFunc when set.
+func (m *MockScenarios) RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
+	m.Recorder.Record("RecordWorkflowScenarioResult", ctx, id, status, result)
+	if m.RecordWorkflowScenarioResultFunc != nil {
+		return m.RecordWorkflowScenarioResultFunc(ctx, id, status, result)
+	}
+	return contractkit.MockNotSet("MockScenarios", "RecordWorkflowScenarioResult")
+}
+
+// RemoveWorkflowScenario records the call and delegates to RemoveWorkflowScenarioFunc when set.
+func (m *MockScenarios) RemoveWorkflowScenario(ctx context.Context, id string) error {
+	m.Recorder.Record("RemoveWorkflowScenario", ctx, id)
+	if m.RemoveWorkflowScenarioFunc != nil {
+		return m.RemoveWorkflowScenarioFunc(ctx, id)
+	}
+	return contractkit.MockNotSet("MockScenarios", "RemoveWorkflowScenario")
+}
+
+// MockScenariosFindWorkflowScenarioCall is one recorded call of MockScenarios.FindWorkflowScenario, one
+// field per parameter.
+type MockScenariosFindWorkflowScenarioCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// FindWorkflowScenarioCalls returns every recorded FindWorkflowScenario call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindWorkflowScenario").
+func (m *MockScenarios) FindWorkflowScenarioCalls() []MockScenariosFindWorkflowScenarioCall {
+	var out []MockScenariosFindWorkflowScenarioCall
+	for _, c := range m.Recorder.Calls("FindWorkflowScenario") {
+		var r MockScenariosFindWorkflowScenarioCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenariosListDraftWorkflowScenariosCall is one recorded call of MockScenarios.ListDraftWorkflowScenarios, one
+// field per parameter.
+type MockScenariosListDraftWorkflowScenariosCall struct {
+	Ctx     context.Context
+	DraftID string
+}
+
+// ListDraftWorkflowScenariosCalls returns every recorded ListDraftWorkflowScenarios call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDraftWorkflowScenarios").
+func (m *MockScenarios) ListDraftWorkflowScenariosCalls() []MockScenariosListDraftWorkflowScenariosCall {
+	var out []MockScenariosListDraftWorkflowScenariosCall
+	for _, c := range m.Recorder.Calls("ListDraftWorkflowScenarios") {
+		var r MockScenariosListDraftWorkflowScenariosCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DraftID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenariosInsertWorkflowScenarioCall is one recorded call of MockScenarios.InsertWorkflowScenario, one
+// field per parameter.
+type MockScenariosInsertWorkflowScenarioCall struct {
+	Ctx context.Context
+	S   *db.WorkflowScenario
+}
+
+// InsertWorkflowScenarioCalls returns every recorded InsertWorkflowScenario call, oldest first, with
+// its arguments typed. It reads the same log as Calls("InsertWorkflowScenario").
+func (m *MockScenarios) InsertWorkflowScenarioCalls() []MockScenariosInsertWorkflowScenarioCall {
+	var out []MockScenariosInsertWorkflowScenarioCall
+	for _, c := range m.Recorder.Calls("InsertWorkflowScenario") {
+		var r MockScenariosInsertWorkflowScenarioCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.S, _ = c.Args[1].(*db.WorkflowScenario)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenariosRecordWorkflowScenarioResultCall is one recorded call of MockScenarios.RecordWorkflowScenarioResult, one
+// field per parameter.
+type MockScenariosRecordWorkflowScenarioResultCall struct {
+	Ctx    context.Context
+	ID     string
+	Status string
+	Result string
+}
+
+// RecordWorkflowScenarioResultCalls returns every recorded RecordWorkflowScenarioResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordWorkflowScenarioResult").
+func (m *MockScenarios) RecordWorkflowScenarioResultCalls() []MockScenariosRecordWorkflowScenarioResultCall {
+	var out []MockScenariosRecordWorkflowScenarioResultCall
+	for _, c := range m.Recorder.Calls("RecordWorkflowScenarioResult") {
+		var r MockScenariosRecordWorkflowScenarioResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(string)
+		r.Result, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockScenariosRemoveWorkflowScenarioCall is one recorded call of MockScenarios.RemoveWorkflowScenario, one
+// field per parameter.
+type MockScenariosRemoveWorkflowScenarioCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// RemoveWorkflowScenarioCalls returns every recorded RemoveWorkflowScenario call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveWorkflowScenario").
+func (m *MockScenarios) RemoveWorkflowScenarioCalls() []MockScenariosRemoveWorkflowScenarioCall {
+	var out []MockScenariosRemoveWorkflowScenarioCall
+	for _, c := range m.Recorder.Calls("RemoveWorkflowScenario") {
+		var r MockScenariosRemoveWorkflowScenarioCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Scenarios = (*MockScenarios)(nil)
 
 // forge:section MockDrafts
 // forge:hash=3f3c5da4b6295d9c699b18cc618b43cdcfe3e6abc94c4d613099df3552577ed5

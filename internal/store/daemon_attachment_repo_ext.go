@@ -263,6 +263,24 @@ func IsUserDaemonAttached(ctx context.Context, db orm.Context, userID string, cu
 	return leaseExists(ctx, db, `SELECT 1 FROM daemon_attachment WHERE user_id = $1 AND last_stream_activity > $2 LIMIT 1`, userID, cutoff)
 }
 
+// ClaimOfflineDaemon reserves an existing unbound machine with a fresh lease.
+// The unique attachment key arbitrates simultaneous registrations across replicas;
+// a loser must mint an ID rather than superseding the winner's stream.
+func ClaimOfflineDaemon(ctx context.Context, db orm.Context, daemonID, userID, credentialOrg string, now, cutoff time.Time) (bool, error) {
+	res, err := db.Bun().NewRaw(`
+		INSERT INTO daemon_attachment (daemon_id, user_id, source, attached_at, last_stream_activity)
+		SELECT id, user_id, 'inbound', ?3, ?3 FROM daemons
+		WHERE id = ?0 AND user_id = ?1 AND NOT requires_bound_token
+		  AND (COALESCE(org_id, '') = '' OR org_id = ?2)
+		ON CONFLICT (daemon_id) DO UPDATE SET
+			user_id = EXCLUDED.user_id, source = EXCLUDED.source,
+			attached_at = EXCLUDED.attached_at, last_stream_activity = EXCLUDED.last_stream_activity
+		WHERE daemon_attachment.user_id = EXCLUDED.user_id
+		  AND daemon_attachment.last_stream_activity <= ?4`,
+		daemonID, userID, credentialOrg, now, cutoff).Exec(ctx)
+	return rowsWritten(res, err)
+}
+
 // IsDaemonIDAttached reports whether the daemon holds a lease renewed after
 // cutoff. Bound ($N): a routing read.
 func IsDaemonIDAttached(ctx context.Context, db orm.Context, daemonID string, cutoff time.Time) (bool, error) {

@@ -823,8 +823,8 @@ function ManagedMachinesTable({
               size="md"
               disabled={busy}
               onClick={() => (isSuspended ? onResume(d.daemonId) : onSuspend(d.daemonId))}
+              leftIcon={isSuspended ? <Play /> : <Pause />}
             >
-              {isSuspended ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
               {isSuspended ? "Resume" : "Suspend"}
             </Button>
             {/* A suspended machine still holds its disk, and the disk is
@@ -2123,8 +2123,13 @@ function TokenRevealModal({ token, onClose, title }: { token: string | null; onC
         </div>
         <div className="flex items-center gap-2">
           <code className="flex-1 overflow-x-auto rounded-md border border-border/60 bg-background px-3 py-2 font-mono text-sm text-foreground">{token}</code>
-          <Button variant="outline" onClick={copy} size="xl">
-            {copied ? <><Check className="h-4 w-4 text-success-ink" /> Copied</> : <><Copy className="h-4 w-4" /> Copy</>}
+          <Button
+            variant="outline"
+            onClick={copy}
+            size="xl"
+            leftIcon={copied ? <Check className="text-success-ink" /> : <Copy />}
+          >
+            {copied ? "Copied" : "Copy"}
           </Button>
         </div>
         <div className="flex justify-end">

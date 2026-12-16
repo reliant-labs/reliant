@@ -297,6 +297,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.FileSystemServiceGetFolderArchiveStatusProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceListDirectoryProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceListMachineDirectoryProcedure:   fat.ScopeReliantAPI,
+	reliantv1connect.FileSystemServiceListFilePathsProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServicePrepareFolderArchiveProcedure:   fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceReadFileRangeProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.FileSystemServiceReleaseFolderArchiveProcedure:   fat.ScopeReliantAPI,

@@ -1,0 +1,87 @@
+{
+  "run": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "ray-standalone",
+    "project": "ray",
+    "state": "ML_RUN_STATE_RUNNING",
+    "badges": [
+      "ML_RUN_BADGE_UNTRACKED"
+    ],
+    "createdAt": "2026-12-01T12:00:00Z",
+    "startedAt": "2026-12-01T12:00:59Z",
+    "currentPhaseKey": "train",
+    "summary": {
+      "ray.cpu_utilization": 0.002,
+      "ray.cpus": 1,
+      "ray.memory_used_bytes": 1430147072,
+      "ray.nodes": 1,
+      "ray.object_store_bytes": 280855756,
+      "ray.object_store_used_bytes": 0
+    },
+    "params": {
+      "ray.version": "2.52.0"
+    },
+    "phases": [
+      {
+        "key": "train",
+        "kind": "ML_PHASE_KIND_CUSTOM",
+        "label": "train",
+        "state": "ML_PHASE_STATE_RUNNING",
+        "clusterId": "ml-ray-e2e",
+        "queueId": "ray-queue",
+        "orchestrator": "RayCluster",
+        "startedAt": "2026-12-01T12:00:59Z",
+        "attempts": [
+          {
+            "n": 1,
+            "state": "ML_PHASE_STATE_RUNNING",
+            "queuedAt": "2026-12-01T12:00:00Z",
+            "admittedAt": "2026-12-01T12:00:00Z",
+            "runningAt": "2026-12-01T12:00:59Z",
+            "worldSize": 1,
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:00:00Z",
+                "end": "2026-12-01T12:00:00Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:00:00Z",
+                "end": "2026-12-01T12:00:59Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:00:59Z"
+              }
+            ],
+            "workload": {
+              "name": "raycluster-ray-standalone-00001",
+              "uid": "00000000-0000-0000-0000-000000000002",
+              "localQueue": "ray-queue",
+              "clusterQueue": "ray-cluster-queue",
+              "createdAt": "2026-12-01T12:00:00Z",
+              "quotaReservedAt": "2026-12-01T12:00:00Z",
+              "admittedAt": "2026-12-01T12:00:00Z",
+              "flavor": "cpu"
+            }
+          }
+        ],
+        "worldSize": 1,
+        "summary": {
+          "ray.cpu_utilization": 0.002,
+          "ray.cpus": 1,
+          "ray.memory_used_bytes": 1430147072,
+          "ray.nodes": 1,
+          "ray.object_store_bytes": 280855756,
+          "ray.object_store_used_bytes": 0
+        }
+      }
+    ],
+    "clusterIds": [
+      "ml-ray-e2e"
+    ],
+    "launchedVia": "observed",
+    "orchestrator": "RayCluster"
+  }
+}

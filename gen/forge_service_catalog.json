@@ -559,6 +559,7 @@
       ],
       "components": [
         "ActivitySubscriber",
+        "ChatUpdateHub",
         "ConnectionListeners",
         "DBRepo",
         "DaemonAuth",
@@ -5271,6 +5272,11 @@
               "optional": true
             },
             {
+              "name": "call_arguments",
+              "kind": "string",
+              "optional": true
+            },
+            {
               "name": "secret_use",
               "kind": "message",
               "type_name": "reliant.v1.SecretUse",
@@ -5292,6 +5298,11 @@
               "name": "change_approval",
               "kind": "message",
               "type_name": "reliant.v1.ChangeApprovalCard",
+              "optional": true
+            },
+            {
+              "name": "decided_by",
+              "kind": "string",
               "optional": true
             }
           ],
@@ -7464,6 +7475,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -11886,6 +11902,11 @@
               "Name": "project_ids",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListChatsResponse": [
@@ -13748,6 +13769,11 @@
               "name": "project_ids",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "project_group_id",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListChatsResponse": [
@@ -21672,6 +21698,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.FileSystemService/ListFilePaths",
+          "name": "ListFilePaths",
+          "input": "reliant.v1.ListFilePathsRequest",
+          "output": "reliant.v1.ListFilePathsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.FileSystemService/ListMachineDirectory",
           "name": "ListMachineDirectory",
           "input": "reliant.v1.ListMachineDirectoryRequest",
@@ -22266,6 +22302,27 @@
               "Mutating": false
             },
             "Description": "ListMachineDirectory lists a directory ANYWHERE on the machine that holds\nthe workspace a request names, for the Files tab's machine view: the home\ndirectory, the chat's scratch directory, /tmp, \"/\". The machine is the\none every other rpc of the request reaches (the project, worktree or\nchat's), and the caller must own it: a viewer of a shared chat, or any\nuser who is not the machine's owner, is refused like an outsider.\n\nIt is read-only. Files it lists open through the viewer rpcs\n(GetFileContent, GetFilePreview, DownloadFile, ...) by their absolute\npath; nothing outside the workspace is written. Listing a credential\nstore (~/.ssh, ~/.aws, browser profiles, ...) is PermissionDenied, as the\nviewer refuses to open one. A machine whose daemon predates this rpc is\nFailedPrecondition with the error reason \"machine_browse_unsupported\";\na path that is a file is FailedPrecondition with \"not_a_directory\"."
+          },
+          {
+            "Name": "ListFilePaths",
+            "InputType": "ListFilePathsRequest",
+            "OutputType": "ListFilePathsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListFilePathsRequest",
+            "OutputTypeFQ": "reliant.v1.ListFilePathsResponse",
+            "InputProtoFile": "reliant/v1/filesystem.proto",
+            "OutputProtoFile": "reliant/v1/filesystem.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListFilePaths lists the workspace's files as one flat list of\nworkspace-relative paths: the candidates of a find-a-file-by-name picker\n(the web's quick file open), which GetFileTree served badly. A tree is\nshaped for a person expanding folders; bounded by depth and a 50k-node\nbudget, it left folders unexpanded that the picker had to count as\nmissing files.\n\nIt lists what a person looking for a file should find: the repository's\n.gitignore rules apply everywhere (a tracked .github/workflows/ci.yml is\nlisted, an ignored .env or .forge/ is not), dependency and build folders\n(node_modules, vendor, dist, ...) are skipped, and symlinked folders are\nnot followed. With `query` it returns only the best matches, so a\nproject with more files than one response holds is still searched\nwhole. A machine whose daemon predates this rpc is FailedPrecondition\nwith the error reason \"file_list_unsupported\"; GetFileTree still works\nthere."
           }
         ],
         "ProtoFile": "reliant/v1/filesystem.proto",
@@ -22911,6 +22968,45 @@
               "Name": "daemon_id",
               "ProtoType": "string",
               "IsOptional": true
+            }
+          ],
+          "ListFilePathsRequest": [
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "worktree_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "query",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": true
+            }
+          ],
+          "ListFilePathsResponse": [
+            {
+              "Name": "paths",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListMachineDirectoryRequest": [
@@ -24018,6 +24114,46 @@
               "optional": true
             }
           ],
+          "reliant.v1.ListFilePathsRequest": [
+            {
+              "name": "project_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "worktree_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "query",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "limit",
+              "kind": "int32",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListFilePathsResponse": [
+            {
+              "name": "paths",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.ListMachineDirectoryRequest": [
             {
               "name": "project_id",
@@ -24502,6 +24638,8 @@
           "reliant.v1.GetFolderArchiveStatusResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.ListDirectoryRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.ListDirectoryResponse": "reliant/v1/filesystem.proto",
+          "reliant.v1.ListFilePathsRequest": "reliant/v1/filesystem.proto",
+          "reliant.v1.ListFilePathsResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.ListMachineDirectoryRequest": "reliant/v1/filesystem.proto",
           "reliant.v1.ListMachineDirectoryResponse": "reliant/v1/filesystem.proto",
           "reliant.v1.MachineDirectoryEntry": "reliant/v1/filesystem.proto",
@@ -39804,6 +39942,12 @@
             {
               "name": "link_note",
               "kind": "string"
+            },
+            {
+              "name": "unfinished_markers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmUnfinishedMarker",
+              "repeated": true
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -40874,6 +41018,25 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmTailorAnswer",
               "repeated": true
+            }
+          ],
+          "reliant.v1.GtmUnfinishedMarker": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmUnfinishedMarkerKind"
+            },
+            {
+              "name": "field",
+              "kind": "string"
+            },
+            {
+              "name": "line",
+              "kind": "int32"
+            },
+            {
+              "name": "text",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmVoiceStringList": [
@@ -45185,6 +45348,7 @@
           "reliant.v1.GtmSuppression": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswer": "reliant/v1/gtm.proto",
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmUnfinishedMarker": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
@@ -45753,6 +45917,12 @@
             "GTM_STYLE_SCOPE_FORMAT",
             "GTM_STYLE_SCOPE_ANGLE"
           ],
+          "reliant.v1.GtmUnfinishedMarkerKind": [
+            "GTM_UNFINISHED_MARKER_KIND_UNSPECIFIED",
+            "GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES",
+            "GTM_UNFINISHED_MARKER_KIND_SOURCES",
+            "GTM_UNFINISHED_MARKER_KIND_FOUNDER_PLACEHOLDER"
+          ],
           "reliant.v1.GtmUtmEmailContent": [
             "GTM_UTM_EMAIL_CONTENT_UNSPECIFIED",
             "GTM_UTM_EMAIL_CONTENT_CAMPAIGN",
@@ -46207,6 +46377,12 @@
             3,
             4
           ],
+          "reliant.v1.GtmUnfinishedMarkerKind": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.GtmUtmEmailContent": [
             0,
             1,
@@ -46480,6 +46656,10 @@
           "reliant.v1.GtmStyleScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmStyleScope"
+          },
+          "reliant.v1.GtmUnfinishedMarkerKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmUnfinishedMarkerKind"
           },
           "reliant.v1.GtmUtmEmailContent": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -76065,6 +76245,10 @@
             {
               "name": "drains_on_restart_request",
               "kind": "bool"
+            },
+            {
+              "name": "machine_fingerprint",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonUpgradeStatus": [
@@ -79981,6 +80165,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -81960,6 +82149,12 @@
             {
               "name": "global",
               "kind": "bool",
+              "oneof": "value"
+            },
+            {
+              "name": "one_of",
+              "kind": "message",
+              "type_name": "google.protobuf.ListValue",
               "oneof": "value"
             }
           ],
@@ -84581,6 +84776,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "severities",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.Workflow": [
@@ -91924,9 +92124,7 @@
       "field": "TagPrefs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.TagPrefsReader",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -92409,6 +92607,20 @@
       "candidates": [],
       "providers": [
         "APIConnections"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Connection",
+      "field": "Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "methods": [],
+      "candidates": [
+        "EngineGate",
+        "FeatureGate"
+      ],
+      "providers": [
+        "FeatureGate"
       ],
       "resolution": "composition_expression"
     },
@@ -93579,9 +93791,7 @@
       "field": "Preferences",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Preferences",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93625,9 +93835,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -94448,7 +94656,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -94474,9 +94681,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -94964,9 +95169,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -95455,7 +95658,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Drafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -95520,6 +95722,17 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Scenario",
+      "field": "Scenarios",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Scenarios",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -95716,9 +95929,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -95806,7 +96017,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.WorkflowDrafts",
       "methods": [],
       "candidates": [
-        "Database",
         "Workflowdrafts"
       ],
       "providers": [
@@ -96846,6 +97056,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "TriggerAlerting",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "TriggerDeliveryRelay",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
@@ -97573,6 +97796,27 @@
       "consumer": "Workflowcatalog",
       "field": "Labels",
       "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Labels",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "OrgConnections",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.OrgConnections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections",
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Workflowcatalog",
+      "field": "OrgGitHubApps",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.OrgGitHubApps",
       "methods": [],
       "candidates": [],
       "providers": [],
@@ -98744,6 +98988,14 @@
     {
       "code": "binding_unresolved",
       "component": "Workflowcatalog.Labels",
+      "source": {
+        "path": "internal/workflowcatalog/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Workflowcatalog.OrgGitHubApps",
       "source": {
         "path": "internal/workflowcatalog/service.go",
         "symbol": "New"

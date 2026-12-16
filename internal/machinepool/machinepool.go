@@ -15,7 +15,6 @@ package machinepool
 import (
 	"fmt"
 	"hash/fnv"
-	"math"
 	"sort"
 	"strings"
 	"time"
@@ -40,9 +39,8 @@ type Pool struct {
 	UserID   string
 	Name     string
 	Selector map[string]string
-	// MaxRunsPerMember bounds the live runs on one member, however they got
-	// there (Member.LiveRuns), scaled down on a member with fewer CPUs than
-	// the pool's largest (MemberCap); 0 is no bound.
+	// MaxRunsPerMember uniformly bounds this pool's live placements on each
+	// member (Member.PoolRuns); 0 is no bound.
 	MaxRunsPerMember int
 	MinMembers       int
 	MaxMembers       int
@@ -257,7 +255,7 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDisconnected})
 			continue
 		}
-		if limit := pool.MemberCap(m, turn.Priority); limit > 0 && m.LiveRuns >= limit {
+		if limit := pool.MemberCap(m, turn.Priority); limit > 0 && m.PoolRuns >= limit {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: pool.fullReason(m, turn.Priority)})
 			continue
 		}
@@ -300,9 +298,9 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 // many and for which priority.
 func (p Pool) fullReason(m Member, priority int) string {
 	if p.reservesFrom(priority) {
-		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.LiveRuns, p.MemberCap(m, priority), p.ReservedSlots, p.ReservedMinPriority)
+		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.PoolRuns, p.MemberCap(m, priority), p.ReservedSlots, p.ReservedMinPriority)
 	}
-	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.LiveRuns, p.scaledCap(m, p.MaxRunsPerMember))
+	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.PoolRuns, p.MaxRunsPerMember)
 }
 
 // sortedByName is a copy of members ordered by name, then id: the order
@@ -365,13 +363,8 @@ func leastLoaded(pool Pool, ms []Member, key string) Member {
 	return best
 }
 
-// loadOf is m's load: its live runs over its share of the run limit
-// (MemberCap at the top priority), or, for a pool with no limit, over its
-// size relative to the pool's largest member.
+// loadOf weights machine-wide load by CPU share, independently of pool capacity.
 func (p Pool) loadOf(m Member) float64 {
-	if c := p.scaledCap(m, p.MaxRunsPerMember); c > 0 {
-		return float64(m.LiveRuns) / float64(c)
-	}
 	return float64(m.LiveRuns) / m.cpuShare()
 }
 
@@ -396,20 +389,9 @@ func (m Member) cpuShare() float64 {
 	return m.CPUs / m.PoolCPUs
 }
 
-// MemberCap is Cap(priority) for member m: the run limit scaled by m's CPUs
-// over the pool's largest member's, rounded, at least 1, so a 16-CPU member
-// beside 48-CPU ones takes a third of the runs. 0 is no bound. A member
-// whose size is unknown gets the whole limit.
-func (p Pool) MemberCap(m Member, priority int) int {
-	return p.scaledCap(m, p.Cap(priority))
-}
-
-// scaledCap is limit scaled to m's size (MemberCap); 0 stays no bound.
-func (p Pool) scaledCap(m Member, limit int) int {
-	if limit <= 0 {
-		return limit
-	}
-	return max(1, int(math.Round(float64(limit)*m.cpuShare())))
+// MemberCap preserves the uniform pool-placement limit regardless of CPU size.
+func (p Pool) MemberCap(_ Member, priority int) int {
+	return p.Cap(priority)
 }
 
 // WithPoolCPUs sets every member's PoolCPUs to the most CPUs any of them

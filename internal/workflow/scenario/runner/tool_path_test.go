@@ -95,7 +95,7 @@ func seedScenarioDraft(t *testing.T, repo *db.Repo, definition string) (*db.Work
 		Name: "skip-probe-" + suffix, Slug: "skip-probe-" + suffix,
 		Definition: definition, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, draft))
 	return draft, chatID
 }
 

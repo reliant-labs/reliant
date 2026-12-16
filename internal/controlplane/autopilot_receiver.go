@@ -45,6 +45,17 @@ type AutopilotReceiver struct {
 	// scope it to the automation's project's environments. Both empty: every
 	// environment of the organization.
 	Projects, Repos []string
+	// Severities are the alert severities delivered (the filter's
+	// severities). Empty sends no filter: the control plane's default.
+	Severities []string
+}
+
+// ListedAutopilotReceiver is one receiver the control plane holds.
+type ListedAutopilotReceiver struct {
+	ActivationID string
+	// Severities are the stored filter's severities; nil when the control
+	// plane reported none.
+	Severities []string
 }
 
 // AutopilotError is a refusal of the control plane's: Code is the Connect
@@ -67,6 +78,9 @@ func (c *client) UpsertAutopilotReceiver(ctx context.Context, r AutopilotReceive
 		"activationId": r.ActivationID, "userId": r.UserID, "url": r.URL, "token": r.Token,
 		"scope": map[string][]string{"projects": nonNil(r.Projects), "repos": nonNil(r.Repos)},
 	}
+	if len(r.Severities) > 0 {
+		req["filter"] = map[string][]string{"severities": r.Severities}
+	}
 	return c.autopilotCall(ctx, autopilotUpsertPath, req, nil)
 }
 
@@ -76,8 +90,8 @@ func (c *client) DeleteAutopilotReceiver(ctx context.Context, activationID strin
 }
 
 // ListAutopilotReceivers implements Service; see its contract.
-func (c *client) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
-	var ids []string
+func (c *client) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error) {
+	var out []ListedAutopilotReceiver
 	token := ""
 	// A bound well past any real fleet, so a control plane that kept
 	// returning the same page could not spin this forever.
@@ -85,6 +99,9 @@ func (c *client) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
 		var resp struct {
 			Receivers []struct {
 				ActivationID string `json:"activationId"`
+				Filter       struct {
+					Severities []string `json:"severities"`
+				} `json:"filter"`
 			} `json:"receivers"`
 			NextPageToken string `json:"nextPageToken"`
 		}
@@ -92,10 +109,10 @@ func (c *client) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		for _, r := range resp.Receivers {
-			ids = append(ids, r.ActivationID)
+			out = append(out, ListedAutopilotReceiver{ActivationID: r.ActivationID, Severities: r.Filter.Severities})
 		}
 		if resp.NextPageToken == "" || resp.NextPageToken == token {
-			return ids, nil
+			return out, nil
 		}
 		token = resp.NextPageToken
 	}

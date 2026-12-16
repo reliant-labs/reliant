@@ -29,7 +29,7 @@ func TestPriorTriggerFailures(t *testing.T) {
 		t.Helper()
 		ev := newStoreTriggerEvent(id, triggerID, outcome, at)
 		ev.UserID = userID
-		if created, err := env.Repo.CreateTriggerEvent(ctx, ev); err != nil || !created {
+		if created, err := store.InsertTriggerEventIfAbsent(ctx, env.Repo.ORM(), ev); err != nil || !created {
 			t.Fatalf("CreateTriggerEvent(%s) = %v, %v", id, created, err)
 		}
 		if runStatus == "" && runOutcome == "" {

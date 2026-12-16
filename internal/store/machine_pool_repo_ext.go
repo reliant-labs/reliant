@@ -288,9 +288,28 @@ SELECT DISTINCT held.daemon_id FROM (
 	return ids, nil
 }
 
-// CountMachineLiveRuns counts every live run on daemonID, however it was
-// placed (machineLiveRunsSQL): what a pool's slot guard holds against
-// max_runs_per_member.
+// ListChatHeldMachines lists every machine holding this chat's live load,
+// including placements from other pools and labels-only placements.
+func ListChatHeldMachines(ctx context.Context, db orm.Context, chatID string) ([]string, error) {
+	var ids []string
+	err := db.Bun().NewRaw(`SELECT DISTINCT held.daemon_id FROM (
+    SELECT ch.active_daemon_id AS daemon_id FROM chats ch
+    WHERE ch.id = ?0 AND ch.active_daemon_id IS NOT NULL AND `+liveRootSQL+`
+    UNION ALL
+    SELECT p.daemon_id FROM run_machine_placements p
+    WHERE p.chat_id = ?0 AND `+livePlacementSQL+`
+) held ORDER BY held.daemon_id`, chatID).Scan(ctx, &ids)
+	return ids, err
+}
+
+// CountMachinePoolMemberLiveRuns counts this pool's live placements for capacity.
+func CountMachinePoolMemberLiveRuns(ctx context.Context, db orm.Context, poolID, daemonID string) (int, error) {
+	var n int
+	err := db.Bun().NewRaw(`SELECT `+memberLiveRunsSQL("?1", "?0"), poolID, daemonID).Scan(ctx, &n)
+	return n, err
+}
+
+// CountMachineLiveRuns counts every live run for machine-wide ranking.
 func CountMachineLiveRuns(ctx context.Context, db orm.Context, daemonID string) (int, error) {
 	var n int
 	err := db.Bun().NewRaw(`SELECT `+machineLiveRunsSQL("?0"), daemonID).Scan(ctx, &n)

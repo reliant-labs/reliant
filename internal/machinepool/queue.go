@@ -171,8 +171,8 @@ func freeOn(pool Pool, members []Member) freeSlots {
 		return f
 	}
 	for _, m := range runnable(members) {
-		all := max(0, pool.scaledCap(m, pool.MaxRunsPerMember)-m.LiveRuns)
-		open := max(0, pool.scaledCap(m, pool.MaxRunsPerMember-pool.ReservedSlots)-m.LiveRuns)
+		all := max(0, pool.MaxRunsPerMember-m.PoolRuns)
+		open := max(0, pool.MaxRunsPerMember-pool.ReservedSlots-m.PoolRuns)
 		if pool.ReservedSlots <= 0 {
 			open = all
 		}

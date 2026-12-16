@@ -144,12 +144,12 @@ key, so it costs the runs live now, not the chats the machine ever ran. The
 pool's own count (`MachinePoolMember.live_runs`, `pool_live_runs`) is still
 shown, and breaks ties.
 
-A member's **cap** is `max_runs_per_member` scaled by its size:
-`round(max_runs_per_member × cpus / largest member's cpus)`, at least 1,
-from the CPU count each daemon's heartbeat reports (`MachineStats.cpus`, the
-cgroup CPU quota or nproc, kept on its `daemon_attachment`). A member that
-reports none gets the whole limit. Its **load** is live runs over its cap, so
-a 16-CPU member beside 48-CPU ones fills a third as far.
+A member's **cap** is the uniform `max_runs_per_member` bound on this
+pool's own placements, with the existing priority reservations. Pinned runs,
+other pools and labels-only placements do not consume it. Its **load** for
+ranking is machine-wide live runs divided by CPU share relative to the
+largest member. Unknown CPU size uses a share of one. Ranking does not
+change capacity enforcement.
 
 Rules, in order:
 
@@ -157,7 +157,7 @@ Rules, in order:
    been removed, and its catalog digest equals the pool's **expected catalog**.
    Each member passed over is reported with its reason.
 2. Among eligible **connected** members with a slot free for the run's
-   priority (`live_runs < cap(p)`, scaled to the member; or no limit; see
+   priority (`pool_live_runs < cap(p)`, uniform per member; or no limit; see
    "Priority and reserved slots"), pick the least loaded, unless the runs
    ahead of it in the pool's queue are owed every slot it could use: then it
    waits its turn. Equal loads go to the member with fewer pool-placed runs,

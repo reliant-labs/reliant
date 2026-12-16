@@ -23,6 +23,7 @@ type RunPools interface {
 	// already holds a live run (a trigger placed the chat there, or a live
 	// placement of one of its runs is there): each holds the chat's one slot.
 	ListChatHeldPoolMembers(ctx context.Context, poolID, chatID string) ([]string, error)
+	ListChatHeldMachines(ctx context.Context, chatID string) ([]string, error)
 }
 
 // RunPlacements reads and records where a run was placed.
@@ -203,7 +204,15 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 		if err != nil {
 			return PlaceRunOutput{}, err
 		}
-		members = withoutOwnSlot(members, held, req.ChatDaemonID)
+		machines, err := p.pools.ListChatHeldMachines(ctx, req.ChatID)
+		if err != nil {
+			return PlaceRunOutput{}, err
+		}
+		machineHeld := make(map[string]bool, len(machines))
+		for _, id := range machines {
+			machineHeld[id] = true
+		}
+		members = withoutOwnSlot(members, held, machineHeld)
 		if m, ok := preferHeld(pool, members, held, req.ask().Key); ok {
 			out, err := p.record(ctx, req, pool, m, p.chatSlotGuard(pool, m, req), from)
 			if errors.Is(err, errMemberBusy) {
@@ -260,10 +269,10 @@ func (p *RunPlacer) heldMembers(ctx context.Context, req RunRequest, pool Pool) 
 // (chatDaemonID, counted among that machine's live runs however it got
 // there). Placing the chat there again adds no run, so Decide must not see
 // that member as full of the chat itself.
-func withoutOwnSlot(members []Member, held map[string]bool, chatDaemonID string) []Member {
+func withoutOwnSlot(members []Member, held, machineHeld map[string]bool) []Member {
 	out := make([]Member, len(members))
 	for i, m := range members {
-		if (held[m.DaemonID] || m.DaemonID == chatDaemonID) && m.LiveRuns > 0 {
+		if machineHeld[m.DaemonID] && m.LiveRuns > 0 {
 			m.LiveRuns--
 		}
 		if held[m.DaemonID] && m.PoolRuns > 0 {
@@ -287,7 +296,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (
 		if !held[m.DaemonID] || ineligible(m, expected) != "" || m.Phase != PhaseConnected || !m.Verified {
 			continue
 		}
-		if limit := pool.scaledCap(m, pool.MaxRunsPerMember); limit > 0 && m.LiveRuns >= limit {
+		if limit := pool.MaxRunsPerMember; limit > 0 && m.PoolRuns >= limit {
 			continue
 		}
 		runnable = append(runnable, m)
@@ -315,10 +324,15 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if err != nil {
 			return "", err
 		}
-		if held[member.DaemonID] || member.DaemonID == req.ChatDaemonID {
+		// Re-read machine-wide holdings in the transaction as well. They affect
+		// load only: a placement in another pool does not hold this pool's slot.
+		if _, err := p.pools.ListChatHeldMachines(ctx, req.ChatID); err != nil {
+			return "", err
+		}
+		if held[member.DaemonID] {
 			return "", p.Dequeue(ctx, pool.ID, req.ask())
 		}
-		n, err := p.pools.CountMachineLiveRuns(ctx, member.DaemonID)
+		n, err := p.pools.CountMachinePoolMemberLiveRuns(ctx, pool.ID, member.DaemonID)
 		if err != nil {
 			return "", err
 		}

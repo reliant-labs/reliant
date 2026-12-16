@@ -19,11 +19,9 @@ type MemberReader interface {
 // Store is what the Placer reads. store.MachinePoolExtStore implements it.
 type Store interface {
 	MemberReader
-	// LockMachinePool and CountMachineLiveRuns run inside the launch
-	// transaction (SlotGuard). CountMachineLiveRuns is every live run on
-	// the machine, however it was placed (Member.LiveRuns).
+	// Capacity guards count only this pool's placements under its row lock.
 	LockMachinePool(ctx context.Context, id string) error
-	CountMachineLiveRuns(ctx context.Context, daemonID string) (int, error)
+	CountMachinePoolMemberLiveRuns(ctx context.Context, poolID, daemonID string) (int, error)
 	// CountTriggerCapacityHeldByMember is, per member of poolID, how many
 	// slots of one trigger-capacity scope (owner, project, workflow ref) its
 	// runs hold: the admitted, unreleased executions whose chat the pool
@@ -238,7 +236,7 @@ func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask As
 		if pool.MaxRunsPerMember <= 0 {
 			return "", nil
 		}
-		n, err := p.store.CountMachineLiveRuns(ctx, member.DaemonID)
+		n, err := p.store.CountMachinePoolMemberLiveRuns(ctx, pool.ID, member.DaemonID)
 		if err != nil {
 			return "", err
 		}

@@ -7,6 +7,7 @@ import {
   DEFAULT_MACHINE,
   NO_MACHINE,
   chatMachineOptions,
+  chatMoveTarget,
   continueBranchPoint,
   defaultChatMachine,
   defaultMachineDaemon,
@@ -237,5 +238,39 @@ describe("continueBranchPoint", () => {
     ];
     expect(continueBranchPoint(messages, "chat-1")).toBe("m2");
     expect(continueBranchPoint([], "chat-1")).toBeUndefined();
+  });
+});
+
+describe("chatMoveTarget", () => {
+  const offline = machine(DaemonStatus.DISCONNECTED, "old", "seans-mbp-2.lan");
+  const online = machine(DaemonStatus.ACTIVE, "new", "Seans-MacBook-Pro-2.local");
+  const everywhere = new Set(["old", "new"]);
+
+  it("names the connected machine with the project when the chat's machine is gone", () => {
+    expect(chatMoveTarget([offline, online], "old", everywhere)?.daemonId).toBe("new");
+    expect(chatMoveTarget([machine(DaemonStatus.FAILED, "old"), online], "old", everywhere)?.daemonId).toBe("new");
+  });
+
+  it("offers nothing for a machine that will come back by itself, or is up", () => {
+    for (const status of [DaemonStatus.ACTIVE, DaemonStatus.IDLE, DaemonStatus.PENDING, DaemonStatus.SUSPENDED]) {
+      expect(chatMoveTarget([machine(status, "old"), online], "old", everywhere)).toBeUndefined();
+    }
+  });
+
+  it("offers only a connected machine that has the project", () => {
+    expect(chatMoveTarget([offline, online], "old", new Set(["old"]))).toBeUndefined();
+    expect(chatMoveTarget([offline, online], "old", undefined)).toBeUndefined();
+    const asleep = machine(DaemonStatus.SUSPENDED, "new");
+    expect(chatMoveTarget([offline, asleep], "old", everywhere)).toBeUndefined();
+    expect(chatMoveTarget([offline, online], undefined, everywhere)).toBeUndefined();
+    expect(chatMoveTarget([online], "old", everywhere)).toBeUndefined();
+  });
+
+  it("prefers a machine of the same kind, then the default", () => {
+    const sandbox = machine(DaemonStatus.ACTIVE, "sandbox", "a-sandbox", "managed");
+    const ids = new Set(["old", "sandbox", "new"]);
+    expect(chatMoveTarget([offline, sandbox, online], "old", ids)?.daemonId).toBe("new");
+    const other = { ...machine(DaemonStatus.ACTIVE, "other", "zz-box"), isDefault: true };
+    expect(chatMoveTarget([offline, online, other], "old", new Set(["old", "new", "other"]))?.daemonId).toBe("other");
   });
 });

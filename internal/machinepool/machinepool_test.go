@@ -15,7 +15,7 @@ import (
 var t0 = time.Date(2026, 10, 30, 16, 0, 0, 0, time.UTC)
 
 func member(name string, phase Phase, live int) Member {
-	return Member{DaemonID: "id-" + name, Name: name, Phase: phase, LiveRuns: live, Installed: true, Verified: phase == PhaseConnected, CatalogDigest: "cat-main", CatalogPushedAt: t0}
+	return Member{DaemonID: "id-" + name, Name: name, Phase: phase, LiveRuns: live, PoolRuns: live, Installed: true, Verified: phase == PhaseConnected, CatalogDigest: "cat-main", CatalogPushedAt: t0}
 }
 
 func pool(maxPer int) Pool {
@@ -72,11 +72,12 @@ func TestDecide_CountsRunsThePoolDidNotPlace(t *testing.T) {
 	if d := Decide(pool(8), []Member{pinned, member("b", PhaseConnected, 0)}); d.Kind != Run || d.Member.Name != "b" {
 		t.Fatalf("got %v on %q, want run on idle b", d.Kind, d.Member.Name)
 	}
-	// At the cap with pinned runs alone, a member gets nothing.
-	full := member("a", PhaseConnected, 3)
+	// Unrelated load informs ranking but never consumes the pool's limit.
+	full := member("a", PhaseConnected, 30)
+	full.PoolRuns = 0
 	d := Decide(pool(3), []Member{full})
-	if d.Kind != Queue || !strings.Contains(d.Reason("cicd"), "a: full (3/3 runs)") {
-		t.Fatalf("got %v %q, want queue: a is full of runs the pool did not place", d.Kind, d.Reason("cicd"))
+	if d.Kind != Run || FreeFor(pool(3), []Member{full}, 0) != 3 {
+		t.Fatalf("unrelated runs consumed pool capacity: %+v", d)
 	}
 }
 
@@ -94,7 +95,7 @@ func TestDecide_ScalesEachMembersCapByItsCPUs(t *testing.T) {
 		cpus, poolCPUs float64
 		limit, want    int
 	}{
-		{48, 48, 8, 8}, {16, 48, 8, 3}, {16, 48, 1, 1}, {1, 48, 8, 1}, {0, 48, 8, 8}, {16, 0, 8, 8}, {24, 48, 0, 0},
+		{48, 48, 8, 8}, {16, 48, 8, 8}, {16, 48, 1, 1}, {1, 48, 8, 8}, {0, 48, 8, 8}, {16, 0, 8, 8}, {24, 48, 0, 0},
 	} {
 		m := Member{CPUs: c.cpus, PoolCPUs: c.poolCPUs}
 		if got := (Pool{MaxRunsPerMember: c.limit}).MemberCap(m, 0); got != c.want {
@@ -103,7 +104,7 @@ func TestDecide_ScalesEachMembersCapByItsCPUs(t *testing.T) {
 	}
 
 	// 3/8 on a large member is more loaded than 1/3 on the small one.
-	ms := WithPoolCPUs([]Member{sized("cicd", 3, 48), sized("ovh-build-1", 3, 48), sized("ns5005941", 1, 16)})
+	ms := WithPoolCPUs([]Member{sized("cicd", 4, 48), sized("ovh-build-1", 4, 48), sized("ns5005941", 1, 16)})
 	if d := Decide(p, ms); d.Kind != Run || d.Member.Name != "ns5005941" {
 		t.Fatalf("got %v on %q, want the small member, proportionally least loaded", d.Kind, d.Member.Name)
 	}
@@ -114,11 +115,11 @@ func TestDecide_ScalesEachMembersCapByItsCPUs(t *testing.T) {
 	if d.Kind != Run || d.Member.Name != "cicd" {
 		t.Fatalf("got %v on %q, want cicd", d.Kind, d.Member.Name)
 	}
-	if len(d.Skipped) != 1 || d.Skipped[0].Reason != "full (3/3 runs)" {
-		t.Fatalf("skipped = %+v, want ns5005941 full at 3/3", d.Skipped)
+	if len(d.Skipped) != 0 {
+		t.Fatalf("CPU weighting changed capacity: %+v", d.Skipped)
 	}
-	if got := FreeFor(p, ms, 0); got != 4 {
-		t.Fatalf("free slots = %d, want cicd's 4 and none on the full small member", got)
+	if got := FreeFor(p, ms, 0); got != 9 {
+		t.Fatalf("free slots = %d, want 4 + 5 with uniform limits", got)
 	}
 }
 

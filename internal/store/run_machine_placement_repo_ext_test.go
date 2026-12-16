@@ -138,6 +138,23 @@ func TestRunMachinePlacements(t *testing.T) {
 		}
 	}
 
+	// Machine holdings cross pool boundaries and include labels, but not
+	// finished placements. Pool holdings above remain independently scoped.
+	for _, chat := range []string{"rp-trigger", "rp-nodes", "rp-run", "rp-labels", "rp-done"} {
+		want := []string{"rp-a"}
+		if chat == "rp-done" {
+			want = nil
+		}
+		got, err := store.ListChatHeldMachines(ctx, env.ORM, chat)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("ListChatHeldMachines(%s) = %v, %v; want %v", chat, got, err, want)
+		}
+		other, err := store.ListChatHeldPoolMembers(ctx, env.ORM, "another-pool", chat)
+		if err != nil || len(other) != 0 {
+			t.Fatalf("another pool counted %s: %v, %v", chat, other, err)
+		}
+	}
+
 	// A placement, once recorded, never moves: a second record returns it.
 	if again := place("rp-run", "", poolID, "rp-b"); again.DaemonID != "rp-a" || again.MachinePoolID != pool.ID || again.Selector["pool"] != "gate" {
 		t.Fatalf("re-record = %+v, want the first placement on a", again)

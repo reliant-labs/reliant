@@ -76,13 +76,23 @@ func (f *fakeRunStore) LockMachinePool(context.Context, string) error {
 	return nil
 }
 
-func (f *fakeRunStore) CountMachineLiveRuns(_ context.Context, daemonID string) (int, error) {
+func (f *fakeRunStore) ListChatHeldMachines(_ context.Context, chatID string) ([]string, error) {
+	var ids []string
+	for _, p := range f.placed {
+		if p.ChatID == chatID {
+			ids = append(ids, p.DaemonID)
+		}
+	}
+	return ids, nil
+}
+
+func (f *fakeRunStore) CountMachinePoolMemberLiveRuns(_ context.Context, _, daemonID string) (int, error) {
 	if f.slotCount != nil {
 		return f.slotCount(daemonID), nil
 	}
 	for _, m := range f.members {
 		if m.DaemonID == daemonID {
-			return max(m.MachineLiveRuns, m.LiveRuns), nil
+			return m.LiveRuns, nil
 		}
 	}
 	return 0, nil

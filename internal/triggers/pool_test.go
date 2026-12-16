@@ -66,7 +66,7 @@ func (s *fakePoolStore) CountTriggerCapacityHeldByMember(context.Context, string
 	return s.heldOf, nil
 }
 
-func (s *fakePoolStore) CountMachineLiveRuns(_ context.Context, daemonID string) (int, error) {
+func (s *fakePoolStore) CountMachinePoolMemberLiveRuns(_ context.Context, _, daemonID string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, m := range s.members {
