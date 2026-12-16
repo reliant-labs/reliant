@@ -159,7 +159,7 @@ export function filePathOfHref(href: string): ParsedFilePath | null {
   if (href.startsWith('file://')) {
     return parseTypedPath(href);
   }
-  if (!/^(?:\/|~\/|\.\.?\/)/.test(href)) {
+  if (href.startsWith('//') || !/^(?:\/|~\/|\.\.?\/)/.test(href)) {
     return null;
   }
   let decoded = href;

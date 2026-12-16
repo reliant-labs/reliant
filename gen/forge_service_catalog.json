@@ -92237,6 +92237,15 @@
     },
     {
       "consumer": "Chat",
+      "field": "Plans",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Plans",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Chat",
       "field": "ProjectGroups",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ProjectGroupReader",
       "methods": [],
@@ -94007,9 +94016,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/message.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -94516,9 +94523,7 @@
       "field": "Plans",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/plan.PlanStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -94536,9 +94541,7 @@
       "field": "Tasks",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/plan.TaskStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -95098,9 +95101,7 @@
       "field": "Activity",
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.ChatActivity",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96200,9 +96201,7 @@
       "field": "Plans",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/task.PlanStore",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -96435,9 +96434,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tool_call.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96496,6 +96493,17 @@
       "consumer": "ToolsDaemon",
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.Attachments",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "Catalogs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineCatalogs",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -98032,6 +98040,14 @@
     {
       "code": "binding_unresolved",
       "component": "Chat.GroupMembers",
+      "source": {
+        "path": "internal/handlers/chat/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Chat.Plans",
       "source": {
         "path": "internal/handlers/chat/service.go",
         "symbol": "New"
