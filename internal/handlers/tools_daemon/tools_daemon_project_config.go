@@ -473,7 +473,7 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	if err != nil {
 		return err
 	}
-	stored, err := s.deps.Repo.SyncProjectConfigSnapshot(ctx, record, force, scope)
+	stored, err := s.deps.Catalogs.SyncProjectConfigSnapshot(ctx, record, force, scope)
 	if err == nil && !stored {
 		logging.DebugContext(ctx, "[ToolsDaemon] Config snapshot not stored: stale, or the project is no longer held on this machine",
 			"projectID", project.ID, "daemonID", conn.daemonID)
@@ -993,7 +993,7 @@ func (s *Service) shouldApplyProjectConfigUpdate(ctx context.Context, projectID,
 		return true, nil
 	}
 
-	pushedAt, err := s.deps.Repo.GetProjectMachineCatalogPushedAt(ctx, projectID, daemonID)
+	pushedAt, err := s.deps.Catalogs.GetProjectMachineCatalogPushedAt(ctx, projectID, daemonID)
 	if err != nil {
 		if svcerr.IsNotFound(err) {
 			return true, nil

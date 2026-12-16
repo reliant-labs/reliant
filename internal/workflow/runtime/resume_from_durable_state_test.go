@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -159,7 +160,7 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 	push := func(version string, at time.Time) {
 		wj := `[{"slug":"w","name":"w","relative_path":".reliant/workflows/w.yaml","yaml_content":"name: w\ndescription: ` + version + `\n"}]`
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err := repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err := machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: &wj, PushedAt: at,
 		}, true, nil)
 

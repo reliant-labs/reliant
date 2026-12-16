@@ -213,6 +213,21 @@ var (
 	ErrAppNotLinked = svcerr.WithClass(errors.New("gitcredentialclient: the repository's GitHub App installation is not linked to the organization"), svcerr.ClassUser)
 	// ErrNotOrgMember: a mint for an org whose user is not a live member.
 	ErrNotOrgMember = svcerr.WithClass(errors.New("gitcredentialclient: the user is not a member of the organization"), svcerr.ClassUser)
+
+	// A service account's mint (dev-docs/design/reliant-engine.md §4.1, owner
+	// decision 2026-12-15): control-plane gates it by the account's
+	// repository list and a permission cap instead of a person's push access.
+	//
+	// ErrServiceAccountOrgInstallationRequired: a service account mints only
+	// through its own org's linked installation (or the account is deleted).
+	ErrServiceAccountOrgInstallationRequired = svcerr.WithClass(errors.New("gitcredentialclient: a service account mints only through its organization's GitHub App installation"), svcerr.ClassUser)
+	// ErrServiceAccountPermissions: the action needs more than a service
+	// account's token may carry (pull requests and issues at write, contents
+	// and metadata at read).
+	ErrServiceAccountPermissions = svcerr.WithClass(errors.New("gitcredentialclient: a service account's GitHub token may not carry a permission the action needs"), svcerr.ClassUser)
+	// ErrServiceAccountRepoNotAllowed: the repository is not on the service
+	// account's list; an org admin adds it.
+	ErrServiceAccountRepoNotAllowed = svcerr.WithClass(errors.New("gitcredentialclient: the repository is not on the service account's GitHub repository list"), svcerr.ClassUser)
 )
 
 // The Queue App's outcomes (MintQueueInstallationToken). Each is an

@@ -551,6 +551,20 @@ without naming a project. No person's project list, sidebar or picker shows it
 A BYOC run that works in a repository names a project the app may write
 (`StartRunRequest.project_id`).
 
+**Writing to GitHub as the org's App (owner decision, 2026-12-15).** A
+person's run writes as the org's GitHub App installation only where that
+person can push, which control-plane checks with their own GitHub connection.
+A service account has no GitHub account, so control-plane gates its
+installation-token mint differently (`internal/gitcredential`,
+`service_account_mint.go`): the step must name the account's own org's linked,
+unsuspended installation; the token carries at most `pull_requests:write`,
+`issues:write`, `contents:read` and `metadata:read` (a request for more is
+refused, never narrowed); and the repository must be on the account's list,
+which an org admin sets with
+`ServiceAccountService.SetServiceAccountGitHubRepos` (empty allows none).
+Every such mint, granted or refused, is in the org's `activity_events`. Here,
+`ghdelegated` maps the three refusals to final preconditions.
+
 ### 4.2 The end user (decision D3)
 
 | Option | Shape | For | Against |
