@@ -13,6 +13,27 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.61.0" description="December 16, 2026">
+### 3 new features and 5 other changes
+
+Every pull request merged since v1.60.0 (set v1.59.0-rc.7, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **telemetry: record how long each workflow run waited for a machine-pool slot and how long it ran** [#4636](https://github.com/reliant-labs/reliant/pull/4636)
+- **workflows: tool_params one_of allowlists, and agents' GitHub reads as the Reliant bot** [#4596](https://github.com/reliant-labs/reliant/pull/4596)
+- **chat: a group chat lives under its project group** [#4621](https://github.com/reliant-labs/reliant/pull/4621)
+
+#### Changed
+
+- **merge-gate: run walker packages' guards only, compile only reached test packages, drop the duplicate vet phase and the retired --queue tier** [#4629](https://github.com/reliant-labs/reliant/pull/4629)
+- **pin: forge@33c6e37d4c33 (newest full-green forge main)** [#4567](https://github.com/reliant-labs/reliant/pull/4567)
+- **db: settings and preset methods leave the facade; callers use rowreads over the generated setting and preset stores** [#4581](https://github.com/reliant-labs/reliant/pull/4581)
+- **release-gate: -race nightly only, vet only the model rule golangci lacks, lint the frontends once, record lint lane timings** [#4631](https://github.com/reliant-labs/reliant/pull/4631)
+- **web: remove the flaky org-switch notice e2e test (flake:removed #4643)** [#4644](https://github.com/reliant-labs/reliant/pull/4644)
+
+</Update>
+
 <Update label="v1.57.0" description="December 12, 2026">
 ### 5 new features, 4 fixes and 2 other changes
 
