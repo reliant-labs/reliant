@@ -1315,6 +1315,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
 		Grants:        nil, // optional — no provider
+		Gate:          g.FeatureGate(),
 	}
 	grants, err := connectionGrants(g.Database())
 	if err != nil {

@@ -26,6 +26,9 @@ type IntegrationQuery struct {
 	// Usable is the set of integration ids the caller can use now, as in
 	// Query.Usable.
 	Usable map[string]bool
+	// Entitled leaves out integrations gated behind a feature the caller is
+	// not entitled to, as in Query.Entitled.
+	Entitled func(feature string) bool
 }
 
 // IntegrationListing is one integration in a browse.
@@ -69,6 +72,9 @@ func (idx *Index) ListIntegrations(q IntegrationQuery) (*IntegrationResult, erro
 	byID := map[string]*IntegrationListing{}
 	for _, e := range idx.entries {
 		if len(kinds) > 0 && !kinds[e.Kind] {
+			continue
+		}
+		if !e.VisibleTo(q.Entitled) {
 			continue
 		}
 		l, ok := byID[e.IntegrationID()]
