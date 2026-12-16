@@ -56,10 +56,12 @@ import { useDashboardIndex, useDashboardTemplates, useDashboardWriteOptions, use
 import { useSaveAsCopy, useSaveDashboard } from "@/hooks/controlplane/dashboard-service-hooks_gen";
 import { saveAsCopyRequest, savedDashboardOf, saveDashboardRequest } from "@/services/controlPlane/observability/dashboardsApi";
 import { useObservabilityOrg } from "@/hooks/observability-queries";
+import { memberEnv, useAppSet } from "@/hooks/appSet";
 import type { DashboardRef, DashboardSummary } from "@/services/controlPlane/observability/dashboardTypes";
 import type { Dashboard } from "@/services/controlPlane/observability/types";
 import { cn } from "@/lib/utils";
 
+import { AppPickerField, useDefaultMember } from "../../Console/consoleAppSet";
 import { ENV_ALL } from "../../Console/envScope";
 import { DeployWithAgentButton } from "../AskReliant/AskReliant";
 import { formatAgo } from "../format";
@@ -125,14 +127,20 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
   const [fromTemplate, setFromTemplate] = useState<DashboardSummary | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<ListSection>>(new Set());
 
-  const envIdOf = (name: string) => environments.find((candidate) => candidate.name === name)?.id;
+  // Over a set of apps (hooks/appSet.tsx) a new dashboard is one member's: the dialog asks which (AppPickerField).
+  const set = useAppSet();
+  const defaultApp = useDefaultMember(project ?? "");
+  const [pickedApp, setPickedApp] = useState<string | null>(null);
+  const targetApp = set ? (pickedApp ?? defaultApp) : project;
+  const envIdOf = (name: string) => (set && targetApp ? memberEnv(set, targetApp, name)?.id : environments.find((candidate) => candidate.name === name)?.id);
   const writeOptions = useDashboardWriteOptions(orgId);
   const create = useSaveDashboard(writeOptions);
   const createRequest = (input: { slug: string; spec: Dashboard; scope: "scope" | "all" }) =>
-    saveDashboardRequest({ orgId: orgId as string, projectId: requireProject(project), slug: input.slug, spec: input.spec, envScope: envScopeOf(input.scope, env, envIdOf), baseVersion: 0, message: "Created" });
+    saveDashboardRequest({ orgId: orgId as string, projectId: requireProject(targetApp), slug: input.slug, spec: input.spec, envScope: envScopeOf(input.scope, env, envIdOf), baseVersion: 0, message: "Created" });
   const copy = useSaveAsCopy(writeOptions);
   const copyRequest = (input: { from: DashboardRef; title: string; scope: "scope" | "all" }) =>
-    saveAsCopyRequest({ orgId: orgId as string, from: input.from, projectId: requireProject(project), title: input.title, envScope: envScopeOf(input.scope, env, envIdOf) });
+    saveAsCopyRequest({ orgId: orgId as string, from: input.from, projectId: requireProject(targetApp), title: input.title, envScope: envScopeOf(input.scope, env, envIdOf) });
+  const appPicker = set && targetApp ? <AppPickerField value={targetApp} onChange={setPickedApp} /> : undefined;
 
   // A built-in another dashboard in the list supersedes is never shown (dashboardHubs.ts).
   const all = useMemo(() => withoutSuperseded(index.data?.dashboards ?? []), [index.data]);
@@ -202,7 +210,8 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
         ) : (
           <>
             <span>
-              {index.data ? `${all.length} dashboard${all.length === 1 ? "" : "s"} in ${project}` : project}
+              {/* Over a set of apps the page is the set's: it names no one app. */}
+              {index.data ? `${all.length} dashboard${all.length === 1 ? "" : "s"}${set ? "" : ` in ${project}`}` : set ? "" : project}
               {env === ENV_ALL ? " · all environments" : ""}
             </span>
             {env !== ENV_ALL && <Tag>{env}</Tag>}
@@ -388,6 +397,7 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
         <NewDashboardDialog
           mode={creating}
           env={env}
+          appPicker={appPicker}
           pending={create.isPending}
           error={create.error}
           onCancel={() => {
@@ -409,6 +419,7 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
           sourceTitle={fromTemplate.title}
           what="template"
           env={env}
+          appPicker={appPicker}
           pending={copy.isPending}
           error={copy.error}
           onCancel={() => {

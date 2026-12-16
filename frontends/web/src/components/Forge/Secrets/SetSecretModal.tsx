@@ -73,10 +73,12 @@ import { AlertTriangle, EyeOff, Lock } from "lucide-react";
 import { ConnectError, Code } from "@connectrpc/connect";
 
 import Modal from "@/components/forge-ui/modal";
+import { useAppSet } from "@/hooks/appSet";
 import { cn } from "@/lib/utils";
 import { isStepUpRequired } from "@/services/forge/secretStore";
 
 import { isStepUpCancelled } from "./useStepUpGate";
+import { AppPickerField } from "../Console/consoleAppSet";
 
 export interface SetSecretModalProps {
   open: boolean;
@@ -160,6 +162,10 @@ export function SetSecretModal({
 
   const isUpdate = existing !== null;
   const disabled = disabledReason !== null && disabledReason !== "";
+  // Over a set of apps (hooks/appSet.tsx) a new secret is one member's: the form asks which.
+  const appSet = useAppSet();
+  const [pickedApp, setPickedApp] = useState<string | null>(null);
+  const app = appSet && !isUpdate ? (pickedApp ?? appSet.members[0]?.app ?? null) : null;
 
   // Reset on every open. A modal that reopens holding the previous attempt's
   // value would keep a secret in component state indefinitely, and would also
@@ -182,7 +188,7 @@ export function SetSecretModal({
 
   const trimmedName = name.trim();
   const nameCollision =
-    !isUpdate && trimmedName !== "" && takenNames.includes(trimmedName);
+    !isUpdate && trimmedName !== "" && (app ? takenNames.includes(`${app}/${trimmedName}`) : takenNames.includes(trimmedName));
   const nameMalformed = !isUpdate && trimmedName !== "" && !NAME_PATTERN.test(trimmedName);
   // An update's name is fixed and was offered, not typed, so it is checked
   // against the store's own rule: a name the store refuses must not reach
@@ -203,7 +209,8 @@ export function SetSecretModal({
     setTouched(true);
     if (!canSubmit) return;
     await onSubmit({
-      name: trimmedName,
+      // A new secret of a set's member is written as `app/NAME`, which the store's write resolves (hooks/forge-queries.ts).
+      name: app ? `${app}/${trimmedName}` : trimmedName,
       value,
       // See the header: 0 asserts "must not exist", a version asserts "nobody
       // has written since I loaded this".
@@ -254,6 +261,7 @@ export function SetSecretModal({
          * into dev (or the reverse) is the expensive mistake this form can
          * cause, and the only defence is saying which one is selected.
          */}
+        {app && <AppPickerField value={app} onChange={setPickedApp} />}
         <p className="text-sm text-ink-muted">
           Writing to{" "}
           <span className="font-mono text-ink">{env}</span>

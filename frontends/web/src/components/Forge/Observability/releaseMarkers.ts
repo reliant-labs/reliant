@@ -14,6 +14,7 @@
 
 import { useMemo } from "react";
 
+import { appOfEnvId, canonicalEnvId, qualify, useAppSet, type AppSetValue } from "@/hooks/appSet";
 import { useReleases } from "@/hooks/observability-queries";
 import type { Promotion } from "@/services/controlPlane/observability/deliveryTypes";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
@@ -72,12 +73,13 @@ export function useReleaseMarkers(
   const delivery = useMemo(() => (scope ? deliveryScopeOf(scope, environments) : null), [scope, environments]);
   const query = useReleases(delivery, rangeMs(range), { enabled: enabled && !!delivery });
   const refetch = () => void query.refetch();
+  const set = useAppSet();
   return useMemo<ReleaseMarkers>(() => {
     if (!enabled || !scope) return { ...NONE, status: "off", refetch };
     if (!delivery) return { ...NONE, status: "ready", excluded: true, refetch };
     if (query.isLoading) return { ...NONE, status: "loading", refetch };
     if (query.error || !query.data) return { ...NONE, status: "error", error: query.error, refetch };
-    const promotions = query.data.promotions;
+    const promotions = set ? setPromotions(set, query.data.promotions) : query.data.promotions;
     const envs = new Set(promotions.map((p) => p.envId));
     return {
       ...NONE,
@@ -88,5 +90,18 @@ export function useReleaseMarkers(
       refetch,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, scope, delivery, query.isLoading, query.error, query.data]);
+  }, [enabled, scope, delivery, query.isLoading, query.error, query.data, set]);
+}
+
+/**
+ * Promotions as a set of apps shows them (hooks/appSet.tsx): each member's
+ * environment as the set's (one `prod`), a version two members share
+ * qualified (`billing/v1.8.3`).
+ */
+export function setPromotions(set: AppSetValue, promotions: readonly Promotion[]): Promotion[] {
+  return promotions.map((p) => {
+    const app = appOfEnvId(set, p.envId);
+    if (!app) return p;
+    return { ...p, envId: canonicalEnvId(set, p.envId), version: p.version ? qualify(set, "versions", app, p.version) : p.version };
+  });
 }

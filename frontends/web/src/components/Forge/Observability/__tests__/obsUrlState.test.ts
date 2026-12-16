@@ -227,8 +227,9 @@ describe("a dashboard's link (Share)", () => {
   });
 
   it("keeps the index's search and filters", () => {
-    const search = { env: "all", view: "all", q: "checkout", group: "services", source: "workspace", owner: "sean" };
+    // The group filter is `section`: `group` is the shell's project group, carried on every page.
+    const search = { env: "all", view: "all", q: "checkout", section: "services", source: "workspace", owner: "sean" };
     expect(throughTheUrl(search, forgeConsoleDashboardsSearchSchema as never).parsed).toEqual(search);
-    expect(forgeConsoleDashboardsSearchSchema.parse({ source: "template", view: "grid", group: "misc" })).toEqual({});
+    expect(forgeConsoleDashboardsSearchSchema.parse({ source: "template", view: "grid", section: "misc" })).toEqual({});
   });
 });

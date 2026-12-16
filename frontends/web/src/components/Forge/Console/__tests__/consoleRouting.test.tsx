@@ -134,6 +134,8 @@ vi.mock("@/hooks/forge-queries", () => ({
     data: projectId === "project-c" ? { kind: "report", report: { project: "gamma" } } : undefined,
   }),
   useEnvironmentShapes: () => new Map(),
+  // A set's members' live views (hooks/appSetValue.ts): nothing to read here.
+  liveViewQuery: (_transport: unknown, app: string) => ({ queryKey: ["test-live-view", app], queryFn: skipToken }),
 }));
 
 // The app switcher's list (the Apps page's query) is covered on its own.
@@ -172,19 +174,13 @@ vi.mock("@/hooks/dashboard-queries", () => ({
 }));
 
 // The projects the shell shows (severalProjects.tsx useSeveralApps): null is one
-// project; a test sets several. The blended Overview is a probe here, covered on
-// its own (Workloads/__tests__/BlendedOverview.test.tsx).
+// project; a test sets several. The pages over the set are covered on
+// their own (__tests__/groupIsOneApp.test.tsx).
 const several = vi.hoisted(() => ({ value: null as null | { mode: "many" | "all"; apps: { key: string; name: string; app: string }[] } }));
 vi.mock("../severalProjects", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../severalProjects")>()),
   useSeveralApps: () => several.value,
 }));
-vi.mock("../../Workloads/blend/BlendedOverview", () => ({
-  BlendedOverviewPage: ({ page, apps, mode }: { page: { kind: string }; apps: { app: string }[]; mode: string }) => (
-    <div data-testid="aggregate-probe" data-page={page.kind} data-apps={apps.map((app) => app.app).join(",")} data-mode={mode} />
-  ),
-}));
-
 // The org pages (slice D) are covered on their own; here they are stubs that
 // say which one rendered, so the routes' choices are what is under test.
 vi.mock("@/components/Forge/Org", async () => {
@@ -721,32 +717,26 @@ describe("the nav's model", () => {
   });
 });
 
-describe("several projects in the shell: a page's aggregate", () => {
+describe("several projects in the shell: the one-app page over their set", () => {
   const SEVERAL = { mode: "many" as const, apps: [{ key: "project-a", name: "Alpha", app: "alpha" }, { key: "project-b", name: "Beta", app: "barkshop" }] };
 
-  it("renders the Overview's registered aggregate page in place of the route's page", async () => {
+  it("renders the route's own page, with no stand-in (dev-docs/design/group-console.md)", async () => {
     several.value = SEVERAL;
     renderAt("/forge/p/alpha?env=prod");
-    const aggregate = await screen.findByTestId("aggregate-probe");
-    expect(aggregate).toHaveAttribute("data-page", "overview");
-    expect(aggregate).toHaveAttribute("data-apps", "alpha,barkshop");
-    expect(aggregate).toHaveAttribute("data-mode", "many");
-    expect(screen.getByTestId("aggregate-host")).toHaveAttribute("data-page", "overview");
-    expect(screen.queryByTestId("page")).toBeNull();
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "overview");
+    expect(screen.queryByTestId("aggregate-host")).toBeNull();
+    expect(screen.queryByTestId("several-project-sections")).toBeNull();
   });
 
   it("renders the route's own page with one project", async () => {
     renderAt("/forge/p/alpha?env=prod");
     expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "overview");
-    expect(screen.queryByTestId("aggregate-host")).toBeNull();
-    expect(screen.queryByTestId("aggregate-probe")).toBeNull();
   });
 
-  it("leaves a page with no aggregate page to its own way", async () => {
+  it("renders every list page as the route's own, for every project", async () => {
     several.value = { ...SEVERAL, mode: "all" };
     renderAt("/forge/p/alpha/storage?env=prod");
     expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "storage");
-    expect(screen.queryByTestId("aggregate-host")).toBeNull();
   });
 });
 

@@ -35,6 +35,7 @@ import { unavailableReason, type CoverageSourceUnavailableReason } from "@/servi
 import type { CoverageNode, CoverageTarget, CoverageTree, FileCoverage, LineCoverage, TestSummary } from "@/services/controlPlane/tests/types";
 import { cn } from "@/lib/utils";
 
+import { MemberConsole } from "../Console/consoleAppSet";
 import { useForgeConsole } from "../Console/consoleContext";
 import { CONTROL_FIELD } from "../controlStyles";
 import { ObsLoadingRows } from "../Observability/ObsStates";
@@ -66,7 +67,22 @@ function compact(search: CoverageSearch): Record<string, string> {
   return Object.fromEntries(Object.entries(search).filter(([, value]) => typeof value === "string" && value !== "")) as Record<string, string>;
 }
 
+/**
+ * Over a set of apps (hooks/appSet.tsx) the page is the console app's own
+ * coverage: a report is one commit of one repository, and its commit, base
+ * and lane selectors pick that repository's commits, so the members' trees
+ * are not merged into one.
+ */
 export function TestsCoveragePage() {
+  const { forgeProject } = useForgeConsole();
+  return (
+    <MemberConsole app={forgeProject}>
+      <CoveragePageOfApp />
+    </MemberConsole>
+  );
+}
+
+function CoveragePageOfApp() {
   const { href, projectId } = useForgeConsole();
   const resolved = useTestsScope("coverage");
   const raw = useSearch({ strict: false }) as CoverageSearch;

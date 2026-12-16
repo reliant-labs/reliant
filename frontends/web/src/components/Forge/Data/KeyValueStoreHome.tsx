@@ -24,6 +24,7 @@ import { KeyRound } from "lucide-react";
 import Status, { type StatusTone } from "@/components/forge-ui/status";
 import { ManagedKeyValueStorePhase } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import Tag from "@/components/forge-ui/tag";
+import { useAppSet } from "@/hooks/appSet";
 import type { ForgeHostedWorkload } from "@/services/forge/topology";
 
 import { CopyCommand } from "../Ml/Recommendations/CopyCommand";
@@ -40,6 +41,7 @@ import {
   keyValueStoreStatus,
   keyValueStoreStorage,
 } from "./keyValueStore-model";
+import { setLabels, useMemberHosted } from "./memberHosted";
 import { useManagedKeyValueStore, type ManagedKeyValueStoreState } from "./useManagedKeyValueStore";
 
 /** The deployment tier GetStatus reports a hosted key-value store under. */
@@ -50,6 +52,10 @@ export interface KeyValueStoreEntry {
   envName: string;
   verdict: { tone: StatusTone; label: string };
   reason: string;
+  /** Over a set (hooks/appSet.tsx): the member app it is read in. Undefined for one app's. */
+  app?: string;
+  /** Over a set: the name shown, `app/name` where two members use it. Else `name`. */
+  label?: string;
 }
 
 /** The key-value stores in scope, prod first, from the hosted deployments by environment. */
@@ -74,12 +80,21 @@ export function keyValueStoreEntries(hosted: ReadonlyMap<string, ReadonlyMap<str
 export function KeyValueStoreHome() {
   const { forgeProject, env } = useForgeConsole();
   const live = useAppLiveState(forgeProject, env, "24h");
-  const entries = useMemo(() => keyValueStoreEntries(live.hosted, env), [live.hosted, env]);
+  // Over a set, each member's stores, read in its own app (Data/memberHosted.ts).
+  const set = useAppSet();
+  const members = useMemberHosted(live);
+  const entries = useMemo(() => {
+    if (!set || !members) return keyValueStoreEntries(live.hosted, env);
+    const all = members.flatMap((member) => keyValueStoreEntries(member.hosted, env).map((entry) => ({ ...entry, app: member.app })));
+    return setLabels(set, all).sort(
+      (a, b) => Number(b.envName === "prod") - Number(a.envName === "prod") || a.envName.localeCompare(b.envName) || a.label.localeCompare(b.label)
+    );
+  }, [set, members, live.hosted, env]);
   if (live.envsLoading || live.hostedLoading || entries.length === 0) return null;
   return (
     <section className="space-y-3" aria-label="Key-value stores" data-testid="data-key-value-stores">
       {entries.map((entry) => (
-        <KeyValueStoreCard key={`${entry.envName}/${entry.name}`} entry={entry} orgId={live.orgId} app={forgeProject} />
+        <KeyValueStoreCard key={`${entry.envName}/${entry.label ?? entry.name}`} entry={entry} orgId={live.orgId} app={entry.app ?? forgeProject} />
       ))}
     </section>
   );
@@ -92,10 +107,10 @@ function KeyValueStoreCard({ entry, orgId, app }: { entry: KeyValueStoreEntry; o
   const memory = store ? keyValueStoreMemory(store) : null;
   const backupLine = store ? keyValueStoreBackupLine(store) : null;
   return (
-    <div className="rounded-xl border border-border bg-surface p-4" data-testid={`data-kvs-${entry.envName}-${entry.name}`}>
+    <div className="rounded-xl border border-border bg-surface p-4" data-testid={`data-kvs-${entry.envName}-${entry.label ?? entry.name}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <KeyRound className="size-4 text-ink-muted" aria-hidden="true" />
-        <h2 className="text-section text-ink">{entry.name}</h2>
+        <h2 className="text-section text-ink">{entry.label ?? entry.name}</h2>
         <span className="text-meta text-ink-muted">Key-value store</span>
         <Tag>{entry.envName}</Tag>
       </div>

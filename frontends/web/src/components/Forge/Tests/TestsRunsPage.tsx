@@ -31,6 +31,7 @@ import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_tabl
 import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
 import Status from "@/components/forge-ui/status";
 import Tag from "@/components/forge-ui/tag";
+import { expandEnvIds, useAppSet } from "@/hooks/appSet";
 import { useTestRuns } from "@/hooks/test-queries";
 import type { TestRun } from "@/services/controlPlane/tests/types";
 
@@ -86,7 +87,7 @@ export function TestsRunsPage() {
           onSearch={onSearch}
           environments={environments}
           projectId={projectId}
-          runHref={(runId) => href({ kind: "tests-run", run: runId })}
+          runHref={(runId, app) => href({ kind: "tests-run", run: runId }, undefined, app)}
         />
       )}
     </TestsFrame>
@@ -106,7 +107,8 @@ export interface TestsRunsViewProps {
   /** The project's environments: the Environment filter's options, and the names of the runs recorded against one. */
   environments?: TestsEnvironment[];
   projectId?: string | null;
-  runHref: (runId: string) => string;
+  /** `app`: the run's app, when the console shows a set of apps (hooks/appSet.tsx); undefined for the console's own. */
+  runHref: (runId: string, app?: string) => string;
   /** "Now", for relative times (tests pin it). */
   now?: number;
 }
@@ -114,6 +116,7 @@ export interface TestsRunsViewProps {
 /** The page below its header, free of the console: what tests and the preview render. */
 export function TestsRunsView({ scope, search, onSearch, environments = [], projectId, runHref, now }: TestsRunsViewProps) {
   const list = useTestRuns(scope.project, runsFiltersOf(scope.environmentId, search));
+  const set = useAppSet();
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.runs) ?? [], [list.data]);
   const filterCount = activeRunsFilterCount(search);
   // The chosen environment is the only filter: an empty list is about that environment, not about the filters.
@@ -131,7 +134,8 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
   }
   if (rows.length === 0 && filterCount === 0) return <TestsNoRunsYet projectId={projectId} />;
 
-  const envName = new Map(environments.filter((choice) => choice.id).map((choice) => [choice.id!, choice.name]));
+  // Over a set of apps a run names its own app's environment: each member's id is the set's environment's name too.
+  const envName = new Map(environments.filter((choice) => choice.id).flatMap((choice) => [choice.id!, ...expandEnvIds(set, [choice.id!])].map((id) => [id, choice.name] as const)));
   return (
     <div className="space-y-3" data-testid="tests-runs">
       <RunsFilters search={search} onSearch={onSearch} environments={environments} lanes={rows.map((r) => r.lane)} />
@@ -170,7 +174,7 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
         <RunsTable
           rows={rows}
           envName={envName}
-          runHref={(run) => runHref(run.runId)}
+          runHref={(run) => runHref(run.runId, set ? run.project || undefined : undefined)}
           now={now ?? Date.now()}
           hasMore={!!list.hasNextPage}
           loadingMore={list.isFetchingNextPage}

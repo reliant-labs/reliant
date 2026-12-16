@@ -12,13 +12,15 @@
  * Query shares.
  */
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useMatches } from "@tanstack/react-router";
 
 import { useDashboard, useDashboardIndex } from "@/hooks/dashboard-queries";
+import { useAppSet } from "@/hooks/appSet";
 import { useForgeRoster } from "@/hooks/forge-queries";
 import { useAlerts, useObservabilityOrg } from "@/hooks/observability-queries";
 import { isQueued, queuedOnLabel } from "@/services/forge/live";
+import type { DashboardSummary } from "@/services/controlPlane/observability/dashboardTypes";
 import type { Project } from "@/store/projectStore";
 
 import { displayTitle, hubOf, hubsOf, hubTabLabel } from "../Observability/Dashboards/dashboardHubs";
@@ -126,13 +128,19 @@ export function useConsoleNavModel(project: string, pathname: string, search: { 
     [org.orgId, settled, env, project, scopedEnvId],
   );
   const optionalViews = useOptionalViews(discoveryScope);
+  // Over a set of apps (hooks/appSet.tsx) the index is every member's (useDashboardIndex), and each entry names its app.
   const dashboards = useDashboardIndex(org.orgId, project, scopedEnvId);
+  const set = useAppSet();
+  const appOf = useCallback(
+    (d: DashboardSummary): { app?: string } => (set && d.ref.projectId && set.members.some((member) => member.app === d.ref.projectId) ? { app: d.ref.projectId } : {}),
+    [set],
+  );
   const starred = useMemo<ConsoleNavDashboard[]>(
     () =>
       (dashboards.data?.dashboards ?? []).flatMap((d) =>
-        d.starred && d.ref.kind !== "template" ? [{ title: displayTitle(d.title, project), dashKind: d.ref.kind, key: d.ref.key }] : [],
+        d.starred && d.ref.kind !== "template" ? [{ title: displayTitle(d.title, project), dashKind: d.ref.kind, key: d.ref.key, ...appOf(d) }] : [],
       ),
-    [dashboards.data, project],
+    [dashboards.data, project, appOf],
   );
   // A hub's tab is named by the hub and the tab ("Product analytics · Users"); anything else by its title, less the app prefix.
   const dashboardTitle = useMemo(() => {
@@ -148,7 +156,8 @@ export function useConsoleNavModel(project: string, pathname: string, search: { 
   // The Product analytics row leads to the app's hub, when it has one.
   const productAnalytics = useMemo<ProductAnalyticsHub | undefined>(() => {
     const hub = hubsOf(dashboards.data?.dashboards ?? [], project).find((candidate) => candidate.id === "product");
-    const first = hub?.tabs[0];
+    // Over a set, the console's own app's hub tab first (its link is the console's app's).
+    const first = hub?.tabs.find((tab) => tab.ref.projectId === project) ?? hub?.tabs[0];
     return hub && first && first.ref.kind !== "template"
       ? { open: { kind: "dashboard", dashKind: first.ref.kind, key: first.ref.key }, keys: hub.tabs.map((tab) => tab.ref.key) }
       : undefined;
@@ -160,10 +169,10 @@ export function useConsoleNavModel(project: string, pathname: string, search: { 
     const hubKeys = new Set(productAnalytics?.keys ?? []);
     return (dashboards.data?.dashboards ?? []).flatMap((d) =>
       (d.source === "repo" || d.source === "workspace") && !hubKeys.has(d.ref.key) && d.ref.kind !== "template" && d.ref.kind !== "builtin"
-        ? [{ title: displayTitle(d.title, project), dashKind: d.ref.kind, key: d.ref.key }]
+        ? [{ title: displayTitle(d.title, project), dashKind: d.ref.kind, key: d.ref.key, ...appOf(d) }]
         : [],
     );
-  }, [dashboards.data, project, productAnalytics]);
+  }, [dashboards.data, project, productAnalytics, appOf]);
 
   // The open dashboard's own scope (the same cached read the page makes): a
   // platform dashboard is not per environment, and the control must not imply it is.

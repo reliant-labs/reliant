@@ -43,7 +43,7 @@ import { DataDenied, DataError, DataLoading, DataNote, DataWaking } from "./Data
 import { patchSearch, type DataSearch } from "./dataUrl-model";
 import { RowPage } from "./RowPage";
 import { TableRail } from "./TableRail";
-import { useBrowsableDatabases, useDescribeDatabase } from "./useDataBrowser";
+import { useDescribeDatabase, useEnvDatabases } from "./useDataBrowser";
 
 export interface DataBrowserProps {
   /** The control-plane environment (deploy_environments.id) and its name. */
@@ -67,12 +67,17 @@ export function DataBrowser(props: DataBrowserProps) {
   return <ReaderDataBrowser key={`${reader.epoch}:${props.env.id}`} {...props} />;
 }
 
-function ReaderDataBrowser({ env, search, onNavigate, href }: DataBrowserProps) {
+function ReaderDataBrowser({ env: listedEnv, search, onNavigate, href }: DataBrowserProps) {
   const reader = useReaderSession();
-  const databases = useBrowsableDatabases(env.id);
+  // A set's environment (hooks/appSet.tsx) lists every member environment's
+  // databases; the chosen one is read in its own environment, by its own name.
+  const databases = useEnvDatabases(listedEnv.id);
   const list = useMemo(() => databases.data ?? [], [databases.data]);
   const named = list.find((db) => db.name === search.db) ?? null;
   const selected = named ?? defaultDatabase(list);
+  const target = selected ? databases.targetOf(selected.name) : null;
+  const env = useMemo(() => ({ id: target?.environmentId ?? listedEnv.id, name: listedEnv.name }), [target?.environmentId, listedEnv.id, listedEnv.name]);
+  const database = target?.database ?? selected?.name ?? null;
 
   // A bare link, or one naming a database this environment does not have, opens the default.
   // The rest of the link stays: a table that exists there too still opens.
@@ -85,6 +90,13 @@ function ReaderDataBrowser({ env, search, onNavigate, href }: DataBrowserProps) 
   const [access, setAccess] = useState<DataAccessConfirmation | null>(() => readAccess(env.id, reader));
   const [asking, setAsking] = useState(false);
   const [confirmationRequired, setConfirmationRequired] = useState(false);
+  // The reason is each environment's: a database of another member environment asks its own.
+  const [accessFor, setAccessFor] = useState(env.id);
+  if (accessFor !== env.id) {
+    setAccessFor(env.id);
+    setAccess(readAccess(env.id, reader));
+    setConfirmationRequired(false);
+  }
   const confirmationLost = useCallback(() => {
     if (!isCurrentReader(reader)) return;
     clearAccess(env.id, reader);
@@ -101,7 +113,7 @@ function ReaderDataBrowser({ env, search, onNavigate, href }: DataBrowserProps) 
 
   const readable = !!selected && selected.reachable && !isDenied(selected.policy);
   const sentAccess = audited && access ? access : undefined;
-  const describe = useDescribeDatabase(env.id, selected?.name ?? null, sentAccess, readable && !waitingForReason);
+  const describe = useDescribeDatabase(env.id, database, sentAccess, readable && !waitingForReason);
   useEffect(() => {
     if (describe.error && dataBrowserErrorKind(describe.error) === "confirmation") confirmationLost();
   }, [describe.error, confirmationLost]);
@@ -253,7 +265,7 @@ function ReaderDataBrowser({ env, search, onNavigate, href }: DataBrowserProps) 
               <RowPage
                 key={`${search.table}|${search.row}`}
                 env={env}
-                database={selected.name}
+                database={database ?? selected.name}
                 table={table}
                 tables={tables}
                 rowParam={search.row}
@@ -265,7 +277,7 @@ function ReaderDataBrowser({ env, search, onNavigate, href }: DataBrowserProps) 
             ) : (
               <DataGrid
                 env={env}
-                database={selected.name}
+                database={database ?? selected.name}
                 table={table}
                 tables={tables}
                 search={search}

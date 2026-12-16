@@ -17,8 +17,9 @@
  * a test's fixture ledger) the generated hooks read the scope's transport.
  */
 
-import type { QueryClient, QueryFunction } from "@tanstack/react-query";
+import type { QueryClient, QueryFunction, QueryKey, UseQueryOptions } from "@tanstack/react-query";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -28,7 +29,7 @@ import { deployServiceKeys, deployServiceQueries } from "@/hooks/controlplane/de
 import { connectClient } from "@/lib/connect";
 import { orgQueryEnabled, orgRequest, requestOrgOfKey, useOrgScope, withOrgFailure } from "@/lib/orgScope";
 import { useClient } from "@/lib/transportScope";
-import { DEPLOY_RUN_LIST_LIMIT, toDeployRunDetail, toDeployRuns } from "@/services/forge/deployAttempts";
+import { DEPLOY_RUN_LIST_LIMIT, toDeployRunDetail, toDeployRuns, type DeployRun } from "@/services/forge/deployAttempts";
 import {
   PROMOTIONS_PAGE,
   RELEASE_LIST_LIMIT,
@@ -45,6 +46,8 @@ import {
 } from "@/services/forge/releases";
 
 import { forgeRetry } from "./forge-model";
+import { appOfEnvId, expandEnvIds, isMergedEnvId, ownersOf, qualify, qualifyBy, useAppSet, useAppsOf } from "./appSet";
+import { useOneOrSet, type MemberResult } from "./appSetQueries";
 
 /** Every DeployService read the Releases pages make: what a promote refetches. */
 const RELEASE_READS = [
@@ -72,18 +75,28 @@ export function invalidateReleaseReadsInOrg(queryClient: QueryClient, orgId: str
  */
 export function useDeployRuns(project: string | null | undefined, env?: string) {
   const org = useOrgScope();
-  return useQuery(
+  // A set's app (hooks/appSet.tsx) is every member's deploys, newest first, each with its app.
+  const apps = useAppsOf(project);
+  const optionsFor = (app: string) =>
     withOrgFailure(
-      deployServiceQueries.listDeployAttempts(orgRequest({ project: project ?? "", environmentName: env, limit: DEPLOY_RUN_LIST_LIMIT }, org.orgId), {
-        enabled: !!project && orgQueryEnabled(org),
+      deployServiceQueries.listDeployAttempts(orgRequest({ project: app, environmentName: env, limit: DEPLOY_RUN_LIST_LIMIT }, org.orgId), {
+        enabled: !!app && orgQueryEnabled(org),
         staleTime: 0,
         retry: forgeRetry,
         refetchInterval: (query) => ((query.state.data?.attempts ?? []).some((attempt) => attempt.state === DeployAttemptState.RUNNING) ? 10_000 : 60_000),
         select: toDeployRuns,
       }),
       org,
-    ),
+    ) as unknown as UseQueryOptions<DeployRun[], Error, DeployRun[], QueryKey>;
+  const set = useAppSet();
+  const merge = useCallback(
+    (results: MemberResult<DeployRun[]>[]): DeployRun[] =>
+      results
+        .flatMap(({ app, data }) => data.map((run) => ({ ...run, project: run.project ?? app, release: qualify(set, "versions", app, run.release) })))
+        .sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? "")),
+    [set],
   );
+  return useOneOrSet(apps, optionsFor, merge);
 }
 
 /** One deploy with its log, re-read while it runs. */
@@ -105,17 +118,36 @@ export function useDeployRun(id: string | null) {
 /** The project's releases, newest first. */
 export function useProjectReleases(project: string | null | undefined) {
   const org = useOrgScope();
-  return useQuery(
-    withOrgFailure(
-      deployServiceQueries.listReleases(orgRequest({ project: project ?? "", limit: RELEASE_LIST_LIMIT }, org.orgId), {
-        enabled: !!project && orgQueryEnabled(org),
-        staleTime: 15_000,
-        retry: forgeRetry,
-        select: (res) => toProjectReleases(res, project ?? ""),
-      }),
-      org,
-    ),
-  );
+  // A set's app (hooks/appSet.tsx) is every member's releases, newest first; each names its project.
+  const apps = useAppsOf(project);
+  return useOneOrSet(apps, (app) => projectReleasesQuery(org, app), mergeReleases);
+}
+
+/** One app's releases read in `org`: useProjectReleases' query, for a set's members too (hooks/appSet.tsx). */
+export function projectReleasesQuery(org: ReturnType<typeof useOrgScope>, app: string) {
+  return withOrgFailure(
+    deployServiceQueries.listReleases(orgRequest({ project: app, limit: RELEASE_LIST_LIMIT }, org.orgId), {
+      enabled: !!app && orgQueryEnabled(org),
+      staleTime: 15_000,
+      retry: forgeRetry,
+      select: (res) => toProjectReleases(res, app),
+    }),
+    org,
+  ) as unknown as UseQueryOptions<ReleaseRecord[], Error, ReleaseRecord[], QueryKey>;
+}
+
+/**
+ * Every member's releases, newest first, each naming its project; a version
+ * two members both cut is shown as `app/version` (hooks/appSet.tsx).
+ */
+export function mergeReleases(results: MemberResult<ReleaseRecord[]>[]): ReleaseRecord[] {
+  const seen = new Set<string>();
+  const all = results.flatMap(({ app, data }) => data.map((release) => ({ ...release, project: release.project || app })));
+  const owners = ownersOf(all, (release) => release.project, (release) => release.version);
+  return all
+    .filter((release) => (seen.has(release.id) ? false : (seen.add(release.id), true)))
+    .map((release) => ({ ...release, version: qualifyBy(owners, release.project, release.version) }))
+    .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }
 
 /**
@@ -201,8 +233,11 @@ export function promotionsRequest(environmentId: string, orgId: string | null) {
 /** Each environment's promotion ledger, newest first: one cache entry per environment, shared by both pages. */
 export function useEnvPromotions(environmentIds: readonly string[]): Map<string, PromotionsEntry> {
   const org = useOrgScope();
+  // A set's environment (hooks/appSet.tsx) is every member's of that name: one ledger, newest first.
+  const set = useAppSet();
+  const read = expandEnvIds(set, environmentIds);
   const results = useQueries({
-    queries: environmentIds.map((id) =>
+    queries: read.map((id) =>
       withOrgFailure(
         deployServiceQueries.listPromotions(promotionsRequest(id, org.orgId), {
           enabled: orgQueryEnabled(org),
@@ -214,11 +249,32 @@ export function useEnvPromotions(environmentIds: readonly string[]): Map<string,
       ),
     ),
   });
-  const byId = new Map<string, PromotionsEntry>();
-  environmentIds.forEach((id, index) => {
+  const byMember = new Map<string, PromotionsEntry>();
+  read.forEach((id, index) => {
     const result = results[index];
-    byId.set(id, { data: result?.data, isLoading: !!result?.isLoading, error: result?.error ?? null });
+    byMember.set(id, { data: result?.data, isLoading: !!result?.isLoading, error: result?.error ?? null });
   });
+  const byId = new Map<string, PromotionsEntry>();
+  for (const id of environmentIds) {
+    if (!isMergedEnvId(id)) {
+      byId.set(id, byMember.get(id) ?? { isLoading: false, error: null });
+      continue;
+    }
+    const memberIds = expandEnvIds(set, [id]);
+    const entries = memberIds.map((member) => byMember.get(member)!);
+    const answered = memberIds.filter((member) => byMember.get(member)!.data);
+    byId.set(id, {
+      // One ledger, newest first; each promotion's version as the set names it.
+      data:
+        answered.length > 0
+          ? answered
+              .flatMap((member) => byMember.get(member)!.data!.map((promotion) => ({ ...promotion, releaseVersion: qualify(set, "versions", appOfEnvId(set, member), promotion.releaseVersion) })))
+              .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+          : undefined,
+      isLoading: entries.some((entry) => entry.isLoading),
+      error: entries.length > 0 && entries.every((entry) => entry.error) ? entries[0]!.error : null,
+    });
+  }
   return byId;
 }
 

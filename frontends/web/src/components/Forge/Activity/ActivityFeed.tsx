@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { Bot, Database, HardDrive, User } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
-import { useActivity } from "@/hooks/observability-queries";
+import { useActivityFeed } from "@/hooks/activitySetQueries";
 import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
 import type { DeliveryScope } from "@/services/controlPlane/observability/deliveryTypes";
 
@@ -70,7 +70,7 @@ export function ActivityFeed({
   empty: string;
   testId?: string;
 }) {
-  const feed = useActivity(scope, target ?? {});
+  const feed = useActivityFeed(scope, target ?? {});
   const events = feed.data?.pages.flatMap((page) => page.events) ?? [];
   if (feed.isLoading) return <ObsLoadingRows rows={3} testId={`${testId}-loading`} />;
   if (feed.error && !feed.data) {

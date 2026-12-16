@@ -139,13 +139,16 @@ export function groupCatalogOverlay(): FixturePack {
   });
 }
 
-/** shop, billing and search deployed, ledger not, in the group Storefront. */
-export function groupWorldPack(): FixturePack {
+/**
+ * shop, billing and search deployed, ledger not, in the group Storefront.
+ * `split`: shop's three services told one per app (multiApp.ts SPLIT_KEEP).
+ */
+export function groupWorldPack({ split = false }: { split?: boolean } = {}): FixturePack {
   return defineFixturePack({
-    name: "group-world",
+    name: split ? "group-world-split" : "group-world",
     extends: [
       shopAppPack({ org: DEMO_ORG }),
-      defineFixturePack({ name: "group-world-console", scenario: () => multiAppScenario() }),
+      defineFixturePack({ name: "group-world-console", scenario: () => multiAppScenario(undefined, undefined, { split }) }),
       groupCatalogOverlay(),
     ],
   });

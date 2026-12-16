@@ -33,6 +33,8 @@ import Input from "@/components/forge-ui/input";
 import Label from "@/components/forge-ui/label";
 import Link from "@/components/forge-ui/link";
 import Modal from "@/components/forge-ui/modal";
+import { isSetFocus, useAppSet } from "@/hooks/appSet";
+import { AppPickerField, useDefaultMember } from "../Console/consoleAppSet";
 import {
   useAppDeletion,
   useAppDeletionFlow,
@@ -68,12 +70,14 @@ export type SecretsHref = (env: string) => string;
 // ── The danger zone ─────────────────────────────────────────────────────────
 
 export function DeleteAppSection({ project, secretsHref }: { project: string; secretsHref?: SecretsHref }) {
+  // Over a set of apps (hooks/appSet.tsx) the dialog asks which (Console/consoleAppSet.tsx AppPickerField).
+  const several = isSetFocus(useAppSet(), project);
   const deletion = useAppDeletion(project);
   const authority = useOrgAuthority();
   const lock = useObsReadOnly();
   const [open, setOpen] = useState(false);
   // Not answered, refused, or already scheduled (the banner says so): nothing here.
-  if (!deletion.isSuccess || deletion.data !== null) return null;
+  if (!several && (!deletion.isSuccess || deletion.data !== null)) return null;
   const member = authority === "member";
   return (
     <Card padding="none" data-testid="delete-app-section">
@@ -83,7 +87,7 @@ export function DeleteAppSection({ project, secretsHref }: { project: string; se
           title="Delete app"
           description={
             <>
-              Stops every environment of <span className="font-mono text-ink">{project}</span> now, and purges it
+              Stops every environment of {several ? "the app you choose" : <span className="font-mono text-ink">{project}</span>} now, and purges it
               after {APP_DELETION_GRACE_DAYS} days. You can cancel until then.
             </>
           }
@@ -113,6 +117,21 @@ export function DeleteAppSection({ project, secretsHref }: { project: string; se
 // ── The banner ──────────────────────────────────────────────────────────────
 
 export function AppDeletionBanner({ project, secretsHref }: { project: string; secretsHref?: SecretsHref }) {
+  // Over a set of apps (hooks/appSet.tsx): each member scheduled for deletion says so, as it does alone.
+  const set = useAppSet();
+  if (isSetFocus(set, project)) {
+    return (
+      <>
+        {set.members.map((member) => (
+          <OneAppDeletionBanner key={member.app} project={member.app} secretsHref={secretsHref} />
+        ))}
+      </>
+    );
+  }
+  return <OneAppDeletionBanner project={project} secretsHref={secretsHref} />;
+}
+
+function OneAppDeletionBanner({ project, secretsHref }: { project: string; secretsHref?: SecretsHref }) {
   const deletion = useAppDeletion(project);
   const authority = useOrgAuthority();
   const lock = useObsReadOnly();
@@ -196,7 +215,7 @@ function DeletionTimes({ deletion }: { deletion: AppDeletion }) {
 
 export function DeleteAppDialog({
   open,
-  project,
+  project: consoleApp,
   onClose,
   secretsHref,
 }: {
@@ -205,6 +224,10 @@ export function DeleteAppDialog({
   onClose: () => void;
   secretsHref?: SecretsHref;
 }) {
+  // Over a set of apps, the app is the one picked (AppPickerField); alone, the console's.
+  const [picked, setPicked] = useState<string | null>(null);
+  const fallback = useDefaultMember(consoleApp);
+  const project = picked ?? fallback;
   const [typed, setTyped] = useState("");
   const flow = useAppDeletionFlow(project, "schedule", { onDone: () => close(true) });
   const busy = isBusy(flow.state);
@@ -223,6 +246,13 @@ export function DeleteAppDialog({
       <div className="space-y-4 text-sm text-ink" data-testid="delete-app-dialog" data-phase={flow.state.phase}>
         {confirming ? (
           <>
+            <AppPickerField
+              value={project}
+              onChange={(app) => {
+                setPicked(app);
+                setTyped("");
+              }}
+            />
             <DeleteOutcome project={project} />
             <FormField className="forge-ui">
               <Label>Type {project} to confirm</Label>

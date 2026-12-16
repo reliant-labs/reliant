@@ -18,7 +18,8 @@ import { authorLabel, bindingChips, STORE_LABEL, TRUST_LABEL } from "./runbookMo
 
 /** Where a Runbooks surface links: a page, and the evidence a revision cites. */
 export interface RunbookHrefs {
-  page: (name: string) => string;
+  /** `app`: the member a page is of, over a set of apps (hooks/appSet.tsx); absent, the console's. */
+  page: (name: string, app?: string) => string;
   issue: (issueId: string) => string;
   trace: (traceId: string) => string;
   chat: (chatId: string) => string;

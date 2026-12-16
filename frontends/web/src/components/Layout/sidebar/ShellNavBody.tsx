@@ -14,6 +14,7 @@
 import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 
 import { appScope, AppScopeProvider } from "@/fixtures/scope";
+import { AppSetProvider } from "@/hooks/appSet";
 import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
 import { useGtmOrgSwitch } from "@/components/Gtm/shared/orgEnablement";
 import { settingsPath } from "@/lib/paths";
@@ -22,6 +23,7 @@ import { useGtmAccess } from "../../Gtm/shared/access";
 import { consolePageOf, orgPageOf } from "../../Forge/Console/paths";
 import type { GroupedNavInput } from "../../Forge/Console/consoleNavModel";
 import { useConsoleNavModel, type ConsoleNavModel } from "../../Forge/Console/useConsoleNavModel";
+import { useConsoleAppSet } from "../../Forge/Console/consoleAppSet";
 import type { NavConfig, NavCtx } from "./navConfig/types";
 import { isAtOrBelow } from "./navLocation";
 import { NavRenderer, type NavigateOptions, type NavSlots } from "./NavRenderer";
@@ -51,12 +53,32 @@ export function ShellNavBody(props: ShellNavBodyProps) {
 
 function NavWithConsole({ app, ...props }: ShellNavBodyProps & { app: string }) {
   if (appScope(app)) return <NavWithScopedConsole app={app} {...props} />;
+  if (props.shell.mode !== "one") return <NavWithSetConsole app={app} {...props} />;
   return <NavWithLiveConsole app={app} {...props} />;
 }
 
 function NavWithLiveConsole({ app, ...props }: ShellNavBodyProps & { app: string }) {
   const model = useConsoleNavModel(app, props.pathname, props.search);
   return <NavBody {...props} console={model} />;
+}
+
+/**
+ * The console model while the shell shows several apps: read over their set
+ * (Forge/Console/consoleAppSet.tsx), as the console's pages are, so the nav's
+ * dashboards, badges and hub are the set's. It is lifted out of the set's
+ * provider before paint, so the nav's slots stay outside it.
+ */
+function NavWithSetConsole({ app, ...props }: ShellNavBodyProps & { app: string }) {
+  const set = useConsoleAppSet(app, props.pathname, props.search.only);
+  const [model, setModel] = useState<ConsoleNavModel | null>(null);
+  return (
+    <>
+      <AppSetProvider value={set}>
+        <ScopedConsoleModel app={app} pathname={props.pathname} search={props.search} onModel={setModel} />
+      </AppSetProvider>
+      <NavBody {...props} console={model} />
+    </>
+  );
 }
 
 /**

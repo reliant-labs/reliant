@@ -31,6 +31,7 @@
 
 import { useEffect, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { useAppsOf } from "@/hooks/appSet";
 import { AlertTriangle, Database, KeyRound, Loader2 } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -70,7 +71,9 @@ function keptOn(iso: string | undefined): string | null {
 
 export function RetainedDatabases({ project }: { project: string }) {
   const allChecks = useKeptDataChecks((state) => state.checks);
-  const checks = allChecks.filter((check) => check.project === "" || check.project === project);
+  // Over a set of apps (hooks/appSet.tsx): every member's kept databases.
+  const apps = useAppsOf(project);
+  const checks = allChecks.filter((check) => check.project === "" || apps.includes(check.project));
   const retained = useRetainedDatabases({
     enabled: project !== "",
     refetchInterval: checks.length > 0 ? keptDataPoll.intervalMs : false,
@@ -128,7 +131,7 @@ export function RetainedDatabases({ project }: { project: string }) {
       </>
     );
   }
-  const rows = listed.filter((row) => row.project === project);
+  const rows = listed.filter((row) => apps.includes(row.project));
   if (rows.length === 0) return checkNotices || null;
 
   const canPurge = authority !== "member";

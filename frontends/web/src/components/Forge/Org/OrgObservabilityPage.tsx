@@ -77,8 +77,8 @@ export function OrgObservabilityPage() {
   }, [data, chosenKey]);
   const place = useMemo(() => ({ kind: "org" as const, environments, apps }), [environments, apps]);
 
-  // An app console's environment scope, carried here by its hand-over (Console/severalProjects.tsx
-  // ToOrgObservability): the environment of that name in every app on the page, as the panel's own
+  // An app console's environment scope, carried here by a link (`?env=`): the environment of that
+  // name in every app on the page, as the panel's own
   // `envs` filter, which an explicit `envs` wins over. `all` is no filter. The key then leaves the URL.
   // Strict, as the group console is: an environment none of these apps has is NOT turned into no
   // filter (every environment's telemetry); it stays in the URL, nothing is read, and the page says so.

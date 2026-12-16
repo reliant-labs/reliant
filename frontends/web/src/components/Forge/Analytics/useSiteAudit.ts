@@ -21,6 +21,7 @@ import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { siteAuditServiceKeys, useGetSiteAudit, useRunSiteAudit as useRunSiteAuditRpc } from "@/hooks/controlplane/site-audit-service-hooks_gen";
+import { isMergedEnvId, memberEnv, mergedEnvName, ownerOf, useAppSet, type AppSetValue } from "@/hooks/appSet";
 import { useCloudEnvStatuses, useLiveView } from "@/hooks/forge-queries";
 import { useObservabilityOrg } from "@/hooks/observability-queries";
 
@@ -55,12 +56,30 @@ export function useAuditTarget(): { target: AuditTarget; sites: AuditSite[]; loa
 export function useSiteAudit(target: { envId: string; frontend: string } | null, { enabled = true }: { enabled?: boolean } = {}) {
   const org = useObservabilityOrg();
   const orgId = org.orgId ?? undefined;
-  const req = target ? { selector: { case: "latest" as const, value: { environmentId: target.envId, frontend: target.frontend } }, orgId } : { selector: { case: undefined } };
+  const read = useMemberSite(target);
+  const req = read ? { selector: { case: "latest" as const, value: { environmentId: read.envId, frontend: read.frontend } }, orgId } : { selector: { case: undefined } };
   return useGetSiteAudit(req, {
-    enabled: enabled && !!target && !!orgId,
+    enabled: enabled && !!read && !!orgId,
     select: siteAuditOf,
     refetchInterval: (query) => (query.state.data?.inProgress ? SITE_AUDIT_POLL_MS : false),
   });
+}
+
+/**
+ * The site a read or a write names: over a set of apps (hooks/appSet.tsx) a
+ * site is one member's, in its own environment under the name it knows;
+ * `target` as it is outside a set.
+ */
+export function useMemberSite<T extends { envId: string; frontend: string }>(target: T | null): { envId: string; frontend: string } | null {
+  const set = useAppSet();
+  return target && set && isMergedEnvId(target.envId) ? memberSite(set, target) : target;
+}
+
+/** A site of the set (a merged environment, a name maybe `app/name`) as its member knows it; null when no member has it there. */
+function memberSite(set: AppSetValue, target: { envId: string; frontend: string }): { envId: string; frontend: string } | null {
+  const owner = ownerOf(set, "workloads", target.frontend);
+  const env = owner.app ? memberEnv(set, owner.app, mergedEnvName(target.envId)) : null;
+  return env ? { envId: env.id, frontend: owner.name } : null;
 }
 
 /** RunSiteAudit; on success every cached audit read refreshes, so the view shows the queued one. */

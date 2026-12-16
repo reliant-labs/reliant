@@ -129,6 +129,12 @@ export function referenceEnv(envs: readonly ReleaseEnv[]): ReleaseEnv | null {
 
 interface EnvState {
   base: string | null;
+  /**
+   * Every release live for the whole environment: `base`, and over a set of
+   * apps (hooks/appSet.tsx) each member's own, its ledger's promotions naming
+   * their member environment.
+   */
+  bases: Set<string>;
   basePromotion: ReleasePromotion | null;
   followUps: ReleasePromotion[];
   ran: Set<string>;
@@ -137,8 +143,20 @@ interface EnvState {
 }
 
 function envState(env: ReleaseEnv, promotions: ReleasePromotion[] | undefined): EnvState {
+  // One ledger holding several environments' promotions (a set's): each read on its own, then joined, newest member first.
+  const ids = new Set((promotions ?? []).map((promotion) => promotion.environmentId).filter(Boolean));
+  if (ids.size > 1) {
+    const parts = [...ids].map((id) => envState(env, promotions!.filter((promotion) => promotion.environmentId === id)));
+    const lead = parts[0]!;
+    return {
+      ...lead,
+      bases: new Set(parts.flatMap((part) => [...part.bases])),
+      followUps: parts.flatMap((part) => part.followUps),
+      ran: new Set(parts.flatMap((part) => [...part.ran])),
+    };
+  }
   if (!promotions || promotions.length === 0) {
-    return { base: env.current || null, basePromotion: null, followUps: [], ran: new Set(env.current ? [env.current] : []), fromLedger: false };
+    return { base: env.current || null, bases: new Set(env.current ? [env.current] : []), basePromotion: null, followUps: [], ran: new Set(env.current ? [env.current] : []), fromLedger: false };
   }
   // Scoped deploys since the last whole-release promotion, newest first. A
   // component runs what its NEWEST scoped deploy put there, so a newer one
@@ -159,6 +177,7 @@ function envState(env: ReleaseEnv, promotions: ReleasePromotion[] | undefined): 
   }
   return {
     base: basePromotion?.releaseVersion ?? null,
+    bases: new Set(basePromotion ? [basePromotion.releaseVersion] : []),
     basePromotion,
     followUps,
     ran: new Set(promotions.map((p) => p.releaseVersion)),
@@ -252,7 +271,7 @@ export function buildReleaseModel(
       const state = states.get(env.name)!;
       const followUp = state.followUps.find((p) => p.releaseVersion === release.version);
       cells[env.name] =
-        state.base === release.version
+        state.bases.has(release.version)
           ? { state: "live", targets: [] }
           : followUp
             ? { state: "partial", targets: followUp.targets }

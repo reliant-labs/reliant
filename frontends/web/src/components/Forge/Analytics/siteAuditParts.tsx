@@ -24,7 +24,7 @@ import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { ObsError } from "../Observability/ObsStates";
 import { formatDelta, inProgressWords, scoreDelta, categoryScore, type AuditCategory, type AuditSite, type AuditTarget, type SiteAudit } from "./siteAuditModel";
 import { rateScore, type Rating } from "./speedInsightsModel";
-import { useRunSiteAudit, useSiteAuditScores } from "./useSiteAudit";
+import { useMemberSite, useRunSiteAudit, useSiteAuditScores } from "./useSiteAudit";
 
 /** A rating's ink (text) and stroke (the ring): semantic status tokens. */
 export const SCORE_INK: Record<Rating, string> = { good: "text-success-ink", ni: "text-warning-ink", poor: "text-danger-ink" };
@@ -158,6 +158,7 @@ export const RERUN_READ_ONLY_WORDS = "In a live project an audit runs after ever
  */
 export function RerunButton({ audit, envId, frontend }: { audit: SiteAudit | undefined; envId: string; frontend: string }) {
   const run = useRunSiteAudit();
+  const site = useMemberSite({ envId, frontend });
   const { orgId } = useObservabilityOrg();
   const readOnly = useObsReadOnly();
   if (readOnly.readOnly) {
@@ -181,8 +182,8 @@ export function RerunButton({ audit, envId, frontend }: { audit: SiteAudit | und
         size="sm"
         leftIcon={<RefreshCw />}
         loading={run.isPending}
-        disabled={busy || spent || !orgId}
-        onClick={() => orgId && run.mutate({ environmentId: envId, frontend, orgId })}
+        disabled={busy || spent || !orgId || !site}
+        onClick={() => orgId && site && run.mutate({ environmentId: site.envId, frontend: site.frontend, orgId })}
         title={spent && quota?.resetsAtMs ? `Re-runs reset ${formatIn(quota.resetsAtMs)}` : undefined}
       >
         Re-run

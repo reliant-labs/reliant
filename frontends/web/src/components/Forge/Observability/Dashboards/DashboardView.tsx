@@ -67,6 +67,7 @@ import {
 import { useArchiveDashboard, usePromoteDashboardToCode, useRestoreDashboardVersion, useSaveAsCopy, useSaveDashboard } from "@/hooks/controlplane/dashboard-service-hooks_gen";
 import { panelRead, useAlertHistory, useObservabilityOrg, usePanelQuery, useReleases, useServiceOverview } from "@/hooks/observability-queries";
 import { useEscapeLayer } from "@/hooks/useEscapeLayer";
+import { canonicalEnvId, memberEnv, useAppSet } from "@/hooks/appSet";
 import {
   dashboardRefRequest,
   promotedDashboardOf,
@@ -288,9 +289,15 @@ export function DashboardView({ project, dashRef, env: consoleEnv, environments:
     () => platform || search.alerts === false ? [] : alertBands(history.data ?? [], scopeEnvIds, Date.now(), search.service),
     [platform, history.data, scopeEnvIds, search.service, search.alerts]
   );
+  // Over a set of apps (hooks/appSet.tsx) a promotion names its member's environment: the roster's is the set's.
+  const set = useAppSet();
+  const promoted = useMemo(
+    () => (set ? (promotions.data?.promotions ?? []).map((p) => ({ ...p, envId: canonicalEnvId(set, p.envId) })) : (promotions.data?.promotions ?? [])),
+    [set, promotions.data]
+  );
   const now = Date.now();
-  const releaseCompare = platform ? PLATFORM_NO_RELEASE : compareTarget("release", range, promotions.data?.promotions ?? [], envId, now);
-  const asked = platform && compare === "release" ? PLATFORM_NO_RELEASE : compareTarget(compare, range, promotions.data?.promotions ?? [], envId, now);
+  const releaseCompare = platform ? PLATFORM_NO_RELEASE : compareTarget("release", range, promoted, envId, now);
+  const asked = platform && compare === "release" ? PLATFORM_NO_RELEASE : compareTarget(compare, range, promoted, envId, now);
   // A default the scope cannot honour (a release comparison over every
   // environment) opens without one, quietly: the viewer asked for nothing.
   const target: CompareTarget = asked.mode === "unavailable" && search.compare === undefined ? { mode: "off" } : asked;
@@ -303,13 +310,15 @@ export function DashboardView({ project, dashRef, env: consoleEnv, environments:
   const [dialog, setDialog] = useState<"copy" | "promote" | "archive" | null>(null);
   const writeOptions = useDashboardWriteOptions(orgId);
   const copy = useSaveAsCopy(writeOptions);
+  // Over a set of apps a dashboard is its own app's: a copy or a save is that member's, in its environments.
+  const writer = set && set.members.some((member) => member.app === dashRef.projectId) ? dashRef.projectId : project;
   const copyRequest = (input: { title: string; scope: "scope" | "all" }) =>
     saveAsCopyRequest({
       orgId: orgId as string,
       from: dashRef,
-      projectId: project,
+      projectId: writer,
       title: input.title,
-      envScope: envScopeOf(input.scope, env, (name) => environments.find((candidate) => candidate.name === name)?.id),
+      envScope: envScopeOf(input.scope, env, (name) => (set ? memberEnv(set, writer, name)?.id : environments.find((candidate) => candidate.name === name)?.id)),
     });
   const promote = usePromoteDashboardToCode(writeOptions);
   const promoteVersion = (version: number | undefined) => promote.mutate(promoteDashboardToCodeRequest(orgId as string, dashRef, version));
@@ -365,7 +374,7 @@ export function DashboardView({ project, dashRef, env: consoleEnv, environments:
   const editable = !summary.readOnly && docCanWrite && !search.version && !search.release;
   const writeVersion = (next: Dashboard, message: string, done?: () => void) =>
     save.mutate(
-      saveDashboardRequest({ orgId: orgId as string, projectId: project, slug: dashRef.key, spec: next, baseVersion: currentVersion, message }),
+      saveDashboardRequest({ orgId: orgId as string, projectId: writer, slug: dashRef.key, spec: next, baseVersion: currentVersion, message }),
       { onSuccess: () => done?.() }
     );
   const shown = layout ?? spec;

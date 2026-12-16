@@ -15,6 +15,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Link from "@/components/forge-ui/link";
 import { ConsolePageHeader } from "../Console/severalSectionContext";
+import { useAppsOf } from "@/hooks/appSet";
 import { usePanelQuery } from "@/hooks/observability-queries";
 import { cn } from "@/lib/utils";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
@@ -74,7 +75,9 @@ const ALL_SITES = "";
  */
 export function SitePicker({ scope, range }: { scope: ObsScope | null; range: RangePreset }) {
   const { site, setSite } = useSiteChoice();
-  const project = scope?.projectId ?? "";
+  // Over a set of apps (hooks/appSet.tsx) the console's app is every member: the SQL names them all.
+  const apps = useAppsOf(scope?.projectId ?? "");
+  const project = apps.length > 1 ? apps : (scope?.projectId ?? "");
   const panel = useMemo(() => sitesPanel(project), [project]);
   const sites = siteRows(usePanelQuery(scope, range, panel, []).data);
   if (sites.length < 2 && !site) return null;

@@ -22,6 +22,7 @@ import { useForgeDomains } from "@/hooks/forge-domain-queries";
 import { useCloudEnvStatus, useCloudEnvStatuses, useEnvironmentShape, useEnvironmentShapes, useSetWorkloadRunState } from "@/hooks/forge-queries";
 import { invalidateAllObservability } from "@/hooks/observability-queries";
 import { useEnvPromotions } from "@/hooks/release-queries";
+import { isMergedEnvId, ownerOf, qualify, useAppSet } from "@/hooks/appSet";
 import { isPlacedKind, type LiveEnvKind } from "@/services/forge/live";
 import { restartWorkload, type RestartedWorkload } from "@/services/forge/cloudEnvs";
 import type { ForgeHostedWorkload } from "@/services/forge/topology";
@@ -53,6 +54,7 @@ import { TourOfferCard } from "../../Onboarding/TourOffer";
 /** The roster's recorded, deployed environments as the Overview's strip needs them: prod first, previews last. */
 export function useStripEnvs(): { envs: StripEnv[]; loading: boolean } {
   const { roster, forgeProject } = useForgeConsole();
+  const set = useAppSet();
   const names = usePromoterNames(forgeProject);
   // The declared workloads matter only where nothing is placed to observe
   // (an unplaced env with declared services and no telemetry is "Unobserved"),
@@ -72,6 +74,9 @@ export function useStripEnvs(): { envs: StripEnv[]; loading: boolean } {
               id: live.id,
               name: candidate.name,
               release: live.release,
+              ...(set && isMergedEnvId(live.id)
+                ? { releases: (set.membersOfEnv.get(live.id) ?? []).filter((member) => member.release).map((member) => qualify(set, "versions", member.project, member.release)) }
+                : {}),
               promotedAt: live.promotedAt,
               promotedBy: promoterOf(live, names),
               preview: live.kind === "preview",
@@ -81,7 +86,7 @@ export function useStripEnvs(): { envs: StripEnv[]; loading: boolean } {
           ];
         })
         .sort((a, b) => Number(a.preview) - Number(b.preview) || (a.name === "prod" ? -1 : b.name === "prod" ? 1 : a.name.localeCompare(b.name))),
-    [roster.envs, names, shapes]
+    [roster.envs, names, shapes, set]
   );
   return { envs, loading: roster.isLoading || roster.resolvingName };
 }
@@ -130,23 +135,56 @@ export function useRollback(envs: readonly { id: string; name: string; release: 
   rollback: OverviewRollback;
   dialog: React.ReactNode;
 } {
-  const long = useMemo(() => envs.filter((candidate) => !candidate.preview && candidate.release), [envs]);
+  // Over a set of apps (hooks/appSet.tsx) an environment is each member's of that name, each with
+  // its own ledger and its own way back: the targets are the members' envs, read by their own ids.
+  const set = useAppSet();
+  const long = useMemo(
+    () =>
+      envs
+        .filter((candidate) => !candidate.preview && candidate.release)
+        .flatMap((candidate) =>
+          set && isMergedEnvId(candidate.id)
+            ? (set.membersOfEnv.get(candidate.id) ?? []).filter((member) => member.release).map((member) => ({ id: member.id, name: member.name, release: member.release, app: member.project }))
+            : [{ id: candidate.id, name: candidate.name, release: candidate.release, app: undefined as string | undefined }]
+        ),
+    [envs, set]
+  );
   const ledgers = useEnvPromotions(long.map((candidate) => candidate.id));
   const key = long.map((candidate) => `${candidate.id}:${ledgers.get(candidate.id)?.data?.[0]?.id ?? ""}`).join(",");
-  const targets = useMemo(
-    () => rollbackTargets(long, new Map(long.map((candidate) => [candidate.id, ledgers.get(candidate.id)?.data]))),
+  const { targets, byApp } = useMemo(() => {
+    const byApp = new Map<string, RollbackTarget>();
+    const targets = new Map<string, RollbackTarget>();
+    for (const candidate of long) {
+      const found = rollbackTargets([candidate], new Map([[candidate.id, ledgers.get(candidate.id)?.data]])).get(candidate.name);
+      if (!found) continue;
+      if (!candidate.app) {
+        targets.set(candidate.name, found);
+        continue;
+      }
+      const target = { ...found, app: candidate.app, current: qualify(set, "versions", candidate.app, found.current), previous: qualify(set, "versions", candidate.app, found.previous) };
+      byApp.set(`${candidate.app}\u0000${candidate.name}`, target);
+    }
+    return { targets, byApp };
     // `ledgers` is a fresh Map per render; `key` changes when a ledger's head moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [long, key]
-  );
+  }, [long, key, set]);
   const { control, dialog } = usePromoteFlow();
   const rollback = useMemo<OverviewRollback>(
     () => ({
       targets,
-      onRollback: (target: RollbackTarget) => control.onPromote({ version: target.previous, env: target.env, intent: "rollback" }),
+      // An item's own member: the one running its workload, else the one member with that environment.
+      targetOf: set
+        ? (item) => {
+            const owner = item.workload ? ownerOf(set, "workloads", item.workload).app : undefined;
+            if (owner) return byApp.get(`${owner}\u0000${item.envName}`);
+            const candidates = [...byApp.values()].filter((target) => target.env === item.envName);
+            return candidates.length === 1 ? candidates[0] : undefined;
+          }
+        : undefined,
+      onRollback: (target: RollbackTarget) => control.onPromote({ version: target.previous, env: target.env, intent: "rollback", app: target.app }),
       blockedReason: control.blockedReason,
     }),
-    [targets, control]
+    [targets, byApp, set, control]
   );
   return { rollback, dialog };
 }

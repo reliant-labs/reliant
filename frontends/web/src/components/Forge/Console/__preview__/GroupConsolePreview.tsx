@@ -2,8 +2,8 @@
 
 /**
  * DEV-ONLY: the GROUP console (dev-docs/design/group-console.md): the real
- * console (route tree, ConsoleLayout, the blended pages the aggregate
- * registry hosts) with the shell showing a project GROUP, over the multi-app
+ * console (route tree, ConsoleLayout and the one-app pages, over the group's
+ * apps as one: Console/consoleAppSet.tsx) with the shell showing a project GROUP, over the multi-app
  * fixture world (src/fixtures/shop/groupWorld.ts): `shop`, `billing` and
  * `search` deployed in dev / staging / prod, and `ledger`, which is not.
  * shop's prod fails its health gate and fires an alert, billing has a deploy
@@ -20,6 +20,7 @@
  *                                                         experiments analytics events dashboards
  *   …&env=staging|dev|all   …&range=1h|6h|24h|7d   …&only=billing   …&scope=all|a,b   …&dark=1&scheme=pure-black
  *   …&devtools=0                                          without the harness's pickers (for screenshots)
+ *   …&world=split                                         shop's three services told one per app (multiApp.ts SPLIT_KEEP)
  *
  * `scope` is `group` (default), `all` (`?projects=all`), or a comma list of
  * apps (`?projects=<ids>`). `path` opens any console path instead of a case.
@@ -100,7 +101,7 @@ function GroupNav({ pathname, search, onNavigate }: ShellNavProps) {
           <SidebarOrgRow>
             <ForgeBrand />
           </SidebarOrgRow>
-          <SidebarProjectLabel name={shell.lensName ?? "All projects"} />
+          <SidebarProjectLabel name={shell.lensName ?? (shell.ids.length === 1 ? shell.name : null) ?? "All projects"} />
         </>
       }
     />
@@ -116,6 +117,7 @@ function GroupShellFrame({ children }: { children: ReactNode }) {
 }
 
 const PACK = groupWorldPack();
+const SPLIT_PACK = groupWorldPack({ split: true });
 const SERVE: FixtureServeOptions = { ...SHOP_SERVE, interceptors: [logged("group-console-preview"), latency(40)] };
 
 type PreviewSearch = {
@@ -125,6 +127,7 @@ type PreviewSearch = {
   range?: string;
   only?: string;
   scope?: string;
+  world?: string;
   dark?: boolean | string | number;
   scheme?: string;
 };
@@ -148,9 +151,9 @@ export default function GroupConsolePreview() {
   const project = useMemo(() => ({ ...shopProject(), id: groupWorldProjectId(app) }), [app]);
   return (
     <ConsoleFixturePreview
-      key={path}
+      key={`${search.world ?? ""}:${path}`}
       path={path}
-      pack={PACK}
+      pack={search.world === "split" ? SPLIT_PACK : PACK}
       serve={SERVE}
       project={project}
       frame={GroupShellFrame}

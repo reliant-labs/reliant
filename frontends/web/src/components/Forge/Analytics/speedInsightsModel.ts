@@ -229,7 +229,7 @@ export function speedPanel(kind: SpeedPanelKind, device: Device, percentile: Per
 }
 
 /** The sites that sent web vitals in the window, busiest first: the site picker's choices (header). */
-export function sitesPanel(project = ""): Panel {
+export function sitesPanel(project: string | readonly string[] = ""): Panel {
   const sql = ["SELECT ResourceAttributes['service.name'] AS service,\n       " + VIEWS, ...WHERE("any", project), "GROUP BY service", "ORDER BY views DESC", "LIMIT 50"].join("\n");
   return { id: speedPanelId("sites"), title: "Web vitals: sites", kind: "sql", signal: "", series: [], sql };
 }

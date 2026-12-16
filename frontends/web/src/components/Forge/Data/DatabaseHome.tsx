@@ -42,6 +42,9 @@ import { cn } from "@/lib/utils";
 import type { ObsScope, Workload } from "@/services/controlPlane/observability/types";
 import { RANGE_LABELS, type RangePreset } from "@/services/controlPlane/observability/window";
 
+import { useAppSet, type AppSetValue } from "@/hooks/appSet";
+
+import { MemberConsole } from "../Console/consoleAppSet";
 import { useForgeConsole } from "../Console/consoleContext";
 import { ENV_ALL } from "../Console/envScope";
 import { formatBytes, formatCores } from "../Observability/format";
@@ -54,6 +57,7 @@ import { DATABASE_WAKING, databaseHoldOf, databasesBeingWoken, wakeOutcomeText, 
 import { BackupsPanel } from "./Backups/BackupsPanel";
 import { BackupsSummary } from "./Backups/BackupsSummary";
 import { databaseHold, databaseLiveStatus } from "./databaseStatus-model";
+import { memberWorkloads, setLabels, useMemberHosted, type MemberHosted } from "./memberHosted";
 import { useManagedDatabase, type ManagedDatabaseState } from "./useManagedDatabase";
 
 const RANGE: RangePreset = "24h";
@@ -72,6 +76,10 @@ export interface DatabaseEntry {
   waking: boolean;
   /** The CNPG instances, when ListWorkloads reports them under the database's name. */
   instances: Workload | null;
+  /** Over a set (hooks/appSet.tsx): the member app it is read in. Undefined for one app's. */
+  app?: string;
+  /** Over a set: the name shown, `app/name` where two members use it. Else `name`. */
+  label?: string;
 }
 
 /** The managed databases in scope, prod first, with the workload that is their instances when one is reported. */
@@ -99,10 +107,25 @@ export function databaseEntries(
     .sort((a, b) => Number(b.envName === "prod") - Number(a.envName === "prod") || a.envName.localeCompare(b.envName) || a.name.localeCompare(b.name));
 }
 
+/** A set's databases (Data/memberHosted.ts): each member's, read as its own, named as the set shows them. */
+function setDatabaseEntries(set: AppSetValue, members: readonly MemberHosted[], workloads: readonly Workload[], env: string): DatabaseEntry[] {
+  const entries = members.flatMap((member) =>
+    databaseEntries(member.hosted, memberWorkloads(set, member.app, workloads), member.envs, env).map((entry) => ({ ...entry, app: member.app }))
+  );
+  return setLabels(set, entries).sort(
+    (a, b) => Number(b.envName === "prod") - Number(a.envName === "prod") || a.envName.localeCompare(b.envName) || a.label.localeCompare(b.label)
+  );
+}
+
 export function DatabaseHome() {
   const { forgeProject, env, href } = useForgeConsole();
   const live = useAppLiveState(forgeProject, env, RANGE);
-  const entries = useMemo(() => databaseEntries(live.hosted, live.listed.data?.workloads ?? [], live.envs, env), [live.hosted, live.listed.data, live.envs, env]);
+  const set = useAppSet();
+  const members = useMemberHosted(live);
+  const entries = useMemo(
+    () => (set && members ? setDatabaseEntries(set, members, live.listed.data?.workloads ?? [], env) : databaseEntries(live.hosted, live.listed.data?.workloads ?? [], live.envs, env)),
+    [set, members, live.hosted, live.listed.data, live.envs, env]
+  );
   if (live.envsLoading || live.hostedLoading) {
     return <div className="h-28 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading the databases" />;
   }
@@ -117,15 +140,17 @@ export function DatabaseHome() {
   return (
     <section className="space-y-3" data-testid="data-database-home">
       {entries.map((entry) => (
-        <DatabaseCard
-          key={`${entry.envName}/${entry.name}`}
-          entry={entry}
-          siblings={entries.filter((other) => other.envName === entry.envName).map((other) => other.name)}
-          orgId={live.orgId}
-          app={forgeProject}
-          // Every environment in scope: the card opens its environment's tables.
-          tablesHref={env === ENV_ALL ? href({ kind: "data" }, { env: entry.envName }) : null}
-        />
+        // Over a set, the card is its app's own: its reads, wake and restore act in that member's console.
+        <MemberConsole key={`${entry.envName}/${entry.label ?? entry.name}`} app={entry.app ?? forgeProject}>
+          <DatabaseCard
+            entry={entry}
+            siblings={entries.filter((other) => other.envName === entry.envName && other.app === entry.app).map((other) => other.name)}
+            orgId={live.orgId}
+            app={entry.app ?? forgeProject}
+            // Every environment in scope: the card opens its environment's tables.
+            tablesHref={env === ENV_ALL ? href({ kind: "data" }, { env: entry.envName }) : null}
+          />
+        </MemberConsole>
       ))}
     </section>
   );
@@ -158,11 +183,11 @@ export function DatabaseCard({
   const hold = reported?.kind === "asleep" && entry.waking ? DATABASE_WAKING : reported;
   const envId = (database.state === "ready" ? database.database.environmentId : "") || entry.envId || "";
   return (
-    <div className="rounded-xl border border-border bg-surface p-4" data-testid={testId ?? `data-database-${entry.envName}-${entry.name}`}>
+    <div className="rounded-xl border border-border bg-surface p-4" data-testid={testId ?? `data-database-${entry.envName}-${entry.label ?? entry.name}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {lead}
         <Database className="size-4 text-ink-muted" aria-hidden="true" />
-        <h2 className="text-section text-ink">{entry.name}</h2>
+        <h2 className="text-section text-ink">{entry.label ?? entry.name}</h2>
         <span className="text-meta text-ink-muted">Managed Postgres</span>
         <Tag>{entry.envName}</Tag>
         {database.state === "ready" && database.backups.restored && <Tag>Restored copy</Tag>}

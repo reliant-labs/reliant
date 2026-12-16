@@ -18,12 +18,16 @@
  * site passes `useDashboardWriteOptions(orgId)` to its generated mutation for that.
  */
 
-import { useQuery, useMutation, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient, type QueryClient, type QueryKey, type UseQueryOptions, type UseQueryResult } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { appOfEnvId, collidingNames, isMergedEnvId, isSetFocus, memberEnv, mergedEnvName, useAppSet, type AppSetValue } from "@/hooks/appSet";
+import { useSetQuery, type MemberResult } from "@/hooks/appSetQueries";
 import {
   dashboardServiceKeys,
   dashboardServiceMutations,
+  dashboardServiceQueries,
   useGetDashboard,
   useListDashboards,
   useListDashboardTemplates,
@@ -31,7 +35,7 @@ import {
 } from "@/hooks/controlplane/dashboard-service-hooks_gen";
 import { keyNamesOrg } from "@/lib/orgScope";
 import type { ListDashboardsResponse } from "@/gen/controlplane/services/dashboard/v1/dashboard_pb";
-import type { DashboardDocument, DashboardRef } from "@/services/controlPlane/observability/dashboardTypes";
+import type { DashboardDocument, DashboardIndex, DashboardRef, DashboardSummary } from "@/services/controlPlane/observability/dashboardTypes";
 import {
   dashboardDocumentOf,
   dashboardIndexOf,
@@ -48,6 +52,7 @@ import {
 import { obsRetry } from "@/services/controlPlane/observability/errors";
 import { clientBuiltinDocument, isClientBuiltin, withClientBuiltins } from "@/services/controlPlane/observability/clientBuiltins";
 import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
+import { displayTitle } from "@/components/Forge/Observability/Dashboards/dashboardHubs";
 
 /**
  * Whether the console reads the person's own account, so the client's own
@@ -93,18 +98,94 @@ export function useDashboardWriteOptions(orgId: string | null) {
  * field is omitted, which the server reads as every project ("" would mean
  * only the project-less dashboards).
  */
-export function useDashboardIndex(orgId: string | null, projectId: string | undefined, envId: string | undefined) {
+export function useDashboardIndex(orgId: string | null, projectId: string | undefined, envId: string | undefined): UseQueryResult<DashboardIndex, Error> {
   const ownData = useOwnData();
-  return useListDashboards(listDashboardsRequest({ orgId: orgId ?? "", projectId, envId }), {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app is every member's index, merged (mergeDashboardIndexes).
+  const set = useAppSet();
+  const several = isSetFocus(set, projectId);
+  const one = useListDashboards(listDashboardsRequest({ orgId: orgId ?? "", projectId, envId }), {
     // The client's own built-ins are the person's (their LLM usage): never listed on sample data.
     select: (res) => {
       const index = dashboardIndexOf(res);
       return ownData ? withClientBuiltins(index, { projectId, envId }) : index;
     },
-    enabled: !!orgId,
+    enabled: !!orgId && !several,
     staleTime: 60_000,
     retry: dashboardRetry,
   });
+  // Each member's own environment of the scope's name; a member without it lists nothing.
+  const reads = useMemo(() => (several && set ? memberIndexReads(set, envId) : []), [several, set, envId]);
+  const apps = useMemo(() => reads.map((read) => read.app), [reads]);
+  const merge = useCallback(
+    (results: MemberResult<DashboardIndex>[]) => {
+      const index = mergeDashboardIndexes(results);
+      return ownData ? withClientBuiltins(index, { projectId, envId }) : index;
+    },
+    [ownData, projectId, envId]
+  );
+  const members = useSetQuery(
+    apps,
+    (app) =>
+      dashboardServiceQueries.listDashboards(listDashboardsRequest({ orgId: orgId ?? "", projectId: app, envId: reads.find((read) => read.app === app)?.envId }), {
+        select: dashboardIndexOf,
+        enabled: !!orgId,
+        staleTime: 60_000,
+        retry: dashboardRetry,
+      }) as unknown as UseQueryOptions<DashboardIndex, Error, DashboardIndex, QueryKey>,
+    merge,
+    { enabled: several }
+  );
+  // No member has the scope's environment: an empty index, answered at once.
+  const none = useQuery({ queryKey: NO_MEMBER_INDEX_KEY, queryFn: () => EMPTY_INDEX, enabled: several && apps.length === 0, staleTime: Infinity });
+  if (!several) return one;
+  return apps.length ? members : none;
+}
+
+const NO_MEMBER_INDEX_KEY = ["dashboard-index-no-member"] as const;
+const EMPTY_INDEX: DashboardIndex = { dashboards: [], canWrite: false };
+
+/** The members a set's index reads for `envId`, each with its own environment's id (none: every environment). */
+function memberIndexReads(set: AppSetValue, envId: string | undefined): { app: string; envId: string | undefined }[] {
+  if (!envId) return set.members.map((member) => ({ app: member.app, envId: undefined }));
+  if (isMergedEnvId(envId)) {
+    return set.members.flatMap((member) => {
+      const env = memberEnv(set, member.app, mergedEnvName(envId));
+      return env ? [{ app: member.app, envId: env.id }] : [];
+    });
+  }
+  // A member's own environment id: that member's index alone.
+  const owner = appOfEnvId(set, envId);
+  return owner ? [{ app: owner, envId }] : [];
+}
+
+/**
+ * Several members' indexes as one app's: every dashboard once (an
+ * organization view every member lists is one row), each titled as its own
+ * app's page titles it (displayTitle), and a title two members both use
+ * shown qualified, `billing/Overview` (hooks/appSet.tsx). Authoring is
+ * offered when any member allows it: the org's admin role decides, not the app.
+ */
+export function mergeDashboardIndexes(results: readonly MemberResult<DashboardIndex>[]): DashboardIndex {
+  const seen = new Set<string>();
+  const rows: DashboardSummary[] = [];
+  for (const { data } of results) {
+    for (const d of data.dashboards) {
+      const key = `${d.ref.kind}/${d.ref.projectId}/${d.ref.key}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push(d);
+    }
+  }
+  const titleOf = (d: DashboardSummary) => (d.ref.projectId ? displayTitle(d.title, d.ref.projectId) : d.title);
+  const colliding = collidingNames(rows, (d) => d.ref.projectId || undefined, titleOf);
+  return {
+    dashboards: rows.map((d) => {
+      const title = titleOf(d);
+      const shown = colliding.has(title) ? `${d.ref.projectId}/${title}` : title;
+      return shown === d.title ? d : { ...d, title: shown };
+    }),
+    canWrite: results.some((result) => result.data.canWrite),
+  };
 }
 
 export function useDashboardTemplates(orgId: string | null, enabled = true) {

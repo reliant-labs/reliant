@@ -25,6 +25,8 @@ export type DeployRunState = "running" | "succeeded" | "failed" | "queued" | "ca
 export interface DeployRun {
   id: string;
   env: string;
+  /** The app it deployed, when a read over several apps (hooks/appSet.tsx) says so; absent for one app's own deploys. */
+  project?: string;
   /** apply | plan | rollback. A `plan` run builds and plans and writes no promotion. */
   mode: string;
   /** terminal | ci | console, as forge reported it. */

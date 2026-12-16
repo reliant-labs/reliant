@@ -28,6 +28,8 @@ export interface PromotedRelease {
 
 export interface RollbackTarget {
   env: string;
+  /** The app whose environment it is, over a set of apps (hooks/appSet.tsx); absent: the console's. */
+  app?: string;
   /** What the environment runs now. */
   current: string;
   /** What it ran before: the release a rollback lands on. */

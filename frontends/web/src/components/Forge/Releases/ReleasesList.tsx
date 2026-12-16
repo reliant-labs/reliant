@@ -83,6 +83,12 @@ export interface PromoteRequest {
   version: string;
   env: string;
   intent: "promote" | "rollback";
+  /**
+   * The app the release is of, when the console shows a set of apps
+   * (hooks/appSet.tsx): the promotion is that app's, planned against its
+   * checkout. Absent: the console's own app.
+   */
+  app?: string;
 }
 
 /** What the page lets a reader do: promote (through the plan), or why not. */

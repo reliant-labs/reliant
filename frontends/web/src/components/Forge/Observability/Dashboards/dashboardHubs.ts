@@ -124,10 +124,12 @@ export function displayTitle(title: string, project: string | undefined): string
  * an older one listed both).
  */
 function onePerKey(dashboards: DashboardSummary[]): DashboardSummary[] {
+  // Per app: over a set of apps (hooks/appSet.tsx) each member's is its own tab.
   const byKey = new Map<string, DashboardSummary>();
   for (const d of dashboards) {
-    const held = byKey.get(d.ref.key);
-    if (!held || (held.source === "builtin" && d.source !== "builtin")) byKey.set(d.ref.key, d);
+    const id = `${d.ref.projectId}/${d.ref.key}`;
+    const held = byKey.get(id);
+    if (!held || (held.source === "builtin" && d.source !== "builtin")) byKey.set(id, d);
   }
   return [...byKey.values()];
 }
@@ -138,7 +140,7 @@ function productTabs(dashboards: readonly DashboardSummary[], project: string | 
   const usage = forge.length ? [] : dashboards.filter(isLegacyUsage);
   const frontend = onePerKey(dashboards.filter(isProvidedFrontend));
   // forge titles the hub's first tab "<project>: product overview"; inside the Product analytics hub it is the Overview.
-  return [...forge, ...usage, ...frontend].map((d) => ({ ref: d.ref, summary: d, label: d.ref.key === PRODUCT_OVERVIEW_KEY ? "Overview" : displayTitle(d.title, project) }));
+  return [...forge, ...usage, ...frontend].map((d) => ({ ref: d.ref, summary: d, label: d.ref.key === PRODUCT_OVERVIEW_KEY ? "Overview" : displayTitle(d.title, d.ref.projectId || project) }));
 }
 
 function serviceTabs(dashboards: readonly DashboardSummary[]): HubTab[] {
@@ -154,7 +156,19 @@ function serviceTabs(dashboards: readonly DashboardSummary[]): HubTab[] {
 }
 
 function hub(id: HubId, tabs: HubTab[]): DashboardHub | null {
-  return tabs.length ? { id, ...HUB_TITLES[id], tabs, picker: tabs.length > HUB_TAB_LIMIT } : null;
+  const named = qualifiedTabs(tabs);
+  return named.length ? { id, ...HUB_TITLES[id], tabs: named, picker: named.length > HUB_TAB_LIMIT } : null;
+}
+
+/**
+ * A label the tabs of two apps both use, as the set shows a shared name
+ * (hooks/appSet.tsx): `billing/Users`. One app's tabs never share an app, so
+ * they are as they are.
+ */
+function qualifiedTabs(tabs: HubTab[]): HubTab[] {
+  const apps = new Map<string, Set<string>>();
+  for (const tab of tabs) apps.set(tab.label, (apps.get(tab.label) ?? new Set()).add(tab.ref.projectId));
+  return tabs.map((tab) => ((apps.get(tab.label)?.size ?? 0) > 1 && tab.ref.projectId ? { ...tab, label: `${tab.ref.projectId}/${tab.label}` } : tab));
 }
 
 /** The project's hubs, product analytics first; a hub with no dashboard is none. */
@@ -211,11 +225,11 @@ export interface Landing {
 export function landingOf(dashboards: readonly DashboardSummary[], project: string | undefined): Landing {
   const shown = withoutSuperseded(dashboards);
   const hubs = hubsOf(shown, project);
-  const inHub = new Set(hubs.flatMap((h) => h.tabs.map((tab) => `${tab.ref.kind}/${tab.ref.key}`)));
+  const inHub = new Set(hubs.flatMap((h) => h.tabs.map((tab) => `${tab.ref.kind}/${tab.ref.projectId}/${tab.ref.key}`)));
   const cards: LandingCard[] = [
     ...hubs.map((h): LandingCard => ({ kind: "hub", id: h.id, hub: h })),
     ...shown
-      .filter((d) => isProvided(d) && !inHub.has(`${d.ref.kind}/${d.ref.key}`))
+      .filter((d) => isProvided(d) && !inHub.has(`${d.ref.kind}/${d.ref.projectId}/${d.ref.key}`))
       .map((d): LandingCard => ({ kind: "dashboard", id: `${d.ref.kind}/${d.ref.key}`, dashboard: d, title: displayTitle(d.title, project) })),
   ];
   // Array.prototype.sort is stable: equal ranks keep the server's order.

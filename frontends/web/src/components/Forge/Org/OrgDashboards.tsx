@@ -10,7 +10,7 @@
  * The App filter rides the shared `apps` URL key, so narrowing here carries to
  * Logs, Traces and the rest. While the shell shows several projects (a group,
  * a chosen several), the list is narrowed to their apps until the reader
- * picks others, and each row names its app with the blended pages' AppTag. The list's own filters (text, source, owner) are
+ * picks others. The list's own filters (text, source, owner) are
  * this page's, not the URL's: `q` is also the Logs query, and a search typed
  * here must not turn up there.
  */
@@ -20,7 +20,6 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import type { DashboardRef } from "@/services/controlPlane/observability/dashboardTypes";
 
-import { AppTag } from "../Console/blend";
 import { consolePath } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
 import { DashboardsList, type DashboardsAppFilter, type DashboardsSearch } from "../Observability/Dashboards/DashboardsList";
@@ -34,12 +33,6 @@ export function orgDashboardHref(ref: DashboardRef): string {
 
 const HREFS = { dashboard: orgDashboardHref };
 
-/** A dashboard row's app, as the blended pages tag it: a link to that app's own Dashboards. */
-export function dashboardAppTag(apps: readonly Pick<SeveralApp, "app" | "name">[] | undefined) {
-  const names = new Map((apps ?? []).map((candidate) => [candidate.app, candidate.name]));
-  return (app: string) => <AppTag app={{ app, name: names.get(app) ?? app }} href={consolePath(app, { kind: "obs-view", view: "dashboards" })} />;
-}
-
 export function OrgDashboards({ environments, apps }: { environments: readonly ObsEnvironment[]; apps?: readonly SeveralApp[] }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { apps?: string[] };
@@ -51,7 +44,6 @@ export function OrgDashboards({ environments, apps }: { environments: readonly O
   // Several projects in the shell: their apps, unless the URL picks others.
   const inScope = useMemo(() => apps?.map((candidate) => candidate.app), [apps]);
   const selected = search.apps ?? inScope;
-  const appTag = useMemo(() => dashboardAppTag(apps), [apps]);
   const appFilter = useMemo<DashboardsAppFilter>(
     () => ({
       selected: selected ?? [],
@@ -75,7 +67,6 @@ export function OrgDashboards({ environments, apps }: { environments: readonly O
         hrefs={HREFS}
         navigateTo={navigateTo}
         appFilter={appFilter}
-        appTag={appTag}
       />
     </div>
   );

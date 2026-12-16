@@ -47,6 +47,7 @@ import {
   useVerifyDomain,
 } from "@/hooks/forge-domain-queries";
 import { useCloudEnvStatuses } from "@/hooks/forge-queries";
+import { appOfEnvId, canonicalEnvId, collidingNames, expandEnvIds, memberEnv, mergedEnvName, qualify, useAppSet } from "@/hooks/appSet";
 import { cn } from "@/lib/utils";
 import { cloudRunIdOf } from "@/services/forge/environments";
 import type { RosterEnv } from "@/services/forge/roster";
@@ -59,6 +60,7 @@ import {
   type ForgeDomain,
 } from "@/services/forge/domains";
 
+import { AppPickerField, useDefaultMember } from "../Console/consoleAppSet";
 import { rosterReadFailed, useForgeConsole } from "../Console/consoleContext";
 import { AddDomainDialog, type DomainEnvsState, type DomainTargetEnv } from "./AddDomainDialog";
 import { DomainDetail } from "./DomainDetail";
@@ -87,8 +89,16 @@ export function ForgeDomainsPage() {
   // control plane read by the URL's forge project, which needs no daemon and
   // no Reliant project (consoleContext.ts). The daemon's topology only ever
   // adds to it.
-  const { roster } = useForgeConsole();
+  const { roster, forgeProject } = useForgeConsole();
   const envs = roster.envs;
+  // Over a set (hooks/appSet.tsx) each environment is every member's of that
+  // name: a binding is written against ONE member's environment, so the
+  // dialogs offer the chosen app's (AppPickerField) and the list names a
+  // member environment by its name, as one app's does.
+  const set = useAppSet();
+  const defaultApp = useDefaultMember(forgeProject);
+  const [addApp, setAddApp] = useState(defaultApp);
+  const [rebindApp, setRebindApp] = useState(defaultApp);
   const envsState: DomainEnvsState = rosterReadFailed(roster)
     ? "failed"
     : roster.isLoading || roster.resolvingName
@@ -114,7 +124,8 @@ export function ForgeDomainsPage() {
     () => envs.map(environmentIdOf).filter((id): id is string => !!id),
     [envs]
   );
-  const statuses = useCloudEnvStatuses(cloudRunIds);
+  // A set's environment ids are never read as such: each member's is (its own targets, by its own names).
+  const statuses = useCloudEnvStatuses(set ? expandEnvIds(set, cloudRunIds) : cloudRunIds);
 
   /**
    * The environments a domain can be bound into: the ones the control plane
@@ -142,12 +153,38 @@ export function ForgeDomainsPage() {
     ];
   });
 
+  /** Over a set: the environments `app` can bind into, each that member's own. */
+  const targetEnvsOf = (app: string): DomainTargetEnv[] =>
+    envs.flatMap((env) => {
+      const member = memberEnv(set, app, env.name);
+      const environmentId = member ? cloudRunIdOf({ cloud: member, forge: null }) : null;
+      if (!environmentId) return [];
+      const status = statuses.get(environmentId);
+      const targets = domainTargetsOf(status?.data?.workloads ?? []);
+      return [{ name: env.name, environmentId, targets, targetsLoading: targets.length === 0 && !status?.data && !!status?.isLoading }];
+    });
+
   /** A binding stores an environment id; the reader knows a name. */
   const envNameFor = useCallback(
     (environmentId: string) =>
-      targetEnvs.find((env) => env.environmentId === environmentId)?.name ?? environmentId,
-    [targetEnvs]
+      set && appOfEnvId(set, environmentId)
+        ? mergedEnvName(canonicalEnvId(set, environmentId))
+        : (targetEnvs.find((env) => env.environmentId === environmentId)?.name ?? environmentId),
+    [set, targetEnvs]
   );
+
+  /** `domain` as the list shows it: over a set, its target named as the set names it (`app/name` on a collision). */
+  const targetCollisions = set
+    ? collidingNames(data?.domains ?? [], (domain) => (domain.binding ? appOfEnvId(set, domain.binding.environmentId) : undefined), (domain) => domain.binding?.target ?? "")
+    : null;
+  const shown = (domain: ForgeDomain): ForgeDomain => {
+    const binding = domain.binding;
+    if (!set || !binding?.target) return domain;
+    return { ...domain, binding: { ...binding, target: qualify(set, "workloads", appOfEnvId(set, binding.environmentId), binding.target, targetCollisions ?? undefined) } };
+  };
+
+  /** The member a re-bound domain is served by; null when no member's environment holds it (the dialog asks). */
+  const rebindOwner = rebinding?.binding ? (appOfEnvId(set, rebinding.binding.environmentId) ?? null) : null;
 
   const domains = data?.domains ?? [];
   const availability = data?.availability ?? "available";
@@ -255,7 +292,8 @@ export function ForgeDomainsPage() {
         </ProjectEmptyCta>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Custom domains">
-          {domains.map((domain) => {
+          {domains.map((original) => {
+            const domain = shown(original);
             const open = expanded === domain.id;
             return (
               <DomainRow
@@ -269,9 +307,9 @@ export function ForgeDomainsPage() {
                   domain={domain}
                   envNameFor={envNameFor}
                   onVerify={() => verify.mutate({ domainId: domain.id })}
-                  onRebind={() => setRebinding(domain)}
+                  onRebind={() => setRebinding(original)}
                   onUnbind={() => unbind.mutate({ domainId: domain.id })}
-                  onRemove={() => setRemoving(domain)}
+                  onRemove={() => setRemoving(original)}
                   isVerifying={verify.isPending && verify.variables?.domainId === domain.id}
                   actionError={
                     [verify.error, unbind.error, bind.error].find(Boolean)?.message ?? null
@@ -286,8 +324,9 @@ export function ForgeDomainsPage() {
       <AddDomainDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        envs={targetEnvs}
+        envs={set ? targetEnvsOf(addApp) : targetEnvs}
         envsState={envsState}
+        appField={<AppPickerField value={addApp} onChange={setAddApp} />}
         takenHostnames={domains.map((domain) => domain.hostname)}
         onSubmit={onAdd}
         isSubmitting={add.isPending}
@@ -301,8 +340,9 @@ export function ForgeDomainsPage() {
         <AddDomainDialog
           open
           onClose={() => setRebinding(null)}
-          envs={targetEnvs}
+          envs={set ? targetEnvsOf(rebindOwner ?? rebindApp) : targetEnvs}
           envsState={envsState}
+          appField={rebindOwner ? undefined : <AppPickerField value={rebindApp} onChange={setRebindApp} />}
           takenHostnames={[]}
           hostname={rebinding.hostname}
           current={rebinding.binding}
@@ -339,8 +379,7 @@ export function ForgeDomainsPage() {
 
 /**
  * One domain of the list: its hostname, state and where it points, opening
- * to `children` (its detail). `lead`: before the hostname (the app's tag, on
- * the page across several apps, DomainsBlendedPage.tsx).
+ * to `children` (its detail). `lead`: before the hostname.
  */
 export function DomainRow({
   domain,

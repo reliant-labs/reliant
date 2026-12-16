@@ -31,6 +31,9 @@ import Link from "@/components/forge-ui/link";
 import { ConsolePageHeader } from "../Console/severalSectionContext";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 
+import { appOfEnvId, useAppSet } from "@/hooks/appSet";
+
+import { MemberConsole } from "../Console/consoleAppSet";
 import { useForgeConsole } from "../Console/consoleContext";
 import { useConsoleNavExtras } from "../Console/consoleNavExtras";
 import { ENV_ALL } from "../Console/envScope";
@@ -41,6 +44,7 @@ import { DataBrowser } from "./DataBrowser";
 import { SaveBrowseView } from "./SaveBrowseView";
 import { DataNote } from "./DataStates";
 import { DATA_SEARCH_KEYS, type DataSearch } from "./dataUrl-model";
+import { useEnvDatabases } from "./useDataBrowser";
 
 function pickData(search: Record<string, unknown>): DataSearch {
   const out: Record<string, unknown> = {};
@@ -144,8 +148,29 @@ export function DataPage() {
       <DatabaseHome />
       <KeyValueStoreHome />
       <h2 className="-mb-2 text-section text-ink">Tables</h2>
-      <SaveBrowseView key={`save/${scoped.live.id}`} search={search} environmentId={scoped.live.id} />
+      <SaveView key={`save/${scoped.live.id}`} search={search} environmentId={scoped.live.id} />
       <DataBrowser key={scoped.live.id} env={{ id: scoped.live.id, name: scoped.name }} search={search} onNavigate={onNavigate} href={dataHref} />
     </Frame>
+  );
+}
+
+/** Save as view: the environment's, or over a set (hooks/appSet.tsx) the chosen database's app's. */
+function SaveView({ search, environmentId }: { search: DataSearch; environmentId: string }) {
+  const set = useAppSet();
+  if (!set) return <SaveBrowseView search={search} environmentId={environmentId} />;
+  return <MemberSaveView search={search} environmentId={environmentId} />;
+}
+
+/** The view saved in the app whose database it browses, by the names that app knows. */
+function MemberSaveView({ search, environmentId }: { search: DataSearch; environmentId: string }) {
+  const set = useAppSet();
+  const databases = useEnvDatabases(environmentId);
+  const target = search.db ? databases.targetOf(search.db) : null;
+  const app = target ? appOfEnvId(set, target.environmentId) : undefined;
+  if (!target || !app) return null;
+  return (
+    <MemberConsole app={app}>
+      <SaveBrowseView search={{ ...search, db: target.database }} environmentId={target.environmentId} />
+    </MemberConsole>
   );
 }

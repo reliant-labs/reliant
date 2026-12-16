@@ -65,7 +65,7 @@ test.describe('group console screenshots', () => {
 
 /** Network quiet and no skeletons left, bounded: a page that never settles is captured as it is. */
 async function settle(page: Page) {
-  await page.locator('[data-testid="blend-header"], h1').first().waitFor({ timeout: 60_000 }).catch(() => {})
+  await page.locator('h1').first().waitFor({ timeout: 60_000 }).catch(() => {})
   await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {})
   await page.locator('[aria-busy="true"]').first().waitFor({ state: 'detached', timeout: 15_000 }).catch(() => {})
   await page.waitForTimeout(1500)

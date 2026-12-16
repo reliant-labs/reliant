@@ -17,7 +17,7 @@ import type { DashboardKind, DashboardRef, DashboardSummary } from "@/services/c
 import { createFixtureApi } from "../../Observability/__fixtures__/fixtureApi";
 import { renderWithApi } from "../../Observability/__tests__/obsTestUtils";
 import { DashboardsList, type DashboardsAppFilter } from "../../Observability/Dashboards/DashboardsList";
-import { dashboardAppTag, orgDashboardHref } from "../OrgDashboards";
+import { orgDashboardHref } from "../OrgDashboards";
 
 vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMocks")).obsMocks.uplot());
 
@@ -118,15 +118,6 @@ describe("DashboardsList, org mode", () => {
     expect(within(overview).getAllByText("shop").length).toBeGreaterThan(0);
     expect(within(overview).getByText("api")).toBeInTheDocument();
     expect(within(screen.getByTestId("dashboards")).getByText("4 dashboards across 3 apps")).toBeInTheDocument();
-  });
-
-  it("tags each row with its app as the blended pages do, the project's name linking to its own Dashboards", async () => {
-    renderOrgList({ selected: ["shop", "api"], onChange: vi.fn() }, INDEX, dashboardAppTag([{ app: "shop", name: "Shop" }, { app: "api", name: "API" }]));
-    const overview = await screen.findByTestId("dashboards-group-overview");
-    const shop = within(overview).getByTestId("app-tag-shop");
-    expect(shop).toHaveTextContent("Shop");
-    expect(shop).toHaveAttribute("href", "/forge/p/shop/observability/dashboards");
-    expect(within(overview).getByTestId("app-tag-api")).toHaveTextContent("API");
   });
 
   it("shows a dashboard with no app as plain text under Unassigned", async () => {

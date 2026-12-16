@@ -22,6 +22,8 @@ export interface ConsoleNavDashboard {
   title: string;
   dashKind: DashboardPageKind;
   key: string;
+  /** The app it is of, over a set of apps (hooks/appSet.tsx); absent: the console's. */
+  app?: string;
 }
 
 export interface ConsoleNavInput {

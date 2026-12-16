@@ -19,6 +19,8 @@ import { useCallback, useEffect, useMemo } from "react";
  * request), or rows slip between pages as time moves.
  */
 
+import { bareName, canonicalEnvId, isMergedEnvId, resolveScope, useAppSet, useSetScope } from "./appSet";
+import { setAlerts, setGroupBy, setServiceOverview, setWorkloads } from "./appSetTransforms";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { hashKey, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
@@ -342,10 +344,21 @@ export function useObservabilityOrg() {
 
 // ── Overview ─────────────────────────────────────────────────────────────────
 
-export function useServiceOverview(scope: ObsScope | null, range: RangePreset, services: string[] = [], groupBy: string[] = []) {
-  const request = serviceOverviewRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), services, groupBy });
+export function useServiceOverview(scopeIn: ObsScope | null, range: RangePreset, services: string[] = [], groupBy: string[] = []) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member, split by env id
+  // so each row has one owner, and answers in the one-app shape (appSetTransforms.ts).
+  const scope = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && scope !== scopeIn;
+  const groupKey = groupBy.join("\n");
+  const readGroupBy = useMemo(() => (inSet ? setGroupBy(groupBy) : groupBy), [inSet, groupKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const select = useCallback(
+    (res: Parameters<typeof toServiceOverview>[0]) => (inSet && set ? setServiceOverview(set, toServiceOverview(res), groupKey ? groupKey.split("\n") : []) : toServiceOverview(res)),
+    [inSet, set, groupKey]
+  );
+  const request = serviceOverviewRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), services: inSet ? services.map((name) => bareName(set, "workloads", name)) : services, groupBy: readGroupBy });
   const query = useGetServiceOverview(request, {
-    select: toServiceOverview,
+    select,
     enabled: !!scope,
     staleTime: 30_000,
     placeholderData: (previous, previousQuery) => sameScopePlaceholder(scope, previous, previousQuery?.queryKey),
@@ -396,7 +409,9 @@ function firstPageWindow(res: { effectiveTimeRange?: { start?: Timestamp; end?: 
  * Keyed like the generated read of the first page, so
  * ObservabilityService's invalidations reach it.
  */
-export function useSearchLogs(scope: ObsScope | null, filters: LogFilters, live: boolean) {
+export function useSearchLogs(scopeIn: ObsScope | null, filters: LogFilters, live: boolean) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const window = lastOf(filters.range, "logs");
   const request = searchLogsRequest({
     ...(scope ?? NO_SCOPE),
@@ -507,7 +522,9 @@ export function assertTraceFiltersApplied(filters: TraceFilters, traces: TraceSu
  * one sends absolute bounds pinned at fetch time, so even a server without
  * effective_time_range can paginate over exactly the same interval.
  */
-export function useListTraces(scope: ObsScope | null, filters: TraceFilters) {
+export function useListTraces(scopeIn: ObsScope | null, filters: TraceFilters) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const window = lastOf(filters.range, "traces");
   const request = listTracesRequest({
     ...(scope ?? NO_SCOPE),
@@ -554,7 +571,9 @@ export function useListTraces(scope: ObsScope | null, filters: TraceFilters) {
  * the historical seven-day lookup. Late spans/links can arrive after the first
  * fetch, so revisit/focus/Refresh must be able to fetch again. No polling.
  */
-export function useTrace(scope: ObsScope | null, traceId: string | null, range: RangePreset = "7d") {
+export function useTrace(scopeIn: ObsScope | null, traceId: string | null, range: RangePreset = "7d") {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const id = traceId ?? "";
   const select = useCallback((res: GetTraceResponse) => toTrace(res, id), [id]);
   return useGetTrace(traceRequest({ ...(scope ?? NO_SCOPE), traceId: id, window: lastOf(range, "traces") }), {
@@ -579,7 +598,9 @@ export interface GraphReadOptions {
  * narrowed to `filter`. A view that pairs it with the graph (GraphView) passes
  * both the same absolute window, so they describe one instant.
  */
-export function useServiceGraphCatalog(scope: ObsScope | null, window: ObsWindow, filter: Pick<CatalogRequest, "rpcService" | "rpcIds">, options: GraphReadOptions) {
+export function useServiceGraphCatalog(scopeIn: ObsScope | null, window: ObsWindow, filter: Pick<CatalogRequest, "rpcService" | "rpcIds">, options: GraphReadOptions) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useGetServiceGraphCatalog(serviceGraphCatalogRequest({ ...(scope ?? NO_SCOPE), window, ...filter }), {
     select: toServiceGraphCatalog,
     enabled: !!scope && (options.enabled ?? true),
@@ -590,7 +611,9 @@ export function useServiceGraphCatalog(scope: ObsScope | null, window: ObsWindow
 }
 
 /** The service graph over `window`: its nodes and edges, narrowed to `filter`. */
-export function useServiceGraph(scope: ObsScope | null, window: ObsWindow, filter: Omit<GraphRequest, keyof ObsScope | "window">, options: GraphReadOptions) {
+export function useServiceGraph(scopeIn: ObsScope | null, window: ObsWindow, filter: Omit<GraphRequest, keyof ObsScope | "window">, options: GraphReadOptions) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useGetServiceGraph(serviceGraphRequest({ ...(scope ?? NO_SCOPE), window, ...filter }), {
     select: toServiceGraph,
     enabled: !!scope && (options.enabled ?? true),
@@ -692,13 +715,15 @@ export function queryPanelRead(request: ReturnType<typeof queryPanelRequest>, wi
  * changing the range cancels a queued or running read.
  */
 export function usePanelQuery(
-  scope: ObsScope | null,
+  scopeIn: ObsScope | null,
   range: RangePreset,
   panel: Panel,
   services: string[],
   groupBy: string[] = [],
   options: PanelQueryOptions = {}
 ) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const api = useObservabilityApi();
   const { read, postgres } = panelQuery(api, { scope, range, panel, services, groupBy, options });
   const query = useQuery(read);
@@ -777,7 +802,9 @@ export interface FlamegraphFilters {
   traceId?: string;
 }
 
-export function useFlamegraph(scope: ObsScope | null, filters: FlamegraphFilters) {
+export function useFlamegraph(scopeIn: ObsScope | null, filters: FlamegraphFilters) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const request = flamegraphRequest({
     ...(scope ?? NO_SCOPE),
     window: lastOf(filters.range),
@@ -804,7 +831,9 @@ export function useFlamegraph(scope: ObsScope | null, filters: FlamegraphFilters
  * re-ask. Never retried on Unimplemented (a control plane that predates the
  * RPC): the caller treats an error as "unknown" and offers every view.
  */
-export function useServiceSignals(scope: ObsScope | null, range: RangePreset) {
+export function useServiceSignals(scopeIn: ObsScope | null, range: RangePreset) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const unfiltered = scope && scope.filters.length ? { ...scope, filters: [] } : scope;
   return useGetServiceSignals(serviceSignalsRequest({ ...(unfiltered ?? NO_SCOPE), window: lastOf(range, "overview") }), {
     select: toServiceSignals,
@@ -842,12 +871,14 @@ export function useObservabilityUsage(orgId: string | null) {
  * so the client keeps it as long and asks again only when the prefix moves.
  */
 export function useAttributeValues(
-  scope: ObsScope | null,
+  scopeIn: ObsScope | null,
   range: RangePreset,
   key: string,
   prefix: string,
   signal?: "traces" | "logs" | "metrics"
 ) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   // Value lookups are capped at 7 days server-side.
   return useListAttributeValues(attributeValuesRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), key, prefix, signal }), {
     select: toAttributeValues,
@@ -893,7 +924,9 @@ function catalogRange(range: RangePreset): RangePreset {
  * hours (a metric last seen three days ago is still reachable by name). The
  * server caches the answer a minute; the client keeps it as long.
  */
-export function useMetricCatalog(scope: ObsScope | null, range: RangePreset, name = "", limit = 0) {
+export function useMetricCatalog(scopeIn: ObsScope | null, range: RangePreset, name = "", limit = 0) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useListMetrics(metricCatalogRequest({ ...(scope ?? NO_SCOPE), window: lastOf(catalogRange(range)), name, limit }), {
     select: toMetricCatalog,
     enabled: !!scope,
@@ -905,7 +938,9 @@ export function useMetricCatalog(scope: ObsScope | null, range: RangePreset, nam
 }
 
 /** One metric's detail: attributes with cardinality, export interval and suggested breakdowns. */
-export function useMetric(scope: ObsScope | null, range: RangePreset, name: string | undefined, kind?: GetMetricRequest["kind"]) {
+export function useMetric(scopeIn: ObsScope | null, range: RangePreset, name: string | undefined, kind?: GetMetricRequest["kind"]) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const metric = name ?? "";
   const select = useCallback((res: GetMetricResponse) => toMetricDetail(res, metric), [metric]);
   return useGetMetric(metricRequest({ ...(scope ?? NO_SCOPE), window: lastOf(catalogRange(range)), name: metric, kind }), {
@@ -923,7 +958,9 @@ export function useMetric(scope: ObsScope | null, range: RangePreset, name: stri
 export type ExemplarsQuery = ListMetricExemplarsRequest;
 
 /** Exemplars of one metric (a sampled observation and its trace), stored traces first. Maximum range 7 days. */
-export function useMetricExemplars(scope: ObsScope | null, range: RangePreset, request: ExemplarsQuery | null, options: { enabled?: boolean } = {}) {
+export function useMetricExemplars(scopeIn: ObsScope | null, range: RangePreset, request: ExemplarsQuery | null, options: { enabled?: boolean } = {}) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useListMetricExemplars(metricExemplarsRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), ...(request ?? { name: "" }) }), {
     select: toMetricExemplars,
     enabled: !!scope && !!request?.name && (options.enabled ?? true),
@@ -935,10 +972,18 @@ export function useMetricExemplars(scope: ObsScope | null, range: RangePreset, r
 
 // ── Workloads (customer metadata) ────────────────────────────────────────────
 
-export function useWorkloads(scope: ObsScope | null, range: RangePreset, services: string[] = []) {
-  const request = workloadsRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), services });
+export function useWorkloads(scopeIn: ObsScope | null, range: RangePreset, services: string[] = []) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && scope !== scopeIn;
+  const select = useCallback(
+    (res: Parameters<typeof toWorkloads>[0]) => (inSet && set ? setWorkloads(set, toWorkloads(res)) : toWorkloads(res)),
+    [inSet, set]
+  );
+  const request = workloadsRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), services: inSet ? services.map((name) => bareName(set, "workloads", name)) : services });
   const query = useListWorkloads(request, {
-    select: toWorkloads,
+    select,
     enabled: !!scope,
     staleTime: 30_000,
     placeholderData: (previous, previousQuery) => sameScopePlaceholder(scope, previous, previousQuery?.queryKey),
@@ -949,7 +994,9 @@ export function useWorkloads(scope: ObsScope | null, range: RangePreset, service
   return query;
 }
 
-export function useWorkload(scope: ObsScope | null, range: RangePreset, workload: string | undefined, container?: string) {
+export function useWorkload(scopeIn: ObsScope | null, range: RangePreset, workload: string | undefined, container?: string) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useGetWorkload(workloadRequest({ ...(scope ?? NO_SCOPE), window: lastOf(range, "overview"), workload: workload ?? "", container }), {
     select: toWorkloadDetail,
     enabled: !!scope && !!workload,
@@ -972,9 +1019,20 @@ export function useWorkload(scope: ObsScope | null, range: RangePreset, workload
 // the app's). Each is keyed by its request, which names the org.
 
 /** Pending and firing alerts. One env id narrows server-side; undefined is every env of the org. */
-export function useAlerts(orgId: string | null, envId?: string) {
+export function useAlerts(orgId: string | null, envIdIn?: string) {
+  // Inside a set of apps (hooks/appSet.tsx) the alerts carry the set's env ids, as the roster does.
+  const set = useAppSet();
+  const merged = !!envIdIn && isMergedEnvId(envIdIn);
+  const envId = merged ? undefined : envIdIn;
+  const select = useCallback(
+    (res: Parameters<typeof alertsOf>[0]) => {
+      const alerts = set ? setAlerts(set, alertsOf(res)) : alertsOf(res);
+      return merged ? alerts.filter((alert) => alert.envId === envIdIn) : alerts;
+    },
+    [set, merged, envIdIn]
+  );
   return useListAlerts(listAlertsRequest(orgId ?? "", envId), {
-    select: alertsOf,
+    select,
     enabled: !!orgId,
     staleTime: 15_000,
     refetchInterval: 30_000,
@@ -983,9 +1041,20 @@ export function useAlerts(orgId: string | null, envId?: string) {
 }
 
 /** The history of the last `range`, as of whenever the server answers: the request (and key) stays the same as the window moves. */
-export function useAlertHistory(orgId: string | null, range: RangePreset, envId?: string) {
+export function useAlertHistory(orgId: string | null, range: RangePreset, envIdIn?: string) {
+  // Inside a set of apps (hooks/appSet.tsx) the events carry the set's env ids, as the roster does.
+  const set = useAppSet();
+  const merged = !!envIdIn && isMergedEnvId(envIdIn);
+  const envId = merged ? undefined : envIdIn;
+  const select = useCallback(
+    (res: Parameters<typeof alertHistoryOf>[0]) => {
+      const events = alertHistoryOf(res).map((event) => (set?.appOfEnv.has(event.envId) ? { ...event, envId: canonicalEnvId(set, event.envId) } : event));
+      return merged ? events.filter((event) => event.envId === envIdIn) : events;
+    },
+    [set, merged, envIdIn]
+  );
   return useListAlertHistory(listAlertHistoryRequest(orgId ?? "", { envId, lookbackMs: rangeMs(range), limit: 500 }), {
-    select: alertHistoryOf,
+    select,
     enabled: !!orgId,
     staleTime: 30_000,
     retry: alertingRetry,
@@ -1065,7 +1134,9 @@ const NO_DELIVERY_SCOPE: DeliveryScope = { orgId: "", envIds: [] };
  * request and its key stay put while the window moves and a refetch re-reads
  * "the last 30 days" as of now.
  */
-export function useReleases(scope: DeliveryScope | null, lastMs: number, options: { enabled?: boolean; limit?: number } = {}) {
+export function useReleases(scopeIn: DeliveryScope | null, lastMs: number, options: { enabled?: boolean; limit?: number } = {}) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useListReleases(releasesRequest({ ...(scope ?? NO_DELIVERY_SCOPE), window: relativeWindow(lastMs), limit: options.limit }), {
     select: toPromotionList,
     enabled: !!scope && (options.enabled ?? true),
@@ -1075,7 +1146,9 @@ export function useReleases(scope: DeliveryScope | null, lastMs: number, options
 }
 
 /** DORA over the last `days` (relative to the server's clock), failing a deployment rolled back within `failureHours`. */
-export function useDoraMetrics(scope: DeliveryScope | null, days: number, failureHours: number) {
+export function useDoraMetrics(scopeIn: DeliveryScope | null, days: number, failureHours: number) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   return useGetDoraMetrics(doraMetricsRequest({ ...(scope ?? NO_DELIVERY_SCOPE), window: relativeWindow(days * 86_400_000), failureWindowHours: failureHours }), {
     select: toDoraMetrics,
     enabled: !!scope,
@@ -1091,7 +1164,9 @@ export function useDoraMetrics(scope: DeliveryScope | null, days: number, failur
  * as traffic arrives, so it is re-read every minute until the server says the
  * window is complete.
  */
-export function useReleaseHealth(scope: DeliveryScope | null, promotionId: string, windowMs: number) {
+export function useReleaseHealth(scopeIn: DeliveryScope | null, promotionId: string, windowMs: number) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const request = releaseHealthRequest({ ...(scope ?? NO_SCOPE), promotionId, windowMs });
   const enabled = !!scope && !!promotionId;
   const query = useGetReleaseHealth(request, {
@@ -1117,9 +1192,11 @@ export function useReleaseHealths(
   items: readonly { envId: string; promotionId: string }[],
   windowMs: number
 ): Map<string, { data?: ReleaseHealth; isLoading: boolean; error: unknown }> {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app and a merged env read every member's.
+  const set = useAppSet();
   const results = useQueries({
     queries: items.map(({ envId, promotionId }) =>
-      observabilityServiceQueries.getReleaseHealth(releaseHealthRequest({ orgId: orgId ?? "", projectId, envIds: [envId], promotionId, windowMs }), {
+      observabilityServiceQueries.getReleaseHealth(releaseHealthRequest({ ...resolveScope(set, { orgId: orgId ?? "", projectId, envIds: [envId] })!, promotionId, windowMs }), {
         select: mapReleaseHealth,
         enabled: !!orgId && !!promotionId,
         staleTime: 30_000,
@@ -1333,7 +1410,9 @@ const toIssuePages = (data: InfiniteData<IssuePage, IssuePageParam | null>): Inf
  * useListIssuesInfinite: a later page's request differs from page one beyond
  * its token, and one fetch also asks the probes below.
  */
-export function useIssues(scope: IssueScope | null, filters: IssueFilters) {
+export function useIssues(scopeIn: IssueScope | null, filters: IssueFilters) {
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  const scope = useSetScope(scopeIn);
   const input: ListIssuesInput = {
     ...(scope ?? NO_ISSUE_SCOPE),
     services: filters.service ? [filters.service] : [],

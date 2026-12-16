@@ -28,10 +28,13 @@
  *   - ListObjects decides open_bucket when the read runs, not from the key.
  */
 
+import { useMemo } from "react";
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { StorageBrowserService } from "@/gen/controlplane/services/storage_browser/v1/storage_browser_pb";
+import { useAppSet } from "@/hooks/appSet";
 import { storageBrowserServiceMutations } from "@/hooks/controlplane/storage-browser-service-hooks_gen";
+import { memberEnvItems, settleMemberReads, useMemberEnvIds } from "@/hooks/memberEnvLists";
 import { connectClient } from "@/lib/connect";
 import { scopedClient } from "@/lib/transportScope";
 import {
@@ -44,6 +47,7 @@ import {
   toPreview,
   type ListObjectsInput,
   type ObjectInput,
+  type StorageBucketList,
 } from "@/services/controlPlane/storageBrowser/storageBrowserApi";
 import { storageRetry, storageRetryDelay } from "@/services/controlPlane/storageBrowser/errors";
 
@@ -75,7 +79,7 @@ function bucketsQuery(reader: ReturnType<typeof useReaderSession>, environmentId
     queryKey: [...base, "buckets", environmentId],
     queryFn: ({ signal, client }: { signal: AbortSignal; client: QueryClient }) =>
       forReader(reader, async () => toBucketList(await storageClient({ client }).listBrowsableBuckets({ environmentId }, { signal }))),
-    enabled: !!reader.principalId,
+    enabled: !!reader.principalId && !!environmentId,
     staleTime: 60_000,
     ...READ_OPTIONS,
     retry: (count: number, error: Error) => { try { requireCurrentReader(reader); } catch { return false; } return storageRetry(count, error); },
@@ -87,10 +91,63 @@ export function useBrowsableBuckets(environmentId: string) {
   return useQuery(bucketsQuery(reader, environmentId));
 }
 
-/** useBrowsableBuckets for several environments at once (Storage across several apps): the same cache entries. */
+/** useBrowsableBuckets for several environments at once: the same cache entries. */
 export function useBrowsableBucketLists(environmentIds: readonly string[]) {
   const reader = useReaderSession();
   return useQueries({ queries: environmentIds.map((environmentId) => bucketsQuery(reader, environmentId)) });
+}
+
+/** Where a bucket the page shows is read: its environment, the name sent, and that environment's policy. */
+export interface BucketTarget {
+  environmentId: string;
+  bucket: string;
+  policy: StorageBucketList["policy"];
+}
+
+/**
+ * An environment's buckets, as the page reads them: useBrowsableBuckets for
+ * one environment; for a set's environment (hooks/appSet.tsx) every member
+ * environment's, as one list (memberEnvLists.ts), each bucket named as the
+ * set shows it. `targetOf` turns a shown name back into what a read sends.
+ */
+export function useEnvBuckets(environmentId: string) {
+  const members = useMemberEnvIds(environmentId);
+  const set = useAppSet();
+  const one = useBrowsableBuckets(members ? "" : environmentId);
+  const lists = useBrowsableBucketLists(members ?? []);
+  const read = settleMemberReads(members ?? [], lists);
+  const answers = read.answers;
+  const key = `${!!answers}:${lists.map((list) => list.dataUpdatedAt).join(",")}`;
+  const merged = useMemo(() => {
+    if (!members || !answers) return null;
+    const items = memberEnvItems(
+      set,
+      answers.map(({ environmentId: id, data }) => ({ environmentId: id, items: data.buckets.map((bucket) => ({ bucket, policy: data.policy })) })),
+      (entry) => entry.bucket.name,
+    );
+    const policies = new Set(answers.map(({ data }) => data.policy));
+    const data: StorageBucketList = {
+      buckets: items.map((entry) => ({ ...entry.item.bucket, name: entry.shown })).sort((a, b) => a.name.localeCompare(b.name)),
+      // One policy when every member environment has the same; else each bucket's own (targetOf).
+      policy: policies.size === 1 ? [...policies][0]! : "unknown",
+    };
+    const targets = new Map(items.map((entry): [string, BucketTarget] => [entry.shown, { environmentId: entry.environmentId, bucket: entry.name, policy: entry.item.policy }]));
+    return { data, targets };
+    // `answers` is rebuilt per render; `key` changes when any member's answer does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set, members, key]);
+  if (!members) {
+    const policy = one.data?.policy ?? "unknown";
+    return { ...one, targetOf: (shown: string): BucketTarget => ({ environmentId, bucket: shown, policy }) };
+  }
+  return {
+    data: merged?.data,
+    error: read.error,
+    isLoading: read.isLoading,
+    isFetching: read.isFetching,
+    refetch: read.refetch,
+    targetOf: (shown: string): BucketTarget | null => merged?.targets.get(shown) ?? null,
+  };
 }
 
 type ListInput = Omit<ListObjectsInput, "openBucket">;

@@ -13,12 +13,14 @@
  * (useIdentityWriteOptions).
  */
 
-import { useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useRouteOrgIdOverride } from "@/lib/orgScope";
 
-import { IdentityService, type ListIdentityUsersResponse } from "@/gen/controlplane/services/identity/v1/identity_pb";
+import { IdentityService, type GetIdentityStatusResponse, type ListIdentityUsersResponse } from "@/gen/controlplane/services/identity/v1/identity_pb";
 import {
   identityServiceKeys,
+  identityServiceQueries,
   useGetIdentityStatus,
   useGetUser,
   useListUsersInfinite,
@@ -33,6 +35,8 @@ import {
   toIdentityStatus,
   toIdentityUser,
   toIdentityUsersPage,
+  type IdentityRole,
+  type IdentityUser,
   type IdentityUserFilter,
   type IdentityUsersPage,
 } from "@/services/controlPlane/identity/api";
@@ -63,16 +67,26 @@ export function useIdentityOrg() {
 const CONVERGING = new Set(["pending", "creating", "provisioning", "deleting"]);
 const STATUS_POLL_MS = 10_000;
 
+function identityStatusOptions(orgId: string | null, envId: string) {
+  return {
+    enabled: !!orgId && !!envId,
+    retry: identityRetry,
+    refetchInterval: (query: { state: { data?: GetIdentityStatusResponse } }) => (query.state.data && CONVERGING.has(identityStateOf(query.state.data.state)) ? STATUS_POLL_MS : false),
+    select: toIdentityStatus,
+  };
+}
+
 export function useIdentityStatus(orgId: string | null, envId: string) {
-  return useGetIdentityStatus(
-    { orgId: orgId ?? "", environmentId: envId },
-    {
-      enabled: !!orgId && !!envId,
-      retry: identityRetry,
-      refetchInterval: (query) => (query.state.data && CONVERGING.has(identityStateOf(query.state.data.state)) ? STATUS_POLL_MS : false),
-      select: toIdentityStatus,
-    }
-  );
+  return useGetIdentityStatus({ orgId: orgId ?? "", environmentId: envId }, { ...identityStatusOptions(orgId, envId), enabled: !!orgId && !!envId });
+}
+
+/** useIdentityStatus for several environments at once (a set's environment's members, hooks/appSet.tsx): the same cache entries. */
+export function useIdentityStatuses(orgId: string | null, envIds: readonly string[]) {
+  return useQueries({
+    queries: envIds.map((envId) =>
+      identityServiceQueries.getIdentityStatus({ orgId: orgId ?? "", environmentId: envId }, { ...identityStatusOptions(orgId, envId), enabled: !!orgId && !!envId })
+    ),
+  });
 }
 
 export function useIdentityUser(orgId: string, envId: string, userId: string | null, enabled: boolean) {
@@ -136,7 +150,9 @@ export function useIdentityWriteOptions(orgId: string, envId: string, opts: { se
   return {
     ...(opts.secret ? { gcTime: 0 } : {}),
     invalidate: false as const,
-    onSettled: () => invalidateIdentityEnvironment(queryClient, orgId, envId),
+    // The environment the request named: `envId`, or over a set of apps the row's own (hooks/appSet.tsx).
+    onSettled: (_data: unknown, _error: unknown, variables: unknown) =>
+      invalidateIdentityEnvironment(queryClient, orgId, (variables as { environmentId?: string } | undefined)?.environmentId || envId),
   };
 }
 
@@ -158,4 +174,106 @@ export function useIdentityExportURL(orgId: string, envId: string) {
       toIdentityExportURL(await identityClientOf({ client: queryClient }).getExportURL({ orgId, environmentId: envId })),
     onSettled: () => invalidateIdentityEnvironment(queryClient, orgId, envId),
   });
+}
+
+// ── Several sign-in services as one list (a set of apps, hooks/appSet.tsx) ──
+
+/**
+ * The users of several identity instances (one per environment id) as ONE
+ * list, in the infinite read's shape: a single page holding every loaded
+ * user ordered by when they were added (the way the instances list them),
+ * the totals summed, the roles of every
+ * instance (declared where any declares it). `envOf` names the instance a
+ * user (the object this list holds) belongs to, so each row's verbs name its
+ * own environment; `rolesOf` is one instance's roles. Load more asks each
+ * instance that has more for its next page.
+ */
+export function useIdentityUsersAcross(orgId: string | null, envIds: readonly string[], filter: IdentityUserFilter, enabled: boolean) {
+  const key = `${envIds.join(",")}|${filter.query ?? ""}|${filter.state ?? ""}`;
+  const [tokens, setTokens] = useState<{ key: string; byEnv: Record<string, string[]> }>({ key, byEnv: {} });
+  const byEnv = tokens.key === key ? tokens.byEnv : {};
+  const reads = envIds.flatMap((envId) => (byEnv[envId] ?? [""]).map((token, index) => ({ envId, token, index })));
+  const results = useQueries({
+    queries: reads.map(({ envId, token }) =>
+      identityServiceQueries.listUsers({ ...listIdentityUsersRequest(orgId ?? "", envId, filter), pageToken: token }, { enabled: enabled && !!orgId && !!envId, retry: identityRetry, select: toIdentityUsersPage })
+    ),
+  });
+  const dataKey = results.map((result) => result.dataUpdatedAt).join(",");
+  const merged = useMemo(() => {
+    const owners = new WeakMap<IdentityUser, string>();
+    const rolesByEnv = new Map<string, IdentityRole[]>();
+    const reports = new Map<string, boolean>();
+    const next = new Map<string, string>();
+    let total: number | null = 0;
+    const users: IdentityUser[] = [];
+    reads.forEach(({ envId, index }, i) => {
+      const page = results[i]?.data;
+      if (!page) return;
+      if (index === 0) {
+        rolesByEnv.set(envId, page.roles);
+        reports.set(envId, page.reportsSignIns);
+        total = total === null || page.totalSize === null ? null : total + page.totalSize;
+      }
+      next.set(envId, page.nextPageToken);
+      for (const user of page.users) {
+        owners.set(user, envId);
+        users.push(user);
+      }
+    });
+    // In the order each instance lists its people (by when they were added), whichever way that runs.
+    const newestFirst = [...rolesByEnv.keys()].some((envId) => {
+      const own = users.filter((user) => owners.get(user) === envId);
+      return own.length > 1 && (own[0]!.createdAtMs ?? 0) > (own[own.length - 1]!.createdAtMs ?? 0);
+    });
+    users.sort((a, b) => (newestFirst ? -1 : 1) * ((a.createdAtMs ?? 0) - (b.createdAtMs ?? 0)));
+    const roles = new Map<string, IdentityRole>();
+    for (const list of rolesByEnv.values()) for (const role of list) roles.set(role.key, { ...role, declared: role.declared || !!roles.get(role.key)?.declared });
+    const answered = rolesByEnv.size > 0;
+    const page: IdentityUsersPage = { users, nextPageToken: "", roles: [...roles.values()], totalSize: total, reportsSignIns: [...reports.values()].some(Boolean) };
+    return { data: answered ? { pages: [page], pageParams: [""] } : undefined, owners, rolesByEnv, reports, next };
+    // `reads` and `results` are rebuilt per render; `dataKey` changes when any page lands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, dataKey, reads.length]);
+  const firsts = results.filter((_, i) => reads[i]!.index === 0);
+  const errors = firsts.map((result) => result.error).filter((error) => !!error);
+  const hasNextPage = [...merged.next.values()].some(Boolean);
+  return {
+    data: merged.data,
+    error: firsts.length > 0 && errors.length === firsts.length ? errors[0]! : null,
+    isLoading: !merged.data && firsts.some((result) => result.isLoading),
+    isFetching: results.some((result) => result.isFetching),
+    isFetchingNextPage: results.some((result, i) => reads[i]!.index > 0 && result.isFetching),
+    hasNextPage,
+    refetch: () => Promise.all(results.map((result) => result.refetch())),
+    fetchNextPage: () => {
+      const more = { ...byEnv };
+      for (const envId of envIds) {
+        const token = merged.next.get(envId);
+        const have = more[envId] ?? [""];
+        if (token && !have.includes(token)) more[envId] = [...have, token];
+      }
+      setTokens({ key, byEnv: more });
+      return Promise.resolve();
+    },
+    /** The environment `user` (an object of this list) is read in. */
+    envOf: (user: IdentityUser): string | undefined => merged.owners.get(user),
+    rolesOf: (envId: string): IdentityRole[] => merged.rolesByEnv.get(envId) ?? [],
+    reportsSignInsOf: (envId: string): boolean => merged.reports.get(envId) ?? false,
+  };
+}
+
+/** One user, looked up in each of several instances: the first that has them, and where. */
+export function useIdentityUserAcross(orgId: string, envIds: readonly string[], userId: string | null, enabled: boolean) {
+  const results = useQueries({
+    queries: envIds.map((envId) =>
+      identityServiceQueries.getUser({ orgId, environmentId: envId, userId: userId ?? "" }, { enabled: enabled && !!orgId && !!userId, retry: identityRetry, select: toIdentityUser })
+    ),
+  });
+  const index = results.findIndex((result) => result.data?.userId === userId && !!userId);
+  return {
+    data: index >= 0 ? results[index]!.data : undefined,
+    envId: index >= 0 ? envIds[index] : undefined,
+    isLoading: index < 0 && results.some((result) => result.isLoading),
+    error: index < 0 && results.length > 0 && results.every((result) => !!result.error) ? results[0]!.error : null,
+  };
 }

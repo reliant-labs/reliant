@@ -44,6 +44,8 @@ import {
 } from "@tanstack/react-query";
 import type { Transport } from "@connectrpc/connect";
 
+import { appOfEnvId, collidingNames, expandEnvIds, isMergedEnvId, isSetFocus, mergedEnvName, qualify, useAppSet, type AppSetValue } from "./appSet";
+
 import { ForgeDeployJobStatus, ForgeService } from "../gen/reliant/v1/forge_pb";
 import { connectClient, transport as appTransport } from "../lib/connect";
 import { useClient, useTransport } from "../lib/transportScope";
@@ -125,12 +127,14 @@ import {
   availabilityFromError,
   historyOf,
   listingOf,
+  normalizeEndpoint,
   setSecretResultOf,
   type ManagedSecretListing,
   type ManagedStoreAvailability,
   type ManagedStoreTarget,
   type SetSecretResult,
 } from "../services/forge/secretStore";
+import { CONTROL_PLANE_API_URL } from "../services/controlPlane/config";
 import {
   secretStoreServiceKeys,
   secretStoreServiceMutations,
@@ -395,11 +399,15 @@ export function useCloudEnvironments(forgeProject: string | null | undefined) {
  * every write path in this module invalidates it. A background poll would buy
  * a few seconds of freshness for a request per environment per interval.
  */
-export function useLiveView(forgeProject: string | null | undefined) {
+export function useLiveView(forgeProject: string | null | undefined): UseQueryResult<LiveViewResult, Error> {
   const org = useOrgScope();
   const transport = useTransport(appTransport);
-  const enabled = !!forgeProject && hasLiveControlPlane() && orgQueryEnabled(org);
-  return useQuery<LiveViewResult>(withOrgFailure({ ...liveViewQuery(transport, forgeProject ?? "", org.orgId), enabled }, org));
+  // Inside a set (appSet.tsx) the console's app stands for every member: the set's merged view.
+  const set = useAppSet();
+  const inSet = isSetFocus(set, forgeProject);
+  const enabled = !!forgeProject && !inSet && hasLiveControlPlane() && orgQueryEnabled(org);
+  const one = useQuery<LiveViewResult>(withOrgFailure({ ...liveViewQuery(transport, forgeProject ?? "", org.orgId), enabled }, org));
+  return inSet ? set.liveView : one;
 }
 
 /** How many times the Live read is sent before an unreachable answer is final (liveViewQuery). */
@@ -494,7 +502,11 @@ function selectEnvironmentShape(res: { declaredShape?: Parameters<typeof toLiveS
 
 export function useEnvironmentShape(environmentId: string | null | undefined) {
   const org = useOrgScope();
-  return useQuery(environmentShapeQuery(environmentId ?? "", org));
+  // A set's environment id (appSet.tsx) is never sent: it declares what its members' do, secrets named as the set shows them.
+  const merged = environmentId && isMergedEnvId(environmentId) ? environmentId : null;
+  const query = useQuery(environmentShapeQuery(environmentId && !merged ? environmentId : "", org));
+  const set = useSetSecrets(merged, merged ? mergedEnvName(merged) : null);
+  return merged ? ({ ...query, data: set.shape, isLoading: set.shapeLoading } as typeof query) : query;
 }
 
 /**
@@ -518,20 +530,51 @@ export interface EnvironmentShapeEntry {
  */
 export function useEnvironmentShapes(environmentIds: readonly string[]): Map<string, EnvironmentShapeEntry> {
   const org = useOrgScope();
-  const key = environmentIds.join("\n");
+  // A set's environment (appSet.tsx) declares what every member's of that name does.
+  const set = useAppSet();
+  const groups = environmentIds.map((id) => (id === "" ? [] : expandEnvIds(set, [id])));
+  const read = groups.flat();
+  const key = `${environmentIds.join("\n")}\t${groups.map((ids) => ids.length).join(",")}`;
   const combine = useCallback(
     (results: { data?: LiveShape | null; isLoading: boolean; error: unknown }[]) => {
+      const [idsPart = "", countsPart = ""] = key.split("\t");
+      const ids = idsPart.split("\n");
+      const counts = countsPart.split(",").map(Number);
       const byId = new Map<string, EnvironmentShapeEntry>();
-      key.split("\n").forEach((id, index) => {
+      let at = 0;
+      ids.forEach((id, index) => {
+        const own = results.slice(at, at + (counts[index] ?? 0));
+        at += counts[index] ?? 0;
         if (id === "") return;
-        const result = results[index];
-        byId.set(id, { shape: result?.data, isLoading: !!result?.isLoading, error: result?.error ?? null });
+        byId.set(id, own.length === 1 ? { shape: own[0]?.data, isLoading: !!own[0]?.isLoading, error: own[0]?.error ?? null } : mergeShapes(own));
       });
       return byId;
     },
     [key]
   );
-  return useQueries({ queries: environmentIds.map((id) => environmentShapeQuery(id, org)), combine });
+  return useQueries({ queries: read.map((id) => environmentShapeQuery(id, org)), combine });
+}
+
+/** A set's environment's declared shape: every member's workloads, secrets and domains. */
+function mergeShapes(results: { data?: LiveShape | null; isLoading: boolean; error: unknown }[]): EnvironmentShapeEntry {
+  const shapes = results.map((result) => result.data).filter((shape): shape is LiveShape => !!shape);
+  const isLoading = results.some((result) => result.isLoading);
+  const error = results.length > 0 && results.every((result) => result.error) ? results[0]!.error : null;
+  if (shapes.length === 0) return { shape: isLoading || error ? undefined : null, isLoading, error };
+  const first = shapes[0]!;
+  return {
+    shape: {
+      ...first,
+      workloads: shapes.flatMap((shape) => shape.workloads),
+      secrets: shapes.flatMap((shape) => shape.secrets),
+      domains: shapes.flatMap((shape) => shape.domains),
+      clusters: [...new Set(shapes.flatMap((shape) => shape.clusters))],
+      alerts: shapes.flatMap((shape) => shape.alerts ?? []),
+      alertRoutes: shapes.flatMap((shape) => shape.alertRoutes ?? []),
+    },
+    isLoading,
+    error,
+  };
 }
 
 /**
@@ -560,7 +603,8 @@ function cloudStatusQuery(environmentId: string, org: OrgScope) {
 
 export function useCloudEnvStatus(environmentId: string | null | undefined) {
   const org = useOrgScope();
-  return useQuery(cloudStatusQuery(environmentId ?? "", org));
+  // A set's environment id (appSet.tsx) is never sent: useCloudEnvStatuses answers for it.
+  return useQuery(cloudStatusQuery(environmentId && !isMergedEnvId(environmentId) ? environmentId : "", org));
 }
 
 /** The same query per environment, for the overview's rows. One cache entry per env, shared with the env page. */
@@ -572,15 +616,49 @@ export interface CloudStatusEntry {
 
 export function useCloudEnvStatuses(environmentIds: string[]): Map<string, CloudStatusEntry> {
   const org = useOrgScope();
-  const results = useQueries({ queries: environmentIds.map((id) => cloudStatusQuery(id, org)) });
+  // A set's environment (appSet.tsx) is every member's of that name: each is read, and answered as one.
+  const set = useAppSet();
+  const read = expandEnvIds(set, environmentIds);
+  const results = useQueries({ queries: read.map((id) => cloudStatusQuery(id, org)) });
   // Rebuilt per render on purpose: a handful of entries, and memoising on a
   // freshly-allocated results array would never hit.
-  const byId = new Map<string, CloudStatusEntry>();
-  environmentIds.forEach((id, index) => {
+  const byMember = new Map<string, CloudStatusEntry>();
+  read.forEach((id, index) => {
     const result = results[index];
-    byId.set(id, { data: result?.data, isLoading: !!result?.isLoading, error: result?.error ?? null });
+    byMember.set(id, { data: result?.data, isLoading: !!result?.isLoading, error: result?.error ?? null });
   });
+  const byId = new Map<string, CloudStatusEntry>();
+  for (const id of environmentIds) {
+    byId.set(id, isMergedEnvId(id) ? mergeStatusEntries(set, expandEnvIds(set, [id]).map((member) => ({ id: member, entry: byMember.get(member)! }))) : (byMember.get(id) ?? { isLoading: false, error: null }));
+  }
   return byId;
+}
+
+const VERDICT_RANK: Record<CloudEnvStatus["verdict"], number> = { degraded: 0, diverged: 1, converging: 2, unknown: 3, converged: 4 };
+
+/** A set's environment's status: every member's workloads (named as the set names them), the worst verdict, the newest promotion. */
+function mergeStatusEntries(set: AppSetValue | null, members: { id: string; entry: CloudStatusEntry }[]): CloudStatusEntry {
+  const entries = members.map(({ entry }) => entry);
+  const answered = members
+    .filter(({ entry }) => entry.data)
+    .map(({ id, entry }) => {
+      const app = appOfEnvId(set, id);
+      return { ...entry.data!, workloads: entry.data!.workloads.map((w) => (w.name ? { ...w, name: qualify(set, "workloads", app, w.name) } : w)) };
+    });
+  const error = entries.length > 0 && entries.every((entry) => entry.error) ? entries[0]!.error : null;
+  if (answered.length === 0) return { data: undefined, isLoading: entries.some((entry) => entry.isLoading), error };
+  const time = (status: CloudEnvStatus) => Date.parse(status.currentPromotion?.createdAt ?? "") || 0;
+  const lead = answered.reduce((best, status) => (time(status) > time(best) ? status : best));
+  return {
+    data: {
+      verdict: answered.reduce((worst, status) => (VERDICT_RANK[status.verdict] < VERDICT_RANK[worst] ? status.verdict : worst), lead.verdict),
+      workloads: answered.flatMap((status) => status.workloads),
+      currentPromotion: lead.currentPromotion,
+      observedAt: lead.observedAt,
+    },
+    isLoading: entries.some((entry) => entry.isLoading),
+    error,
+  };
 }
 
 /** One environment's promotion ledger, newest first. Append-only, so no poll. */
@@ -1345,8 +1423,78 @@ export function managedSecretsOf(
 }
 
 export function useManagedSecrets(env: string | null | undefined, target: ManagedStoreTarget | null) {
-  const query = useQuery(managedSecretsQueryOptions(env, target));
+  // A set's environment (hooks/appSet.tsx) is every member's of that name: one store, read per member.
+  const merged = target?.kind === "lookup" && isMergedEnvId(target.environmentId) ? target.environmentId : null;
+  const query = useQuery(managedSecretsQueryOptions(env, merged ? null : target));
+  const set = useSetSecrets(merged, env);
+  if (merged && target) return { ...query, isLoading: set.isLoading, data: set.managed };
   return { ...query, data: managedSecretsOf(query, env, target) };
+}
+
+/**
+ * A set's environment's secrets (hooks/appSet.tsx): each member env's store
+ * and declared shape, a name two members both use shown as `app/NAME`.
+ * Nothing is read for anything but a set's environment id.
+ */
+function useSetSecrets(mergedId: string | null, env: string | null | undefined) {
+  const org = useOrgScope();
+  const set = useAppSet();
+  const members = useMemo(() => (mergedId && set ? (set.membersOfEnv.get(mergedId) ?? []) : []), [mergedId, set]);
+  const endpoint = CONTROL_PLANE_API_URL ? normalizeEndpoint(CONTROL_PLANE_API_URL) : "";
+  const listings = useQueries({
+    queries: members.map((member) => managedSecretsQueryOptions(env, { kind: "lookup", environmentId: member.id, endpoint })),
+  });
+  const shapes = useQueries({ queries: members.map((member) => environmentShapeQuery(member.declared ? member.id : "", org)) });
+  const key = [...listings, ...shapes].map((result) => `${result.dataUpdatedAt}:${result.status}`).join(",");
+  return useMemo(() => {
+    const appOf = (index: number) => members[index]!.project;
+    const names = [
+      ...listings.flatMap((result, index) => (result.data?.secrets ?? []).map((secret) => ({ app: appOf(index), name: secret.name }))),
+      ...shapes.flatMap((result, index) => (result.data?.secrets ?? []).map((secret) => ({ app: appOf(index), name: secret.name }))),
+    ];
+    const local = collidingNames(names, (item) => item.app, (item) => item.name);
+    const shown = (index: number, name: string) => (local.has(name) ? `${appOf(index)}/${name}` : name);
+    const answered = listings.flatMap((result, index) => (result.data ? [{ index, data: result.data }] : []));
+    const managed: ManagedSecrets | undefined =
+      answered.length > 0
+        ? {
+            availability: "available",
+            secrets: answered.flatMap(({ index, data }) => data.secrets.map((secret) => ({ ...secret, name: shown(index, secret.name) }))),
+            protected: answered.some(({ data }) => data.protected),
+            stepUpValidUntil: answered.find(({ data }) => data.stepUpValidUntil)?.data.stepUpValidUntil,
+          }
+        : listings.length > 0 && listings.every((result) => result.status === "error")
+          ? { availability: availabilityFromError(listings[0]!.error), secrets: [], protected: false }
+          : undefined;
+    const declared = shapes.flatMap((result, index) => (result.data ? [{ index, shape: result.data }] : []));
+    const shape: LiveShape | null | undefined =
+      declared.length > 0
+        ? {
+            ...declared[0]!.shape,
+            workloads: declared.flatMap(({ shape: one }) => one.workloads),
+            secrets: declared.flatMap(({ index, shape: one }) => one.secrets.map((secret) => ({ ...secret, name: shown(index, secret.name) }))),
+            domains: declared.flatMap(({ shape: one }) => one.domains),
+          }
+        : shapes.some((result) => result.isLoading)
+          ? undefined
+          : null;
+    // The member env a shown name (or a new name, with the app picked: `app/NAME`) is written in.
+    const resolve = (name: string): { environmentId: string; name: string } | null => {
+      const at = name.indexOf("/");
+      const app = at > 0 && members.some((member) => member.project === name.slice(0, at)) ? name.slice(0, at) : undefined;
+      const bare = app ? name.slice(at + 1) : name;
+      const owners = members.filter((member, index) => (app ? member.project === app : names.some((item) => item.name === bare && item.app === appOf(index))));
+      return owners.length === 1 ? { environmentId: owners[0]!.id, name: bare } : null;
+    };
+    return {
+      managed,
+      shape,
+      resolve,
+      isLoading: listings.some((result) => result.isLoading) && answered.length === 0,
+      shapeLoading: shapes.some((result) => result.isLoading),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [members, key]);
 }
 
 /**
@@ -1360,9 +1508,15 @@ export function useManagedSecrets(env: string | null | undefined, target: Manage
 export function useManagedSecretVersions(
   projectId: string | null | undefined,
   env: string | null | undefined,
-  environmentId: string | null | undefined,
-  name: string | null | undefined
+  environmentIdIn: string | null | undefined,
+  nameIn: string | null | undefined
 ) {
+  // A set's environment (hooks/appSet.tsx): the history of the member env that holds the secret.
+  const merged = environmentIdIn && isMergedEnvId(environmentIdIn) ? environmentIdIn : null;
+  const set = useSetSecrets(merged, env);
+  const resolved = merged && nameIn ? set.resolve(nameIn) : null;
+  const environmentId = merged ? (resolved?.environmentId ?? "") : environmentIdIn;
+  const name = merged ? (resolved?.name ?? "") : nameIn;
   return useGetSecretVersions(
     { environmentId: environmentId ?? "", name: name ?? "" },
     {
@@ -1425,15 +1579,25 @@ function requireEnvironmentId(environmentId: string | null | undefined): string 
  * argument and its absence must reject as the mutation's own error (the
  * set-secret form renders it), not throw at the call site.
  */
-function useManagedSecretsWrite() {
+function useManagedSecretsWrite(environmentId: string | null | undefined) {
   const queryClient = useQueryClient();
+  // A write to a set's environment (hooks/appSet.tsx) is the member env's that holds the secret,
+  // under the name that env knows it by; a new one names its app (`app/NAME`, the form's picker).
+  const merged = environmentId && isMergedEnvId(environmentId) ? environmentId : null;
+  const set = useSetSecrets(merged, merged ? mergedEnvName(merged) : null);
   return useMemo(() => {
     const writes = secretStoreServiceMutations(queryClient);
-    const options = (environmentId: string) => ({
-      invalidate: (client: QueryClient) => invalidateManagedSecrets(client, environmentId),
+    const options = (id: string) => ({
+      invalidate: (client: QueryClient) => invalidateManagedSecrets(client, id),
     });
-    return { writes, options };
-  }, [queryClient]);
+    const target = (name: string): { id: string; name: string } => {
+      if (!merged) return { id: requireEnvironmentId(environmentId), name };
+      const resolved = set.resolve(name);
+      if (!resolved) throw new Error("Choose the app this secret belongs to.");
+      return { id: resolved.environmentId, name: resolved.name };
+    };
+    return { writes, options, target };
+  }, [queryClient, environmentId, merged, set]);
 }
 
 /**
@@ -1452,10 +1616,10 @@ function useManagedSecretsWrite() {
  * the success payload is a version number.
  */
 export function useSetManagedSecret(environmentId: string | null | undefined) {
-  const { writes, options } = useManagedSecretsWrite();
+  const { writes, options, target } = useManagedSecretsWrite(environmentId);
   return useMutation<SetSecretResult, Error, { name: string; value: string; cas?: number }>({
-    mutationFn: async ({ name, value, cas }) => {
-      const id = requireEnvironmentId(environmentId);
+    mutationFn: async ({ name: shown, value, cas }) => {
+      const { id, name } = target(shown);
       const res = await writes.setSecret(
         { environmentId: id, name, secretValue: value, ...(cas === undefined ? {} : { cas }) },
         options(id)
@@ -1487,10 +1651,10 @@ export function useSetManagedSecret(environmentId: string | null | undefined) {
  * default.
  */
 export function useDeleteManagedSecret(environmentId: string | null | undefined) {
-  const { writes, options } = useManagedSecretsWrite();
+  const { writes, options, target } = useManagedSecretsWrite(environmentId);
   return useMutation<void, Error, { name: string; versions?: number[] }>({
-    mutationFn: async ({ name, versions }) => {
-      const id = requireEnvironmentId(environmentId);
+    mutationFn: async ({ name: shown, versions }) => {
+      const { id, name } = target(shown);
       await writes.deleteSecret({ environmentId: id, name, versions: versions ?? [] }, options(id));
     },
   });
@@ -1498,10 +1662,10 @@ export function useDeleteManagedSecret(environmentId: string | null | undefined)
 
 /** Restore soft-deleted versions. Cannot restore a destroyed one — that data is gone. */
 export function useUndeleteManagedSecret(environmentId: string | null | undefined) {
-  const { writes, options } = useManagedSecretsWrite();
+  const { writes, options, target } = useManagedSecretsWrite(environmentId);
   return useMutation<void, Error, { name: string; versions: number[] }>({
-    mutationFn: async ({ name, versions }) => {
-      const id = requireEnvironmentId(environmentId);
+    mutationFn: async ({ name: shown, versions }) => {
+      const { id, name } = target(shown);
       await writes.undeleteSecret({ environmentId: id, name, versions }, options(id));
     },
   });
@@ -1515,10 +1679,10 @@ export function useUndeleteManagedSecret(environmentId: string | null | undefine
  * confirmation on top of that rather than relying on it alone.
  */
 export function useDestroyManagedSecret(environmentId: string | null | undefined) {
-  const { writes, options } = useManagedSecretsWrite();
+  const { writes, options, target } = useManagedSecretsWrite(environmentId);
   return useMutation<void, Error, { name: string; versions: number[] }>({
-    mutationFn: async ({ name, versions }) => {
-      const id = requireEnvironmentId(environmentId);
+    mutationFn: async ({ name: shown, versions }) => {
+      const { id, name } = target(shown);
       await writes.destroySecret({ environmentId: id, name, versions }, options(id));
     },
   });

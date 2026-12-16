@@ -59,7 +59,10 @@ export function AnalyticsPage() {
     if (tab === "events") return null;
     const key = ANALYTICS_DASHBOARD_KEY[tab];
     const product = hubsOf(index.data?.dashboards ?? [], forgeProject).find((h) => h.id === "product");
-    return product?.tabs.find((candidate) => candidate.ref.key === key)?.ref ?? builtinPageRef(key, forgeProject);
+    // Over a set of apps (hooks/appSet.tsx) the hub holds each member's tab: the console's own app's
+    // first, else any member's. Its data is the set's either way (DashboardView reads the console's app).
+    const tabs = product?.tabs.filter((candidate) => candidate.ref.key === key) ?? [];
+    return (tabs.find((candidate) => candidate.ref.projectId === forgeProject) ?? tabs[0])?.ref ?? builtinPageRef(key, forgeProject);
   }, [tab, index.data, forgeProject]);
 
   return (

@@ -20,6 +20,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useObservabilityOrg } from "@/hooks/observability-queries";
 import { chatPath } from "@/lib/paths";
 
+import { AppPickerField, MemberConsole, useDefaultMember } from "../../Console/consoleAppSet";
 import { useForgeConsole } from "../../Console/consoleContext";
 import { useObsReadOnly } from "../obsReadOnly";
 import { Header, Page } from "../../Console/consolePageFrame";
@@ -35,7 +36,8 @@ export function useRunbookHrefs(): RunbookHrefs {
   const { href } = useForgeConsole();
   return useMemo(
     () => ({
-      page: (name: string) => href({ kind: "runbook", name }),
+      // Over a set of apps a page opens in the member it is of (hooks/appSet.tsx).
+      page: (name: string, app?: string) => href({ kind: "runbook", name }, {}, app),
       issue: (issue: string) => href({ kind: "obs-view", view: "errors" }, { issue }),
       trace: (trace: string) => href({ kind: "obs-view", view: "traces" }, { trace }),
       chat: (chatId: string) => chatPath(chatId),
@@ -59,6 +61,11 @@ export function RunbooksPage() {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const { readOnly } = useObsReadOnly();
+  // Over a set of apps a new page is one member's: the form asks which (AppPickerField), and saves as that app's console.
+  const { forgeProject } = useForgeConsole();
+  const defaultApp = useDefaultMember(forgeProject);
+  const [pickedApp, setPickedApp] = useState<string | null>(null);
+  const app = pickedApp ?? defaultApp;
   const onSearch = useCallback(
     (next: RunbooksSearch) =>
       void navigate({
@@ -73,14 +80,17 @@ export function RunbooksPage() {
     <Page testId="console-runbooks">
       <Header title="Runbooks" subtitle={PAGE_SUBTITLES.runbooks} />
       {creating ? (
-        <div className="rounded-xl border border-border bg-surface p-4" data-testid="runbooks-create">
-          <RunbookEditor
-            scope={scope}
-            initialContent={newPageTemplate()}
-            baseRevisionId=""
-            onCancel={() => setCreating(false)}
-            onSaved={(page) => void navigate({ href: hrefs.page(page.name) })}
-          />
+        <div className="space-y-4 rounded-xl border border-border bg-surface p-4" data-testid="runbooks-create">
+          <AppPickerField value={app} onChange={setPickedApp} />
+          <MemberConsole app={app}>
+            <RunbookEditor
+              scope={app === scope.projectId ? scope : { ...scope, projectId: app }}
+              initialContent={newPageTemplate()}
+              baseRevisionId=""
+              onCancel={() => setCreating(false)}
+              onSaved={(page) => void navigate({ href: hrefs.page(page.name, app === forgeProject ? undefined : app) })}
+            />
+          </MemberConsole>
         </div>
       ) : (
         <RunbooksIndex scope={scope} env={env} search={search} onSearch={onSearch} hrefs={hrefs} onNew={readOnly ? undefined : () => setCreating(true)} />
@@ -97,6 +107,8 @@ export function RunbookPage() {
   const revisionId = typeof raw.rev === "string" && raw.rev ? raw.rev : undefined;
   const navigate = useNavigate();
   const index = href({ kind: "runbooks" });
+  // The splat route (`runbooks/$`) also matches the index itself, with an empty name: that is the index.
+  if (page.kind === "runbooks") return <RunbooksPage />;
   if (page.kind !== "runbook") return null;
   return (
     <Page testId="console-runbook">

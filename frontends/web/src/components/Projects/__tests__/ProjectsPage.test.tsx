@@ -76,19 +76,6 @@ vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () 
 // The first-visit tour offer: a signed-in person, no machine.
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
 vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
-// The Overview of several projects is the blended Overview (Workloads/blend, tested on its own):
-// here a stand-in drawing the header slots this page hands it, as the blended page places them.
-vi.mock("../../Forge/Console/ProjectsOverview", () => ({
-  ProjectsOverview: ({ headerActions, headerNavigation }: { headerActions?: ReactNode; headerNavigation?: ReactNode }) => (
-    <div data-testid="projects-overview">
-      <div>
-        <h1>Overview</h1>
-        {headerActions}
-      </div>
-      {headerNavigation}
-    </div>
-  ),
-}));
 // The scope the page reads, isolated from this page test.
 vi.mock("../../Forge/Console/severalProjects", () => ({ useSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
 vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
@@ -328,29 +315,11 @@ describe("merging two projects of one repository", () => {
 });
 
 describe("ProjectsBody with several projects in the shell", () => {
-  it.each(["all", "many"] as const)("offers Add project and browsing in the %s Overview header", (several) => {
+  it.each(["all", "many"] as const)("lists the projects with %s projects in the shell: their Overview is the console's", (several) => {
     state.several = several;
     render(<ProjectsBody />);
-    const overview = screen.getByTestId("projects-overview");
-    const heading = within(overview).getByRole("heading", { name: "Overview" });
-    const add = within(heading.parentElement!).getByRole("button", { name: "Add project" });
-    fireEvent.click(add);
-    expect(state.openAddProject).toHaveBeenCalledWith();
-    const browse = within(overview).getByRole("link", { name: "Browse all projects" });
-    expect(browse).toHaveAttribute("href", "/projects?browse=1");
-    fireEvent.click(browse);
-    expect(state.navigate).toHaveBeenCalledWith({ href: "/projects?browse=1" });
-    expect(screen.queryByTestId("projects-row")).toBeNull();
-  });
-
-  it.each([["onboard", "/onboarding"], ["connect-machine", "/settings/machines"]])("keeps Connect a machine primary and Add project available for %s", (setup, href) => {
-    state.several = "all";
-    state.setup = setup;
-    render(<ProjectsBody />);
-    const overview = screen.getByTestId("projects-overview");
-    expect(within(overview).getByRole("link", { name: "Connect a machine" })).toHaveAttribute("href", href);
-    fireEvent.click(within(overview).getByRole("button", { name: "Add project" }));
-    expect(state.openAddProject).toHaveBeenCalledWith();
+    expect(screen.getByTestId("projects-page")).not.toHaveAttribute("data-mode", "home");
+    expect(screen.getAllByTestId("projects-row").length).toBeGreaterThan(0);
   });
 
   it.each(["all", "many"] as const)("shows the list a filter names (the retired /apps and /sites), with %s projects", (several) => {

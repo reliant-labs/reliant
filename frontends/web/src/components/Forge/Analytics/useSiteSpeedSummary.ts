@@ -15,6 +15,7 @@
 
 import { useMemo } from "react";
 
+import { useAppsOf } from "@/hooks/appSet";
 import { useObservabilityOrg, usePanelQuery } from "@/hooks/observability-queries";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
 import type { RangePreset } from "@/services/controlPlane/observability/window";
@@ -78,7 +79,10 @@ export function useSiteSpeedSummary({
   enabled = true,
 }: SiteSpeedSummaryOptions): SiteSpeedSummary {
   const scope = useSiteInsightsScope(project, envId);
-  const panel = useMemo(() => speedPanel("summary", device, pct, range, project), [device, pct, range, project]);
+  // Over a set of apps (hooks/appSet.tsx) the console's app is every member: the SQL names them all.
+  const apps = useAppsOf(project);
+  const projects = apps.length > 1 ? apps : project;
+  const panel = useMemo(() => speedPanel("summary", device, pct, range, projects), [device, pct, range, projects]);
   // A stable array for the query key: the caller's may be rebuilt every render.
   const serviceKey = services.join("\u0000");
   const serviceList = useMemo(() => (serviceKey ? serviceKey.split("\u0000") : []), [serviceKey]);

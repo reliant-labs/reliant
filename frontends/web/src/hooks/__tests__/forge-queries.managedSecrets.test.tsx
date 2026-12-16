@@ -16,7 +16,8 @@ import type { ReactNode } from "react";
 
 const listSecretsRpc = vi.fn();
 
-vi.mock("@/services/controlPlane/config", () => ({
+vi.mock("@/services/controlPlane/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/controlPlane/config")>()),
   CONTROL_PLANE_API_URL: "http://127.0.0.1:8090",
 }));
 

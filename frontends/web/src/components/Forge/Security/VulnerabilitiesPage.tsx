@@ -26,9 +26,11 @@ import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_tabl
 import { FilterBar, FilterChip, FilterMenu } from "@/components/forge-ui/filter_bar";
 import Status from "@/components/forge-ui/status";
 import Tag from "@/components/forge-ui/tag";
-import { useReleaseSboms, useVulnerabilities, useVulnerabilitySummary } from "@/hooks/vulnerability-queries";
+import { isMergedEnvId, mergedEnvName, useAppSet } from "@/hooks/appSet";
+import { appOfFinding, useReleaseSboms, useVulnerabilities, useVulnerabilitySummary } from "@/hooks/vulnerability-queries";
 import type { EnvVulnSummary, Finding, MinSeverity, SbomSource, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
 
+import { MemberConsole } from "../Console/consoleAppSet";
 import { useForgeConsole } from "../Console/consoleContext";
 import type { SeveralApp } from "../Console/severalProjects";
 import { formatAgo, formatWhen } from "../Observability/format";
@@ -85,7 +87,7 @@ export function VulnerabilitiesPage() {
           scope={resolved.scope}
           search={search}
           onSearch={onSearch}
-          advisoryHref={(id) => href({ kind: "vulnerability", advisory: id })}
+          advisoryHref={(id, app) => href({ kind: "vulnerability", advisory: id }, undefined, app)}
           sbomsHref={(release) => href({ kind: "sboms" }, release ? { release } : {})}
           patch={{ access: patchAccess }}
         />
@@ -98,7 +100,8 @@ export interface VulnerabilitiesViewProps {
   scope: SecurityScope;
   search: VulnSearch;
   onSearch: (next: VulnSearch) => void;
-  advisoryHref: (advisoryId: string) => string;
+  /** `app`: the app the finding is in, over a set of apps (hooks/appSet.tsx); undefined for the console's own. */
+  advisoryHref: (advisoryId: string, app?: string) => string;
   sbomsHref: (release?: string) => string;
   /** Offer Patch and Patch with agent on a selection of findings; absent, the table is not selectable. */
   patch?: { access: VulnPatchAccess };
@@ -225,10 +228,10 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
       ) : (
         <FindingsTable
           rows={findingRows}
-          patch={patch ? { access: patch.access, env: scope.environmentId ? (envName.get(scope.environmentId) ?? null) : null } : undefined}
+          patch={patch ? { access: patch.access, env: scope.environmentId ? (envName.get(scope.environmentId) ?? (isMergedEnvId(scope.environmentId) ? mergedEnvName(scope.environmentId) : null)) : null } : undefined}
           envName={envName}
           sourceOf={sourceOf}
-          advisoryHref={(row) => advisoryHref(row.finding.advisory.id)}
+          advisoryHref={(row) => advisoryHref(row.finding.advisory.id, appOfFinding(row.finding))}
           hasMore={!!list.hasNextPage}
           loadingMore={list.isFetchingNextPage}
           onLoadMore={() => void list.fetchNextPage()}
@@ -319,6 +322,28 @@ export function VulnFilters({ search, onSearch, releases }: { search: VulnSearch
       </FilterChip>
     </FilterBar>
   );
+}
+
+/**
+ * Patch and Patch with agent for the selection, run in the app its findings
+ * are in: over a set of apps (hooks/appSet.tsx) that is the owning member's
+ * own access (its repository), and a selection across apps cannot be one patch.
+ */
+function OwnPatchActions({ access, plan, owners }: { access: VulnPatchAccess; plan: ReturnType<typeof patchPlan>; owners: (string | undefined)[] }) {
+  const set = useAppSet();
+  const owner = owners.length === 1 ? owners[0] : undefined;
+  if (!set || owners.length === 0 || (owners.length === 1 && !owner)) return <PatchActions access={access} plan={plan} />;
+  if (!owner) return <PatchActions access={{ state: "blocked", reason: "A patch runs in one app's repository: select findings of one app." }} plan={plan} />;
+  return (
+    <MemberConsole app={owner}>
+      <MemberPatchActions plan={plan} />
+    </MemberConsole>
+  );
+}
+
+function MemberPatchActions({ plan }: { plan: ReturnType<typeof patchPlan> }) {
+  const { forgeProject, projectId } = useForgeConsole();
+  return <PatchActions access={useVulnPatchAccess(forgeProject, projectId)} plan={plan} />;
 }
 
 /** A row of the findings table: a finding, and on a page across several apps the app it is in. */
@@ -482,7 +507,7 @@ export function FindingsTable({ rows, patch, envName, sourceOf, advisoryHref, ap
     <Card padding="none" className="overflow-hidden" data-testid="vuln-list">
       {patch && (
         <div className="border-b border-border/60 px-4 py-2.5">
-          <PatchActions access={patch.access} plan={plan} />
+          <OwnPatchActions access={patch.access} plan={plan} owners={[...new Set(selected.map(appOfFinding))]} />
         </div>
       )}
       <DataTable<FindingRow>

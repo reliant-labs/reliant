@@ -38,7 +38,7 @@ import { ObjectPane } from "./ObjectPane";
 import { clearStorageAccess, readStorageAccess, writeStorageAccess } from "./storageAccess-model";
 import { StorageDenied, StorageError, StorageLoading, StorageNoBuckets, StorageNote } from "./StorageStates";
 import { isBucketName, objectOf, patchStorageSearch, prefixOf, type StorageSearch } from "./storageUrl-model";
-import { useBrowsableBuckets } from "./useStorageBrowser";
+import { useEnvBuckets } from "./useStorageBrowser";
 
 export interface StorageBrowserProps {
   /** The control-plane environment (deploy_environments.id) and its name. */
@@ -68,13 +68,18 @@ export function StorageBrowser(props: StorageBrowserProps) {
   return <ReaderStorageBrowser key={`${reader.epoch}:${props.env.id}`} {...props} />;
 }
 
-function ReaderStorageBrowser({ env, search, onNavigate, href, onDownloadUrl = navigateTo, pageSize }: StorageBrowserProps) {
+function ReaderStorageBrowser({ env: listedEnv, search, onNavigate, href, onDownloadUrl = navigateTo, pageSize }: StorageBrowserProps) {
   const reader = useReaderSession();
-  const listed = useBrowsableBuckets(env.id);
+  // A set's environment (hooks/appSet.tsx) lists every member environment's
+  // buckets; the chosen one is read in its own environment, by its own name.
+  const listed = useEnvBuckets(listedEnv.id);
   const buckets = useMemo(() => listed.data?.buckets ?? [], [listed.data]);
-  const policy = listed.data?.policy ?? "unknown";
-  const named = isBucketName(search.bucket) ? (buckets.find((bucket) => bucket.name === search.bucket) ?? null) : null;
+  const named = buckets.find((bucket) => bucket.name === search.bucket && isBucketName(listed.targetOf(bucket.name)?.bucket)) ?? null;
   const selected = named ?? defaultBucket(buckets);
+  const target = selected ? listed.targetOf(selected.name) : null;
+  const policy = target?.policy ?? listed.data?.policy ?? "unknown";
+  const env = useMemo(() => ({ id: target?.environmentId ?? listedEnv.id, name: listedEnv.name }), [target?.environmentId, listedEnv.id, listedEnv.name]);
+  const bucketName = target?.bucket ?? selected?.name ?? "";
 
   // A bare link opens the default bucket. One naming a bucket this
   // environment does not have opens it at the root: its prefix and object
@@ -88,6 +93,13 @@ function ReaderStorageBrowser({ env, search, onNavigate, href, onDownloadUrl = n
   const [access, setAccess] = useState<AccessConfirmation | null>(() => readStorageAccess(env.id, reader));
   const [asking, setAsking] = useState(false);
   const [confirmationRequired, setConfirmationRequired] = useState(false);
+  // The reason is each environment's: a bucket of another member environment asks its own.
+  const [accessFor, setAccessFor] = useState(env.id);
+  if (accessFor !== env.id) {
+    setAccessFor(env.id);
+    setAccess(readStorageAccess(env.id, reader));
+    setConfirmationRequired(false);
+  }
   const confirmationLost = useCallback(() => {
     if (!isCurrentReader(reader)) return;
     clearStorageAccess(env.id, reader);
@@ -196,7 +208,7 @@ function ReaderStorageBrowser({ env, search, onNavigate, href, onDownloadUrl = n
           <ObjectListing
             key={`${selected.name}|${prefixOf(search)}`}
             env={env}
-            bucket={selected.name}
+            bucket={bucketName}
             search={search}
             access={sentAccess}
             onNavigate={go}
@@ -209,7 +221,7 @@ function ReaderStorageBrowser({ env, search, onNavigate, href, onDownloadUrl = n
               <ObjectPane
                 key={`${selected.name}|${objectKey}`}
                 env={env}
-                bucket={selected.name}
+                bucket={bucketName}
                 objectKey={objectKey}
                 access={sentAccess}
                 closeHref={href(patchStorageSearch(search, { object: undefined }))}

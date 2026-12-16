@@ -1,25 +1,21 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Storage's lists (U6c): every environment's buckets, and the same across
- * several apps, blended (dev-docs/design/group-console.md). The bucket browser itself is StorageBrowser; these are
+ * Storage's lists (U6c): every environment's buckets (a set's environment:
+ * every member's, hooks/appSet.tsx). The bucket browser itself is StorageBrowser; these are
  * the ways into it. Storage is object storage only (U6e, owner: "data and
  * storage got mixed up"): the managed Postgres databases live on Data.
  */
 
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { HardDrive } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
 import Tag from "@/components/forge-ui/tag";
-import { withSearch } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
-import { consolePath } from "../Console/paths";
-import { AppTag, BlendHeader, useBlendScope, type BlendedApp } from "../Console/blend";
-import type { SeveralApp } from "../Console/severalProjects";
 import type { StorageBucket } from "@/services/controlPlane/storageBrowser/storageBrowserApi";
-import { useBrowsableBucketLists, useBrowsableBuckets } from "./useStorageBrowser";
+import { useEnvBuckets } from "./useStorageBrowser";
 
 const TH = "h-9 px-3 text-left text-meta font-medium text-ink-muted whitespace-nowrap";
 const TD = "h-11 px-3 align-middle text-ui whitespace-nowrap";
@@ -63,7 +59,8 @@ export function BucketTable({ showApp, children }: { showApp: boolean; children:
 
 /** One environment's buckets, as rows of a BucketTable. */
 export function EnvBucketRows({ envId, envName, href }: { envId: string; envName: string; href: (bucket: string) => string }) {
-  const listed = useBrowsableBuckets(envId);
+  // A set's environment (hooks/appSet.tsx): every member environment's buckets.
+  const listed = useEnvBuckets(envId);
   if (listed.isLoading) {
     return (
       <tr className="border-b border-border-subtle last:border-b-0">
@@ -118,57 +115,5 @@ export function BucketRow({ bucket, envName, href, lead, testId }: { bucket: Sto
         )}
       </td>
     </tr>
-  );
-}
-
-// ── Several apps, blended (dev-docs/design/group-console.md) ────────────────
-
-interface TaggedBucket {
-  app: BlendedApp;
-  envName: string;
-  bucket: StorageBucket;
-}
-
-/**
- * Storage across the shell's apps, blended: every shown app's buckets in the
- * chosen environment (strict: an app without it is named in the notes) in
- * one table, each tagged with its app, the unreachable ones first, narrowed
- * by `?only=`. One bucket listing per environment, as the one-app page reads.
- */
-export function StorageAcrossProjects({ apps, mode }: { apps: readonly SeveralApp[]; mode: "many" | "all" }) {
-  const scope = useBlendScope({ apps, mode });
-  const pairs = useMemo(() => scope.shown.flatMap((app) => app.envs.map((env) => ({ app, env }))), [scope.shown]);
-  const lists = useBrowsableBucketLists(pairs.map(({ env }) => env.id));
-  const loading = scope.loading || lists.some((list) => list.isLoading);
-  const failed = pairs.filter((_, i) => !!lists[i]?.error).map(({ app, env }) => `${app.name} ${env.name}`);
-  const buckets: TaggedBucket[] = pairs
-    .flatMap(({ app, env }, i) => (lists[i]?.data?.buckets ?? []).map((bucket) => ({ app, envName: env.name, bucket })))
-    // The unreachable first: the buckets that need someone; the rest in the apps' order.
-    .sort((a, b) => Number(a.bucket.reachable) - Number(b.bucket.reachable));
-  return (
-    <div className="min-w-0 space-y-6" data-testid="console-storage" data-mode="several">
-      <BlendHeader title="Storage" scope={scope} meta={loading ? undefined : <span className="text-ui text-ink-muted">{`${buckets.length} ${buckets.length === 1 ? "bucket" : "buckets"} · databases are on Data`}</span>} />
-      <BucketsSection>
-        {loading && buckets.length === 0 ? (
-          <div className="h-16 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading buckets" />
-        ) : buckets.length === 0 ? (
-          <EmptyRow>{scope.shown.length === 0 ? "None of these apps is deployed in this environment." : "None of these apps declares a bucket here."}</EmptyRow>
-        ) : (
-          <BucketTable showApp>
-            {buckets.map(({ app, envName, bucket }) => (
-              <BucketRow
-                key={`${app.key}/${envName}/${bucket.name}`}
-                bucket={bucket}
-                envName={envName}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "storage" })} />}
-                testId={`storage-bucket-${app.app}-${envName}-${bucket.name}`}
-                href={withSearch(consolePath(app.app, { kind: "storage" }), { env: envName, bucket: bucket.name })}
-              />
-            ))}
-          </BucketTable>
-        )}
-        {failed.length > 0 && <p className="text-meta text-ink-muted">Couldn&apos;t read the buckets of {failed.join(", ")}.</p>}
-      </BucketsSection>
-    </div>
   );
 }

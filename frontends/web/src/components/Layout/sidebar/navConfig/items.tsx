@@ -90,6 +90,7 @@ import {
   ANALYTICS_TAB_LABELS,
   ANALYTICS_TABS,
   authPath,
+  consolePageOf,
   consolePath,
   ML_EARLY_ACCESS_VIEWS,
   ML_VIEW_LABELS,
@@ -129,7 +130,12 @@ export const slot = (id: NavSlot["slot"]): NavSlot => ({ kind: "slot", id: `slot
 
 // ── The project ─────────────────────────────────────────────────────────────
 
-/** ONE landing page per project (Home + Overview merged): its app's Overview, or the project's page; the summary across several. */
+/**
+ * ONE landing page per project (Home + Overview merged): its app's Overview,
+ * or the project's page. Across several it is the same Overview, over the set
+ * of their apps (Forge/Console/consoleAppSet.tsx); the Projects list when no
+ * app is in focus.
+ */
 export const overview: NavRow = {
   kind: "row",
   id: "overview",
@@ -138,8 +144,8 @@ export const overview: NavRow = {
   label: "Overview",
   icon: icon(LayoutDashboard),
   href: (ctx) => {
-    if (ctx.mode !== "one") return projectsPath();
     if (ctx.app) return consolePath(ctx.app, { kind: "overview" });
+    if (ctx.mode !== "one") return projectsPath();
     return ctx.projectId ? projectPath(ctx.projectId) : projectsPath();
   },
   match: (ctx) =>
@@ -287,7 +293,8 @@ export const dashboards: NavGroup = {
       id: "dashboards-all",
       label: "All dashboards",
       flatIcon: icon(LayoutGrid),
-      href: (c) => (c.mode !== "one" ? orgPath({ kind: "obs-view", view: "dashboards" }) : consoleHref({ kind: "dashboards" })(c)),
+      // Across several, the console's own over the set (Forge/Console/consoleAppSet.tsx); the org's when no app is in focus.
+      href: (c) => (c.mode !== "one" && !c.app ? orgPath({ kind: "obs-view", view: "dashboards" }) : consoleHref({ kind: "dashboards" })(c)),
       match: (c) =>
         (c.page?.kind === "obs-view" && c.page.view === "dashboards") ||
         isUnlistedDashboard(c) ||
@@ -296,11 +303,18 @@ export const dashboards: NavGroup = {
     ...(ctx.console?.customDashboards ?? []).map(
       (dashboard): NavRow => ({
         kind: "row",
-        id: `dashboard-${dashboard.dashKind}-${dashboard.key}`,
+        id: `dashboard-${dashboard.app ? `${dashboard.app}-` : ""}${dashboard.dashKind}-${dashboard.key}`,
         label: dashboard.title,
         flatIcon: icon(ChartLine),
-        href: consoleHref({ kind: "dashboard", dashKind: dashboard.dashKind, key: dashboard.key }),
-        match: (c) => c.page?.kind === "dashboard" && c.page.dashKind === dashboard.dashKind && c.page.key === dashboard.key,
+        // A dashboard of one member of a set opens in that member's console.
+        href: dashboard.app
+          ? (c) => withSearch(consolePath(dashboard.app!, { kind: "dashboard", dashKind: dashboard.dashKind, key: dashboard.key }), { env: c.console?.env })
+          : consoleHref({ kind: "dashboard", dashKind: dashboard.dashKind, key: dashboard.key }),
+        match: (c) =>
+          c.page?.kind === "dashboard" &&
+          c.page.dashKind === dashboard.dashKind &&
+          c.page.key === dashboard.key &&
+          (!dashboard.app || consolePageOf(c.pathname)?.project === dashboard.app),
       }),
     ),
   ],
@@ -308,7 +322,7 @@ export const dashboards: NavGroup = {
 
 // ── Observability ───────────────────────────────────────────────────────────
 
-/** One Observability view: the focused app's, or the org-wide page across several projects. */
+/** One Observability view: the focused app's (over the set of apps across several), or the org-wide page with no app in focus. */
 /** The flat nav's icon for each Observability view (NavRow `flatIcon`). */
 const OBS_VIEW_ICONS: Record<ObsNavView, typeof Activity> = {
   graph: Network,
@@ -331,7 +345,7 @@ function obsRow(view: ObsNavView, extra: Partial<NavRow> = {}): NavRow {
     label: OBS_NAV_LABELS[view],
     flatIcon: icon(OBS_VIEW_ICONS[view]),
     // Across several projects, the org page, with the console's environment (it narrows to that env in every app).
-    href: (ctx) => (ctx.mode !== "one" ? withSearch(orgPath({ kind: "obs-view", view }), { env: ctx.console?.env }) : consoleHref({ kind: "obs-view", view })(ctx)),
+    href: (ctx) => (ctx.mode !== "one" && !ctx.app ? withSearch(orgPath({ kind: "obs-view", view }), { env: ctx.console?.env }) : consoleHref({ kind: "obs-view", view })(ctx)),
     match: (ctx) =>
       (ctx.page?.kind === "obs-view" && ctx.page.view === view) || (ctx.orgPage?.kind === "obs-view" && ctx.orgPage.view === view),
     available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
@@ -405,7 +419,7 @@ export const obsOverview: NavRow = {
   label: "Overview",
   flatIcon: icon(LayoutDashboard),
   href: (ctx) =>
-    ctx.mode !== "one" ? withSearch(orgPath({ kind: "observability" }), { env: ctx.console?.env }) : ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : undefined,
+    ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : ctx.mode !== "one" ? withSearch(orgPath({ kind: "observability" }), { env: ctx.console?.env }) : undefined,
   match: isObsOverview,
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
 };

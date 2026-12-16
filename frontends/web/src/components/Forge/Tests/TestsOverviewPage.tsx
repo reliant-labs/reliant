@@ -31,6 +31,7 @@ import { useSearch } from "@tanstack/react-router";
 import Card from "@/components/forge-ui/card";
 import Link from "@/components/forge-ui/link";
 import Status from "@/components/forge-ui/status";
+import { useAppSet } from "@/hooks/appSet";
 import { useTestSummary } from "@/hooks/test-queries";
 import type { TestSummary } from "@/services/controlPlane/tests/types";
 import { cn } from "@/lib/utils";
@@ -63,7 +64,8 @@ export function TestsOverviewPage() {
           hrefs={{
             flaky: href({ kind: "tests-flaky" }),
             runs: href({ kind: "tests-runs" }, carry),
-            run: (runId) => href({ kind: "tests-run", run: runId }),
+            // A run of a set of apps (hooks/appSet.tsx) opens in its own app.
+            run: (runId, app) => href({ kind: "tests-run", run: runId }, undefined, app),
             coverage: href({ kind: "tests-coverage" }, carry),
           }}
         />
@@ -75,7 +77,8 @@ export function TestsOverviewPage() {
 export interface TestsOverviewHrefs {
   flaky: string;
   runs: string;
-  run: (runId: string) => string;
+  /** `app`: the run's app, when the console shows a set of apps; undefined for the console's own. */
+  run: (runId: string, app?: string) => string;
   coverage: string;
 }
 
@@ -151,6 +154,7 @@ const linkClass = HEADLINE_LINK;
 function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsOverviewHrefs; now: number }) {
   const coverage = headlineCoverage(summary.latest);
   const run = summary.lastRun;
+  const set = useAppSet();
   const verdict = run ? runVerdict(run) : null;
   const ranMs = run ? (run.finishedMs ?? run.createdMs) : null;
   return (
@@ -208,7 +212,7 @@ function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsO
               <p>
                 {runSourceWords(run)} · {run.lane} · {run.branch || "no branch"} <code className="font-mono">{shortSha(run.gitCommit)}</code>
               </p>
-              <Link href={hrefs.run(run.runId)} className={linkClass}>
+              <Link href={hrefs.run(run.runId, set ? run.project || undefined : undefined)} className={linkClass}>
                 Open run
               </Link>
             </>
