@@ -635,6 +635,7 @@
         "MergeQueue",
         "Messagewrite",
         "NATSConn",
+        "ORM",
         "OrgMoves",
         "OrgPolicyResolver",
         "OrgPolicyWatcher",
@@ -684,6 +685,8 @@
         "WorkerTrigger",
         "WorkflowCheckSyncer",
         "WorkflowEventRelay",
+        "Workflowcarry",
+        "WorkflowcarryPgcarry",
         "Workflowdrafts",
         "WriteLedgerPrune",
         "WriteLedgerStore"
@@ -96464,6 +96467,19 @@
       ],
       "providers": [
         "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
+      "field": "Carries",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcarry.Service",
+      "methods": [],
+      "candidates": [
+        "Workflowcarry"
+      ],
+      "providers": [
+        "Workflowcarry"
       ],
       "resolution": "composition_expression"
     },

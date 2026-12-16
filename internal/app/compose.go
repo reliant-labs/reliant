@@ -714,6 +714,7 @@ func (g *Graph) newAccountRecorder() (*AccountRecorder, error) {
 func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 	return NewTemporalWorker(TemporalWorkerDeps{
 		Checks:             g.RecordOnlyChecks(),
+		Carries:            g.Workflowcarry(),
 		ConnectionVault:    g.CredentialsConnectionvault(),
 		Updates:            g.chatUpdates(),
 		TransitionMessages: g.Messagewrite(),
