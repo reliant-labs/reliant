@@ -42,6 +42,7 @@ type Deps struct {
 	Runner  Runner
 	Members Members
 	// Catalog resolves the actions; nil is the builtin catalog.
+	// forge:optional-dep
 	Catalog Resolver
 }
 
