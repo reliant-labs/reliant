@@ -80,6 +80,31 @@ func TestTeardownOutreachWorkLedger(t *testing.T) {
 	failed := eval("failed", "verify", false)
 	assert.Equal(t, map[string]any{"subject_id": "C3", "outcome": "failed", "retry_after_days": int64(0), "error": "the run failed at verify"}, failed[1])
 	assert.Equal(t, "failed", eval("cancelled", "", true)[0].(map[string]any)["outcome"], "a cancelled run did not finish")
+
+	// A prospect whose email passed the checks is DONE only when the save
+	// step reports it saved with its evidence; one without an email is DONE.
+	saved := func(attached []any) []any {
+		v, err := wfcel.EvaluateTemplate(results, &wfcel.NodeResolutionContext{
+			Inputs: map[string]any{"retry_after_days": 60, wfcel.RunInputKey: map[string]any{"status": "completed"},
+				wfcel.FailureInputKey: map[string]any{"node_id": "", "node_path": "", "error": "", "error_code": "", "attempt": 1}},
+			Nodes: map[string]any{
+				"targets":  map[string]any{"targets": []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C3"}, map[string]any{"contact_id": "C4"}}},
+				"findings": map[string]any{"targets": []any{}},
+				"final":    map[string]any{"passed": []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C3"}}},
+				"save":     map[string]any{"completed": true, "response": map[string]any{"attached": attached}},
+			},
+		})
+		require.NoError(t, err)
+		return v.([]any)
+	}
+	closed := saved([]any{"C1"})
+	assert.Equal(t, "done", closed[0].(map[string]any)["outcome"], "saved with its evidence")
+	assert.Equal(t, map[string]any{"subject_id": "C3", "outcome": "failed", "retry_after_days": int64(0), "error": "its email was not saved with its evidence"}, closed[1])
+	assert.Equal(t, "done", closed[2].(map[string]any)["outcome"], "no email to save")
+	tdSeed, _ := seedNodes(t, "teardown-outreach")
+	td := tdSeed.Definition
+	assert.Contains(t, td, "attach its evidence anyway.")
+	assert.NotContains(t, td, "attach nothing to it again", "a retry never leaves a saved item without its evidence")
 }
 
 // The prospect finder drops the people the org already holds, by their

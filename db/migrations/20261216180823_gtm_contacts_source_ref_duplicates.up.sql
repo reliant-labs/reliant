@@ -1,18 +1,21 @@
--- forge:backward-compatible — one new nullable column on gtm_contacts, set only on the later rows of a source key several contacts share; the previous release never names it, and no row is merged, deleted or otherwise changed.
+-- forge:backward-compatible — one new nullable column on gtm_contacts (a catalog change, no rewrite); the previous release never names it.
 
 -- Migration: gtm_contacts_source_ref_duplicates
 -- Created: 2026-12-16T18:08:23Z
 --
--- Unique prospect source keys, step 1 of 2
+-- Unique prospect source keys, step 1 of 3: the column. Step 2
+-- (20261216214212) marks the duplicates in its own transaction, so this
+-- ALTER's ACCESS EXCLUSIVE lock is held for the catalog change only.
+-- Step 3 (20261216214219) makes the key unique.
+--
 -- (research/gtm/phase5/design-workflow-state.md §3.2). A contact's
 -- (source, source_ref) is its id at the source: an Apollo person id, the URL
 -- of a fundraising opportunity, a web prospect's key. The index on it was
 -- not unique (20261201200500_gtm_prospects), so a model that missed a
--- lookup could record the same person twice. 20261216180824 makes it
--- unique.
+-- lookup could record the same person twice.
 --
 -- An org may already hold such duplicates, and they are a person's to merge:
--- this migration never merges or deletes a contact. It marks every contact
+-- no migration merges or deletes a contact. Step 2 marks every contact
 -- but the oldest of a shared key (by created_at, then id) with
 -- source_ref_duplicate_of, the id of that oldest contact, and the unique
 -- index leaves the marked rows out. The prospect page shows the mark; the
@@ -29,11 +32,3 @@
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE gtm_contacts ADD COLUMN source_ref_duplicate_of TEXT;
-UPDATE gtm_contacts c
-SET source_ref_duplicate_of = d.first_id
-FROM (
-    SELECT id, first_value(id) OVER (PARTITION BY org_id, source, source_ref ORDER BY created_at, id) AS first_id
-    FROM gtm_contacts
-    WHERE source_ref <> ''
-) d
-WHERE c.id = d.id AND d.first_id <> c.id;

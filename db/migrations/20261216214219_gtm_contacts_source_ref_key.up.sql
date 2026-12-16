@@ -1,10 +1,10 @@
 -- forge:backward-compatible — a unique partial index over keys the previous release already looks up before it inserts; it only refuses a second contact with the same source key, which no correct write of either release makes.
 
 -- Migration: gtm_contacts_source_ref_key
--- Created: 2026-12-16T18:08:23Z
+-- Created: 2026-12-16T21:42:19Z
 --
--- Unique prospect source keys, step 2 of 2: an org holds a (source,
--- source_ref) once, apart from the duplicates 20261216180823 marked before
+-- Unique prospect source keys, step 3 of 3: an org holds a (source,
+-- source_ref) once, apart from the duplicates 20261216214212 marked before
 -- this index existed (source_ref_duplicate_of), which a person merges. A
 -- batch save that races another to insert the same key re-runs and finds
 -- the winner's row (saveProspectRows); a direct upsert is AlreadyExists.
@@ -17,9 +17,9 @@
 --     --reason "verify gtm contacts source_ref key" \
 --     "SELECT indisvalid FROM pg_index WHERE indexrelid = 'gtm_contacts_org_id_source_ref_key'::regclass"
 -- A failed or interrupted build leaves an INVALID index. A duplicate written
--- by the previous release between 20261216180823 and this build fails it:
+-- by the previous release between 20261216214212 and this build fails it:
 -- drop the index with DROP INDEX CONCURRENTLY gtm_contacts_org_id_source_ref_key,
--- run 20261216180823's UPDATE again (it marks only the later rows of a
+-- run 20261216214212's UPDATE again (it marks only the later rows of a
 -- shared key), and redeploy.
 -- Rollback: keep the index; the previous release's writes satisfy it.
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS gtm_contacts_org_id_source_ref_key ON gtm_contacts (org_id, source, source_ref) WHERE source_ref <> '' AND source_ref_duplicate_of IS NULL;
