@@ -1133,11 +1133,12 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 }
 
 // WorkerServerActions is the worker's Reliant server actions, as
-// NewTemporalWorker hands them to workersetup: on only when the pipeline
-// switch is. Its handlers are bound by NewTemporalWorker
-// (workerServerActionHandlers); the dispatcher refuses every call while the
-// switch is off, bound or not. The dispatcher's resolver is workersetup's,
-// over the worker's database.
+// NewTemporalWorker hands them to workersetup: the pipeline's groups are on
+// only when the pipeline switch is. Its handlers are bound by
+// NewTemporalWorker (workerServerActionHandlers); the dispatcher refuses
+// every call in a group that is off, bound or not. A group outside the
+// pipeline (none yet) is switched on its own here, in Config.Groups. The
+// dispatcher's resolver is workersetup's, over the worker's database.
 func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
 	enabled := pipeline.GetEnabled()
 	if enabled {

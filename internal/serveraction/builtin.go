@@ -7,10 +7,16 @@ package serveraction
 //
 // The pipeline's actions are declared here by the tasks that implement them,
 // each with its Handler bound on the worker (app.WorkerServerActions). Every
-// one of them runs only while the server's pipeline.enabled switch is on.
+// one of them is in a pipeline group, so runs only while the server's
+// pipeline.enabled switch is on.
 func builtinSpecs() []Spec {
 	return append(append(append(prSpecs(), queueSpecs()...), sweepSpecs()...), grantSpecs()...)
 }
+
+// pipelineGroups are the action groups (namespaces) the pipeline.enabled
+// switch turns on and off together. Any other group is switched on its own
+// by Config.Groups, and is off unless it is (TestEveryBuiltinActionHasAGroup).
+var pipelineGroups = map[string]bool{"pipeline": true, "pr": true, "queue": true, "sweep": true}
 
 // PipelineRequestGrant asks the run's owner, with an approval card in the
 // run's chat, to grant pipeline capabilities to the run's activation on its

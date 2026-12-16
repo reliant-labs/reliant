@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-const testEcho = "reliant/test.echo@1"
+const testEcho = "reliant/pr.echo@1"
 
 func serverActionNode(uses string, with map[string]*structpb.Value) *reliantv1.Node {
 	return &reliantv1.Node{Id: "say", Type: "action", Args: &reliantv1.Node_Action{Action: &reliantv1.ActionArgs{
