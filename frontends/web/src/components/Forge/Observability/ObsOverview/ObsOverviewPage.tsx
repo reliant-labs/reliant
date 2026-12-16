@@ -33,6 +33,7 @@ import { relativeWindow } from "@/services/controlPlane/observability/api";
 import type { ObsScope } from "@/services/controlPlane/observability/types";
 import { RANGE_LABELS, RANGE_PRESETS, rangeMs, type RangePreset } from "@/services/controlPlane/observability/window";
 
+import { useScopeName } from "../../../Layout/scope/scopeActions";
 import { useForgeConsole } from "../../Console/consoleContext";
 import { NothingDeployed } from "../../Console/consolePageFrame";
 import { ENV_ALL } from "../../Console/envScope";
@@ -48,6 +49,13 @@ import { ObsError } from "../ObsStates";
 import { graphThumbnail, slowestEndpoints, THUMB_H, THUMB_W } from "./obsOverviewModel";
 
 const TOP = 5;
+
+/** What an error names: the app, or over a set of apps the set as the breadcrumb names it ("Storefront"). */
+function useSubject(): string {
+  const { forgeProject } = useForgeConsole();
+  const scopeName = useScopeName();
+  return (useAppSet() && scopeName) || forgeProject;
+}
 
 /** One block of the page: a heading with its icon, a link to the explorer that holds the rest, then the body. */
 function Block({ title, icon, href, linkLabel, testId, children }: { title: string; icon: ReactNode; href: string; linkLabel: string; testId: string; children: ReactNode }) {
@@ -152,6 +160,7 @@ const TD = "h-11 px-3 text-ui tabular-nums whitespace-nowrap";
 
 function ServiceSignals({ app, env, range }: { app: string; env: string; range: RangePreset }) {
   const { href } = useForgeConsole();
+  const subject = useSubject();
   const live = useAppLiveState(app, env, range);
   const rows = live.rows.filter((row) => row.type === "workload");
   const serving = rows.filter((row) => row.type === "workload" && row.health);
@@ -163,7 +172,7 @@ function ServiceSignals({ app, env, range }: { app: string; env: string; range: 
       {loading ? (
         <Rows />
       ) : live.red.error && !live.red.data ? (
-        <ObsError error={live.red.error} subject={app} onRetry={() => void live.red.refetch()} retrying={live.red.isFetching} />
+        <ObsError error={live.red.error} subject={subject} onRetry={() => void live.red.refetch()} retrying={live.red.isFetching} />
       ) : serving.length === 0 ? (
         <Quiet>No service served traced requests in the {RANGE_LABELS[range].toLowerCase()}.</Quiet>
       ) : (
@@ -214,7 +223,8 @@ function ServiceSignals({ app, env, range }: { app: string; env: string; range: 
 // ── Top errors ──────────────────────────────────────────────────────────────
 
 function TopErrors({ scope, range }: { scope: ObsScope | null; range: RangePreset }) {
-  const { href, forgeProject } = useForgeConsole();
+  const { href } = useForgeConsole();
+  const subject = useSubject();
   const issueScope = useMemo(() => (scope ? { orgId: scope.orgId, projectId: scope.projectId, envIds: scope.envIds } : null), [scope]);
   const issues = useIssues(issueScope, { range, statuses: [], sort: "events", text: "" });
   const top = (issues.data?.pages[0]?.issues ?? []).slice(0, TOP);
@@ -223,7 +233,7 @@ function TopErrors({ scope, range }: { scope: ObsScope | null; range: RangePrese
       {issues.isLoading ? (
         <Rows />
       ) : issues.error && !issues.data ? (
-        <ObsError error={issues.error} subject={forgeProject} onRetry={() => void issues.refetch()} retrying={issues.isFetching} />
+        <ObsError error={issues.error} subject={subject} onRetry={() => void issues.refetch()} retrying={issues.isFetching} />
       ) : top.length === 0 ? (
         <Quiet testId="obs-overview-errors-none">No open errors in the {RANGE_LABELS[range].toLowerCase()}.</Quiet>
       ) : (
@@ -258,7 +268,8 @@ function TopErrors({ scope, range }: { scope: ObsScope | null; range: RangePrese
 const windowOf = (range: RangePreset) => relativeWindow(rangeMs(range));
 
 function SlowestEndpoints({ scope, range }: { scope: ObsScope | null; range: RangePreset }) {
-  const { href, forgeProject } = useForgeConsole();
+  const { href } = useForgeConsole();
+  const subject = useSubject();
   const catalog = useServiceGraphCatalog(scope, windowOf(range), { rpcService: "" }, { staleTime: 60_000 });
   // Over a set of apps, a method several members serve is one endpoint (obsAppSet.ts).
   const set = useAppSet();
@@ -269,7 +280,7 @@ function SlowestEndpoints({ scope, range }: { scope: ObsScope | null; range: Ran
       {catalog.isLoading ? (
         <Rows />
       ) : catalog.error && !catalog.data ? (
-        <ObsError error={catalog.error} subject={forgeProject} onRetry={() => void catalog.refetch()} retrying={catalog.isFetching} />
+        <ObsError error={catalog.error} subject={subject} onRetry={() => void catalog.refetch()} retrying={catalog.isFetching} />
       ) : slowest.length === 0 ? (
         <Quiet testId="obs-overview-slowest-none">No endpoint was called enough in the {RANGE_LABELS[range].toLowerCase()} to rank its latency.</Quiet>
       ) : (
@@ -345,7 +356,8 @@ function FiringAlerts({ orgId, envIds, envName }: { orgId: string | null; envIds
 // ── The service map, small ──────────────────────────────────────────────────
 
 function GraphThumbnail({ scope, range }: { scope: ObsScope | null; range: RangePreset }) {
-  const { href, forgeProject } = useForgeConsole();
+  const { href } = useForgeConsole();
+  const subject = useSubject();
   const graph = useServiceGraph(scope, windowOf(range), { rpcIds: [], rpcService: "", services: [], includeInternal: false, includeDeclared: false }, { staleTime: 60_000 });
   // Over a set of apps (hooks/appSet.tsx) the graph is every member's, as one app's (obsAppSet.ts).
   const set = useAppSet();
@@ -357,7 +369,7 @@ function GraphThumbnail({ scope, range }: { scope: ObsScope | null; range: Range
       {graph.isLoading ? (
         <div className="h-40 animate-pulse rounded-lg bg-ink/5 motion-reduce:animate-none" aria-label="Loading the service graph" />
       ) : graph.error && !graph.data ? (
-        <ObsError error={graph.error} subject={forgeProject} onRetry={() => void graph.refetch()} retrying={graph.isFetching} />
+        <ObsError error={graph.error} subject={subject} onRetry={() => void graph.refetch()} retrying={graph.isFetching} />
       ) : thumb.nodes.length === 0 ? (
         <Quiet>No calls between services were seen in the {RANGE_LABELS[range].toLowerCase()}.</Quiet>
       ) : (

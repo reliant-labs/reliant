@@ -57,6 +57,7 @@ import { useSaveAsCopy, useSaveDashboard } from "@/hooks/controlplane/dashboard-
 import { saveAsCopyRequest, savedDashboardOf, saveDashboardRequest } from "@/services/controlPlane/observability/dashboardsApi";
 import { useObservabilityOrg } from "@/hooks/observability-queries";
 import { memberEnv, useAppSet } from "@/hooks/appSet";
+import { useScopeName } from "@/components/Layout/scope/scopeActions";
 import type { DashboardRef, DashboardSummary } from "@/services/controlPlane/observability/dashboardTypes";
 import type { Dashboard } from "@/services/controlPlane/observability/types";
 import { cn } from "@/lib/utils";
@@ -132,6 +133,8 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
   const defaultApp = useDefaultMember(project ?? "");
   const [pickedApp, setPickedApp] = useState<string | null>(null);
   const targetApp = set ? (pickedApp ?? defaultApp) : project;
+  const scopeName = useScopeName();
+  const appName = (set && scopeName) || project;
   const envIdOf = (name: string) => (set && targetApp ? memberEnv(set, targetApp, name)?.id : environments.find((candidate) => candidate.name === name)?.id);
   const writeOptions = useDashboardWriteOptions(orgId);
   const create = useSaveDashboard(writeOptions);
@@ -210,8 +213,8 @@ export function DashboardsList({ project, env, environments, search, onSearch, h
         ) : (
           <>
             <span>
-              {/* Over a set of apps the page is the set's: it names no one app. */}
-              {index.data ? `${all.length} dashboard${all.length === 1 ? "" : "s"}${set ? "" : ` in ${project}`}` : set ? "" : project}
+              {/* Over a set of apps the page is the set's: named as the breadcrumb names it. */}
+              {index.data ? `${all.length} dashboard${all.length === 1 ? "" : "s"} in ${appName}` : appName}
               {env === ENV_ALL ? " · all environments" : ""}
             </span>
             {env !== ENV_ALL && <Tag>{env}</Tag>}

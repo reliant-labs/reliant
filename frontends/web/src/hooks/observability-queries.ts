@@ -19,11 +19,29 @@ import { useCallback, useEffect, useMemo } from "react";
  * request), or rows slip between pages as time moves.
  */
 
-import { bareName, canonicalEnvId, isMergedEnvId, ownerOf, resolveScope, useAppSet, useSetScope } from "./appSet";
-import { setAlerts, setGroupBy, setServiceOverview, setWorkloadDetail, setWorkloads } from "./appSetTransforms";
+import { bareName, canonicalEnvId, collidingNames, isMergedEnvId, ownerOf, resolveScope, useAppSet, useSetScope, type AppSetValue } from "./appSet";
+import { useSetQuery } from "./appSetQueries";
+import {
+  addTraceRed,
+  addTraceRedGroups,
+  hasNameCollisions,
+  memberScope,
+  mergeServiceSignals,
+  ownedRead,
+  setAlerts,
+  setGroupBy,
+  setIssue,
+  setLogRecords,
+  setServiceOverview,
+  setSpans,
+  setTraceSummary,
+  setWorkloadDetail,
+  setWorkloads,
+} from "./appSetTransforms";
+import { mergePage, type MergeCursor } from "./mergedInfinite";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { hashKey, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 
 import { useListDashboardDatabases } from "@/hooks/controlplane/app-database-service-hooks_gen";
 import { toDashboardDatabases } from "@/services/controlPlane/observability/appDatabaseApi";
@@ -147,6 +165,7 @@ import type {
   Panel,
   PanelResult,
   SearchLogsResult,
+  ServiceSignalsResult,
   Severity,
   TimeWindow,
   TraceSummary,
@@ -342,6 +361,26 @@ export function useObservabilityOrg() {
   return { orgId: org.data ?? null, isLoading: org.isLoading, error: org.error, refetch: org.refetch };
 }
 
+// ── A set of apps ────────────────────────────────────────────────────────────
+
+/**
+ * A read that may name services, inside a set of apps (hooks/appSet.tsx): the
+ * scope every member's (useSetScope), and the services as their apps know
+ * them; when every named service is one member's, that member alone
+ * (ownedRead). `set` is the set the read covers, else null (one app, or a
+ * scope that does not name the set): then all is as given.
+ */
+function useOwnedScope<S extends ObsScope | IssueScope>(scopeIn: S | null, shown: readonly string[]) {
+  const resolved = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && !!resolved && resolved !== scopeIn;
+  const shownKey = shown.join("\n");
+  return useMemo(() => {
+    if (!inSet || !set || !resolved) return { scope: resolved, services: [...shown], owner: null as string | null, set: null as AppSetValue | null };
+    return { ...ownedRead(set, resolved, shown), set };
+  }, [inSet, set, resolved, shownKey]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 // ── Overview ─────────────────────────────────────────────────────────────────
 
 export function useServiceOverview(scopeIn: ObsScope | null, range: RangePreset, services: string[] = [], groupBy: string[] = []) {
@@ -410,14 +449,15 @@ function firstPageWindow(res: { effectiveTimeRange?: { start?: Timestamp; end?: 
  * ObservabilityService's invalidations reach it.
  */
 export function useSearchLogs(scopeIn: ObsScope | null, filters: LogFilters, live: boolean) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
-  const scope = useSetScope(scopeIn);
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member, a picked
+  // service its member alone; each record's service is named as the set names it.
+  const { scope, services, set } = useOwnedScope(scopeIn, filters.services);
   const window = lastOf(filters.range, "logs");
   const request = searchLogsRequest({
     ...(scope ?? NO_SCOPE),
     window,
     query: filters.query,
-    services: filters.services,
+    services,
     severities: filters.severities,
     traceId: filters.traceId,
     spanId: filters.spanId,
@@ -449,7 +489,9 @@ export function useSearchLogs(scopeIn: ObsScope | null, filters: LogFilters, liv
       // subsequent param from the freshly fetched page, not the retained data.
       const pinned = page ?? { cursor: "", window: windowAsOfNow(window.lastMs) };
       const res = await observabilityClient(context).searchLogs(pageRequest(request, pinned), obsCall({ signal: context.signal }));
-      return { ...toSearchLogs(res, page?.cursor), window: firstPageWindow(res, page, pinned.window) };
+      const result = toSearchLogs(res, page?.cursor);
+      const records = set ? setLogRecords(set, result.records, res.logs.map((log) => log.envId || log.resourceAttributes["reliant.env.id"] || "")) : result.records;
+      return { ...result, records, window: firstPageWindow(res, page, pinned.window) };
     },
     initialPageParam: null as PageParam | null,
     // Live mode reads only the latest page. Pause it to browse history using
@@ -521,16 +563,22 @@ export function assertTraceFiltersApplied(filters: TraceFilters, traces: TraceSu
  * The traces, a page at a time. The key carries the relative preset, but page
  * one sends absolute bounds pinned at fetch time, so even a server without
  * effective_time_range can paginate over exactly the same interval.
+ *
+ * Inside a set of apps (hooks/appSet.tsx) the console's app reads every
+ * member, and a picked service its member alone. A trace row names no
+ * environment, so when two members use one service name (the set shows it
+ * `app/name`) each member is read on its own and the lists merged newest
+ * first (mergedInfinite.ts mergePage): every row then knows whose it is.
  */
 export function useListTraces(scopeIn: ObsScope | null, filters: TraceFilters) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
-  const scope = useSetScope(scopeIn);
+  const { scope, services, owner, set } = useOwnedScope(scopeIn, filters.services);
+  const fanOut = !!set && !owner && hasNameCollisions(set);
   const window = lastOf(filters.range, "traces");
   const request = listTracesRequest({
     ...(scope ?? NO_SCOPE),
     window,
     rootSpanName: filters.rootSpanName,
-    services: filters.services,
+    services,
     errorsOnly: filters.errorsOnly,
     minDurationMs: filters.minDurationMs,
     groupBy: filters.groupBy,
@@ -544,25 +592,97 @@ export function useListTraces(scopeIn: ObsScope | null, filters: TraceFilters) {
   });
   const baseKey = observabilityServiceKeys.listTracesInfinite(request);
   const generation = usePageGeneration(baseKey, !!scope);
+  const narrowed = filters.services.length > 0 || (scope?.filters.length ?? 0) > 0;
   return useInfiniteQuery({
-    queryKey: [...baseKey, generation],
+    queryKey: [...baseKey, generation, ...(fanOut ? ["app-set"] : [])],
     meta: { obsPagedHistory: true },
-    queryFn: async (context): Promise<ListTracesResult & { window: TimeWindow }> => {
+    queryFn: async (context): Promise<TracesPage> => {
       const page = context.pageParam;
       // Pin BEFORE page one, including on servers that do not echo the effective
       // range. Keep the relative preset in the cache key so refetches read anew.
       const pinned = page ?? { cursor: "", window: windowAsOfNow(window.lastMs) };
+      if (fanOut && set && scope) return memberTracesPage(context, set, scope, request, pinned, page?.merge, filters, narrowed);
       const res = await observabilityClient(context).listTraces(pageRequest(request, pinned), obsCall({ signal: context.signal }));
       const result = toListTraces(res);
-      assertTraceFiltersApplied(filters, result.traces, filters.services.length > 0 || (scope?.filters.length ?? 0) > 0);
-      return { ...result, window: page?.window ?? effectiveWindowOf(res) ?? pinned.window };
+      const traces = set && owner ? result.traces.map((trace) => setTraceSummary(set, owner, trace)) : result.traces;
+      assertTraceFiltersApplied(filters, traces, narrowed);
+      return { ...result, traces, window: page?.window ?? effectiveWindowOf(res) ?? pinned.window };
     },
-    initialPageParam: null as PageParam | null,
-    getNextPageParam: (last) => (last.nextCursor ? { cursor: last.nextCursor, window: last.window } : undefined),
+    initialPageParam: null as TracesPageParam | null,
+    getNextPageParam: (last) => (last.nextCursor ? { cursor: last.nextCursor, window: last.window, merge: last.merge } : undefined),
     enabled: !!scope,
     staleTime: 15_000,
     retry: obsRetry, retryDelay: obsRetryDelay,
   });
+}
+
+/** A page of useListTraces: the result, the window it read and, over a set read member by member, where each member's list stands. */
+type TracesPage = ListTracesResult & { window: TimeWindow; merge?: MergeCursor<MemberTrace> };
+type TracesPageParam = PageParam & { merge?: MergeCursor<MemberTrace> };
+
+/** A trace one member answered, before it is named as the set names it. */
+interface MemberTrace {
+  app: string;
+  trace: TraceSummary;
+}
+
+/** The cursor of a merged traces page with more to read: opaque, the merge cursor carries the state. */
+const MERGED_CURSOR = "app-set";
+
+/**
+ * One page of a set's traces, read member by member (useListTraces): each
+ * member's own list over the same pinned window, merged newest first, a trace
+ * two members both answer (one request crossing apps) listed once. Page one
+ * adds up the members' stats.
+ */
+async function memberTracesPage(
+  context: { client: QueryClient; signal: AbortSignal },
+  set: AppSetValue,
+  scope: ObsScope,
+  request: ReturnType<typeof listTracesRequest>,
+  pinned: PageParam,
+  cursor: MergeCursor<MemberTrace> | undefined,
+  filters: TraceFilters,
+  narrowed: boolean
+): Promise<TracesPage> {
+  const members = set.members.flatMap((member) => {
+    const own = memberScope(set, scope, member.app);
+    return own ? [{ app: member.app, scope: own }] : [];
+  });
+  const reds: ListTracesResult["red"][] = [];
+  const groups: ListTracesResult["redGroups"][] = [];
+  const streams = members.map(({ app, scope: own }) => ({
+    id: app,
+    fetch: async (token: string, ctx: { client: QueryClient; signal: AbortSignal }) => {
+      const memberRequest = { ...request, scope: { ...request.scope, ...wireScope(own, pinned.window, [...(request.scope?.services ?? [])]) } } as typeof request;
+      const res = await observabilityClient(ctx).listTraces(pageRequest(memberRequest, { cursor: token, window: pinned.window }), obsCall({ signal: ctx.signal }));
+      const result = toListTraces(res);
+      if (!token) {
+        reds.push(result.red);
+        groups.push(result.redGroups);
+      }
+      return { items: result.traces.map((trace) => ({ app, trace })), next: result.nextCursor };
+    },
+  }));
+  const start: MergeCursor<MemberTrace> = cursor ?? { streams: streams.map(() => ({ token: "", buffer: [], done: false })), seen: [] };
+  const merged = await mergePage(streams, start, TRACE_PAGE_SIZE, (a, b) => a.trace.startMs > b.trace.startMs, ({ trace }) => trace.traceId, context);
+  // A service two members' traces both name (a frontend the set's workloads do not list too) is qualified.
+  const local = collidingNames(
+    merged.items.flatMap(({ app, trace }) => [trace.rootService, ...trace.services].map((name) => ({ app, name }))),
+    (row) => row.app,
+    (row) => row.name
+  );
+  const traces = merged.items.map(({ app, trace }) => setTraceSummary(set, app, trace, local));
+  assertTraceFiltersApplied(filters, traces, narrowed);
+  const first = !cursor;
+  return {
+    traces,
+    nextCursor: merged.cursor ? MERGED_CURSOR : "",
+    merge: merged.cursor ?? undefined,
+    red: first ? addTraceRed(reds.filter((red): red is NonNullable<typeof red> => !!red)) : null,
+    redGroups: first ? addTraceRedGroups(groups.flat()) : [],
+    window: pinned.window,
+  };
 }
 
 /**
@@ -572,10 +692,19 @@ export function useListTraces(scopeIn: ObsScope | null, filters: TraceFilters) {
  * fetch, so revisit/focus/Refresh must be able to fetch again. No polling.
  */
 export function useTrace(scopeIn: ObsScope | null, traceId: string | null, range: RangePreset = "7d") {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member; each span's
+  // service is named as the set names it.
   const scope = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && scope !== scopeIn ? set : null;
   const id = traceId ?? "";
-  const select = useCallback((res: GetTraceResponse) => toTrace(res, id), [id]);
+  const select = useCallback(
+    (res: GetTraceResponse) => {
+      const trace = toTrace(res, id);
+      return inSet ? { ...trace, spans: setSpans(inSet, trace.spans) } : trace;
+    },
+    [id, inSet]
+  );
   return useGetTrace(traceRequest({ ...(scope ?? NO_SCOPE), traceId: id, window: lastOf(range, "traces") }), {
     select,
     enabled: !!scope && !!traceId,
@@ -724,15 +853,7 @@ export function usePanelQuery(
 ) {
   // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member; a service the
   // set names `app/name` is that member's `name`, read in that member alone.
-  const resolved = useSetScope(scopeIn);
-  const set = useAppSet();
-  const inSet = !!set && resolved !== scopeIn;
-  const owners = inSet ? servicesIn.map((name) => ownerOf(set, "workloads", name)) : null;
-  const ownerApps = owners ? [...new Set(owners.map((owner) => owner.app))] : [];
-  const only = owners && owners.length > 0 && ownerApps.length === 1 && ownerApps[0] ? ownerApps[0] : null;
-  const servicesKey = servicesIn.join("\n");
-  const services = useMemo(() => (owners ? owners.map((owner) => owner.name) : servicesIn), [servicesKey, !!owners]); // eslint-disable-line react-hooks/exhaustive-deps
-  const scope = useMemo(() => (only && resolved ? { ...resolved, projectIds: [only] } : resolved), [resolved, only]);
+  const { scope, services } = useOwnedScope(scopeIn, servicesIn);
   const api = useObservabilityApi();
   const { read, postgres } = panelQuery(api, { scope, range, panel, services, groupBy, options });
   const query = useQuery(read);
@@ -812,12 +933,12 @@ export interface FlamegraphFilters {
 }
 
 export function useFlamegraph(scopeIn: ObsScope | null, filters: FlamegraphFilters) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
-  const scope = useSetScope(scopeIn);
+  // Inside a set of apps (hooks/appSet.tsx) the service's member alone (`billing/api` is billing's `api`).
+  const { scope, services } = useOwnedScope(scopeIn, filters.service ? [filters.service] : []);
   const request = flamegraphRequest({
     ...(scope ?? NO_SCOPE),
     window: lastOf(filters.range),
-    service: filters.service,
+    service: services[0] ?? "",
     profileType: filters.profileType,
     traceId: filters.traceId,
   });
@@ -841,16 +962,38 @@ export function useFlamegraph(scopeIn: ObsScope | null, filters: FlamegraphFilte
  * RPC): the caller treats an error as "unknown" and offers every view.
  */
 export function useServiceSignals(scopeIn: ObsScope | null, range: RangePreset) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
+  // Inside a set of apps (hooks/appSet.tsx) each member is read on its own, so a service is
+  // named as the set names it (`billing/api` when two members run an `api`), as every picker shows it.
   const scope = useSetScope(scopeIn);
+  const set = useAppSet();
+  const inSet = !!set && !!scope && scope !== scopeIn ? set : null;
   const unfiltered = scope && scope.filters.length ? { ...scope, filters: [] } : scope;
-  return useGetServiceSignals(serviceSignalsRequest({ ...(unfiltered ?? NO_SCOPE), window: lastOf(range, "overview") }), {
+  const window = lastOf(range, "overview");
+  const one = useGetServiceSignals(serviceSignalsRequest({ ...(unfiltered ?? NO_SCOPE), window }), {
     select: toServiceSignals,
-    enabled: !!unfiltered,
+    enabled: !!unfiltered && !inSet,
     staleTime: 60_000,
     retry: obsRetry, retryDelay: obsRetryDelay,
     callOptions: obsRead,
   });
+  const apps = useMemo(() => (inSet ? inSet.members.map((member) => member.app) : []), [inSet]);
+  const merge = useCallback((results: { app: string; data: ServiceSignalsResult }[]) => mergeServiceSignals(inSet!, results), [inSet]);
+  const several = useSetQuery(
+    apps,
+    (app) => {
+      const own = inSet && unfiltered ? memberScope(inSet, unfiltered, app) : null;
+      return observabilityServiceQueries.getServiceSignals(serviceSignalsRequest({ ...(own ?? NO_SCOPE), window }), {
+        select: toServiceSignals,
+        enabled: !!own,
+        staleTime: 60_000,
+        retry: obsRetry, retryDelay: obsRetryDelay,
+        callOptions: obsRead,
+      }) as unknown as UseQueryOptions<ServiceSignalsResult, Error, ServiceSignalsResult, QueryKey>;
+    },
+    merge,
+    { enabled: !!inSet }
+  );
+  return (inSet ? several : one) as typeof one;
 }
 
 // ── Usage and billing ────────────────────────────────────────────────────────
@@ -1429,11 +1572,19 @@ const toIssuePages = (data: InfiniteData<IssuePage, IssuePageParam | null>): Inf
  * its token, and one fetch also asks the probes below.
  */
 export function useIssues(scopeIn: IssueScope | null, filters: IssueFilters) {
-  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member.
-  const scope = useSetScope(scopeIn);
+  // Inside a set of apps (hooks/appSet.tsx) the console's app reads every member, a picked service
+  // its member alone; each issue's service is named as the set names it.
+  const { scope, services, set } = useOwnedScope(scopeIn, filters.service ? [filters.service] : []);
+  const select = useCallback(
+    (data: InfiniteData<IssuePage, IssuePageParam | null>) => {
+      const pages = toIssuePages(data);
+      return set ? { ...pages, pages: pages.pages.map((page) => ({ ...page, issues: page.issues.map((issue) => setIssue(set, issue)) })) } : pages;
+    },
+    [set]
+  );
   const input: ListIssuesInput = {
     ...(scope ?? NO_ISSUE_SCOPE),
-    services: filters.service ? [filters.service] : [],
+    services,
     window: lastOf(filters.range, "issues"),
     statuses: filters.statuses,
     platform: filters.platform,
@@ -1478,7 +1629,7 @@ export function useIssues(scopeIn: IssueScope | null, filters: IssueFilters) {
     },
     initialPageParam: null as IssuePageParam | null,
     getNextPageParam: (last) => (last.response.nextPageToken ? { token: last.response.nextPageToken, range: last.range } : undefined),
-    select: toIssuePages,
+    select,
     enabled: !!scope,
     staleTime: 30_000,
     retry: issuesRetry, retryDelay: obsRetryDelay,
@@ -1489,8 +1640,17 @@ export function useIssues(scopeIn: IssueScope | null, filters: IssueFilters) {
 export function useIssue(issueId: string | undefined, range: RangePreset) {
   const client = useQueryClient();
   const id = issueId ?? "";
+  // Inside a set of apps (hooks/appSet.tsx) its service is named as the set names it.
+  const set = useAppSet();
+  const select = useCallback(
+    (res: Parameters<typeof mapIssueDetail>[0]) => {
+      const detail = mapIssueDetail(res);
+      return set ? { ...detail, issue: setIssue(set, detail.issue) } : detail;
+    },
+    [set]
+  );
   return useQuery(guardedByIssue(client, id, issuesServiceQueries.getIssue(issueDetailRequest(id, range), {
-    select: mapIssueDetail,
+    select,
     enabled: !!issueId,
     staleTime: 30_000,
     retry: issuesRetry, retryDelay: obsRetryDelay,

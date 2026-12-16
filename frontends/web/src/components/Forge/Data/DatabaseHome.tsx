@@ -3,7 +3,8 @@
 /**
  * DATA IS THE DATABASE'S HOME (U6e, owner 2026-11-20: "data and storage got
  * mixed up"; Data = databases, Storage = buckets). Above the tables browser,
- * each managed Postgres in scope: what the platform reports of it, and
+ * the managed Postgres the page's switcher chose (DataPage.tsx DataInstances),
+ * in each environment in scope: what the platform reports of it, and
  * honestly what it does not report yet (control-plane project-data-map §2).
  *
  *   deploy     GetStatus's verdict for the database deployment (through the
@@ -112,13 +113,14 @@ function setDatabaseEntries(set: AppSetValue, members: readonly MemberHosted[], 
   const entries = members.flatMap((member) =>
     databaseEntries(member.hosted, memberWorkloads(set, member.app, workloads), member.envs, env).map((entry) => ({ ...entry, app: member.app }))
   );
-  return setLabels(set, entries).sort(
+  return setLabels(entries).sort(
     (a, b) => Number(b.envName === "prod") - Number(a.envName === "prod") || a.envName.localeCompare(b.envName) || a.label.localeCompare(b.label)
   );
 }
 
-export function DatabaseHome() {
-  const { forgeProject, env, href } = useForgeConsole();
+/** The managed databases in the console's scope (over a set, every member's), and whether they are still loading. */
+export function useDatabaseEntries(): { entries: DatabaseEntry[]; loading: boolean; orgId: string | null } {
+  const { forgeProject, env } = useForgeConsole();
   const live = useAppLiveState(forgeProject, env, RANGE);
   const set = useAppSet();
   const members = useMemberHosted(live);
@@ -126,29 +128,40 @@ export function DatabaseHome() {
     () => (set && members ? setDatabaseEntries(set, members, live.listed.data?.workloads ?? [], env) : databaseEntries(live.hosted, live.listed.data?.workloads ?? [], live.envs, env)),
     [set, members, live.hosted, live.listed.data, live.envs, env]
   );
-  if (live.envsLoading || live.hostedLoading) {
-    return <div className="h-28 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading the databases" />;
-  }
-  if (entries.length === 0) {
-    return (
-      <p className="rounded-xl border border-dashed border-border px-4 py-4 text-ui text-ink-muted" data-testid="data-database-none">
-        No managed Postgres {env === ENV_ALL ? "in this project" : `in ${env}`}. A <code className="font-mono text-ink">forge.Postgres</code> in the app&apos;s deploy config gets one per environment.
-        {env !== ENV_ALL && " Any other database the environment declares is browsable below."}
-      </p>
-    );
-  }
+  return { entries, loading: live.envsLoading || live.hostedLoading, orgId: live.orgId };
+}
+
+/** Where the scope has no managed Postgres at all. */
+export function NoManagedDatabase() {
+  const { env } = useForgeConsole();
+  return (
+    <p className="rounded-xl border border-dashed border-border px-4 py-4 text-ui text-ink-muted" data-testid="data-database-none">
+      No managed Postgres {env === ENV_ALL ? "in this project" : `in ${env}`}. A <code className="font-mono text-ink">forge.Postgres</code> in the app&apos;s deploy config gets one per environment.
+      {env !== ENV_ALL && " Any other database the environment declares is browsable below."}
+    </p>
+  );
+}
+
+/**
+ * The cards of `shown` (the database the page's switcher chose, in each
+ * environment in scope); `entries` are every database in scope, for each
+ * card's siblings (a restore's target must not take one's name).
+ */
+export function DatabaseCards({ entries, shown, orgId }: { entries: readonly DatabaseEntry[]; shown: readonly DatabaseEntry[]; orgId: string | null }) {
+  const { forgeProject, env, href } = useForgeConsole();
+  if (shown.length === 0) return null;
   return (
     <section className="space-y-3" data-testid="data-database-home">
-      {entries.map((entry) => (
+      {shown.map((entry) => (
         // Over a set, the card is its app's own: its reads, wake and restore act in that member's console.
         <MemberConsole key={`${entry.envName}/${entry.label ?? entry.name}`} app={entry.app ?? forgeProject}>
           <DatabaseCard
             entry={entry}
             siblings={entries.filter((other) => other.envName === entry.envName && other.app === entry.app).map((other) => other.name)}
-            orgId={live.orgId}
+            orgId={orgId}
             app={entry.app ?? forgeProject}
             // Every environment in scope: the card opens its environment's tables.
-            tablesHref={env === ENV_ALL ? href({ kind: "data" }, { env: entry.envName }) : null}
+            tablesHref={env === ENV_ALL ? href({ kind: "data" }, { env: entry.envName, db: entry.label ?? entry.name }) : null}
           />
         </MemberConsole>
       ))}

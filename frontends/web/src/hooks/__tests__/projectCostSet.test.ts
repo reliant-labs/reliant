@@ -61,11 +61,12 @@ describe("mergeProjectCosts", () => {
     ]);
     expect(merged.monthToDate?.usdNanos).toBe(4_000_000_000n);
     expect(merged.daily.map((day) => day.environmentId)).toEqual([mergedEnvId("prod"), mergedEnvId("prod")]);
+    // In the server's order (cost, then environment, then deployment id), as one app's are.
     expect(merged.drivers.map((d) => [d.deploymentName, d.share])).toEqual([
       ["shop/api", 0.75],
       ["blog/api", 0.25],
-      ["shop-only", 0],
       ["blog-only", 0],
+      ["shop-only", 0],
     ]);
     // One answer is itself.
     const one = answer("shop", 3);

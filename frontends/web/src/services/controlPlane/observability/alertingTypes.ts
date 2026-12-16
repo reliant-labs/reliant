@@ -82,6 +82,8 @@ export interface CreateSilenceInput {
 
 export interface AlertInstance {
   envId: string;
+  /** Over a set of apps (hooks/appSet.tsx), the member whose environment raised it: `envId` is then the merged id. */
+  app?: string;
   /** The rule's name (`alertname`). */
   rule: string;
   fingerprint: string;

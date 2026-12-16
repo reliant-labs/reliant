@@ -6,6 +6,7 @@ import { STACK } from "@/components/forge-ui/data_table";
 import Link from "@/components/forge-ui/link";
 import { cn } from "@/lib/utils";
 import { managedSecretsOf, managedSecretsQueryOptions, useEnvironmentShapes, type EnvironmentShapeEntry, type ManagedSecrets } from "@/hooks/forge-queries";
+import { collidingNames, isMergedEnvId, useAppSet } from "@/hooks/appSet";
 import { CONTROL_PLANE_API_URL } from "@/services/controlPlane/config";
 import type { RosterEnv } from "@/services/forge/roster";
 import { availabilityExplanation, managedSecretState, normalizeEndpoint, type ManagedSecretSummary, type ManagedStoreTarget } from "@/services/forge/secretStore";
@@ -42,23 +43,49 @@ export function secretCellStatus(listing: SecretListing, shape: EnvironmentShape
   return { status, summary };
 }
 
+/** One column's store as the matrix reads it: the environment's own, or over a set one member's of that name. */
+interface MatrixCell {
+  column: number;
+  /** Over a set (hooks/appSet.tsx), the member whose environment it is; undefined for one app. */
+  app: string | undefined;
+  environmentId: string | null;
+}
+
 /** Metadata only. This uses the same listing/cache as the single-environment
- * screen, never version history or a value/reveal endpoint. Unknown is not unset. */
+ * screen, never version history or a value/reveal endpoint. Unknown is not unset.
+ *
+ * Over a set of apps an environment is every member's of that name: each
+ * member's store is read by its own id, and its secrets are rows of their
+ * own, a name two members both use shown as `app/NAME` (as the scoped page
+ * names it), the cell of an app without that environment empty. */
 export function SecretsMatrix({ envs, secretHref }: {
   envs: RosterEnv[];
   secretHref: (env: string, name?: string) => string;
 }) {
-  const targets = envs.map((env) => managedStoreTargetOf(env.live?.id ?? null));
-  const listings = useQueries({ queries: envs.map((env, i) => managedSecretsQueryOptions(env.name, targets[i])) })
-    .map((query, i) => ({ ...query, data: managedSecretsOf(query, envs[i].name, targets[i]) }));
+  const set = useAppSet();
+  const cells = envs.flatMap((env, column): MatrixCell[] => {
+    const id = env.live?.id ?? null;
+    if (!set || !id || !isMergedEnvId(id)) return [{ column, app: undefined, environmentId: id }];
+    return (set.membersOfEnv.get(id) ?? []).map((member) => ({ column, app: member.project, environmentId: member.id }));
+  });
+  const targets = cells.map((cell) => managedStoreTargetOf(cell.environmentId));
+  const listings = useQueries({ queries: cells.map((cell, i) => managedSecretsQueryOptions(envs[cell.column]!.name, targets[i]!)) })
+    .map((query, i) => ({ ...query, data: managedSecretsOf(query, envs[cells[i]!.column]!.name, targets[i]!) }));
   // Each environment's declared secrets come from its declared shape, fetched
   // per environment: the roster row carries only whether one exists.
-  const shapes = useEnvironmentShapes(envs.map((env) => env.live?.id ?? ""));
-  const shapeOf = (env: RosterEnv) => (env.live ? shapes.get(env.live.id) : undefined);
-  const names = [...new Set(envs.flatMap((env, i) => [
-    ...(shapeOf(env)?.shape?.secrets.map((secret) => secret.name) ?? []),
-    ...(listings[i].data?.secrets.map((secret) => secret.name) ?? []),
-  ]))].sort();
+  const shapes = useEnvironmentShapes(cells.map((cell) => cell.environmentId ?? ""));
+  const shapeOf = (cell: MatrixCell) => (cell.environmentId ? shapes.get(cell.environmentId) : undefined);
+  const named = cells.flatMap((cell, i) => [
+    ...(shapeOf(cell)?.shape?.secrets.map((secret) => secret.name) ?? []),
+    ...(listings[i]!.data?.secrets.map((secret) => secret.name) ?? []),
+  ].map((name) => ({ app: cell.app, name })));
+  const colliding = collidingNames(named, (item) => item.app, (item) => item.name);
+  const shownOf = (app: string | undefined, name: string) => (app && colliding.has(name) ? `${app}/${name}` : name);
+  const rows = [...new Map(named.map((item) => [shownOf(item.app, item.name), item])).entries()]
+    .map(([shown, item]) => ({ shown, ...item }))
+    .sort((a, b) => (a.shown < b.shown ? -1 : a.shown > b.shown ? 1 : 0));
+  // A column's lead listing (one app's, or its first member's): what its header says of availability.
+  const columnListing = (column: number) => listings[cells.findIndex((cell) => cell.column === column)];
 
   if (!envs.length) return <Card>No environments yet. Register an environment to see its secret metadata.</Card>;
   return (
@@ -73,7 +100,7 @@ export function SecretsMatrix({ envs, secretHref }: {
             <thead className={STACK.head}><tr className="border-b border-border">
               <th scope="col" className="px-4 py-3 text-left font-medium text-ink">Secret</th>
               {envs.map((env, i) => {
-                const listing = listings[i];
+                const listing = columnListing(i);
                 const note = listing.isLoading ? "Loading…" : listing.isFetching ? "Refreshing…" : listing.data?.availability === "available" ? null
                   : availabilityExplanation(listing.data?.availability ?? "unreachable");
                 return <th key={env.name} scope="col" className="min-w-40 px-4 py-3 text-left font-medium text-ink">
@@ -83,19 +110,25 @@ export function SecretsMatrix({ envs, secretHref }: {
               })}
             </tr></thead>
             <tbody className={STACK.body}>
-              {names.map((name) => <tr key={name} className={cn("border-b border-border/60 last:border-0", STACK.row)}>
-                <th scope="row" className={cn("px-4 py-3 text-left font-mono font-normal text-ink", STACK.cell, STACK.title)}>{name}</th>
-                {envs.map((env, i) => {
-                  const { status, summary } = secretCellStatus(listings[i], shapeOf(env), name);
+              {rows.map(({ shown, app, name }) => <tr key={shown} className={cn("border-b border-border/60 last:border-0", STACK.row)}>
+                <th scope="row" className={cn("px-4 py-3 text-left font-mono font-normal text-ink", STACK.cell, STACK.title)}>{shown}</th>
+                {envs.map((env, column) => {
+                  const at = cells.findIndex((cell) => cell.column === column && cell.app === app);
+                  if (at < 0) {
+                    return <td key={env.name} data-label={env.name} className={cn("px-4 py-3 text-xs text-ink-muted", STACK.cell, STACK.labelled)} aria-label={`${shown} in ${env.name}: no such environment`}>
+                      <span aria-hidden="true">—</span>
+                    </td>;
+                  }
+                  const { status, summary } = secretCellStatus(listings[at]!, shapeOf(cells[at]!), name);
                   return <td key={env.name} data-label={env.name} className={cn("px-4 py-3 text-xs text-ink-muted", STACK.cell, STACK.labelled)}>
-                    <Link href={secretHref(env.name, name)} className="inline-flex flex-col gap-1 hover:text-ink hover:underline" aria-label={`${name} in ${env.name}: ${status}`}>
+                    <Link href={secretHref(env.name, shown)} className="inline-flex flex-col gap-1 hover:text-ink hover:underline" aria-label={`${shown} in ${env.name}: ${status}`}>
                       <span>{status}</span>
                       {summary?.updatedAt && <Ago at={summary.updatedAt} />}
                     </Link>
                   </td>;
                 })}
               </tr>)}
-              {!names.length && <tr><td colSpan={envs.length + 1} className="px-4 py-6 text-ink-muted">
+              {!rows.length && <tr><td colSpan={envs.length + 1} className="px-4 py-6 text-ink-muted">
                 {listings.some((listing) => listing.isLoading) ? "Loading secret metadata…"
                   : listings.some((listing) => listing.isFetching) ? "Refreshing secret metadata…"
                   : listings.every((listing) => listing.data?.availability === "available") ? "No secrets declared or stored in these environments."

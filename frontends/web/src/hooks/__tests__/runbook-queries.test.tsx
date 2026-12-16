@@ -10,7 +10,8 @@ import { RunbookKind, RunbookTrust } from "@/gen/controlplane/services/runbooks/
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 
-import { runbooksRetry, useResolvedRunbooks, useRunbookIndex, useRunbookReviewAccess } from "../runbook-queries";
+import { AppSetProvider, NO_NAMING, type AppSetValue } from "../appSet";
+import { runbookApp, runbookLabel, runbooksRetry, useResolvedRunbooks, useRunbookIndex, useRunbookReviewAccess } from "../runbook-queries";
 
 let client: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
@@ -48,6 +49,52 @@ describe("runbook reads", () => {
     expect(runbooksRetry(0, new ConnectError("gone", Code.NotFound))).toBe(false);
     expect(runbooksRetry(0, new ConnectError("no service", Code.Unimplemented))).toBe(false);
     expect(runbooksRetry(0, new ConnectError("blip", Code.Unavailable))).toBe(true);
+  });
+});
+
+describe("useRunbookIndex over a set of apps", () => {
+  const SET: AppSetValue = {
+    focus: "shop",
+    members: [
+      { app: "shop", name: "shop", key: "p-shop", projectId: "p-shop" },
+      { app: "billing", name: "billing", key: "p-billing", projectId: "p-billing" },
+    ],
+    beyondCap: 0,
+    appOfEnv: new Map(),
+    membersOfEnv: new Map(),
+    liveView: {} as AppSetValue["liveView"],
+    naming: NO_NAMING,
+  };
+  function setWrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>
+        <AppSetProvider value={SET}>{children}</AppSetProvider>
+      </QueryClientProvider>
+    );
+  }
+  /** Each member's pages by name, one a page (a server paging hard): billing has more pages than any read cap. */
+  const NAMES: Record<string, string[]> = {
+    shop: ["dependencies/postgres", "services/api"],
+    billing: ["dependencies/postgres", ...Array.from({ length: 14 }, (_, i) => `services/b${String(i).padStart(2, "0")}`)],
+  };
+
+  it("reads every member's whole index, merged by name, a shared name by its app, with no more to load", async () => {
+    setup({
+      "RunbooksService.ListPages": (req: unknown) => {
+        const r = req as { projectId: string; pageToken?: string };
+        const names = NAMES[r.projectId] ?? [];
+        const at = Number(r.pageToken || 0);
+        return { pages: names.slice(at, at + 1).map((name) => ({ name, kind: RunbookKind.SERVICE })), nextPageToken: at + 1 < names.length ? String(at + 1) : "" };
+      },
+    });
+    const { result } = renderHook(() => useRunbookIndex(SCOPE, {}), { wrapper: setWrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const pages = result.current.data?.pages ?? [];
+    expect(pages).toHaveLength(NAMES.shop!.length + NAMES.billing!.length);
+    expect(pages.map((page) => page.name)).toEqual([...NAMES.shop!, ...NAMES.billing!].sort());
+    expect(pages.filter((page) => page.name === "dependencies/postgres").map(runbookLabel).sort()).toEqual(["billing/dependencies/postgres", "shop/dependencies/postgres"]);
+    expect(runbookApp(pages.find((page) => page.name === "services/b13")!)).toBe("billing");
+    expect(result.current.hasNextPage).toBe(false);
   });
 });
 

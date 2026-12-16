@@ -45,13 +45,15 @@ export function groupOnlyIds(root: HTMLElement): string[] {
 /**
  * The console at `page` (a path under the app, "" for its Overview, or a full
  * path starting with "/" such as "/forge/ml/runs"), with the shell showing the
- * group or shop alone. `search` adds to the query.
+ * group or shop alone. `search` adds to the query. The group reads the split
+ * world (each app its own workloads) unless `world: "full"`, where every app
+ * runs api/inventory/worker (name collisions).
  */
-export function openConsole(page: string, scope: "group" | "one", { env = "prod", search = "" }: { env?: string; search?: string } = {}) {
+export function openConsole(page: string, scope: "group" | "one", { env = "prod", search = "", world = "split" }: { env?: string; search?: string; world?: "split" | "full" } = {}) {
   const shellScope = scope === "group" ? `group=${GROUP_WORLD_GROUP_ID}` : `projects=${groupWorldProjectId("shop")}`;
   const base = page.startsWith("/") ? page : `/forge/p/shop${page ? `/${page}` : ""}`;
   const path = `${base}${base.includes("?") ? "&" : "?"}${shellScope}&env=${env}${search ? `&${search}` : ""}`;
-  return render(<ConsoleFixturePreview path={path} pack={scope === "group" ? SPLIT : ONE_APP} serve={SHOP_SERVE} project={PROJECT} frame={ScopeFrame} />);
+  return render(<ConsoleFixturePreview path={path} pack={scope === "group" && world === "split" ? SPLIT : ONE_APP} serve={SHOP_SERVE} project={PROJECT} frame={ScopeFrame} />);
 }
 
 /** jsdom lays nothing out: the pages' charts measure themselves. Call in beforeAll. */

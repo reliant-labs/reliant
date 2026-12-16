@@ -43,6 +43,7 @@ import {
   Panel,
   phaseKindOf,
   runBadgeOf,
+  runSegment,
   runStateOf,
   severityOf,
   Sparkline,
@@ -175,7 +176,7 @@ export function MlOverviewView(_props: { sub: readonly string[] }) {
                 testId="ml-overview-runs-table"
                 rows={live}
                 rowKey={(r) => r.id}
-                rowHref={(r) => mlHref("runs", [r.name])}
+                rowHref={(r) => mlHref("runs", [runSegment(r)])}
                 columns={[
                   {
                     key: "run",
@@ -269,7 +270,7 @@ function PhaseCell({ run }: { run: MlRun }) {
   const phase = run.phases.find((p) => p.key === run.currentPhaseKey);
   if (!phase) return <span className="text-ink-muted">—</span>;
   return (
-    <MlLink href={mlHref("runs", [run.name, "phases", phase.key])}>
+    <MlLink href={mlHref("runs", [runSegment(run), "phases", phase.key])}>
       {phase.key} <span className="text-meta text-ink-muted">({phaseKindOf(phase.kind).label}{phase.attempts.length > 1 ? ` · attempt ${phase.attempts.length}` : ""})</span>
     </MlLink>
   );

@@ -17,7 +17,7 @@ import { GitCompare, X } from "lucide-react";
 import Link from "@/components/forge-ui/link";
 import { cn } from "@/lib/utils";
 
-import { mlHref } from "./links";
+import { mlHref, runSegment } from "./links";
 
 /** At most this many runs are compared at once (four curves stay readable). */
 export const COMPARE_MAX = 4;
@@ -97,7 +97,7 @@ export function CompareTray() {
       </span>
       {runs.map((r) => (
         <span key={r.id} className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-meta text-ink">
-          <Link href={mlHref("runs", [r.name || r.id])} className="hover:underline">
+          <Link href={mlHref("runs", [runSegment(r)])} className="hover:underline">
             {r.name}
           </Link>
           <button type="button" onClick={() => toggle(r)} className="rounded text-ink-muted hover:text-ink" aria-label={`Remove ${r.name}`}>

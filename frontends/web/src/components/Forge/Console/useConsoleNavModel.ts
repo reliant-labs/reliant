@@ -23,7 +23,7 @@ import { isQueued, queuedOnLabel } from "@/services/forge/live";
 import type { DashboardSummary } from "@/services/controlPlane/observability/dashboardTypes";
 import type { Project } from "@/store/projectStore";
 
-import { displayTitle, hubOf, hubsOf, hubTabLabel } from "../Observability/Dashboards/dashboardHubs";
+import { displayTitle, hubOf, hubsOf, hubTabLabel, isProvided } from "../Observability/Dashboards/dashboardHubs";
 import { useConsoleReliantProject } from "./consoleHost";
 import type { ConsoleNavDashboard, ConsoleNavEnv, GroupedNavInput, ProductAnalyticsHub } from "./consoleNavModel";
 import { ENV_ALL, rememberedEnv, resolveEnvScope, scopeOptions } from "./envScope";
@@ -128,11 +128,13 @@ export function useConsoleNavModel(project: string, pathname: string, search: { 
     [org.orgId, settled, env, project, scopedEnvId],
   );
   const optionalViews = useOptionalViews(discoveryScope);
-  // Over a set of apps (hooks/appSet.tsx) the index is every member's (useDashboardIndex), and each entry names its app.
+  // Over a set of apps (hooks/appSet.tsx) the index is every member's (useDashboardIndex): a member's own
+  // dashboard names its app; a provided one is the set's, one row opened over the whole set.
   const dashboards = useDashboardIndex(org.orgId, project, scopedEnvId);
   const set = useAppSet();
   const appOf = useCallback(
-    (d: DashboardSummary): { app?: string } => (set && d.ref.projectId && set.members.some((member) => member.app === d.ref.projectId) ? { app: d.ref.projectId } : {}),
+    (d: DashboardSummary): { app?: string } =>
+      set && !isProvided(d) && d.ref.projectId && set.members.some((member) => member.app === d.ref.projectId) ? { app: d.ref.projectId } : {},
     [set],
   );
   const starred = useMemo<ConsoleNavDashboard[]>(
@@ -149,7 +151,9 @@ export function useConsoleNavModel(project: string, pathname: string, search: { 
     const hub = hubOf(dashboards.data.dashboards, ref, project);
     const tab = hub && hubTabLabel(hub, ref);
     if (hub && tab) return `${hub.title} · ${tab}`;
-    const title = dashboards.data.dashboards.find((d) => d.ref.kind === page.dashKind && d.ref.key === page.key)?.title;
+    // Over a set, two members' own dashboards may share an id: the URL's app's is the one open.
+    const same = dashboards.data.dashboards.filter((d) => d.ref.kind === page.dashKind && d.ref.key === page.key);
+    const title = (same.find((d) => d.ref.projectId === project) ?? same[0])?.title;
     return title === undefined ? undefined : displayTitle(title, project);
   }, [page, dashboards.data, project]);
 

@@ -127,7 +127,8 @@ export function useEnvBuckets(environmentId: string) {
     );
     const policies = new Set(answers.map(({ data }) => data.policy));
     const data: StorageBucketList = {
-      buckets: items.map((entry) => ({ ...entry.item.bucket, name: entry.shown })).sort((a, b) => a.name.localeCompare(b.name)),
+      // Each member's in the order its environment lists them, members in the set's order: one app's list, longer.
+      buckets: items.map((entry) => ({ ...entry.item.bucket, name: entry.shown })),
       // One policy when every member environment has the same; else each bucket's own (targetOf).
       policy: policies.size === 1 ? [...policies][0]! : "unknown",
     };

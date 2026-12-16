@@ -14,12 +14,14 @@
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useQueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 
 import { collidingNames, useAppsOf } from "@/hooks/appSet";
-import { useOneOrSet, useSetQuery, type MemberResult } from "@/hooks/appSetQueries";
+import { useOneOrSet, type MemberResult } from "@/hooks/appSetQueries";
+import { useMergedInfinite, type MergeStream } from "@/hooks/mergedInfinite";
 import { useListOrgMemberGrants } from "@/hooks/controlplane/access-token-service-hooks_gen";
-import { runbooksServiceQueries, useGetPage, useListPagesInfinite, useListRevisionsInfinite } from "@/hooks/controlplane/runbooks-service-hooks_gen";
+import { runbooksServiceKeys, runbooksServiceQueries, useGetPage, useListPagesInfinite, useListRevisionsInfinite } from "@/hooks/controlplane/runbooks-service-hooks_gen";
 import { whenOrgScopeReady } from "@/lib/orgScope";
 import type { Runbook } from "@/services/controlPlane/observability/runbooksTypes";
 import { obsRetry, obsRetryDelay } from "@/services/controlPlane/observability/errors";
@@ -30,6 +32,7 @@ import {
   listRevisionsRequest,
   mapPage,
   resolvePagesRequest,
+  RUNBOOK_LIST_PAGE_SIZE,
   toResolvedRunbooks,
   toRunbookList,
   toRunbookRevisions,
@@ -72,55 +75,55 @@ export function mergeRunbookPages(results: readonly MemberResult<Runbook[]>[]): 
   return tagged.map((page) => (colliding.has(page.name) ? { ...page, label: `${page.app}/${page.name}` } : page));
 }
 
-const mergeIndexes = (results: MemberResult<{ pages: Runbook[]; nextPageToken: string }>[]) => ({
-  pages: mergeRunbookPages(results.map(({ app, data }) => ({ app, data: data.pages }))),
-  nextPageToken: "",
-});
-
-/** The most pages one member's index is read to over a set (each RUNBOOK_LIST_PAGE_SIZE long). */
-const SET_INDEX_PAGES = 10;
-
 /**
- * The project's hosted index, narrowed by kind, trust and text. Over a set of
- * apps (hooks/appSet.tsx) the console's app is every member's index, each
- * read whole (up to SET_INDEX_PAGES pages) and merged: no "load more".
+ * The project's hosted index, narrowed by kind, trust and text, a page at a
+ * time. Over a set of apps (hooks/appSet.tsx) the console's app is every
+ * member's index, each read page by page and merged in the index's order (by
+ * name; mergedInfinite.ts), with the one-app page size and the same "load
+ * more": the result has the one-app read's shape.
  */
 export function useRunbookIndex(scope: RunbookScope, filters: RunbookListFilters, enabled = true) {
   const apps = useAppsOf(scope.projectId);
   const several = apps.length > 1;
-  const queryClient = useQueryClient();
   const one = useListPagesInfinite(listPagesRequest(scope.orgId ?? "", scope.projectId, filters), {
     ...READ,
     select: (data) => ({ pages: data.pages.flatMap((page) => toRunbookList(page).pages), nextPageToken: data.pages.at(-1)?.nextPageToken ?? "" }),
     enabled: !!scope.orgId && enabled && !several,
   });
-  const set = useSetQuery(
-    apps,
-    (app) => {
-      const request = listPagesRequest(scope.orgId ?? "", app, filters);
-      return {
-        queryKey: ["runbooks-set-index", request],
-        queryFn: async () => {
+  const requests = useMemo(() => (several ? apps.map((app) => ({ app, request: listPagesRequest(scope.orgId ?? "", app, filters) })) : []), [several, apps, scope.orgId, filters.kind, filters.trust, filters.text]); // eslint-disable-line react-hooks/exhaustive-deps
+  const orgId = scope.orgId ?? "";
+  const streams = useMemo<MergeStream<SetRunbook>[]>(
+    () =>
+      requests.map(({ app, request }) => ({
+        id: app,
+        fetch: async (pageToken, { client }) => {
           await whenOrgScopeReady();
-          const pages: Runbook[] = [];
-          let pageToken = "";
-          for (let read = 0; read < SET_INDEX_PAGES; read++) {
-            const res = await queryClient.fetchQuery(runbooksServiceQueries.listPages({ ...request, pageToken }));
-            const list = toRunbookList(res);
-            pages.push(...list.pages);
-            pageToken = list.nextPageToken;
-            if (!pageToken) break;
-          }
-          return { pages, nextPageToken: "" };
+          const list = toRunbookList(await client.fetchQuery(runbooksServiceQueries.listPages({ ...request, orgId, pageToken })));
+          return { items: list.pages.map((page) => ({ ...page, app })), next: list.nextPageToken };
         },
-        ...READ,
-        enabled: !!scope.orgId && enabled,
-      } as UseQueryOptions<{ pages: Runbook[]; nextPageToken: string }, Error, { pages: Runbook[]; nextPageToken: string }, QueryKey>;
-    },
-    mergeIndexes,
-    { enabled: several }
+      })),
+    [requests, orgId]
   );
-  return (several ? set : one) as typeof one;
+  const merged = useMergedInfinite({
+    // Under the generated listPages prefix, so a write's invalidation of every RunbooksService read re-reads it.
+    queryKey: [...runbooksServiceKeys.listPages.all, "app-set", requests.map(({ request }) => request)],
+    streams,
+    size: RUNBOOK_LIST_PAGE_SIZE,
+    before: (a, b) => a.name < b.name,
+    idOf: (page) => `${page.app}:${page.name}`,
+    enabled: !!scope.orgId && enabled && several,
+    ...READ,
+    page: (items: SetRunbook[]) => items,
+  });
+  const data = useMemo(() => (merged.data ? { pages: labelled(merged.data.pages.flat()), nextPageToken: "" } : undefined), [merged.data]);
+  if (!several) return one;
+  return { ...merged, data } as unknown as typeof one;
+}
+
+/** A set's listed pages with a name two members both use shown qualified. */
+function labelled(pages: SetRunbook[]): SetRunbook[] {
+  const colliding = collidingNames(pages, (page) => page.app, (page) => page.name);
+  return pages.map((page) => (colliding.has(page.name) ? { ...page, label: `${page.app}/${page.name}` } : page));
 }
 
 /**

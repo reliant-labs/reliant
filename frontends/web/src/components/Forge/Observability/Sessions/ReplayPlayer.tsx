@@ -54,6 +54,7 @@ import { RumService } from "@/gen/controlplane/services/rum/v1/rum_pb";
 import { connectClient } from "@/lib/connect";
 import { useClient } from "@/lib/transportScope";
 import { obsCall } from "@/services/controlPlane/observability/obsInterceptors";
+import { useRumScope } from "@/hooks/observability-session-queries";
 import { mapReplayPage, replayRequest } from "@/services/controlPlane/observability/rumApi";
 import { useObsQuotaState } from "@/services/controlPlane/observability/ObsQuotaContext";
 import { quotaOf } from "@/services/controlPlane/observability/quota";
@@ -164,7 +165,10 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function ReplayPlayer(props: ReplayPlayerProps) {
+export function ReplayPlayer(propsIn: ReplayPlayerProps) {
+  // Inside a set of apps the scope names the members' environments, as every session read's does.
+  const scope = useRumScope(propsIn.scope);
+  const props = scope === propsIn.scope ? propsIn : { ...propsIn, scope };
   const { session, seek, markers = [] } = props;
   // RumService on the nearest TransportScope's transport (the sample app's), else the app's.
   const rum = useClient(RumService, connectClient(RumService));

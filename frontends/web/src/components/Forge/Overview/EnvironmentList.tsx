@@ -30,6 +30,7 @@ import Card from "@/components/forge-ui/card";
 import Link from "@/components/forge-ui/link";
 import Status from "@/components/forge-ui/status";
 import Tooltip from "@/components/forge-ui/tooltip";
+import { qualify, useAppSet } from "@/hooks/appSet";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 import {
   declaredNotBuilt,
@@ -227,6 +228,10 @@ function LastDeploy({ summary }: { summary: EnvSummary }) {
 }
 
 function ReleaseCell({ env }: { env: LiveEnv }) {
+  // Over a set of apps (hooks/appSet.tsx) an environment runs each member's release: the newest, and
+  // how many more, as the Overview's environment strip says it (Workloads/OverviewHome.tsx EnvCell).
+  const set = useAppSet();
+  const releases = (set?.membersOfEnv.get(env.id) ?? []).filter((member) => member.release).map((member) => qualify(set, "versions", member.project, member.release));
   if (env.kind === "local") {
     return <span className="text-xs text-ink-muted">working tree</span>;
   }
@@ -236,7 +241,14 @@ function ReleaseCell({ env }: { env: LiveEnv }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <span className="flex items-center gap-2">
-        <span className="font-mono text-sm text-ink">{env.release}</span>
+        <span className="font-mono text-sm text-ink" title={releases.length > 1 ? releases.join(" · ") : undefined}>
+          {env.release}
+          {releases.length > 1 && (
+            <span className="ml-1 text-ink-muted" data-testid={`env-release-more-${env.name}`}>
+              +{releases.length - 1}
+            </span>
+          )}
+        </span>
         {/* The release is RECORDED but not rolling out: it waits on a person.
             Said here, on the release it is about, so a reader does not take
             the version for what is running. */}

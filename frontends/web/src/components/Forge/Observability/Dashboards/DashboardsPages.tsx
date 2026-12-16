@@ -21,9 +21,12 @@ import Card from "@/components/forge-ui/card";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 
 import { useOrgEnvironments } from "@/hooks/apps-queries";
-import { useAppSet } from "@/hooks/appSet";
+import { isSetFocus, useAppSet } from "@/hooks/appSet";
+import { useDashboardIndex } from "@/hooks/dashboard-queries";
+import { useObservabilityOrg } from "@/hooks/observability-queries";
 import type { DashboardRef } from "@/services/controlPlane/observability/dashboardTypes";
 
+import { MemberConsole } from "../../Console/consoleAppSet";
 import { useForgeConsole } from "../../Console/consoleContext";
 import { ENV_ALL } from "../../Console/envScope";
 import { NoEnvironmentsState } from "../../Console/NoEnvironmentsState";
@@ -35,7 +38,7 @@ import { useDeclaredEnvironments } from "../useDeclaredEnvironments";
 import { builtinPageRef, compareParam, isDashboardPageKind, isStandardBuiltinRef, rangeParam, refreshParam, type DashboardSearch } from "./dashboardModel";
 import { DashboardsList, type DashboardsSearch } from "./DashboardsList";
 import { DashboardView, type DashboardHrefs } from "./DashboardView";
-import type { DashboardHub } from "./dashboardHubs";
+import { isProvided, type DashboardHub } from "./dashboardHubs";
 import { useDashboardHub } from "./useDashboardHub";
 
 /** The roster's recorded environments, as the observability pages address them (control-plane id ↔ name). */
@@ -194,10 +197,38 @@ export function DashboardPage() {
     () => (!isDashboardPageKind(kind) ? null : kind === "builtin" ? builtinPageRef(key, forgeProject) : { kind, projectId: forgeProject, key }),
     [kind, forgeProject, key]
   );
+  const envId = env === ENV_ALL ? undefined : environments.find((candidate) => candidate.name === env)?.id;
   // The hub the dashboard is a tab of, from the index the nav already reads for this scope (one cache entry).
-  const hub = useDashboardHub(forgeProject, env === ENV_ALL ? undefined : environments.find((candidate) => candidate.name === env)?.id, dashRef);
-  if (!dashRef) return null;
-  return <DashboardBody dashRef={dashRef} hub={hub} />;
+  const hub = useDashboardHub(forgeProject, envId, dashRef);
+  const owner = useOwnDashboardApp(forgeProject, envId, dashRef);
+  if (!dashRef || owner === undefined) return null;
+  if (owner === null) return <DashboardBody dashRef={dashRef} hub={hub} />;
+  return (
+    <MemberConsole app={owner}>
+      <DashboardBody dashRef={dashRef} hub={hub} />
+    </MemberConsole>
+  );
+}
+
+/**
+ * Over a set of apps (hooks/appSet.tsx) the member a dashboard is one app's
+ * own of (a workspace or repo one: it reads that app alone, MemberConsole), or
+ * null: a provided one (generated, built-in) is the set's, one dashboard over
+ * every member, as one app's reads that app (mergeDashboardIndexes). Always
+ * null outside a set; undefined while the index has yet to say which.
+ */
+function useOwnDashboardApp(project: string, envId: string | undefined, ref: DashboardRef | null): string | null | undefined {
+  const set = useAppSet();
+  const org = useObservabilityOrg();
+  const several = isSetFocus(set, project) && !!ref && ref.kind === "release";
+  // The index the hub and the nav read for this scope (one cache entry).
+  const index = useDashboardIndex(org.orgId, project, envId);
+  if (!set || !ref || ref.kind === "builtin") return null;
+  if (ref.kind === "workspace") return project;
+  if (!several || !org.orgId) return null;
+  if (!index.data) return index.isError ? null : undefined;
+  const row = index.data.dashboards.find((d) => d.ref.kind === ref.kind && d.ref.key === ref.key && d.ref.projectId === project);
+  return row && !isProvided(row) ? project : null;
 }
 
 /**

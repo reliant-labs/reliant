@@ -21,14 +21,14 @@ import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { siteAuditServiceKeys, useGetSiteAudit, useRunSiteAudit as useRunSiteAuditRpc } from "@/hooks/controlplane/site-audit-service-hooks_gen";
-import { isMergedEnvId, memberEnv, mergedEnvName, ownerOf, useAppSet, type AppSetValue } from "@/hooks/appSet";
+import { appOfEnvId, collidingNames, expandEnvIds, isMergedEnvId, isSetFocus, memberEnv, mergedEnvName, ownerOf, useAppSet, type AppSetValue } from "@/hooks/appSet";
 import { useCloudEnvStatuses, useLiveView } from "@/hooks/forge-queries";
 import { useObservabilityOrg } from "@/hooks/observability-queries";
 
 import { useForgeConsole } from "../Console/consoleContext";
 import { liveStateEnvs } from "../LiveState/liveStateModel";
 import { useSiteChoice } from "./siteInsightsParts";
-import { auditSitesOf, auditTargetOf, categoryScore, scoreDelta, siteAuditOf, type AuditCategory, type AuditSite, type AuditTarget, type SiteAudit } from "./siteAuditModel";
+import { auditSitesOf, auditTargetOf, categoryScore, scoreDelta, siteAuditOf, type AuditCategory, type AuditSite, type AuditSiteEnv, type AuditTarget, type SiteAudit } from "./siteAuditModel";
 
 /** How often a view re-reads while an audit is queued or running. */
 export const SITE_AUDIT_POLL_MS = 30_000;
@@ -36,11 +36,27 @@ export const SITE_AUDIT_POLL_MS = 30_000;
 /** The project's hosted static sites, each with the environments it is deployed in (prod first). */
 export function useAuditSites(project: string): { sites: AuditSite[]; loading: boolean } {
   const live = useLiveView(project);
-  const envs = useMemo(() => liveStateEnvs(live.data?.envs ?? []), [live.data]);
+  const set = useAppSet();
+  const inSet = isSetFocus(set, project);
+  const merged = useMemo(() => liveStateEnvs(live.data?.envs ?? []), [live.data]);
+  // Over a set of apps (hooks/appSet.tsx) a site is one member's, in that member's own environment:
+  // each merged environment reads as its members' (the same cache entries its merged status is built from).
+  const envs = useMemo(() => (inSet ? merged.flatMap((env) => expandEnvIds(set, [env.id]).map((id) => ({ ...env, id }))) : merged), [inSet, set, merged]);
   const statuses = useCloudEnvStatuses(envs.map((env) => env.id));
   const loading = live.isLoading || envs.some((env) => statuses.get(env.id)?.isLoading);
-  const sites = auditSitesOf(envs, new Map(envs.map((env) => [env.id, statuses.get(env.id)?.data?.workloads ?? []])));
+  const workloads = new Map(envs.map((env) => [env.id, statuses.get(env.id)?.data?.workloads ?? []]));
+  const sites = inSet ? memberSites(set, envs, workloads) : auditSitesOf(envs, workloads);
   return { sites, loading };
+}
+
+/** Each member's sites over its own environments, a name two members both use shown `app/name` (hooks/appSet.tsx). */
+function memberSites(set: AppSetValue, envs: readonly AuditSiteEnv[], workloads: ReadonlyMap<string, readonly { name?: string; tier?: string }[]>): AuditSite[] {
+  const perApp = set.members.map((member) => ({ app: member.app, sites: auditSitesOf(envs.filter((env) => appOfEnvId(set, env.id) === member.app), workloads) }));
+  const rows = perApp.flatMap(({ app, sites }) => sites.map((site) => ({ app, site })));
+  const colliding = collidingNames(rows, (row) => row.app, (row) => row.site.frontend);
+  return rows
+    .map(({ app, site }) => (colliding.has(site.frontend) ? { ...site, frontend: `${app}/${site.frontend}` } : site))
+    .sort((a, b) => a.frontend.localeCompare(b.frontend));
 }
 
 /** Which site and environment the audit view reads, and the choices it has. */
@@ -72,7 +88,11 @@ export function useSiteAudit(target: { envId: string; frontend: string } | null,
  */
 export function useMemberSite<T extends { envId: string; frontend: string }>(target: T | null): { envId: string; frontend: string } | null {
   const set = useAppSet();
-  return target && set && isMergedEnvId(target.envId) ? memberSite(set, target) : target;
+  if (!target || !set) return target;
+  if (isMergedEnvId(target.envId)) return memberSite(set, target);
+  // A member's own environment (useAuditSites): the name its app knows (`billing/web` → `web`).
+  const owner = ownerOf(set, "workloads", target.frontend);
+  return owner.name === target.frontend ? target : { envId: target.envId, frontend: owner.name };
 }
 
 /** A site of the set (a merged environment, a name maybe `app/name`) as its member knows it; null when no member has it there. */

@@ -59,6 +59,12 @@ export function mlHref(view: MlView, sub: readonly (string | number)[] = [], sea
   return `${orgPath({ kind: "ml", view, sub: sub.map(String) })}${searchString(search)}`;
 }
 
+/**
+ * A run's URL segment: its name, or its id when the name on screen is not
+ * the run's own (`app/name`, a name two apps both use: hooks/ml-queries.ts qualifyNames).
+ */
+export const runSegment = (run: { name: string; id: string }): string => (run.name && !run.name.includes("/") ? run.name : run.id);
+
 /** Splits a composite subject id ("<run_id>/<phase>/<n>") into its parts. */
 const parts = (id: string) => id.split("/");
 

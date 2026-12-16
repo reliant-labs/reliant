@@ -21,7 +21,7 @@
  * (onControlPlane).
  */
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useInfiniteQuery, useQueries, useQuery, type InfiniteData, type QueryClient, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 
@@ -144,6 +144,7 @@ export function useTestSummary(project: string, { branch, environmentId }: { bra
   const apps = useAppsOf(project);
   const set = useAppSet();
   const envId = environmentId && isMergedEnvId(environmentId) ? undefined : environmentId;
+  const merge = useCallback((results: MemberResult<TestSummary>[]) => mergeSummaries(results, set?.focus), [set?.focus]);
   return useOneOrSet(
     apps,
     (app) =>
@@ -155,19 +156,22 @@ export function useTestSummary(project: string, { branch, environmentId }: { bra
         }),
         org
       ) as unknown as UseQueryOptions<TestSummary, Error, TestSummary, QueryKey>,
-    mergeSummaries
+    merge
   );
 }
 
 /**
  * Several members' summaries as one app's: runs and tests added up, the pass
- * rate over every judged run, the newest report and run, the coverage trend of
- * the member reported last.
+ * rate over every judged run, the newest run. The report, its coverage and
+ * trend are one repository's commits and cannot be added up: they are
+ * `focus`'s (the URL's app), whose report the Coverage page shows
+ * (TestsCoveragePage), else the member reported last.
  */
-export function mergeSummaries(results: MemberResult<TestSummary>[]): TestSummary {
+export function mergeSummaries(results: MemberResult<TestSummary>[], focus?: string): TestSummary {
   const summaries = results.map((result) => result.data);
   const at = (summary: TestSummary) => summary.latest?.updatedMs ?? summary.lastRun?.startedMs ?? 0;
-  const lead = summaries.reduce((best, summary) => (at(summary) > at(best) ? summary : best), summaries[0]!);
+  const own = results.find((result) => result.app === focus && result.data.latest)?.data;
+  const lead = own ?? summaries.reduce((best, summary) => (at(summary) > at(best) ? summary : best), summaries[0]!);
   const judged = summaries.reduce((n, summary) => n + summary.passRateRuns, 0);
   const passed = summaries.reduce((n, summary) => n + (summary.passRate ?? 0) * summary.passRateRuns, 0);
   const newestRun = summaries.map((summary) => summary.lastRun).filter((run): run is NonNullable<typeof run> => !!run).sort((a, b) => (b.startedMs ?? 0) - (a.startedMs ?? 0))[0] ?? null;

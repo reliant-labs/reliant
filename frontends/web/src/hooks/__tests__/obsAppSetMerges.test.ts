@@ -35,17 +35,29 @@ const summary = (app: string, key: string, over: Partial<DashboardSummary> = {})
 const orgView = summary("", "org-llm", { source: "builtin", title: "LLM usage", category: "billing", viewKind: "llm-usage", ref: { kind: "builtin", projectId: "", key: "org-llm" } });
 
 describe("mergeDashboardIndexes", () => {
-  const merged = mergeDashboardIndexes([
+  const results = [
     { app: "shop", data: { dashboards: [summary("shop", "overview"), summary("shop", "checkout", { source: "repo", title: "Checkout funnel" }), orgView], canWrite: false } },
-    { app: "billing", data: { dashboards: [summary("billing", "overview"), summary("billing", "invoices", { source: "repo", title: "Invoices" }), orgView], canWrite: true } },
-  ]);
+    {
+      app: "billing",
+      data: {
+        dashboards: [summary("billing", "overview"), summary("billing", "checkout", { source: "repo", title: "Checkout funnel" }), summary("billing", "invoices", { source: "repo", title: "Invoices" }), orgView],
+        canWrite: true,
+      },
+    },
+  ];
+  const merged = mergeDashboardIndexes(results, "shop");
 
-  it("lists every member's dashboards once, an organization view once", () => {
-    expect(merged.dashboards.map((d) => `${d.ref.projectId}/${d.ref.key}`)).toEqual(["shop/overview", "shop/checkout", "/org-llm", "billing/overview", "billing/invoices"]);
+  it("lists a provided dashboard once for the whole set, each member's own once each", () => {
+    expect(merged.dashboards.map((d) => `${d.ref.projectId}/${d.ref.key}`)).toEqual(["shop/overview", "shop/checkout", "/org-llm", "billing/checkout", "billing/invoices"]);
   });
 
-  it("titles each as its app does, qualifying only a title two apps share", () => {
-    expect(merged.dashboards.map((d) => d.title)).toEqual(["shop/Overview", "Checkout funnel", "LLM usage", "billing/Overview", "Invoices"]);
+  it("titles each as its app does, qualifying only an own title two apps share", () => {
+    expect(merged.dashboards.map((d) => d.title)).toEqual(["Overview", "shop/Checkout funnel", "LLM usage", "billing/Checkout funnel", "Invoices"]);
+  });
+
+  it("stands the focus app's row for a provided dashboard, in the list's own order", () => {
+    const fromBilling = mergeDashboardIndexes(results, "billing");
+    expect(fromBilling.dashboards.map((d) => `${d.ref.projectId}/${d.ref.key}`)).toEqual(["billing/overview", "shop/checkout", "/org-llm", "billing/checkout", "billing/invoices"]);
   });
 
   it("offers authoring when any member allows it", () => {

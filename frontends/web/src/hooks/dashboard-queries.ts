@@ -52,7 +52,7 @@ import {
 import { obsRetry } from "@/services/controlPlane/observability/errors";
 import { clientBuiltinDocument, isClientBuiltin, withClientBuiltins } from "@/services/controlPlane/observability/clientBuiltins";
 import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
-import { displayTitle } from "@/components/Forge/Observability/Dashboards/dashboardHubs";
+import { displayTitle, isProvided } from "@/components/Forge/Observability/Dashboards/dashboardHubs";
 
 /**
  * Whether the console reads the person's own account, so the client's own
@@ -118,7 +118,7 @@ export function useDashboardIndex(orgId: string | null, projectId: string | unde
   const apps = useMemo(() => reads.map((read) => read.app), [reads]);
   const merge = useCallback(
     (results: MemberResult<DashboardIndex>[]) => {
-      const index = mergeDashboardIndexes(results);
+      const index = mergeDashboardIndexes(results, projectId);
       return ownData ? withClientBuiltins(index, { projectId, envId }) : index;
     },
     [ownData, projectId, envId]
@@ -159,34 +159,45 @@ function memberIndexReads(set: AppSetValue, envId: string | undefined): { app: s
 }
 
 /**
- * Several members' indexes as one app's: every dashboard once (an
- * organization view every member lists is one row), each titled as its own
- * app's page titles it (displayTitle), and a title two members both use
- * shown qualified, `billing/Overview` (hooks/appSet.tsx). Authoring is
- * offered when any member allows it: the org's admin role decides, not the app.
+ * Several members' indexes as one app's (hooks/appSet.tsx). A dashboard forge
+ * or Reliant provides (generated, built-in: isProvided) is the same dashboard
+ * in every app, so it is ONE row, as one app lists it: the `focus` app's
+ * (else the first member's that has it), whose page reads the whole set. A
+ * member's own (repo, workspace) is a row each, titled as its app titles it
+ * (displayTitle), and a title two members' own both use is shown qualified,
+ * `billing/Checkout funnel`. Authoring is offered when any member allows it:
+ * the org's admin role decides, not the app.
  */
-export function mergeDashboardIndexes(results: readonly MemberResult<DashboardIndex>[]): DashboardIndex {
+export function mergeDashboardIndexes(results: readonly MemberResult<DashboardIndex>[], focus?: string): DashboardIndex {
+  const ordered = focus ? [...results.filter((r) => r.app === focus), ...results.filter((r) => r.app !== focus)] : results;
+  // The provided ones' place in the list is the first member's (the server's order), whoever's row stands for it.
+  const chosen = new Map<string, DashboardSummary>();
+  for (const { data } of ordered) for (const d of data.dashboards) if (isProvided(d) && !chosen.has(providedKey(d))) chosen.set(providedKey(d), d);
   const seen = new Set<string>();
   const rows: DashboardSummary[] = [];
   for (const { data } of results) {
     for (const d of data.dashboards) {
-      const key = `${d.ref.kind}/${d.ref.projectId}/${d.ref.key}`;
+      const key = isProvided(d) ? providedKey(d) : `${d.ref.kind}/${d.ref.projectId}/${d.ref.key}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      rows.push(d);
+      rows.push(isProvided(d) ? chosen.get(key)! : d);
     }
   }
   const titleOf = (d: DashboardSummary) => (d.ref.projectId ? displayTitle(d.title, d.ref.projectId) : d.title);
-  const colliding = collidingNames(rows, (d) => d.ref.projectId || undefined, titleOf);
+  const own = rows.filter((d) => !isProvided(d));
+  const colliding = collidingNames(own, (d) => d.ref.projectId || undefined, titleOf);
   return {
     dashboards: rows.map((d) => {
       const title = titleOf(d);
-      const shown = colliding.has(title) ? `${d.ref.projectId}/${title}` : title;
+      const shown = !isProvided(d) && colliding.has(title) ? `${d.ref.projectId}/${title}` : title;
       return shown === d.title ? d : { ...d, title: shown };
     }),
     canWrite: results.some((result) => result.data.canWrite),
   };
 }
+
+/** What makes two members' provided dashboards the same one: its kind and id. */
+const providedKey = (d: DashboardSummary) => `${d.ref.kind}/${d.ref.key}`;
 
 export function useDashboardTemplates(orgId: string | null, enabled = true) {
   return useListDashboardTemplates(

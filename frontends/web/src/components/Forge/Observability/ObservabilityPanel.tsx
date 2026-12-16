@@ -143,7 +143,7 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
     place.kind === "env"
       ? place.env.name
       : place.kind === "project"
-        ? place.project
+        ? (place.name ?? place.project)
         : selectedApps.length
           ? selectedApps.join(", ")
           : "All apps";

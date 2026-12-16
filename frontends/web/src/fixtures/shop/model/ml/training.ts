@@ -1936,13 +1936,11 @@ function findRun(key: string, now: Now, withRanks: boolean): { run: RunBuilt; ru
 }
 
 export const trainingAnswers: MlDomain = {
-  listMlExperiments: (req, now) => {
-    if (req.project && req.project !== ML_PROJECT) return { experiments: [] };
+  listMlExperiments: (_req, now) => {
     const runs = trainingRuns(now);
     return { experiments: Object.values(EXPERIMENTS).map((e) => experimentOf(e.id, runs, now)!).filter(Boolean) };
   },
   listMlRuns: (req, now) => {
-    if (req.project && req.project !== ML_PROJECT) return { runs: [] };
     const runs = trainingRuns(now).filter((r) => !req.experimentId || r.spec.experimentId === req.experimentId);
     return { runs: runs.map((r) => r.init) };
   },

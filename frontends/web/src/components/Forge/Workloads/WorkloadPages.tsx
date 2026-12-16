@@ -179,10 +179,10 @@ export function useRollback(envs: readonly { id: string; name: string; release: 
   const rollback = useMemo<OverviewRollback>(
     () => ({
       targets,
-      // An item's own member: the one running its workload, else the one member with that environment.
+      // An item's own member: the one that raised its alert or runs its workload, else the one member with that environment.
       targetOf: set
         ? (item) => {
-            const owner = item.workload ? ownerOf(set, "workloads", item.workload).app : undefined;
+            const owner = item.app ?? (item.workload ? ownerOf(set, "workloads", item.workload).app : undefined);
             if (owner) return byApp.get(`${owner}\u0000${item.envName}`);
             const candidates = [...byApp.values()].filter((target) => target.env === item.envName);
             return candidates.length === 1 ? candidates[0] : undefined;

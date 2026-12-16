@@ -11,14 +11,17 @@
  * sooner anyway, as an ML read answering FEATURE_NOT_ENTITLED.
  */
 
+import { create, type DescField, type DescMessage, type DescMethod } from "@bufbuild/protobuf";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import { useRouteOrgIdOverride } from "@/lib/orgScope";
 import { currentOrgId } from "@/services/controlPlane/orgs";
 import { mlRetry, mlRetryDelay } from "@/services/controlPlane/ml/errors";
-import type { MlMethod, MlRequest } from "@/services/controlPlane/ml/mlApi";
-import { useMlApi, useLegacyMlApi } from "@/services/controlPlane/ml/MlApiContext";
-import { ML_FEATURE, type OrgEntitlement } from "@/services/controlPlane/ml/types";
+import type { MlMethod, MlRequest, MlResponse } from "@/services/controlPlane/ml/mlApi";
+import { useMlApi, useLegacyMlApi, type MlApi } from "@/services/controlPlane/ml/MlApiContext";
+import { ML_FEATURE, type MlOutcome, type OrgEntitlement } from "@/services/controlPlane/ml/types";
 
 export const mlKeys = {
   /** The page's org when the route names none. */
@@ -98,16 +101,97 @@ export function useRequestMlAccess(orgId: string | null) {
  * Any MlEarlyAccessService read for `orgId`, by its client method name
  * (`useMlRead(orgId, "getMlRun", { run })`), as an MlOutcome over the
  * generated response. Pass `enabled: false` to hold a read whose request is
- * not known yet.
+ * not known yet. `apps`: the apps the page shows (Forge/Ml/kit/scope.ts), which
+ * a read that takes a `project` covers (readOverApps); null or absent, the org's.
  */
-export function useMlRead<M extends MlMethod>(orgId: string, method: M, req: MlRequest<M>, opts: { enabled?: boolean } = {}) {
+export function useMlRead<M extends MlMethod>(orgId: string, method: M, req: MlRequest<M>, opts: { enabled?: boolean; apps?: readonly string[] | null } = {}) {
   const api = useMlApi();
+  const apps = appsOfRead(method, req, opts.apps);
   return useQuery({
-    queryKey: mlKeys.read(orgId, method, req),
-    queryFn: ({ signal }) => api.read(orgId, method, req, { signal }),
+    queryKey: apps ? [...mlKeys.read(orgId, method, req), "apps", apps.join(",")] : mlKeys.read(orgId, method, req),
+    queryFn: ({ signal }) => (apps ? readOverApps(api, orgId, method, req, apps, signal) : readQualified(api, orgId, method, req, signal)),
     enabled: !!orgId && (opts.enabled ?? true),
     ...READ,
   });
+}
+
+/** The reads that take a `project` (runs, experiments, eval suites, models, inference services), by client method name. */
+const PROJECT_READS: ReadonlyMap<string, DescMethod> = new Map(
+  MlEarlyAccessService.methods.filter((m) => m.methodKind === "unary" && m.input.fields.some((f) => f.name === "project")).map((m) => [m.localName, m]),
+);
+
+/** The apps `method` reads over: `apps` for a read that takes a project and names none itself, else null (the read as it is). */
+function appsOfRead(method: string, req: unknown, apps: readonly string[] | null | undefined): readonly string[] | null {
+  if (!apps || !PROJECT_READS.has(method)) return null;
+  return (req as { project?: string }).project ? null : apps;
+}
+
+/** A read as it is; a project read's answer with its colliding names qualified (qualifyNames). */
+async function readQualified<M extends MlMethod>(api: MlApi, orgId: string, method: M, req: MlRequest<M>, signal: AbortSignal) {
+  const outcome = await api.read(orgId, method, req, { signal });
+  const desc = PROJECT_READS.get(method);
+  return desc && outcome.kind === "ok" ? { ...outcome, data: qualifyNames(desc.output, outcome.data) } : outcome;
+}
+
+/**
+ * `method` over `apps`, as ONE answer in its one-app shape (the group
+ * console: a set of apps is one app whose objects are the union of its
+ * members'). One app is that app's read (`project` set); several are each
+ * app's read, their lists concatenated (mergeMlOutcomes).
+ */
+export async function readOverApps<M extends MlMethod>(api: MlApi, orgId: string, method: M, req: MlRequest<M>, apps: readonly string[], signal?: AbortSignal): Promise<MlOutcome<MlResponse<M>>> {
+  const outcomes = await Promise.all(apps.map((project) => api.read(orgId, method, { ...req, project } as MlRequest<M>, { signal })));
+  return mergeMlOutcomes(PROJECT_READS.get(method)!, outcomes);
+}
+
+/**
+ * Several apps' answers to one read as one: their lists concatenated (a
+ * scalar the first sets), a name two apps both use shown as `app/name`. No
+ * app answering with data is the first refusal (not entitled before no data);
+ * no app at all is an empty answer.
+ */
+export function mergeMlOutcomes<T>(method: DescMethod, outcomes: readonly MlOutcome<T>[]): MlOutcome<T> {
+  if (outcomes.length === 1) return outcomes[0]!;
+  const ok = outcomes.flatMap((o) => (o.kind === "ok" ? [o.data as Record<string, unknown>] : []));
+  if (ok.length === 0 && outcomes.length > 0) return outcomes.find((o) => o.kind === "not-entitled") ?? outcomes[0]!;
+  const merged = create(method.output) as unknown as Record<string, unknown>;
+  for (const field of method.output.fields) {
+    if (field.oneof) continue;
+    if (field.fieldKind === "list") merged[field.localName] = newestFirst(field, ok.flatMap((answer) => (answer[field.localName] as unknown[] | undefined) ?? []));
+    else merged[field.localName] = ok.map((answer) => answer[field.localName]).find((value) => value !== undefined && value !== "" && value !== 0) ?? merged[field.localName];
+  }
+  return { kind: "ok", data: qualifyNames(method.output, merged) as T };
+}
+
+/** Several apps' items of a list whose items carry `created_at`, newest first, as one app's list comes; any other list as it is. */
+function newestFirst(field: DescField, items: unknown[]): unknown[] {
+  if (field.fieldKind !== "list" || field.listKind !== "message" || !field.message.fields.some((f) => f.name === "created_at")) return items;
+  const at = (item: unknown) => {
+    const ts = (item as { createdAt?: { seconds: bigint; nanos: number } }).createdAt;
+    return ts ? Number(ts.seconds) * 1000 + ts.nanos / 1e6 : 0;
+  };
+  return [...items].sort((a, b) => at(b) - at(a));
+}
+
+/**
+ * `answer` with each listed object whose name two projects both use shown as
+ * `project/name` (one app's own objects never collide: they share its
+ * project). Its id is unchanged, so every link stays the object's.
+ */
+export function qualifyNames<T>(desc: DescMessage, answer: T): T {
+  const out = { ...(answer as Record<string, unknown>) };
+  for (const field of desc.fields) {
+    const items = out[field.localName];
+    if (field.fieldKind !== "list" || field.listKind !== "message" || !Array.isArray(items)) continue;
+    const named = field.message.fields.some((f) => f.name === "name") && field.message.fields.some((f) => f.name === "project");
+    if (!named) continue;
+    const rows = items as { name: string; project: string }[];
+    const owners = new Map<string, Set<string>>();
+    for (const row of rows) if (row.project) (owners.get(row.name) ?? owners.set(row.name, new Set()).get(row.name)!).add(row.project);
+    if (![...owners.values()].some((projects) => projects.size > 1)) continue;
+    out[field.localName] = rows.map((row) => ((owners.get(row.name)?.size ?? 0) > 1 && row.project ? { ...row, name: `${row.project}/${row.name}` } : row));
+  }
+  return out as T;
 }
 
 export function useMlMachines(orgId: string) {

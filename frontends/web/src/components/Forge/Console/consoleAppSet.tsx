@@ -8,9 +8,12 @@
  * the URL's app stand for that set in every read (hooks/appSet.tsx), and the
  * reads merge the members' answers into the one-app shapes.
  *
- *   object pages  a page about one object (a workload, a release, a
- *                 dashboard…) is one app's: no set, as in one-app mode. A row
- *                 of a merged list links to its own app's object page.
+ *   object pages  a page about one object (a workload, a release…) is one
+ *                 app's: no set, as in one-app mode. A row of a merged list
+ *                 links to its own app's object page. A built-in dashboard
+ *                 and an advisory are the set's (DashboardPage opens a
+ *                 member's own dashboard in MemberConsole; an advisory lists
+ *                 its occurrences in every member).
  *   `?only=<app>` (old links) narrows the set to that app: it is that app's
  *                 own console, so the URL moves to it.
  *   the cap       at most APP_SET_MAX apps are read, the most recently
@@ -41,9 +44,7 @@ export function isObjectPage(page: ConsolePage): boolean {
     case "service":
     case "release":
     case "environment":
-    case "dashboard":
     case "experiment":
-    case "vulnerability":
     case "tests-run":
     case "tests-flaky-test":
     case "runbook":

@@ -37,7 +37,7 @@
  * inventing a status.
  */
 
-import { Fragment, useContext, useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowRight, Download, Fingerprint, KeyRound, Laptop, Lock, ShieldOff, Users as UsersIcon } from "lucide-react";
 
 import Badge from "@/components/forge-ui/badge";
@@ -62,6 +62,7 @@ import type { LiveEnv } from "@/services/forge/live";
 import type { EnvLifecycle } from "@/services/forge/roster";
 import { cn } from "@/lib/utils";
 
+import { SEGMENTED, segmentTone } from "../controlStyles";
 import { ForgeConsoleContext } from "../Console/consoleContext";
 import { formatAgo, formatIn } from "../Observability/format";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -198,11 +199,12 @@ function DeployedIdentity({
       </div>
     );
   }
+  // The one sign-in service, through the switcher a set's several use (ServicePanels).
+  const instances = [{ envId, app: "", status: s }];
   if (layout === "service") {
     return (
       <div className="space-y-4" data-testid="identity-tab" data-layout="service">
-        <StatusPanel envId={envId} status={s} />
-        <ExportPanel orgId={org.orgId} envId={envId} status={s} />
+        <ServicePanels orgId={org.orgId} instances={instances} />
       </div>
     );
   }
@@ -218,8 +220,7 @@ function DeployedIdentity({
             <IdentityUsers orgId={org.orgId} envId={envId} envName={envName} status={s} />
           </div>
           <div className="min-w-0 space-y-4">
-            <StatusPanel envId={envId} status={s} narrow />
-            <ExportPanel orgId={org.orgId} envId={envId} status={s} />
+            <ServicePanels orgId={org.orgId} instances={instances} narrow />
           </div>
         </div>
       </div>
@@ -230,9 +231,7 @@ function DeployedIdentity({
     <div className="space-y-4" data-testid="identity-tab">
       <UsersPageLink envName={envName} />
       {readOnlyNote}
-      <StatusPanel envId={envId} status={s} />
-      <IdentityUsers orgId={org.orgId} envId={envId} envName={envName} status={s} />
-      <ExportPanel orgId={org.orgId} envId={envId} status={s} />
+      <ServicePanels orgId={org.orgId} instances={instances} users={<IdentityUsers orgId={org.orgId} envId={envId} envName={envName} status={s} />} />
     </div>
   );
 }
@@ -250,9 +249,10 @@ function ReadOnlyNote() {
  * A set of apps' environment (hooks/appSet.tsx) where several members run a
  * sign-in service of their own: the same layouts, with the people as ONE list
  * across them (IdentityUsers `instances`: each row's verbs on its own
- * instance, Invite asks which app). The sign-in service panels (issuer,
- * applications, export) are each instance's own, in order: each really has
- * its own issuer.
+ * instance, Invite asks which app). The sign-in service panel (issuer,
+ * applications, export) is the one the instance switcher chose
+ * (ServicePanels), as for an environment with one: each really has its own
+ * issuer, and the page shows one at a time.
  */
 export function MergedIdentity({ instances, envName, layout = "tab" }: { instances: readonly IdentityInstance[]; envName: string; layout?: IdentityLayout }) {
   const org = useIdentityOrg();
@@ -260,13 +260,7 @@ export function MergedIdentity({ instances, envName, layout = "tab" }: { instanc
   const lead = instances[0]!;
   const readOnlyNote = !instances.some((instance) => instance.status.callerCanManage) && <ReadOnlyNote />;
   const users = <IdentityUsers orgId={org.orgId} envId={lead.envId} envName={envName} status={lead.status} instances={instances} />;
-  const panels = (narrow: boolean) =>
-    instances.map((instance) => (
-      <Fragment key={instance.envId}>
-        <StatusPanel envId={instance.envId} status={instance.status} narrow={narrow} />
-        <ExportPanel orgId={org.orgId!} envId={instance.envId} status={instance.status} />
-      </Fragment>
-    ));
+  const panels = (narrow: boolean, between?: ReactNode) => <ServicePanels orgId={org.orgId!} instances={instances} narrow={narrow} users={between} />;
   if (layout === "users") {
     return (
       <div className="space-y-4" data-testid="identity-tab" data-layout="users">
@@ -297,9 +291,68 @@ export function MergedIdentity({ instances, envName, layout = "tab" }: { instanc
     <div className="space-y-4" data-testid="identity-tab">
       <UsersPageLink envName={envName} />
       {readOnlyNote}
-      {panels(false)}
-      {users}
+      {panels(false, users)}
     </div>
+  );
+}
+
+/** Each instance's name in the switcher: its issuer's host (each sign-in service has its own), `app/host` where two apps' share one. */
+export function instanceLabels(instances: readonly IdentityInstance[]): string[] {
+  const host = (instance: IdentityInstance) => {
+    try {
+      return new URL(instance.status.issuer).host;
+    } catch {
+      return instance.status.domain || instance.status.issuer || instance.app || instance.envId;
+    }
+  };
+  const hosts = instances.map(host);
+  return hosts.map((name, i) => (instances[i]!.app && hosts.some((other, j) => j !== i && other === name && instances[j]!.app !== instances[i]!.app) ? `${instances[i]!.app}/${name}` : name));
+}
+
+/**
+ * THE SIGN-IN SERVICE, SWITCHED (owner: one panel, switched, never one per
+ * instance). Its state, issuer and applications (StatusPanel) and its export
+ * (ExportPanel) for ONE instance: with several (a set of apps' environment,
+ * or any environment the platform ever gives more than one), a switcher of
+ * every instance above it, each named by its issuer, and the chosen one's
+ * panels; with one, its panels alone. `users`: the people, drawn between the
+ * status and the export in the one-column layout.
+ */
+function ServicePanels({ orgId, instances, narrow = false, users }: { orgId: string; instances: readonly IdentityInstance[]; narrow?: boolean; users?: ReactNode }) {
+  const [chosen, setChosen] = useState(instances[0]?.envId ?? "");
+  const labels = instanceLabels(instances);
+  const index = Math.max(0, instances.findIndex((instance) => instance.envId === chosen));
+  const current = instances[index];
+  if (!current) return null;
+  return (
+    <>
+      {instances.length > 1 && (
+        <div role="radiogroup" aria-label="Sign-in service" className={cn(SEGMENTED, "max-w-full flex-wrap")} data-testid="identity-instances">
+          {instances.map((instance, i) => {
+            const on = i === index;
+            return (
+              <button
+                key={instance.envId}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                title={instance.status.issuer}
+                onClick={() => setChosen(instance.envId)}
+                data-testid={`identity-instance-${labels[i]}`}
+                className={cn("inline-flex min-h-[44px] min-w-[44px] max-w-full items-center gap-1.5 rounded-md px-2.5 py-1 text-sm transition-colors sm:min-h-0 sm:min-w-0", segmentTone(on))}
+              >
+                <Fingerprint className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="font-mono">{labels[i]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <StatusPanel envId={current.envId} status={current.status} narrow={narrow} />
+      {users}
+      {/* Keyed: a signed export link is one instance's, never carried to another. */}
+      <ExportPanel key={current.envId} orgId={orgId} envId={current.envId} status={current.status} />
+    </>
   );
 }
 

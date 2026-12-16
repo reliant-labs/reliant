@@ -1658,8 +1658,7 @@ function frameOf(subject: { kind: MlSubjectKind; id: string }, now: Now): Frame 
 }
 
 export const inferenceAnswers: MlDomain = {
-  listMlInferenceServices: (req, now) => {
-    if (req.project && req.project !== ML_PROJECT) return { services: [] };
+  listMlInferenceServices: (_req, now) => {
     return { services: SERVICE_DEFS.map((s) => serviceMessage(s.id, now)) };
   },
   getMlInferenceService: (req, now) => detail(req.serviceId, now),

@@ -40,8 +40,8 @@ export interface NewChangeDialogProps {
   onClose: () => void;
   envs: NewChangeEnv[];
   defaultEnvId: string;
-  /** Keys a release of this project is known to declare. */
-  declaredKeys: string[];
+  /** Keys a release of `app` (the app the change is made in, over a set of apps; undefined outside one) is known to declare. */
+  declaredKeys: (app?: string) => string[];
   /** `app`: the app the change was made in, over a set of apps (hooks/appSet.tsx); undefined outside one. */
   changeHref: (changeId: string, app?: string) => string;
 }
@@ -53,8 +53,11 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
   // Over a set of apps the change is made in one of them (the one field a set adds), in its environment of the chosen name.
   const set = useAppSet();
   const defaultApp = useDefaultMember(set?.focus ?? "");
-  const [app, setApp] = useState(defaultApp);
+  // The dialog is mounted before the set settles: until one is picked, the app is the default member as it is now.
+  const [picked, setApp] = useState<string | null>(null);
+  const app = picked !== null && set?.members.some((member) => member.app === picked) ? picked : defaultApp;
   const appEnvs = useMemo(() => (set ? envs.filter((e) => !!memberEnv(set, app, e.name)) : envs), [set, envs, app]);
+  const appKeys = useMemo(() => declaredKeys(set ? app : undefined), [declaredKeys, set, app]);
   const [envId, setEnvId] = useState(defaultEnvId);
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
@@ -81,7 +84,7 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
 
   const trimmed = key.trim();
   const keyValid = CHANGE_KEY.test(trimmed);
-  const undeclared = trimmed !== "" && keyValid && !declaredKeys.includes(trimmed);
+  const undeclared = trimmed !== "" && keyValid && !appKeys.includes(trimmed);
   const canSubmit = keyValid && !!environmentId && !create.isPending;
 
   return (
@@ -127,7 +130,7 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
             data-testid="new-change-key"
           />
           <datalist id={`${id}-keys`}>
-            {declaredKeys.map((k) => (
+            {appKeys.map((k) => (
               <option key={k} value={k} />
             ))}
           </datalist>

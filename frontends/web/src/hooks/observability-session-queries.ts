@@ -20,6 +20,7 @@
  * not page one's effective_time_range: a linked page two has no page one.
  */
 
+import { useMemo } from "react";
 import { useQuery, type InfiniteData, type QueryFunctionContext } from "@tanstack/react-query";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { requestKey } from "@reliantlabs/forge-web-runtime/service-hooks";
@@ -28,6 +29,8 @@ import { scopedClient } from "@reliantlabs/forge-web-runtime/transport-scope";
 import { ListSessionsRequestSchema, RumService, type GetSessionTimelineResponse, type ListSessionsResponse } from "@/gen/controlplane/services/rum/v1/rum_pb";
 import { useListFrontendReplay } from "@/hooks/controlplane/observability-service-hooks_gen";
 import { rumServiceKeys, rumServiceQueries, useGetSession, useGetSessionTimelineInfinite } from "@/hooks/controlplane/rum-service-hooks_gen";
+import { useAppSet } from "@/hooks/appSet";
+import { setRumScope } from "@/hooks/appSetTransforms";
 import { connectClient } from "@/lib/connect";
 import { keepPreviousInOrg } from "@/lib/orgScope";
 import { relativeWindow } from "@/services/controlPlane/observability/api";
@@ -78,6 +81,17 @@ const obsRead = () => obsCall();
 const rumClientOf = scopedClient(RumService, connectClient(RumService));
 
 /**
+ * `scope` as a RumService read names it: inside a set of apps
+ * (hooks/appSet.tsx) the console's app is every member's environments, and a
+ * merged environment its members' (setRumScope). Every read below takes its
+ * scope through this; outside a set it is the scope itself.
+ */
+export function useRumScope<S extends RumScope | null>(scope: S): S {
+  const set = useAppSet();
+  return useMemo(() => (scope ? setRumScope(set, scope) : scope) as S, [set, scope]);
+}
+
+/**
  * Do not let sessions returned without a requested filter appear narrowed.
  * Each row in a user- or client-filtered list must name the requested value.
  */
@@ -91,11 +105,14 @@ function assertSessionFiltersApplied(filters: SessionFilters, result: SessionLis
 }
 
 /** One page of the scope's sessions. The previous page stays on screen while the next one loads. */
-export function useSessions(scope: RumScope | null, filters: SessionFilters) {
+export function useSessions(scopeIn: RumScope | null, filters: SessionFilters) {
+  // The picked service rides the scope, so over a set of apps it reads its member alone (setRumScope).
+  const withService = useMemo(() => (scopeIn ? { ...scopeIn, services: filters.service ? [filters.service] : [] } : null), [scopeIn, filters.service]);
+  const scope = useRumScope(withService);
   const generated = rumServiceQueries.listSessions(
     listSessionsRequest({
       ...(scope ?? NO_SCOPE),
-      services: filters.service ? [filters.service] : [],
+      services: scope?.services ?? [],
       window: relativeWindow(rangeMs(filters.range)),
       hasError: filters.hasError,
       hasReplay: true,
@@ -131,7 +148,8 @@ export function useSessions(scope: RumScope | null, filters: SessionFilters) {
 }
 
 /** One session's summary. */
-export function useSession(scope: RumScope | null, sessionId: string | undefined) {
+export function useSession(scopeIn: RumScope | null, sessionId: string | undefined) {
+  const scope = useRumScope(scopeIn);
   return useGetSession(sessionRequest({ ...(scope ?? NO_SCOPE), sessionId: sessionId ?? "" }), {
     select: toSession,
     enabled: !!scope && !!sessionId,
@@ -147,7 +165,8 @@ function toTimelinePages(data: InfiniteData<GetSessionTimelineResponse, string>)
 }
 
 /** One session's timeline, oldest first, a page at a time. */
-export function useSessionTimeline(scope: RumScope | null, sessionId: string | undefined) {
+export function useSessionTimeline(scopeIn: RumScope | null, sessionId: string | undefined) {
+  const scope = useRumScope(scopeIn);
   return useGetSessionTimelineInfinite(timelineRequest({ ...(scope ?? NO_SCOPE), sessionId: sessionId ?? "", pageSize: TIMELINE_PAGE_SIZE }), {
     select: toTimelinePages,
     enabled: !!scope && !!sessionId,
@@ -165,7 +184,8 @@ export function useSessionTimeline(scope: RumScope | null, sessionId: string | u
  * the reason the list is empty. A generated read; the panel's Refresh re-reads
  * every one (listFrontendReplay.all) with the session reads.
  */
-export function useFrontendReplay(scope: RumScope | null, enabled = true) {
+export function useFrontendReplay(scopeIn: RumScope | null, enabled = true) {
+  const scope = useRumScope(scopeIn);
   return useListFrontendReplay(frontendReplayRequest({ orgId: scope?.orgId ?? "", projectId: scope?.projectId, envIds: scope?.envIds ?? [] }), {
     select: toFrontendReplayList,
     enabled: !!scope?.orgId && enabled,
@@ -202,7 +222,8 @@ export interface ReplayEvidencePages {
  * many pages; keyed under rumServiceKeys.listSessions by its first page's
  * request, so a Refresh and the org switch's purge reach it with the list.
  */
-export function useReplayEvidence(scope: RumScope | null, envIds: readonly string[], enabled = true) {
+export function useReplayEvidence(scopeIn: RumScope | null, envIds: readonly string[], enabled = true) {
+  const scope = useRumScope(scopeIn);
   const query: SessionsQuery = {
     ...(scope ?? NO_SCOPE),
     envIds: [...envIds],

@@ -75,6 +75,8 @@ export type ObsPlace =
       kind: "project";
       /** The forge project (control-plane `deploy_environments.project`). */
       project: string;
+      /** What the reader calls it, when not the project's name: a set of apps' (hooks/appSet.tsx), "Storefront". */
+      name?: string;
       /** Every environment of the project the caller can see, for the picker. */
       environments: ObsEnvironment[];
     }

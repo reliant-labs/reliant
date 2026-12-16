@@ -74,12 +74,13 @@ describe("a set's environment", () => {
     ]);
     const view = renderInSet(set);
     // Both members declare the fixture's buckets: every name is shared, so each is qualified.
-    await waitFor(() => expect(view.search().bucket).toBe("blog/exports"));
+    // The default is the first listed, as for one app: the first member's first bucket.
+    await waitFor(() => expect(view.search().bucket).toBe("shop/exports"));
     const buckets = screen.getByTestId("storage-buckets");
     for (const name of ["blog/exports", "blog/uploads", "shop/exports", "shop/uploads"]) expect(within(buckets).getByTestId(`storage-bucket-${name}`)).toBeInTheDocument();
     await screen.findByTestId("storage-table");
     expect(callsOf(view.api, "listBrowsableBuckets").map((call) => call.environmentId).sort()).toEqual(["blog-staging", "shop-staging"]);
-    expect(callsOf(view.api, "listObjects").every((call) => call.environmentId === "blog-staging" && call.bucket === "exports")).toBe(true);
+    expect(callsOf(view.api, "listObjects").every((call) => call.environmentId === "shop-staging" && call.bucket === "exports")).toBe(true);
     expect(view.api.calls.some((call) => JSON.stringify(call.req).includes("appset:"))).toBe(false);
   });
 });

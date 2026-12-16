@@ -27,8 +27,8 @@ import { FilterBar, FilterChip, FilterMenu } from "@/components/forge-ui/filter_
 import Status from "@/components/forge-ui/status";
 import Tag from "@/components/forge-ui/tag";
 import { isMergedEnvId, mergedEnvName, useAppSet } from "@/hooks/appSet";
-import { appOfFinding, useReleaseSboms, useVulnerabilities, useVulnerabilitySummary } from "@/hooks/vulnerability-queries";
-import type { EnvVulnSummary, Finding, MinSeverity, SbomSource, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
+import { appOfFinding, appsOfFinding, useReleaseSboms, useVulnerabilities, useVulnerabilitySummary } from "@/hooks/vulnerability-queries";
+import type { EnvVulnSummary, Finding, MinSeverity, SbomSource, SeverityCounts, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
 
 import { MemberConsole } from "../Console/consoleAppSet";
 import { useForgeConsole } from "../Console/consoleContext";
@@ -175,7 +175,7 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
 
   return (
     <div className="space-y-3">
-      <ScopeCounts envs={deployed} databaseStale={summary.database?.stale ?? false} />
+      <ScopeCounts envs={deployed} databaseStale={summary.database?.stale ?? false} findings={!filtered && !list.hasNextPage && list.data ? rows : undefined} envName={envName} />
       {untrusted.map(noteOf)}
       <VulnFilters search={search} onSearch={onSearch} releases={[...new Set(deployed.map((env) => env.releaseVersion))]} />
       {/* No answer for this view yet, or only the previous view's (a placeholder): an empty one says nothing. */}
@@ -245,20 +245,41 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
  * Per environment in scope: its release and what its findings add up to. Zero
  * findings reads as "no known vulnerabilities" only for an environment whose
  * release is fully scanned against a current database.
+ *
+ * One row per environment name: over a set of apps (hooks/appSet.tsx) the
+ * members' rows of one environment are its one row, running each member's
+ * release (the first, and how many more, as the environment list says it),
+ * its figures theirs together. Given every finding in scope (`findings`, the
+ * merged list read to its end, unfiltered), the counts are those findings',
+ * so a finding two members share counts once, as on the list.
  */
-export function ScopeCounts({ envs, databaseStale }: { envs: EnvVulnSummary[]; databaseStale: boolean }) {
+export function ScopeCounts({
+  envs,
+  databaseStale,
+  findings,
+  envName,
+}: {
+  envs: EnvVulnSummary[];
+  databaseStale: boolean;
+  findings?: readonly Finding[];
+  envName?: ReadonlyMap<string, string>;
+}) {
   const now = Date.now();
-  if (envs.length === 0) return null;
+  const rows = useMemo(() => envRowsByName(envs, findings, envName), [envs, findings, envName]);
+  if (rows.length === 0) return null;
   return (
     <Card padding="none" data-testid="vuln-scope-counts">
       <ul className="divide-y divide-border-subtle">
-        {envs.map((env) => {
+        {rows.map(({ env, releases }) => {
           const parts = (["critical", "high", "medium", "low"] as const).filter((sev) => env.counts[sev] > 0).map((sev) => `${env.counts[sev]} ${SEVERITY_LABEL[sev].toLowerCase()}`);
           const total = totalFindings(env.counts);
           return (
-            <li key={env.environmentId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm" data-testid={`vuln-env-${env.environmentName}`}>
+            <li key={env.environmentName} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm" data-testid={`vuln-env-${env.environmentName}`}>
               <span className="font-medium text-ink">{env.environmentName}</span>
-              <span className="font-mono text-xs text-ink-muted">{env.releaseVersion}</span>
+              <span className="font-mono text-xs text-ink-muted" title={releases.length > 1 ? releases.join(" · ") : undefined}>
+                {releases[0]}
+                {releases.length > 1 && <span className="ml-1">+{releases.length - 1}</span>}
+              </span>
               <span className="text-ink">
                 {env.coverage.scanned === 0
                   ? "no findings yet"
@@ -281,6 +302,44 @@ export function ScopeCounts({ envs, databaseStale }: { envs: EnvVulnSummary[]; d
       </ul>
     </Card>
   );
+}
+
+const NO_COUNTS: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unknown: 0 };
+const SCAN_TRUST: EnvVulnSummary["scanState"][] = ["none", "no-sbom", "failed", "pending", "stale", "scanned"];
+
+/** `envs` one row per name (ScopeCounts), each with its releases; the identity for one app's, whose names are its own. */
+export function envRowsByName(envs: readonly EnvVulnSummary[], findings?: readonly Finding[], envName?: ReadonlyMap<string, string>): { env: EnvVulnSummary; releases: string[] }[] {
+  const byName = new Map<string, EnvVulnSummary[]>();
+  for (const env of envs) byName.set(env.environmentName, [...(byName.get(env.environmentName) ?? []), env]);
+  return [...byName.values()].map((group) => {
+    const releases = group.map((env) => env.releaseVersion).filter(Boolean);
+    if (group.length === 1) return { env: group[0]!, releases };
+    const sum = (of: (env: EnvVulnSummary) => number) => group.reduce((n, env) => n + of(env), 0);
+    const merged: EnvVulnSummary = {
+      ...group[0]!,
+      counts: Object.fromEntries(Object.keys(NO_COUNTS).map((sev) => [sev, sum((env) => env.counts[sev as keyof SeverityCounts])])) as unknown as SeverityCounts,
+      kev: sum((env) => env.kev),
+      fixable: sum((env) => env.fixable),
+      blocking: sum((env) => env.blocking),
+      exempt: sum((env) => env.exempt),
+      coverage: { artifacts: sum((env) => env.coverage.artifacts), withSbom: sum((env) => env.coverage.withSbom), scanned: sum((env) => env.coverage.scanned) },
+      lastScannedMs: group.some((env) => env.lastScannedMs === null) ? null : Math.min(...group.map((env) => env.lastScannedMs!)),
+      scanState: group.map((env) => env.scanState).sort((a, b) => SCAN_TRUST.indexOf(a) - SCAN_TRUST.indexOf(b))[0]!,
+      failingSinceMs: group.map((env) => env.failingSinceMs).filter((ms): ms is number => ms !== null).sort((a, b) => a - b)[0] ?? null,
+    };
+    if (findings && envName) {
+      const here = findings.filter((finding) => !finding.exemption && finding.environmentIds.some((id) => envName.get(id) === merged.environmentName));
+      const counts = { ...NO_COUNTS };
+      for (const finding of here) counts[finding.advisory.severity] += 1;
+      Object.assign(merged, {
+        counts,
+        kev: here.filter((finding) => finding.advisory.kev).length,
+        fixable: here.filter((finding) => finding.fixState === "fixed").length,
+        blocking: here.filter((finding) => finding.blocking).length,
+      });
+    }
+    return { env: merged, releases };
+  });
 }
 
 const SEVERITY_OPTIONS: { value: MinSeverity; label: string }[] = [
@@ -329,17 +388,21 @@ export function VulnFilters({ search, onSearch, releases }: { search: VulnSearch
  * are in: over a set of apps (hooks/appSet.tsx) that is the owning member's
  * own access (its repository), and a selection across apps cannot be one patch.
  */
-function OwnPatchActions({ access, plan, owners }: { access: VulnPatchAccess; plan: ReturnType<typeof patchPlan>; owners: (string | undefined)[] }) {
+export function OwnPatchActions({ access, plan, owners, crossApp = CROSS_APP_PATCH }: { access: VulnPatchAccess; plan: ReturnType<typeof patchPlan>; owners: string[]; crossApp?: string }) {
   const set = useAppSet();
-  const owner = owners.length === 1 ? owners[0] : undefined;
-  if (!set || owners.length === 0 || (owners.length === 1 && !owner)) return <PatchActions access={access} plan={plan} />;
-  if (!owner) return <PatchActions access={{ state: "blocked", reason: "A patch runs in one app's repository: select findings of one app." }} plan={plan} />;
+  if (!set) return <PatchActions access={access} plan={plan} />;
+  // Nothing of an app chosen yet: what the selection still needs, never the URL's app's access.
+  if (owners.length === 0) return <PatchActions access={{ state: "blocked", reason: plan.ok ? crossApp : plan.reason }} plan={plan} />;
+  if (owners.length > 1) return <PatchActions access={{ state: "blocked", reason: crossApp }} plan={plan} />;
   return (
-    <MemberConsole app={owner}>
+    <MemberConsole app={owners[0]!}>
       <MemberPatchActions plan={plan} />
     </MemberConsole>
   );
 }
+
+/** Why a patch of findings in several apps is refused: a patch is one run, opening one pull request in one repository. */
+export const CROSS_APP_PATCH = "A patch runs in one app's repository: select findings of one app.";
 
 function MemberPatchActions({ plan }: { plan: ReturnType<typeof patchPlan> }) {
   const { forgeProject, projectId } = useForgeConsole();
@@ -471,7 +534,8 @@ export function FindingsTable({ rows, patch, envName, sourceOf, advisoryHref, ap
           {finding.environmentIds.length === 0 ? (
             <span className="text-xs text-ink-muted">none</span>
           ) : (
-            finding.environmentIds.map((id) => <Tag key={id}>{envName.get(id) ?? id}</Tag>)
+            // Over a set of apps each member's environment of one name is that environment: shown once.
+            [...new Set(finding.environmentIds.map((id) => envName.get(id) ?? id))].map((name) => <Tag key={name}>{name}</Tag>)
           )}
         </span>
       ),
@@ -507,7 +571,7 @@ export function FindingsTable({ rows, patch, envName, sourceOf, advisoryHref, ap
     <Card padding="none" className="overflow-hidden" data-testid="vuln-list">
       {patch && (
         <div className="border-b border-border/60 px-4 py-2.5">
-          <OwnPatchActions access={patch.access} plan={plan} owners={[...new Set(selected.map(appOfFinding))]} />
+          <OwnPatchActions access={patch.access} plan={plan} owners={[...new Set(selected.flatMap(appsOfFinding))]} />
         </div>
       )}
       <DataTable<FindingRow>

@@ -31,6 +31,7 @@ import {
   num,
   orNotCollected,
   Panel,
+  runSegment,
   Sparkline,
   SubjectLink,
   tsMs,
@@ -42,8 +43,8 @@ import {
 import { CostPair, RunState } from "./parts";
 import { filterRuns, runGoodput, groupRuns, leaderboard, listKpis, miniGantt } from "./trainingModel";
 
-/** A run's URL segment: its name. */
-export const runHref = (run: Pick<MlRun, "name" | "id">, search?: Parameters<typeof mlHref>[2]) => mlHref("runs", [run.name || run.id], search);
+/** A run's page, by its URL segment (its name: kit/links.ts runSegment). */
+export const runHref = (run: Pick<MlRun, "name" | "id">, search?: Parameters<typeof mlHref>[2]) => mlHref("runs", [runSegment(run)], search);
 
 export function RunsList() {
   const runs = useMl("listMlRuns", {});
@@ -279,7 +280,7 @@ function MiniGantt({ run, now }: { run: MlRun; now: number }) {
       {segs.map((s) => (
         <Link
           key={`${s.phaseKey}-${s.n}`}
-          href={mlHref("runs", [run.name, "phases", s.phaseKey], { attempt: s.n })}
+          href={mlHref("runs", [runSegment(run), "phases", s.phaseKey], { attempt: s.n })}
           className="no-color absolute inset-y-0.5 rounded-sm hover:outline hover:outline-1 hover:outline-ink"
           style={{
             left: `${s.left * 100}%`,

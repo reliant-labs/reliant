@@ -348,7 +348,9 @@ export function alertRunbookPlace(place: ObsPlace, envId: string): { project: st
 
 /** An alert's runbook pages, reviewed first (Runbooks/RunbooksPanel.tsx): its rule, in its environment. */
 function AlertRunbooks({ alert, orgId, where }: { alert: AlertInstance; orgId: string | null; where: { project: string | undefined; env: string } }) {
-  const { project, env } = where;
+  // Over a set of apps an alert is its member's (hooks/appSetTransforms.ts setAlerts): that app's pages.
+  const project = alert.app ?? where.project;
+  const { env } = where;
   const keys = useMemo(() => ({ alert: alert.rule, env: env || undefined }), [alert.rule, env]);
   if (!project) return null;
   return (

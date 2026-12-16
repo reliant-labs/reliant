@@ -85,7 +85,11 @@ export function ExperimentsPage() {
   const list = useChanges(unknownScope ? null : org.orgId, forgeProject, scoped?.id ?? null);
   const [creating, setCreating] = useState(false);
   const changes = useMemo(() => list.data?.changes ?? [], [list.data]);
-  const declaredKeys = useMemo(() => [...new Set(changes.filter((c) => c.declaration).map((c) => c.key))].sort(), [changes]);
+  // The keys a release declares, of the app a new change is made in: over a set of apps (hooks/appSet.tsx), the picked member's own.
+  const declaredKeys = useMemo(() => {
+    const declared = changes.filter((c) => c.declaration);
+    return (app?: string) => [...new Set(declared.filter((c) => !set || !app || c.project === app).map((c) => c.key))].sort();
+  }, [changes, set]);
   // Over a set of apps a key two of them use is shown as `app/key`; every other is as is.
   const shown = useMemo(() => {
     if (!set) return changes;

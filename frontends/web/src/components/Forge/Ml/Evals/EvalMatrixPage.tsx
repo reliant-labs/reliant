@@ -14,7 +14,7 @@ import { MlEventKind, MlSubjectKind } from "@/gen/controlplane/services/ml_early
 import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
 import type { MlOutcome } from "@/services/controlPlane/ml/types";
 
-import { MlFrame, MlRead } from "../MlParts";
+import { MlFrame, MlRead, useMlGate } from "../MlParts";
 import {
   ChartTile,
   EmptyNote,
@@ -69,7 +69,14 @@ export function EvalMatrixPage() {
   const baselineRow = dataOf(defaultMatrix)?.rows.find((r) => r.evalRunId === search.baseline);
   const matrix = useMl("getMlEvalMatrix", { suiteId: suite?.id ?? "", ...(baselineRow ? { baseline: baselineRow.id } : {}) }, { enabled: !!suite && (!search.baseline || !!baselineRow) });
   const runs = useMl("listMlEvalRuns", {});
-  const allRuns = useMemo(() => dataOf(runs)?.evalRuns ?? [], [runs]);
+  // Eval runs are the org's: on a page showing some apps, those of their suites.
+  const scoped = !!useMlGate().apps;
+  const allRuns = useMemo(() => {
+    const list = dataOf(runs)?.evalRuns ?? [];
+    if (!scoped) return list;
+    const ids = new Set(suiteList.map((s) => s.id));
+    return list.filter((r) => ids.has(r.suiteId));
+  }, [runs, scoped, suiteList]);
 
   // eval-periodic: the newest run that ran inside a run phase, and the training phase its checkpoints come from.
   const periodic = useMemo(() => byEnded(allRuns).find((r) => r.phase?.id && r.subject?.kind === MlSubjectKind.CHECKPOINT), [allRuns]);
@@ -233,10 +240,10 @@ export function EvalMatrixPage() {
         </Panel>
         <Panel title="Recent eval runs" flush testId="ml-evals-recent" actions={<span className="text-meta text-ink-muted">{allRuns.length} runs</span>}>
           <MlRead query={runs} what="eval runs">
-            {(d) => (
+            {() => (
               <MlTable
                 testId="ml-evals-runs"
-                rows={byEnded(d.evalRuns)}
+                rows={byEnded(allRuns)}
                 rowKey={(r) => r.id}
                 rowHref={(r) => mlHref("evals", ["runs", r.id])}
                 maxRows={8}

@@ -77,6 +77,18 @@ function sumForecasts(forecasts: readonly (ProjectCostForecast | undefined)[]): 
 
 const ms = (ts: Timestamp | undefined) => (ts ? Number(ts.seconds) * 1000 + ts.nanos / 1e6 : 0);
 
+/**
+ * The order the server lists one app's drivers in (control-plane
+ * internal/orgcosts/project.go): list cost, highest first, an unpriced one
+ * last; then environment id; then deployment id. A set's list is in the same.
+ */
+export function serverDriverOrder(a: ProjectCostDriver, b: ProjectCostDriver): number {
+  const cost = (driver: ProjectCostDriver) => driver.list?.usdNanos ?? -1n;
+  if (cost(a) !== cost(b)) return cost(b) > cost(a) ? 1 : -1;
+  if (a.environmentId !== b.environmentId) return a.environmentId < b.environmentId ? -1 : 1;
+  return a.deploymentId < b.deploymentId ? -1 : a.deploymentId > b.deploymentId ? 1 : 0;
+}
+
 /** The members' answers as one (module comment); the one answer as is. */
 export function mergeProjectCosts(set: AppSetValue | null, results: readonly MemberResult<GetProjectCostResponse>[]): GetProjectCostResponse {
   if (results.length === 0) return create(GetProjectCostResponseSchema);
@@ -96,7 +108,7 @@ export function mergeProjectCosts(set: AppSetValue | null, results: readonly Mem
       environmentId: env(driver.environmentId),
       share: listTotal > 0n && driver.list?.usdNanos !== undefined ? Number(driver.list.usdNanos) / Number(listTotal) : 0,
     }))
-    .sort((a, b) => Number((b.list?.usdNanos ?? 0n) - (a.list?.usdNanos ?? 0n)));
+    .sort(serverDriverOrder);
 
   const byTime = (pick: (answer: GetProjectCostResponse) => Timestamp | undefined, newest: boolean) =>
     answers.map(pick).reduce<Timestamp | undefined>((best, ts) => (ts && (!best || (newest ? ms(ts) > ms(best) : ms(ts) < ms(best))) ? ts : best), undefined);

@@ -53,6 +53,12 @@ export interface DataBrowserProps {
   onNavigate: (next: DataSearch, options?: { replace?: boolean }) => void;
   /** The URL of a view, for links (a table, a row, a foreign key). */
   href: (next: DataSearch) => string;
+  /**
+   * Whether the browser draws its own database switcher (default). The Data
+   * page draws the one switcher above the chosen database's card instead
+   * (DataPage.tsx), and the browser follows the URL's `db`.
+   */
+  selector?: boolean;
 }
 
 /** The database a bare link opens: the first that can be read, else the first. */
@@ -67,7 +73,7 @@ export function DataBrowser(props: DataBrowserProps) {
   return <ReaderDataBrowser key={`${reader.epoch}:${props.env.id}`} {...props} />;
 }
 
-function ReaderDataBrowser({ env: listedEnv, search, onNavigate, href }: DataBrowserProps) {
+function ReaderDataBrowser({ env: listedEnv, search, onNavigate, href, selector = true }: DataBrowserProps) {
   const reader = useReaderSession();
   // A set's environment (hooks/appSet.tsx) lists every member environment's
   // databases; the chosen one is read in its own environment, by its own name.
@@ -155,7 +161,7 @@ function ReaderDataBrowser({ env: listedEnv, search, onNavigate, href }: DataBro
   return (
     <div className="space-y-4" data-testid="data-browser" data-env={env.name} data-db={selected?.name ?? ""}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <DatabaseSelector databases={list} selected={selected?.name ?? null} onSelect={(name) => go({ db: name })} />
+        {selector ? <DatabaseSelector databases={list} selected={selected?.name ?? null} onSelect={(name) => go({ db: name })} /> : <span />}
         {selected && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             <PolicyTag policy={selected.policy} />

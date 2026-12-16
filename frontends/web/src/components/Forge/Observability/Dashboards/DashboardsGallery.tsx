@@ -32,7 +32,7 @@ import { FIELD_BARE, FIELD_SHELL, SEGMENTED, segmentTone } from "../../controlSt
 import { UPlotChart } from "../charts/UPlotChart";
 import { formatAgo } from "../format";
 import { alignTo, unionTimestamps } from "./seriesModel";
-import { displayTitle, type LandingCard } from "./dashboardHubs";
+import { displayTitle, isProvided, type LandingCard } from "./dashboardHubs";
 import { GALLERY_BADGE_LABELS, galleryBadgeOf, type GalleryBadge, type SourceFilter } from "./dashboardModel";
 import { StarButton } from "./parts";
 import { useNearViewport } from "./useNearViewport";
@@ -254,14 +254,15 @@ const PREVIEW_RANGE = "24h" as const;
 type CardPreviewProps = { dashboard: DashboardSummary; project: string; envIds: string[]; enabled: boolean };
 
 /**
- * Over a set of apps (hooks/appSet.tsx) a card previews its own app's data,
- * as the dashboard it opens does (an object page is one app's): that member's
- * environments, read outside the set.
+ * Over a set of apps (hooks/appSet.tsx) a card previews what the dashboard it
+ * opens reads: a provided one (one card for every member: mergeDashboardIndexes)
+ * the whole set, as one app's reads that app; a member's own its own app's
+ * data, that member's environments, read outside the set.
  */
 function CardPreview(props: CardPreviewProps) {
   const set = useAppSet();
   const app = props.dashboard.ref.projectId;
-  const member = !!set && !!app && set.members.some((candidate) => candidate.app === app);
+  const member = !!set && !!app && !isProvided(props.dashboard) && set.members.some((candidate) => candidate.app === app);
   const envKey = props.envIds.join(",");
   const envIds = useMemo(
     () => (member && set ? expandEnvIds(set, props.envIds).filter((id) => appOfEnvId(set, id) === app) : props.envIds),
@@ -279,7 +280,9 @@ function CardPreview(props: CardPreviewProps) {
 function CardPreviewRead({ dashboard, project, envIds, enabled }: CardPreviewProps) {
   const org = useObservabilityOrg();
   const panel = useMemo(() => previewPanelOf(dashboard), [dashboard]);
-  const scope = useMemo<ObsScope | null>(() => (org.orgId ? { orgId: org.orgId, projectId: dashboard.ref.projectId || project, envIds, filters: [] } : null), [org.orgId, dashboard.ref.projectId, project, envIds]);
+  // A provided dashboard reads the console's app (over a set, every member), as the page it opens does.
+  const app = isProvided(dashboard) ? project : dashboard.ref.projectId || project;
+  const scope = useMemo<ObsScope | null>(() => (org.orgId ? { orgId: org.orgId, projectId: app, envIds, filters: [] } : null), [org.orgId, app, envIds]);
   const result = usePanelQuery(scope, PREVIEW_RANGE, panel ?? EMPTY_PANEL, [], [], { enabled: enabled && !!panel });
   if (!panel) return <PreviewNote>No chart to preview</PreviewNote>;
   if (!enabled || result.isLoading) return <div className="h-full animate-pulse rounded-md bg-ink/5 motion-reduce:animate-none" aria-label="Loading preview" />;

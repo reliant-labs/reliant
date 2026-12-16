@@ -32,9 +32,18 @@ is, so it is shown the same way:
   (Delete app, Add secret, Add domain, New change) asks which app with one
   added field (`AppPickerField`) in the dialog the one-app page already opens.
 - **A page about one object** (a workload, a service, a release, an
-  environment, a dashboard, a change, an advisory, a test run, a runbook) is
+  environment, a change, a test run, a runbook, a member's own dashboard) is
   one app's page, exactly as in one-app mode; a merged list links each row to
-  its own app's object page.
+  its own app's object page. A built-in dashboard and an advisory are the
+  set's: a built-in is listed once and opens over every member, and an
+  advisory lists its occurrences in every member.
+- **Per-instance pages switch, never repeat** (owner, 2026-12-16, round 3).
+  Data, Auth, Storage and ML show one instance at a time (a database, an
+  auth instance, a bucket, an inference service). The group uses exactly the
+  switcher the one-app page uses when one app has several instances; it just
+  has more entries, qualified `app/name` only on a collision. Where the
+  one-app page had no switcher, one was added that serves both a single app
+  with several instances and a group. No panel repeats once per app.
 
 ## Architecture: the data layer is app-set-aware, the pages are not
 
@@ -85,7 +94,9 @@ and every helper below is then the identity: one-app behaviour is unchanged.
 | --- | --- |
 | Live view / roster (`useLiveView`, `useForgeRoster`) | each member's GetLiveView, merged by env name |
 | Observability (`useWorkloads`, `useServiceOverview`, logs, traces, metrics, panels, signals, issues, delivery, release health…) | one read with `QueryScope.project_ids` (≤ 50) and the members' env ids (`useSetScope`); answers mapped to the merged env ids and qualified names (`appSetTransforms.ts`); the service overview is split by `reliant.env.id` so each row has one owner |
-| Alerts | the org read, alert env ids mapped to the merged ones |
+| Alerts | the org read, alert env ids mapped to the merged ones; each alert carries its member (`AlertInstance.app`) for its rollback and runbook |
+| Logs, traces, profiles, sessions by service | a picked name reads its owning member alone (`useOwnedScope`); on a collision the picker and rows show `app/name` |
+| Data, Auth, Storage, ML instances | the one-app switcher, with every member's instances (`app/name` on a collision) |
 | Deploy status / shapes / promotions (`useCloudEnvStatuses`, `useEnvironmentShape(s)`, `useEnvPromotions`) | per member env, merged into the one env's shape |
 | Releases, deploy runs (`useProjectReleases`, `useDeployRuns`) | per member (`useOneOrSet`), merged newest first, versions qualified on collision |
 | Tests (`useTestSummary`, `useTestRuns`, `useFlakyTests`) | summary per member merged; runs and flaky one read with `projects` |
@@ -125,28 +136,25 @@ shop, billing, search deployed; ledger not). `&world=split` tells shop's three
 services one per app (`multiApp.ts SPLIT_KEEP`), so the group is directly
 comparable with one app (`&scope=shop`).
 
-## Where the group still differs from one app (2026-12-16)
+## Where the group still differs from one app (2026-12-16, round 3)
 
-Each is the honest shape of data that belongs to one app; none adds group UI.
+Every console page was rendered for one app with several services and for
+the fixture group, side by side (`groupIsOneApp*.test.tsx` holds one test per
+page). What is left is the honest shape of data that belongs to one app; none
+adds group UI.
 
-- **Coverage** shows the console's (URL) app's tree. A coverage report is
-  one commit of one repository, and the page's commit, base and lane pickers
-  choose that repository's commits; trees of different repositories do not
-  merge. The Tests overview's figures are the set's.
-- **Vulnerabilities** lists one row per member environment (`prod
-  shop/v1.8.3`, `prod billing/v1.8.3`): each row's counts, scan state and
-  SBOMs belong to one release. A patch over findings of several apps is
-  refused with one sentence: a patch runs in one repository.
-- **Auth's sign-in panel** (issuer, applications, export) is one panel per
-  sign-in service, since each member runs its own issuer. The Users list is
-  one merged table.
-- **Built-in dashboards** repeat per member (`shop/Overview`,
-  `billing/Overview`): each opens one app's dashboard.
-- **Bare names left**: the logs, traces and profiles service pickers, issue
-  rows and Top errors show `api` rather than `shop/api` on a collision
-  (picking `api` reads it in every member); activity text qualifies only
-  services and releases.
-- **Runbook indexes** over a set read at most 10 pages per member.
+- **Coverage** shows the console's (URL) app's report, and the Tests
+  overview's coverage figure is that same app's. A report is one commit of
+  one repository; the page's commit, base and lane pickers choose that
+  repository's commits, and trees of different repositories do not merge.
+  Runs and flaky counts are the set's.
+- **A patch over findings of several apps** is refused with one sentence: a
+  patch is one run opening one pull request in one repository. The findings
+  list and an advisory's page are the set's (one row per advisory and
+  package, every member's artifacts and occurrences).
+- **ML's fleet, queues, recommendations and setup** are the org's GPUs, the
+  same page for one app and for a group; the project reads (runs,
+  experiments, eval suites, models, inference services) are the set's.
 - **The 12-app cap** (`APP_SET_MAX`) is silent: beyond it, the least
   recently deployed apps are not read.
 

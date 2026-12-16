@@ -24,8 +24,10 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Card from "@/components/forge-ui/card";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
+import { useAppSet } from "@/hooks/appSet";
 import { isChunkLoadError, staleChunkModule } from "@/lib/lazyRoute";
 
+import { useScopeName } from "../../Layout/scope/scopeActions";
 import type { ObsNavigate, ObsSearch, ObsView } from "../Observability/obsSearch";
 import { useDeclaredEnvironments } from "../Observability/useDeclaredEnvironments";
 import { CloudNotice } from "../SourceNotices";
@@ -53,6 +55,10 @@ export interface ObservabilityHostProps {
 
 export function ObservabilityHost({ view, needsEnvironments = true }: ObservabilityHostProps) {
   const { forgeProject, env, roster, page } = useForgeConsole();
+  // Over a set of apps the views name it as the breadcrumb does ("Storefront"), never the URL's app.
+  const set = useAppSet();
+  const scopeName = useScopeName();
+  const name = set && scopeName ? scopeName : undefined;
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Record<string, unknown>;
 
@@ -118,7 +124,7 @@ export function ObservabilityHost({ view, needsEnvironments = true }: Observabil
       ) : (
         <Suspense fallback={loading}>
           <ObservabilityPanel
-            place={{ kind: "project", project: forgeProject, environments }}
+            place={{ kind: "project", project: forgeProject, name, environments }}
             search={obsSearch}
             navigate={navigateObs}
            

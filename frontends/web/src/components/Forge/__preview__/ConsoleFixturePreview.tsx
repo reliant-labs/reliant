@@ -20,7 +20,7 @@
  * domains and one issuing its certificate; staging: one verifying).
  */
 
-import { useEffect, useMemo, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, retainSearchParams, RouterProvider, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { createForgeConsoleRoutes } from "@/forgeConsoleRoutes";
@@ -34,6 +34,7 @@ import { projectFromProto } from "@/hooks/project-queries";
 import { PROJECTS_CARRIED } from "@/routeSchemas";
 import { useProjectStore } from "@/store/projectStore";
 
+import { createFixtureReader, FixtureReaderProvider } from "../AuditedAccess/readerSession";
 import { ConsoleLayout } from "../Console/ConsoleLayout";
 import { DashboardPage, DashboardsPage } from "../Observability/Dashboards/DashboardsPages";
 import { ActivityPage } from "../Console/ActivityPage";
@@ -174,10 +175,12 @@ export function ConsoleFixturePreview({ path, overlay, serve = CONSOLE_SERVE, co
   // A new path is a new console: the router is built for one. (A new overlay
   // remounts it anyway: FixturePreview renders a new transport's subtree afresh.)
   const router = useMemo(() => buildRouter(path, frame), [path, frame]);
+  // The audited reads' session (Data's tables, Storage's objects), signed in as the fixture's principal.
+  const [reader] = useState(createFixtureReader);
   return (
     <>
       <FixturePreview pack={pack} overlay={overlay} serve={serve} signedIn>
-        {wrap(<RouterProvider router={router} />)}
+        <FixtureReaderProvider reader={reader}>{wrap(<RouterProvider router={router} />)}</FixtureReaderProvider>
       </FixturePreview>
       {controls}
     </>

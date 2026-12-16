@@ -49,6 +49,8 @@ import { seconds } from "./mlModel";
 export interface MlGate {
   orgId: string;
   reportNotEntitled: () => void;
+  /** The apps the pages show (kit/scope.ts useMlScope); null or absent, the org's. */
+  apps?: readonly string[] | null;
 }
 
 export const MlGateContext = createContext<MlGate | null>(null);

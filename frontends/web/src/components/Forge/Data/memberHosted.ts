@@ -15,12 +15,14 @@
  */
 
 import type { AppSetValue } from "@/hooks/appSet";
-import { appOfEnvId, collidingNames, isSetFocus, memberEnv, ownerOf, qualify, useAppSet } from "@/hooks/appSet";
+import { appOfEnvId, collidingNames, isSetFocus, memberEnv, ownerOf, qualifyBy, useAppSet } from "@/hooks/appSet";
 import { useCloudEnvStatuses } from "@/hooks/forge-queries";
 import type { Workload } from "@/services/controlPlane/observability/types";
 import type { ForgeHostedWorkload } from "@/services/forge/topology";
 
 import type { AppLiveState, HostedByEnvName } from "../LiveState/useAppLiveState";
+
+const NO_OWNERS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
 /** One member's deployments by environment name, and its environments' own ids. */
 export interface MemberHosted {
@@ -62,8 +64,12 @@ export function memberWorkloads(set: AppSetValue, app: string, workloads: readon
   });
 }
 
-/** Each entry's name as the set shows it: `app/name` where two members use it. */
-export function setLabels<E extends { app?: string; name: string }>(set: AppSetValue, entries: readonly E[]): (E & { label: string })[] {
+/**
+ * Each entry's name as the set shows it: `app/name` where two members' entries
+ * use it, as the browser names the databases it lists (hooks/memberEnvLists.ts),
+ * so the switcher, the cards and the tables agree on every name.
+ */
+export function setLabels<E extends { app?: string; name: string }>(entries: readonly E[]): (E & { label: string })[] {
   const local = collidingNames(entries, (entry) => entry.app, (entry) => entry.name);
-  return entries.map((entry) => ({ ...entry, label: qualify(set, "workloads", entry.app, entry.name, local) }));
+  return entries.map((entry) => ({ ...entry, label: qualifyBy(NO_OWNERS, entry.app, entry.name, local) }));
 }

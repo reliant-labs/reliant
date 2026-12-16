@@ -34,6 +34,7 @@ import { DeployAttemptSchema, DeployAttemptState } from "@/gen/controlplane/cont
 import { AlertingService } from "@/gen/controlplane/services/alerting/v1/alerting_pb";
 import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { IssuesService } from "@/gen/controlplane/services/issues/v1/issues_pb";
+import { MlEarlyAccessService } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { ObservabilityService, WorkloadHealth } from "@/gen/controlplane/services/observability/v1/observability_pb";
 import { TestPortfolioProjectSchema, TestPortfolioTotalsSchema, TestsService, type GetTestPortfolioResponse } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { portfolioRowWire, portfolioWire } from "@/components/Forge/Tests/portfolioFixtures";
@@ -97,7 +98,7 @@ export const GROUP_APPS: readonly GroupApp[] = [
 
 type Answer = Message | Message[] | AsyncIterable<unknown> | null | undefined;
 type Handler = (req: unknown) => Answer | Promise<Answer>;
-export type Tweak = (app: GroupApp, answer: Message, method: DescMethod) => Message;
+export type Tweak = (app: GroupApp, answer: Message, method: DescMethod, world: { split: boolean }) => Message;
 
 // ── Story per app ────────────────────────────────────────────────────────────
 
@@ -187,7 +188,7 @@ export function groupTweak(service: DescService, method: string, apply: Tweak, o
   tweak(key(service, method), apply, only);
 }
 function tweak(k: string, apply: Tweak, only?: (app: GroupApp) => boolean) {
-  (GROUP_TWEAKS[k] ??= []).push({ apply: (app, answer, method) => (!only || only(app) ? apply(app, answer, method) : answer) });
+  (GROUP_TWEAKS[k] ??= []).push({ apply: (app, answer, method, world) => (!only || only(app) ? apply(app, answer, method, world) : answer) });
 }
 for (const method of [key(AlertingService, "ListAlerts"), key(IssuesService, "ListIssues"), key(ObservabilityService, "GetReleaseHealth")]) tweak(method, empty, (app) => !app.incident);
 tweak(key(ObservabilityService, "QueryPanel"), scaledPanel);
@@ -395,9 +396,10 @@ export function multiAppScenario(apps: readonly GroupApp[] = GROUP_APPS, service
           const answer = await appHandlers[k]?.(mine);
           if (streaming) return answer ?? null;
           const message = asMessage(method, answer);
-          if (message && split && SPLIT_KEEP[app.app]) keepNamed(method.output, message, SPLIT_KEEP[app.app]!);
+          // ML's `services` and `workloads` are inference services and Kueue jobs, not the app's workloads: group/ml.ts places them.
+          if (message && split && SPLIT_KEEP[app.app] && !k.startsWith(`${MlEarlyAccessService.typeName}/`)) keepNamed(method.output, message, SPLIT_KEEP[app.app]!);
           if (message && k === OVERVIEW) stampEnvGroups(app, mine, message);
-          return message ? (GROUP_TWEAKS[k] ?? []).reduce((acc, t) => t.apply(app, acc, method), message) : null;
+          return message ? (GROUP_TWEAKS[k] ?? []).reduce((acc, t) => t.apply(app, acc, method, { split }), message) : null;
         }),
       );
       const answers = settled.flatMap((r) => (r.status === "fulfilled" && r.value != null ? [r.value] : []));

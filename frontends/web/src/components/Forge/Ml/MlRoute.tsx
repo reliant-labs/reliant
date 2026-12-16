@@ -45,6 +45,7 @@ import { obsErrorMessage } from "@/services/controlPlane/observability/errors";
 import { isMlView, ML_VIEWS, type MlView } from "../Console/paths";
 import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
 import { MlAccessPage } from "./MlAccessPage";
+import { useMlScope, type MlScope } from "./kit/scope";
 import { MlGateContext, type MlGate } from "./MlParts";
 import { MlEvalsView } from "./Evals/MlEvalsView";
 import { MlFleetView } from "./Fleet/MlFleetView";
@@ -60,7 +61,9 @@ export function MlRoute() {
   const params = useParams({ strict: false }) as { view?: string; _splat?: string };
   const view: MlView = isMlView(params.view) ? params.view : ML_VIEWS[0];
   const sub = useMemo(() => (params._splat ?? "").split("/").filter(Boolean).map(safeDecode), [params._splat]);
-  return <MlGatedView view={view} sub={sub} />;
+  // The apps the shell shows (kit/scope.ts): a project read covers them.
+  const scope = useMlScope();
+  return <MlGatedView view={view} sub={sub} scope={scope} />;
 }
 
 function safeDecode(segment: string): string {
@@ -75,10 +78,12 @@ export interface MlGatedViewProps {
   view: MlView;
   /** The drill-down under the view's path: `["llama-8b-support-v3", "phases", "sft"]`. */
   sub?: readonly string[];
+  /** The apps the pages show (kit/scope.ts useMlScope); the org's when absent. */
+  scope?: MlScope;
 }
 
 /** The gate and the page, free of the router: what tests and the preview render. */
-export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
+export function MlGatedView({ view, sub = NO_SUB, scope = ORG_WIDE }: MlGatedViewProps) {
   const org = useMlOrg();
   const orgId = org.orgId;
   const entitlement = useMlEntitlement(orgId);
@@ -126,9 +131,10 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
       () => undefined,
     );
   }, [orgId, qc, recover]);
-  const gate = useMemo<MlGate | null>(() => (orgId ? { orgId, reportNotEntitled } : null), [orgId, reportNotEntitled]);
+  const appsKey = scope.apps?.join(",") ?? null;
+  const gate = useMemo<MlGate | null>(() => (orgId ? { orgId, reportNotEntitled, apps: appsKey === null ? null : appsKey ? appsKey.split(",") : [] } : null), [orgId, reportNotEntitled, appsKey]);
 
-  if (org.isLoading || (orgId && entitlement.isLoading)) {
+  if (org.isLoading || (orgId && entitlement.isLoading) || !scope.ready) {
     return (
       <Card padding="none" data-testid="ml-gate-loading">
         <ObsLoadingRows rows={4} testId="ml-gate-loading-rows" />
@@ -174,6 +180,7 @@ export function MlGatedView({ view, sub = NO_SUB }: MlGatedViewProps) {
 }
 
 const NO_SUB: readonly string[] = [];
+const ORG_WIDE: MlScope = { apps: null, ready: true };
 
 interface MlRefusal {
   orgId: string;

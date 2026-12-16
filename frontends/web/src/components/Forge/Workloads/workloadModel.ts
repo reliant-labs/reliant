@@ -346,6 +346,8 @@ export interface AttentionItem {
   troubleAtMs?: number;
   /** The release the workload or job run was on, "" when unknown. */
   release?: string;
+  /** Over a set of apps (hooks/appSet.tsx), an alert's member: its environment is the merged one. */
+  app?: string;
 }
 
 /**
@@ -372,6 +374,7 @@ export function attentionItems(
       envName: envNameOf(alert.envId) ?? "",
       detail: since === null ? (alertService(alert) ?? "") : `for ${formatAge(since)}`,
       workload: null,
+      ...(alert.app ? { app: alert.app } : {}),
     });
   }
   const unhealthy = workloads.filter((w) => !isJobKind(w.kind) && needsAttention(w));

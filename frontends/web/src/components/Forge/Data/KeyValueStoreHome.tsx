@@ -77,7 +77,8 @@ export function keyValueStoreEntries(hosted: ReadonlyMap<string, ReadonlyMap<str
   return out.sort((a, b) => Number(b.envName === "prod") - Number(a.envName === "prod") || a.envName.localeCompare(b.envName) || a.name.localeCompare(b.name));
 }
 
-export function KeyValueStoreHome() {
+/** The key-value stores in the console's scope (over a set, every member's), and whether they are still loading. */
+export function useKeyValueStoreEntries(): { entries: KeyValueStoreEntry[]; loading: boolean; orgId: string | null } {
   const { forgeProject, env } = useForgeConsole();
   const live = useAppLiveState(forgeProject, env, "24h");
   // Over a set, each member's stores, read in its own app (Data/memberHosted.ts).
@@ -86,15 +87,21 @@ export function KeyValueStoreHome() {
   const entries = useMemo(() => {
     if (!set || !members) return keyValueStoreEntries(live.hosted, env);
     const all = members.flatMap((member) => keyValueStoreEntries(member.hosted, env).map((entry) => ({ ...entry, app: member.app })));
-    return setLabels(set, all).sort(
+    return setLabels(all).sort(
       (a, b) => Number(b.envName === "prod") - Number(a.envName === "prod") || a.envName.localeCompare(b.envName) || a.label.localeCompare(b.label)
     );
   }, [set, members, live.hosted, env]);
-  if (live.envsLoading || live.hostedLoading || entries.length === 0) return null;
+  return { entries, loading: live.envsLoading || live.hostedLoading, orgId: live.orgId };
+}
+
+/** The cards of `shown`: the store the page's switcher chose, in each environment in scope. */
+export function KeyValueStoreCards({ shown, orgId }: { shown: readonly KeyValueStoreEntry[]; orgId: string | null }) {
+  const { forgeProject } = useForgeConsole();
+  if (shown.length === 0) return null;
   return (
     <section className="space-y-3" aria-label="Key-value stores" data-testid="data-key-value-stores">
-      {entries.map((entry) => (
-        <KeyValueStoreCard key={`${entry.envName}/${entry.label ?? entry.name}`} entry={entry} orgId={live.orgId} app={entry.app ?? forgeProject} />
+      {shown.map((entry) => (
+        <KeyValueStoreCard key={`${entry.envName}/${entry.label ?? entry.name}`} entry={entry} orgId={orgId} app={entry.app ?? forgeProject} />
       ))}
     </section>
   );
