@@ -201,7 +201,7 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	// Rows that stay: the owner's saved workflow, a user update about the
 	// project (a log stamped with the org it was written in), a plan.
 	draft := newDraftForTest(moveOwner)
-	require.NoError(t, f.repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, testDrafts(t, f.repo).CreateWorkflowDraft(ctx, draft))
 	f.exec(`UPDATE workflow_drafts SET org_id = $1 WHERE id = $2`, moveSrc, draft.ID)
 	require.NoError(t, f.repo.CreateUserUpdate(ctx, &UserUpdate{
 		UserID: moveOwner, ProjectID: strp("p-move"), UpdateType: UserUpdateProjectSettingsChanged,

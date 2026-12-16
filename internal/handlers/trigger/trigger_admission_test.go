@@ -49,7 +49,7 @@ func TestEnableWorkflowRejectsInvalidTreeBeforeWrites(t *testing.T) {
 			env.saveWorkflow(t, "child", "name: child\nentry: [missing]\nnodes:\n  - {id: a, type: approval, args: {title: ok}}\n")
 			env.saveWorkflow(t, "triage", tc.definition)
 			if tc.name == "draft" {
-				stored, err := env.repo.GetWorkflowDraftBySlug(env.ctx, env.userID, "triage")
+				stored, err := workflowdraftstest.New(t, env.repo).GetWorkflowDraftBySlug(env.ctx, env.userID, "triage")
 				require.NoError(t, err)
 				require.NoError(t, workflowdraftstest.New(t, env.repo).UpdateWorkflowDraftDefinition(env.ctx, stored.ID, "triage", "triage", tc.definition, db.WorkflowDraftStatusDraft))
 			}

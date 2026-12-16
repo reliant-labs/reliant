@@ -37,6 +37,63 @@ func deliveryChanged(res sql.Result, err error) (bool, error) {
 	return n > 0, err
 }
 
+// RecordTriggerDelivery commits a verified receipt before any fan-out. A
+// revocation and its receipt are atomic: a worker never sees the delivery
+// before the access removal, and a duplicate cannot reapply the revocation.
+func RecordTriggerDelivery(ctx context.Context, db orm.Context, d core.TriggerDelivery, revocations []core.IntegrationAccessRevocation) (bool, error) {
+	if len(revocations) == 0 {
+		return InsertTriggerDelivery(ctx, db, d)
+	}
+	var created bool
+	err := db.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+		var err error
+		created, err = InsertTriggerDelivery(tx, db, d)
+		if err != nil || !created {
+			return err
+		}
+		for _, rev := range revocations {
+			if rev.AccountKey == "" && rev.SubjectID == "" {
+				continue
+			}
+			if _, err := RevokeIntegrationAccess(tx, db, d.Provider, rev); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return created && err == nil, err
+}
+
+// RecordDeliveryTriggerEvent commits a receipt's trigger event and its
+// receipt link together. A receipt already linked returns the linked event
+// (read for the event's trigger and owner); otherwise the event is inserted,
+// or the one already recorded under its dedupe key is linked instead.
+func RecordDeliveryTriggerEvent(ctx context.Context, db orm.Context, id, token string, event *core.TriggerEvent) (stored *core.TriggerEvent, created bool, err error) {
+	err = db.RunTx(ctx, orm.Serializable, func(tx context.Context) error {
+		created = false
+		linked, err := LockTriggerDeliveryEvent(tx, db, id, token)
+		if err != nil {
+			return err
+		}
+		if linked != "" {
+			stored, err = LoadDeliveryTriggerEvent(tx, db, linked, *event.TriggerID, event.UserID)
+			return err
+		}
+		if created, err = InsertTriggerEventIfAbsent(tx, db, event); err != nil {
+			return err
+		}
+		stored = event
+		if !created {
+			stored, err = GetTriggerEventByDedupe(tx, db, event.Kind, event.DedupeKey)
+			if err != nil {
+				return err
+			}
+		}
+		return LinkTriggerDeliveryEvent(tx, db, id, token, stored.ID)
+	})
+	return stored, created, err
+}
+
 // FindTriggerDelivery returns only receipt metadata; HTTP responses never read the stored body.
 func FindTriggerDelivery(ctx context.Context, db orm.Context, key core.TriggerDelivery) (*core.TriggerDelivery, error) {
 	var d core.TriggerDelivery

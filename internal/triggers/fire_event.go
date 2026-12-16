@@ -321,7 +321,7 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 	// The firing's place in its pool's queue, at its placement priority,
 	// resolved once and recorded on the event (also for a run its workflow
 	// places on a pool itself, which reads it from the chat's firing).
-	turn := &poolTurn{}
+	turn := &poolTurn{since: ev.CreatedAt}
 	if !resuming {
 		priority, declared := placementPriority(ctx, workflows, ev, trigger, func() triggerspec.Scope {
 			return ActivationScope(ctx, f.repo, trigger, decl, FilterInput{Kind: string(ev.Kind), TriggerID: trigger.ID, EventID: ev.ID, OccurredAt: ev.OccurredAt, Payload: ev.Payload, Sender: ev.Sender, Origin: ev.Origin}.Root())

@@ -549,6 +549,17 @@ message WebhookSource {
   // refused, because Reliant reconciles provisioned receivers against
   // activations.
   string source = 2;
+
+  // The alert severities (the alert's `severity` label) delivered, with
+  // source "alerting" only; anything else refuses it. Empty keeps the
+  // default, critical and error. A single "*" is every alert, whatever its
+  // severity. The alerts the platform raises for errors (NewIssue,
+  // IssueRegressed, IssueSpike, ReleaseRegressed, ServiceAnomaly) arrive
+  // whatever their severity. Values are lowercased; at most 10, each
+  // [a-z0-9_-]{1,32}. A changed list reaches the receiver at the next
+  // provision: enabling, editing or rotating the trigger, or the reconcile
+  // sweep once the activation has been unchanged for a few minutes.
+  repeated string severities = 3;
 }
 
 // WebhookHmac describes how a sender signs a webhook body. The signature is

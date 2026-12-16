@@ -67,7 +67,7 @@ func TestApprovedSaveFilesTheWorkflowsSecretAsks(t *testing.T) {
 	}))
 	filer := &fakeDeclaredFiler{}
 	f := &secretToolsFixture{repo: repo, chatID: chatID,
-		create: NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()), WithDeclaredSecretFiler(filer)),
+		create: NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()), WithDeclaredSecretFiler(filer)),
 	}
 
 	name := "cp-" + uuid.NewString()[:8]

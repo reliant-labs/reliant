@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -36,7 +37,7 @@ func startedChatID(t *testing.T, resp ToolResponse) string {
 // records, so it builds lineage chains for the depth guard to walk.
 func recordAgentStart(t *testing.T, repo *db.Repo, parent, child string) {
 	t.Helper()
-	created, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: runTestUser, Kind: core.TriggerEventKindAgentStartRun,
 		DedupeKey: parent + ":" + uuid.NewString(), OccurredAt: time.Now().UTC(),
 		Payload: map[string]any{"parent_chat_id": parent},
@@ -252,7 +253,7 @@ func TestStartRun_CyclicLineageTerminates(t *testing.T) {
 	seedRun(t, repo, runSeed{id: b, user: runTestUser, status: db.Completed()})
 	recordAgentStart(t, repo, a, b)
 	// b's lineage names a as its parent, and a's names b: a loop.
-	_, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	_, err := rowreads.Of(repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: runTestUser, Kind: core.TriggerEventKindAgentStartRun,
 		DedupeKey: "loop:" + uuid.NewString(), OccurredAt: time.Now().UTC(),
 		Payload: map[string]any{"parent_chat_id": b}, Outcome: core.TriggerEventLaunched, ChatID: &a,

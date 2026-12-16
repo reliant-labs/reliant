@@ -261,7 +261,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.FileSystemService
-  // forge:hash=44cca4a85f2c2c87884ba60cd76d69dce5b307d10989ec6f044563d050b9f429
+  // forge:hash=03edfad7652dfee51ed8617187669c31959e682397f587b38c4928f910956e82
   & {
     "reliant.v1.FileSystemService/GetFileTree"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileTreeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileTreeResponseSchema>>;
     "reliant.v1.FileSystemService/GetFileContent"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileContentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileContentResponseSchema>>;
@@ -287,6 +287,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.FileSystemService/GetFolderArchiveStatus"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFolderArchiveStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFolderArchiveStatusResponseSchema>>;
     "reliant.v1.FileSystemService/ReleaseFolderArchive"?: (req: import("@/gen/reliant/v1/filesystem_pb").ReleaseFolderArchiveRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ReleaseFolderArchiveResponseSchema>>;
     "reliant.v1.FileSystemService/ListMachineDirectory"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryResponseSchema>>;
+    "reliant.v1.FileSystemService/ListFilePaths"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListFilePathsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListFilePathsResponseSchema>>;
   }
 
   // forge:section reliant.v1.ForgeService
@@ -823,6 +824,14 @@ export type ScenarioRpcHandlers =
   // forge:hash=19a401fdb6efa9714be9f362ce25ca5600920dda959eb5e581e3f376dfaecbc1
   & {
     "reliant.v1.UsageService/GetLLMUsage"?: (req: import("@/gen/reliant/v1/usage_pb").GetLLMUsageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/usage_pb").GetLLMUsageResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.WaitService
+  // forge:hash=592b696a37701b4f9c251baafb196e971fc75110023f0addeb7a7500c810ba02
+  & {
+    "reliant.v1.WaitService/ListWaits"?: (req: import("@/gen/reliant/v1/wait_pb").ListWaitsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").ListWaitsResponseSchema>>;
+    "reliant.v1.WaitService/GetWait"?: (req: import("@/gen/reliant/v1/wait_pb").GetWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").GetWaitResponseSchema>>;
+    "reliant.v1.WaitService/CancelWait"?: (req: import("@/gen/reliant/v1/wait_pb").CancelWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").CancelWaitResponseSchema>>;
   }
 
   // forge:section reliant.v1.WorkflowService

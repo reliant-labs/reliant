@@ -1,0 +1,29 @@
+<!doctype html>
+<!--
+  Where the localhost OAuth helper sends a navigated sign-in back to (Safari:
+  src/lib/oauth-helper-navigation.ts, internal/auth/oauthhelper/navigate.go).
+  The result is in the fragment. oauth-helper-return.js hands it to the tab
+  that started the sign-in and closes this one.
+
+  A static page on purpose, not an app route: the authorization code must not
+  pass through the app's router, telemetry or session replay.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reliant sign-in</title>
+    <style>
+      body { font-family: system-ui, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+      main { text-align: center; max-width: 32rem; padding: 1rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title" style="font-size: 1.25rem">Finishing sign-in…</h1>
+      <p id="detail"></p>
+    </main>
+    <script src="/oauth-helper-return.js"></script>
+  </body>
+</html>

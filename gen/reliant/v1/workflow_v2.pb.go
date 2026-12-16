@@ -7428,6 +7428,7 @@ type BoundParam struct {
 	//	*BoundParam_Literal
 	//	*BoundParam_Expr
 	//	*BoundParam_Global
+	//	*BoundParam_OneOf
 	Value         isBoundParam_Value `protobuf_oneof:"value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7497,6 +7498,15 @@ func (x *BoundParam) GetGlobal() bool {
 	return false
 }
 
+func (x *BoundParam) GetOneOf() *structpb.ListValue {
+	if x != nil {
+		if x, ok := x.Value.(*BoundParam_OneOf); ok {
+			return x.OneOf
+		}
+	}
+	return nil
+}
+
 type isBoundParam_Value interface {
 	isBoundParam_Value()
 }
@@ -7520,11 +7530,21 @@ type BoundParam_Global struct {
 	Global bool `protobuf:"varint,3,opt,name=global,proto3,oneof"`
 }
 
+type BoundParam_OneOf struct {
+	// OneOf constrains the parameter instead of fixing it: the model sets
+	// it, and execute_tools refuses a call whose value is not one of these
+	// (or that leaves it unset). From the workflow's tools_config.tools
+	// (`param: {one_of: [...]}`), so already in workflow history.
+	OneOf *structpb.ListValue `protobuf:"bytes,4,opt,name=one_of,json=oneOf,proto3,oneof"`
+}
+
 func (*BoundParam_Literal) isBoundParam_Value() {}
 
 func (*BoundParam_Expr) isBoundParam_Value() {}
 
 func (*BoundParam_Global) isBoundParam_Value() {}
+
+func (*BoundParam_OneOf) isBoundParam_Value() {}
 
 // ExecuteToolsOutput is the output from execute_tools nodes.
 type ExecuteToolsOutput struct {
@@ -11341,12 +11361,13 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06params\x18\x01 \x03(\v2'.reliant.v1.ToolBoundParams.ParamsEntryR\x06params\x1aQ\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
-	"\x05value\x18\x02 \x01(\v2\x16.reliant.v1.BoundParamR\x05value:\x028\x01\"y\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.reliant.v1.BoundParamR\x05value:\x028\x01\"\xae\x01\n" +
 	"\n" +
 	"BoundParam\x122\n" +
 	"\aliteral\x18\x01 \x01(\v2\x16.google.protobuf.ValueH\x00R\aliteral\x12\x14\n" +
 	"\x04expr\x18\x02 \x01(\tH\x00R\x04expr\x12\x18\n" +
-	"\x06global\x18\x03 \x01(\bH\x00R\x06globalB\a\n" +
+	"\x06global\x18\x03 \x01(\bH\x00R\x06global\x123\n" +
+	"\x06one_of\x18\x04 \x01(\v2\x1a.google.protobuf.ListValueH\x00R\x05oneOfB\a\n" +
 	"\x05value\"\xd6\x02\n" +
 	"\x12ExecuteToolsOutput\x123\n" +
 	"\amessage\x18\x01 \x01(\v2\x19.reliant.v1.MessageOutputR\amessage\x12<\n" +
@@ -11784,7 +11805,8 @@ var file_reliant_v1_workflow_v2_proto_goTypes = []any{
 	nil,                                   // 142: reliant.v1.Workflow.CarryEntry
 	(*structpb.Struct)(nil),               // 143: google.protobuf.Struct
 	(*structpb.Value)(nil),                // 144: google.protobuf.Value
-	(*v1.WorkflowTrigger)(nil),            // 145: reliant.v1.WorkflowTrigger
+	(*structpb.ListValue)(nil),            // 145: google.protobuf.ListValue
+	(*v1.WorkflowTrigger)(nil),            // 146: reliant.v1.WorkflowTrigger
 }
 var file_reliant_v1_workflow_v2_proto_depIdxs = []int32{
 	9,   // 0: reliant.v1.CelStringList.literal:type_name -> reliant.v1.StringList
@@ -11993,78 +12015,79 @@ var file_reliant_v1_workflow_v2_proto_depIdxs = []int32{
 	134, // 203: reliant.v1.ToolCapabilities.bound_params:type_name -> reliant.v1.ToolCapabilities.BoundParamsEntry
 	135, // 204: reliant.v1.ToolBoundParams.params:type_name -> reliant.v1.ToolBoundParams.ParamsEntry
 	144, // 205: reliant.v1.BoundParam.literal:type_name -> google.protobuf.Value
-	71,  // 206: reliant.v1.ExecuteToolsOutput.message:type_name -> reliant.v1.MessageOutput
-	29,  // 207: reliant.v1.ExecuteToolsOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
-	143, // 208: reliant.v1.ExecuteToolsOutput.response_data:type_name -> google.protobuf.Struct
-	143, // 209: reliant.v1.InvokeToolOutput.data:type_name -> google.protobuf.Struct
-	143, // 210: reliant.v1.ActionOutput.data:type_name -> google.protobuf.Struct
-	71,  // 211: reliant.v1.CompactOutput.message:type_name -> reliant.v1.MessageOutput
-	143, // 212: reliant.v1.ApprovalOutput.data:type_name -> google.protobuf.Struct
-	71,  // 213: reliant.v1.SaveMessageOutput.message:type_name -> reliant.v1.MessageOutput
-	28,  // 214: reliant.v1.SaveMessageOutput.tool_calls:type_name -> reliant.v1.ToolCallMsg
-	29,  // 215: reliant.v1.SaveMessageOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
-	143, // 216: reliant.v1.WorkflowOutput.outputs:type_name -> google.protobuf.Struct
-	89,  // 217: reliant.v1.ReviewOutput.findings:type_name -> reliant.v1.ReviewFinding
-	143, // 218: reliant.v1.LoopOutput.outputs:type_name -> google.protobuf.Struct
-	136, // 219: reliant.v1.LoopOutput.results:type_name -> reliant.v1.LoopOutput.ResultsEntry
-	143, // 220: reliant.v1.JoinOutput.sources:type_name -> google.protobuf.Struct
-	143, // 221: reliant.v1.RouterOutput.outputs:type_name -> google.protobuf.Struct
-	8,   // 222: reliant.v1.SwitchCase.condition:type_name -> reliant.v1.DirectCelBool
-	95,  // 223: reliant.v1.SwitchMetadata.position:type_name -> reliant.v1.Position
-	96,  // 224: reliant.v1.SwitchMetadata.cases:type_name -> reliant.v1.SwitchCase
-	137, // 225: reliant.v1.WorkflowUI.positions:type_name -> reliant.v1.WorkflowUI.PositionsEntry
-	138, // 226: reliant.v1.WorkflowUI.switches:type_name -> reliant.v1.WorkflowUI.SwitchesEntry
-	23,  // 227: reliant.v1.Workflow.nodes:type_name -> reliant.v1.Node
-	51,  // 228: reliant.v1.Workflow.edges:type_name -> reliant.v1.Edge
-	139, // 229: reliant.v1.Workflow.inputs:type_name -> reliant.v1.Workflow.InputsEntry
-	140, // 230: reliant.v1.Workflow.outputs:type_name -> reliant.v1.Workflow.OutputsEntry
-	98,  // 231: reliant.v1.Workflow.ui:type_name -> reliant.v1.WorkflowUI
-	22,  // 232: reliant.v1.Workflow.presets:type_name -> reliant.v1.PresetsConfig
-	12,  // 233: reliant.v1.Workflow.daemon:type_name -> reliant.v1.CelDaemonSelector
-	145, // 234: reliant.v1.Workflow.triggers:type_name -> reliant.v1.WorkflowTrigger
-	110, // 235: reliant.v1.Workflow.concurrency:type_name -> reliant.v1.WorkflowConcurrency
-	99,  // 236: reliant.v1.Workflow.on_failure:type_name -> reliant.v1.Workflow
-	99,  // 237: reliant.v1.Workflow.finally:type_name -> reliant.v1.Workflow
-	109, // 238: reliant.v1.Workflow.requires:type_name -> reliant.v1.WorkflowRequirements
-	141, // 239: reliant.v1.Workflow.secrets:type_name -> reliant.v1.Workflow.SecretsEntry
-	103, // 240: reliant.v1.Workflow.attention:type_name -> reliant.v1.WorkflowAttention
-	102, // 241: reliant.v1.Workflow.check:type_name -> reliant.v1.WorkflowCheck
-	14,  // 242: reliant.v1.Workflow.observe:type_name -> reliant.v1.NodeObserve
-	2,   // 243: reliant.v1.Workflow.timeout:type_name -> reliant.v1.CelString
-	101, // 244: reliant.v1.Workflow.placement:type_name -> reliant.v1.WorkflowPlacement
-	100, // 245: reliant.v1.Workflow.approval:type_name -> reliant.v1.WorkflowApprovalPolicy
-	142, // 246: reliant.v1.Workflow.carry:type_name -> reliant.v1.Workflow.CarryEntry
-	2,   // 247: reliant.v1.SecretDeclaration.environment:type_name -> reliant.v1.CelString
-	105, // 248: reliant.v1.SecretDeclaration.mint:type_name -> reliant.v1.SecretDeclarationMint
-	107, // 249: reliant.v1.SecretDeclaration.request:type_name -> reliant.v1.SecretDeclarationRequest
-	106, // 250: reliant.v1.SecretDeclarationMint.access_token:type_name -> reliant.v1.SecretDeclarationAccessToken
-	2,   // 251: reliant.v1.NodeSecretRef.environment:type_name -> reliant.v1.CelString
-	0,   // 252: reliant.v1.WorkflowConcurrency.waiting:type_name -> reliant.v1.WorkflowConcurrencyWaiting
-	1,   // 253: reliant.v1.WorkflowConcurrency.cancel_running:type_name -> reliant.v1.WorkflowConcurrencyCancelRunning
-	143, // 254: reliant.v1.ToolsConfig.ToolsEntry.value:type_name -> google.protobuf.Struct
-	144, // 255: reliant.v1.CallLLMArgs.ConnectionsEntry.value:type_name -> google.protobuf.Value
-	143, // 256: reliant.v1.ExecuteToolsArgs.ResponseToolSchemasEntry.value:type_name -> google.protobuf.Struct
-	144, // 257: reliant.v1.InvokeToolArgs.ParamsEntry.value:type_name -> google.protobuf.Value
-	144, // 258: reliant.v1.ActionArgs.WithEntry.value:type_name -> google.protobuf.Value
-	144, // 259: reliant.v1.ComputeArgs.OutputsEntry.value:type_name -> google.protobuf.Value
-	144, // 260: reliant.v1.SubWorkflowArgs.ArgsEntry.value:type_name -> google.protobuf.Value
-	144, // 261: reliant.v1.ReviewArgs.WithEntry.value:type_name -> google.protobuf.Value
-	144, // 262: reliant.v1.LoopArgs.ArgsEntry.value:type_name -> google.protobuf.Value
-	66,  // 263: reliant.v1.ObjectInputConfig.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
-	66,  // 264: reliant.v1.PropertySchema.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
-	53,  // 265: reliant.v1.GroupInputConfig.InputsEntry.value:type_name -> reliant.v1.Input
-	75,  // 266: reliant.v1.ToolCapabilities.BoundParamsEntry.value:type_name -> reliant.v1.ToolBoundParams
-	76,  // 267: reliant.v1.ToolBoundParams.ParamsEntry.value:type_name -> reliant.v1.BoundParam
-	143, // 268: reliant.v1.LoopOutput.ResultsEntry.value:type_name -> google.protobuf.Struct
-	95,  // 269: reliant.v1.WorkflowUI.PositionsEntry.value:type_name -> reliant.v1.Position
-	97,  // 270: reliant.v1.WorkflowUI.SwitchesEntry.value:type_name -> reliant.v1.SwitchMetadata
-	53,  // 271: reliant.v1.Workflow.InputsEntry.value:type_name -> reliant.v1.Input
-	104, // 272: reliant.v1.Workflow.SecretsEntry.value:type_name -> reliant.v1.SecretDeclaration
-	273, // [273:273] is the sub-list for method output_type
-	273, // [273:273] is the sub-list for method input_type
-	273, // [273:273] is the sub-list for extension type_name
-	273, // [273:273] is the sub-list for extension extendee
-	0,   // [0:273] is the sub-list for field type_name
+	145, // 206: reliant.v1.BoundParam.one_of:type_name -> google.protobuf.ListValue
+	71,  // 207: reliant.v1.ExecuteToolsOutput.message:type_name -> reliant.v1.MessageOutput
+	29,  // 208: reliant.v1.ExecuteToolsOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
+	143, // 209: reliant.v1.ExecuteToolsOutput.response_data:type_name -> google.protobuf.Struct
+	143, // 210: reliant.v1.InvokeToolOutput.data:type_name -> google.protobuf.Struct
+	143, // 211: reliant.v1.ActionOutput.data:type_name -> google.protobuf.Struct
+	71,  // 212: reliant.v1.CompactOutput.message:type_name -> reliant.v1.MessageOutput
+	143, // 213: reliant.v1.ApprovalOutput.data:type_name -> google.protobuf.Struct
+	71,  // 214: reliant.v1.SaveMessageOutput.message:type_name -> reliant.v1.MessageOutput
+	28,  // 215: reliant.v1.SaveMessageOutput.tool_calls:type_name -> reliant.v1.ToolCallMsg
+	29,  // 216: reliant.v1.SaveMessageOutput.tool_results:type_name -> reliant.v1.ToolResultMsg
+	143, // 217: reliant.v1.WorkflowOutput.outputs:type_name -> google.protobuf.Struct
+	89,  // 218: reliant.v1.ReviewOutput.findings:type_name -> reliant.v1.ReviewFinding
+	143, // 219: reliant.v1.LoopOutput.outputs:type_name -> google.protobuf.Struct
+	136, // 220: reliant.v1.LoopOutput.results:type_name -> reliant.v1.LoopOutput.ResultsEntry
+	143, // 221: reliant.v1.JoinOutput.sources:type_name -> google.protobuf.Struct
+	143, // 222: reliant.v1.RouterOutput.outputs:type_name -> google.protobuf.Struct
+	8,   // 223: reliant.v1.SwitchCase.condition:type_name -> reliant.v1.DirectCelBool
+	95,  // 224: reliant.v1.SwitchMetadata.position:type_name -> reliant.v1.Position
+	96,  // 225: reliant.v1.SwitchMetadata.cases:type_name -> reliant.v1.SwitchCase
+	137, // 226: reliant.v1.WorkflowUI.positions:type_name -> reliant.v1.WorkflowUI.PositionsEntry
+	138, // 227: reliant.v1.WorkflowUI.switches:type_name -> reliant.v1.WorkflowUI.SwitchesEntry
+	23,  // 228: reliant.v1.Workflow.nodes:type_name -> reliant.v1.Node
+	51,  // 229: reliant.v1.Workflow.edges:type_name -> reliant.v1.Edge
+	139, // 230: reliant.v1.Workflow.inputs:type_name -> reliant.v1.Workflow.InputsEntry
+	140, // 231: reliant.v1.Workflow.outputs:type_name -> reliant.v1.Workflow.OutputsEntry
+	98,  // 232: reliant.v1.Workflow.ui:type_name -> reliant.v1.WorkflowUI
+	22,  // 233: reliant.v1.Workflow.presets:type_name -> reliant.v1.PresetsConfig
+	12,  // 234: reliant.v1.Workflow.daemon:type_name -> reliant.v1.CelDaemonSelector
+	146, // 235: reliant.v1.Workflow.triggers:type_name -> reliant.v1.WorkflowTrigger
+	110, // 236: reliant.v1.Workflow.concurrency:type_name -> reliant.v1.WorkflowConcurrency
+	99,  // 237: reliant.v1.Workflow.on_failure:type_name -> reliant.v1.Workflow
+	99,  // 238: reliant.v1.Workflow.finally:type_name -> reliant.v1.Workflow
+	109, // 239: reliant.v1.Workflow.requires:type_name -> reliant.v1.WorkflowRequirements
+	141, // 240: reliant.v1.Workflow.secrets:type_name -> reliant.v1.Workflow.SecretsEntry
+	103, // 241: reliant.v1.Workflow.attention:type_name -> reliant.v1.WorkflowAttention
+	102, // 242: reliant.v1.Workflow.check:type_name -> reliant.v1.WorkflowCheck
+	14,  // 243: reliant.v1.Workflow.observe:type_name -> reliant.v1.NodeObserve
+	2,   // 244: reliant.v1.Workflow.timeout:type_name -> reliant.v1.CelString
+	101, // 245: reliant.v1.Workflow.placement:type_name -> reliant.v1.WorkflowPlacement
+	100, // 246: reliant.v1.Workflow.approval:type_name -> reliant.v1.WorkflowApprovalPolicy
+	142, // 247: reliant.v1.Workflow.carry:type_name -> reliant.v1.Workflow.CarryEntry
+	2,   // 248: reliant.v1.SecretDeclaration.environment:type_name -> reliant.v1.CelString
+	105, // 249: reliant.v1.SecretDeclaration.mint:type_name -> reliant.v1.SecretDeclarationMint
+	107, // 250: reliant.v1.SecretDeclaration.request:type_name -> reliant.v1.SecretDeclarationRequest
+	106, // 251: reliant.v1.SecretDeclarationMint.access_token:type_name -> reliant.v1.SecretDeclarationAccessToken
+	2,   // 252: reliant.v1.NodeSecretRef.environment:type_name -> reliant.v1.CelString
+	0,   // 253: reliant.v1.WorkflowConcurrency.waiting:type_name -> reliant.v1.WorkflowConcurrencyWaiting
+	1,   // 254: reliant.v1.WorkflowConcurrency.cancel_running:type_name -> reliant.v1.WorkflowConcurrencyCancelRunning
+	143, // 255: reliant.v1.ToolsConfig.ToolsEntry.value:type_name -> google.protobuf.Struct
+	144, // 256: reliant.v1.CallLLMArgs.ConnectionsEntry.value:type_name -> google.protobuf.Value
+	143, // 257: reliant.v1.ExecuteToolsArgs.ResponseToolSchemasEntry.value:type_name -> google.protobuf.Struct
+	144, // 258: reliant.v1.InvokeToolArgs.ParamsEntry.value:type_name -> google.protobuf.Value
+	144, // 259: reliant.v1.ActionArgs.WithEntry.value:type_name -> google.protobuf.Value
+	144, // 260: reliant.v1.ComputeArgs.OutputsEntry.value:type_name -> google.protobuf.Value
+	144, // 261: reliant.v1.SubWorkflowArgs.ArgsEntry.value:type_name -> google.protobuf.Value
+	144, // 262: reliant.v1.ReviewArgs.WithEntry.value:type_name -> google.protobuf.Value
+	144, // 263: reliant.v1.LoopArgs.ArgsEntry.value:type_name -> google.protobuf.Value
+	66,  // 264: reliant.v1.ObjectInputConfig.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
+	66,  // 265: reliant.v1.PropertySchema.PropertiesEntry.value:type_name -> reliant.v1.PropertySchema
+	53,  // 266: reliant.v1.GroupInputConfig.InputsEntry.value:type_name -> reliant.v1.Input
+	75,  // 267: reliant.v1.ToolCapabilities.BoundParamsEntry.value:type_name -> reliant.v1.ToolBoundParams
+	76,  // 268: reliant.v1.ToolBoundParams.ParamsEntry.value:type_name -> reliant.v1.BoundParam
+	143, // 269: reliant.v1.LoopOutput.ResultsEntry.value:type_name -> google.protobuf.Struct
+	95,  // 270: reliant.v1.WorkflowUI.PositionsEntry.value:type_name -> reliant.v1.Position
+	97,  // 271: reliant.v1.WorkflowUI.SwitchesEntry.value:type_name -> reliant.v1.SwitchMetadata
+	53,  // 272: reliant.v1.Workflow.InputsEntry.value:type_name -> reliant.v1.Input
+	104, // 273: reliant.v1.Workflow.SecretsEntry.value:type_name -> reliant.v1.SecretDeclaration
+	274, // [274:274] is the sub-list for method output_type
+	274, // [274:274] is the sub-list for method input_type
+	274, // [274:274] is the sub-list for extension type_name
+	274, // [274:274] is the sub-list for extension extendee
+	0,   // [0:274] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_workflow_v2_proto_init() }
@@ -12157,6 +12180,7 @@ func file_reliant_v1_workflow_v2_proto_init() {
 		(*BoundParam_Literal)(nil),
 		(*BoundParam_Expr)(nil),
 		(*BoundParam_Global)(nil),
+		(*BoundParam_OneOf)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

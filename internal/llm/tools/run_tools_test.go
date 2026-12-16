@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -44,7 +45,7 @@ func (f *fakeRunStarter) StartRun(ctx context.Context, req StartRunRequest) (Sta
 	chatID := uuid.NewString()
 	if f.repo != nil {
 		seedRun(nil, f.repo, runSeed{id: chatID, user: "test-user", status: db.Active()})
-		_, err := f.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		_, err := rowreads.Of(f.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), UserID: req.OwnerUserID, Kind: core.TriggerEventKindAgentStartRun,
 			DedupeKey: req.DedupeKey, OccurredAt: time.Now().UTC(),
 			Payload: map[string]any{"parent_chat_id": req.ParentChatID},
@@ -569,7 +570,7 @@ func TestListRuns_OmitsBuilderTestRuns(t *testing.T) {
 	realID, testID := uuid.NewString(), uuid.NewString()
 	seedRun(t, repo, runSeed{id: realID, user: runTestUser, status: db.Completed()})
 	seedRun(t, repo, runSeed{id: testID, user: runTestUser, status: db.Completed()})
-	created, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: runTestUser, Kind: core.TriggerEventKindBuilderTest, DedupeKey: testID,
 		OccurredAt: time.Now().UTC(), Outcome: core.TriggerEventLaunched, ChatID: &testID,
 	})

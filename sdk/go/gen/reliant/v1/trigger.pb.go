@@ -971,7 +971,17 @@ type WebhookSource struct {
 	// Only a workflow's declared trigger may set it; an ad hoc trigger is
 	// refused, because Reliant reconciles provisioned receivers against
 	// activations.
-	Source        string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// The alert severities (the alert's `severity` label) delivered, with
+	// source "alerting" only; anything else refuses it. Empty keeps the
+	// default, critical and error. A single "*" is every alert, whatever its
+	// severity. The alerts the platform raises for errors (NewIssue,
+	// IssueRegressed, IssueSpike, ReleaseRegressed, ServiceAnomaly) arrive
+	// whatever their severity. Values are lowercased; at most 10, each
+	// [a-z0-9_-]{1,32}. A changed list reaches the receiver at the next
+	// provision: enabling, editing or rotating the trigger, or the reconcile
+	// sweep once the activation has been unchanged for a few minutes.
+	Severities    []string `protobuf:"bytes,3,rep,name=severities,proto3" json:"severities,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1018,6 +1028,13 @@ func (x *WebhookSource) GetSource() string {
 		return x.Source
 	}
 	return ""
+}
+
+func (x *WebhookSource) GetSeverities() []string {
+	if x != nil {
+		return x.Severities
+	}
+	return nil
 }
 
 // WebhookHmac describes how a sender signs a webhook body. The signature is
@@ -6071,10 +6088,13 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\aoverlap\x18\x04 \x01(\x0e2 .reliant.v1.TriggerOverlapPolicyR\aoverlap\x12*\n" +
 	"\x0ecatchup_window\x18\x05 \x01(\tH\x01R\rcatchupWindow\x88\x01\x01B\v\n" +
 	"\t_intervalB\x11\n" +
-	"\x0f_catchup_window\"T\n" +
+	"\x0f_catchup_window\"t\n" +
 	"\rWebhookSource\x12+\n" +
 	"\x04hmac\x18\x01 \x01(\v2\x17.reliant.v1.WebhookHmacR\x04hmac\x12\x16\n" +
-	"\x06source\x18\x02 \x01(\tR\x06source\"w\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12\x1e\n" +
+	"\n" +
+	"severities\x18\x03 \x03(\tR\n" +
+	"severities\"w\n" +
 	"\vWebhookHmac\x12\x16\n" +
 	"\x06header\x18\x01 \x01(\tR\x06header\x12\x1c\n" +
 	"\talgorithm\x18\x02 \x01(\tR\talgorithm\x12\x16\n" +

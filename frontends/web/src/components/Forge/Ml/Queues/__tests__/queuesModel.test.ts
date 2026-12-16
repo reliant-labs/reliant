@@ -50,7 +50,7 @@ describe("queuesModel", () => {
   it("reasonCounts and filterPending by the reason's URL key", () => {
     const q = queues();
     const counts = reasonCounts(q.pending);
-    expect(counts[0]).toMatchObject({ reason: MlPendingReason.INSUFFICIENT_QUOTA, key: "insufficient-quota", workloads: 2, gpus: 40 });
+    expect(counts[0]).toMatchObject({ reason: MlPendingReason.INSUFFICIENT_QUOTA, key: "insufficient-quota", workloads: 3, gpus: 48 }); // the DPO ablation, sweep trial 5, support-sft-embed-ray
     expect(counts.find((c) => c.reason === MlPendingReason.INACTIVE_QUEUE)).toMatchObject({ key: "inactive-queue", label: "Inactive queue", workloads: 1 });
     expect(reasonCounts([{ ...q.pending[0], reason: MlPendingReason.UNSPECIFIED }])[0].label).toBe("Not classified");
     expect(counts.reduce((s, c) => s + c.workloads, 0)).toBe(q.pending.length);
@@ -70,7 +70,7 @@ describe("queuesModel", () => {
 
   it("summaryNumbers: the shortfall of GPUs", () => {
     const k = summaryNumbers(queues().summary);
-    expect(k.demanded).toBe(50);
+    expect(k.demanded).toBe(58);
     expect(k.shortfall).toBe(k.demanded - k.free);
     expect(summaryNumbers(undefined).pending).toBe(0);
   });
