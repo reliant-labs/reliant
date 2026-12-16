@@ -15,17 +15,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
 import Button from "@/components/forge-ui/button";
-import { ChatService } from "../../gen/reliant/v1/chat_pb";
 import { ProjectService } from "../../gen/reliant/v1/project_pb";
-import { QuestionService } from "../../gen/reliant/v1/question_pb";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { cn } from "../../lib/utils";
 import { createBrowserAudio } from "./audio";
-import { createChatWatcher, narration } from "./chatWatcher";
 import { DEFAULT_TUNING, bearerProtocols, voiceSessionUrl, type TurnTuning } from "./voiceProtocol";
 import { FRONT_AGENT_GREETING, frontAgentPrompt } from "./frontAgentPrompt";
-import { createVoiceTools } from "./voiceTools";
+import { unbackedTools } from "./voiceTools";
 import {
   VoiceSession,
   initialVoiceState,
@@ -46,19 +43,12 @@ function yesNo(v: boolean | undefined): string {
 export default function VoiceProtoPage() {
   const [state, setState] = useState<VoiceState>(initialVoiceState);
   const [tuning, setTuning] = useState<TurnTuning>(DEFAULT_TUNING);
-  const [watching, setWatching] = useState<string[]>([]);
   const sessionRef = useRef<VoiceSession | null>(null);
-  const watcherRef = useRef<ReturnType<typeof createChatWatcher> | null>(null);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
 
-  const clients = useMemo(
-    () => ({
-      chat: connectClient(ChatService),
-      projects: connectClient(ProjectService),
-      questions: connectClient(QuestionService),
-    }),
-    [],
-  );
+  const projects = useMemo(() => connectClient(ProjectService), []);
+  // No chat backs a call yet, so it has no tools (voiceTools.ts).
+  const tools = useMemo(() => unbackedTools(), []);
 
   useEffect(() => {
     transcriptEnd.current?.scrollIntoView({ block: "end" });
@@ -67,7 +57,6 @@ export default function VoiceProtoPage() {
   useEffect(
     () => () => {
       sessionRef.current?.stop();
-      watcherRef.current?.stop();
     },
     [],
   );
@@ -75,17 +64,9 @@ export default function VoiceProtoPage() {
   const live = state.status === "live" || state.status === "connecting";
 
   async function startCall() {
-    const watcher = createChatWatcher(clients, (news) => sessionRef.current?.narrate(narration(news)));
-    watcherRef.current = watcher;
-    const tools = createVoiceTools(clients, {
-      onChatStarted: (chat) => {
-        watcher.watch(chat);
-        setWatching(watcher.watching());
-      },
-    });
     let projectNames: string[] = [];
     try {
-      projectNames = (await tools.projects()).map((p) => p.name);
+      projectNames = (await projects.listProjects({ limit: 100 })).projects.map((p) => p.name);
     } catch {
       // The prompt just lists no projects.
     }
@@ -101,7 +82,7 @@ export default function VoiceProtoPage() {
       createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
       audio: createBrowserAudio(),
       tools,
-      prompt: frontAgentPrompt({ projects: projectNames, today: new Date().toDateString() }),
+      prompt: frontAgentPrompt({ projects: projectNames, today: new Date().toDateString(), toolsUnavailable: tools.unavailable }),
       tuning,
       greeting: FRONT_AGENT_GREETING,
       onChange: setState,
@@ -112,8 +93,6 @@ export default function VoiceProtoPage() {
 
   function endCall() {
     sessionRef.current?.stop();
-    watcherRef.current?.stop();
-    setWatching([]);
   }
 
   const summary = summarizeLatency(state.turns);
@@ -233,7 +212,11 @@ export default function VoiceProtoPage() {
 
           <section className="rounded-xl border border-border bg-card p-4">
             <h2 className="text-section text-foreground">Tool calls</h2>
-            {state.tools.length === 0 ? (
+            {tools.unavailable ? (
+              <p className="mt-2 text-meta text-muted-foreground" data-testid="voice-tools-unavailable">
+                {tools.unavailable}
+              </p>
+            ) : state.tools.length === 0 ? (
               <p className="mt-2 text-meta text-muted-foreground">None yet.</p>
             ) : (
               <ul className="mt-2 space-y-1">
@@ -254,15 +237,6 @@ export default function VoiceProtoPage() {
                 ))}
               </ul>
             )}
-          </section>
-
-          <section className="rounded-xl border border-border bg-card p-4">
-            <h2 className="text-section text-foreground">Watched chats</h2>
-            <p className="mt-2 text-meta text-muted-foreground">
-              {watching.length === 0
-                ? "Chats started in this call are watched here; their end or question is spoken unprompted."
-                : `${watching.length} watched · ${state.narrationQueue.length} update(s) waiting to be spoken`}
-            </p>
           </section>
         </div>
       </div>

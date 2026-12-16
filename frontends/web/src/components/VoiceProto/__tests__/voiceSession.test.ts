@@ -103,7 +103,7 @@ function setup(opts: { run?: ToolRunner["run"]; protocols?: () => Promise<string
       return s;
     },
     audio,
-    tools: { definitions: [{ name: "list_recent_chats", description: "d", parameters: { type: "object" } }], run },
+    tools: { definitions: [{ name: "spawn_status", description: "d", parameters: { type: "object" } }], run },
     prompt: "be brief",
     greeting: "Hi.",
     now: () => clock.now,
@@ -153,7 +153,7 @@ describe("VoiceSession", () => {
     ws.server({ type: "session", session_id: "s1", think_model: "claude-haiku-4-5", think_tag: "fast", stt_model: "nova-3", tts_model: "aura-2-thalia-en" });
     const [settings] = ws.json();
     expect(settings).toMatchObject({ type: "settings", prompt: "be brief", greeting: "Hi." });
-    expect((settings.tools as Array<{ name: string }>)[0].name).toBe("list_recent_chats");
+    expect((settings.tools as Array<{ name: string }>)[0].name).toBe("spawn_status");
     expect(t.session.getState().model).toContain("claude-haiku-4-5");
 
     t.audio.mic(10);
@@ -228,11 +228,11 @@ describe("VoiceSession", () => {
   it("runs a tool call in the browser and returns its result", async () => {
     const t = setup({ run: async () => '{"chats":[]}' });
     const ws = await connect(t);
-    ws.server({ type: "tool_call", turn_id: 2, id: "call_1", name: "list_recent_chats", arguments: "{}" });
+    ws.server({ type: "tool_call", turn_id: 2, id: "call_1", name: "spawn_status", arguments: "{}" });
     await flush();
-    expect(t.run).toHaveBeenCalledWith("list_recent_chats", "{}");
+    expect(t.run).toHaveBeenCalledWith("spawn_status", "{}");
     expect(ws.json().at(-1)).toEqual({ type: "tool_result", id: "call_1", content: '{"chats":[]}' });
-    expect(t.session.getState().tools[0]).toMatchObject({ name: "list_recent_chats", status: "ok" });
+    expect(t.session.getState().tools[0]).toMatchObject({ name: "spawn_status", status: "ok" });
   });
 
   it("narrate asks the server to speak; the narration leaves the queue when it is spoken", async () => {

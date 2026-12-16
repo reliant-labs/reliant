@@ -43,8 +43,6 @@ export interface AgentFunction {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
-  /** Kept for the tool table; the server commits a turn before any tool runs. */
-  defer_until_eot?: boolean;
 }
 
 export interface TurnTuning {
