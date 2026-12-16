@@ -10,7 +10,8 @@
 // than reaching the store, and a machine read that fails other than not-found
 // names the machine. A handle with no database fails every read. A project's
 // repo rows and their forge apps ride here too, writes included (repos.go), as
-// do the trigger_events ledger's dedupe read and insert (trigger_events.go).
+// do the trigger_events ledger's dedupe read and insert (trigger_events.go)
+// and the tool-call rows (tool_calls.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -44,6 +45,9 @@ type Reads struct {
 	forgeApps store.RepoForgeAppExtStore
 	// triggerEvents serves the trigger_events ledger rows (trigger_events.go).
 	triggerEvents store.TriggerEventExtStore
+	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
+	toolCalls       store.ToolCallExtStore
+	toolCallResults store.ToolCallResultExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -53,7 +57,8 @@ func New(db orm.Context) Reads {
 		return Reads{}
 	}
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
-		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db)}
+		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db),
+		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that

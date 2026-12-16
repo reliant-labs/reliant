@@ -4,7 +4,6 @@ package connections_test
 
 import (
 	"context"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // launchedBy records the event that launched run's chat, fired by trigger

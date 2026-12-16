@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID covers the LIVE path.
@@ -72,7 +73,7 @@ func TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID(t *testing.T) {
 
 	// Still executing -- the state a spawn is in for the whole time its
 	// preview matters.
-	require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &threadID, MessageID: &messageID,
 		ToolName: "spawn", Status: core.ToolCallStatusExecuting,
 		ChildWorkflowID: &childThreadID,
@@ -144,7 +145,7 @@ func TestEnrichMessageUpdate_NonSpawnToolCallHasNoChildWorkflowID(t *testing.T) 
 		Version:    ptr.Of(1),
 		CreatedAt:  now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &threadID, MessageID: &messageID,
 		ToolName: "bash", Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,

@@ -306,7 +306,7 @@ func TestCreatePlan_TaskMetadata(t *testing.T) {
 	plan, err := planningtest.New(t, repo).GetPlanByThreadID(ctx.Context, chatID)
 	require.NoError(t, err)
 
-	tasks, err := repo.ListTasksByPlan(ctx.Context, plan.ID)
+	tasks, err := planningtest.New(t, repo).ListTasksByPlan(ctx.Context, plan.ID)
 	require.NoError(t, err)
 	require.Len(t, tasks, 2)
 

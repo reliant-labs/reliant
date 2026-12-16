@@ -55,4 +55,6 @@ Move to Forge workflow).
 `reliant forge obs status <env>` answers "what is wrong now"; rows:
 `reliant forge db query <env> … --confirm-env <env> --reason "<why>"` (needs the
 org's `db:query` grant). Flags and documents: `reliant forge agent skill load observability/query`.
+Site speed (Core Web Vitals) is forge's real-user data, not Lighthouse:
+`reliant forge agent skill search "site speed"`.
 </reliant_capabilities>

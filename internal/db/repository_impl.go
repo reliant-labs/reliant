@@ -1924,90 +1924,6 @@ func (r *Repo) ListHiddenItemDefaults(ctx context.Context, itemType int32) ([]st
 	return store.ListHiddenItemDefaults(ctx, r.ORM(), itemType)
 }
 
-func (r *Repo) CreatePlan(ctx context.Context, plan *Plan) error {
-	if plan == nil {
-		return fmt.Errorf("plan cannot be nil")
-	}
-	if plan.ThreadID == "" {
-		return fmt.Errorf("thread ID is required")
-	}
-	if plan.Title == "" {
-		return fmt.Errorf("title is required")
-	}
-
-	return store.InsertPlan(ctx, r.ORM(), plan)
-}
-
-func (r *Repo) GetPlan(ctx context.Context, id string) (*Plan, error) {
-	if id == "" {
-		return nil, fmt.Errorf("plan ID cannot be empty")
-	}
-
-	return store.GetPlan(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListPlansByChatID(ctx context.Context, chatID string) ([]*Plan, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-
-	return store.ListPlansByChatID(ctx, r.ORM(), chatID)
-}
-
-// CopyChatPlansToThread copies every plan of sourceChatID, with its tasks,
-// onto targetThreadID as pending, in one statement, and returns how many
-// plans and tasks it wrote (store.CopyChatPlansToThread).
-func (r *Repo) CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error) {
-	if sourceChatID == "" {
-		return 0, 0, fmt.Errorf("source chat ID cannot be empty")
-	}
-	if targetThreadID == "" {
-		return 0, 0, fmt.Errorf("target thread ID cannot be empty")
-	}
-	return store.CopyChatPlansToThread(ctx, r.ORM(), sourceChatID, targetThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
-}
-
-// CopyChatPlans gives toThreadID a pending copy of every plan of fromChatID
-// and of their tasks, in one statement (store.CopyChatPlans). A branch
-// starts with its source chat's plans this way.
-func (r *Repo) CopyChatPlans(ctx context.Context, fromChatID, toThreadID string) error {
-	return store.CopyChatPlans(ctx, r.ORM(), fromChatID, toThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
-}
-
-// ==================== Tasks ====================
-
-func (r *Repo) CreateTask(ctx context.Context, task *Task) error {
-	if task == nil {
-		return fmt.Errorf("task cannot be nil")
-	}
-	if task.PlanID == "" {
-		return fmt.Errorf("plan ID is required")
-	}
-	if task.Title == "" {
-		return fmt.Errorf("title is required")
-	}
-
-	return store.InsertTask(ctx, r.ORM(), task)
-}
-
-func (r *Repo) GetTask(ctx context.Context, id string) (*Task, error) {
-	if id == "" {
-		return nil, fmt.Errorf("task ID cannot be empty")
-	}
-
-	return store.GetTask(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListTasksByPlan(ctx context.Context, planID string) ([]*Task, error) {
-	if planID == "" {
-		return nil, fmt.Errorf("plan ID cannot be empty")
-	}
-
-	return store.ListTasksByPlan(ctx, r.ORM(), planID)
-}
-
-// ==================== Task Dependencies ====================
-
 // ==================== Planning (deprecated forwarders) ====================
 //
 // The plan, task and dependency calls of the agent planning tools live in
@@ -2025,72 +1941,6 @@ func (r *Repo) planning() (planning.Service, error) {
 	return r.planningSvc, r.planningErr
 }
 
-// GetPlanByThreadID returns the plan a thread works on.
-//
-// Deprecated: use planning.Service.GetPlanByThreadID.
-func (r *Repo) GetPlanByThreadID(ctx context.Context, threadID string) (*Plan, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetPlanByThreadID(ctx, threadID)
-}
-
-// UpdatePlan rewrites a plan row.
-//
-// Deprecated: use planning.Service.UpdatePlan.
-func (r *Repo) UpdatePlan(ctx context.Context, plan *Plan) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.UpdatePlan(ctx, plan)
-}
-
-// GetTaskByPosition returns the plan's task at a 0-indexed position.
-//
-// Deprecated: use planning.Service.GetTaskByPosition.
-func (r *Repo) GetTaskByPosition(ctx context.Context, planID string, position int) (*Task, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetTaskByPosition(ctx, planID, position)
-}
-
-// GetTaskStatsByPlan counts the plan's tasks by status.
-//
-// Deprecated: use planning.Service.GetTaskStatsByPlan.
-func (r *Repo) GetTaskStatsByPlan(ctx context.Context, planID string) (*TaskStats, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetTaskStatsByPlan(ctx, planID)
-}
-
-// UpdateTask rewrites a task row.
-//
-// Deprecated: use planning.Service.UpdateTask.
-func (r *Repo) UpdateTask(ctx context.Context, task *Task) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateTask(ctx, task)
-}
-
-// CreateTaskDependency links two tasks.
-//
-// Deprecated: use planning.Service.CreateTaskDependency.
-func (r *Repo) CreateTaskDependency(ctx context.Context, dep *TaskDependency) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.CreateTaskDependency(ctx, dep)
-}
-
 // ListDependenciesByPlan lists every dependency among the plan's tasks.
 //
 // Deprecated: use planning.Service.ListDependenciesByPlan.
@@ -2100,17 +1950,6 @@ func (r *Repo) ListDependenciesByPlan(ctx context.Context, planID string) ([]*Ta
 		return nil, err
 	}
 	return svc.ListDependenciesByPlan(ctx, planID)
-}
-
-// DeleteTaskDependencyByPair removes the dependency of one type between two tasks.
-//
-// Deprecated: use planning.Service.DeleteTaskDependencyByPair.
-func (r *Repo) DeleteTaskDependencyByPair(ctx context.Context, fromTaskID, toTaskID string, depType int32) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.DeleteTaskDependencyByPair(ctx, fromTaskID, toTaskID, depType)
 }
 
 // ==================== Background Processes ====================
