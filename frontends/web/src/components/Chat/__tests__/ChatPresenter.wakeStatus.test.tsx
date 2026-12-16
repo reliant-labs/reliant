@@ -63,6 +63,8 @@ vi.mock("../ResumeDaemonPill", () => ({ ResumeDaemonPill: () => null }));
 vi.mock("../OomKillBanner", () => ({ OomKillBanner: () => null }));
 vi.mock("../DiskPressureBanner", () => ({ DiskPressureBanner: () => null }));
 vi.mock("../MachineHealthBanner", () => ({ MachineHealthBanner: () => null }));
+// The waiting band reads WaitService; these tests are not about it.
+vi.mock("../WaitingNote", () => ({ WaitingNote: () => null }));
 vi.mock("../BackgroundWorkPill", () => ({ BackgroundWorkPill: () => null }));
 
 // ChatPresenter reads the chat's pending questions to tell whether the thread

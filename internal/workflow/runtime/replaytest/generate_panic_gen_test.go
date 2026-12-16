@@ -16,6 +16,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // replayPanicWorkflowYAML is one call_llm node at the top of the graph, so
@@ -46,7 +47,7 @@ nodes:
 func startPanicRun(h *Harness) string {
 	h.T.Helper()
 	now := time.Now().UTC()
-	require.NoError(h.T, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(h.T, workflowdraftstest.New(h.T, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       panicWorkflowName,

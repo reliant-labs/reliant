@@ -25,6 +25,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 |---|---|
 | `no-daemons` | Alex has no machine (the daemonless home, Agents with no sandbox) |
 | `tests-unimplemented` | the control plane does not serve TestsService |
+| `tests-cost` | the control plane ranks CI cost (GetTestCost answered, `test-cost` advertised) for Tests › Cost |
 | `chat-no-failed-send` | the chat stream without the client-only failed send (the phone's chat screen) |
 | `project-selector` | two pins in `sidebar.projects` (they also move the sidebar, so only these surfaces see them) |
 | `project-groups` | ten projects in three groups (Platform, Mobile by tag rule, Web), tagged, each with its services (scope switcher, breadcrumb, group editor) |
@@ -39,6 +40,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `chat-scope` | project groups Platform, Web and Mobile, four more projects, and the fixture chat started on Platform (the new chat's scope picker, a group chat's composer) |
 | `new-chat-installs` | where Alex's projects are checked out, for the phone's new chat |
 | `chat-agents` | a chat opened by URL, never listed: one turn that starts twelve sub-agents (8 done, 3 running, 1 failed) |
+| `chat-waits`, `chat-waits-degraded` | a chat opened by URL (`/c/shop-chat-waits`), never listed: an agent that waits instead of polling (wait_for), one wait met, one timed out, one open; in the second, the open wait needs GitHub reconnected. The hosted preview's (`?fixtures=chat-waits`); no surface captures it yet |
 | `chat-image-scroll` | two long chats opened by URL, never listed: one where most turns carry an image (generated, presented, markdown) served slowly as real PNGs, and a text-only control. Used by `chat-image-scroll.measure.ts` only, not by a screenshot |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |
 | `sandboxes-dashboard` | the platform's Sandboxes dashboard, opened by URL, every panel answered |

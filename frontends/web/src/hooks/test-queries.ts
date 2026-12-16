@@ -25,12 +25,14 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { useInfiniteQuery, useQueries, useQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 
 import type { ListFlakyTestsResponse, ListTestRunsResponse } from "@/gen/controlplane/services/tests/v1/tests_pb";
+import { deployServiceQueries } from "@/hooks/controlplane/deploy-service-hooks_gen";
 import { testsServiceQueries } from "@/hooks/controlplane/tests-service-hooks_gen";
 import { keepPreviousInOrg, orgQueryEnabled, useOrgScope, withOrgFailure, type OrgScope } from "@/lib/orgScope";
 import { transportOf } from "@/lib/transportScope";
 import { CONTROL_PLANE_API_URL } from "@/services/controlPlane/config";
 import { testsRetry, testsRetryDelay } from "@/services/controlPlane/tests/errors";
-import type { CoverageTarget, FlakyFilters, TestRunFilters } from "@/services/controlPlane/tests/types";
+import { getTestCost } from "@/services/controlPlane/tests/testApi";
+import type { CostEvent, CoverageTarget, FlakyFilters, TestRunFilters } from "@/services/controlPlane/tests/types";
 import {
   coverageRequest,
   coverageTreeOf,
@@ -66,6 +68,7 @@ export const testKeys = {
   release: (orgId: string | null, project: string, version: string) => [...testKeys.all(orgId, project), "release", version] as const,
   flaky: (orgId: string | null, project: string, filters: FlakyFilters) => [...testKeys.all(orgId, project), "flaky", filters] as const,
   test: (orgId: string | null, project: string, testId: string) => [...testKeys.all(orgId, project), "test", testId] as const,
+  cost: (orgId: string | null, project: string, query: CostQuery) => [...testKeys.all(orgId, project), "cost", query.windowDays, query.event ?? ""] as const,
   /**
    * Several projects at once (GetTestPortfolio), sorted so a selection in any
    * order shares one answer. Its third segment is an object, never a project
@@ -387,4 +390,61 @@ const NO_FILTERS = {} as const;
 export function useTestsAcross(tests: readonly { project: string; testId: string }[]) {
   const org = useOrgScope();
   return useQueries({ queries: tests.map(({ project, testId }) => testRead(org, project, testId)) });
+}
+
+/** What GetTestCost is asked: the window back from now, in days, and one gate kind (unset: every gate). */
+export interface CostQuery {
+  windowDays: number;
+  event?: CostEvent;
+}
+
+/** Rows the Cost page asks for, of lanes and of tests: enough to rank a suite, under the server's 200. */
+export const COST_TOP = 50;
+
+/**
+ * Where the project's CI time went over the window (GetTestCost, hand-wired
+ * until vendored: services/controlPlane/tests/costService.ts), mapped by
+ * wire.ts's costOf. Its key names the org and the project like every Tests
+ * read; the answer moves only as runs are uploaded, so it is LIVE. `null`
+ * query: nothing is fetched (the control plane does not advertise it).
+ */
+export function useTestCost(project: string, query: CostQuery | null) {
+  const org = useOrgScope();
+  const orgId = org.orgId;
+  const { windowDays, event } = query ?? { windowDays: 0 };
+  return useQuery(
+    inOrg(
+      {
+        queryKey: testKeys.cost(orgId, project, { windowDays, event }),
+        queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
+          getTestCost({ orgId, project, windowDays, event, top: COST_TOP }, { signal }, transportOf(client)),
+        enabled: !!project && !!query && orgQueryEnabled(org),
+        ...LIVE,
+      },
+      org
+    )
+  );
+}
+
+/**
+ * The TestsService behaviours this control plane says it implements
+ * (GetCapabilities.test_features: "test-results", "test-cost", …). A page
+ * asks before it calls a read a server may not have, and says so when the
+ * feature is absent rather than calling it.
+ */
+export function useTestFeatures() {
+  const org = useOrgScope();
+  return useQuery(
+    inOrg(
+      deployServiceQueries.getCapabilities(
+        { ...(org.orgId ? { orgId: org.orgId } : {}) },
+        {
+          enabled: orgQueryEnabled(org),
+          ...SETTLED,
+          select: (res) => res.testFeatures,
+        }
+      ),
+      org
+    )
+  );
 }

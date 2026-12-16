@@ -72,7 +72,7 @@ func TestLaunch_OrgAccountsOnlyRefusesAModelNoOrgSourceServes(t *testing.T) {
 
 	_, err = store.GetChat(ctx, repo.ORM(), spec.NewChatID)
 	require.ErrorIs(t, err, core.ErrChatNotFound, "nothing is written")
-	_, err = repo.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
+	_, err = rowreads.Of(repo).GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	require.ErrorIs(t, err, core.ErrTriggerEventNotFound)
 	assert.Empty(t, starter.startedIDs(), "no run starts")
 }

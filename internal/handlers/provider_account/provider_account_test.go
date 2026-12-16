@@ -21,6 +21,7 @@ import (
 	provider_account "github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -43,7 +44,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(cleanup)
 	e := &env{t: t, repo: repo, accounts: db.TestAccounts(t, repo), valid: func(string, string) (bool, string) { return true, "ok" }}
 	e.svc = provider_account.NewTestProviderAccount(t, provider_account.WithProviderAccountDeps(provider_account.Deps{
-		Store:    repo,
+		Store:    rowreads.WithRepo(repo),
 		Chats:    chataccess.NewFromORM(repo.ORM()),
 		Accounts: e.accounts,
 		Funding:  store.NewChatPersonalFundingExtStore(repo.ORM()),
@@ -507,7 +508,7 @@ func TestAccountThatAddsCapacityWakesTheUsersBlockedChats(t *testing.T) {
 	t.Cleanup(cleanup)
 	w := &wakes{}
 	svc := provider_account.NewTestProviderAccount(t, provider_account.WithProviderAccountDeps(provider_account.Deps{
-		Store:       repo,
+		Store:       rowreads.WithRepo(repo),
 		Chats:       chataccess.NewFromORM(repo.ORM()),
 		Accounts:    db.TestAccounts(t, repo),
 		ValidateKey: func(context.Context, models.Family, string) (bool, string) { return true, "ok" },

@@ -1,14 +1,16 @@
 // QuickFileOpen - Fuzzy file name search (Cmd+P)
-import { useState, useRef, useEffect, forwardRef, useImperativeHandle, useCallback } from "react";
+import { useState, useRef, useEffect, useMemo, useDeferredValue, forwardRef, useImperativeHandle, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Search, FileText, Loader2 } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useProjectStore } from "../../store/projectStore";
 import { useViewerStore } from "../../store/viewerStore";
-import { getFileTree, FILE_TREE_DEPTH_MAX } from "../../api/fileSystem";
+import { getFileTree, listFilePaths, FILE_TREE_DEPTH_MAX } from "../../api/fileSystem";
 import type { FileNode } from "../FileBrowser";
 import { focusChatInput } from "../../hooks/useFocusManager";
-import { useActiveWorktreeId } from "../../hooks/worktree-queries";
+import { useActiveWorktreeId, useWorktreeById } from "../../hooks/worktree-queries";
+import { parseTypedPath, splitPathLocation, type ParsedFilePath } from "../../lib/filePath";
+import { useFileOpener } from "../../lib/fileOpener";
 
 export interface QuickFileOpenRef {
   open: () => void;
@@ -17,40 +19,120 @@ export interface QuickFileOpenRef {
 }
 
 /**
- * The picker asks for the deepest walk the server will give it.
+ * The picker's candidates come from ListFilePaths (api/fileSystem
+ * listFilePaths): every file of the workspace as one flat list, walked on its
+ * machine with .gitignore and the canonical skip set, up to this many paths
+ * (the server's own cap).
  *
- * A fixed depth is the wrong bound for a fuzzy file picker: a file's usefulness
- * has nothing to do with how many directories it sits under, so any cutoff
- * silently makes deep source files unfindable (this repo's own components live
- * at level 5). The bound that actually matters is the server's, and it is now a
- * real one — gitignore exclusion plus the canonical skip set plus a 50k node
- * budget. In practice a 106k-file Unity project walks to ~8.3k nodes and this
- * repo to ~3.8k, because the gitignored bulk is never entered.
- *
- * This is still a tree walk serving a flat-list need. The picker stays honest
- * about what it did not see (`isTruncated`) until a flat file-list RPC replaces
- * it.
+ * It replaced a tree walk (GetFileTree) serving a flat-list need. A tree is
+ * bounded for a person expanding folders: a node budget, a deadline, and
+ * symlinked folders as permanent boundaries. Each folder it left unexpanded
+ * had to be counted as missing files, so "some are not listed" showed for
+ * projects with 11k files under a 20k cap. Candidates are scored per keystroke
+ * on strings lower-cased once at load (prepareCandidates), which is what keeps
+ * a list this long cheap to search.
  */
-const QUICK_OPEN_TREE_DEPTH = FILE_TREE_DEPTH_MAX;
+const QUICK_OPEN_MAX_CANDIDATES = 100_000;
 
 /**
- * Hard cap on how many candidate files the picker holds in renderer memory.
- *
- * The server already bounds the walk, so this is a second, renderer-side bound
- * for a different reason: every candidate is fuzzy-scored twice on every
- * keystroke with an object allocated per file, and that scan is neither
- * debounced nor virtualized. 20k keeps a keystroke cheap while sitting well
- * above what real projects produce (see the node counts above), so a normal
- * project is never truncated here.
- *
- * Deliberately NOT raised to the server's 50k budget: that would trade a
- * user-visible jank on every keystroke for completeness the flat-list RPC
- * should deliver properly instead.
+ * The tree the picker falls back to when the machine's Reliant predates
+ * ListFilePaths: the deepest walk the server will give, held to a smaller cap
+ * since a tree is the slower and partial source.
  */
-const QUICK_OPEN_MAX_CANDIDATES = 20000;
+const QUICK_OPEN_TREE_DEPTH = FILE_TREE_DEPTH_MAX;
+const QUICK_OPEN_TREE_MAX_CANDIDATES = 20000;
 
 /** How many matches the dropdown renders at once. */
 const QUICK_OPEN_MAX_RESULTS = 20;
+
+/**
+ * How long typing must pause before a partial list asks the machine to search
+ * the whole project for the query.
+ */
+const QUICK_OPEN_SERVER_SEARCH_DELAY_MS = 200;
+
+/** A candidate file with the lower-cased strings its score reads. */
+export interface QuickOpenCandidate {
+  file: FileNode;
+  lowerName: string;
+  lowerPath: string;
+}
+
+export function prepareCandidates(files: FileNode[]): QuickOpenCandidate[] {
+  return files.map((file) => ({ file, lowerName: file.name.toLowerCase(), lowerPath: file.path.toLowerCase() }));
+}
+
+function fileNodeOfPath(path: string): FileNode {
+  return { name: path.slice(path.lastIndexOf("/") + 1), path, type: "file" };
+}
+
+/**
+ * Score a lower-cased string against a lower-cased query: a substring scores
+ * 1000 less its position, the query's letters in order score their count, no
+ * match is null. The machine scores a server-side search the same way
+ * (daemonruntime matchFilePath), so its matches rank where these would.
+ */
+function fuzzyScore(str: string, query: string): number | null {
+  const index = str.indexOf(query);
+  if (index >= 0) return 1000 - index;
+  let q = 0;
+  for (let i = 0; i < str.length && q < query.length; i++) {
+    if (str.charCodeAt(i) === query.charCodeAt(q)) q++;
+  }
+  return q === query.length ? query.length : null;
+}
+
+/**
+ * The best `max` candidates for a search: a match in the file name beats one
+ * in the folders, and `exactPath` (the file an absolute path named) beats
+ * everything.
+ */
+export function rankCandidates(
+  candidates: QuickOpenCandidate[],
+  search: string,
+  max: number,
+  exactPath?: string,
+): FileNode[] {
+  const query = search.toLowerCase();
+  const scored: Array<{ file: FileNode; score: number }> = [];
+  for (const candidate of candidates) {
+    let score: number | null;
+    if (exactPath && candidate.file.path === exactPath) {
+      score = Number.MAX_SAFE_INTEGER;
+    } else {
+      const name = fuzzyScore(candidate.lowerName, query);
+      score = name !== null ? name + 1000 : fuzzyScore(candidate.lowerPath, query);
+    }
+    if (score !== null) scored.push({ file: candidate.file, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.file.path.length - b.file.path.length);
+  return scored.slice(0, max).map(({ file }) => file);
+}
+
+/** Where the candidates came from, and whether they are all of the files. */
+interface CandidateSet {
+  candidates: QuickOpenCandidate[];
+  /** Not every file: a query is searched on the machine too (list source). */
+  truncated: boolean;
+  /** "list": ListFilePaths; "tree": the GetFileTree fallback. */
+  source: "list" | "tree";
+}
+
+/**
+ * Load the picker's candidates: ListFilePaths, else (a machine whose Reliant
+ * predates it, or any failure of it) the tree the picker used before.
+ */
+export async function loadQuickOpenCandidates(worktreeId?: string): Promise<CandidateSet> {
+  try {
+    const { paths, truncated } = await listFilePaths(worktreeId, { limit: QUICK_OPEN_MAX_CANDIDATES });
+    return { candidates: prepareCandidates(paths.map(fileNodeOfPath)), truncated, source: "list" };
+  } catch (error) {
+    console.warn("ListFilePaths failed; the quick file open falls back to the file tree:", error);
+  }
+  const tree = await getFileTree("/", false, worktreeId, QUICK_OPEN_TREE_DEPTH);
+  const { files, truncated } = collectFiles(tree, QUICK_OPEN_TREE_MAX_CANDIDATES);
+  return { candidates: prepareCandidates(files), truncated, source: "tree" };
+}
 
 /**
  * Collects files out of a (possibly depth-limited) tree into a flat, bounded
@@ -66,7 +148,7 @@ const QUICK_OPEN_MAX_RESULTS = 20;
  */
 export function collectFiles(
   nodes: FileNode[],
-  limit: number = QUICK_OPEN_MAX_CANDIDATES
+  limit: number = QUICK_OPEN_TREE_MAX_CANDIDATES
 ): { files: FileNode[]; truncated: boolean } {
   const files: FileNode[] = [];
   let truncated = false;
@@ -98,6 +180,59 @@ export function collectFiles(
   return { files, truncated };
 }
 
+/** What the picker makes of what was typed into it. */
+export interface QuickOpenQuery {
+  /** The text candidates are fuzzy-matched against ("" matches nothing). */
+  search: string;
+  /** The location typed after the path (`:12`, `:12:4`, `:10:40`). */
+  line?: number;
+  lineEnd?: number;
+  column?: number;
+  /**
+   * An absolute or home path, opened as typed when no candidate is that
+   * file: a file outside the project (a chat's scratch directory, /tmp), or
+   * one the candidate list does not hold.
+   */
+  directPath: ParsedFilePath | null;
+  /** The root-relative path an absolute path inside the workspace names. */
+  relativePath?: string;
+}
+
+/**
+ * Interpret a quick-open query.
+ *
+ * A pasted absolute path used to be fuzzy-matched as text against
+ * root-relative candidates, which never contain the root, so the full path
+ * of a file found nothing — and a file outside the project was never a
+ * candidate at all. An absolute or `~/` path is a path (parseTypedPath, the
+ * chat's own parser): inside `rootPath` it is matched as the relative path it
+ * names, and it can always be opened directly. Any query may end in `:line`.
+ */
+export function interpretQuickOpenQuery(query: string, rootPath?: string): QuickOpenQuery {
+  const typed = parseTypedPath(query);
+  if (typed) {
+    const location = { line: typed.line, lineEnd: typed.lineEnd, column: typed.column };
+    const root = rootPath?.replace(/\/+$/, "");
+    if (root && typed.path.startsWith(root + "/")) {
+      const relativePath = typed.path.slice(root.length + 1);
+      return { search: relativePath, relativePath, directPath: typed, ...location };
+    }
+    return { search: "", directPath: typed, ...location };
+  }
+
+  const trimmed = query.trim();
+  if (/^[^:]+:\d+(?::\d+)?$/.test(trimmed)) {
+    const { path, line, lineEnd, column } = splitPathLocation(trimmed);
+    return { search: path.replace(/^\.\//, ""), line, lineEnd, column, directPath: null };
+  }
+  return { search: trimmed.replace(/^\.\//, ""), directPath: null };
+}
+
+/** One line of the dropdown: a candidate file, or a typed path opened as is. */
+type QuickOpenRow =
+  | { kind: "file"; file: FileNode }
+  | { kind: "path"; parsed: ParsedFilePath };
+
 interface QuickFileOpenProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -118,10 +253,11 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
   const [results, setResults] = useState<FileNode[]>([]);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [allFiles, setAllFiles] = useState<FileNode[]>([]);
-  // True when the candidate set is only part of the project — either the tree
-  // request stopped at QUICK_OPEN_TREE_DEPTH or the candidate cap was hit.
-  const [isTruncated, setIsTruncated] = useState(false);
+  const [candidateSet, setCandidateSet] = useState<CandidateSet>({ candidates: [], truncated: false, source: "list" });
+  const { candidates, truncated: isTruncated, source: candidateSource } = candidateSet;
+  // The machine's own matches for the current search, when the candidate list
+  // is not every file (CandidateSet.truncated).
+  const [serverMatches, setServerMatches] = useState<{ search: string; files: FileNode[] } | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -130,23 +266,26 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
   
   // Use the global active worktree (from worktreeStore) as the single source of truth
   const effectiveWorktreeId = useActiveWorktreeId();
+  // Candidate paths are relative to this root: the worktree's, else the project's.
+  const activeWorktree = useWorktreeById(effectiveWorktreeId);
+  const rootPath = activeWorktree?.path ?? currentProject?.path;
+  const openParsedPath = useFileOpener();
 
-  // Load file tree when opened. Bounded on both ends: an explicit depth so the
-  // backend never walks the whole project, and a candidate cap so a large
-  // response still can't balloon renderer memory.
-  const loadFileTree = useCallback(async () => {
+  const interpreted = useMemo(() => interpretQuickOpenQuery(query, rootPath), [query, rootPath]);
+
+  // Load the candidates when opened. The previous list stays up meanwhile.
+  const loadCandidates = useCallback(async () => {
     if (!currentProject) return;
 
     setIsLoading(true);
     try {
-      const tree = await getFileTree("/", false, effectiveWorktreeId, QUICK_OPEN_TREE_DEPTH);
-      const { files, truncated } = collectFiles(tree, QUICK_OPEN_MAX_CANDIDATES);
-      setAllFiles(files);
-      setIsTruncated(truncated);
-      setResults(files.slice(0, QUICK_OPEN_MAX_RESULTS));
+      const loaded = await loadQuickOpenCandidates(effectiveWorktreeId);
+      setCandidateSet(loaded);
+      setServerMatches(null);
+      setResults(loaded.candidates.slice(0, QUICK_OPEN_MAX_RESULTS).map((c) => c.file));
     } catch (error) {
-      console.error("Failed to load file tree:", error);
-      setIsTruncated(false);
+      console.error("Failed to load the quick file open's candidates:", error);
+      setCandidateSet((prev) => ({ ...prev, truncated: false }));
     } finally {
       setIsLoading(false);
     }
@@ -158,7 +297,7 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
       setIsOpen(true);
       setQuery("");
       setHighlightedIndex(0);
-      loadFileTree();
+      loadCandidates();
       setTimeout(() => inputRef.current?.focus(), 50);
     },
     close: () => {
@@ -167,79 +306,78 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
       setResults([]);
     },
     isOpen: () => isOpen,
-  }), [isOpen, loadFileTree, setIsOpen]);
+  }), [isOpen, loadCandidates, setIsOpen]);
   
   // Sync with external isOpen state
   useEffect(() => {
     if (externalIsOpen) {
       setQuery("");
       setHighlightedIndex(0);
-      loadFileTree();
+      loadCandidates();
       setTimeout(() => inputRef.current?.focus(), 50);
     } else if (externalIsOpen === false) {
       setQuery("");
       setResults([]);
     }
-  }, [externalIsOpen, loadFileTree]);
+  }, [externalIsOpen, loadCandidates]);
 
-  // Fuzzy match scoring
-  const fuzzyMatch = (str: string, query: string): { matches: boolean; score: number } => {
-    const lowerStr = str.toLowerCase();
-    const lowerQuery = query.toLowerCase();
-    
-    // Direct substring match gets highest score
-    if (lowerStr.includes(lowerQuery)) {
-      const index = lowerStr.indexOf(lowerQuery);
-      // Prefer matches at start of filename
-      return { matches: true, score: 1000 - index };
-    }
-    
-    // Fuzzy match - all chars must appear in order
-    let strIndex = 0;
-    let queryIndex = 0;
-    let score = 0;
-    
-    while (strIndex < lowerStr.length && queryIndex < lowerQuery.length) {
-      if (lowerStr[strIndex] === lowerQuery[queryIndex]) {
-        score += 1;
-        queryIndex++;
-      }
-      strIndex++;
-    }
-    
-    if (queryIndex === lowerQuery.length) {
-      return { matches: true, score };
-    }
-    
-    return { matches: false, score: 0 };
-  };
+  // Scoring the whole list runs on a deferred copy of the query, so typing
+  // into a 100k-file project stays responsive.
+  const deferred = useDeferredValue(interpreted);
 
   // Filter and sort files based on query
   useEffect(() => {
-    if (!query.trim()) {
-      setResults(allFiles.slice(0, QUICK_OPEN_MAX_RESULTS));
+    const { search, directPath, relativePath } = deferred;
+    if (!search) {
+      // A path outside the workspace is its own one row; an empty box lists
+      // the first files.
+      setResults(directPath ? [] : candidates.slice(0, QUICK_OPEN_MAX_RESULTS).map((c) => c.file));
       setHighlightedIndex(0);
       return;
     }
 
-    const scored = allFiles
-      .map((file) => {
-        const nameMatch = fuzzyMatch(file.name, query);
-        const pathMatch = fuzzyMatch(file.path, query);
-        
-        if (nameMatch.matches || pathMatch.matches) {
-          const score = nameMatch.matches ? nameMatch.score + 1000 : pathMatch.score;
-          return { file, score };
-        }
-        return null;
-      })
-      .filter((item): item is { file: FileNode; score: number } => item !== null)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, QUICK_OPEN_MAX_RESULTS);
-
-    setResults(scored.map(({ file }) => file));
+    let pool = candidates;
+    if (serverMatches?.search === search) {
+      const known = new Set(candidates.map((c) => c.file.path));
+      pool = candidates.concat(prepareCandidates(serverMatches.files.filter((f) => !known.has(f.path))));
+    }
+    setResults(rankCandidates(pool, search, QUICK_OPEN_MAX_RESULTS, relativePath));
     setHighlightedIndex(0);
-  }, [query, allFiles]);
+  }, [deferred, candidates, serverMatches]);
+
+  // A list that is not every file searches the rest on the machine: the
+  // query, debounced, through ListFilePaths' server-side match.
+  useEffect(() => {
+    const { search } = deferred;
+    if (!isOpen || !isTruncated || candidateSource !== "list" || !search) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      listFilePaths(effectiveWorktreeId, { query: search, limit: QUICK_OPEN_MAX_RESULTS })
+        .then(({ paths }) => {
+          if (!cancelled) setServerMatches({ search, files: paths.map(fileNodeOfPath) });
+        })
+        .catch((error) => console.warn("Quick file open: the machine's search failed:", error));
+    }, QUICK_OPEN_SERVER_SEARCH_DELAY_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [deferred, isOpen, isTruncated, candidateSource, effectiveWorktreeId]);
+
+  // A typed absolute path opens as typed unless a candidate is that file:
+  // outside the workspace there is none, and inside it the candidate list
+  // may not hold it (a gitignored file, a partial index).
+  const directPath =
+    interpreted.directPath && !(interpreted.relativePath && results[0]?.path === interpreted.relativePath)
+      ? interpreted.directPath
+      : null;
+  const rows: QuickOpenRow[] = useMemo(
+    () => [
+      ...(directPath ? [{ kind: "path" as const, parsed: directPath }] : []),
+      ...results.map((file) => ({ kind: "file" as const, file })),
+    ],
+    [directPath, results],
+  );
 
   // Close on click outside
   useEffect(() => {
@@ -272,19 +410,19 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
       case "ArrowDown":
         e.preventDefault();
         setHighlightedIndex((prev) => 
-          prev < results.length - 1 ? prev + 1 : 0
+          prev < rows.length - 1 ? prev + 1 : 0
         );
         break;
       case "ArrowUp":
         e.preventDefault();
         setHighlightedIndex((prev) => 
-          prev > 0 ? prev - 1 : results.length - 1
+          prev > 0 ? prev - 1 : rows.length - 1
         );
         break;
       case "Enter":
         e.preventDefault();
-        if (results[highlightedIndex]) {
-          openFile(results[highlightedIndex], false); // Don't auto-focus on Enter
+        if (rows[highlightedIndex]) {
+          openRow(rows[highlightedIndex], false); // Don't auto-focus on Enter
         }
         break;
       case "Escape":
@@ -296,11 +434,30 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
     }
   };
 
-  // Open file in viewer
+  // Open file in viewer, at the line the query named
   const openFile = (file: FileNode, shouldFocus: boolean = false) => {
     if (currentProject?.id) {
-      useViewerStore.getState().openFileViewer(file, currentProject.id, effectiveWorktreeId, shouldFocus);
+      const { line, lineEnd, column } = interpreted;
+      useViewerStore.getState().openFileViewer({ ...file, line, lineEnd, column }, currentProject.id, effectiveWorktreeId, shouldFocus);
     }
+    setIsOpen(false);
+    setQuery("");
+  };
+
+  const openRow = (row: QuickOpenRow, shouldFocus: boolean = false) => {
+    if (row.kind === "file") {
+      openFile(row.file, shouldFocus);
+      return;
+    }
+    const { relativePath } = interpreted;
+    if (relativePath) {
+      // Inside the workspace: the same root-relative path a candidate opens
+      // with, so it is the same viewer tab.
+      openFile({ name: relativePath.split("/").pop() || relativePath, path: relativePath, type: "file" }, shouldFocus);
+      return;
+    }
+    // Anywhere else on the chat's machine: the chat's FileLink opener.
+    openParsedPath(row.parsed, effectiveWorktreeId);
     setIsOpen(false);
     setQuery("");
   };
@@ -344,7 +501,7 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Search files by name..."
+            placeholder="Search files by name, or paste a path..."
             className="flex-1 bg-transparent text-sm font-mono outline-none placeholder:text-muted-foreground"
             autoFocus
           />
@@ -353,7 +510,7 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
 
         {/* Results */}
         <div className="max-h-[60vh] overflow-y-auto">
-          {results.length === 0 ? (
+          {rows.length === 0 ? (
             <div className="px-4 py-8 text-center">
               <p className="text-sm text-muted-foreground font-mono">
                 {query ? "No files found" : "Type to search files..."}
@@ -361,35 +518,41 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
             </div>
           ) : (
             <div className="py-1">
-              {results.map((file, index) => (
-                <button
-                  key={file.path}
-                  data-index={index}
-                  onClick={() => openFile(file, false)} // Don't auto-focus on click
-                  onMouseEnter={() => setHighlightedIndex(index)}
-                  className={cn(
-                    "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
-                    highlightedIndex === index 
-                      ? "bg-accent border-2 border-primary rounded-md text-foreground" 
-                      : "hover:bg-muted/50 border-2 border-transparent rounded-md"
-                  )}
-                >
-                  <FileText className={cn(
-                    "w-4 h-4 flex-shrink-0",
-                    highlightedIndex === index ? "text-primary-ink" : "text-muted-foreground"
-                  )} />
-                  <div className="flex-1 min-w-0">
-                    <div className={cn(
-                      "text-sm font-mono truncate",
-                      highlightedIndex === index ? "text-foreground font-semibold" : ""
-                    )}>{file.name}</div>
-                    <div className={cn(
-                      "text-xs truncate",
-                      highlightedIndex === index ? "text-foreground/70" : "text-muted-foreground"
-                    )}>{file.path}</div>
-                  </div>
-                </button>
-              ))}
+              {rows.map((row, index) => {
+                const highlighted = highlightedIndex === index;
+                const name = row.kind === "file" ? row.file.name : row.parsed.path.split("/").pop() || row.parsed.path;
+                const detail = row.kind === "file" ? row.file.path : row.parsed.fullPath;
+                return (
+                  <button
+                    key={row.kind === "file" ? row.file.path : `path:${row.parsed.fullPath}`}
+                    data-index={index}
+                    data-testid={row.kind === "path" ? "quick-open-path" : undefined}
+                    onClick={() => openRow(row, false)} // Don't auto-focus on click
+                    onMouseEnter={() => setHighlightedIndex(index)}
+                    className={cn(
+                      "w-full flex items-center gap-3 px-4 py-2 text-left transition-colors",
+                      highlighted
+                        ? "bg-accent border-2 border-primary rounded-md text-foreground"
+                        : "hover:bg-muted/50 border-2 border-transparent rounded-md"
+                    )}
+                  >
+                    <FileText className={cn(
+                      "w-4 h-4 flex-shrink-0",
+                      highlighted ? "text-primary-ink" : "text-muted-foreground"
+                    )} />
+                    <div className="flex-1 min-w-0">
+                      <div className={cn(
+                        "text-sm font-mono truncate",
+                        highlighted ? "text-foreground font-semibold" : ""
+                      )}>{row.kind === "path" ? `Open ${name}` : name}</div>
+                      <div className={cn(
+                        "text-xs truncate",
+                        highlighted ? "text-foreground/70" : "text-muted-foreground"
+                      )}>{detail}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -398,7 +561,9 @@ export const QuickFileOpen = forwardRef<QuickFileOpenRef, QuickFileOpenProps>(({
           {isTruncated && !isLoading && (
             <div className="px-4 py-2 border-t border-border/50">
               <p className="text-xs text-muted-foreground font-mono" data-testid="quick-open-truncated">
-                Searching {allFiles.length.toLocaleString()} files — this project is large enough that some are not listed.
+                {candidateSource === "list"
+                  ? `Listing ${candidates.length.toLocaleString()} files of a larger project — a search looks through all of it.`
+                  : `Searching ${candidates.length.toLocaleString()} files — this project is large enough that some are not listed.`}
               </p>
             </div>
           )}

@@ -14,6 +14,8 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/reliant/internal/db"
+
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow"
 )
@@ -84,7 +86,7 @@ func TestModeResetUsesPresetAndFreshSendRemovesStoredOverride(t *testing.T) {
 	ctx, fx, repo, temporal, service := selectionFixture(t, db.Completed())
 	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
-	_, err = repo.CreatePreset(ctx, &db.Preset{ID: uuid.NewString(), UserID: "test-user", ProjectID: &chat.ProjectID, Name: "Plan default", Slug: "plan-default", Tag: "agent", Params: map[string]interface{}{"mode": "plan"}})
+	_, err = rowreads.Of(repo).CreatePreset(ctx, &db.Preset{ID: uuid.NewString(), UserID: "test-user", ProjectID: &chat.ProjectID, Name: "Plan default", Slug: "plan-default", Tag: "agent", Params: map[string]interface{}{"mode": "plan"}})
 	require.NoError(t, err)
 	chat.SelectedPresets = map[string]string{"default": "plan-default"}
 	require.NoError(t, repo.UpdateChat(ctx, chat))

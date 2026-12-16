@@ -112,6 +112,8 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
       return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Flaky tests" }];
     case "tests-flaky-test":
       return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Flaky tests", href: href({ kind: "tests-flaky" }) }, { label: testIdParts(page.test).name }];
+    case "tests-cost":
+      return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Cost" }];
     case "auth":
       return [{ label: "Auth", href: href({ kind: "auth" }) }, { label: AUTH_TAB_LABELS[page.tab ?? "users"] }];
     case "experiments":

@@ -282,6 +282,18 @@ message DaemonRegister {
   // drains before it does. A gateway sends RestartRequested only to a daemon
   // that set it; false from a daemon that predates the drain protocol.
   bool drains_on_restart_request = 18;
+  // machine_fingerprint identifies the physical machine and OS user a
+  // self-hosted daemon runs as: lowercase hex of a salted HMAC-SHA256 of the
+  // OS machine id (IOPlatformUUID, /etc/machine-id, MachineGuid) and the OS
+  // user id. The raw machine id never leaves the machine. A gateway that is
+  // sent no daemon_id matches it to the owner's one offline machine with the
+  // same fingerprint before falling back to the hostname, so a daemon that
+  // lost its saved id (or started from another directory) does not become a
+  // new machine when the hostname also changed. Empty from a managed or
+  // containerized daemon, one that cannot read a machine id, and one that
+  // predates the field; a server that predates it ignores it. Nothing here
+  // is trusted for authorisation.
+  string machine_fingerprint = 19;
 }
 
 // ToolResponse contains the result of tool execution. The daemon keeps it until
