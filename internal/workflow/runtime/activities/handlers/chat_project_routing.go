@@ -38,9 +38,9 @@ import (
 // keeps it, so the UI can show which project a call ran in.
 
 // ChatProjectLister reads the projects attached to a chat beside its primary,
-// oldest first (db.Repo.ListChatProjects).
+// oldest first. store.ChatProjectExtStore satisfies it.
 type ChatProjectLister interface {
-	ListChatProjects(ctx context.Context, chatID string) ([]*core.ChatProject, error)
+	ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error)
 }
 
 // projectReader reads a project row.
@@ -65,7 +65,7 @@ type chatProject struct {
 func chatProjects(ctx context.Context, lister ChatProjectLister, projects projectReader, chat *db.Chat, primary *db.Project) []chatProject {
 	out := []chatProject{{project: primary, primary: true}}
 	if lister != nil && projects != nil && chat != nil && !chat.NoMachine {
-		attached, err := lister.ListChatProjects(ctx, chat.ID)
+		attached, err := lister.ListChatProjectsForChat(ctx, chat.ID)
 		if err != nil {
 			logging.WarnContext(ctx, "[ChatProjects] Attached projects could not be read; the chat's tools reach its primary only", "chatID", chat.ID, "error", err)
 		}

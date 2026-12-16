@@ -255,6 +255,10 @@ type daemonConnection struct {
 	// state worker touches them.
 	lastHealth    db.MachineHealth
 	healthWritten bool
+	// Restart bookkeeping (see recordUpgrade): the restart last stored on
+	// the lease, and whether anything was, so a change alone is written.
+	lastUpgrade    db.DaemonUpgrade
+	upgradeWritten bool
 
 	// Disk report bookkeeping (see recordDiskReport). lastDiskSig is the
 	// material signature last stored, lastDiskWrite when, and lastDiskUrgent

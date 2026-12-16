@@ -51,7 +51,7 @@ func TestAutoUpdateBusyDaemonInstallsWithinTheBound(t *testing.T) {
 	assert.Equal(t, selfEpoch.Add(testWithin+selfOverdueDrain).UnixMilli(), updating.GetDeadlineUnixMs(),
 		"the drain runs to the overdue bound, which the router waits out")
 	assert.True(t, s.d.upgrade.refusing(), "new tool calls are refused, to be sent again after the restart")
-	assert.False(t, s.d.upgrade.beginCommand(), "new daemon commands too")
+	assert.False(t, s.d.upgrade.beginCommand("exec.run"), "new daemon commands that start work too")
 
 	// The running command is never cut off: nothing stops while it runs.
 	s.probe.waitForPolls(t, 5)

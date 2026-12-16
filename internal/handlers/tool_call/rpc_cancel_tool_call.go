@@ -109,7 +109,7 @@ func (s *Service) emitToolCallCancelled(ctx context.Context, chatID, toolCallID,
 		ToolName:   toolName,
 		Status:     db.ToolCallStatusCancelled,
 	}
-	if err := s.deps.Repo.EmitToolCallCancelledUpdate(ctx, chatID, update); err != nil {
+	if err := db.EmitToolCallCancelledUpdate(ctx, s.deps.Repo, chatID, update); err != nil {
 		logging.ErrorContext(ctx, "[CancelToolCall] Failed to create chat update", "error", err)
 	}
 }

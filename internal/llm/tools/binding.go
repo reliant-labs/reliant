@@ -91,8 +91,9 @@ type BoundValue struct {
 	Expr string `json:"expr,omitempty"`
 	// OneOf constrains the parameter instead of fixing it: the model sets it,
 	// to one of these values. Non-nil marks a constraint; an empty list
-	// admits no value at all (workflow validation refuses one).
-	OneOf []any `json:"one_of,omitempty"`
+	// admits no value at all (workflow validation refuses one). Omit only nil,
+	// not an empty list: persistence must preserve deny-all constraints.
+	OneOf []any `json:"one_of,omitzero"`
 }
 
 // LiteralBinding binds a parameter to a constant.

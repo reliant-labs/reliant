@@ -74,6 +74,7 @@ type Connections interface {
 	ListOrg(ctx context.Context, userID, orgID, integrationID string) ([]*core.Connection, error)
 	Get(ctx context.Context, userID, id string) (*core.Connection, error)
 	CreateAPIKey(ctx context.Context, p connections.CreateAPIKeyParams) (*core.Connection, error)
+	CreateReliantToken(ctx context.Context, p connections.CreateReliantTokenParams) (*core.Connection, error)
 	StartOAuth(ctx context.Context, p connections.StartParams) (string, error)
 	CompleteOAuthFlow(ctx context.Context, p connections.CompleteParams) (*connections.Completion, error)
 	Test(ctx context.Context, userID, id string) (*connections.TestResult, error)

@@ -352,6 +352,7 @@ func (g *Graph) newDisconnectSubscriber() (*DisconnectSubscriber, error) {
 	return NewDisconnectSubscriber(DisconnectSubscriberDeps{
 		NATS:        g.NATSConn(),
 		ToolsDaemon: g.ToolsDaemon(),
+		States:      g.DaemonStatePublisher(),
 	})
 }
 
@@ -960,7 +961,9 @@ func (g *Graph) newAPIConnections() (*APIConnections, error) {
 		DB:              g.Database(),
 		// Off until every replica and the rollback target read org
 		// connections (org-sharing.md §9, D13).
-		OrgConnections: APIOrgConnections(g.ApiServerConfig),
+		OrgConnections:      APIOrgConnections(g.ApiServerConfig),
+		Tokens:              g.TokenAuthority(),
+		AuthorizationServer: g.APISettings().AuthorizationServer,
 	})
 }
 
@@ -1350,6 +1353,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
 		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
 		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(g.Database().ORM()),
 		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
 		Messages:          store.NewMessageExtStore(g.Database().ORM()),
 		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),
