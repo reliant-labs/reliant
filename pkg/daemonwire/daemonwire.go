@@ -215,6 +215,22 @@ type Event struct {
 	At         time.Time `json:"at"`
 	DaemonType string    `json:"daemon_type,omitempty"`
 
+	// Replica names the gateway process that published a liveness event
+	// (EventConnected, EventDisconnected, EventActivity, EventUpgrade): an
+	// opaque id, unique per process and meaningless anywhere else. It lets
+	// a replica tell another replica's connect from its own: a daemon that
+	// registers a stream on one replica while another still holds its
+	// previous, silent stream is told apart only by who published. Empty
+	// from a publisher that predates it and on every event the control
+	// plane publishes.
+	Replica string `json:"replica,omitempty"`
+
+	// RegisteredAt is the originating stream's registration time, on connected
+	// events only. Unlike At it does not advance when publication is delayed.
+	// Absent on older publishers: consumers must not use At as a fallback for
+	// stream ordering. Registration times assume synchronized gateway clocks.
+	RegisteredAt *time.Time `json:"registered_at,omitempty"`
+
 	// Reason is why an EventActivity counts as activity, in words an
 	// operator can read: "tool call shell", "terminal input",
 	// "command fs.write_file". It travels to the Workspace CR so "why did

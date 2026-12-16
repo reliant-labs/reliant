@@ -378,6 +378,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		TriggerEvents:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
 		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(s.Repo.ORM()),
 		Selections:        store.NewChatSelectionExtStore(s.Repo.ORM()),
 		Backoff:           providerbackofftest.New(t, s.Repo),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),

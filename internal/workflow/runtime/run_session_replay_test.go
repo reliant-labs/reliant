@@ -1,0 +1,115 @@
+// Copyright (c) 2026 Reliant Labs
+package runtime
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+	historypb "go.temporal.io/api/history/v1"
+	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/client"
+	tlog "go.temporal.io/sdk/log"
+	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
+
+	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
+)
+
+// Taking the owner's session from a signal is gated by runSessionChangeID.
+// These tests record real histories on a Temporal dev server and replay them
+// with the SDK's replayer:
+//
+//   - a history recorded by the code before the change (no session holder, so
+//     no offer and no GetVersion call), whose approval decision already
+//     carries a session — a new API server signalling a run an old worker
+//     executes — replays through the current code, which takes nothing;
+//   - a history recorded by the current code hands the decision's session to
+//     ExecuteTools, and replays.
+
+const runSessionProbeWorkflowName = "run-session-probe"
+
+// runSessionProbe is one turn whose call needs an approval card, started
+// with stale, returning the session its ExecuteTools was handed. legacy is
+// the code before the change: no session holder on the run.
+func runSessionProbe(legacy bool) func(workflow.Context, string) (string, error) {
+	return func(ctx workflow.Context, stale string) (string, error) {
+		if !legacy {
+			ctx = withRunSession(ctx, &ExecutionContext{UserJWT: stale})
+		}
+		ac := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+		node := &pb.Node{Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{
+			Capabilities:      &pb.ToolCapabilities{Offered: []string{names.ToolEditWorkflow}},
+			ResolvedToolCalls: []*pb.ToolCallMsg{{Id: "call", Name: names.ToolEditWorkflow, Input: `{"id":"wf","old_string":"a","new_string":"b"}`}},
+		}}}
+		var result map[string]interface{}
+		err := executeWithActivationApprovals(ctx, ac, types.RuntimeContext{ChatID: "chat", Thread: "thread", UserJWT: stale}, node, false).Get(ctx, &result)
+		session, _ := result["session"].(string)
+		return session, err
+	}
+}
+
+func runSessionProbeActivities(w worker.Worker) {
+	w.RegisterActivityWithOptions(func(context.Context, types.AutomationApprovalInput) (types.AutomationApprovalPreview, error) {
+		return types.AutomationApprovalPreview{Title: "Allow the agent to edit workflow “crm-sync”?", Hash: "workflow_secrets:v1:abc"}, nil
+	}, activity.RegisterOptions{Name: "AutomationApprovalPreview"})
+	w.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		return map[string]interface{}{"approval_id": "approval"}, nil
+	}, activity.RegisterOptions{Name: "ApprovalCreate"})
+	w.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		return map[string]interface{}{"success": true}, nil
+	}, activity.RegisterOptions{Name: "ApprovalResolve"})
+	w.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+		return map[string]interface{}{"session": in.Runtime.UserJWT}, nil
+	}, activity.RegisterOptions{Name: "ExecuteTools"})
+}
+
+// recordRunSessionProbe runs the probe, decides its card with decision, and
+// returns the session ExecuteTools was handed and the recorded history.
+func recordRunSessionProbe(t *testing.T, s *canProbeServer, legacy bool, queue, stale string, decision map[string]interface{}) (string, *historypb.History) {
+	t.Helper()
+	w := worker.New(s.client, queue, temporaltest.WorkerOptions(worker.Options{}))
+	w.RegisterWorkflowWithOptions(runSessionProbe(legacy), workflow.RegisterOptions{Name: runSessionProbeWorkflowName})
+	runSessionProbeActivities(w)
+	require.NoError(t, w.Start())
+	defer w.Stop()
+	run, err := s.client.ExecuteWorkflow(context.Background(), client.StartWorkflowOptions{
+		ID: queue, TaskQueue: queue, WorkflowExecutionTimeout: 2 * time.Minute,
+	}, runSessionProbeWorkflowName, stale)
+	require.NoError(t, err)
+	require.NoError(t, s.client.SignalWorkflow(context.Background(), run.GetID(), run.GetRunID(), "signal.approval.approval", decision))
+	var session string
+	require.NoError(t, run.Get(context.Background(), &session))
+	return session, s.history(run.GetID(), run.GetRunID())
+}
+
+func replayRunSessionProbe(h *historypb.History) error {
+	r := worker.NewWorkflowReplayer()
+	r.RegisterWorkflowWithOptions(runSessionProbe(false), workflow.RegisterOptions{Name: runSessionProbeWorkflowName})
+	return r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), h)
+}
+
+func TestRunSessionGateReplaysAnOldHistory(t *testing.T) {
+	s := startCANProbeServer(t)
+	stale, fresh := staleAndFresh()
+	session, h := recordRunSessionProbe(t, s, true, "run-session-legacy", stale,
+		map[string]interface{}{"status": "approved", auth.SessionSignalKey: fresh})
+	require.Equal(t, stale, session, "the code before the change ignores the session a decision carries")
+	require.NoError(t, replayRunSessionProbe(h), "an old history replays through the gated code")
+}
+
+func TestRunSessionGateCarriesTheDecisionsSession(t *testing.T) {
+	s := startCANProbeServer(t)
+	stale, fresh := staleAndFresh()
+	session, h := recordRunSessionProbe(t, s, false, "run-session-current", stale,
+		map[string]interface{}{"status": "approved", auth.SessionSignalKey: fresh})
+	require.Equal(t, fresh, session)
+	require.NoError(t, replayRunSessionProbe(h))
+}

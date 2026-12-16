@@ -15,7 +15,7 @@ func (f *fixture) enqueue(p *testPR, params map[string]any) map[string]any {
 	if params == nil {
 		params = map[string]any{"record_id": p.recordID}
 	}
-	h := mergequeue.EnqueueHandler{Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Refs: f.wd, Builder: f.wd, Authorizer: f.auth}
+	h := mergequeue.EnqueueHandler{Store: f.db, PRs: f.pipelines, Decisions: f.decisions, Queue: f.qstore, Records: f.records, Refs: f.wd, Builder: f.wd, Authorizer: f.auth}
 	res, err := h.Handle(f.ctx, &serveraction.Request{
 		Name: mergequeue.EnqueueAction, Params: params,
 		Principal: serveraction.Principal{UserID: testUser, OrgID: testOrg, ProjectID: testProject},
@@ -39,7 +39,7 @@ func TestEnqueueRecomputesAdmissionAndIsIdempotent(t *testing.T) {
 	if again["queued"] != true || again["entry_id"] != first["entry_id"] {
 		t.Fatalf("a second enqueue is the same entry: %v %v", first, again)
 	}
-	entries, err := f.db.ListAdmissibleQueueEntries(f.ctx, f.repo.ID, time.Now(), 0)
+	entries, err := f.qstore.ListAdmissibleQueueEntries(f.ctx, f.repo.ID, time.Now(), 0)
 	if err != nil || len(entries) != 1 || entries[0].Priority != 70 {
 		t.Fatalf("one entry, at the PR's priority: %+v %v", entries, err)
 	}

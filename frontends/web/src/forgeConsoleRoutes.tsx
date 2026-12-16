@@ -84,6 +84,7 @@ import {
   forgeConsoleRunbookSearchSchema,
   forgeConsoleRunbooksSearchSchema,
   forgeConsoleSearchSchema,
+  forgeConsoleUsageSearchSchema,
   forgeConsoleEnvironmentsSearchSchema,
   forgeConsoleSbomsSearchSchema,
   forgeConsoleSecretsSearchSchema,
@@ -494,7 +495,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
   const usageRoute = createRoute({
     getParentRoute: () => consoleRoute,
     path: 'usage',
-    validateSearch: forgeConsoleSearchSchema,
+    validateSearch: forgeConsoleUsageSearchSchema,
     component: components.usage,
   })
   const eventsRoute = createRoute({

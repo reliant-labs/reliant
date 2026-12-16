@@ -36,11 +36,15 @@ type daemonLikeExecutor struct {
 	ensures   []toolexec.WorkspaceEnsureRequest
 	selectors []*toolexec.DaemonSelector
 	ensure    func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error)
+	// gates is the workspace gate each request's context carried (nil:
+	// none), as wait_for_machine reads it (tools.WorkspaceGateFrom).
+	gates []tools.WorkspaceGate
 }
 
-func (d *daemonLikeExecutor) ExecuteTool(_ context.Context, req *toolexec.ToolRequest) (*toolexec.ToolResult, error) {
+func (d *daemonLikeExecutor) ExecuteTool(ctx context.Context, req *toolexec.ToolRequest) (*toolexec.ToolResult, error) {
 	d.mu.Lock()
 	d.requests = append(d.requests, req)
+	d.gates = append(d.gates, tools.WorkspaceGateFrom(ctx))
 	d.mu.Unlock()
 	if err := osutil.ValidateWorkingDir(req.WorktreePath); err != nil {
 		return &toolexec.ToolResult{Success: false, IsError: true, Content: err.Error(), RanOnDaemon: true}, nil

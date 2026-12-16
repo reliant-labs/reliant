@@ -1,7 +1,7 @@
 // yours: scaffolded once, never touched again — forge will not overwrite this file.
 //
 // This is the custom-query seam for LedgerRetentionCursor: where each
-// time-ordered retention pass resumes (internal/db/ledger_retention.go).
+// time-ordered retention pass resumes (internal/retention).
 package store
 
 import (

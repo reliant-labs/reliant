@@ -63,6 +63,12 @@ type Service struct {
 	// orgConnections lets an org's owners and admins create and reconnect
 	// org-owned connections (WithOrgConnections, org.go).
 	orgConnections bool
+	// minter mints and revokes the Reliant access tokens an api_key method
+	// with reliant_token is filled with (WithTokenMinter, reliant_token.go);
+	// nil on a deployment that cannot mint at all. mintAuthority is the
+	// normalized public origin its tokens are accepted at (mintsFor).
+	minter        TokenMinter
+	mintAuthority string
 	// testGate decides whether Test may read a connection's secret at all.
 	// Nil is refuseTest. Only tests in this package set it.
 	testGate func(*core.Connection) error
@@ -118,7 +124,11 @@ func (s *Service) ListIntegrations() []Integration {
 	for _, p := range s.providers.List() {
 		in := Integration{ID: p.ID, DisplayName: p.DisplayName, Params: p.spec.GetConnectionParams(), RequiresAllowedHosts: p.RequiresAllowedHosts()}
 		for _, a := range p.spec.GetAuth() {
-			in.Methods = append(in.Methods, p.methodStatus(manifest.AuthKind(a), s.delegated))
+			st := p.methodStatus(manifest.AuthKind(a), s.delegated)
+			if st.Kind == MethodAPIKey && s.mintsFor(p) {
+				st.ReliantMints = true
+			}
+			in.Methods = append(in.Methods, st)
 		}
 		out = append(out, in)
 	}
@@ -255,6 +265,20 @@ func (s *Service) judgeUnpinnedCreate(ctx context.Context, prov *Provider) error
 // CreateAPIKey saves an api_key or basic connection for a catalog integration
 // that declares that method. The values are sealed and never returned.
 func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core.Connection, error) {
+	conn, err := s.insertAPIKey(ctx, p, nil)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.store.GetOwnedConnection(ctx, conn.Owner(), conn.ID)
+	return created, mapStoreErr(err)
+}
+
+// insertAPIKey validates and saves the connection CreateAPIKey describes,
+// recording mintedTokenID as the access token Reliant minted to be the
+// credential (CreateReliantToken; nil for a pasted one). It returns the
+// connection as inserted: an error means nothing was saved, which is what
+// CreateReliantToken's compensation turns on.
+func (s *Service) insertAPIKey(ctx context.Context, p CreateAPIKeyParams, mintedTokenID *string) (*core.Connection, error) {
 	prov, ok := s.providers.Get(p.IntegrationID)
 	if !ok {
 		return nil, newError(CodeInvalidArgument, "unknown integration %q", p.IntegrationID)
@@ -281,7 +305,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	conn := &core.Connection{
 		ID: id, OwnerKind: core.ConnectionOwnerUser, UserID: p.UserID, IntegrationID: p.IntegrationID,
 		Name: name, Status: core.ConnectionStatusActive, Scopes: []string{}, Params: params,
-		AccessMode: core.ConnectionAccessOwner,
+		AccessMode: core.ConnectionAccessOwner, MintedTokenID: mintedTokenID,
 	}
 	if hosts != nil {
 		conn.AllowedHosts, conn.AccessMode = hosts, core.ConnectionAccessGrants
@@ -394,8 +418,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, p CreateAPIKeyParams) (*core
 	if err := s.store.CreateConnection(ctx, conn, secrets, userEvent(core.ConnectionEventCreated, p.UserID)); err != nil {
 		return nil, mapStoreErr(err)
 	}
-	created, err := s.store.GetOwnedConnection(ctx, conn.Owner(), id)
-	return created, mapStoreErr(err)
+	return conn, nil
 }
 
 func (s *Service) Rename(ctx context.Context, userID, id, name string) (*core.Connection, error) {
@@ -418,7 +441,9 @@ func (s *Service) SetDefault(ctx context.Context, userID, id string) (*core.Conn
 
 // Delete revokes at the provider where an API exists (best effort: a failure
 // never blocks the delete, because a user must always be able to remove a
-// credential), then soft-deletes the row and destroys its ciphertext.
+// credential), then soft-deletes the row and destroys its ciphertext, then
+// revokes the access token Reliant minted to be the credential, if it did
+// (best effort too).
 func (s *Service) Delete(ctx context.Context, userID, id string) error {
 	conn, err := s.store.GetConnection(ctx, userID, id)
 	if err != nil {
@@ -433,6 +458,8 @@ func (s *Service) Delete(ctx context.Context, userID, id string) error {
 		return mapStoreErr(err)
 	}
 	s.tokens.Forget(id)
+	// After the delete, so a delete that fails leaves a working connection.
+	s.revokeMintedToken(ctx, conn)
 	return nil
 }
 

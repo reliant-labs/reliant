@@ -50,7 +50,7 @@ func (f *multiProjectChat) attach(t *testing.T, name, machine, dir string) *db.P
 	if dir != "" {
 		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, p.ID, machine, dir, nil))
 	}
-	require.NoError(t, f.h.Repo().AttachChatProject(ctx, &core.ChatProject{ChatID: f.chat, ProjectID: p.ID, DaemonID: &machine, CreatedAt: time.Now()}))
+	require.NoError(t, store.AttachChatProject(ctx, f.h.Repo().ORM(), &core.ChatProject{ChatID: f.chat, ProjectID: p.ID, DaemonID: &machine, CreatedAt: time.Now()}))
 	return p
 }
 
@@ -61,7 +61,7 @@ func (f *multiProjectChat) call(t *testing.T, name, input string) (*reliantv1.To
 	executor := &daemonLikeExecutor{}
 	call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: name, Input: input}
 	var output ExecuteToolsOutput
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(f.h.Repo())
+	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM()))
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
 		ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: []message.ToolCall{call},
 	}, &output), "a refusal never fails the activity: the conversation carries on")
@@ -170,7 +170,7 @@ func TestRouteCallProject_TheBatchWorkspaceBlockIsThePrimarysAlone(t *testing.T)
 	const blocked = "This workspace is archived with preserved work."
 	run := func(input string) (message.ToolResult, *daemonLikeExecutor) {
 		executor := &daemonLikeExecutor{}
-		act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(f.h.Repo())
+		act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM()))
 		call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: tools.ShellToolName, Input: input}
 		var result message.ToolResult
 		fn := func(ctx context.Context) error {
@@ -209,7 +209,7 @@ func TestChatProjects_CollidingNamesAreNamedByID(t *testing.T) {
 	require.NoError(t, err)
 	primary, err := store.GetProject(ctx, f.h.Repo().ORM(), f.project)
 	require.NoError(t, err)
-	projects := chatProjects(ctx, f.h.Repo(), rowreads.WithRepo(f.h.Repo()), chat, primary)
+	projects := chatProjects(ctx, store.NewChatProjectExtStore(f.h.Repo().ORM()), rowreads.WithRepo(f.h.Repo()), chat, primary)
 	assert.Equal(t, []string{f.project, "api", twin.ID}, projectValues(projects))
 
 	_, ok := findChatProject(projects, "Test Project")

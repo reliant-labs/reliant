@@ -40,6 +40,7 @@ import {
   type DaemonInfo as Daemon,
 } from "@/gen/reliant/v1/daemon_registry_pb";
 import { machineWsStatus, presentMachineStatus } from "./machineWake";
+import { machineRestart, restartBackByDetail } from "./machineRestart";
 
 /** The user-facing noun for a daemon. Settings → Machines already uses it. */
 export const MACHINE_NOUN = "machine";
@@ -87,6 +88,13 @@ export const WAKING_MACHINE_FOR_RUN = `Waking your ${MACHINE_NOUN} — the run c
 /** A machine that was up and dropped (DISCONNECTED). */
 export const RECONNECTING_MACHINE_FOR_MESSAGE = `Reconnecting to your ${MACHINE_NOUN} — your message will send when it connects`;
 export const RECONNECTING_MACHINE_FOR_RUN = `Reconnecting to your ${MACHINE_NOUN} — the run continues when it connects`;
+/**
+ * Connected, but draining for a restart (DaemonInfo.upgrade, lib/machineRestart):
+ * new tool calls wait until it is back. Not a lost machine, and not said as one.
+ */
+export const MACHINE_RESTARTING = `Your ${MACHINE_NOUN} is restarting`;
+export const RESTARTING_MACHINE_FOR_MESSAGE = `${MACHINE_RESTARTING} — your message will send when it's back`;
+export const RESTARTING_MACHINE_FOR_RUN = `${MACHINE_RESTARTING} — the run continues when it's back`;
 /** FAILED: nothing brings it back by itself; Try again rebuilds it. */
 export const MACHINE_FAILED_TO_START = `Your ${MACHINE_NOUN} failed to start`;
 /** SUSPENDED, and something is waking it (a send, or Resume). */
@@ -305,6 +313,23 @@ export function classifyDaemonWait(input: DaemonWaitInput): DaemonWaitState {
       shouldRetry: false,
       showRetry: true,
       showManage: true,
+    };
+  }
+
+  // ── Connected, restarting ────────────────────────────────────────────────
+  // Draining for a restart: it answers, but takes no new tool call until it
+  // is back, by the drain's deadline at the latest. Said as what it is — a
+  // restart with an end — never as a machine that went away.
+  const restart = machineRestart(daemon);
+  if (restart) {
+    return {
+      tone: "waiting",
+      title: MACHINE_RESTARTING,
+      detail: restartBackByDetail(restart, now),
+      reason: null,
+      shouldRetry: true,
+      showRetry: false,
+      showManage: false,
     };
   }
 
