@@ -1,0 +1,88 @@
+### failures: none of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/e3a1e747ae53.20261216T205934Z/lint.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e3a1e747ae53.20261216T220104Z/lint.log names a failing test (its last bytes follow)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/e3a1e747ae53.20261216T205934Z/lint.log: its last bytes
+release-gate: e3a1e747a chore: release v1.60.0 (#4651)
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/lint/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e3a1e747ae53.20261216T220104Z (queued 0s for a heavy slot)
+release-gate: [22:01:04Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [22:01:04Z] lint ...
+release-gate: lint FAIL (rc 1; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e3a1e747ae53.20261216T220104Z/lint.log) in 2833s
+release-gate: lint: lint took 47m12s: golangci-lint 44m0s, contract linter 53s, forge convention lint 43s, closed-sets lint 14s, graph lint 11s, db-grants lint 10s, pdb-blocks-drain lint 8s, flux-safe lint 7s
+
+### release-gate: e3a1e747a FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| lint | FAIL | 2833 |
+
+wall: 2834s after 0s queued for a heavy slot; forge v1.34.1-0.20261215224421-33c6e37d4c33
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/e3a1e747ae531e84f1a2c7747fd6edea47c30256.part-lint.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e3a1e747ae53.20261216T220104Z/lint.log: its last bytes
+⏳ lint: golangci-lint — still running (15s elapsed)
+⏳ lint: golangci-lint — still running (1m0s elapsed)
+⏳ lint: golangci-lint — still running (1m45s elapsed)
+⏳ lint: golangci-lint — still running (2m30s elapsed)
+⏳ lint: golangci-lint — still running (3m15s elapsed)
+⏳ lint: golangci-lint — still running (4m0s elapsed)
+⏳ lint: golangci-lint — still running (4m45s elapsed)
+⏳ lint: golangci-lint — still running (5m30s elapsed)
+⏳ lint: golangci-lint — still running (6m16s elapsed)
+⏳ lint: golangci-lint — still running (7m1s elapsed)
+⏳ lint: golangci-lint — still running (7m46s elapsed)
+⏳ lint: golangci-lint — still running (8m31s elapsed)
+⏳ lint: golangci-lint — still running (9m16s elapsed)
+⏳ lint: golangci-lint — still running (10m1s elapsed)
+⏳ lint: golangci-lint — still running (10m46s elapsed)
+⏳ lint: golangci-lint — still running (11m31s elapsed)
+⏳ lint: golangci-lint — still running (12m16s elapsed)
+⏳ lint: golangci-lint — still running (13m1s elapsed)
+⏳ lint: golangci-lint — still running (13m46s elapsed)
+⏳ lint: golangci-lint — still running (14m31s elapsed)
+⏳ lint: golangci-lint — still running (15m16s elapsed)
+⏳ lint: golangci-lint — still running (16m1s elapsed)
+⏳ lint: golangci-lint — still running (16m46s elapsed)
+⏳ lint: golangci-lint — still running (17m31s elapsed)
+⏳ lint: golangci-lint — still running (18m16s elapsed)
+⏳ lint: golangci-lint — still running (19m1s elapsed)
+⏳ lint: golangci-lint — still running (19m46s elapsed)
+⏳ lint: golangci-lint — still running (20m31s elapsed)
+⏳ lint: golangci-lint — still running (21m16s elapsed)
+⏳ lint: golangci-lint — still running (22m1s elapsed)
+⏳ lint: golangci-lint — still running (22m47s elapsed)
+⏳ lint: golangci-lint — still running (23m32s elapsed)
+⏳ lint: golangci-lint — still running (24m17s elapsed)
+⏳ lint: golangci-lint — still running (25m2s elapsed)
+⏳ lint: golangci-lint — still running (25m47s elapsed)
+⏳ lint: golangci-lint — still running (26m32s elapsed)
+⏳ lint: golangci-lint — still running (27m17s elapsed)
+⏳ lint: golangci-lint — still running (28m2s elapsed)
+⏳ lint: golangci-lint — still running (28m47s elapsed)
+⏳ lint: golangci-lint — still running (29m32s elapsed)
+⏳ lint: golangci-lint — still running (30m17s elapsed)
+⏳ lint: golangci-lint — still running (31m2s elapsed)
+⏳ lint: golangci-lint — still running (31m47s elapsed)
+⏳ lint: golangci-lint — still running (32m32s elapsed)
+⏳ lint: golangci-lint — still running (33m18s elapsed)
+⏳ lint: golangci-lint — still running (34m3s elapsed)
+⏳ lint: golangci-lint — still running (34m48s elapsed)
+⏳ lint: golangci-lint — still running (35m33s elapsed)
+⏳ lint: golangci-lint — still running (36m18s elapsed)
+⏳ lint: golangci-lint — still running (37m3s elapsed)
+⏳ lint: golangci-lint — still running (37m48s elapsed)
+⏳ lint: golangci-lint — still running (38m33s elapsed)
+⏳ lint: golangci-lint — still running (39m18s elapsed)
+⏳ lint: golangci-lint — still running (40m3s elapsed)
+⏳ lint: golangci-lint — still running (40m48s elapsed)
+⏳ lint: golangci-lint — still running (41m33s elapsed)
+⏳ lint: golangci-lint — still running (42m18s elapsed)
+⏳ lint: golangci-lint — still running (43m3s elapsed)
+⏳ lint: golangci-lint — still running (43m48s elapsed)
+❌ golangci-lint — 2 errors
+   0 issues.
+   level=error msg="Timeout exceeded: try increasing it by passing --timeout option"
+⏳ lint: contract linter — still running (15s elapsed)
+⏳ lint: forge convention lint — still running (15s elapsed)
+⏱  lint took 47m12s: golangci-lint 44m0s, contract linter 53s, forge convention lint 43s, closed-sets lint 14s, graph lint 11s, db-grants lint 10s, pdb-blocks-drain lint 8s, flux-safe lint 7s
+Error: forge lint: 1 gating linter(s) failed: golangci-lint; 230 advisory findings not shown (--quiet: blocking-index-build ×124, blocking-primary-key-build ×64, forgeconv-deps-surface ×17, and 6 more; run without --quiet to see them). Fix: address the findings above under each ❌ lane; re-run 'forge lint' to confirm.
+
