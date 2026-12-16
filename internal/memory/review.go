@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -400,7 +401,7 @@ func (s *service) reviewItems(ctx context.Context, actor string, scope ReadScope
 		if errA != nil || errB != nil {
 			continue
 		}
-		if !s.reviewable(scope, a) && !s.reviewable(scope, b) {
+		if !reviewable(ctx, scope, a) && !reviewable(ctx, scope, b) {
 			continue
 		}
 		kind := ReviewKind(f.Kind)
@@ -462,8 +463,8 @@ func (s *service) reviewItems(ctx context.Context, actor string, scope ReadScope
 
 // reviewable reports a fact the review is about: the person's own, or a
 // proposal of an org they administer.
-func (s *service) reviewable(scope ReadScope, m *store.MemoryItem) bool {
-	if m.OwnerUserID == scope.Actor() {
+func reviewable(ctx context.Context, scope ReadScope, m *store.MemoryItem) bool {
+	if authz.CanAccessPersonal(ctx, scope.Actor(), m.OwnerUserID) {
 		return true
 	}
 	return m.Scope == string(ScopeOrg) && m.Status == string(StatusCandidate) && m.OrgID != nil && scope.Administers(*m.OrgID)

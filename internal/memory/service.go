@@ -68,14 +68,18 @@ const (
 
 // Deps holds dependencies for the memory package.
 type Deps struct {
+	// forge:optional-dep
 	Logger *slog.Logger
+	// forge:optional-dep
 	Config *config.Config
 	// DB is reliant's database. nil: every call answers ErrUnavailable.
 	// forge:optional-dep
 	DB orm.Context
-	// Now is the clock (expiry, ranking, the sharing cache).
+	// Now is the clock (expiry, ranking, the sharing cache); nil is time.Now.
+	// forge:optional-dep
 	Now func() time.Time
-	// NewID mints row ids.
+	// NewID mints row ids; nil is a ULID.
+	// forge:optional-dep
 	NewID func() string
 }
 
@@ -83,22 +87,26 @@ type Deps struct {
 type service struct {
 	deps   Deps
 	shares *shareCache
+	// clock and newID are Deps.Now and Deps.NewID, defaulted.
+	clock func() time.Time
+	newID func() string
 }
 
 // New creates a new memory service instance.
 //
 // forge:constructor
 func New(deps Deps) (Service, error) {
-	if deps.Now == nil {
-		deps.Now = time.Now
+	clock, newID := deps.Now, deps.NewID
+	if clock == nil {
+		clock = time.Now
 	}
-	if deps.NewID == nil {
-		deps.NewID = func() string { return ulid.Make().String() }
+	if newID == nil {
+		newID = func() string { return ulid.Make().String() }
 	}
-	return &service{deps: deps, shares: &shareCache{answers: map[string]shareAnswer{}}}, nil
+	return &service{deps: deps, shares: &shareCache{answers: map[string]shareAnswer{}}, clock: clock, newID: newID}, nil
 }
 
-func (s *service) now() time.Time { return s.deps.Now() }
+func (s *service) now() time.Time { return s.clock() }
 
 // Recall searches the facts (and, with IncludeEpisodes, the past threads)
 // req.ActorUserID may read in req's context, best first. Words are OR'ed, so
@@ -149,7 +157,7 @@ func (s *service) Recall(ctx context.Context, req RecallRequest) (*RecallResult,
 	for _, m := range out.Memories {
 		ids = append(ids, m.ID)
 	}
-	if err := store.RecordMemoryRecall(ctx, s.deps.DB, scope, ids, req.ChatID, req.ThreadID, s.deps.NewID); err != nil {
+	if err := store.RecordMemoryRecall(ctx, s.deps.DB, scope, ids, req.ChatID, req.ThreadID, s.newID); err != nil {
 		return nil, err
 	}
 	if req.IncludeEpisodes {
@@ -174,7 +182,10 @@ func (s *service) episodes(ctx context.Context, scope ReadScope, query string, s
 		ok, seen := readable[e.ChatID]
 		if !seen {
 			chat, err := store.GetChatRow(ctx, s.deps.DB, e.ChatID)
-			ok = err == nil && authz.CanReadChat(ctx, scope.Actor(), chat)
+			if err == nil {
+				_, err = authz.ReadChatAccess(ctx, scope.Actor(), chat)
+			}
+			ok = err == nil
 			readable[e.ChatID] = ok
 		}
 		if !ok {
@@ -414,7 +425,7 @@ func (s *service) newWrite(ctx context.Context, scope ReadScope, in writeInput) 
 		author = AuthorImport
 	}
 	it := &store.MemoryItem{
-		ID: s.deps.NewID(), OwnerUserID: in.actor, Kind: string(in.kind), Subject: in.subject, Body: in.body,
+		ID: s.newID(), OwnerUserID: in.actor, Kind: string(in.kind), Subject: in.subject, Body: in.body,
 		Tags: slices.Clone(in.tags), AuthorKind: string(author), UntrustedSource: in.untrusted,
 		ValidFrom: in.validFrom, ValidTo: in.validTo, ContentHash: ContentHash(in.subject, in.body),
 	}
@@ -489,7 +500,7 @@ func (s *service) newWrite(ctx context.Context, scope ReadScope, in writeInput) 
 		if err != nil {
 			return store.MemoryWrite{}, svcerr.InvalidArgument("a citation's ref must be JSON")
 		}
-		row := &store.MemoryCitation{ID: s.deps.NewID(), MemoryID: it.ID, RefKind: string(c.Kind), Ref: ref, Verification: "unverified"}
+		row := &store.MemoryCitation{ID: s.newID(), MemoryID: it.ID, RefKind: string(c.Kind), Ref: ref, Verification: "unverified"}
 		if c.ContentHash != "" {
 			h := c.ContentHash
 			row.ContentHash = &h
@@ -596,7 +607,7 @@ func (s *service) orgOf(ctx context.Context, chatID, projectID string) (string, 
 }
 
 func (s *service) sourceRow(kind SourceKind, chatID, threadID, messageID, runID, excerpt string) *store.MemorySource {
-	src := &store.MemorySource{ID: s.deps.NewID(), SourceKind: string(kind)}
+	src := &store.MemorySource{ID: s.newID(), SourceKind: string(kind)}
 	set := func(v string) *string {
 		if v == "" {
 			return nil
@@ -753,8 +764,13 @@ func (r *reviser) canApprove(ctx context.Context, m *store.MemoryItem) error {
 		return nil
 	default:
 		p, err := store.GetProject(ctx, r.s.deps.DB, deref(m.ProjectID))
-		if err == nil && (authz.CanReadProject(authz.WithViewerReads(ctx), r.actor, p) ||
-			(p.OrgID != nil && authz.RequireOrgAdmin(ctx, r.actor, *p.OrgID) == nil)) {
+		if err != nil {
+			return ErrDenied
+		}
+		if _, err := authz.ReadProjectAccess(authz.WithViewerReads(ctx), r.actor, p); err == nil {
+			return nil
+		}
+		if p.OrgID != nil && authz.RequireOrgAdmin(ctx, r.actor, *p.OrgID) == nil {
 			return nil
 		}
 	}

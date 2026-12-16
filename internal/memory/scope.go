@@ -42,7 +42,7 @@ type shareAnswer struct {
 //
 //   - A chat the actor may not read fails closed (NotFound).
 //   - Personal facts are readable only in a chat the actor owns that no one
-//     else can see (not shared, no chat_members grant), or on the actor's own
+//     else can see (not shared, no member granted on it), or on the actor's own
 //     surfaces (no chat); in a chat of an org, only the personal facts
 //     learned in that org or in none.
 //   - Project and repo facts: the chat's (or the named, or all the actor's)
@@ -140,7 +140,14 @@ func (s *service) readableProjects(ctx context.Context, actor string, ids []stri
 	if err != nil {
 		return nil, err
 	}
-	out := authz.Visible(ctx, actor, rows, authz.CanReadProject)
+	// Each project decided once; a viewer of a shared one reads its team
+	// memory, which the store's predicate shapes (never a personal fact).
+	out := make([]*core.Project, 0, len(rows))
+	for _, p := range rows {
+		if _, err := authz.ReadProjectAccess(ctx, actor, p); err == nil {
+			out = append(out, p)
+		}
+	}
 	slices.SortFunc(out, func(a, b *core.Project) int { return compareStrings(a.ID, b.ID) })
 	return out, nil
 }
@@ -192,7 +199,8 @@ func (s *service) chatGrant(ctx context.Context, g *memscope.Grant, chatID strin
 		}
 		return nil, err
 	}
-	if !authz.CanReadChat(ctx, g.Actor, row) {
+	access, err := authz.ReadChatAccess(ctx, g.Actor, row)
+	if err != nil {
 		return nil, svcerr.NotFound("chat")
 	}
 	cc, err := store.GetMemoryChatContext(ctx, s.deps.DB, chatID)
@@ -201,7 +209,7 @@ func (s *service) chatGrant(ctx context.Context, g *memscope.Grant, chatID strin
 	}
 	// Personal memory only where no one else can read: a chat the actor owns
 	// (and may still act in), unshared, with no member granted on it.
-	g.Personal = cc.SeenOnlyByOwner && authz.CanOwnChat(ctx, g.Actor, row)
+	g.Personal = cc.SeenOnlyByOwner && !access.Viewer()
 	if row.OrgID != nil {
 		org := *row.OrgID
 		g.PersonalOrg = &org

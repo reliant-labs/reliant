@@ -675,3 +675,33 @@ func TestMergeProjectsRepointsAppLinks(t *testing.T) {
 		t.Fatalf("shop's link: linked_by %q, want it kept", got)
 	}
 }
+
+// A merge carries the source's memory to the target: a live fact the target
+// already holds for the same author, scope, namespace and content is
+// superseded by the target's (so the dedupe index holds), the rest move with
+// their history, and episodes follow their chats.
+func TestMergeProjectsMovesMemory(t *testing.T) {
+	f := newMergeFixture(t, nil, nil)
+	f.chat("c-src-mem", mergeSource, nil)
+	f.exec(`INSERT INTO memory_items (id, scope, owner_user_id, project_id, kind, subject, body, author_kind, content_hash) VALUES
+		('m-src-dup', 'project', $3, $1, 'fact', 'CI', 'runs migrations', 'agent', 'h-dup'),
+		('m-tgt-dup', 'project', $3, $2, 'fact', 'CI', 'runs migrations', 'agent', 'h-dup'),
+		('m-src-own', 'project', $3, $1, 'fact', 'Deploys', 'on Tuesdays', 'agent', 'h-own')`, mergeSource, mergeTarget, mergeOwner)
+	f.exec(`INSERT INTO memory_episodes (id, chat_id, thread_id, owner_user_id, project_id, title, summary)
+		VALUES ('e-src', 'c-src-mem', 't', $2, $1, 'Fixed CI', 'flaky')`, mergeSource, mergeOwner)
+	if _, err := f.merge(); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(`SELECT count(*) FROM memory_items WHERE project_id = $1`, mergeSource); n != 0 {
+		t.Fatalf("%d facts still name the merged-away project", n)
+	}
+	if got := f.str(`SELECT status || ' ' || COALESCE(superseded_by, '') FROM memory_items WHERE id = 'm-src-dup'`); got != "superseded m-tgt-dup" {
+		t.Fatalf("the duplicate: %q, want superseded by the target's", got)
+	}
+	if got := f.str(`SELECT status FROM memory_items WHERE id = 'm-src-own'`); got != "active" {
+		t.Fatalf("the source's own fact: %q, want it moved live", got)
+	}
+	if n := f.count(`SELECT count(*) FROM memory_episodes WHERE project_id = $1`, mergeTarget); n != 1 {
+		t.Fatalf("episodes on the target: %d, want 1", n)
+	}
+}
