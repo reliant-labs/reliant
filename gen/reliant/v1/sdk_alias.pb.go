@@ -528,6 +528,7 @@ const (
 	AgentMessageKind_AGENT_MESSAGE_KIND_MESSAGE                                = sdk.AgentMessageKind_AGENT_MESSAGE_KIND_MESSAGE
 	AgentMessageKind_AGENT_MESSAGE_KIND_RUN_MESSAGE                            = sdk.AgentMessageKind_AGENT_MESSAGE_KIND_RUN_MESSAGE
 	AgentMessageKind_AGENT_MESSAGE_KIND_UNSPECIFIED                            = sdk.AgentMessageKind_AGENT_MESSAGE_KIND_UNSPECIFIED
+	AgentMessageKind_AGENT_MESSAGE_KIND_WAIT_RESULT                            = sdk.AgentMessageKind_AGENT_MESSAGE_KIND_WAIT_RESULT
 	ApprovalStatus_APPROVAL_STATUS_APPROVED                                    = sdk.ApprovalStatus_APPROVAL_STATUS_APPROVED
 	ApprovalStatus_APPROVAL_STATUS_CANCELLED                                   = sdk.ApprovalStatus_APPROVAL_STATUS_CANCELLED
 	ApprovalStatus_APPROVAL_STATUS_DENIED                                      = sdk.ApprovalStatus_APPROVAL_STATUS_DENIED
