@@ -193,10 +193,10 @@ func TestUnfinished_PublicationRefused(t *testing.T) {
 		// As a release before the guard pressed it: the text with its
 		// review notes, and the hold's hash over exactly that text.
 		f.store.items[it.ID].BodyMd = "Post" + reviewNotes
-		_, held, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+		_, _, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
 		requireUnfinished(t, err, "publish it")
 		f.store.items[it.ID].BodyMd = "Post"
-		_, held, _, err = f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+		_, held, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
 		require.NoError(t, err)
 		require.Equal(t, PublicationHeld, held.Status)
 		row := f.store.items[it.ID]
