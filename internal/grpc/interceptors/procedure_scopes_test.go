@@ -374,12 +374,6 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineUsageRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
-<<<<<<< HEAD
-	require.Len(t, procedureScopes, 49+len(engineEndUserScopes),
-		"an entry beyond the 49 documented rpcs and Engine's end-user management widens what a narrow token reaches")
-}
-
-=======
 	narrow := 0
 	for _, scope := range procedureScopes {
 		if scope != fat.ScopeReliantAPI {
@@ -474,7 +468,6 @@ func TestReliantAPIRowsAdmitWhatTheyAlwaysDid(t *testing.T) {
 	}
 }
 
->>>>>>> refs/remotes/origin/main
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
 // key's (a service-account key), under the scopes it holds. Managing end users
 // and minting their session tokens is starting runs; reading them is reading

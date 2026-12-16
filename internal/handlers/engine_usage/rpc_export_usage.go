@@ -36,12 +36,9 @@ func (s *Service) ExportUsage(
 	req *connect.Request[pb.ExportUsageRequest],
 	stream *connect.ServerStream[pb.ExportUsageResponse],
 ) error {
-<<<<<<< HEAD
-=======
 	if err := requireCaller(ctx); err != nil {
 		return err
 	}
->>>>>>> refs/remotes/origin/main
 	dims, err := groupBy(req.Msg.GetGroupBy())
 	if err != nil {
 		return svcerr.Wrap(err)

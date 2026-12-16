@@ -208,11 +208,6 @@ func TestWebhookDeliveries_LogAttemptsAndRedeliver(t *testing.T) {
 	if err := store.ReopenWebhookDelivery(ctx, env.ORM, id); err != nil {
 		t.Fatal(err)
 	}
-<<<<<<< HEAD
-	ok := 204
-	if n, err := store.RecordWebhookDeliveryAttempt(ctx, env.ORM, core.WebhookDeliveryAttempt{
-		DeliveryID: id, AttemptedAt: runLogNow.Add(2 * time.Hour), StatusCode: &ok, Succeeded: true,
-=======
 	// An activity from the previous workflow cannot settle the reopened delivery.
 	if _, err := store.RecordWebhookDeliveryAttempt(ctx, env.ORM, core.WebhookDeliveryAttempt{
 		DeliveryID: id, DispatchGeneration: 0, AttemptedAt: runLogNow, Succeeded: true,
@@ -239,7 +234,6 @@ func TestWebhookDeliveries_LogAttemptsAndRedeliver(t *testing.T) {
 	ok := 204
 	if n, err := store.RecordWebhookDeliveryAttempt(ctx, env.ORM, core.WebhookDeliveryAttempt{
 		DeliveryID: id, DispatchGeneration: 1, AttemptedAt: runLogNow.Add(2 * time.Hour), StatusCode: &ok, Succeeded: true,
->>>>>>> refs/remotes/origin/main
 	}); err != nil || n != 3 {
 		t.Fatalf("the redelivery's attempt numbered %d, %v; want 3", n, err)
 	}

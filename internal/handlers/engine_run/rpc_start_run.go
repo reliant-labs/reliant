@@ -67,12 +67,8 @@ func (s *Service) StartRun(
 		}
 		endUserID = eu.ID
 	}
-	plan, err := s.planStart(ctx, userID, orgID, req.Msg)
-	if err != nil {
-		return nil, err
-	}
 	start := &reliantv1.StartRunRequest{
-		Workflow:       plan.workflow,
+		Workflow:       req.Msg.GetWorkflow(),
 		Inputs:         req.Msg.GetInputs(),
 		IdempotencyKey: req.Msg.IdempotencyKey,
 	}

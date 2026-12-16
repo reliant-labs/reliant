@@ -135,8 +135,6 @@ var procedureScopes = map[string]fat.Scope{
 	enginev1connect.EngineWebhookEndpointServiceRedeliverWebhookDeliveryProcedure:    fat.ScopeTriggersManage,
 	enginev1connect.EngineUsageServiceGetUsageProcedure:                              fat.ScopeBillingRead,
 	enginev1connect.EngineUsageServiceExportUsageProcedure:                           fat.ScopeBillingRead,
-<<<<<<< HEAD
-=======
 
 	// ── Everything else: reliant:api. ──────────────────────────────────
 	// Grouped by service, sorted. A new rpc gets its row here (or above, with
@@ -761,7 +759,6 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.WorktreeServiceUnarchiveWorktreeProcedure:        fat.ScopeReliantAPI,
 	reliantv1connect.WorktreeServiceUnstageFilesProcedure:             fat.ScopeReliantAPI,
 	reliantv1connect.WorktreeServiceUpdateWorktreeProcedure:           fat.ScopeReliantAPI,
->>>>>>> refs/remotes/origin/main
 }
 
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the

@@ -37,11 +37,16 @@ import (
 // its reason (denial_reason) and what closed it (action_taken), and announced
 // in the same transaction.
 
-// Repo is what a close writes through the repository: its transaction, the
-// chat feed update and the chat's activity announcement.
+// Repo is what a close writes through the repository: its transaction and
+// the chat feed update.
 type Repo interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
+}
+
+// ChatActivity announces a chat's activity once what it reads has committed.
+// chatactivity.Service satisfies it.
+type ChatActivity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }
 
@@ -49,15 +54,19 @@ type Repo interface {
 type Closer struct {
 	repo      Repo
 	approvals store.ApprovalExtStore
+	activity  ChatActivity
 }
 
-// New returns a Closer over repo and the approvals' ext store.
-func New(repo Repo, approvals store.ApprovalExtStore) *Closer {
-	return &Closer{repo: repo, approvals: approvals}
+// New returns a Closer over repo, the approvals' ext store and the chat
+// activity announcer.
+func New(repo Repo, approvals store.ApprovalExtStore, activity ChatActivity) *Closer {
+	return &Closer{repo: repo, approvals: approvals, activity: activity}
 }
 
 // NewFromRepo returns a Closer over the repository's own approvals.
-func NewFromRepo(r *db.Repo) *Closer { return New(r, store.NewApprovalExtStore(r.ORM())) }
+func NewFromRepo(r *db.Repo) *Closer {
+	return New(r, store.NewApprovalExtStore(r.ORM()), db.ChatActivity(r))
+}
 
 // ResolvePendingApproval closes a pending approval no one can act on any more
 // with status (EXPIRED or CANCELLED), recording reason and actionTaken, and
@@ -81,7 +90,7 @@ func (c *Closer) ResolvePendingApproval(ctx context.Context, id string, status i
 		return false, nil
 	}
 	// The chat may stop reading AWAITING_INPUT.
-	if err := c.repo.EmitChatActivityIfChanged(ctx, closed.ChatID); err != nil {
+	if err := c.activity.EmitChatActivityIfChanged(ctx, closed.ChatID); err != nil {
 		logging.WarnContext(ctx, "Failed to announce chat activity after closing an approval", "approvalID", id, "chatID", closed.ChatID, "error", err)
 	}
 	return true, nil

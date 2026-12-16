@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
@@ -258,6 +259,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Projects:        store.NewProjectExtStore(g.Database().ORM()),
 		Access:          g.Projectaccess(),
 		Installs:        store.NewProjectDaemonExtStore(g.Database().ORM()),
+		Catalogs:        machinecatalog.NewFromORM(g.Database().ORM(), g.Database()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
@@ -1359,6 +1361,10 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 
 // newChat constructs the chat handler (internal/handlers/chat).
 func (g *Graph) newChat() (*chat.Service, error) {
+	plans, err := newToolPlanning(g.Log, g.Cfg, g.Database())
+	if err != nil {
+		return nil, fmt.Errorf("planning: %w", err)
+	}
 	return chat.New(chat.Deps{
 		Logger:           g.Log,
 		Config:           g.Cfg,
@@ -1395,6 +1401,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat started on a project group (StartChatRequest.project_group_id).
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
+		Plans:         plans,
 	})
 }
 
@@ -1597,7 +1604,7 @@ func (g *Graph) newMessage() (*message.Service, error) {
 	return message.New(message.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.WithRepo(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Senders: store.NewThreadExtStore(g.Database().ORM()),
 	})
@@ -1889,7 +1896,7 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 	return tool_call.New(tool_call.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
 		Chats:     store.NewChatExtStore(g.Database().ORM()),
 		Temporal:  g.TemporalClient().Client,
@@ -2061,7 +2068,7 @@ func (g *Graph) newProviderbackoff() (providerbackoff.Service, error) {
 		Config:   g.Cfg,
 		Markers:  store.NewProviderBackoffExtStore(g.Database().ORM()),
 		Tx:       g.Database(),
-		Activity: g.Database(),
+		Activity: db.ChatActivity(g.Database()),
 	})
 	if err != nil {
 		return nil, err
