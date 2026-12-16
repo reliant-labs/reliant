@@ -648,7 +648,8 @@ the flags you pass change; the rest keep their current values.
 
 --selector is the labels a member's labels must contain (repeatable, or
 comma-separated key=value); without one a new pool selects pool=<name>.
---max-runs-per-member bounds the live runs the pool places on one member (0:
+--max-runs-per-member uniformly bounds the live runs this pool places on
+one member, regardless of CPU size or unrelated runs (0:
 no bound). --min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
