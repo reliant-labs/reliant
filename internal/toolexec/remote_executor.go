@@ -405,6 +405,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 		}
 		contextMap["worktree"] = worktree
 	}
+	if req.GroupFolder != "" {
+		contextMap[GroupFolderContextKey] = req.GroupFolder
+	}
 	if len(req.Repos) > 0 {
 		repos := make([]map[string]interface{}, 0, len(req.Repos))
 		for _, r := range req.Repos {
@@ -451,6 +454,12 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 // (rctx.ToolContext.RunWorkDir). Server-built, never from tool input; a daemon
 // older than the key ignores it and starts the command in the checkout.
 const RunWorkDirContextKey = "run_work_dir"
+
+// GroupFolderContextKey is the context-map key carrying a group chat's folder
+// (ToolRequest.GroupFolder) to the executing tool (rctx.ToolContext.GroupFolder).
+// Server-built, never from tool input; a daemon older than the key ignores it
+// and the call starts in the project's checkout, as it always did.
+const GroupFolderContextKey = "group_folder"
 
 // RunMachineContextKey is the context-map key carrying the run's daemon
 // selector (its id or name) to the executing tool (rctx.ToolContext.RunMachine),
