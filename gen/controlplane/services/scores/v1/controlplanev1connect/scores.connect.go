@@ -163,6 +163,12 @@ type ScoresServiceClient interface {
 	// again revises their scores), or skipped, which leaves the item to the
 	// other reviewers. An item another reviewer holds or has scored is refused.
 	//
+	// A scored decision is recorded first, with its scores, and its scores are
+	// then published to the org's tenant; a publication that fails is retried
+	// in the background until it succeeds, and the decision stands meanwhile
+	// (scores_pending). A revision waits until the reviewer's earlier scores of
+	// the item are published (FailedPrecondition scores_pending).
+	//
 	// forge:custom — see CreateAnnotationQueue.
 	DecideAnnotationItem(context.Context, *connect.Request[v1.DecideAnnotationItemRequest]) (*connect.Response[v1.DecideAnnotationItemResponse], error)
 }
@@ -434,6 +440,12 @@ type ScoresServiceHandler interface {
 	// scored, writing one human score per criterion valued (a reviewer deciding
 	// again revises their scores), or skipped, which leaves the item to the
 	// other reviewers. An item another reviewer holds or has scored is refused.
+	//
+	// A scored decision is recorded first, with its scores, and its scores are
+	// then published to the org's tenant; a publication that fails is retried
+	// in the background until it succeeds, and the decision stands meanwhile
+	// (scores_pending). A revision waits until the reviewer's earlier scores of
+	// the item are published (FailedPrecondition scores_pending).
 	//
 	// forge:custom — see CreateAnnotationQueue.
 	DecideAnnotationItem(context.Context, *connect.Request[v1.DecideAnnotationItemRequest]) (*connect.Response[v1.DecideAnnotationItemResponse], error)

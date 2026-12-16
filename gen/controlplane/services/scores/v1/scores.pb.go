@@ -3491,8 +3491,11 @@ func (x *DecideAnnotationItemRequest) GetComment() string {
 type DecideAnnotationItemResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Decision *AnnotationDecision    `protobuf:"bytes,1,opt,name=decision,proto3" json:"decision,omitempty"`
-	// The human scores it wrote, as stored.
-	Scores        []*Score `protobuf:"bytes,2,rep,name=scores,proto3" json:"scores,omitempty"`
+	// The human scores the decision recorded, as they are published.
+	Scores []*Score `protobuf:"bytes,2,rep,name=scores,proto3" json:"scores,omitempty"`
+	// True when some of the scores are not yet in the org's tenant: the
+	// decision is recorded and they are published in the background.
+	ScoresPending bool `protobuf:"varint,3,opt,name=scores_pending,json=scoresPending,proto3" json:"scores_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3539,6 +3542,13 @@ func (x *DecideAnnotationItemResponse) GetScores() []*Score {
 		return x.Scores
 	}
 	return nil
+}
+
+func (x *DecideAnnotationItemResponse) GetScoresPending() bool {
+	if x != nil {
+		return x.ScoresPending
+	}
+	return false
 }
 
 var File_services_scores_v1_scores_proto protoreflect.FileDescriptor
@@ -3843,10 +3853,11 @@ const file_services_scores_v1_scores_proto_rawDesc = "" +
 	"\aitem_id\x18\x03 \x01(\tR\x06itemId\x12<\n" +
 	"\aoutcome\x18\x04 \x01(\x0e2\".controlplane.v1.AnnotationOutcomeR\aoutcome\x128\n" +
 	"\x06values\x18\x05 \x03(\v2 .controlplane.v1.AnnotationValueR\x06values\x12\x18\n" +
-	"\acomment\x18\x06 \x01(\tR\acomment\"\x8f\x01\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\"\xb6\x01\n" +
 	"\x1cDecideAnnotationItemResponse\x12?\n" +
 	"\bdecision\x18\x01 \x01(\v2#.controlplane.v1.AnnotationDecisionR\bdecision\x12.\n" +
-	"\x06scores\x18\x02 \x03(\v2\x16.controlplane.v1.ScoreR\x06scores*\x88\x01\n" +
+	"\x06scores\x18\x02 \x03(\v2\x16.controlplane.v1.ScoreR\x06scores\x12%\n" +
+	"\x0escores_pending\x18\x03 \x01(\bR\rscoresPending*\x88\x01\n" +
 	"\tScoreType\x12\x1a\n" +
 	"\x16SCORE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SCORE_TYPE_NUMERIC\x10\x01\x12\x16\n" +

@@ -313,6 +313,12 @@ service ScoresService {
   // again revises their scores), or skipped, which leaves the item to the
   // other reviewers. An item another reviewer holds or has scored is refused.
   //
+  // A scored decision is recorded first, with its scores, and its scores are
+  // then published to the org's tenant; a publication that fails is retried
+  // in the background until it succeeds, and the decision stands meanwhile
+  // (scores_pending). A revision waits until the reviewer's earlier scores of
+  // the item are published (FailedPrecondition scores_pending).
+  //
   // forge:custom — see CreateAnnotationQueue.
   rpc DecideAnnotationItem(DecideAnnotationItemRequest) returns (DecideAnnotationItemResponse) {
     option (forge.v1.method) = {
@@ -982,6 +988,9 @@ message DecideAnnotationItemRequest {
 
 message DecideAnnotationItemResponse {
   AnnotationDecision decision = 1;
-  // The human scores it wrote, as stored.
+  // The human scores the decision recorded, as they are published.
   repeated Score scores = 2;
+  // True when some of the scores are not yet in the org's tenant: the
+  // decision is recorded and they are published in the background.
+  bool scores_pending = 3;
 }

@@ -40,7 +40,10 @@ type BrowserIngestKey struct {
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Set once revoked.
-	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	// Set for an APP key: the app the key is bound to. `frontend` is then the
+	// ClientApp's name and allowed_origins is empty. Unset for a browser key.
+	App           *ClientApp `protobuf:"bytes,10,opt,name=app,proto3" json:"app,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,22 +141,91 @@ func (x *BrowserIngestKey) GetRevokedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BrowserIngestKey) GetApp() *ClientApp {
+	if x != nil {
+		return x.App
+	}
+	return nil
+}
+
+// ClientApp is the mobile app an APP key is bound to (forge.ClientApp).
+type ClientApp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ios, android or react-native.
+	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
+	// The app's store identity: the iOS bundle id or the Android package name
+	// (com.example.app).
+	AppId         string `protobuf:"bytes,2,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientApp) Reset() {
+	*x = ClientApp{}
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientApp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientApp) ProtoMessage() {}
+
+func (x *ClientApp) ProtoReflect() protoreflect.Message {
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientApp.ProtoReflect.Descriptor instead.
+func (*ClientApp) Descriptor() ([]byte, []int) {
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ClientApp) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *ClientApp) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
 type EnsureKeyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	Frontend      string                 `protobuf:"bytes,2,opt,name=frontend,proto3" json:"frontend,omitempty"`
-	Origins       []string               `protobuf:"bytes,3,rep,name=origins,proto3" json:"origins,omitempty"`
+	// The forge frontend, or with `app` the ClientApp's name. Either way it is
+	// the key's name within the environment: one live key per name.
+	Frontend string `protobuf:"bytes,2,opt,name=frontend,proto3" json:"frontend,omitempty"`
+	// Required (at least one) for a browser key; must be empty with `app`. The
+	// handler enforces both: the field allows zero items so an app key can omit it.
+	Origins []string `protobuf:"bytes,3,rep,name=origins,proto3" json:"origins,omitempty"`
 	// The org this request acts in (docs/orgs.md). Unset: the caller's default
 	// org. A person must be a member of it; a machine credential may name only
 	// its own org.
-	OrgId         *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	OrgId *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// Set to mint an APP key for a mobile app instead of a browser key.
+	App           *ClientApp `protobuf:"bytes,5,opt,name=app,proto3,oneof" json:"app,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnsureKeyRequest) Reset() {
 	*x = EnsureKeyRequest{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -165,7 +237,7 @@ func (x *EnsureKeyRequest) String() string {
 func (*EnsureKeyRequest) ProtoMessage() {}
 
 func (x *EnsureKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -178,7 +250,7 @@ func (x *EnsureKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureKeyRequest.ProtoReflect.Descriptor instead.
 func (*EnsureKeyRequest) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{1}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EnsureKeyRequest) GetEnvironmentId() string {
@@ -209,6 +281,13 @@ func (x *EnsureKeyRequest) GetOrgId() string {
 	return ""
 }
 
+func (x *EnsureKeyRequest) GetApp() *ClientApp {
+	if x != nil {
+		return x.App
+	}
+	return nil
+}
+
 type EnsureKeyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Key   *BrowserIngestKey      `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -220,7 +299,7 @@ type EnsureKeyResponse struct {
 
 func (x *EnsureKeyResponse) Reset() {
 	*x = EnsureKeyResponse{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -232,7 +311,7 @@ func (x *EnsureKeyResponse) String() string {
 func (*EnsureKeyResponse) ProtoMessage() {}
 
 func (x *EnsureKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -245,7 +324,7 @@ func (x *EnsureKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureKeyResponse.ProtoReflect.Descriptor instead.
 func (*EnsureKeyResponse) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{2}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *EnsureKeyResponse) GetKey() *BrowserIngestKey {
@@ -277,7 +356,7 @@ type ListKeysRequest struct {
 
 func (x *ListKeysRequest) Reset() {
 	*x = ListKeysRequest{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -289,7 +368,7 @@ func (x *ListKeysRequest) String() string {
 func (*ListKeysRequest) ProtoMessage() {}
 
 func (x *ListKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -302,7 +381,7 @@ func (x *ListKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListKeysRequest) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{3}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListKeysRequest) GetEnvironmentId() string {
@@ -335,7 +414,7 @@ type ListKeysResponse struct {
 
 func (x *ListKeysResponse) Reset() {
 	*x = ListKeysResponse{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -347,7 +426,7 @@ func (x *ListKeysResponse) String() string {
 func (*ListKeysResponse) ProtoMessage() {}
 
 func (x *ListKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -360,7 +439,7 @@ func (x *ListKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListKeysResponse) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{4}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListKeysResponse) GetKeys() []*BrowserIngestKey {
@@ -383,7 +462,7 @@ type RevokeKeyRequest struct {
 
 func (x *RevokeKeyRequest) Reset() {
 	*x = RevokeKeyRequest{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -395,7 +474,7 @@ func (x *RevokeKeyRequest) String() string {
 func (*RevokeKeyRequest) ProtoMessage() {}
 
 func (x *RevokeKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -408,7 +487,7 @@ func (x *RevokeKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeKeyRequest) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{5}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RevokeKeyRequest) GetKeyId() string {
@@ -434,7 +513,7 @@ type RevokeKeyResponse struct {
 
 func (x *RevokeKeyResponse) Reset() {
 	*x = RevokeKeyResponse{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +525,7 @@ func (x *RevokeKeyResponse) String() string {
 func (*RevokeKeyResponse) ProtoMessage() {}
 
 func (x *RevokeKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +538,7 @@ func (x *RevokeKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeKeyResponse.ProtoReflect.Descriptor instead.
 func (*RevokeKeyResponse) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{6}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RevokeKeyResponse) GetKey() *BrowserIngestKey {
@@ -473,7 +552,7 @@ var File_services_browser_ingest_v1_browser_ingest_proto protoreflect.FileDescri
 
 const file_services_browser_ingest_v1_browser_ingest_proto_rawDesc = "" +
 	"\n" +
-	"/services/browser_ingest/v1/browser_ingest.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xed\x02\n" +
+	"/services/browser_ingest/v1/browser_ingest.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9b\x03\n" +
 	"\x10BrowserIngestKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1a\n" +
@@ -486,13 +565,20 @@ const file_services_browser_ingest_v1_browser_ingest_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\x96\x01\n" +
+	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12,\n" +
+	"\x03app\x18\n" +
+	" \x01(\v2\x1a.controlplane.v1.ClientAppR\x03app\">\n" +
+	"\tClientApp\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x15\n" +
+	"\x06app_id\x18\x02 \x01(\tR\x05appId\"\xd1\x01\n" +
 	"\x10EnsureKeyRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1a\n" +
 	"\bfrontend\x18\x02 \x01(\tR\bfrontend\x12\x18\n" +
 	"\aorigins\x18\x03 \x03(\tR\aorigins\x12\x1a\n" +
-	"\x06org_id\x18\x04 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
-	"\a_org_id\"b\n" +
+	"\x06org_id\x18\x04 \x01(\tH\x00R\x05orgId\x88\x01\x01\x121\n" +
+	"\x03app\x18\x05 \x01(\v2\x1a.controlplane.v1.ClientAppH\x01R\x03app\x88\x01\x01B\t\n" +
+	"\a_org_idB\x06\n" +
+	"\x04_app\"b\n" +
 	"\x11EnsureKeyResponse\x123\n" +
 	"\x03key\x18\x01 \x01(\v2!.controlplane.v1.BrowserIngestKeyR\x03key\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"\xb9\x01\n" +
@@ -529,35 +615,38 @@ func file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP() []byte {
 	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescData
 }
 
-var file_services_browser_ingest_v1_browser_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_services_browser_ingest_v1_browser_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_services_browser_ingest_v1_browser_ingest_proto_goTypes = []any{
 	(*BrowserIngestKey)(nil),      // 0: controlplane.v1.BrowserIngestKey
-	(*EnsureKeyRequest)(nil),      // 1: controlplane.v1.EnsureKeyRequest
-	(*EnsureKeyResponse)(nil),     // 2: controlplane.v1.EnsureKeyResponse
-	(*ListKeysRequest)(nil),       // 3: controlplane.v1.ListKeysRequest
-	(*ListKeysResponse)(nil),      // 4: controlplane.v1.ListKeysResponse
-	(*RevokeKeyRequest)(nil),      // 5: controlplane.v1.RevokeKeyRequest
-	(*RevokeKeyResponse)(nil),     // 6: controlplane.v1.RevokeKeyResponse
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*ClientApp)(nil),             // 1: controlplane.v1.ClientApp
+	(*EnsureKeyRequest)(nil),      // 2: controlplane.v1.EnsureKeyRequest
+	(*EnsureKeyResponse)(nil),     // 3: controlplane.v1.EnsureKeyResponse
+	(*ListKeysRequest)(nil),       // 4: controlplane.v1.ListKeysRequest
+	(*ListKeysResponse)(nil),      // 5: controlplane.v1.ListKeysResponse
+	(*RevokeKeyRequest)(nil),      // 6: controlplane.v1.RevokeKeyRequest
+	(*RevokeKeyResponse)(nil),     // 7: controlplane.v1.RevokeKeyResponse
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
 }
 var file_services_browser_ingest_v1_browser_ingest_proto_depIdxs = []int32{
-	7, // 0: controlplane.v1.BrowserIngestKey.created_at:type_name -> google.protobuf.Timestamp
-	7, // 1: controlplane.v1.BrowserIngestKey.updated_at:type_name -> google.protobuf.Timestamp
-	7, // 2: controlplane.v1.BrowserIngestKey.revoked_at:type_name -> google.protobuf.Timestamp
-	0, // 3: controlplane.v1.EnsureKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
-	0, // 4: controlplane.v1.ListKeysResponse.keys:type_name -> controlplane.v1.BrowserIngestKey
-	0, // 5: controlplane.v1.RevokeKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
-	1, // 6: controlplane.v1.BrowserIngestService.EnsureKey:input_type -> controlplane.v1.EnsureKeyRequest
-	3, // 7: controlplane.v1.BrowserIngestService.ListKeys:input_type -> controlplane.v1.ListKeysRequest
-	5, // 8: controlplane.v1.BrowserIngestService.RevokeKey:input_type -> controlplane.v1.RevokeKeyRequest
-	2, // 9: controlplane.v1.BrowserIngestService.EnsureKey:output_type -> controlplane.v1.EnsureKeyResponse
-	4, // 10: controlplane.v1.BrowserIngestService.ListKeys:output_type -> controlplane.v1.ListKeysResponse
-	6, // 11: controlplane.v1.BrowserIngestService.RevokeKey:output_type -> controlplane.v1.RevokeKeyResponse
-	9, // [9:12] is the sub-list for method output_type
-	6, // [6:9] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	8,  // 0: controlplane.v1.BrowserIngestKey.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 1: controlplane.v1.BrowserIngestKey.updated_at:type_name -> google.protobuf.Timestamp
+	8,  // 2: controlplane.v1.BrowserIngestKey.revoked_at:type_name -> google.protobuf.Timestamp
+	1,  // 3: controlplane.v1.BrowserIngestKey.app:type_name -> controlplane.v1.ClientApp
+	1,  // 4: controlplane.v1.EnsureKeyRequest.app:type_name -> controlplane.v1.ClientApp
+	0,  // 5: controlplane.v1.EnsureKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
+	0,  // 6: controlplane.v1.ListKeysResponse.keys:type_name -> controlplane.v1.BrowserIngestKey
+	0,  // 7: controlplane.v1.RevokeKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
+	2,  // 8: controlplane.v1.BrowserIngestService.EnsureKey:input_type -> controlplane.v1.EnsureKeyRequest
+	4,  // 9: controlplane.v1.BrowserIngestService.ListKeys:input_type -> controlplane.v1.ListKeysRequest
+	6,  // 10: controlplane.v1.BrowserIngestService.RevokeKey:input_type -> controlplane.v1.RevokeKeyRequest
+	3,  // 11: controlplane.v1.BrowserIngestService.EnsureKey:output_type -> controlplane.v1.EnsureKeyResponse
+	5,  // 12: controlplane.v1.BrowserIngestService.ListKeys:output_type -> controlplane.v1.ListKeysResponse
+	7,  // 13: controlplane.v1.BrowserIngestService.RevokeKey:output_type -> controlplane.v1.RevokeKeyResponse
+	11, // [11:14] is the sub-list for method output_type
+	8,  // [8:11] is the sub-list for method input_type
+	8,  // [8:8] is the sub-list for extension type_name
+	8,  // [8:8] is the sub-list for extension extendee
+	0,  // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_services_browser_ingest_v1_browser_ingest_proto_init() }
@@ -565,16 +654,16 @@ func file_services_browser_ingest_v1_browser_ingest_proto_init() {
 	if File_services_browser_ingest_v1_browser_ingest_proto != nil {
 		return
 	}
-	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1].OneofWrappers = []any{}
-	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3].OneofWrappers = []any{}
-	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5].OneofWrappers = []any{}
+	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2].OneofWrappers = []any{}
+	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4].OneofWrappers = []any{}
+	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_browser_ingest_v1_browser_ingest_proto_rawDesc), len(file_services_browser_ingest_v1_browser_ingest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
