@@ -1416,6 +1416,19 @@ func (r *Repo) ListDaemonsByUserID(ctx context.Context, userID string) ([]*Daemo
 	return daemons, nil
 }
 
+// ListDaemonsByMachineFingerprint returns the user's daemons that last
+// registered with fingerprint (store.ListDaemonsByMachineFingerprint).
+func (r *Repo) ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*Daemon, error) {
+	if userID == "" || fingerprint == "" {
+		return nil, fmt.Errorf("user ID and fingerprint cannot be empty")
+	}
+	daemons, err := store.ListDaemonsByMachineFingerprint(ctx, r.ORM(), userID, fingerprint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list daemons by machine fingerprint for user %s: %w", userID, err)
+	}
+	return daemons, nil
+}
+
 func (r *Repo) UpsertDaemonAttachment(ctx context.Context, att *DaemonAttachment) error {
 	if att == nil {
 		return fmt.Errorf("daemon attachment cannot be nil")
@@ -1573,6 +1586,11 @@ func (r *Repo) IsDaemonAttached(ctx context.Context, userID string, staleThresho
 		return false, fmt.Errorf("user ID cannot be empty")
 	}
 	return store.IsUserDaemonAttached(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
+}
+
+// ClaimOfflineDaemon atomically reserves an offline machine for registration.
+func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, now time.Time, staleThreshold time.Duration) (bool, error) {
+	return store.ClaimOfflineDaemon(ctx, r.ORM(), daemonID, userID, credentialOrg, now, now.Add(-staleThreshold))
 }
 
 // IsDaemonIDAttached reports whether the daemon has a fresh attachment lease.
@@ -2797,89 +2815,12 @@ func (r *Repo) workflowDrafts() (workflowdrafts.Service, error) {
 	return r.drafts, r.draftsErr
 }
 
-func (r *Repo) CreateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.CreateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) UpdateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) GetWorkflowDraft(ctx context.Context, id string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraft(ctx, id)
-}
-
-func (r *Repo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftBySlug(ctx, userID, slug)
-}
-
 func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
 	svc, err := r.workflowDrafts()
 	if err != nil {
 		return nil, err
 	}
 	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
-}
-
-func (r *Repo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*WorkflowDraftsBySlug, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
-}
-
-// Deprecated: use workflowdrafts.Service.GetWorkflowDraftByName. Kept as a
-// forwarder: the v1 contract removes an exported method only in a major.
-func (r *Repo) GetWorkflowDraftByName(ctx context.Context, userID, name string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftByName(ctx, userID, name)
-}
-
-// Deprecated: use workflowdrafts.Service.ListWorkflowDraftsByUser.
-func (r *Repo) ListWorkflowDraftsByUser(ctx context.Context, userID string) ([]*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.ListWorkflowDraftsByUser(ctx, userID)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinition.
-func (r *Repo) UpdateWorkflowDraftDefinition(ctx context.Context, id string, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinition(ctx, id, name, slug, definition, status)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinitionAtVersion.
-func (r *Repo) UpdateWorkflowDraftDefinitionAtVersion(ctx context.Context, id string, version int64, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinitionAtVersion(ctx, id, version, name, slug, definition, status)
 }
 
 // ==================== Preset Repository ====================

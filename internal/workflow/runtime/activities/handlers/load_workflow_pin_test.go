@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -128,7 +129,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	// replace the definition the run started with, and one the run started
 	// with still resolves after the owner edits it.
 	now = time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: "step", Slug: "step", Version: 1,
 		Definition: "name: step\ndescription: account-added-mid-run\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n",
 		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
@@ -141,10 +142,10 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	assert.Contains(t, string(unpinned.YAML), "account-added-mid-run", "a new run resolves the account workflow first, as before")
 
 	stepPin := unpinned.CatalogPin
-	draft, err := repo.GetWorkflowDraftBySlug(ctx, userID, "step")
+	draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, userID, "step")
 	require.NoError(t, err)
 	draft.Definition = strings.Replace(draft.Definition, "account-added-mid-run", "account-edited", 1)
-	require.NoError(t, repo.UpdateWorkflowDraft(ctx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).UpdateWorkflowDraft(ctx, draft))
 	child, err = activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "step", CatalogPin: stepPin})
 	require.NoError(t, err)
 	assert.Contains(t, string(child.YAML), "account-added-mid-run", "an edit to the account workflow does not reach a run pinned before it")

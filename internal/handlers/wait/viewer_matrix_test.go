@@ -14,5 +14,6 @@ func TestWaitServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	viewertest.RunService(t, f, NewTestWait(t), "reliant.v1.WaitService", nil)
+	svc := NewTestWait(t)
+	viewertest.RunService(t, f, svc, "reliant.v1.WaitService", nil)
 }
