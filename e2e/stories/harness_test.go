@@ -473,6 +473,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		MessageReads:      store.NewMessageExtStore(s.Repo.ORM()),
 		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
+		Plans:             planningtest.New(t, s.Repo),
 		Temporal:          s.Temporal,
 		Pause:             pause,
 	})

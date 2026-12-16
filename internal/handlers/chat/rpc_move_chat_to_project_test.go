@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -166,7 +167,7 @@ func TestMoveChatToProject_MovesChatPlansAndMachineAndLeavesANote(t *testing.T) 
 	chatID := f.chat(from, fromMain, &laptop)
 
 	planProject := from
-	require.NoError(t, f.repo.CreatePlan(f.ctx, &db.Plan{
+	require.NoError(t, planningtest.New(t, f.repo).CreatePlan(f.ctx, &db.Plan{
 		ID: uuid.NewString(), ThreadID: chatID, Title: "the plan", Status: 1, ProjectID: &planProject,
 		CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -182,7 +183,7 @@ func TestMoveChatToProject_MovesChatPlansAndMachineAndLeavesANote(t *testing.T) 
 	require.NotNil(t, row.ActiveDaemonID)
 	assert.Equal(t, laptop, *row.ActiveDaemonID, "the chat's machine has the new project, so it stays")
 
-	plans, err := f.repo.ListPlansByChatID(f.ctx, chatID)
+	plans, err := planningtest.New(t, f.repo).ListPlansByChatID(f.ctx, chatID)
 	require.NoError(t, err)
 	require.Len(t, plans, 1)
 	require.NotNil(t, plans[0].ProjectID)

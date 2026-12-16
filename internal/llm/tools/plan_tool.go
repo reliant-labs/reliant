@@ -325,7 +325,7 @@ func (p *CreatePlanTool) Execute(rctx *rctx.ToolContext, params CreatePlanParams
 		UpdatedAt:   time.Now(),
 	}
 
-	if err := p.repo.CreatePlan(rctx.Context, plan); err != nil {
+	if err := p.plans.CreatePlan(rctx.Context, plan); err != nil {
 		logging.Error("Failed to create plan", "error", err)
 		return NewTextErrorResponse(fmt.Sprintf("Failed to create plan: %v", err)), nil
 	}
@@ -359,7 +359,7 @@ func (p *CreatePlanTool) Execute(rctx *rctx.ToolContext, params CreatePlanParams
 			UpdatedAt:   time.Now(),
 		}
 
-		if err := p.repo.CreateTask(rctx.Context, task); err != nil {
+		if err := p.plans.CreateTask(rctx.Context, task); err != nil {
 			logging.Error("Failed to create task", "error", err, "plan_id", plan.ID)
 			// Continue creating other tasks even if one fails
 			continue
