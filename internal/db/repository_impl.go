@@ -912,6 +912,22 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
+// DecideApproval resolves an approval as UpdateApprovalStatus does and
+// records decidedBy, the person who approved or denied it (approvals.decided_by;
+// empty leaves it NULL, read as the chat's owner).
+func (r *Repo) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	now := time.Now()
+	if err := store.DecideApproval(ctx, r.ORM(), id, status, denialReason, actionTaken, metadata, &now, decidedBy); err != nil {
+		return err
+	}
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
+	if err != nil {
+		return err
+	}
+	// Activity may have changed from AWAITING_INPUT → RUNNING
+	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
+}
+
 // ==================== Stub implementations for remaining Repository methods ====================
 
 // These will be implemented as needed - returning clear errors for now
@@ -1447,15 +1463,6 @@ func (r *Repo) ListDaemonLocalModels(ctx context.Context, userID string) (map[st
 	return inventories, nil
 }
 
-// GetSettingValue returns a user-level setting's value, and whether it is set.
-func (r *Repo) GetSettingValue(ctx context.Context, userID, key string) (string, bool) {
-	setting, err := r.GetSetting(ctx, userID, nil, key)
-	if err != nil || setting == nil {
-		return "", false
-	}
-	return setting.Value, true
-}
-
 // TryAdvisoryLock takes dblock's session-level lock on key from the session
 // pool (SessionPool).
 //
@@ -1602,53 +1609,6 @@ func (r *Repo) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, 
 	return store.ListAttachedDaemonIDsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
 }
 
-// GetProjectWorkflowsJSON reads one column of the project config record: the
-// synced .reliant/workflows. It returns svcerr.NotFound when the
-// project has no record. Prefer it (and GetProjectPresetsJSON) to
-// store.GetProjectConfigRecord whenever that column is all a caller needs: the
-// full row carries every indexed skill body and can run to tens of MB.
-//
-// A value this Repo read before is served again while the record is
-// unchanged (catalogColumnCache).
-func (r *Repo) GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return r.projectConfigColumn(ctx, "project.workflows", projectID, store.GetProjectWorkflowsJSONVersioned)
-}
-
-// GetProjectPresetsJSON reads one column of the project config record: the
-// synced .reliant/presets. It returns svcerr.NotFound when the
-// project has no record. Cached as GetProjectWorkflowsJSON is.
-func (r *Repo) GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return r.projectConfigColumn(ctx, "project.presets", projectID, store.GetProjectPresetsJSONVersioned)
-}
-
-// projectConfigColumn reads one JSON column of projectID's config record
-// through the catalog column cache, svcerr.NotFound when there is none.
-func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string,
-	versioned func(ctx context.Context, db orm.Context, projectID string) (*string, string, bool, error),
-) (*string, error) {
-	value, found, err := r.catalogColumns().read(ctx, catalogColumnKey{column: column, projectID: projectID}, catalogColumnReads{
-		version: func(ctx context.Context) (string, bool, error) {
-			return store.ProjectConfigVersion(ctx, r.ORM(), projectID)
-		},
-		versioned: func(ctx context.Context) (*string, string, bool, error) {
-			return versioned(ctx, r.ORM(), projectID)
-		},
-	}, r.fillsCatalogColumns(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, store.MissingProjectConfig()
-	}
-	return value, nil
-}
-
 // EnsureMainWorktree gives the project its main worktree when it has none
 // (store.EnsureMainWorktree). Every path that creates a project calls it.
 func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
@@ -1789,71 +1749,6 @@ func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
 	return store.UnarchiveWorktree(ctx, r.ORM(), id)
 }
 
-func (r *Repo) CreateSetting(ctx context.Context, setting *Setting) error {
-	if setting == nil {
-		return fmt.Errorf("setting cannot be nil")
-	}
-	if setting.ID == "" {
-		return fmt.Errorf("setting ID cannot be empty")
-	}
-	if setting.UserID == "" {
-		return fmt.Errorf("setting user_id cannot be empty")
-	}
-	if setting.Key == "" {
-		return fmt.Errorf("setting key cannot be empty")
-	}
-
-	return store.UpsertSetting(ctx, r.ORM(), setting)
-}
-
-func (r *Repo) GetSetting(ctx context.Context, userID string, projectID *string, key string) (*Setting, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-	if key == "" {
-		return nil, fmt.Errorf("setting key cannot be empty")
-	}
-
-	return store.GetSetting(ctx, r.ORM(), userID, projectID, key)
-}
-
-func (r *Repo) ListSettings(ctx context.Context, userID string, projectID *string) ([]*Setting, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-
-	return store.ListSettings(ctx, r.ORM(), userID, projectID)
-}
-
-func (r *Repo) ListSettingsByKey(ctx context.Context, userID string, keyPattern string) ([]*Setting, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-	if keyPattern == "" {
-		return nil, fmt.Errorf("key pattern cannot be empty")
-	}
-
-	return store.ListSettingsByKey(ctx, r.ORM(), userID, keyPattern)
-}
-
-func (r *Repo) UpdateSetting(ctx context.Context, setting *Setting) error {
-	if setting == nil {
-		return fmt.Errorf("setting cannot be nil")
-	}
-	if setting.ID == "" {
-		return fmt.Errorf("setting ID cannot be empty")
-	}
-
-	return store.ReplaceSettingValue(ctx, r.ORM(), setting)
-}
-
-func (r *Repo) DeleteSetting(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("setting ID cannot be empty")
-	}
-	return store.RemoveSetting(ctx, r.ORM(), id)
-}
-
 // ==================== Settings Helper Methods ====================
 
 func (r *Repo) SetString(ctx context.Context, userID string, projectID *string, key, value string) error {
@@ -1861,7 +1756,13 @@ func (r *Repo) SetString(ctx context.Context, userID string, projectID *string, 
 }
 
 func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *string, key, value, valueType string) error {
-	setting, err := r.GetSetting(ctx, userID, projectID, key)
+	if userID == "" {
+		return fmt.Errorf("user_id cannot be empty")
+	}
+	if key == "" {
+		return fmt.Errorf("setting key cannot be empty")
+	}
+	setting, err := store.GetSetting(ctx, r.ORM(), userID, projectID, key)
 	if err != nil {
 		// If not found, create new setting
 		if svcerr.IsNotFound(err) {
@@ -1875,7 +1776,7 @@ func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *stri
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			}
-			return r.CreateSetting(ctx, newSetting)
+			return store.UpsertSetting(ctx, r.ORM(), newSetting)
 		}
 		return err
 	}
@@ -1883,7 +1784,7 @@ func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *stri
 	// Update existing setting
 	setting.Value = value
 	setting.ValueType = valueType
-	return r.UpdateSetting(ctx, setting)
+	return store.ReplaceSettingValue(ctx, r.ORM(), setting)
 }
 
 // ==================== Visibility Methods ====================
@@ -1924,90 +1825,6 @@ func (r *Repo) ListHiddenItemDefaults(ctx context.Context, itemType int32) ([]st
 	return store.ListHiddenItemDefaults(ctx, r.ORM(), itemType)
 }
 
-func (r *Repo) CreatePlan(ctx context.Context, plan *Plan) error {
-	if plan == nil {
-		return fmt.Errorf("plan cannot be nil")
-	}
-	if plan.ThreadID == "" {
-		return fmt.Errorf("thread ID is required")
-	}
-	if plan.Title == "" {
-		return fmt.Errorf("title is required")
-	}
-
-	return store.InsertPlan(ctx, r.ORM(), plan)
-}
-
-func (r *Repo) GetPlan(ctx context.Context, id string) (*Plan, error) {
-	if id == "" {
-		return nil, fmt.Errorf("plan ID cannot be empty")
-	}
-
-	return store.GetPlan(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListPlansByChatID(ctx context.Context, chatID string) ([]*Plan, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-
-	return store.ListPlansByChatID(ctx, r.ORM(), chatID)
-}
-
-// CopyChatPlansToThread copies every plan of sourceChatID, with its tasks,
-// onto targetThreadID as pending, in one statement, and returns how many
-// plans and tasks it wrote (store.CopyChatPlansToThread).
-func (r *Repo) CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error) {
-	if sourceChatID == "" {
-		return 0, 0, fmt.Errorf("source chat ID cannot be empty")
-	}
-	if targetThreadID == "" {
-		return 0, 0, fmt.Errorf("target thread ID cannot be empty")
-	}
-	return store.CopyChatPlansToThread(ctx, r.ORM(), sourceChatID, targetThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
-}
-
-// CopyChatPlans gives toThreadID a pending copy of every plan of fromChatID
-// and of their tasks, in one statement (store.CopyChatPlans). A branch
-// starts with its source chat's plans this way.
-func (r *Repo) CopyChatPlans(ctx context.Context, fromChatID, toThreadID string) error {
-	return store.CopyChatPlans(ctx, r.ORM(), fromChatID, toThreadID, int32(PlanStatusPending), int32(TaskStatusPending))
-}
-
-// ==================== Tasks ====================
-
-func (r *Repo) CreateTask(ctx context.Context, task *Task) error {
-	if task == nil {
-		return fmt.Errorf("task cannot be nil")
-	}
-	if task.PlanID == "" {
-		return fmt.Errorf("plan ID is required")
-	}
-	if task.Title == "" {
-		return fmt.Errorf("title is required")
-	}
-
-	return store.InsertTask(ctx, r.ORM(), task)
-}
-
-func (r *Repo) GetTask(ctx context.Context, id string) (*Task, error) {
-	if id == "" {
-		return nil, fmt.Errorf("task ID cannot be empty")
-	}
-
-	return store.GetTask(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListTasksByPlan(ctx context.Context, planID string) ([]*Task, error) {
-	if planID == "" {
-		return nil, fmt.Errorf("plan ID cannot be empty")
-	}
-
-	return store.ListTasksByPlan(ctx, r.ORM(), planID)
-}
-
-// ==================== Task Dependencies ====================
-
 // ==================== Planning (deprecated forwarders) ====================
 //
 // The plan, task and dependency calls of the agent planning tools live in
@@ -2025,72 +1842,6 @@ func (r *Repo) planning() (planning.Service, error) {
 	return r.planningSvc, r.planningErr
 }
 
-// GetPlanByThreadID returns the plan a thread works on.
-//
-// Deprecated: use planning.Service.GetPlanByThreadID.
-func (r *Repo) GetPlanByThreadID(ctx context.Context, threadID string) (*Plan, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetPlanByThreadID(ctx, threadID)
-}
-
-// UpdatePlan rewrites a plan row.
-//
-// Deprecated: use planning.Service.UpdatePlan.
-func (r *Repo) UpdatePlan(ctx context.Context, plan *Plan) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.UpdatePlan(ctx, plan)
-}
-
-// GetTaskByPosition returns the plan's task at a 0-indexed position.
-//
-// Deprecated: use planning.Service.GetTaskByPosition.
-func (r *Repo) GetTaskByPosition(ctx context.Context, planID string, position int) (*Task, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetTaskByPosition(ctx, planID, position)
-}
-
-// GetTaskStatsByPlan counts the plan's tasks by status.
-//
-// Deprecated: use planning.Service.GetTaskStatsByPlan.
-func (r *Repo) GetTaskStatsByPlan(ctx context.Context, planID string) (*TaskStats, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetTaskStatsByPlan(ctx, planID)
-}
-
-// UpdateTask rewrites a task row.
-//
-// Deprecated: use planning.Service.UpdateTask.
-func (r *Repo) UpdateTask(ctx context.Context, task *Task) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateTask(ctx, task)
-}
-
-// CreateTaskDependency links two tasks.
-//
-// Deprecated: use planning.Service.CreateTaskDependency.
-func (r *Repo) CreateTaskDependency(ctx context.Context, dep *TaskDependency) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.CreateTaskDependency(ctx, dep)
-}
-
 // ListDependenciesByPlan lists every dependency among the plan's tasks.
 //
 // Deprecated: use planning.Service.ListDependenciesByPlan.
@@ -2100,17 +1851,6 @@ func (r *Repo) ListDependenciesByPlan(ctx context.Context, planID string) ([]*Ta
 		return nil, err
 	}
 	return svc.ListDependenciesByPlan(ctx, planID)
-}
-
-// DeleteTaskDependencyByPair removes the dependency of one type between two tasks.
-//
-// Deprecated: use planning.Service.DeleteTaskDependencyByPair.
-func (r *Repo) DeleteTaskDependencyByPair(ctx context.Context, fromTaskID, toTaskID string, depType int32) error {
-	svc, err := r.planning()
-	if err != nil {
-		return err
-	}
-	return svc.DeleteTaskDependencyByPair(ctx, fromTaskID, toTaskID, depType)
 }
 
 // ==================== Background Processes ====================
@@ -2718,53 +2458,6 @@ func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...O
 	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
 }
 
-// CreateTriggerEvent records one firing. The insert is ON CONFLICT
-// (kind, dedupe_key) DO NOTHING, so created=false means a firing for that
-// key already existed and nothing was written. That constraint is what
-// makes "a chat starts exactly once" and "a retried scheduled fire cannot
-// launch twice" database guarantees rather than client conventions.
-func (r *Repo) CreateTriggerEvent(ctx context.Context, ev *core.TriggerEvent) (bool, error) {
-	if ev == nil {
-		return false, fmt.Errorf("trigger event cannot be nil")
-	}
-	if ev.DedupeKey == "" {
-		// An empty dedupe key would make every firing of this kind collide
-		// with every other one, which is far worse than a missing row: the
-		// second real firing would silently report "already launched".
-		return false, fmt.Errorf("trigger event dedupe key cannot be empty")
-	}
-	return store.InsertTriggerEventIfAbsent(ctx, r.ORM(), ev)
-}
-
-func (r *Repo) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
-	if dedupeKey == "" {
-		return nil, fmt.Errorf("trigger event dedupe key cannot be empty")
-	}
-	return store.GetTriggerEventByDedupe(ctx, r.ORM(), kind, dedupeKey)
-}
-
-// UpdateTriggerEventOutcome is store.UpdateTriggerEventOutcome.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventOutcome; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventOutcome(ctx context.Context, id string, outcome core.TriggerEventOutcome, detail string, chatID *string) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventOutcome(ctx, r.ORM(), id, outcome, detail, chatID)
-}
-
-// UpdateTriggerEventPayload is store.UpdateTriggerEventPayload.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventPayload; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventPayload(ctx context.Context, id string, payload map[string]any) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventPayload(ctx, r.ORM(), id, payload)
-}
-
 // ClaimRunEvents leases up to max undispatched events until leaseUntil.
 //
 // Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
@@ -2786,13 +2479,6 @@ func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, trigg
 		return nil, fmt.Errorf("user ID cannot be empty")
 	}
 	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// PriorTriggerFailures returns, for each triggerIDs[i], when its newest failed
-// firing in [before[i]-window, before[i]) occurred, nil when none
-// (store.PriorTriggerFailures).
-func (r *Repo) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
-	return store.PriorTriggerFailures(ctx, r.ORM(), userID, triggerIDs, before, window)
 }
 
 // ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
@@ -3198,32 +2884,8 @@ func (r *Repo) UpdateWorkflowDraftDefinitionAtVersion(ctx context.Context, id st
 
 // ==================== Preset Repository ====================
 
-func (r *Repo) CreatePreset(ctx context.Context, preset *Preset) (*Preset, error) {
-	return store.InsertPreset(ctx, r.ORM(), preset)
-}
-
-func (r *Repo) GetPresetBySlug(ctx context.Context, userID, slug string) (*Preset, error) {
-	return store.GetPresetBySlug(ctx, r.ORM(), userID, slug)
-}
-
-func (r *Repo) GetPresetBySlugAndProject(ctx context.Context, userID, slug, projectID string) (*Preset, error) {
-	return store.GetPresetBySlugAndProject(ctx, r.ORM(), userID, slug, projectID)
-}
-
 func (r *Repo) ListUserPresetsByProject(ctx context.Context, userID, projectID string) ([]*Preset, error) {
 	return store.ListUserPresetsByProject(ctx, r.ORM(), userID, projectID)
-}
-
-func (r *Repo) ListPresetsByTag(ctx context.Context, userID, tag, projectID string) ([]*Preset, error) {
-	return store.ListPresetsByTag(ctx, r.ORM(), userID, tag, projectID)
-}
-
-func (r *Repo) UpdatePreset(ctx context.Context, preset *Preset) (*Preset, error) {
-	return store.ReplacePreset(ctx, r.ORM(), preset)
-}
-
-func (r *Repo) DeletePreset(ctx context.Context, id string) error {
-	return store.RemovePreset(ctx, r.ORM(), id)
 }
 
 // ==================== Workflow Scenario Repository ====================

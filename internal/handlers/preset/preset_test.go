@@ -19,6 +19,7 @@ import (
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -46,7 +47,7 @@ func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
 		t.Fatalf("failed to create test project: %v", err)
 	}
 
-	service := NewTestPreset(t, WithPresetDeps(Deps{Repo: repo, Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
+	service := NewTestPreset(t, WithPresetDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo)}))
 	return service, repo, userID, projectID
 }
 
@@ -144,7 +145,7 @@ params:
 				"temperature": 0.9,
 			},
 		}
-		_, err := repo.CreatePreset(ctx, userPreset)
+		_, err := rowreads.Of(repo).CreatePreset(ctx, userPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -229,7 +230,7 @@ params:
 				"model": map[string]interface{}{"id": "claude-4.6-opus"},
 			},
 		}
-		_, err := repo.CreatePreset(ctx, userPreset)
+		_, err := rowreads.Of(repo).CreatePreset(ctx, userPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}

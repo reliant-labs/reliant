@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -35,7 +36,7 @@ func TestDetachProjectFromDaemon_DropsTheMachinesRowAndCatalog(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, p.cicdID, rows[0].DaemonID)
-	_, synced, err := p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
+	_, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
 	require.NoError(t, err)
 	assert.False(t, synced, "the detached machine's catalog is gone")
 	assert.Empty(t, p.unionWorkflows(t), "only the detached machine provided the workflow")
@@ -146,7 +147,7 @@ func TestSyncProjectConfigSnapshot_DropsADetachedMachinesSnapshot(t *testing.T) 
 	require.NoError(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 
 	assert.False(t, p.push(t, p.defaultID, 3000, []config.StoredWorkflow{release}, nil), "the detached machine's snapshot is dropped")
-	_, synced, err := p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
+	_, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
 	require.NoError(t, err)
 	assert.False(t, synced, "no catalog was recreated for the detached machine")
 	assert.True(t, p.push(t, p.cicdID, 3000, nil, nil), "an attached machine's snapshot is stored")

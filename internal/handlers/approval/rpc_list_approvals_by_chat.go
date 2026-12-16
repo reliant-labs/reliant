@@ -34,6 +34,9 @@ func approvalToProto(a *db.Approval) *reliantv1.Approval {
 		resolvedAt := a.ResolvedAt.Format(time.RFC3339)
 		proto.ResolvedAt = &resolvedAt
 	}
+	if a.DecidedBy != nil && *a.DecidedBy != "" {
+		proto.DecidedBy = a.DecidedBy
+	}
 
 	// Parse and populate structured metadata fields
 	if a.Metadata != nil {

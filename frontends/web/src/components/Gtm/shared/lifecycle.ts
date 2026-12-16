@@ -51,12 +51,21 @@ export const canEdit = (item: GtmItem) => !isHeld(item) && !out(item);
 export const editReturnsToReview = (item: GtmItem) => item.status === GtmItemStatus.APPROVED || item.status === GtmItemStatus.SCHEDULED;
 
 /**
- * An approved email, not held, with recipients and a subject: a person may
- * open it in their own mail app, send it there, and mark it sent
- * (MarkItemEmailSent).
+ * Template text left in an item that is not out yet, for a person to delete
+ * or fill (GtmItem.unfinished_markers: review notes, the investor update's
+ * Sources section, a [FOUNDER] placeholder). While any is left the service
+ * refuses to approve, schedule, send, share or publish it, and these pages
+ * offer none of that.
+ */
+export const isUnfinished = (item: GtmItem) => !out(item) && item.unfinishedMarkers.length > 0;
+
+/**
+ * An approved email, not held, with recipients and a subject, and nothing
+ * left to delete or fill: a person may open it in their own mail app, send
+ * it there, and mark it sent (MarkItemEmailSent).
  */
 export const canSendFromMailApp = (item: GtmItem) =>
-  isEmailItem(item) && !isHeld(item) && item.status === GtmItemStatus.APPROVED && item.emailTo.length > 0 && item.emailSubject.trim() !== "";
+  isEmailItem(item) && !isHeld(item) && !isUnfinished(item) && item.status === GtmItemStatus.APPROVED && item.emailTo.length > 0 && item.emailSubject.trim() !== "";
 
 /** The manual channel's step applies: a non-email item on a MANUAL channel, not out yet. */
 export const postsByHand = (item: GtmItem, channel: GtmChannel | undefined) => isManualChannel(channel) && !isEmailItem(item) && !out(item) && !isHeld(item);

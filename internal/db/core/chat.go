@@ -415,7 +415,10 @@ type ChatFilters struct {
 	// owns, in any org or none (every client before orgs).
 	Org *OrgScope
 	// AppName narrows the list to chats tagged with that app (chats.app_name).
-	AppName         *string
+	AppName *string
+	// ProjectGroupID narrows the list to chats started on that project group
+	// (chats.project_group_id), whatever their primary project.
+	ProjectGroupID  *string
 	State           *ChatState
 	ExcludeArchived bool
 	// SidebarOnly keeps only chats the sidebar lists: the view's

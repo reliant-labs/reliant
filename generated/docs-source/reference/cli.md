@@ -281,6 +281,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge env status`](#reliant-forge-env-status) | The one read view of an environment: bound release, rollout, health, verify, gates, ledger |
 | [`reliant forge env stop`](#reliant-forge-env-stop) | Suspend a HOSTED environment's workloads on the control plane (not local processes) |
 | [`reliant forge env up`](#reliant-forge-env-up) | Bring the whole dev loop up on this machine: build + deploy + host + frontend |
+| [`reliant forge env validate`](#reliant-forge-env-validate) | Check env declarations offline (an env document's schema and lowering, or its KCL), with no forge.yaml or control plane |
 | [`reliant forge env verify`](#reliant-forge-env-verify) | Prove, without deploying anything, that what forge would ship is what is running |
 | [`reliant forge evals`](#reliant-forge-evals) | Offline evals for LLM apps and models: run a suite, judge candidate against baseline, record the verdict, version datasets |
 | [`reliant forge evals check`](#reliant-forge-evals-check) | Compare a candidate's eval results with a baseline's: exit 0 pass, 1 regressed, 2 not proven |
@@ -601,7 +602,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge test quarantine add`](#reliant-forge-test-quarantine-add) | Quarantine a test: write its ci/quarantine/ entry |
 | [`reliant forge test quarantine list`](#reliant-forge-test-quarantine-list) | List the quarantined tests, overdue ones flagged |
 | [`reliant forge test quarantine remove`](#reliant-forge-test-quarantine-remove) | Remove a test's quarantine entry |
-| [`reliant forge test quarantine skip-regex`](#reliant-forge-test-quarantine-skip-regex) | Print the -skip pattern that skips every quarantined test (go) |
+| [`reliant forge test quarantine skip-regex`](#reliant-forge-test-quarantine-skip-regex) | Print the -skip pattern that skips every quarantined test (go; deprecated for capture lanes) |
 | [`reliant forge test report`](#reliant-forge-test-report) | Summarise a commit's recorded test runs: results, merged coverage, diff coverage (runs nothing) |
 | [`reliant forge test run`](#reliant-forge-test-run) | Run the project's own Taskfile lanes (`task <lane>`) as one recorded run; never runs `go test` itself |
 | [`reliant forge test runs`](#reliant-forge-test-runs) | List the recorded test runs, newest first (runs nothing) |
@@ -2547,6 +2548,15 @@ skip, waived, deferred, na), duration_ms, queued_ms, cached, and for a failed ch
 the findings {path, line, column, level, message} read from its log (go test, go
 vet / golangci-lint / buf `file:line:` lines, tsc). The exit status is unchanged.
 
+Test results are uploaded: the runs the test rows record (unit-tests, integration-tests)
+go to the project's control plane as `forge test report --upload` sends them, when
+forge.yaml's tests.upload says so (in CI by default) or --upload-tests asks; one line
+after the table, and --json's tests_upload, say what was uploaded. An upload that cannot
+happen never fails the gate unless --upload-tests=required (exit 4); a gate whose test
+rows all came from the verdict cache records, and uploads, nothing. --tests-event
+main|release|pr|local marks the runs (default: what --event implies: push is main, a
+pull request or merge group is pr), as `forge test report --event` does.
+
 Environment: CI_SKIP, CI_ONLY (checks or groups to run, with what they depend on),
 CI_FULL, CI_BASE, CI_NO_CACHE, CI_REPORT (also write the Markdown table to a file),
 CI_LOG_DIR, FORGE_CI_CACHE_DIR.
@@ -2569,11 +2579,14 @@ reliant forge ci gate [checks|test|integration|all|<lane>] [flags]
 | `--json` | `bool` | - | Print a forge.ci.gate/v1 document on stdout; progress and the table go to stderr |
 | `--list` | `bool` | - | Print the checks of the selected lanes (lane, group, name, scheduling) and exit |
 | `--no-cache` | `bool` | - | Run every check even when this tree already passed it (also CI_NO_CACHE=1) |
+| `--no-upload-tests` | `bool` | - | Upload no test run, even in CI |
 | `--only` | `stringSlice` | `[]` | Checks or groups to run, in addition to CI_ONLY (plus what they depend on) |
 | `--plan` | `bool` | - | Print the affected-mode decision (packages, build set, why each, per changed file) and exit without running anything |
 | `--report` | `string` | - | Also write the Markdown summary to this file (also CI_REPORT) |
 | `--skip` | `stringSlice` | `[]` | Check names to skip, in addition to CI_SKIP (still listed, as SKIPPED) |
+| `--tests-event` | `string` | - | Mark the uploaded test runs: main, release, pr or local (default: what --event implies) |
 | `--tier` | `string` | - | Run the gate as one CI event's tier: pr, queue (alias merge), main or full (see Tiers above) |
+| `--upload-tests` | `bool` | - | Upload the runs the test rows record to the control plane (default: in CI, or with tests.upload: always; --upload-tests=required: exit 4 when they cannot be) |
 
 ---
 
@@ -7872,6 +7885,7 @@ reliant forge env [flags]
 | [`status`](#reliant-forge-env-status) | The one read view of an environment: bound release, rollout, health, verify, gates, ledger |
 | [`stop`](#reliant-forge-env-stop) | Suspend a HOSTED environment's workloads on the control plane (not local processes) |
 | [`up`](#reliant-forge-env-up) | Bring the whole dev loop up on this machine: build + deploy + host + frontend |
+| [`validate`](#reliant-forge-env-validate) | Check env declarations offline (an env document's schema and lowering, or its KCL), with no forge.yaml or control plane |
 | [`verify`](#reliant-forge-env-verify) | Prove, without deploying anything, that what forge would ship is what is running |
 
 **Flags:**
@@ -8450,6 +8464,7 @@ reliant forge env deploy <environment> [version] [flags]
 | `--target-arch` | `string` | - | Override target GOARCH for cross-compilation (default: forge.yaml deploy.target_arch, then amd64) |
 | `--timeout` | `duration` | `0s` | Whole health-gate budget (default 15m hosted, 5m per resource self-managed) |
 | `--to` | `string` | - | With --offline-ledger: deploy this CACHED release instead of the current one — a release version, a cached promotion id, or `previous` (the release before the current one). The rollback for a bad release that took the control plane down. Refused if the release is not in this machine's offline copy (`forge env status <env>` lists what is) |
+| `--until-serving` | `bool` | - | Complete the hosted health gate at STABILIZING (serving), without waiting for SUCCEEDED. A later regression during the stability window will not fail this command |
 | `--verbose` | `bool` | - | Stream every build step's output (docker builds, dependency installs, framework builds) as it runs. By default each step prints one line with its duration, the full output goes to .forge/logs/<env>/deploy.log, and a failing step prints its last lines and that path |
 | `--wait` | `bool` | - | Block until the deploy is LIVE even when the control plane queues it on a person (billing): wait for them to act, up to --timeout. Without it a queued deploy prints what it waits on and the action URL, and exits 7 |
 | `--yes` | `bool` | - | Proceed without the interactive confirmation: "I read the plan". The paved CI path. The plan is still computed and printed |
@@ -11406,6 +11421,42 @@ reliant forge env up <environment> [-- <dev-server flags>] [flags]
 
 ---
 
+#### reliant forge env validate
+
+Check env declarations offline (an env document's schema and lowering, or its KCL), with no forge.yaml or control plane
+
+Check each env's declaration the way every command reads it, and contact nothing.
+
+For an env document (deploy/envs/<env>.yaml, .yml or .json) that is its
+apiVersion and env name, the env schema (`forge project schema env`), the
+lowering a KCL render would apply, and the entity model the document becomes;
+for a KCL env, the evaluation of deploy/kcl/<env>/main.k. Then the render's
+own refusals, and for an env with hosted workloads the control plane's
+admission rules, checked here. An env declared both ways is reported.
+
+No forge.yaml is needed: an observe-only repo (forge project new --kind
+observe) is found by its deploy/envs/. With no argument every declared env is
+checked; a path to a document checks that file. A document in deploy/envs/ is
+checked exactly as its env is by name (an env also declared in KCL is
+refused); any other file, a draft, gets the same checks and refusals as a
+document of this project.
+
+Exit codes: 0 every env checked is valid; 1 at least one is not (each error
+names the file and the field); 2 there is no env to check.
+
+```
+reliant forge env validate [<env>...] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | print {valid, envs: [{env, declared_by, valid, errors, workloads}]} |
+
+---
+
 #### reliant forge env verify
 
 Prove, without deploying anything, that what forge would ship is what is running
@@ -13149,7 +13200,8 @@ EXIT CODES — the command's own, so the CI step fails the way the check does:
   124    --timeout expired; the command was stopped
   126    the command could not be started
   127    the command was not found
-  128+S  the command was killed by signal S
+  128+S  the command was killed by signal S (not on Windows, where a killed
+         process has an exit code, so it reads as that exit)
   73     the command ran, but forge could not persist its evidence (write the
          document, or --record it). It outranks the command's status; the
          message carries that status.
@@ -13225,9 +13277,10 @@ Hooks:
   name and means the same. Neither is about the clone's merge driver for
   generated files: generate leaves git config alone and says once when the
   clone has no usable driver ('forge merge-driver install' wires it), unless
-  forge.yaml says git: {merge_driver: auto}, or says nothing in a clone that
-  already has forge's driver: then it keeps the driver pointed at the pinned
-  forge ('manual' stops that). FORGE_NO_MERGE_DRIVER=1 silences both.
+  forge.yaml says git: {merge_driver: auto}: then it keeps the driver pointed
+  at the pinned forge. When it says nothing, a driver the clone already has is
+  rewired only if it cannot run ('manual' stops that).
+  FORGE_NO_MERGE_DRIVER=1 silences both.
 
 Scoped:
   --scope <dir> (repeatable) refreshes only the derived contract files of
@@ -15212,7 +15265,9 @@ saturated: `forge machine slot pressure 40` makes every bulk waiter on this mach
 most) while /proc/pressure/cpu's some avg10 is above 40%, releasing them one at a time.
 FORGE_HEAVY_CPU_PRESSURE=<percent>[,<max wait>] or =off overrides it per process. Express
 waiters never wait on it, nor does a waiter whose cgroup or an ancestor has a cpu.weight above 100 (work its
-machine's daemon declared priority, such as a CI pipeline's).
+machine's daemon declared priority, such as a CI pipeline's). `forge machine slot pressure --load 1.5`
+also holds them while the 1-minute load average is above 1.5 × the online CPUs (it counts IO and memory
+stalls, which CPU pressure does not); FORGE_HEAVY_LOAD_CEILING=<factor> or =off overrides it per process.
 
 ```
 reliant forge machine slot
@@ -15238,8 +15293,15 @@ before queueing for a slot, --max-wait at most, and waiters are released one at 
 the machine is busy. Express waiters and priority ones (cpu.weight above 100 on their cgroup or an ancestor) never
 wait on it. `off` removes the file. FORGE_HEAVY_CPU_PRESSURE overrides it per process.
 
+--load <factor> writes the class's load-ceiling file: bulk waiters also wait while the 1-minute
+load average (/proc/loadavg) is above factor × the host's online CPUs. The load average counts
+tasks stalled on IO and memory, which CPU pressure does not, and tells a saturated many-CPU host
+apart where PSI barely moves. The same lanes are exempt and the same bound applies (--max-wait
+of the cpu-pressure setting, else 5m). `--load off` removes the file. FORGE_HEAVY_LOAD_CEILING
+overrides it per process. Either setting alone turns the admission on.
+
 ```
-reliant forge machine slot pressure <percent|off> [flags]
+reliant forge machine slot pressure [<percent|off>] [--load <factor|off>] [flags]
 ```
 
 **Flags:**
@@ -15247,6 +15309,7 @@ reliant forge machine slot pressure <percent|off> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--class` | `string` | `heavy` | Slot class |
+| `--load` | `string` | - | Also hold bulk waiters while the 1-minute load average is above <factor> × online CPUs (1.5), or off |
 | `--max-wait` | `duration` | `5m0s` | The longest one waiter waits on pressure |
 
 ---
@@ -15822,8 +15885,10 @@ without changing anything.
 Writing commands (generate, project upgrade, scaffold, ...) do not wire a
 clone that has no forge driver: they say, once per checkout and forge
 version, when it has no usable one. A clone that already has forge's driver
-(an earlier forge wired one, or install did) is kept wired and repaired by
-them, as before v1.8. forge.yaml decides it outright:
+(an earlier forge wired one, or install did) gets it repaired by them when it
+cannot run, and no git config write while it can; once per checkout and forge
+version they say what install would still update (new routes, a newer command
+shape). forge.yaml decides it outright:
 
   git:
     merge_driver: auto     # every writing command wires and repairs it
@@ -17514,7 +17579,9 @@ A regression is reported whatever else could not be read.
 --workflow prints a Reliant workflow that runs the digest on a schedule, keeps
 one GitHub issue per env holding the markdown, and opens one GitHub issue per
 new or regressed obs issue (once: it finds its own by the issue id in the
-title):
+title). Its input publish: pr keeps the report as a file instead
+(health_path, default ops/HEALTH.md), on the branch forge-obs/health-<env>
+with one pull request open from it; the default branch is never pushed:
 
   cli forge obs digest --workflow > .reliant/workflows/obs-digest.yaml
 
@@ -20678,6 +20745,11 @@ JSON schema forge.obs.session/v1. --fields takes dotted paths of:
   session.id
   session.interactions
   session.page_views
+  session.replay_duration_ms
+  session.replay_ended
+  session.replay_offset_ms
+  session.replay_playable
+  session.replay_started
   session.service
   session.started
   session.user_id
@@ -20742,8 +20814,14 @@ Real-user browser sessions: who hit errors, and which have a replay
 
 List the env's browser sessions that started in the range, newest first: the
 frontend (APP) and start time, user, entry path, length, page views,
-interactions, browser errors, whether a replay was recorded, and the session id
-(last column). [env] defaults to dev; --since defaults to 24h (at most 30d).
+interactions, browser errors, the replay (its recorded length, "unplayable"
+when no complete full snapshot of it arrived, "-" without one), and the session
+id (last column). [env] defaults to dev; --since defaults to 24h (at most 30d).
+
+A recording is often shorter than its session and starts later (the recorder
+starts on a sampled page load): replay_offset_ms and replay_duration_ms in
+--json say where it sits in the session. --has-replay includes recorded replays
+with incomplete snapshots; --replay-playable only selects replays the console can play.
 
 Read one with `cli forge obs session <id>`: a text timeline of what the user did.
 
@@ -20783,6 +20861,11 @@ JSON schema forge.obs.sessions/v1. --fields takes dotted paths of:
   sessions.id
   sessions.interactions
   sessions.page_views
+  sessions.replay_duration_ms
+  sessions.replay_ended
+  sessions.replay_offset_ms
+  sessions.replay_playable
+  sessions.replay_started
   sessions.service
   sessions.started
   sessions.user_id
@@ -20806,12 +20889,13 @@ reliant forge obs sessions [env] [flags]
 | `--all-instances` | `bool` | - | read every dev instance of the env, not only this checkout's |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--exclude-bots` | `bool` | - | leave out sessions whose client the platform typed a bot (a crawler) |
 | `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it (a starting point for obs query --sql) |
 | `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
 | `--filter` | `stringArray` | `[]` | attribute predicate key=value or key!=value (repeatable): an allowlisted key, or any attribute as span.attr.<k> (traces), log.attr.<k> (logs) or resource.attr.<k> |
 | `--from` | `string` | - | range start, RFC 3339 |
 | `--has-error` | `bool` | - | only sessions with at least one browser error |
-| `--has-replay` | `bool` | - | only sessions with a recorded replay |
+| `--has-replay` | `bool` | - | only sessions with a recorded replay, including incomplete snapshots |
 | `--instance` | `string` | - | read this dev `instance` of a hosted-dev env: its id (scope.instance.id, the control plane's) or its label (alice/fix-login, or the branch alone) as forge env up recorded it on this machine (default: this checkout's) |
 | `--instance-user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
 | `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
@@ -20819,6 +20903,7 @@ reliant forge obs sessions [env] [flags]
 | `--page-token` | `string` | - | resume from a next_page_token |
 | `--path` | `string` | - | only sessions whose entry path contains this, case-insensitive |
 | `--print-sql` | `bool` | - | alias of --explain |
+| `--replay-playable` | `bool` | - | only sessions with a replay the console can play (a recording whose every full snapshot lost a chunk is left out) |
 | `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
 | `--since` | `duration` | `24h0m0s` | how far back to read (ignored with --from) |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
@@ -21832,7 +21917,9 @@ Create a new internal package under internal/<name>/ with:
 
 It ends with a 'forge generate' run, which writes mock_gen.go and
 middleware_gen.go and wires the package into internal/app/compose.go, so
-the project lints clean straight away (--no-generate skips it). After you
+the project lints clean straight away (--no-generate skips it). A disowned
+compose.go is never edited: construct the package there yourself with
+<pkg>.NewInstrumented(deps), which the summary names. After you
 add methods to the service type, run 'forge generate' again.
 (--type adapter and --kind keep a hand-written contract.go.)
 
@@ -24155,7 +24242,8 @@ EXIT CODES — the command's own, so the CI step fails the way the check does:
   124    --timeout expired; the command was stopped
   126    the command could not be started
   127    the command was not found
-  128+S  the command was killed by signal S
+  128+S  the command was killed by signal S (not on Windows, where a killed
+         process has an exit code, so it reads as that exit)
   73     the command ran, but forge could not persist its evidence (write the
          document, or --record it). It outranks the command's status; the
          message carries that status.
@@ -25837,8 +25925,9 @@ var --base-url-env names) for an HTTP API with one base URL.
 
 It ends with a 'forge generate' run, which writes the package's mock and
 middleware_gen.go and wires it into internal/app/compose.go, so the next
-'forge lint' is green. --no-generate skips it; --dry-run prints the plan and
-writes nothing.
+'forge lint' is green. A disowned compose.go is never edited: construct the
+package there yourself with <pkg>.NewInstrumented(deps), which the summary
+names. --no-generate skips it; --dry-run prints the plan and writes nothing.
 
 Example:
   forge scaffold package cache
@@ -26659,9 +26748,31 @@ deterministic route for it in this tree, and the manual bump otherwise.
 --json prints the forge.dev/security-report/v1 document. --skip leaves a scanner
 out (repeatable: vulnerabilities, secrets, licenses, actions).
 
+--upload records the tree's SBOM on the control plane as the project's source
+scan (RecordSourceSBOM), with no release and no environment: run it in the
+repository's CI on its default branch and the project's vulnerabilities show on
+Reliant Cloud's vulnerability portfolio, rescanned daily against new advisories.
+The project is --project, else forge.yaml's name, else the project the env
+documents under deploy/envs name. The ref is --ref, else the branch the job or
+checkout is on; it is the default branch when it is the one the GitHub Actions
+event names (else origin/HEAD), or with --default-branch. Only a default-branch
+scan becomes the project's current one. A tree with uncommitted changes is not
+uploaded. The control plane is the one the scanned tree's forge project (the
+forge.yaml at or above it) declares, else Reliant Cloud; a tree in no forge
+project goes to Reliant Cloud. The project forge runs from never decides it.
+The credential is forge release record's: --token,
+FORGE_CONTROL_PLANE_TOKEN, `forge login`, or in a GitHub Actions job granted
+"permissions: id-token: write" the job's own identity (sbom:write, minted on a
+protected ref). A project with no hosted project is recorded by name: signed
+in as a person, name the organization to record it in with --org (a token
+records in its own org). The outcome is the document's "upload" and one line
+on stderr.
+
 Exit codes: 0 nothing blocks and every scanner ran; 1 a finding blocks; 2 a
 scanner could not run (missing tool, offline database): an unscanned tree is
-never a pass.
+never a pass. With --upload, a scan that would exit 0 exits 4 when the upload
+was refused (no sign-in or scope, or a control plane that does not take source
+SBOMs yet) and 2 when it failed; a scan that exits 1 or 2 keeps its code.
 
 ```
 reliant forge security scan [dir] [flags]
@@ -26672,10 +26783,16 @@ reliant forge security scan [dir] [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--default-branch` | `bool` | - | with --upload: record the ref as the repository's default branch (default: detected from the GitHub Actions event, else origin/HEAD) |
 | `--history` | `bool` | - | scan every commit of the checkout for secrets, not only the files on disk |
 | `--json` | `bool` | - | print the forge.dev/security-report/v1 document |
+| `--org` | `string` | - | with --upload: the organization to record it in when the project is not a hosted project (needed for a person's forge login; a token's org is its own) |
+| `--project` | `string` | - | with --upload: the project to record it under (default: forge.yaml's name, else the env documents' project) |
+| `--ref` | `string` | - | with --upload: the branch scanned (default: the CI job's or the checkout's branch) |
 | `--remote-licenses` | `bool` | - | ask the npm, PyPI and Go module registries for licenses the lockfiles do not record (network) |
 | `--skip` | `stringSlice` | `[]` | leave a scanner out: vulnerabilities, secrets, licenses, actions (repeatable, or comma-separated) |
+| `--token` | `string` | - | with --upload: a control-plane token with sbom:write or deploy:write (default: FORGE_CONTROL_PLANE_TOKEN, forge login, or the GitHub Actions job's identity) |
+| `--upload` | `bool` | - | record the tree's SBOM on the control plane as the project's source scan (shown on the vulnerability portfolio, rescanned daily) |
 
 ---
 
@@ -26902,7 +27019,9 @@ saturated: `forge machine slot pressure 40` makes every bulk waiter on this mach
 most) while /proc/pressure/cpu's some avg10 is above 40%, releasing them one at a time.
 FORGE_HEAVY_CPU_PRESSURE=<percent>[,<max wait>] or =off overrides it per process. Express
 waiters never wait on it, nor does a waiter whose cgroup or an ancestor has a cpu.weight above 100 (work its
-machine's daemon declared priority, such as a CI pipeline's).
+machine's daemon declared priority, such as a CI pipeline's). `forge machine slot pressure --load 1.5`
+also holds them while the 1-minute load average is above 1.5 × the online CPUs (it counts IO and memory
+stalls, which CPU pressure does not); FORGE_HEAVY_LOAD_CEILING=<factor> or =off overrides it per process.
 
 ```
 reliant forge slot
@@ -26928,8 +27047,15 @@ before queueing for a slot, --max-wait at most, and waiters are released one at 
 the machine is busy. Express waiters and priority ones (cpu.weight above 100 on their cgroup or an ancestor) never
 wait on it. `off` removes the file. FORGE_HEAVY_CPU_PRESSURE overrides it per process.
 
+--load <factor> writes the class's load-ceiling file: bulk waiters also wait while the 1-minute
+load average (/proc/loadavg) is above factor × the host's online CPUs. The load average counts
+tasks stalled on IO and memory, which CPU pressure does not, and tells a saturated many-CPU host
+apart where PSI barely moves. The same lanes are exempt and the same bound applies (--max-wait
+of the cpu-pressure setting, else 5m). `--load off` removes the file. FORGE_HEAVY_LOAD_CEILING
+overrides it per process. Either setting alone turns the admission on.
+
 ```
-reliant forge slot pressure <percent|off> [flags]
+reliant forge slot pressure [<percent|off>] [--load <factor|off>] [flags]
 ```
 
 **Flags:**
@@ -26937,6 +27063,7 @@ reliant forge slot pressure <percent|off> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--class` | `string` | `heavy` | Slot class |
+| `--load` | `string` | - | Also hold bulk waiters while the 1-minute load average is above <factor> × online CPUs (1.5), or off |
 | `--max-wait` | `duration` | `5m0s` | The longest one waiter waits on pressure |
 
 ---
@@ -27396,7 +27523,8 @@ Run a test lane's command unchanged and record its results (plumbing)
 
 Runs <command> exactly as given (no shell, stdin and environment passed
 through) and exits with its exit status: 128+n when signal n killed it, 127
-when it was not found. Signals sent to capture are forwarded to it.
+when it was not found. Signals sent to capture are forwarded to it. The one
+exception is a failure that was only quarantined tests' (below).
 
 The command's stdout is read as a `go test -json` stream: each line is stored,
 secret-scrubbed, in <run>/<lane>/results.json, and printed as the text `go test`
@@ -27419,6 +27547,25 @@ disk or a bad --lane is a warning on stderr; the command runs regardless.
 Without --run, FORGE_TEST_RUN is the run, else a new one is begun. With
 FORGE_TESTS=off the command runs and nothing is recorded.
 
+A quarantined test still runs and is recorded, and its failure does not fail
+the lane. When the command fails and every failure in its `go test -json`
+stream is a test ci/quarantine/go/ names (a subtest's failure counts as its
+top-level test's), capture exits 0 and prints, on stderr, one line per test:
+
+  QUARANTINED FAIL <package> <Test> (owner <who>, expires <when>[, OVERDUE])
+
+The record keeps the failure (results.json, and capture.json's exit_code; its
+"quarantined" lists the forgiven tests), so flake scoring still sees it. The
+judgment is conservative: a build failure, a package that failed with no
+failing test, package-level output it cannot explain, a test that never
+finished with nothing to say why, any panic or timeout, a cut-off stream, an
+exit status other than 1 or a -failfast run keeps the command's status. A
+panic or timeout is never forgiven, even in a quarantined test: it ends the
+package's test binary, so the package's later tests did not run, and a skip
+is not a pass. An overdue entry is still forgiven; `forge lint`'s
+quarantine-overdue rule reports it. --quarantine off (or
+FORGE_TEST_QUARANTINE=off) judges nothing.
+
 --no-record runs and prints the command the same way and records nothing (no
 run, no lane; --lane is not needed): the inner loop, `task test:short`, which
 re-runs on every edit and whose results no report should count.
@@ -27430,7 +27577,7 @@ nowhere, so without it a package whose slow tests all skipped shows the same
 "ok" as one where they passed.
 
 ```
-reliant forge test capture (--run <dir> --lane <name> [--results <file>] | --no-record) -- <command> [args...] [flags]
+reliant forge test capture (--run <dir> --lane <name> [--results <file>] | --no-record) [--quarantine on|off] -- <command> [args...] [flags]
 ```
 
 **Flags:**
@@ -27440,6 +27587,7 @@ reliant forge test capture (--run <dir> --lane <name> [--results <file>] | --no-
 | `--format` | `string` | - | Format of --results: go-json, junit or vitest (default: detected) |
 | `--lane` | `string` | - | Lane name: letters, digits, '-' and '_' (e.g. unit, integration, web) |
 | `--no-record` | `bool` | - | Run and print the command, record nothing (the inner loop: task test:short) |
+| `--quarantine` | `string` | `on` | on: a failure that was only quarantined tests' (ci/quarantine/go/) exits 0; off: the command's status, always (also FORGE_TEST_QUARANTINE=off) |
 | `--render` | `string` | `auto` | How a go test -json stream is printed: auto (verbose when the command passes -v), text, verbose or raw |
 | `--results` | `string` | - | Report file the command writes (JUnit XML, Vitest JSON), copied into the lane after it exits |
 | `--run` | `string` | - | Run directory to record into (default: $FORGE_TEST_RUN, else a new run) |
@@ -27745,17 +27893,22 @@ Manage the flaky-test quarantine list (ci/quarantine/)
 The quarantine list is one file per quarantined test,
 ci/quarantine/<lang>/<package dir>/<Test>.yaml (`_root` for the module's root
 package), so two quarantine changes never conflict. Each holds flat
-`key: value` lines: lang, package, test, issue, reason, signature,
-quarantined_at, expires_at, commit, run.
+`key: value` lines: lang, package, test, owner, issue, reason,
+signature, quarantined_at, expires_at, commit, run.
 
-The project's lanes skip every quarantined Go test:
+A quarantined test still runs and is recorded; its failure does not fail the
+lane. `forge test capture`, which every scaffolded lane and `forge ci gate`'s
+test rows run `go test` through, exits 0 when every failure in the stream was
+a quarantined test's, prints a QUARANTINED FAIL line for each, and keeps the
+failure in the record so flake scoring still sees it. (skip-regex, which
+skips the tests instead, is deprecated for lanes that go through capture.)
 
-  go test -skip "$(forge test quarantine skip-regex go)" ./...
-
-An entry expires 48h after it is written: the quarantine is the gap between
-detection and deletion. An expired entry stays applied and is reported
-overdue (list, forge test flakes). Delete the entry in the change that deletes
-the test or rewrites it as a deterministic test.
+An entry names its owner, who deletes or fixes the test, and expires 48h
+after it is written: the quarantine is the gap between detection and
+deletion, not a parking lot. An expired entry stays applied and is reported
+overdue (list, forge test flakes, and forge lint's quarantine-overdue rule).
+Delete the entry in the change that deletes the test or rewrites it as a
+deterministic test.
 
 ```
 reliant forge test quarantine [flags]
@@ -27768,7 +27921,7 @@ reliant forge test quarantine [flags]
 | [`add`](#reliant-forge-test-quarantine-add) | Quarantine a test: write its ci/quarantine/ entry |
 | [`list`](#reliant-forge-test-quarantine-list) | List the quarantined tests, overdue ones flagged |
 | [`remove`](#reliant-forge-test-quarantine-remove) | Remove a test's quarantine entry |
-| [`skip-regex`](#reliant-forge-test-quarantine-skip-regex) | Print the -skip pattern that skips every quarantined test (go) |
+| [`skip-regex`](#reliant-forge-test-quarantine-skip-regex) | Print the -skip pattern that skips every quarantined test (go; deprecated for capture lanes) |
 
 **Flags:**
 
@@ -27789,11 +27942,15 @@ or <package>:<Test>, where <package> is the import path or the directory
 relative to the module root (./internal/billing:TestRefund). A subtest
 quarantines its top-level test, which is what -skip addresses.
 
+--owner names who deletes or fixes the test; it defaults to this
+checkout's `git config user.email`. With neither, the entry has no owner,
+which forge lint's quarantine-unowned rule reports.
+
 A test already quarantined is left as it is (--force rewrites the entry).
 --expires 0 writes an entry that is never overdue.
 
 ```
-reliant forge test quarantine add <test-id> [--issue <url>] [--reason <text>] [--expires 48h] [flags]
+reliant forge test quarantine add <test-id> [--owner <who>] [--issue <url>] [--reason <text>] [--expires 48h] [flags]
 ```
 
 **Flags:**
@@ -27805,6 +27962,7 @@ reliant forge test quarantine add <test-id> [--issue <url>] [--reason <text>] [-
 | `--expires` | `duration` | `48h0m0s` | How long until the entry is overdue (0: never) |
 | `--force` | `bool` | - | Rewrite an existing entry |
 | `--issue` | `string` | - | The issue tracking the flake (its URL) |
+| `--owner` | `string` | - | Who deletes or fixes the test, an email or handle (default: git config user.email) |
 | `--reason` | `string` | - | Why the test is quarantined, in a few words |
 | `--run` | `string` | - | The run that showed it (a URL or run id) |
 | `--signature` | `string` | - | The failure signature it was quarantined for |
@@ -27815,10 +27973,11 @@ reliant forge test quarantine add <test-id> [--issue <url>] [--reason <text>] [-
 
 List the quarantined tests, overdue ones flagged
 
-Lists every entry under ci/quarantine/: one row per test with its expiry and
-issue. An entry past its expires_at is OVERDUE: it stays applied (the test
-is still skipped) until the change that deletes or rewrites the test removes
-it. --overdue lists only those (the port of quarantine.sh expired).
+Lists every entry under ci/quarantine/: one row per test with its owner,
+expiry and issue. An entry past its expires_at is OVERDUE: it stays applied
+(the test's failures are still forgiven, or it is still skipped) until the
+change that deletes or rewrites the test removes it. --overdue lists only
+those (the port of quarantine.sh expired).
 
 ```
 reliant forge test quarantine list [--overdue] [--json] [flags]
@@ -27854,7 +28013,7 @@ reliant forge test quarantine remove <test-id> [flags]
 
 #### reliant forge test quarantine skip-regex
 
-Print the -skip pattern that skips every quarantined test (go)
+Print the -skip pattern that skips every quarantined test (go; deprecated for capture lanes)
 
 Prints the `go test -skip` value that skips every quarantined Go test,
 ^(TestA|TestB)$, or nothing when none is quarantined (the port of
@@ -27862,6 +28021,11 @@ quarantine.sh go-skip). The names come from the entry file names alone. An
 overlay file named by $CI_QUARANTINE_EXTRA ("<package>\t<Test>" lines) adds
 to them. It always exits 0 for go: an unreadable list is an empty one, and the
 lanes then run every test, the safe direction.
+
+Deprecated for lanes that run through `forge test capture`: capture runs a
+quarantined test, records it and forgives its failure (the default), so the
+record keeps the evidence a skip throws away. Drop the -skip from such a lane.
+This command keeps working for lanes that do not go through capture.
 
 ```
 reliant forge test quarantine skip-regex <lang> [flags]
@@ -27914,6 +28078,29 @@ tests.upload: always (tests.upload: never turns it off). A control plane that
 does not record test runs yet, or an upload that fails, is one line on stderr
 and changes no exit code, unless --upload=required.
 
+--event main|release|pr|local marks the uploaded runs: what kind of run
+they are, for a gate outside any CI provider (a main gate, a release lane).
+main, release and pr record them as CI runs, and main names the default
+branch when the run recorded none; local records them as local runs. The
+mark is the upload's "event" in --json and on its stderr line.
+
+--slow ranks the slowest top-level tests over a window instead of reporting
+runs: the runs seen, median, p90 and
+longest time of each, its failures in the window and its flake state
+(healthy, suspected, flaky, quarantined, fixed, removed). --since (default
+30d) is the window, --lane keeps one lane's runs, --top (default 20) is the
+list's length, --json prints a forge.test.slow/v1 document.
+
+The runs come from the project's control plane when this machine is signed
+in to it and it records test runs, else from the local record
+(.forge/tests/runs/, every run in the window); --source local|control-plane
+picks one, and the document's "source" says which answered. The control plane
+is read in bounded steps: at most 200 lane runs (ListTestRuns, newest first),
+each run's 20 slowest tests as candidates (GetTestRun), and the 50 slowest
+candidates measured over their newest 50 runs (GetTest). The bounds are in
+--json's "bounds"; a test measured over fewer runs than it had is "sampled".
+--slow reads; it names no runs and takes none of the report's other flags.
+
 --gate-json writes the same gate document `forge ci verify-test-run --gate-json`
 writes, with its zero-evidence and mass-skip checks, so a deploy's tests gate
 keeps its meaning.
@@ -27929,9 +28116,15 @@ reliant forge test report [<run>...] [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--base` | `string` | - | Revision diff coverage and the delta are measured against (default: the run's recorded base, else the merge base with the default branch) |
 | `--commit` | `string` | - | Report every clean-tree run of this commit |
+| `--event` | `string` | - | Mark the uploaded runs: main, release, pr or local (main, release and pr record them as CI runs; main also on the default branch when they name none) |
 | `--format` | `string` | `text` | Output: text, json (forge.test.report/v1), lcov, cobertura or html |
 | `--gate-json` | `string` | - | Also write the verdict to `FILE` as a gate document (verify-test-run's shape), for `forge gate record` or `forge env deploy --gate` |
 | `--json` | `bool` | - | Same as --format json |
+| `--lane` | `string` | - | With --slow: only this lane's runs (unit, integration, e2e, ...) |
+| `--since` | `string` | `30d` | With --slow: the window, back from now (30d, 72h) |
+| `--slow` | `bool` | - | Rank the slowest top-level tests over --since instead: runs seen, median and p90 time, failures and flake state |
+| `--source` | `string` | `auto` | With --slow: where the runs are read: auto (the control plane when signed in and it records test runs, else the local record), control-plane or local |
+| `--top` | `int` | `20` | With --slow: how many tests to list |
 | `--upload` | `bool` | - | Record the report's clean-tree lane runs on the control plane (default: in CI, or with tests.upload: always; --upload=required: exit 4 when they cannot be recorded; --upload=false: never) |
 
 ---
@@ -28773,6 +28966,12 @@ Dockerfile (docker build --pull --no-cache, the project as context) and rescans
 its image: a finding still reported is still_present. With no docker, a
 Dockerfile fix is skipped (no docker to verify).
 
+--dry-run resolves the same plan and prints the commands each bump would run
+and the edits it would write (Bumps in --json, with every bump's status
+planned), running and writing nothing; read-only lookups (git ls-remote for a
+tag's commit, plutil reading an Xcode project) still run, so the preview
+resolves what the patch would. It cannot be combined with --verify or --pr.
+
 --pr refuses a tree with uncommitted changes, and, when the bump verified,
 commits it on forge/vuln-patch/<date>-<commit>, pushes, and opens the pull
 request with gh as you. --no-pr (the default) leaves the tree changed.
@@ -28793,6 +28992,7 @@ reliant forge vuln patch <env | dir> [<advisory-id>...] [flags]
 | `--allow-major` | `bool` | - | take a fix in a new major version when no fix is in the installed one |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--branch` | `string` | - | with --pr, the branch to commit on (default forge/vuln-patch/<date>-<commit>) |
+| `--dry-run` | `bool` | - | print the commands and edits each bump would make, and change nothing |
 | `--ecosystem` | `stringSlice` | `[]` | patch only these ecosystems: go, npm, pnpm, yarn, pip, poetry, uv, docker, actions, swiftpm, deno (repeatable, or comma-separated) |
 | `--json` | `bool` | - | print the forge.dev/vuln-patch/v1 document (forge project schema vuln-patch) |
 | `--no-pr` | `bool` | - | leave the tree changed and open nothing (the default) |
@@ -31273,7 +31473,8 @@ Lints workflow YAML files: rules about whether a workflow that validates will
 also behave when nobody is watching. Does every run end, does a failure reach
 someone, can a run hold a max_running slot forever, does a step fetch into the
 shared checkout, is a secret written into the file, do the scenarios fire every
-trigger and expect every ending.
+trigger and expect every ending. A template or CEL expression that does not
+parse is an error too: a workflow that does not compile never lints clean.
 
 Every finding names its rule and links to the rule's section of the docs. An
 error fails (exit 1); a warning is reported. `reliant workflow validate` runs the same

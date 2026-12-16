@@ -56,6 +56,10 @@ const (
 	blogErrRender      = "render_failed"
 	blogErrFailed      = "publish_failed"
 	blogErrChanged     = "changed_since_approval"
+	// blogErrUnfinished is a held post whose text still has a drafting
+	// template's review notes or placeholders (UnfinishedMarkers): a hold
+	// pressed before the guard existed.
+	blogErrUnfinished = "unfinished_draft"
 )
 
 func blogURL(r *store.GtmBlog) string {
@@ -294,6 +298,9 @@ func (s *service) PublishItemToBlog(ctx context.Context, actor Actor, in Publish
 			return conflict(row.ID, *in.ExpectedRevision, row.Revision)
 		case deref(row.ChannelID) != deref(blog.ChannelID):
 			return invalid("id", "the post is not on the blog's channel; move it to that channel first")
+		}
+		if err := refuseUnfinished(row.ID, row.Title, row.EmailSubject, row.BodyMd, "publish it"); err != nil {
+			return err
 		}
 		switch _, err := s.store.LivePublication(ctx, actor.OrgID, row.ID, deref(row.ChannelID)); {
 		case err == nil:
@@ -683,9 +690,18 @@ func (s *service) RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublis
 		}
 		post := BlogReadyPost{ItemID: row.ID, Title: row.Title, Revision: row.Revision, ScheduledAt: row.ScheduledAt}
 		st := ItemStatus(row.Status)
-		if row.Revision != h.ItemRevision || hostedBlogHash(row.ID, row.Revision, row.Title, row.BodyMd) != h.ApprovalHash ||
-			(st != ItemApproved && st != ItemScheduled) {
-			if err := s.store.ReleasePublication(ctx, actor.OrgID, h.ID, h.ApprovalHash, PublicationRelease{FailureCode: blogErrChanged, At: now}); err != nil {
+		code := ""
+		switch {
+		case row.Revision != h.ItemRevision || hostedBlogHash(row.ID, row.Revision, row.Title, row.BodyMd) != h.ApprovalHash ||
+			(st != ItemApproved && st != ItemScheduled):
+			code = blogErrChanged
+		case len(UnfinishedMarkers(row.Title, row.EmailSubject, row.BodyMd)) > 0:
+			// Pressed before the guard: the approved hash does not say
+			// the text was ever checked, so it never goes out as it is.
+			code = blogErrUnfinished
+		}
+		if code != "" {
+			if err := s.store.ReleasePublication(ctx, actor.OrgID, h.ID, h.ApprovalHash, PublicationRelease{FailureCode: code, At: now}); err != nil {
 				return out, err
 			}
 			out.Released = append(out.Released, post)
