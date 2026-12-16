@@ -81,14 +81,18 @@ export function ResultsPanel({ campaignId, name, channels }: { campaignId: strin
 
 function ResultsBody({ res, channels }: { res: GetCampaignAttributionResponse; channels: GtmChannel[] }) {
   if (res.notTagged) {
+    // An ad's synced spend is the platform's, tagged links or not.
     return (
-      <p className="text-sm text-ink-muted" data-testid="gtm-results-not-tagged">
-        None of this campaign&apos;s links has been tagged yet. Turn on link tagging in{" "}
-        <Link href={gtmPath("settings")} className="font-medium text-ink underline underline-offset-2">
-          GTM settings
-        </Link>
-        : links to your sites in its drafts are then tagged when they are saved.
-      </p>
+      <div className="space-y-3">
+        <AdSpend res={res} />
+        <p className="text-sm text-ink-muted" data-testid="gtm-results-not-tagged">
+          None of this campaign&apos;s links has been tagged yet. Turn on link tagging in{" "}
+          <Link href={gtmPath("settings")} className="font-medium text-ink underline underline-offset-2">
+            GTM settings
+          </Link>
+          : links to your sites in its drafts are then tagged when they are saved.
+        </p>
+      </div>
     );
   }
   const cur = res.spendCurrency;

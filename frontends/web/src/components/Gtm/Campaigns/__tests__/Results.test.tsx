@@ -87,6 +87,19 @@ describe("ResultsPanel", () => {
     expect(await screen.findByTestId("gtm-results-not-tagged")).toHaveTextContent("None of this campaign's links has been tagged yet.");
   });
 
+  it("still shows a campaign's ad spend when none of its links is tagged", async () => {
+    render({
+      response: {
+        notTagged: true,
+        spendMinor: 12_000n,
+        spendCurrency: "USD",
+        adSpend: [create(GtmAttributionAdSpendSchema, { itemId: "it-ad", itemTitle: "Search ad", platform: GtmAdPlatform.GOOGLE_ADS, spendMinor: 12_000n, currency: "USD", impressions: 900n, clicks: 40n })],
+      },
+    });
+    expect(await screen.findByTestId("gtm-results-not-tagged")).toBeInTheDocument();
+    expect(screen.getByTestId("gtm-results-ad-spend")).toHaveTextContent("$120.00");
+  });
+
   it("says so when nothing came in", async () => {
     render({ response: { caveat, rows: [], channels: [] } });
     expect(await screen.findByTestId("gtm-results-empty")).toBeInTheDocument();
