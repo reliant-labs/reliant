@@ -58,6 +58,9 @@ type Deps struct {
 	Access projectaccess.Service
 	// Installs is the machine's checkout rows (ProjectDaemons, deps.go).
 	Installs ProjectDaemons
+	// Catalogs stores the project config snapshots a machine pushes
+	// (MachineCatalogs, deps.go).
+	Catalogs MachineCatalogs
 	// Checkouts is the machine's checkout lock and detachments
 	// (store.ProjectDaemonDetachmentExtStore).
 	Checkouts MachineCheckouts
@@ -154,6 +157,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Checkouts == nil {
 		return fmt.Errorf("tools_daemon: Deps.Checkouts is required")
+	}
+	if d.Catalogs == nil {
+		return fmt.Errorf("tools_daemon: Deps.Catalogs is required")
 	}
 	if d.Projects == nil {
 		return fmt.Errorf("tools_daemon: Deps.Projects is required")
