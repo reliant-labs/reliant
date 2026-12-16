@@ -67,9 +67,11 @@
 #              files the diff's own web modules reach (-web-full reached), and
 #              the whole vitest suite in the release gate. A Go
 #              test this change adds or edits that runs over the per-test budget
-#              fails it (-test-budget auto). Recorded (-capture) as lanes short
-#              and web-affected of one forge test run, which never changes
-#              the verdict (scripts/test-capture.sh)
+#              fails it (-test-budget auto). Each Go package it selects
+#              that scripts/go-test-budgets.txt lists runs in a step of its
+#              own under that -timeout, the rest under 5m. Recorded (-capture)
+#              as lanes short (short-budget-<n>) and web-affected of one forge
+#              test run, which never changes the verdict (scripts/test-capture.sh)
 #   typecheck  scripts/web-typecheck.sh: frontends/web's `tsgo -b` (app, tests,
 #              gen, node configs), incremental on state this checkout wrote,
 #              when the web lane is selected or anything under

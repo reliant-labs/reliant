@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -211,10 +212,19 @@ func TestGolangciChangedPlan(t *testing.T) {
 		"{ printf '%s\\n' \"$*\"; printf 'GOFLAGS=%s\\n' \"$GOFLAGS\"; } > \""+argsFile+"\"\n"+
 		"[ \"$FAKE_FINDING\" = 1 ] && { echo 'kept/kept.go:3:1: finding (fake)'; exit 1; }\n"+
 		"exit 0\n")
+	// A slot a parent holds (FORGE_SLOT_HELD) drops the lock as --in-slot
+	// does; the deadline is run.timeout scaled by the host's load (1x..6x).
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "FORGE_SLOT_HELD=") {
+			env = append(env, kv)
+		}
+	}
+	timeoutRe := regexp.MustCompile(` --timeout=([0-9]+)m `)
 	for _, tc := range []struct {
-		finding, inSlot bool
-		lock            string
-	}{{false, false, "--allow-serial-runners"}, {true, false, "--allow-serial-runners"}, {false, true, "--allow-parallel-runners"}} {
+		finding, inSlot, held bool
+		lock                  string
+	}{{false, false, false, "--allow-serial-runners"}, {true, false, false, "--allow-serial-runners"}, {false, true, false, "--allow-parallel-runners"}, {false, false, true, "--allow-parallel-runners"}} {
 		finding := tc.finding
 		_ = os.Remove(argsFile)
 		args := []string{"scripts/golangci-changed.sh", "--base", base}
@@ -223,7 +233,10 @@ func TestGolangciChangedPlan(t *testing.T) {
 		}
 		cmd = exec.Command("bash", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "PATH="+lint+":"+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=v2.14.0")
+		cmd.Env = append(append([]string{}, env...), "PATH="+lint+":"+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=v2.14.0")
+		if tc.held {
+			cmd.Env = append(cmd.Env, "FORGE_SLOT_HELD=heavy:0:test")
+		}
 		if finding {
 			cmd.Env = append(cmd.Env, "FAKE_FINDING=1")
 		}
@@ -239,7 +252,15 @@ func TestGolangciChangedPlan(t *testing.T) {
 		if rerr != nil {
 			t.Fatalf("finding=%v: golangci-lint run was never invoked: %v\n%s", finding, rerr, b)
 		}
-		want := "run " + tc.lock + " --new-from-rev=" + base + " --whole-files ./added/a ./kept\nGOFLAGS=-mod=mod -trimpath\n"
+		m := timeoutRe.FindStringSubmatch(string(got))
+		if m == nil {
+			t.Fatalf("finding=%v: golangci-lint invoked without a --timeout:\n%s", finding, got)
+		}
+		// The temporary repository has no .golangci.yml: 20m, times 1..6.
+		if n, _ := strconv.Atoi(m[1]); n < 20 || n > 120 || n%20 != 0 {
+			t.Errorf("finding=%v: --timeout=%sm, want 20m scaled 1x..6x", finding, m[1])
+		}
+		want := "run " + tc.lock + " --timeout=" + m[1] + "m --new-from-rev=" + base + " --whole-files ./added/a ./kept\nGOFLAGS=-mod=mod -trimpath\n"
 		if string(got) != want {
 			t.Errorf("finding=%v: golangci-lint invoked as\n%s\nwant\n%s", finding, got, want)
 		}

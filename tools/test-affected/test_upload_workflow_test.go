@@ -65,10 +65,11 @@ func TestMainTestUploadHoldsOIDC(t *testing.T) {
 	if !reflect.DeepEqual(j.Permissions, want) {
 		t.Errorf("test-upload permissions %v, want exactly %v", j.Permissions, want)
 	}
-	for _, clause := range []string{"github.event_name == 'push'", "github.ref == 'refs/heads/main'", "github.repository == 'reliant-labs/reliant'"} {
-		if !strings.Contains(j.If, clause) {
-			t.Errorf("test-upload if=%q lacks %q: id-token is for main's own code", j.If, clause)
-		}
+	// Pin the conjunction, not just the presence of clauses: an OR or a
+	// trailing `|| true` would expose the upload identity to PR code.
+	const mainOnly = "${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'reliant-labs/reliant' }}"
+	if j.If != mainOnly {
+		t.Errorf("test-upload if=%q, want %q: id-token is for main's own code", j.If, mainOnly)
 	}
 	if j.ContinueOnError != true {
 		t.Error("test-upload must be continue-on-error")

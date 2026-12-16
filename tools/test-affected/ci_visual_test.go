@@ -292,6 +292,30 @@ func TestVisualNightlyWorkflow(t *testing.T) {
 	if fail.If != "${{ !cancelled() && steps.gate.outputs.verdict != 'pass' }}" {
 		t.Errorf("the failing step if=%q: a mismatch and an error must both fail the run", fail.If)
 	}
+
+	// Execute the surviving workflow's verdict mapping, not just its text.
+	// The child reads only fixture files; workflow inputs were read above.
+	requireShellTools(t)
+	for _, tc := range []struct {
+		rc, verdict string
+	}{{"0", "pass"}, {"1", "mismatch"}, {"2", "error"}, {"127", "error"}} {
+		t.Run(tc.verdict+tc.rc, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeExec(t, filepath.Join(dir, "scripts", "visual-gate.sh"), "#!/usr/bin/env bash\nexit "+tc.rc+"\n")
+			writeExec(t, filepath.Join(dir, "git"), "#!/usr/bin/env bash\necho fixture-sha\n")
+			output := filepath.Join(dir, "output")
+			ok, log := ciShellIn(t, dir, gate.Run, map[string]string{
+				"RUNNER_TEMP": dir, "GITHUB_OUTPUT": output, "PATH": dir + ":" + os.Getenv("PATH"),
+			})
+			got, err := os.ReadFile(output)
+			if !ok || err != nil || !strings.Contains(string(got), "verdict="+tc.verdict+"\n") {
+				t.Fatalf("gate exit %s: ok=%v err=%v output=%s log=%s", tc.rc, ok, err, got, log)
+			}
+		})
+	}
 }
 
 // TestVisualStaleIssueScript runs .github/scripts/visual-stale-issue.sh
