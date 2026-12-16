@@ -319,10 +319,7 @@ func (s *Service) RegisterOutboundConnection(
 		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Replaced old daemon connection (outbound)", "userID", userID, "daemonID", daemonID)
 	}
 
-	s.notifyConnected(userID, daemonID)
-	if s.deps.StatePublisher != nil {
-		s.deps.StatePublisher.Connected(ctx, daemonID, userID, conn.daemonType, wireBuild(conn.build))
-	}
+	s.announceConnected(ctx, conn)
 	s.publishDaemonHeartbeat(context.Background(), userID, daemonID, time.Now().UTC(), nil)
 	s.publishDaemonListChanged(userID, daemonID)
 
