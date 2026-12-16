@@ -7,6 +7,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
+<<<<<<< HEAD
+=======
+	"github.com/reliant-labs/reliant/internal/auth"
+>>>>>>> refs/remotes/origin/main
 	"github.com/reliant-labs/reliant/internal/engineusage"
 )
 
@@ -17,6 +21,12 @@ func (s *Service) GetUsage(
 	ctx context.Context,
 	req *connect.Request[pb.GetUsageRequest],
 ) (*connect.Response[pb.GetUsageResponse], error) {
+<<<<<<< HEAD
+=======
+	if err := requireCaller(ctx); err != nil {
+		return nil, err
+	}
+>>>>>>> refs/remotes/origin/main
 	dims, err := groupBy(req.Msg.GetGroupBy())
 	if err != nil {
 		return nil, svcerr.Wrap(err)
@@ -51,3 +61,16 @@ func (s *Service) GetUsage(
 	}
 	return connect.NewResponse(&pb.GetUsageResponse{Rows: rows, NextPageToken: page.NextPageToken}), nil
 }
+<<<<<<< HEAD
+=======
+
+// requireCaller refuses a request that carries no authenticated caller
+// before anything is read. engineusage resolves the caller's org itself; this
+// is the same refusal, made where the handler can be seen to scope by caller.
+func requireCaller(ctx context.Context) error {
+	if userID, ok := auth.GetUserIDFromContext(ctx); !ok || userID == "" {
+		return svcerr.Wrap(svcerr.Unauthenticated("user ID not found in context"))
+	}
+	return nil
+}
+>>>>>>> refs/remotes/origin/main

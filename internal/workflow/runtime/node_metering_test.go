@@ -15,6 +15,10 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
+<<<<<<< HEAD
+=======
+	"go.temporal.io/sdk/temporal"
+>>>>>>> refs/remotes/origin/main
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -73,8 +77,13 @@ func TestNodeMetering_ARetrySendsTheSameKey(t *testing.T) {
 		root := &ExecutionContext{WorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID}
 		ctx = startRunAttribution(ctx, &LoadedWorkflow{OrgID: "org-1", EngineMetered: true, EndUserID: "eu-1", EngineAppID: "app-1"}, root)
 		reportNodeExecution(ctx, root, "review", model.NodeTypeCallLLM)
+<<<<<<< HEAD
 		// The report runs beside the run; give its retry time to land.
 		return workflow.Sleep(ctx, time.Minute)
+=======
+		defer drainNodeExecutionReports(ctx)
+		return nil
+>>>>>>> refs/remotes/origin/main
 	})
 	require.True(t, env.IsWorkflowCompleted())
 	require.NoError(t, env.GetWorkflowError())
@@ -94,6 +103,72 @@ func TestNodeMetering_ARetrySendsTheSameKey(t *testing.T) {
 	assert.Equal(t, 2, dispatch.local, "both attempts ran locally")
 }
 
+<<<<<<< HEAD
+=======
+// Closure is requested after the failed attempt, while the report is waiting
+// for retry. No workflow timer keeps the execution artificially alive.
+func TestNodeMetering_DrainsRetryAtClosure(t *testing.T) {
+	for _, boundary := range []string{"complete", "cancel", "continue-as-new"} {
+		t.Run(boundary, func(t *testing.T) {
+			env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+			var mu sync.Mutex
+			var calls []types.ReportNodeExecutionInput
+			closing := false
+			delivered := false
+			env.RegisterActivityWithOptions(func(ctx context.Context, in types.ReportNodeExecutionInput) (types.ReportNodeExecutionOutput, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				calls = append(calls, in)
+				if activity.GetInfo(ctx).Attempt == 1 {
+					env.SignalWorkflow("report-failed", true)
+					return types.ReportNodeExecutionOutput{}, errors.New("transient outage")
+				}
+				assert.True(t, closing, "retry must cross the requested closure boundary")
+				delivered = true
+				return types.ReportNodeExecutionOutput{Outcome: "CHARGED"}, nil
+			}, activity.RegisterOptions{Name: reportNodeExecutionActivityName})
+
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				ctx, cancel := workflow.WithCancel(ctx)
+				root := &ExecutionContext{WorkflowID: workflow.GetInfo(ctx).WorkflowExecution.ID}
+				ctx = startRunAttribution(ctx, &LoadedWorkflow{OrgID: "org-1", EngineMetered: true}, root)
+				defer drainNodeExecutionReports(ctx)
+				reportNodeExecution(ctx, root, "work", model.NodeTypeRun)
+				var failed bool
+				workflow.GetSignalChannel(ctx, "report-failed").Receive(ctx, &failed)
+				mu.Lock()
+				closing = true
+				mu.Unlock()
+				switch boundary {
+				case "cancel":
+					cancel()
+					return ctx.Err()
+				case "continue-as-new":
+					return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, WorkflowInput{ExecContext: root})
+				default:
+					return nil
+				}
+			})
+			require.True(t, env.IsWorkflowCompleted())
+			switch boundary {
+			case "cancel":
+				require.True(t, temporal.IsCanceledError(env.GetWorkflowError()))
+			case "continue-as-new":
+				var can *workflow.ContinueAsNewError
+				require.ErrorAs(t, env.GetWorkflowError(), &can)
+			default:
+				require.NoError(t, env.GetWorkflowError())
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			require.True(t, delivered, "execution closed before delivery")
+			require.Len(t, calls, 2)
+			assert.Equal(t, calls[0], calls[1], "retry retains the completed node's identity")
+		})
+	}
+}
+
+>>>>>>> refs/remotes/origin/main
 // A node executed again at the same position — a loop's next turn, a router
 // or goto re-run — is the next ordinal; a sub-agent's node is a position of
 // its own, and the loop iteration is part of the node id.
@@ -242,7 +317,11 @@ edges:
 // Engine switch answering metered at the root load. It returns the reports
 // (sorted by node id and ordinal), the RuntimeContext every CallLLM carried,
 // and the run's start time.
+<<<<<<< HEAD
 func meteredRun(t *testing.T, metered bool) (*reportRecorder, []types.RuntimeContext, *dispatchCounts, time.Time) {
+=======
+func meteredRun(t *testing.T, metered bool, retry ...bool) (*reportRecorder, []types.RuntimeContext, *dispatchCounts, time.Time) {
+>>>>>>> refs/remotes/origin/main
 	t.Helper()
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
 	wf, err := wfyaml.ParseWorkflow([]byte(meteredRunYAML))
@@ -250,7 +329,11 @@ func meteredRun(t *testing.T, metered bool) (*reportRecorder, []types.RuntimeCon
 	wfJSON, err := protojson.Marshal(wf)
 	require.NoError(t, err)
 
+<<<<<<< HEAD
 	rec := &reportRecorder{}
+=======
+	rec := &reportRecorder{failFirst: len(retry) > 0 && retry[0]}
+>>>>>>> refs/remotes/origin/main
 	rec.register(env)
 	dispatch := watchDispatch(env, reportNodeExecutionActivityName)
 	var mu sync.Mutex
@@ -345,6 +428,26 @@ func TestNodeMetering_AMeteredRunReportsEachCompletedNodeOnce(t *testing.T) {
 	}
 }
 
+<<<<<<< HEAD
+=======
+func TestNodeMetering_DynamicWorkflowDrainsReports(t *testing.T) {
+	t.Parallel()
+	rec, _, _, _ := meteredRun(t, true, true)
+	calls := rec.snapshot()
+	require.Len(t, calls, 6, "all three completed nodes must finish their retry before DynamicWorkflow returns")
+	byNode := make(map[string][]reportCall)
+	for _, call := range calls {
+		byNode[call.in.NodeID] = append(byNode[call.in.NodeID], call)
+	}
+	require.Len(t, byNode, 3)
+	for _, attempts := range byNode {
+		require.Len(t, attempts, 2)
+		assert.Equal(t, int32(2), attempts[1].activity)
+		assert.Equal(t, attempts[0].in, attempts[1].in)
+	}
+}
+
+>>>>>>> refs/remotes/origin/main
 // The same run with Engine off reports nothing, and its model calls still
 // carry the run's attribution (the gateway stamps every run's charges).
 func TestNodeMetering_AnUnmeteredRunReportsNothingEndToEnd(t *testing.T) {

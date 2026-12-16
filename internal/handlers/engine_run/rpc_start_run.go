@@ -77,12 +77,17 @@ func (s *Service) StartRun(
 		IdempotencyKey: req.Msg.IdempotencyKey,
 	}
 	opts := runstart.Options{
-		Keyed:      req.Msg,
-		NoMachine:  plan.noMachine,
-		DaemonID:   req.Msg.GetCompute().GetDaemonId(),
-		EndUserID:  endUserID,
-		ProjectID:  plan.projectID,
-		CatalogPin: plan.catalogPin,
+		Keyed:     req.Msg,
+		DaemonID:  req.Msg.GetCompute().GetDaemonId(),
+		EndUserID: endUserID,
+		Prepare: func(ctx context.Context, opts runstart.Options) (runstart.Options, string, error) {
+			plan, err := s.planStart(ctx, userID, orgID, req.Msg)
+			if err != nil {
+				return opts, "", err
+			}
+			opts.NoMachine, opts.ProjectID, opts.CatalogPin = plan.noMachine, plan.projectID, plan.catalogPin
+			return opts, plan.workflow, nil
+		},
 		Admit: func(ctx context.Context) error {
 			if err := s.deps.Admission.Admit(ctx, orgID); err != nil {
 				return svcerr.Wrap(engineadmission.ServiceError(err))

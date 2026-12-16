@@ -88,7 +88,7 @@ type Worker struct {
 	LedgerPrune   *WriteLedgerPrune
 	Retention     *LedgerRetention
 	// RunRetention deletes finished runs' event logs and expired run-start
-	// idempotency keys (internal/db/run_retention.go).
+	// idempotency keys (internal/retention).
 	RunRetention *RunRetention
 	// ProjectPurge purges deleted projects once their restore window ends.
 	ProjectPurge *ProjectPurge

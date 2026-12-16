@@ -358,7 +358,7 @@ test.describe('Onboarding Flow', () => {
     await expect(dialog).toBeVisible();
 
     // First step is Compute — verify the heading is visible.
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible();
     // Both answers are on offer: the free one, preselected (#2657), and the
     // hosted machines one click away.
     await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeVisible();
@@ -637,7 +637,7 @@ test.describe('Onboarding Flow', () => {
     await expect(backButton).toBeVisible();
     await backButton.click();
 
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible({
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
       timeout: 5_000,
     });
   });
@@ -659,7 +659,7 @@ test.describe('Onboarding Flow', () => {
     await page.getByRole('dialog', { name: 'Onboarding setup' }).waitFor({ timeout: 10_000 });
 
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible({
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
       timeout: 5_000,
     });
   });
@@ -737,7 +737,7 @@ test.describe('Onboarding – Compute with no billing (the new-user default)', (
     await expect(dialog.getByPlaceholder(/Enter code/i)).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Redeem$/ })).toBeEnabled();
     // Still on Compute — the step did not navigate away.
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible();
   });
 });
 
@@ -774,7 +774,7 @@ test.describe('Onboarding – Failure Scenarios', () => {
     // wizard for a provisioning failure — Continue stays enabled (see
     // ProvisioningGate's "PARTIAL as well as COMPLETE" comment) alongside a
     // Try again retry.
-    await expect(dialog.getByText('Your machine')).toBeVisible({ timeout: 10_000 });
+    await expect(dialog.getByText('Your machine', { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(dialog.getByRole('button', { name: 'Continue' })).toBeEnabled();
     await expect(dialog.getByRole('button', { name: 'Try again' })).toBeEnabled();
   });
@@ -964,7 +964,7 @@ test.describe('Onboarding – Navigation Edge Cases', () => {
     await expect(dialog.getByText('Which AI should Reliant use?')).toBeVisible({ timeout: 10_000 });
 
     await dialog.getByRole('button', { name: /Back/i }).click();
-    await expect(dialog.getByRole('heading', { name: 'Choose your agent sandbox' })).toBeVisible({
+    await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible({
       timeout: 5_000,
     });
 

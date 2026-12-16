@@ -97,8 +97,12 @@ type upgradeDrain struct {
 	// status is what the heartbeat reports; nil is CURRENT.
 	status *reliantv1.DaemonUpgradeStatus
 	// draining is set once a managed daemon starts its drain; from then on
-	// it refuses new tool requests until it exits.
+	// it refuses new tool requests, and new daemon commands that start work
+	// (drain_commands.go), until it exits.
 	draining bool
+	// sealed is set when the drain completes (seal): from then on no daemon
+	// command is admitted, so the exit cuts off none it let in.
+	sealed   bool
 	deadline time.Time
 	exited   bool
 	changed  chan struct{}
@@ -448,11 +452,12 @@ func (d *daemonClient) runUpgradeDrain(ctx context.Context, req *reliantv1.Resta
 		defer u.onReturn()
 	}
 	_, restartWait, _, _ := u.durations()
-	if !u.waitForRunning(ctx, d.results.runningCount, nil) {
+	// Daemon commands the drain admitted count too (drain_commands.go).
+	if !u.waitForRunning(ctx, d.runningWork, nil) {
 		return
 	}
 
-	running := d.results.runningCount()
+	running := d.runningWork()
 	detail := "drained: no tool call is running; waiting to be restarted"
 	if running > 0 {
 		detail = fmt.Sprintf("drain deadline passed with %d tool call(s) still running; a restart interrupts them", running)
@@ -509,7 +514,10 @@ func (u *upgradeDrain) waitForRunning(ctx context.Context, running func() int, o
 		u.mu.Lock()
 		deadline := u.deadline
 		u.mu.Unlock()
-		if n == 0 || !time.Now().Before(deadline) {
+		// Done when nothing runs and admission could be sealed with nothing
+		// running (a command admitted since running() looked keeps the drain
+		// going), or at the deadline, which seals regardless.
+		if (n == 0 && u.seal(false)) || (!time.Now().Before(deadline) && u.seal(true)) {
 			return true
 		}
 		select {
@@ -562,6 +570,7 @@ func (d *daemonClient) refuseForUpgrade(s *gatewaySession, req *reliantv1.ToolRe
 		Content:      msg,
 		ErrorMessage: msg,
 		ErrorCode:    toolexec.ErrorCodeDaemonUpdating,
+		TraceContext: echoTraceContext(req.GetTraceContext()),
 	}}}
 	if err := d.reply(s, resp); err != nil {
 		logSendFailure(logPrefix+" Failed to refuse a tool request during an upgrade drain", err, "request_id", req.GetRequestId())

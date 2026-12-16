@@ -101,6 +101,11 @@ type toolExecutionContext struct {
 	// there (resolveCallCheckout): the request's project root, and the main
 	// checkout a run path is rebased onto.
 	checkout callCheckout
+
+	// groupFolder is the group chat's folder of its projects' checkouts on
+	// that machine, where the call starts (toolexec.ToolRequest.GroupFolder);
+	// "" runs it in its checkout, as every call did before (callGroupFolder).
+	groupFolder string
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -250,6 +255,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		ProjectPath:      tec.checkout.main.Path, // the project's checkout on the machine running the call
 		ProjectName:      tec.project.Name,
 		WorktreePath:     effectiveWorktreePath, // Uses override if set
+		GroupFolder:      tec.groupFolder,
 		Timeout:          toolexec.DefaultToolTimeout,
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
@@ -545,10 +551,21 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
 		})
 	}
+	// Never reinterpret calls generated for a group folder as primary-checkout
+	// calls, including when a pre-flight returned early or routing changed.
+	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
+			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
+			break
+		}
+	}
 	workingPath := rtx.ProjectPath
 	if workspace.path != "" {
 		workingPath = workspace.path
 	}
+	// A group chat's calls that run in its primary's checkout start in the
+	// chat's folder of its projects instead (callGroupFolder).
+	ctx = withBatchGroupFolder(ctx, workspace.groupFolder)
 
 	// Mail for the thread ends the batch's waits early; see
 	// execute_tools_preemption.go.
@@ -636,7 +653,8 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					}
 					call := meteredToolCall{name: toolName, callID: toolCallID, location: location, response: responseToolSet[toolName], turnParent: turnTraceParent(rtx)}
 					result := meter.run(ctx, call, func(callCtx context.Context) message.ToolResult {
-						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.blocked, activityID, workflowRunID, attemptNumber, workingPath)
+						callCtx = workspace.callContext(callCtx, toolName)
+						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolName), activityID, workflowRunID, attemptNumber, workingPath)
 					})
 
 					resultsChan <- toolCallResult{
@@ -992,7 +1010,11 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// on, and the next call re-resolves (cloning or switching machine
 	// unblocks it). A call in a branch worktree (Path set) runs without the
 	// main checkout.
+	namedProject := namesProject(message.ToolCall{Name: toolName, Input: tec.dispatchInput})
 	attached, refusal := a.routeCallProject(ctx, tec)
+	if !attached && !namedProject {
+		tec.groupFolder = callGroupFolder(ctx, tec)
+	}
 	if refusal == "" && !attached && tools.NeedsMachine(toolName) {
 		// A call that named its project skipped the batch's workspace check
 		// in runToolCall, which is the primary's: applied here, once it is
@@ -1656,7 +1678,7 @@ func (a *ExecuteToolsActivity) emitToolStatusWith(ctx context.Context, chatID, t
 	}
 
 	// Create chat_update (best-effort, don't fail on error)
-	if err := a.repo.EmitToolCallUpdate(ctx, chatID, update); err != nil {
+	if err := db.EmitToolCallUpdate(ctx, a.repo, chatID, update); err != nil {
 		// Log error but continue - status updates are best-effort. A write
 		// that ran out of context is the activity being cancelled or starved,
 		// which its wrapper reports: WARN, not a DB fault.

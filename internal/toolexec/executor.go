@@ -65,6 +65,12 @@ type ToolRequest struct {
 	ProjectPath  string // Absolute path to project root
 	ProjectName  string // Project display name
 	WorktreePath string // Absolute path to worktree (empty if using project path)
+	// GroupFolder is a group chat's folder of links to its projects'
+	// checkouts on the machine running the call (internal/groupworkspace),
+	// where a call that names no repo starts. Set by execute_tools only once
+	// that machine's daemon made the folder; it travels in the server-built
+	// context map (GroupFolderContextKey). Empty for every other call.
+	GroupFolder string
 
 	// Execution options
 	WorkingDir  string            // Override working directory (optional)

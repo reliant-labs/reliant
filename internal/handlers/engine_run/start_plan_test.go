@@ -54,7 +54,7 @@ func TestStartRunRefusesAnUnpublishedWorkflow(t *testing.T) {
 
 	_, err := b.client(b.appKey).StartRun(context.Background(), connect.NewRequest(&pb.StartRunRequest{Workflow: "nope"}))
 	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "%v", err)
-	require.Empty(t, f.runs.StartCalls())
+	require.Empty(t, f.startedWith)
 }
 
 // no_machine is allowed only for a version that needs no machine; one that
@@ -73,7 +73,7 @@ func TestStartRunNoMachineOnlyWhereTheVersionNeedsNone(t *testing.T) {
 	}))
 	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "%v", err)
 	require.Equal(t, errreason.NoMachine, reasonOf(err))
-	require.Empty(t, f.runs.StartCalls())
+	require.Empty(t, f.startedWith)
 
 	resp, err := c.StartRun(context.Background(), connect.NewRequest(&pb.StartRunRequest{Workflow: "builder"}))
 	require.NoError(t, err)

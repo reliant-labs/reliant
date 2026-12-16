@@ -53,6 +53,7 @@ import { useConsoleNavModel } from "./useConsoleNavModel";
 import { rememberEnv } from "./envScope";
 import { consolePath, isTestsPage, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
 import { severalModeOf, useSeveralApps } from "./severalProjects";
+import { blendEnvOf } from "./blend/blendScope";
 import { SeveralProjectSections } from "./severalProjectSections";
 import { AggregateHost } from "./aggregate/AggregateHost";
 import { AppScopeProvider } from "@/fixtures/scope";
@@ -102,12 +103,23 @@ function ConsoleLayoutInScope() {
   // ── 1–2. The Reliant project, the roster and the environment scope: the
   // same model the shell's nav draws this app's sections from. ──
   const model = useConsoleNavModel(forgeProject, pathname, search);
-  const { orgId, page, env, listed, projectId, candidates, roster, dashboardTitle, scope, platformWide, productAnalytics } = model;
+  const { orgId, page, listed, projectId, candidates, roster, dashboardTitle, platformWide, productAnalytics } = model;
   const pinnedEnv = pinnedEnvOf(page);
 
+  // Several projects in the shell (severalProjects.tsx): a list page shows every one of them, so
+  // the focused app's own state (nothing deployed, two checkouts) never stands in for the page.
+  const several = useSeveralApps();
+  const severalMode = several ? severalModeOf(page) : "one";
+  const across = !!several && severalMode !== "one";
+  // A blended page's environment is the URL's as it is, for every app on it, and the top bar
+  // offers every app's environments (blend/blendScope.ts), never the focused app's fallback.
+  const blendedEnv = !!several && (severalMode === "blended" || severalMode === "self");
+  const env = blendedEnv ? blendEnvOf(search) : model.env;
+  const scope = model.scope;
+
   useEffect(() => {
-    if (search.env && search.env === env) rememberEnv(forgeProject, env);
-  }, [search.env, env, forgeProject]);
+    if (!blendedEnv && search.env && search.env === env) rememberEnv(forgeProject, env);
+  }, [blendedEnv, search.env, env, forgeProject]);
 
   useEffect(() => {
     if (pinnedEnv || search.env === env) return;
@@ -116,7 +128,7 @@ function ConsoleLayoutInScope() {
 
   const setEnv = useCallback(
     (next: string) => {
-      rememberEnv(forgeProject, next);
+      if (!blendedEnv) rememberEnv(forgeProject, next);
       void navigate({
         to: ".",
         // A selected secret belongs to the environment it was selected in.
@@ -124,7 +136,7 @@ function ConsoleLayoutInScope() {
         replace: true,
       });
     },
-    [forgeProject, navigate]
+    [forgeProject, navigate, blendedEnv]
   );
 
   // ── 3. The chrome. ──
@@ -152,11 +164,6 @@ function ConsoleLayoutInScope() {
   const shellFocus = useShellLastPick((state) => state.focus);
   const undeployed = inShell && model.settled && roster.envs.length === 0 && !rosterReadFailed(roster);
   const deployProjectId = projectId ?? (shellFocus && !shellFocus.startsWith("app:") ? shellFocus : null);
-  // Several projects in the shell (severalProjects.tsx): a list page shows every one of them, so
-  // the focused app's own state (nothing deployed, two checkouts) never stands in for the page.
-  const several = useSeveralApps();
-  const severalMode = several ? severalModeOf(page) : "one";
-  const across = !!several && severalMode !== "one";
   const body = useMemo(
     () =>
       candidates && !across ? (
@@ -170,8 +177,8 @@ function ConsoleLayoutInScope() {
           {/* Tests need no deploy: a CI lane records runs before any release (TestsService RecordTestRun), so they keep their pages. */}
           {undeployed && !across && page.kind !== "overview" && !isTestsPage(page) ? (
             <AppSectionEmptyState page={page} projectId={deployProjectId} />
-          ) : several && severalMode === "aggregate" ? (
-            // A dedicated aggregate page (aggregate/registry.ts) stands in for the route's page: it is about every project in scope, not the focused one.
+          ) : several && severalMode === "blended" ? (
+            // A blended page (aggregate/registry.ts) stands in for the route's page: it is about every app in scope at once, not the focused one.
             <AggregateHost page={page} apps={several.apps} mode={several.mode} />
           ) : several && severalMode === "sections" ? (
             <SeveralProjectSections apps={several.apps}>
@@ -213,3 +220,4 @@ function ConsoleLayoutInScope() {
     </LedConsoleProvider>
   );
 }
+

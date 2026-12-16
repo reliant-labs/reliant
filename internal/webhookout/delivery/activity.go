@@ -72,7 +72,7 @@ func (a *Activities) Attempt(ctx context.Context, in DeliveryInput) (*AttemptOut
 	if err != nil {
 		return nil, err
 	}
-	if d.Status != core.WebhookDeliveryPending {
+	if d.DispatchGeneration != in.Generation || d.Status != core.WebhookDeliveryPending {
 		// Settled by an earlier run of this activity whose result was lost.
 		return &AttemptOutput{Status: d.Status, Attempt: d.Attempts}, nil
 	}
@@ -107,7 +107,7 @@ func (a *Activities) Attempt(ctx context.Context, in DeliveryInput) (*AttemptOut
 	latency := a.now().Sub(at)
 	succeeded := sendErr == nil && code >= 200 && code < 300
 	rec := core.WebhookDeliveryAttempt{
-		DeliveryID: d.ID, AttemptedAt: at, LatencyMs: int(latency.Milliseconds()), Succeeded: succeeded,
+		DeliveryID: d.ID, DispatchGeneration: in.Generation, AttemptedAt: at, LatencyMs: int(latency.Milliseconds()), Succeeded: succeeded,
 	}
 	if code != 0 {
 		rec.StatusCode = &code
@@ -133,7 +133,7 @@ func (a *Activities) Attempt(ctx context.Context, in DeliveryInput) (*AttemptOut
 
 // giveUp settles d as failed for reason.
 func (a *Activities) giveUp(ctx context.Context, d *core.WebhookDelivery, reason string) (*AttemptOutput, error) {
-	if err := a.d.Deliveries.FailWebhookDelivery(ctx, d.ID, reason, a.now()); err != nil {
+	if err := a.d.Deliveries.FailWebhookDeliveryGeneration(ctx, d.ID, d.DispatchGeneration, reason, a.now()); err != nil {
 		return nil, err
 	}
 	return &AttemptOutput{Status: core.WebhookDeliveryFailed, Attempt: d.Attempts, Note: reason}, nil
@@ -191,8 +191,11 @@ func (a *Activities) Settle(ctx context.Context, in SettleInput) error {
 	if err != nil {
 		return err
 	}
+	if d.DispatchGeneration != in.Generation || d.Status != core.WebhookDeliveryPending {
+		return nil
+	}
 	now := a.now()
-	if err := a.d.Deliveries.FailWebhookDelivery(ctx, d.ID, in.Reason, now); err != nil {
+	if err := a.d.Deliveries.FailWebhookDeliveryGeneration(ctx, d.ID, in.Generation, in.Reason, now); err != nil {
 		return err
 	}
 	ep, err := a.d.Endpoints.DisableFailingWebhookEndpoint(ctx, d.EndpointID, now.Add(-RetryWindow), now)

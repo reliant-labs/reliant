@@ -237,4 +237,17 @@ describe("RepoSelector — managing GitHub repository access", () => {
       screen.getByText(/doesn't change which repositories Reliant can see/i),
     ).toBeInTheDocument();
   });
+
+  it("shows a failed list as its sentence, not the [code] framing", () => {
+    mocks.reposQuery.isError = true;
+    mocks.reposQuery.error = new ConnectError("GitHub rate limit reached, try again in a minute", Code.ResourceExhausted);
+    try {
+      render(<RepoSelector onSelect={vi.fn()} />);
+      expect(screen.getByText("GitHub rate limit reached, try again in a minute")).toBeInTheDocument();
+      expect(screen.queryByText(/\[resource_exhausted\]/)).not.toBeInTheDocument();
+    } finally {
+      mocks.reposQuery.isError = false;
+      mocks.reposQuery.error = null;
+    }
+  });
 });

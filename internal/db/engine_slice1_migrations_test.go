@@ -11,10 +11,17 @@ import (
 
 // TestEngineSlice1Migrations proves, against a migrated database, what the
 // Reliant Engine slice-1 migrations leave behind and that the previous
-// release keeps working on it: 20261215081819_webhook_endpoints,
-// 20261215081820_published_workflow_catalog,
-// 20261215081821_engine_app_projects, 20261215081823_projects_engine_app_index
-// and 20261215081824_projects_kind_check_validate.
+<<<<<<< HEAD
+// release keeps working on it: 20261216031825_webhook_endpoints,
+// 20261216031826_published_workflow_catalog,
+// 20261216031827_engine_app_projects, 20261216031828_projects_engine_app_index
+// and 20261216031829_projects_kind_check_validate.
+=======
+// release keeps working on it: 20261215215846_webhook_endpoints,
+// 20261215215847_published_workflow_catalog,
+// 20261215215848_engine_app_projects, 20261215215849_projects_engine_app_index
+// and 20261215215850_projects_kind_check_validate.
+>>>>>>> refs/remotes/origin/main
 func TestEngineSlice1Migrations(t *testing.T) {
 	testkit.Slow(t, "a DB-backed test with many round trips to pgtest's Postgres")
 	t.Parallel()
@@ -162,7 +169,11 @@ func checkPublishedCatalogMigration(t *testing.T, raw *sql.DB) {
 }
 
 // beforeEngineSlice1 is projects_one_general_chat_per_user_org, the newest migration before
-// 20261215081819_webhook_endpoints.
+<<<<<<< HEAD
+// 20261216031825_webhook_endpoints.
+=======
+// 20261215215846_webhook_endpoints.
+>>>>>>> refs/remotes/origin/main
 const beforeEngineSlice1 = 20261215023952
 
 // TestEngineSlice1MigrationsKeepExistingRows boots the slice-1 migrations

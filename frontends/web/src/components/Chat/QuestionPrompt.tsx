@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { Check, Send, MessageSquare, ChevronRight } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { LinkifiedText } from "./LinkifiedText";
+import { SafeMarkdown } from "./SafeMarkdown";
 
 interface QuestionOption {
   label: string;
@@ -171,9 +171,9 @@ export function QuestionPrompt({ questions, onSubmit, inline = false }: Question
       )}
 
       {/* Question text */}
-      <p className="text-ui font-medium text-foreground mb-3 leading-relaxed">
-        <LinkifiedText text={current.question} />
-      </p>
+      <div className="text-ui font-medium text-foreground mb-3 leading-relaxed break-words">
+        <SafeMarkdown text={current.question} />
+      </div>
 
       <div>
         {/* Options + Other + Navigation */}
@@ -232,12 +232,12 @@ export function QuestionPrompt({ questions, onSubmit, inline = false }: Question
                       "text-ui block",
                       isSelected ? "text-foreground" : "text-foreground/80"
                     )}>
-                      <LinkifiedText text={option.label} />
+                      <SafeMarkdown text={option.label} inline />
                     </span>
                     {option.description && (
-                      <span className="text-ui text-muted-foreground leading-relaxed block mt-0.5">
-                        <LinkifiedText text={option.description} />
-                      </span>
+                      <div className="text-ui text-muted-foreground leading-relaxed mt-0.5 break-words">
+                        <SafeMarkdown text={option.description} />
+                      </div>
                     )}
                   </div>
                 </div>

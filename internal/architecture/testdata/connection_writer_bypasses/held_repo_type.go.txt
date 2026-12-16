@@ -1,0 +1,6 @@
+package fixture
+
+import "github.com/reliant-labs/forge/pkg/crud"
+
+// A zero Repo works too.
+var repo crud.Repo[Connection]

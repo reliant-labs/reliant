@@ -4,6 +4,7 @@ package credsandbox
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -503,11 +504,17 @@ func slotDir(env []string) string {
 }
 
 // ownCheckouts are the checkout holding cwd and, when cwd is in a Reliant
-// worktree (~/.reliant/worktrees/<project>/<name>/), every checkout of it.
+// worktree (~/.reliant/worktrees/<project>/<name>/), every checkout of it;
+// when cwd is a group chat's folder (~/.reliant/group-workspaces/<chat>/,
+// internal/groupworkspace), every checkout its links point to, as each would
+// be the command's own had it started there.
 func ownCheckouts(cwd, home string) []string {
 	var own []string
 	if c := checkoutRoot(cwd); c != "" {
 		own = append(own, c)
+	}
+	if home != "" {
+		own = append(own, groupFolderCheckouts(cwd, home)...)
 	}
 	if home != "" {
 		wts := canonicalDir(filepath.Join(home, ".reliant", "worktrees"))
@@ -520,6 +527,40 @@ func ownCheckouts(cwd, home string) []string {
 		}
 	}
 	return dedupe(own)
+}
+
+// groupFolderCheckouts are the checkouts behind the links of the group
+// chat's folder cwd is in or at, by their real paths; none when cwd is not in
+// one. Only cwd's own folder: never another chat's.
+func groupFolderCheckouts(cwd, home string) []string {
+	root := canonicalDir(filepath.Join(home, ".reliant", "group-workspaces"))
+	rel, err := filepath.Rel(root, cwd)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		return nil
+	}
+	folder := filepath.Join(root, strings.Split(rel, string(filepath.Separator))[0])
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.Type()&fs.ModeSymlink == 0 {
+			continue
+		}
+		target, err := filepath.EvalSymlinks(filepath.Join(folder, e.Name()))
+		if err != nil {
+			continue
+		}
+		if fi, err := os.Stat(target); err != nil || !fi.IsDir() {
+			continue
+		}
+		if c := checkoutRoot(target); c != "" {
+			out = append(out, c)
+		}
+		out = append(out, discoverCheckouts(target)...)
+	}
+	return out
 }
 
 // checkoutRoot is the nearest directory at or above dir that holds a .git

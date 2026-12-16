@@ -14,6 +14,7 @@ import { trackEvent } from "@/lib/analytics";
 import { finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
+import { describeOnboardingFailure } from "../onboardingErrors";
 import { ProvisioningGate } from "../ProvisioningGate";
 import { useCommitLaunchPlan } from "../useCommitLaunchPlan";
 import type { StepProps } from "../types";
@@ -148,7 +149,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
         setError("");
       } else {
         setConfirmCredentialMissing(false);
-        setError(err instanceof Error ? err.message : "Failed to clone repository");
+        setError(describeOnboardingFailure(err, "We couldn't copy that repository. Try again."));
       }
     } finally {
       setCloning(false);
@@ -279,7 +280,8 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
                   GitHub credential missing
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Reliant needs to connect to GitHub before it can list your repositories.
+                  Reconnect GitHub, then copy this repository. Your choice of
+                  repository and branch is kept.
                 </p>
               </div>
               <button
@@ -302,6 +304,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
           )}
 
           <button
+            type="button"
             onClick={handleConfirm}
             disabled={cloning}
             className={cn(
@@ -316,12 +319,9 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
         </div>
       )}
 
-      <button
-        onClick={() => setPhase("picker")}
-        className="w-full text-center text-xs text-muted-foreground hover:text-foreground transition-colors py-1"
-      >
-        Back to repos
-      </button>
+      {/* One way back to the picker: "Change repo" on the card above. A
+          "Back to repos" link here did the same thing a third time, beside
+          the wizard footer's Back (which returns to the previous step). */}
     </div>
   );
 }

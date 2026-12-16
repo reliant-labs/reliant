@@ -261,7 +261,7 @@ func GetProjectWithUserCheck(ctx context.Context, db orm.Context, id, userID str
 
 // ListProjects returns the user's projects, most recently active first,
 // leaving out those scheduled for deletion (ListDeletedProjects lists them).
-// A zero limit is 100.
+// A zero limit is 100, unless All requests every match in one read.
 func ListProjects(ctx context.Context, db orm.Context, filters core.ProjectFilters) ([]*core.Project, error) {
 	limit := filters.Limit
 	if limit == 0 {
@@ -273,10 +273,11 @@ func ListProjects(ctx context.Context, db orm.Context, filters core.ProjectFilte
 	if filters.Org != nil {
 		opts = append(opts, whereOrg(ProjectFieldOrgID, filters.Org))
 	}
-	rows, err := ListProject(ctx, db, append(opts,
-		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
-		orm.WithLimit(limit),
-		orm.WithOffset(filters.Offset))...)
+	opts = append(opts, orm.WithOrderBy(ProjectFieldLastActive, orm.Desc), orm.WithOrderBy(ProjectFieldID, orm.Asc))
+	if !filters.All {
+		opts = append(opts, orm.WithLimit(limit), orm.WithOffset(filters.Offset))
+	}
+	rows, err := ListProject(ctx, db, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list projects: %w", err)
 	}

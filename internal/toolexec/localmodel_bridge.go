@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/reliant-labs/forge/pkg/observe/natsotel"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -47,6 +48,9 @@ type localModelRelayState struct {
 	daemonID  string
 	requestID string
 	idle      time.Duration
+	// traceCtx is the relay request's span: the head chunk carries it to
+	// the worker, which links its stream to it (recordStreamOpened).
+	traceCtx context.Context
 
 	mu       sync.Mutex
 	nextSeq  uint64
@@ -74,8 +78,10 @@ func (b *NATSToolBridge) localModelSubscriptions(userID, daemonID string) []*nat
 		if !ok {
 			return
 		}
+		ctx, span := natsotel.StartConsumerSpan(context.Background(), msg.Subject, msg.Header, "nats.handle.daemon.localmodel.request")
+		defer span.End()
 		observability.NATSReceiveTotal.WithLabelValues("daemon.localmodel.request").Inc()
-		b.handleLocalModelRequest(userID, daemonID, msg)
+		b.handleLocalModelRequest(ctx, userID, daemonID, msg)
 	})))
 
 	add(b.nc.Subscribe(localModelCancelSubjectFor(userID, daemonID), func(msg *nats.Msg) {
@@ -92,8 +98,8 @@ func (b *NATSToolBridge) localModelSubscriptions(userID, daemonID string) []*nat
 
 	add(b.nc.Subscribe(localModelRefreshSubjectFor(userID, daemonID), func(msg *nats.Msg) {
 		observability.NATSReceiveTotal.WithLabelValues("daemon.localmodel.refresh").Inc()
-		b.handleAsync("daemon.localmodel.refresh", msg, func() {
-			replyLocalModelRefresh(msg, nil, "gateway overloaded")
+		b.handleAsync(daemonKey(userID, daemonID), "daemon.localmodel.refresh", msg, func(reason string) {
+			replyLocalModelRefresh(msg, nil, "gateway overloaded: "+reason)
 		}, func() {
 			relayer, ok := b.mgr.(LocalModelRelayManager)
 			if !ok {
@@ -136,7 +142,7 @@ func replyLocalModelRefresh(msg *nats.Msg, inv *reliantv1.LocalModelInventory, e
 	}
 }
 
-func (b *NATSToolBridge) handleLocalModelRequest(userID, daemonID string, msg *nats.Msg) {
+func (b *NATSToolBridge) handleLocalModelRequest(ctx context.Context, userID, daemonID string, msg *nats.Msg) {
 	relayer, ok := b.mgr.(LocalModelRelayManager)
 	if !ok {
 		respondLocalModelAck(msg, false, "daemon connection holder does not support local models")
@@ -151,7 +157,7 @@ func (b *NATSToolBridge) handleLocalModelRequest(userID, daemonID string, msg *n
 	select {
 	case b.localModelInFlight <- struct{}{}:
 	default:
-		logging.Error("[NATSToolBridge] Local model in-flight budget exhausted, rejecting",
+		logging.ErrorContext(ctx, "[NATSToolBridge] Local model in-flight budget exhausted, rejecting",
 			"daemonID", daemonID, "limit", maxInFlightLocalModelRequests)
 		respondLocalModelAck(msg, false, "daemon gateway is overloaded with local model requests")
 		return
@@ -161,6 +167,7 @@ func (b *NATSToolBridge) handleLocalModelRequest(userID, daemonID string, msg *n
 		b: b, mgr: relayer, userID: userID, daemonID: daemonID,
 		requestID: req.GetRequestId(),
 		idle:      localModelIdleTimeout(&req) + localModelBridgeIdleGrace,
+		traceCtx:  ctx,
 	}
 	b.localModelMu.Lock()
 	b.localModelRelays[state.requestID] = state
@@ -267,7 +274,11 @@ func (s *localModelRelayState) deliver(chunk *reliantv1.LocalModelHTTPChunk) {
 		s.nextSeq++
 		raw, err := proto.Marshal(out)
 		if err == nil {
-			err = s.b.nc.Publish(subject, raw)
+			msg := &nats.Msg{Subject: subject, Data: raw}
+			if out.Sequence == 0 {
+				injectTraceHeaders(s.traceCtx, msg)
+			}
+			err = s.b.nc.PublishMsg(msg)
 		}
 		if err != nil {
 			observability.NATSErrorsTotal.WithLabelValues("daemon.localmodel.chunk", "publish").Inc()

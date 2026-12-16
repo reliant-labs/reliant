@@ -93,7 +93,7 @@ func (s *Service) Sweep(ctx context.Context, req *serveraction.Request) (*server
 		if repo.ProjectID != pr.ProjectID || repo.OrgID != pr.OrgID {
 			continue
 		}
-		rows, err := s.deps.Store.ListOpenPRPipelines(ctx, repo.ID)
+		rows, err := s.deps.OpenPRs.ListOpenPRPipelines(ctx, repo.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -215,7 +215,7 @@ func (s *Service) judge(ctx context.Context, p *prCall, checks []string) (check,
 		}
 	}
 	if on(CheckStuckInQueue) {
-		entry, err := s.deps.Store.LatestQueueEntryForRecord(ctx, rec.ID)
+		entry, err := s.deps.Reads.LatestQueueEntryForRecord(ctx, rec.ID)
 		if err != nil {
 			return "", "", "", nil, err
 		}
@@ -252,7 +252,7 @@ func (s *Service) judge(ctx context.Context, p *prCall, checks []string) (check,
 // inQueue reports whether the PR's head is waiting or batched in the merge
 // queue: not stale, only queued.
 func (s *Service) inQueue(ctx context.Context, p *prCall) bool {
-	entry, err := s.deps.Store.LatestQueueEntryForRecord(ctx, p.rec.ID)
+	entry, err := s.deps.Reads.LatestQueueEntryForRecord(ctx, p.rec.ID)
 	return err == nil && entry != nil && entry.HeadSHA == p.row.StateHeadSHA &&
 		(entry.State == core.QueueEntryWaiting || entry.State == core.QueueEntryBatched)
 }

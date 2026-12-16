@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -307,8 +308,27 @@ func daemonToProto(d *db.Daemon, att *db.DaemonAttachment) *reliantv1.DaemonInfo
 		info.ForgeVersion = att.Build.ForgeVersion
 		info.Health = machineHealthToProto(att.Health)
 		info.Resources = resourceStatsToProto(att.ResourceStats)
+		info.Upgrade = upgradeToProto(att.Upgrade)
 	}
 	return info
+}
+
+// upgradeToProto is the restart an attached daemon is going through; nil
+// when none is, and for a stored state this build has no name for (a newer
+// gateway's), which a client could not act on either.
+func upgradeToProto(u db.DaemonUpgrade) *reliantv1.DaemonUpgradeStatus {
+	if u.State == "" {
+		return nil
+	}
+	state, ok := reliantv1.DaemonUpgradeState_value["DAEMON_UPGRADE_STATE_"+strings.ToUpper(u.State)]
+	if !ok {
+		return nil
+	}
+	out := &reliantv1.DaemonUpgradeStatus{State: reliantv1.DaemonUpgradeState(state), Detail: u.Detail}
+	if !u.Deadline.IsZero() {
+		out.DeadlineUnixMs = u.Deadline.UnixMilli()
+	}
+	return out
 }
 
 // resourceStatsToProto decodes the attachment's stored resource reading; nil

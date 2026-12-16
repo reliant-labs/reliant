@@ -187,7 +187,7 @@ I rendered one workload of every kind on a cluster. The objects forge produced:
 | `service` | Deployment, Service, ServiceAccount, plus PodDisruptionBudget above one replica | The Service carries the ports you declare (a service with none is given `http` on 8080). Default probes on `/readyz` and `/healthz` for a service forge builds. A third-party image with ports gets a TCP probe on its first port. |
 | `worker` | Deployment, ServiceAccount, plus PodDisruptionBudget above one replica | No Service, since nothing dials a worker. No probes unless you declare them. |
 | `job` | Job, ServiceAccount | The Job's name carries a hash of its spec (`report-d15c2e905f`), so a changed spec is a new Job and a finished one is never mutated. It carries `forge.dev/deploy-phase: pre-rollout` and finishes before any Deployment is applied. |
-| `cron` | CronJob, ServiceAccount | Hosting refuses this kind. |
+| `cron` | CronJob, ServiceAccount | Hosting runs it within bounds: UTC by default, at most one run a minute, no overlapping runs, 1-hour run limit by default. |
 | `operator` | Deployment, ServiceAccount, Role and RoleBinding, ClusterRole and ClusterRoleBinding | The ClusterRole is derived from the `crds` you list: full access to the resources, plus their `/status` and `/finalizers`. It mounts a ServiceAccount token, since it talks to the Kubernetes API. Hosting refuses it. |
 | `tool` | Nothing | Built, never scheduled. |
 

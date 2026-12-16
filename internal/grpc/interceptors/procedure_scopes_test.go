@@ -10,8 +10,13 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
+	"github.com/reliant-labs/reliant/pkg/middleware"
 )
 
 // scopeRow is one rpc and the scope a narrow token needs for it. need == ""
@@ -368,10 +374,107 @@ func TestScopeForProcedureMatchesTable(t *testing.T) {
 	for _, row := range engineUsageRows {
 		require.Equal(t, row.need, ScopeForProcedure(row.procedure), row.procedure)
 	}
+<<<<<<< HEAD
 	require.Len(t, procedureScopes, 49+len(engineEndUserScopes),
 		"an entry beyond the 49 documented rpcs and Engine's end-user management widens what a narrow token reaches")
 }
 
+=======
+	narrow := 0
+	for _, scope := range procedureScopes {
+		if scope != fat.ScopeReliantAPI {
+			narrow++
+		}
+	}
+	require.Equal(t, 49+len(engineEndUserScopes), narrow,
+		"a narrow row beyond the 49 documented rpcs and Engine's end-user management widens what a narrow token reaches")
+}
+
+// declaredProcedures is every procedure of every reliant service, read from
+// the generated connect code (gen/reliant/**/*.connect.go) rather than from
+// the packages this test links, so a service in a new package is covered
+// the day it is generated.
+func declaredProcedures(t *testing.T) map[string]bool {
+	t.Helper()
+	constant := regexp.MustCompile(`(?m)^\t\w+Procedure = "(/reliant\.[\w.]+/\w+)"$`)
+	out := map[string]bool{}
+	root := filepath.Join("..", "..", "..", "gen", "reliant")
+	require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".connect.go") {
+			return err
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, m := range constant.FindAllStringSubmatch(string(src), -1) {
+			out[m[1]] = true
+		}
+		return nil
+	}))
+	require.Greater(t, len(out), 500, "the generated connect code holds the app's rpcs")
+	return out
+}
+
+// The table is total (reliant#1831): every authenticated rpc has a row, so a
+// new rpc cannot ship until someone decides the scope it needs, and a public
+// one has none, since it is never authenticated. A row for an rpc that no
+// longer exists would fail to compile (the rows are connect's constants), so
+// this only has to look one way.
+func TestEveryProcedureHasAScopeRow(t *testing.T) {
+	declared := declaredProcedures(t)
+	var missing []string
+	for procedure := range declared {
+		_, public := middleware.UnauthenticatedProcedures[procedure]
+		_, row := procedureScopes[procedure]
+		switch {
+		case public:
+			require.False(t, row, "%s is public (auth_required: false): it is never authenticated, so a scope row would never be read", procedure)
+		case !row:
+			missing = append(missing, procedure)
+		}
+	}
+	sort.Strings(missing)
+	require.Empty(t, missing,
+		"every authenticated rpc needs a row in procedureScopes (internal/grpc/interceptors/procedure_scopes.go): "+
+			"fat.ScopeReliantAPI, unless a narrow scope forge defines covers exactly what the call does")
+	for procedure := range procedureScopes {
+		require.True(t, declared[procedure], "%s has a row but no reliant service declares it", procedure)
+	}
+}
+
+// What has no row — a plain-HTTP route — needs reliant:api, as every rpc
+// without a narrow scope always has: the default is unchanged.
+func TestProcedureWithoutARowNeedsReliantAPI(t *testing.T) {
+	require.Equal(t, fat.ScopeReliantAPI, ScopeForProcedure("http:/api/v1/files"))
+	require.Equal(t, fat.ScopeReliantAPI, ScopeForProcedure("/reliant.v1.NoSuchService/NoSuchRPC"))
+}
+
+// Every rpc that needs reliant:api in the table admits a reliant:api token and
+// a session, and refuses a token that holds every narrow scope but not
+// reliant:api: the rows the table gained (reliant#1831) change nothing for any
+// credential that works today.
+func TestReliantAPIRowsAdmitWhatTheyAlwaysDid(t *testing.T) {
+	h := newScopeHarness(t)
+	reliantAPI := h.mint(t, fat.ScopeReliantAPI)
+	everyNarrow := h.mint(t, append(append([]fat.Scope{}, fat.RunsAndTriggersScopes...), fat.InboxScopes...)...)
+	for _, p := range []string{
+		reliantv1connect.ChatServiceGetChatProcedure,
+		reliantv1connect.ChatServiceListChatsProcedure,
+		reliantv1connect.TriggerServiceListTriggersProcedure,
+		reliantv1connect.InboxServiceCleanupStorageProcedure,
+	} {
+		require.Equal(t, fat.ScopeReliantAPI, procedureScopes[p], p)
+		require.True(t, h.call(t, p, h.session).admitted(), p)
+		require.True(t, h.call(t, p, reliantAPI).admitted(), p)
+		res := h.call(t, p, everyNarrow)
+		require.Equal(t, "permission_denied", res.code, p)
+		require.Equal(t, fat.ReasonScopeMissing, res.reason, p)
+		require.Equal(t, string(fat.ScopeReliantAPI), res.scopes, p)
+	}
+}
+
+>>>>>>> refs/remotes/origin/main
 // engineEndUserScopes are Reliant Engine's end-user management rpcs: the app
 // key's (a service-account key), under the scopes it holds. Managing end users
 // and minting their session tokens is starting runs; reading them is reading

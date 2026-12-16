@@ -76,7 +76,7 @@ func (a *EmitToolCallStatusActivity) Execute(ctx context.Context, input EmitTool
 	// survives a reload.
 	a.persist(ctx, input)
 
-	if err := a.repo.EmitToolCallUpdate(ctx, input.ChatID, update); err != nil {
+	if err := db.EmitToolCallUpdate(ctx, a.repo, input.ChatID, update); err != nil {
 		logging.ErrorContext(ctx, "[EmitToolCallStatus] Failed", "error", err, "tool_call_id", input.ToolCallID, "status", input.Status)
 		return EmitToolCallStatusOutput{Success: false}, nil // best-effort, don't fail
 	}

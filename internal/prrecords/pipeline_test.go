@@ -95,7 +95,7 @@ func newPipelineHarness(t *testing.T) *pipelineHarness {
 	env := storetest.New(t)
 	h := &pipelineHarness{t: t, env: env, contents: &fakeContents{files: map[string]string{}},
 		now: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)}
-	h.p = New(Deps{Store: store.NewPrRecordExtStore(env.ORM), Scope: NewScope(nil), Pipeline: pipelinestore.WithRepo(env.Repo)}).(*projector)
+	h.p = New(Deps{Store: store.NewPrRecordExtStore(env.ORM), Scope: NewScope(nil), Pipeline: pipelinestore.WithRepo(env.Repo), PRPipelines: store.NewPipelinePrExtStore(env.ORM)}).(*projector)
 	h.p.now = func() time.Time { return h.now }
 	h.refresher = h.newRefresher(h.contents)
 	return h
@@ -169,7 +169,7 @@ func (h *pipelineHarness) row() *core.PRPipeline {
 	if rec == nil {
 		return nil
 	}
-	row, err := h.env.Repo.GetPRPipeline(context.Background(), rec.ID)
+	row, err := store.GetPRPipeline(context.Background(), h.env.ORM, rec.ID)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func (h *pipelineHarness) settle(change func(*core.PRPipeline)) *core.PRPipeline
 	if change != nil {
 		change(&to)
 	}
-	out, err := h.env.Repo.TransitionPRPipeline(context.Background(), row.RecordID, row.Version, to)
+	out, err := store.TransitionPRPipeline(context.Background(), h.env.ORM, row.RecordID, row.Version, to)
 	if err != nil {
 		h.t.Fatal(err)
 	}

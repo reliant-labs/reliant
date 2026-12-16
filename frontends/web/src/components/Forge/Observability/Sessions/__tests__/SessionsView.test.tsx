@@ -52,6 +52,10 @@ describe("the session list", () => {
     expect(ids).toHaveLength(25);
     expect(listCalls(onCall)[0]).toMatchObject({ hasError: false, hasReplay: true, userId: "", pathContains: "" });
     expect(within(screen.getByTestId(`obs-session-${FIXTURE_STORY_SESSION}`)).getByText("replay")).toBeInTheDocument();
+    // The length column is the session's, and says so: a replay can cover far less of it.
+    expect(screen.getByRole("columnheader", { name: "Session length" })).toBeInTheDocument();
+    expect(screen.getByTestId(`obs-session-length-${FIXTURE_STORY_SESSION}`)).toHaveTextContent("58s");
+    expect(screen.getByTestId(`obs-session-length-${FIXTURE_STORY_SESSION}`).getAttribute("title")).toMatch(/replay can cover less/);
   });
 
   it.each([
@@ -417,7 +421,10 @@ describe("one session", () => {
     expect(header).toHaveTextContent("u_8812");
     expect(header).toHaveTextContent("/checkout/payment");
     expect(header).toHaveTextContent("1 error");
+    // The session's length, named as the session's: its recording's is the player's.
+    expect(screen.getByTestId("session-length")).toHaveTextContent("session 58s");
     await waitFor(() => expect(screen.getByTestId("replay-player")).toHaveAttribute("data-state", "ready"));
+    expect(screen.getByTestId("replay-length")).toHaveTextContent(/^Session 58s · recorded /);
     expect(screen.getByTestId("replay-masked-badge")).toBeInTheDocument();
     // The fixture recording is masked as recorded: no readable page text reaches the Replayer.
     const recorded = recordedText(FakeReplayer.last().events);

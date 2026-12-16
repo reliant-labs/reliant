@@ -53,6 +53,7 @@ import (
 // a key it repeats is ALREADY_REPORTED, so the worst case is an execution not
 // charged, never one charged twice.
 //
+<<<<<<< HEAD
 // # Never in the run's way
 //
 // The report is a local activity (one marker event) the workflow does not
@@ -60,6 +61,14 @@ import (
 // cancelled run still reports the nodes it completed. A failure is retried
 // within reportNodeExecutionOptions' schedule-to-close and then logged; it
 // never fails, pauses or blocks the run.
+=======
+// # Draining at execution closure
+//
+// Reports run concurrently on disconnected contexts so cancellation does not
+// discard completed nodes. Before returning (including continue-as-new), the
+// root drains outstanding reports through their bounded retry policy. Exhausted
+// reports are logged, not propagated as node failures.
+>>>>>>> refs/remotes/origin/main
 
 // nodeMeteringChangeID gates the report a metered run schedules. Only a
 // metered run asks (no history recorded before metering existed has one), so
@@ -99,7 +108,26 @@ type nodeMeteringKey struct{}
 // Its map is the root ExecutionContext's NodeExecutions, so continue-as-new
 // carries it.
 type nodeExecutionLedger struct {
+<<<<<<< HEAD
 	counts map[string]int
+=======
+	counts  map[string]int
+	pending int
+}
+
+// drainNodeExecutionReports must run before every root execution return, not
+// just successful completion: cancellation and continue-as-new close it too.
+func drainNodeExecutionReports(ctx workflow.Context) {
+	ledger, _ := ctx.Value(nodeMeteringKey{}).(*nodeExecutionLedger)
+	if ledger == nil || ledger.pending == 0 {
+		return
+	}
+	if workflow.GetVersion(ctx, "engine-node-metering-drain", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	dctx, _ := workflow.NewDisconnectedContext(ctx)
+	_ = workflow.Await(dctx, func() bool { return ledger.pending == 0 })
+>>>>>>> refs/remotes/origin/main
 }
 
 // next is the ordinal of this execution of the node at position: 1 the first
@@ -190,7 +218,14 @@ func reportNodeExecution(ctx workflow.Context, scope *ExecutionContext, nodePath
 		EngineAppID: attr.EngineAppID,
 		ExecutedAt:  workflow.Now(ctx).UTC(),
 	}
+<<<<<<< HEAD
 	workflow.Go(ctx, func(gctx workflow.Context) {
+=======
+	// Count before scheduling: the root can return before this coroutine runs.
+	ledger.pending++
+	workflow.Go(ctx, func(gctx workflow.Context) {
+		defer func() { ledger.pending-- }()
+>>>>>>> refs/remotes/origin/main
 		// A cancelled run still reports what it completed.
 		reportCtx, _ := workflow.NewDisconnectedContext(gctx)
 		reportCtx = workflow.WithLocalActivityOptions(reportCtx, reportNodeExecutionOptions)

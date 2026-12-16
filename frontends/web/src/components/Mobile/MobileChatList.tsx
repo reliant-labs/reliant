@@ -129,8 +129,10 @@ const chatNeedsAttention = (chat: Chat) =>
 // list carries each project's main one, so no worktree list is involved.
 //
 // `scope` is the list's project filter (null: every project). Across projects
-// a group's name carries its project ("app · main"), and a project's empty
-// main workspace is not listed — that would be one empty group per project.
+// a group's name carries its project ("app · main"), unless the workspace is
+// already named for it (a main checkout is: "shop", not "shop · shop"), and a
+// project's empty main workspace is not listed — that would be one empty
+// group per project.
 export function buildGroups(
   chats: Chat[],
   mainWorktrees: readonly WorktreeSummary[] | undefined,
@@ -140,7 +142,7 @@ export function buildGroups(
   const groupsById = new Map<string, ChatGroup>();
   const named = (projectId: string, name: string) => {
     const projectName = scope === null ? projectNames?.get(projectId) : undefined;
-    return projectName ? `${projectName} · ${name}` : name;
+    return projectName && projectName !== name ? `${projectName} · ${name}` : name;
   };
 
   const general = sortChats(chats.filter((chat) => chat.generalChat && chat.state !== ChatState.ARCHIVED), sortOrder, chatNeedsAttention);

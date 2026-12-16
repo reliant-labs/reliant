@@ -59,8 +59,8 @@
  */
 
 import type { ForgeSecretsReport } from "./secrets";
-import { declarationsOf, presenceOf, providerKind, secretEntries } from "./secrets";
-import type { ForgeSecretDeclaration } from "./secrets";
+import { declarationsOf, presenceOf, providerKind, providerKindOf, secretEntries } from "./secrets";
+import type { ForgeSecretDeclaration, SecretProviderKind } from "./secrets";
 import type {
   ManagedSecretListing,
   ManagedSecretState,
@@ -178,12 +178,22 @@ export function modeExplanation(mode: SecretSurfaceMode, envKind?: string): stri
  *   declared-present  the store could not be read here, but forge's own
  *                   report observed a value (`present: true`). Set, with no
  *                   version detail — only the store has that.
+ *   declared-elsewhere  the declaration itself says the value does NOT live
+ *                   in the managed store: its provider is `external` (a
+ *                   Kubernetes Secret provisioned in the cluster, such as a
+ *                   forge.ExternalSecret prerequisite) or a local file. The
+ *                   store holding nothing for it is the expected state, not a
+ *                   blocker, and a write here would land where nothing reads
+ *                   it — its name is often a Kubernetes Secret name the store
+ *                   cannot even key on. So it is never "Not set" and never
+ *                   settable from this surface.
  */
 export type SecretRowOrigin =
   | "declared"
   | "declared-unset"
   | "declared-unread"
   | "declared-present"
+  | "declared-elsewhere"
   | "orphan";
 
 export interface SecretSurfaceRow {
@@ -195,6 +205,21 @@ export interface SecretSurfaceRow {
   state: ManagedSecretState | null;
   /** Which workloads ask for this. Coordinates, never contents. */
   declaredBy: ForgeSecretDeclaration[];
+  /**
+   * Where the declaration says the value lives, for `declared-elsewhere`
+   * rows: `external`, `file` or `rendered`. Absent on every other origin.
+   */
+  provider?: SecretProviderKind;
+}
+
+/**
+ * Whether a declared secret's provider puts its value outside the managed
+ * store. Only KNOWN non-store providers count: `hosted` is the store, and
+ * `none`/`unknown` (an older forge, or no provider declared) keep the join's
+ * existing reading rather than guessing.
+ */
+function providerIsOutsideStore(kind: SecretProviderKind): boolean {
+  return kind === "external" || kind === "file" || kind === "rendered";
 }
 
 /**
@@ -229,21 +254,34 @@ export function joinSecretRows(
     seen.add(entry.name);
     const summary = byName.get(entry.name) ?? null;
     const presence = presenceOf(report, entry);
+    // The secret's own provider beats the report's: one env can declare a
+    // managed-store secret beside an in-cluster forge.ExternalSecret.
+    const provider = entry.provider ? providerKindOf(entry.provider) : providerKind(report);
+    const elsewhere = !summary && providerIsOutsideStore(provider);
     const origin: SecretRowOrigin = summary
       ? "declared"
-      : storeReadable
-        ? "declared-unset"
-        : presence === "present"
+      : elsewhere
+        ? // forge's own observation still counts where it has one (a file
+          // store it read); otherwise the store's silence means nothing.
+          presence === "present"
           ? "declared-present"
           : presence === "missing"
             ? "declared-unset"
-            : "declared-unread";
+            : "declared-elsewhere"
+        : storeReadable
+          ? "declared-unset"
+          : presence === "present"
+            ? "declared-present"
+            : presence === "missing"
+              ? "declared-unset"
+              : "declared-unread";
     rows.push({
       name: entry.name,
       origin,
       summary,
       state: summary ? managedSecretState(summary) : null,
       declaredBy: declarationsOf(entry),
+      ...(origin === "declared-elsewhere" ? { provider } : {}),
     });
   }
 
@@ -281,6 +319,8 @@ export interface SecretSurfaceTally {
   orphans: number;
   /** Declared, and neither this console nor forge could say whether it is set. */
   unknown: number;
+  /** Declared with its value outside the managed store (in the cluster, or a local file). */
+  elsewhere: number;
 }
 
 export function tallyRows(rows: SecretSurfaceRow[]): SecretSurfaceTally {
@@ -291,6 +331,7 @@ export function tallyRows(rows: SecretSurfaceRow[]): SecretSurfaceTally {
     inactive: 0,
     orphans: 0,
     unknown: 0,
+    elsewhere: 0,
   };
   for (const row of rows) {
     if (row.origin === "orphan") tally.orphans += 1;
@@ -300,6 +341,10 @@ export function tallyRows(rows: SecretSurfaceRow[]): SecretSurfaceTally {
     }
     if (row.origin === "declared-unread") {
       tally.unknown += 1;
+      continue;
+    }
+    if (row.origin === "declared-elsewhere") {
+      tally.elsewhere += 1;
       continue;
     }
     if (row.origin === "declared-present") {
@@ -316,9 +361,28 @@ export function tallyRows(rows: SecretSurfaceRow[]): SecretSurfaceTally {
 
 // ── Row presentation vocabulary ─────────────────────────────────────────────
 
+/** Where a value outside the managed store lives, as a status. */
+export function outsideStoreLabel(provider: SecretProviderKind | string | undefined): string {
+  const kind = typeof provider === "string" ? providerKindOf(provider) : provider;
+  return kind === "file" || kind === "rendered" ? "Local file store" : "Provided in-cluster";
+}
+
+/**
+ * What a declared-elsewhere row is and how its value gets set, in place of a
+ * set button. `forge env deploy` refuses to apply while a declared in-cluster
+ * Secret is absent, so the sentence names that check as well as the command.
+ */
+export function outsideStoreExplanation(name: string, env: string, provider: SecretProviderKind | undefined): string {
+  if (provider === "file" || provider === "rendered") {
+    return `This environment reads ${name} from a gitignored file on your own machine, not from the managed store, so it cannot be set here. Set it with \`forge env secret set ${env}\`.`;
+  }
+  return `${name} is a Kubernetes Secret this environment declares as provisioned outside Reliant: forge does not create it and the managed store does not hold it, so it cannot be set here. Create or rotate it in the cluster, for example \`kubectl create secret generic ${name} --namespace <namespace> --from-literal=<key>=<value>\`. \`forge env deploy\` checks it exists before applying.`;
+}
+
 export function rowStatusLabel(row: SecretSurfaceRow): string {
   if (row.origin === "declared-unset") return "Not set";
   if (row.origin === "declared-unread") return "Not known";
+  if (row.origin === "declared-elsewhere") return outsideStoreLabel(row.provider);
   if (row.origin === "declared-present") return "Set";
   switch (row.state) {
     case "set":
@@ -348,8 +412,8 @@ export function rowStatusVariant(
   if (row.origin === "declared-unset") return "danger";
   if (row.origin === "declared-present") return "success";
   // Not known is neutral — never the error dot, which would claim a blocker
-  // nobody observed.
-  if (row.origin === "declared-unread") return "neutral";
+  // nobody observed. Same for a value that lives outside this store.
+  if (row.origin === "declared-unread" || row.origin === "declared-elsewhere") return "neutral";
   switch (row.state) {
     case "set":
       return "success";
