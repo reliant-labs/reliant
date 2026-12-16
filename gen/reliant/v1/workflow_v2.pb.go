@@ -2863,8 +2863,12 @@ type ToolCallMsg struct {
 	// signature reaches the message row) and then clears this field before the
 	// result is returned to the workflow.
 	ThoughtSignature string `protobuf:"bytes,4,opt,name=thought_signature,json=thoughtSignature,proto3" json:"thought_signature,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The working directory advertised when this call was generated. Execution
+	// must not reinterpret the call relative to the primary checkout if the
+	// group folder cannot be provided. Retained in workflow history for retries.
+	AdvertisedGroupFolder string `protobuf:"bytes,5,opt,name=advertised_group_folder,json=advertisedGroupFolder,proto3" json:"advertised_group_folder,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ToolCallMsg) Reset() {
@@ -2921,6 +2925,13 @@ func (x *ToolCallMsg) GetInput() string {
 func (x *ToolCallMsg) GetThoughtSignature() string {
 	if x != nil {
 		return x.ThoughtSignature
+	}
+	return ""
+}
+
+func (x *ToolCallMsg) GetAdvertisedGroupFolder() string {
+	if x != nil {
+		return x.AdvertisedGroupFolder
 	}
 	return ""
 }
@@ -10728,12 +10739,13 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\vtool_result\x18\x03 \x01(\v2\x19.reliant.v1.ToolResultMsgR\n" +
 	"toolResult\x126\n" +
 	"\n" +
-	"tool_calls\x18\x04 \x03(\v2\x17.reliant.v1.ToolCallMsgR\ttoolCalls\"|\n" +
+	"tool_calls\x18\x04 \x03(\v2\x17.reliant.v1.ToolCallMsgR\ttoolCalls\"\xb4\x01\n" +
 	"\vToolCallMsg\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05input\x18\x03 \x01(\tR\x05input\x123\n" +
-	"\x11thought_signature\x18\x04 \x01(\tB\x06\x82\xb5\x18\x02x\x01R\x10thoughtSignature\"\xa1\x01\n" +
+	"\x11thought_signature\x18\x04 \x01(\tB\x06\x82\xb5\x18\x02x\x01R\x10thoughtSignature\x126\n" +
+	"\x17advertised_group_folder\x18\x05 \x01(\tR\x15advertisedGroupFolder\"\xa1\x01\n" +
 	"\rToolResultMsg\x12 \n" +
 	"\ftool_call_id\x18\x01 \x01(\tR\n" +
 	"toolCallId\x12\x12\n" +

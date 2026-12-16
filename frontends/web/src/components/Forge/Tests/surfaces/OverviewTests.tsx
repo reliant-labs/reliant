@@ -58,8 +58,10 @@ const RAIL_LINK = "no-color -mr-2 inline-flex h-7 items-center gap-1 rounded-md 
 /**
  * `frame` wraps the card in the Overview's own block (its LandingCard), so
  * the card can render nothing at all, frame included, when it hides.
+ * `heading` replaces the card's title: on a page across several apps, the
+ * app's tag (Console/blend AppTag).
  */
-export function OverviewTestsCard({ project, frame }: { project: string; frame: (children: ReactNode) => ReactNode }) {
+export function OverviewTestsCard({ project, frame, heading }: { project: string; frame: (children: ReactNode) => ReactNode; heading?: ReactNode }) {
   const summary = useTestSummary(project);
   const testsHref = testsPath(project);
 
@@ -67,7 +69,7 @@ export function OverviewTestsCard({ project, frame }: { project: string; frame: 
 
   const header = (
     <div className="flex min-h-7 items-center justify-between gap-3">
-      <h2 className="text-section text-ink">Tests</h2>
+      {heading ?? <h2 className="text-section text-ink">Tests</h2>}
       <Link href={testsHref} className={RAIL_LINK} data-testid="overview-tests-link">
         Tests
         <ArrowRight className="h-3 w-3" aria-hidden="true" />

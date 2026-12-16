@@ -125,7 +125,7 @@ func TestChatSnapshot_ToolCallUpdateUsesDurableStatus(t *testing.T) {
 	// The persisted event stream can lag the durable row after cancellation or a
 	// worker restart. A fresh snapshot must not replay the stale executing event
 	// after the completed message block and make the tool look live again.
-	require.NoError(t, repo.EmitToolCallUpdate(ctx, fixture.ChatID, db.ToolCallUpdate{
+	require.NoError(t, db.EmitToolCallUpdate(ctx, repo, fixture.ChatID, db.ToolCallUpdate{
 		ToolCallID: fixture.ToolCallID,
 		ToolName:   "bash",
 		Status:     db.ToolCallStatusExecuting,

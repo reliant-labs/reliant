@@ -3026,7 +3026,7 @@ func (m *MockThreadMemoryRepos) RecordThreadMemoryReposCalls() []MockThreadMemor
 var _ ThreadMemoryRepos = (*MockThreadMemoryRepos)(nil)
 
 // forge:section MockCallLLMStore
-// forge:hash=5aa2569d72fe3e2dd0c40b86ef7bfdc39c06e25809bcf03ede87abb2fe1b3f26
+// forge:hash=0fca7ecd0d81845939f6c8872230cf5dcb2bb58ef5b66788322d6aa602d64e7e
 
 // MockCallLLMStore is a test mock for the CallLLMStore interface.
 //
@@ -3045,7 +3045,6 @@ type MockCallLLMStore struct {
 	GetProjectMachineWorkflowsJSONFunc                       func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc                         func(context.Context, string, string) (*string, bool, error)
 	GetPinnedProjectCatalogFunc                              func(context.Context, string) (*db.PinnedCatalog, bool, error)
-	EmitToolCallUpdateFunc                                   func(context.Context, string, db.ToolCallUpdate) error
 	GetDaemonFunc                                            func(context.Context, string) (*db.Daemon, error)
 	ListDaemonsByUserIDFunc                                  func(context.Context, string) ([]*db.Daemon, error)
 	ListDaemonLocalModelsFunc                                func(context.Context, string) (map[string]string, error)
@@ -3166,15 +3165,6 @@ func (m *MockCallLLMStore) GetPinnedProjectCatalog(ctx context.Context, pin stri
 		return m.GetPinnedProjectCatalogFunc(ctx, pin)
 	}
 	return nil, false, contractkit.MockNotSet("MockCallLLMStore", "GetPinnedProjectCatalog")
-}
-
-// EmitToolCallUpdate records the call and delegates to EmitToolCallUpdateFunc when set.
-func (m *MockCallLLMStore) EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error {
-	m.Recorder.Record("EmitToolCallUpdate", ctx, chatID, update)
-	if m.EmitToolCallUpdateFunc != nil {
-		return m.EmitToolCallUpdateFunc(ctx, chatID, update)
-	}
-	return contractkit.MockNotSet("MockCallLLMStore", "EmitToolCallUpdate")
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -3772,28 +3762,6 @@ func (m *MockCallLLMStore) GetPinnedProjectCatalogCalls() []MockCallLLMStoreGetP
 		var r MockCallLLMStoreGetPinnedProjectCatalogCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Pin, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockCallLLMStoreEmitToolCallUpdateCall is one recorded call of MockCallLLMStore.EmitToolCallUpdate, one
-// field per parameter.
-type MockCallLLMStoreEmitToolCallUpdateCall struct {
-	Ctx    context.Context
-	ChatID string
-	Update db.ToolCallUpdate
-}
-
-// EmitToolCallUpdateCalls returns every recorded EmitToolCallUpdate call, oldest first, with
-// its arguments typed. It reads the same log as Calls("EmitToolCallUpdate").
-func (m *MockCallLLMStore) EmitToolCallUpdateCalls() []MockCallLLMStoreEmitToolCallUpdateCall {
-	var out []MockCallLLMStoreEmitToolCallUpdateCall
-	for _, c := range m.Recorder.Calls("EmitToolCallUpdate") {
-		var r MockCallLLMStoreEmitToolCallUpdateCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Update, _ = c.Args[2].(db.ToolCallUpdate)
 		out = append(out, r)
 	}
 	return out
@@ -7357,7 +7325,7 @@ func (m *MockEmitStreamFinalizedStore) CreateChatUpdateCalls() []MockEmitStreamF
 var _ EmitStreamFinalizedStore = (*MockEmitStreamFinalizedStore)(nil)
 
 // forge:section MockEmitToolCallStatusStore
-// forge:hash=6ddfd24ab06cabf61d418f8558fcf92443aff249a0e13c055a9f53f9d4a1a4b7
+// forge:hash=442f286a3565568ba68f43cc58ad5b7f7e2d0a23e0c417b1cb2737d3a494b7e9
 
 // MockEmitToolCallStatusStore is a test mock for the EmitToolCallStatusStore interface.
 //
@@ -7368,20 +7336,20 @@ var _ EmitStreamFinalizedStore = (*MockEmitStreamFinalizedStore)(nil)
 // canonical "MockEmitToolCallStatusStore.<Method>Func not set" error.
 type MockEmitToolCallStatusStore struct {
 	contractkit.Recorder
-	EmitToolCallUpdateFunc          func(context.Context, string, db.ToolCallUpdate) error
+	CreateChatUpdateFunc            func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	GetToolCallFunc                 func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc func(context.Context, string) (*db.MessageContentBlock, error)
 	GetMessageFunc                  func(context.Context, string) (*db.Message, error)
 	UpsertToolCallFunc              func(context.Context, *core.ToolCall) error
 }
 
-// EmitToolCallUpdate records the call and delegates to EmitToolCallUpdateFunc when set.
-func (m *MockEmitToolCallStatusStore) EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error {
-	m.Recorder.Record("EmitToolCallUpdate", ctx, chatID, update)
-	if m.EmitToolCallUpdateFunc != nil {
-		return m.EmitToolCallUpdateFunc(ctx, chatID, update)
+// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
+func (m *MockEmitToolCallStatusStore) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
+	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
+	if m.CreateChatUpdateFunc != nil {
+		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
-	return contractkit.MockNotSet("MockEmitToolCallStatusStore", "EmitToolCallUpdate")
+	return contractkit.MockNotSet("MockEmitToolCallStatusStore", "CreateChatUpdate")
 }
 
 // GetToolCall records the call and delegates to GetToolCallFunc when set.
@@ -7420,23 +7388,27 @@ func (m *MockEmitToolCallStatusStore) UpsertToolCall(ctx context.Context, call *
 	return contractkit.MockNotSet("MockEmitToolCallStatusStore", "UpsertToolCall")
 }
 
-// MockEmitToolCallStatusStoreEmitToolCallUpdateCall is one recorded call of MockEmitToolCallStatusStore.EmitToolCallUpdate, one
+// MockEmitToolCallStatusStoreCreateChatUpdateCall is one recorded call of MockEmitToolCallStatusStore.CreateChatUpdate, one
 // field per parameter.
-type MockEmitToolCallStatusStoreEmitToolCallUpdateCall struct {
-	Ctx    context.Context
-	ChatID string
-	Update db.ToolCallUpdate
+type MockEmitToolCallStatusStoreCreateChatUpdateCall struct {
+	Ctx        context.Context
+	ChatID     string
+	UpdateType reliantv1.ChatUpdateType
+	EntityID   string
+	Data       string
 }
 
-// EmitToolCallUpdateCalls returns every recorded EmitToolCallUpdate call, oldest first, with
-// its arguments typed. It reads the same log as Calls("EmitToolCallUpdate").
-func (m *MockEmitToolCallStatusStore) EmitToolCallUpdateCalls() []MockEmitToolCallStatusStoreEmitToolCallUpdateCall {
-	var out []MockEmitToolCallStatusStoreEmitToolCallUpdateCall
-	for _, c := range m.Recorder.Calls("EmitToolCallUpdate") {
-		var r MockEmitToolCallStatusStoreEmitToolCallUpdateCall
+// CreateChatUpdateCalls returns every recorded CreateChatUpdate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateChatUpdate").
+func (m *MockEmitToolCallStatusStore) CreateChatUpdateCalls() []MockEmitToolCallStatusStoreCreateChatUpdateCall {
+	var out []MockEmitToolCallStatusStoreCreateChatUpdateCall
+	for _, c := range m.Recorder.Calls("CreateChatUpdate") {
+		var r MockEmitToolCallStatusStoreCreateChatUpdateCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
-		r.Update, _ = c.Args[2].(db.ToolCallUpdate)
+		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
+		r.EntityID, _ = c.Args[3].(string)
+		r.Data, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out
@@ -7763,7 +7735,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=8767a33bc60d8321d5c6d3c80efd9eb7b3657af2d5d9e2b708db438d4e2625a1
+// forge:hash=0b5d2c563c23065e07af3cda2ee1b8e5a251ae11da739bc833134162afaf3317
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -7779,7 +7751,7 @@ type MockExecuteToolsStore struct {
 	SetChatDaemonBlockedFunc         func(context.Context, string, bool) error
 	CreateAttachmentFunc             func(context.Context, *db.Attachment) error
 	GetAttachmentFunc                func(context.Context, string) (*db.Attachment, error)
-	EmitToolCallUpdateFunc           func(context.Context, string, db.ToolCallUpdate) error
+	CreateChatUpdateFunc             func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	ListSettingsByKeyFunc            func(context.Context, string, string) ([]*db.Setting, error)
 	GetToolCallFunc                  func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc  func(context.Context, string) (*db.MessageContentBlock, error)
@@ -7837,13 +7809,13 @@ func (m *MockExecuteToolsStore) GetAttachment(ctx context.Context, id string) (*
 	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetAttachment")
 }
 
-// EmitToolCallUpdate records the call and delegates to EmitToolCallUpdateFunc when set.
-func (m *MockExecuteToolsStore) EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error {
-	m.Recorder.Record("EmitToolCallUpdate", ctx, chatID, update)
-	if m.EmitToolCallUpdateFunc != nil {
-		return m.EmitToolCallUpdateFunc(ctx, chatID, update)
+// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
+func (m *MockExecuteToolsStore) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
+	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
+	if m.CreateChatUpdateFunc != nil {
+		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
-	return contractkit.MockNotSet("MockExecuteToolsStore", "EmitToolCallUpdate")
+	return contractkit.MockNotSet("MockExecuteToolsStore", "CreateChatUpdate")
 }
 
 // ListSettingsByKey records the call and delegates to ListSettingsByKeyFunc when set.
@@ -8042,23 +8014,27 @@ func (m *MockExecuteToolsStore) GetAttachmentCalls() []MockExecuteToolsStoreGetA
 	return out
 }
 
-// MockExecuteToolsStoreEmitToolCallUpdateCall is one recorded call of MockExecuteToolsStore.EmitToolCallUpdate, one
+// MockExecuteToolsStoreCreateChatUpdateCall is one recorded call of MockExecuteToolsStore.CreateChatUpdate, one
 // field per parameter.
-type MockExecuteToolsStoreEmitToolCallUpdateCall struct {
-	Ctx    context.Context
-	ChatID string
-	Update db.ToolCallUpdate
+type MockExecuteToolsStoreCreateChatUpdateCall struct {
+	Ctx        context.Context
+	ChatID     string
+	UpdateType reliantv1.ChatUpdateType
+	EntityID   string
+	Data       string
 }
 
-// EmitToolCallUpdateCalls returns every recorded EmitToolCallUpdate call, oldest first, with
-// its arguments typed. It reads the same log as Calls("EmitToolCallUpdate").
-func (m *MockExecuteToolsStore) EmitToolCallUpdateCalls() []MockExecuteToolsStoreEmitToolCallUpdateCall {
-	var out []MockExecuteToolsStoreEmitToolCallUpdateCall
-	for _, c := range m.Recorder.Calls("EmitToolCallUpdate") {
-		var r MockExecuteToolsStoreEmitToolCallUpdateCall
+// CreateChatUpdateCalls returns every recorded CreateChatUpdate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateChatUpdate").
+func (m *MockExecuteToolsStore) CreateChatUpdateCalls() []MockExecuteToolsStoreCreateChatUpdateCall {
+	var out []MockExecuteToolsStoreCreateChatUpdateCall
+	for _, c := range m.Recorder.Calls("CreateChatUpdate") {
+		var r MockExecuteToolsStoreCreateChatUpdateCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
-		r.Update, _ = c.Args[2].(db.ToolCallUpdate)
+		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
+		r.EntityID, _ = c.Args[3].(string)
+		r.Data, _ = c.Args[4].(string)
 		out = append(out, r)
 	}
 	return out

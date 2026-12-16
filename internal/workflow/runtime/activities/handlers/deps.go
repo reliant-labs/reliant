@@ -273,7 +273,6 @@ type CallLLMStore interface {
 	// machine's, as LoadPresetParams loads them (projectPresets).
 	workflowsource.MachineStore
 	workflowsource.PinnedStore
-	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
 	// GetDaemon and ListDaemonsByUserID are daemonPlatformReader
 	// (resolveShellPlatform).
 	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
@@ -379,7 +378,9 @@ type EmitStreamFinalizedStore interface {
 
 // EmitToolCallStatusStore is what EmitToolCallStatusActivity writes.
 type EmitToolCallStatusStore interface {
-	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
+	// CreateChatUpdate is where the tool call's status updates go
+	// (db.EmitToolCallUpdate).
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	db.ToolCallStatusStore
 }
 
@@ -422,7 +423,9 @@ type ExecuteToolsStore interface {
 	// GetAttachment is persistToolMedia's too: an attachment id a tool reports
 	// in its metadata joins the result only if the chat's user owns it.
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
-	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
+	// CreateChatUpdate is where the tool call's status updates go
+	// (db.EmitToolCallUpdate).
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	toolbindings.SettingsReader
 	ThreadWorktreeReader
 	db.ToolCallStatusStore

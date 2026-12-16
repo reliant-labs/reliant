@@ -1224,7 +1224,13 @@ type IntegrationAuthMethod struct {
 	UnavailableReason string `protobuf:"bytes,3,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"`
 	// FieldLabels names the form fields a pasted credential needs, keyed by the
 	// CreateApiKeyConnectionRequest.fields key. Empty for oauth2 and delegated.
-	FieldLabels   map[string]string `protobuf:"bytes,4,rep,name=field_labels,json=fieldLabels,proto3" json:"field_labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	FieldLabels map[string]string `protobuf:"bytes,4,rep,name=field_labels,json=fieldLabels,proto3" json:"field_labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// ReliantMints is true for an api_key method this deployment can fill
+	// itself (CreateReliantTokenConnection): the key is a Reliant access token
+	// the server mints for the caller, so nothing needs pasting. Pasting one
+	// still works. (Named for what Reliant does, not "token": no
+	// ConnectionService response field is named like a credential.)
+	ReliantMints  bool `protobuf:"varint,5,opt,name=reliant_mints,json=reliantMints,proto3" json:"reliant_mints,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1285,6 +1291,13 @@ func (x *IntegrationAuthMethod) GetFieldLabels() map[string]string {
 		return x.FieldLabels
 	}
 	return nil
+}
+
+func (x *IntegrationAuthMethod) GetReliantMints() bool {
+	if x != nil {
+		return x.ReliantMints
+	}
+	return false
 }
 
 type IntegrationConnectionParam struct {
@@ -1818,6 +1831,117 @@ func (x *CreateApiKeyConnectionResponse) GetConnection() *Connection {
 	return nil
 }
 
+type CreateReliantTokenConnectionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A catalog integration whose api_key method declares reliant_token
+	// (IntegrationAuthMethod.reliant_mints).
+	IntegrationId string `protobuf:"bytes,1,opt,name=integration_id,json=integrationId,proto3" json:"integration_id,omitempty"`
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// EnvironmentId, when set, binds the token to that one Reliant Cloud
+	// environment, so the connection reads only its data: least privilege for
+	// an integration that needs one environment. Every declared scope must
+	// admit an environment binding. Unset: the token reads every environment
+	// of the organization the caller may.
+	EnvironmentId *string `protobuf:"bytes,3,opt,name=environment_id,json=environmentId,proto3,oneof" json:"environment_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateReliantTokenConnectionRequest) Reset() {
+	*x = CreateReliantTokenConnectionRequest{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateReliantTokenConnectionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateReliantTokenConnectionRequest) ProtoMessage() {}
+
+func (x *CreateReliantTokenConnectionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateReliantTokenConnectionRequest.ProtoReflect.Descriptor instead.
+func (*CreateReliantTokenConnectionRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *CreateReliantTokenConnectionRequest) GetIntegrationId() string {
+	if x != nil {
+		return x.IntegrationId
+	}
+	return ""
+}
+
+func (x *CreateReliantTokenConnectionRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateReliantTokenConnectionRequest) GetEnvironmentId() string {
+	if x != nil && x.EnvironmentId != nil {
+		return *x.EnvironmentId
+	}
+	return ""
+}
+
+type CreateReliantTokenConnectionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Connection    *Connection            `protobuf:"bytes,1,opt,name=connection,proto3" json:"connection,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateReliantTokenConnectionResponse) Reset() {
+	*x = CreateReliantTokenConnectionResponse{}
+	mi := &file_reliant_v1_connection_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateReliantTokenConnectionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateReliantTokenConnectionResponse) ProtoMessage() {}
+
+func (x *CreateReliantTokenConnectionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_connection_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateReliantTokenConnectionResponse.ProtoReflect.Descriptor instead.
+func (*CreateReliantTokenConnectionResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *CreateReliantTokenConnectionResponse) GetConnection() *Connection {
+	if x != nil {
+		return x.Connection
+	}
+	return nil
+}
+
 type StartOAuthRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IntegrationId string                 `protobuf:"bytes,1,opt,name=integration_id,json=integrationId,proto3" json:"integration_id,omitempty"`
@@ -1848,7 +1972,7 @@ type StartOAuthRequest struct {
 
 func (x *StartOAuthRequest) Reset() {
 	*x = StartOAuthRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[17]
+	mi := &file_reliant_v1_connection_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1860,7 +1984,7 @@ func (x *StartOAuthRequest) String() string {
 func (*StartOAuthRequest) ProtoMessage() {}
 
 func (x *StartOAuthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[17]
+	mi := &file_reliant_v1_connection_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1873,7 +1997,7 @@ func (x *StartOAuthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOAuthRequest.ProtoReflect.Descriptor instead.
 func (*StartOAuthRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StartOAuthRequest) GetIntegrationId() string {
@@ -1934,7 +2058,7 @@ type StartOAuthResponse struct {
 
 func (x *StartOAuthResponse) Reset() {
 	*x = StartOAuthResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[18]
+	mi := &file_reliant_v1_connection_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1946,7 +2070,7 @@ func (x *StartOAuthResponse) String() string {
 func (*StartOAuthResponse) ProtoMessage() {}
 
 func (x *StartOAuthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[18]
+	mi := &file_reliant_v1_connection_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1959,7 +2083,7 @@ func (x *StartOAuthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartOAuthResponse.ProtoReflect.Descriptor instead.
 func (*StartOAuthResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *StartOAuthResponse) GetAuthorizeUrl() string {
@@ -1979,7 +2103,7 @@ type CompleteOAuthRequest struct {
 
 func (x *CompleteOAuthRequest) Reset() {
 	*x = CompleteOAuthRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[19]
+	mi := &file_reliant_v1_connection_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1991,7 +2115,7 @@ func (x *CompleteOAuthRequest) String() string {
 func (*CompleteOAuthRequest) ProtoMessage() {}
 
 func (x *CompleteOAuthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[19]
+	mi := &file_reliant_v1_connection_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2004,7 +2128,7 @@ func (x *CompleteOAuthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteOAuthRequest.ProtoReflect.Descriptor instead.
 func (*CompleteOAuthRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CompleteOAuthRequest) GetState() string {
@@ -2031,7 +2155,7 @@ type CompleteOAuthResponse struct {
 
 func (x *CompleteOAuthResponse) Reset() {
 	*x = CompleteOAuthResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[20]
+	mi := &file_reliant_v1_connection_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2043,7 +2167,7 @@ func (x *CompleteOAuthResponse) String() string {
 func (*CompleteOAuthResponse) ProtoMessage() {}
 
 func (x *CompleteOAuthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[20]
+	mi := &file_reliant_v1_connection_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2056,7 +2180,7 @@ func (x *CompleteOAuthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteOAuthResponse.ProtoReflect.Descriptor instead.
 func (*CompleteOAuthResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CompleteOAuthResponse) GetConnection() *Connection {
@@ -2087,7 +2211,7 @@ type TestConnectionRequest struct {
 
 func (x *TestConnectionRequest) Reset() {
 	*x = TestConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[21]
+	mi := &file_reliant_v1_connection_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2099,7 +2223,7 @@ func (x *TestConnectionRequest) String() string {
 func (*TestConnectionRequest) ProtoMessage() {}
 
 func (x *TestConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[21]
+	mi := &file_reliant_v1_connection_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2112,7 +2236,7 @@ func (x *TestConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectionRequest.ProtoReflect.Descriptor instead.
 func (*TestConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *TestConnectionRequest) GetId() string {
@@ -2144,7 +2268,7 @@ type TestConnectionResponse struct {
 
 func (x *TestConnectionResponse) Reset() {
 	*x = TestConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[22]
+	mi := &file_reliant_v1_connection_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2156,7 +2280,7 @@ func (x *TestConnectionResponse) String() string {
 func (*TestConnectionResponse) ProtoMessage() {}
 
 func (x *TestConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[22]
+	mi := &file_reliant_v1_connection_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2169,7 +2293,7 @@ func (x *TestConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectionResponse.ProtoReflect.Descriptor instead.
 func (*TestConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TestConnectionResponse) GetOk() bool {
@@ -2215,7 +2339,7 @@ type RenameConnectionRequest struct {
 
 func (x *RenameConnectionRequest) Reset() {
 	*x = RenameConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[23]
+	mi := &file_reliant_v1_connection_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2227,7 +2351,7 @@ func (x *RenameConnectionRequest) String() string {
 func (*RenameConnectionRequest) ProtoMessage() {}
 
 func (x *RenameConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[23]
+	mi := &file_reliant_v1_connection_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2240,7 +2364,7 @@ func (x *RenameConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameConnectionRequest.ProtoReflect.Descriptor instead.
 func (*RenameConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RenameConnectionRequest) GetId() string {
@@ -2273,7 +2397,7 @@ type RenameConnectionResponse struct {
 
 func (x *RenameConnectionResponse) Reset() {
 	*x = RenameConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[24]
+	mi := &file_reliant_v1_connection_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2285,7 +2409,7 @@ func (x *RenameConnectionResponse) String() string {
 func (*RenameConnectionResponse) ProtoMessage() {}
 
 func (x *RenameConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[24]
+	mi := &file_reliant_v1_connection_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2298,7 +2422,7 @@ func (x *RenameConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameConnectionResponse.ProtoReflect.Descriptor instead.
 func (*RenameConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RenameConnectionResponse) GetConnection() *Connection {
@@ -2323,7 +2447,7 @@ type SetDefaultConnectionRequest struct {
 
 func (x *SetDefaultConnectionRequest) Reset() {
 	*x = SetDefaultConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[25]
+	mi := &file_reliant_v1_connection_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2335,7 +2459,7 @@ func (x *SetDefaultConnectionRequest) String() string {
 func (*SetDefaultConnectionRequest) ProtoMessage() {}
 
 func (x *SetDefaultConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[25]
+	mi := &file_reliant_v1_connection_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2348,7 +2472,7 @@ func (x *SetDefaultConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultConnectionRequest.ProtoReflect.Descriptor instead.
 func (*SetDefaultConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SetDefaultConnectionRequest) GetId() string {
@@ -2374,7 +2498,7 @@ type SetDefaultConnectionResponse struct {
 
 func (x *SetDefaultConnectionResponse) Reset() {
 	*x = SetDefaultConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[26]
+	mi := &file_reliant_v1_connection_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2386,7 +2510,7 @@ func (x *SetDefaultConnectionResponse) String() string {
 func (*SetDefaultConnectionResponse) ProtoMessage() {}
 
 func (x *SetDefaultConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[26]
+	mi := &file_reliant_v1_connection_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2399,7 +2523,7 @@ func (x *SetDefaultConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultConnectionResponse.ProtoReflect.Descriptor instead.
 func (*SetDefaultConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetDefaultConnectionResponse) GetConnection() *Connection {
@@ -2423,7 +2547,7 @@ type DeleteConnectionRequest struct {
 
 func (x *DeleteConnectionRequest) Reset() {
 	*x = DeleteConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[27]
+	mi := &file_reliant_v1_connection_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2435,7 +2559,7 @@ func (x *DeleteConnectionRequest) String() string {
 func (*DeleteConnectionRequest) ProtoMessage() {}
 
 func (x *DeleteConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[27]
+	mi := &file_reliant_v1_connection_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2448,7 +2572,7 @@ func (x *DeleteConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectionRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DeleteConnectionRequest) GetId() string {
@@ -2473,7 +2597,7 @@ type DeleteConnectionResponse struct {
 
 func (x *DeleteConnectionResponse) Reset() {
 	*x = DeleteConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[28]
+	mi := &file_reliant_v1_connection_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2485,7 +2609,7 @@ func (x *DeleteConnectionResponse) String() string {
 func (*DeleteConnectionResponse) ProtoMessage() {}
 
 func (x *DeleteConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[28]
+	mi := &file_reliant_v1_connection_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2498,7 +2622,7 @@ func (x *DeleteConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConnectionResponse.ProtoReflect.Descriptor instead.
 func (*DeleteConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{30}
 }
 
 type ConnectionEvent struct {
@@ -2541,7 +2665,7 @@ type ConnectionEvent struct {
 
 func (x *ConnectionEvent) Reset() {
 	*x = ConnectionEvent{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[29]
+	mi := &file_reliant_v1_connection_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2553,7 +2677,7 @@ func (x *ConnectionEvent) String() string {
 func (*ConnectionEvent) ProtoMessage() {}
 
 func (x *ConnectionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[29]
+	mi := &file_reliant_v1_connection_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2566,7 +2690,7 @@ func (x *ConnectionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionEvent.ProtoReflect.Descriptor instead.
 func (*ConnectionEvent) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ConnectionEvent) GetId() int64 {
@@ -2711,7 +2835,7 @@ type ListConnectionEventsRequest struct {
 
 func (x *ListConnectionEventsRequest) Reset() {
 	*x = ListConnectionEventsRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[30]
+	mi := &file_reliant_v1_connection_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2723,7 +2847,7 @@ func (x *ListConnectionEventsRequest) String() string {
 func (*ListConnectionEventsRequest) ProtoMessage() {}
 
 func (x *ListConnectionEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[30]
+	mi := &file_reliant_v1_connection_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2736,7 +2860,7 @@ func (x *ListConnectionEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionEventsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListConnectionEventsRequest) GetId() string {
@@ -2806,7 +2930,7 @@ type ListConnectionEventsResponse struct {
 
 func (x *ListConnectionEventsResponse) Reset() {
 	*x = ListConnectionEventsResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[31]
+	mi := &file_reliant_v1_connection_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2818,7 +2942,7 @@ func (x *ListConnectionEventsResponse) String() string {
 func (*ListConnectionEventsResponse) ProtoMessage() {}
 
 func (x *ListConnectionEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[31]
+	mi := &file_reliant_v1_connection_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2831,7 +2955,7 @@ func (x *ListConnectionEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionEventsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListConnectionEventsResponse) GetEvents() []*ConnectionEvent {
@@ -2862,7 +2986,7 @@ type ListConnectionGrantsRequest struct {
 
 func (x *ListConnectionGrantsRequest) Reset() {
 	*x = ListConnectionGrantsRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[32]
+	mi := &file_reliant_v1_connection_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2874,7 +2998,7 @@ func (x *ListConnectionGrantsRequest) String() string {
 func (*ListConnectionGrantsRequest) ProtoMessage() {}
 
 func (x *ListConnectionGrantsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[32]
+	mi := &file_reliant_v1_connection_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2887,7 +3011,7 @@ func (x *ListConnectionGrantsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionGrantsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionGrantsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListConnectionGrantsRequest) GetConnectionId() string {
@@ -2920,7 +3044,7 @@ type ListConnectionGrantsResponse struct {
 
 func (x *ListConnectionGrantsResponse) Reset() {
 	*x = ListConnectionGrantsResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[33]
+	mi := &file_reliant_v1_connection_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2932,7 +3056,7 @@ func (x *ListConnectionGrantsResponse) String() string {
 func (*ListConnectionGrantsResponse) ProtoMessage() {}
 
 func (x *ListConnectionGrantsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[33]
+	mi := &file_reliant_v1_connection_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2945,7 +3069,7 @@ func (x *ListConnectionGrantsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionGrantsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionGrantsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListConnectionGrantsResponse) GetGrants() []*ConnectionGrant {
@@ -2975,7 +3099,7 @@ type GrantConnectionRequest struct {
 
 func (x *GrantConnectionRequest) Reset() {
 	*x = GrantConnectionRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[34]
+	mi := &file_reliant_v1_connection_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2987,7 +3111,7 @@ func (x *GrantConnectionRequest) String() string {
 func (*GrantConnectionRequest) ProtoMessage() {}
 
 func (x *GrantConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[34]
+	mi := &file_reliant_v1_connection_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3000,7 +3124,7 @@ func (x *GrantConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantConnectionRequest.ProtoReflect.Descriptor instead.
 func (*GrantConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GrantConnectionRequest) GetConnectionId() string {
@@ -3040,7 +3164,7 @@ type GrantConnectionResponse struct {
 
 func (x *GrantConnectionResponse) Reset() {
 	*x = GrantConnectionResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[35]
+	mi := &file_reliant_v1_connection_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3052,7 +3176,7 @@ func (x *GrantConnectionResponse) String() string {
 func (*GrantConnectionResponse) ProtoMessage() {}
 
 func (x *GrantConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[35]
+	mi := &file_reliant_v1_connection_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3065,7 +3189,7 @@ func (x *GrantConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantConnectionResponse.ProtoReflect.Descriptor instead.
 func (*GrantConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GrantConnectionResponse) GetGrant() *ConnectionGrant {
@@ -3086,7 +3210,7 @@ type RevokeConnectionGrantRequest struct {
 
 func (x *RevokeConnectionGrantRequest) Reset() {
 	*x = RevokeConnectionGrantRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[36]
+	mi := &file_reliant_v1_connection_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3098,7 +3222,7 @@ func (x *RevokeConnectionGrantRequest) String() string {
 func (*RevokeConnectionGrantRequest) ProtoMessage() {}
 
 func (x *RevokeConnectionGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[36]
+	mi := &file_reliant_v1_connection_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3111,7 +3235,7 @@ func (x *RevokeConnectionGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeConnectionGrantRequest.ProtoReflect.Descriptor instead.
 func (*RevokeConnectionGrantRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RevokeConnectionGrantRequest) GetConnectionId() string {
@@ -3144,7 +3268,7 @@ type RevokeConnectionGrantResponse struct {
 
 func (x *RevokeConnectionGrantResponse) Reset() {
 	*x = RevokeConnectionGrantResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[37]
+	mi := &file_reliant_v1_connection_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3156,7 +3280,7 @@ func (x *RevokeConnectionGrantResponse) String() string {
 func (*RevokeConnectionGrantResponse) ProtoMessage() {}
 
 func (x *RevokeConnectionGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[37]
+	mi := &file_reliant_v1_connection_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3169,7 +3293,7 @@ func (x *RevokeConnectionGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeConnectionGrantResponse.ProtoReflect.Descriptor instead.
 func (*RevokeConnectionGrantResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RevokeConnectionGrantResponse) GetGrant() *ConnectionGrant {
@@ -3191,7 +3315,7 @@ type SetAttendedAgentAccessRequest struct {
 
 func (x *SetAttendedAgentAccessRequest) Reset() {
 	*x = SetAttendedAgentAccessRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[38]
+	mi := &file_reliant_v1_connection_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3203,7 +3327,7 @@ func (x *SetAttendedAgentAccessRequest) String() string {
 func (*SetAttendedAgentAccessRequest) ProtoMessage() {}
 
 func (x *SetAttendedAgentAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[38]
+	mi := &file_reliant_v1_connection_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3216,7 +3340,7 @@ func (x *SetAttendedAgentAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAttendedAgentAccessRequest.ProtoReflect.Descriptor instead.
 func (*SetAttendedAgentAccessRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *SetAttendedAgentAccessRequest) GetConnectionId() string {
@@ -3250,7 +3374,7 @@ type SetAttendedAgentAccessResponse struct {
 
 func (x *SetAttendedAgentAccessResponse) Reset() {
 	*x = SetAttendedAgentAccessResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[39]
+	mi := &file_reliant_v1_connection_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3262,7 +3386,7 @@ func (x *SetAttendedAgentAccessResponse) String() string {
 func (*SetAttendedAgentAccessResponse) ProtoMessage() {}
 
 func (x *SetAttendedAgentAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[39]
+	mi := &file_reliant_v1_connection_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3275,7 +3399,7 @@ func (x *SetAttendedAgentAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAttendedAgentAccessResponse.ProtoReflect.Descriptor instead.
 func (*SetAttendedAgentAccessResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{39}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SetAttendedAgentAccessResponse) GetGrant() *ConnectionGrant {
@@ -3298,7 +3422,7 @@ type RequestConnectionGrantRequest struct {
 
 func (x *RequestConnectionGrantRequest) Reset() {
 	*x = RequestConnectionGrantRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[40]
+	mi := &file_reliant_v1_connection_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3310,7 +3434,7 @@ func (x *RequestConnectionGrantRequest) String() string {
 func (*RequestConnectionGrantRequest) ProtoMessage() {}
 
 func (x *RequestConnectionGrantRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[40]
+	mi := &file_reliant_v1_connection_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3323,7 +3447,7 @@ func (x *RequestConnectionGrantRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestConnectionGrantRequest.ProtoReflect.Descriptor instead.
 func (*RequestConnectionGrantRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{40}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *RequestConnectionGrantRequest) GetConnectionId() string {
@@ -3363,7 +3487,7 @@ type RequestConnectionGrantResponse struct {
 
 func (x *RequestConnectionGrantResponse) Reset() {
 	*x = RequestConnectionGrantResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[41]
+	mi := &file_reliant_v1_connection_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3375,7 +3499,7 @@ func (x *RequestConnectionGrantResponse) String() string {
 func (*RequestConnectionGrantResponse) ProtoMessage() {}
 
 func (x *RequestConnectionGrantResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[41]
+	mi := &file_reliant_v1_connection_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3388,7 +3512,7 @@ func (x *RequestConnectionGrantResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestConnectionGrantResponse.ProtoReflect.Descriptor instead.
 func (*RequestConnectionGrantResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{41}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RequestConnectionGrantResponse) GetRequest() *ConnectionGrantRequest {
@@ -3414,7 +3538,7 @@ type ListConnectionGrantRequestsRequest struct {
 
 func (x *ListConnectionGrantRequestsRequest) Reset() {
 	*x = ListConnectionGrantRequestsRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[42]
+	mi := &file_reliant_v1_connection_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3426,7 +3550,7 @@ func (x *ListConnectionGrantRequestsRequest) String() string {
 func (*ListConnectionGrantRequestsRequest) ProtoMessage() {}
 
 func (x *ListConnectionGrantRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[42]
+	mi := &file_reliant_v1_connection_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3439,7 +3563,7 @@ func (x *ListConnectionGrantRequestsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListConnectionGrantRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionGrantRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{42}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListConnectionGrantRequestsRequest) GetConnectionId() string {
@@ -3487,7 +3611,7 @@ type ListConnectionGrantRequestsResponse struct {
 
 func (x *ListConnectionGrantRequestsResponse) Reset() {
 	*x = ListConnectionGrantRequestsResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[43]
+	mi := &file_reliant_v1_connection_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3499,7 +3623,7 @@ func (x *ListConnectionGrantRequestsResponse) String() string {
 func (*ListConnectionGrantRequestsResponse) ProtoMessage() {}
 
 func (x *ListConnectionGrantRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[43]
+	mi := &file_reliant_v1_connection_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3512,7 +3636,7 @@ func (x *ListConnectionGrantRequestsResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListConnectionGrantRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionGrantRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{43}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ListConnectionGrantRequestsResponse) GetRequests() []*ConnectionGrantRequest {
@@ -3548,7 +3672,7 @@ type DecideConnectionGrantRequestRequest struct {
 
 func (x *DecideConnectionGrantRequestRequest) Reset() {
 	*x = DecideConnectionGrantRequestRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[44]
+	mi := &file_reliant_v1_connection_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3560,7 +3684,7 @@ func (x *DecideConnectionGrantRequestRequest) String() string {
 func (*DecideConnectionGrantRequestRequest) ProtoMessage() {}
 
 func (x *DecideConnectionGrantRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[44]
+	mi := &file_reliant_v1_connection_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3573,7 +3697,7 @@ func (x *DecideConnectionGrantRequestRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use DecideConnectionGrantRequestRequest.ProtoReflect.Descriptor instead.
 func (*DecideConnectionGrantRequestRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{44}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *DecideConnectionGrantRequestRequest) GetId() string {
@@ -3615,7 +3739,7 @@ type DecideConnectionGrantRequestResponse struct {
 
 func (x *DecideConnectionGrantRequestResponse) Reset() {
 	*x = DecideConnectionGrantRequestResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[45]
+	mi := &file_reliant_v1_connection_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3627,7 +3751,7 @@ func (x *DecideConnectionGrantRequestResponse) String() string {
 func (*DecideConnectionGrantRequestResponse) ProtoMessage() {}
 
 func (x *DecideConnectionGrantRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[45]
+	mi := &file_reliant_v1_connection_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3640,7 +3764,7 @@ func (x *DecideConnectionGrantRequestResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use DecideConnectionGrantRequestResponse.ProtoReflect.Descriptor instead.
 func (*DecideConnectionGrantRequestResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{45}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *DecideConnectionGrantRequestResponse) GetRequest() *ConnectionGrantRequest {
@@ -3676,7 +3800,7 @@ type PreviewWorkflowDigestRequest struct {
 
 func (x *PreviewWorkflowDigestRequest) Reset() {
 	*x = PreviewWorkflowDigestRequest{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[46]
+	mi := &file_reliant_v1_connection_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3688,7 +3812,7 @@ func (x *PreviewWorkflowDigestRequest) String() string {
 func (*PreviewWorkflowDigestRequest) ProtoMessage() {}
 
 func (x *PreviewWorkflowDigestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[46]
+	mi := &file_reliant_v1_connection_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3701,7 +3825,7 @@ func (x *PreviewWorkflowDigestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewWorkflowDigestRequest.ProtoReflect.Descriptor instead.
 func (*PreviewWorkflowDigestRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{46}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *PreviewWorkflowDigestRequest) GetConnectionId() string {
@@ -3766,7 +3890,7 @@ type PreviewWorkflowDigestResponse struct {
 
 func (x *PreviewWorkflowDigestResponse) Reset() {
 	*x = PreviewWorkflowDigestResponse{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[47]
+	mi := &file_reliant_v1_connection_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3778,7 +3902,7 @@ func (x *PreviewWorkflowDigestResponse) String() string {
 func (*PreviewWorkflowDigestResponse) ProtoMessage() {}
 
 func (x *PreviewWorkflowDigestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[47]
+	mi := &file_reliant_v1_connection_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3791,7 +3915,7 @@ func (x *PreviewWorkflowDigestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewWorkflowDigestResponse.ProtoReflect.Descriptor instead.
 func (*PreviewWorkflowDigestResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{47}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *PreviewWorkflowDigestResponse) GetDefinitionDigest() string {
@@ -3868,7 +3992,7 @@ type PresetDigestEntry struct {
 
 func (x *PresetDigestEntry) Reset() {
 	*x = PresetDigestEntry{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	mi := &file_reliant_v1_connection_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3880,7 +4004,7 @@ func (x *PresetDigestEntry) String() string {
 func (*PresetDigestEntry) ProtoMessage() {}
 
 func (x *PresetDigestEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[48]
+	mi := &file_reliant_v1_connection_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3893,7 +4017,7 @@ func (x *PresetDigestEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresetDigestEntry.ProtoReflect.Descriptor instead.
 func (*PresetDigestEntry) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *PresetDigestEntry) GetName() string {
@@ -3935,7 +4059,7 @@ type WorkflowDefinition struct {
 
 func (x *WorkflowDefinition) Reset() {
 	*x = WorkflowDefinition{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[49]
+	mi := &file_reliant_v1_connection_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3947,7 +4071,7 @@ func (x *WorkflowDefinition) String() string {
 func (*WorkflowDefinition) ProtoMessage() {}
 
 func (x *WorkflowDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[49]
+	mi := &file_reliant_v1_connection_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3960,7 +4084,7 @@ func (x *WorkflowDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowDefinition.ProtoReflect.Descriptor instead.
 func (*WorkflowDefinition) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *WorkflowDefinition) GetWorkflowRef() string {
@@ -4017,7 +4141,7 @@ type WorkflowConnectionReference struct {
 
 func (x *WorkflowConnectionReference) Reset() {
 	*x = WorkflowConnectionReference{}
-	mi := &file_reliant_v1_connection_proto_msgTypes[50]
+	mi := &file_reliant_v1_connection_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4029,7 +4153,7 @@ func (x *WorkflowConnectionReference) String() string {
 func (*WorkflowConnectionReference) ProtoMessage() {}
 
 func (x *WorkflowConnectionReference) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_connection_proto_msgTypes[50]
+	mi := &file_reliant_v1_connection_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4042,7 +4166,7 @@ func (x *WorkflowConnectionReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowConnectionReference.ProtoReflect.Descriptor instead.
 func (*WorkflowConnectionReference) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{50}
+	return file_reliant_v1_connection_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *WorkflowConnectionReference) GetWorkflowRef() string {
@@ -4180,12 +4304,13 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x14IntegrationOrgPolicy\x12\x18\n" +
 	"\aallowed\x18\x01 \x01(\bR\aallowed\x12\x1a\n" +
 	"\benforced\x18\x02 \x01(\bR\benforced\x12%\n" +
-	"\x0epolicy_version\x18\x03 \x01(\x03R\rpolicyVersion\"\xaf\x02\n" +
+	"\x0epolicy_version\x18\x03 \x01(\x03R\rpolicyVersion\"\xd4\x02\n" +
 	"\x15IntegrationAuthMethod\x122\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1e.reliant.v1.ConnectionAuthKindR\x04kind\x12\x1c\n" +
 	"\tavailable\x18\x02 \x01(\bR\tavailable\x12-\n" +
 	"\x12unavailable_reason\x18\x03 \x01(\tR\x11unavailableReason\x12U\n" +
-	"\ffield_labels\x18\x04 \x03(\v22.reliant.v1.IntegrationAuthMethod.FieldLabelsEntryR\vfieldLabels\x1a>\n" +
+	"\ffield_labels\x18\x04 \x03(\v22.reliant.v1.IntegrationAuthMethod.FieldLabelsEntryR\vfieldLabels\x12#\n" +
+	"\rreliant_mints\x18\x05 \x01(\bR\freliantMints\x1a>\n" +
 	"\x10FieldLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd0\x01\n" +
@@ -4234,6 +4359,15 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0f\n" +
 	"\r_owner_org_id\"X\n" +
 	"\x1eCreateApiKeyConnectionResponse\x126\n" +
+	"\n" +
+	"connection\x18\x01 \x01(\v2\x16.reliant.v1.ConnectionR\n" +
+	"connection\"\x9f\x01\n" +
+	"#CreateReliantTokenConnectionRequest\x12%\n" +
+	"\x0eintegration_id\x18\x01 \x01(\tR\rintegrationId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12*\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tH\x00R\renvironmentId\x88\x01\x01B\x11\n" +
+	"\x0f_environment_id\"^\n" +
+	"$CreateReliantTokenConnectionResponse\x126\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x16.reliant.v1.ConnectionR\n" +
 	"connection\"\xfb\x02\n" +
@@ -4477,12 +4611,16 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\x14ApiKeyConnectionKind\x12'\n" +
 	"#API_KEY_CONNECTION_KIND_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fAPI_KEY_CONNECTION_KIND_API_KEY\x10\x01\x12!\n" +
-	"\x1dAPI_KEY_CONNECTION_KIND_BASIC\x10\x022\xc2\x16\n" +
+	"\x1dAPI_KEY_CONNECTION_KIND_BASIC\x10\x022\xa6\x18\n" +
 	"\x11ConnectionService\x12b\n" +
 	"\x10ListIntegrations\x12#.reliant.v1.ListIntegrationsRequest\x1a$.reliant.v1.ListIntegrationsResponse\"\x03\x90\x02\x01\x12_\n" +
 	"\x0fListConnections\x12\".reliant.v1.ListConnectionsRequest\x1a#.reliant.v1.ListConnectionsResponse\"\x03\x90\x02\x01\x12Y\n" +
 	"\rGetConnection\x12 .reliant.v1.GetConnectionRequest\x1a!.reliant.v1.GetConnectionResponse\"\x03\x90\x02\x01\x12\xcf\x01\n" +
 	"\x16CreateApiKeyConnection\x12).reliant.v1.CreateApiKeyConnectionRequest\x1a*.reliant.v1.CreateApiKeyConnectionResponse\"^\xa2\xbb\x18Z:X\n" +
+	"\x06create\x12>\n" +
+	"\n" +
+	"connection\x12\x16response.connection.id\x1a\x18response.connection.name*\x0eintegration_id\x12\xe1\x01\n" +
+	"\x1cCreateReliantTokenConnection\x12/.reliant.v1.CreateReliantTokenConnectionRequest\x1a0.reliant.v1.CreateReliantTokenConnectionResponse\"^\xa2\xbb\x18Z:X\n" +
 	"\x06create\x12>\n" +
 	"\n" +
 	"connection\x12\x16response.connection.id\x1a\x18response.connection.name*\x0eintegration_id\x12\xac\x01\n" +
@@ -4539,7 +4677,7 @@ func file_reliant_v1_connection_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_connection_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_reliant_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
+var file_reliant_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
 var file_reliant_v1_connection_proto_goTypes = []any{
 	(ConnectionAuthKind)(0),                      // 0: reliant.v1.ConnectionAuthKind
 	(ConnectionStatus)(0),                        // 1: reliant.v1.ConnectionStatus
@@ -4565,139 +4703,144 @@ var file_reliant_v1_connection_proto_goTypes = []any{
 	(*GetConnectionResponse)(nil),                // 21: reliant.v1.GetConnectionResponse
 	(*CreateApiKeyConnectionRequest)(nil),        // 22: reliant.v1.CreateApiKeyConnectionRequest
 	(*CreateApiKeyConnectionResponse)(nil),       // 23: reliant.v1.CreateApiKeyConnectionResponse
-	(*StartOAuthRequest)(nil),                    // 24: reliant.v1.StartOAuthRequest
-	(*StartOAuthResponse)(nil),                   // 25: reliant.v1.StartOAuthResponse
-	(*CompleteOAuthRequest)(nil),                 // 26: reliant.v1.CompleteOAuthRequest
-	(*CompleteOAuthResponse)(nil),                // 27: reliant.v1.CompleteOAuthResponse
-	(*TestConnectionRequest)(nil),                // 28: reliant.v1.TestConnectionRequest
-	(*TestConnectionResponse)(nil),               // 29: reliant.v1.TestConnectionResponse
-	(*RenameConnectionRequest)(nil),              // 30: reliant.v1.RenameConnectionRequest
-	(*RenameConnectionResponse)(nil),             // 31: reliant.v1.RenameConnectionResponse
-	(*SetDefaultConnectionRequest)(nil),          // 32: reliant.v1.SetDefaultConnectionRequest
-	(*SetDefaultConnectionResponse)(nil),         // 33: reliant.v1.SetDefaultConnectionResponse
-	(*DeleteConnectionRequest)(nil),              // 34: reliant.v1.DeleteConnectionRequest
-	(*DeleteConnectionResponse)(nil),             // 35: reliant.v1.DeleteConnectionResponse
-	(*ConnectionEvent)(nil),                      // 36: reliant.v1.ConnectionEvent
-	(*ListConnectionEventsRequest)(nil),          // 37: reliant.v1.ListConnectionEventsRequest
-	(*ListConnectionEventsResponse)(nil),         // 38: reliant.v1.ListConnectionEventsResponse
-	(*ListConnectionGrantsRequest)(nil),          // 39: reliant.v1.ListConnectionGrantsRequest
-	(*ListConnectionGrantsResponse)(nil),         // 40: reliant.v1.ListConnectionGrantsResponse
-	(*GrantConnectionRequest)(nil),               // 41: reliant.v1.GrantConnectionRequest
-	(*GrantConnectionResponse)(nil),              // 42: reliant.v1.GrantConnectionResponse
-	(*RevokeConnectionGrantRequest)(nil),         // 43: reliant.v1.RevokeConnectionGrantRequest
-	(*RevokeConnectionGrantResponse)(nil),        // 44: reliant.v1.RevokeConnectionGrantResponse
-	(*SetAttendedAgentAccessRequest)(nil),        // 45: reliant.v1.SetAttendedAgentAccessRequest
-	(*SetAttendedAgentAccessResponse)(nil),       // 46: reliant.v1.SetAttendedAgentAccessResponse
-	(*RequestConnectionGrantRequest)(nil),        // 47: reliant.v1.RequestConnectionGrantRequest
-	(*RequestConnectionGrantResponse)(nil),       // 48: reliant.v1.RequestConnectionGrantResponse
-	(*ListConnectionGrantRequestsRequest)(nil),   // 49: reliant.v1.ListConnectionGrantRequestsRequest
-	(*ListConnectionGrantRequestsResponse)(nil),  // 50: reliant.v1.ListConnectionGrantRequestsResponse
-	(*DecideConnectionGrantRequestRequest)(nil),  // 51: reliant.v1.DecideConnectionGrantRequestRequest
-	(*DecideConnectionGrantRequestResponse)(nil), // 52: reliant.v1.DecideConnectionGrantRequestResponse
-	(*PreviewWorkflowDigestRequest)(nil),         // 53: reliant.v1.PreviewWorkflowDigestRequest
-	(*PreviewWorkflowDigestResponse)(nil),        // 54: reliant.v1.PreviewWorkflowDigestResponse
-	(*PresetDigestEntry)(nil),                    // 55: reliant.v1.PresetDigestEntry
-	(*WorkflowDefinition)(nil),                   // 56: reliant.v1.WorkflowDefinition
-	(*WorkflowConnectionReference)(nil),          // 57: reliant.v1.WorkflowConnectionReference
-	nil,                                          // 58: reliant.v1.Connection.ParamsEntry
-	nil,                                          // 59: reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
-	nil,                                          // 60: reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
-	nil,                                          // 61: reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
-	nil,                                          // 62: reliant.v1.StartOAuthRequest.ParamsEntry
-	(*timestamppb.Timestamp)(nil),                // 63: google.protobuf.Timestamp
+	(*CreateReliantTokenConnectionRequest)(nil),  // 24: reliant.v1.CreateReliantTokenConnectionRequest
+	(*CreateReliantTokenConnectionResponse)(nil), // 25: reliant.v1.CreateReliantTokenConnectionResponse
+	(*StartOAuthRequest)(nil),                    // 26: reliant.v1.StartOAuthRequest
+	(*StartOAuthResponse)(nil),                   // 27: reliant.v1.StartOAuthResponse
+	(*CompleteOAuthRequest)(nil),                 // 28: reliant.v1.CompleteOAuthRequest
+	(*CompleteOAuthResponse)(nil),                // 29: reliant.v1.CompleteOAuthResponse
+	(*TestConnectionRequest)(nil),                // 30: reliant.v1.TestConnectionRequest
+	(*TestConnectionResponse)(nil),               // 31: reliant.v1.TestConnectionResponse
+	(*RenameConnectionRequest)(nil),              // 32: reliant.v1.RenameConnectionRequest
+	(*RenameConnectionResponse)(nil),             // 33: reliant.v1.RenameConnectionResponse
+	(*SetDefaultConnectionRequest)(nil),          // 34: reliant.v1.SetDefaultConnectionRequest
+	(*SetDefaultConnectionResponse)(nil),         // 35: reliant.v1.SetDefaultConnectionResponse
+	(*DeleteConnectionRequest)(nil),              // 36: reliant.v1.DeleteConnectionRequest
+	(*DeleteConnectionResponse)(nil),             // 37: reliant.v1.DeleteConnectionResponse
+	(*ConnectionEvent)(nil),                      // 38: reliant.v1.ConnectionEvent
+	(*ListConnectionEventsRequest)(nil),          // 39: reliant.v1.ListConnectionEventsRequest
+	(*ListConnectionEventsResponse)(nil),         // 40: reliant.v1.ListConnectionEventsResponse
+	(*ListConnectionGrantsRequest)(nil),          // 41: reliant.v1.ListConnectionGrantsRequest
+	(*ListConnectionGrantsResponse)(nil),         // 42: reliant.v1.ListConnectionGrantsResponse
+	(*GrantConnectionRequest)(nil),               // 43: reliant.v1.GrantConnectionRequest
+	(*GrantConnectionResponse)(nil),              // 44: reliant.v1.GrantConnectionResponse
+	(*RevokeConnectionGrantRequest)(nil),         // 45: reliant.v1.RevokeConnectionGrantRequest
+	(*RevokeConnectionGrantResponse)(nil),        // 46: reliant.v1.RevokeConnectionGrantResponse
+	(*SetAttendedAgentAccessRequest)(nil),        // 47: reliant.v1.SetAttendedAgentAccessRequest
+	(*SetAttendedAgentAccessResponse)(nil),       // 48: reliant.v1.SetAttendedAgentAccessResponse
+	(*RequestConnectionGrantRequest)(nil),        // 49: reliant.v1.RequestConnectionGrantRequest
+	(*RequestConnectionGrantResponse)(nil),       // 50: reliant.v1.RequestConnectionGrantResponse
+	(*ListConnectionGrantRequestsRequest)(nil),   // 51: reliant.v1.ListConnectionGrantRequestsRequest
+	(*ListConnectionGrantRequestsResponse)(nil),  // 52: reliant.v1.ListConnectionGrantRequestsResponse
+	(*DecideConnectionGrantRequestRequest)(nil),  // 53: reliant.v1.DecideConnectionGrantRequestRequest
+	(*DecideConnectionGrantRequestResponse)(nil), // 54: reliant.v1.DecideConnectionGrantRequestResponse
+	(*PreviewWorkflowDigestRequest)(nil),         // 55: reliant.v1.PreviewWorkflowDigestRequest
+	(*PreviewWorkflowDigestResponse)(nil),        // 56: reliant.v1.PreviewWorkflowDigestResponse
+	(*PresetDigestEntry)(nil),                    // 57: reliant.v1.PresetDigestEntry
+	(*WorkflowDefinition)(nil),                   // 58: reliant.v1.WorkflowDefinition
+	(*WorkflowConnectionReference)(nil),          // 59: reliant.v1.WorkflowConnectionReference
+	nil,                                          // 60: reliant.v1.Connection.ParamsEntry
+	nil,                                          // 61: reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
+	nil,                                          // 62: reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
+	nil,                                          // 63: reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
+	nil,                                          // 64: reliant.v1.StartOAuthRequest.ParamsEntry
+	(*timestamppb.Timestamp)(nil),                // 65: google.protobuf.Timestamp
 }
 var file_reliant_v1_connection_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.Connection.auth_kind:type_name -> reliant.v1.ConnectionAuthKind
 	1,  // 1: reliant.v1.Connection.status:type_name -> reliant.v1.ConnectionStatus
-	58, // 2: reliant.v1.Connection.params:type_name -> reliant.v1.Connection.ParamsEntry
+	60, // 2: reliant.v1.Connection.params:type_name -> reliant.v1.Connection.ParamsEntry
 	2,  // 3: reliant.v1.Connection.owner_kind:type_name -> reliant.v1.ConnectionOwnerKind
 	3,  // 4: reliant.v1.Connection.access_mode:type_name -> reliant.v1.ConnectionAccessMode
 	4,  // 5: reliant.v1.WorkflowPrincipal.source:type_name -> reliant.v1.WorkflowSource
 	8,  // 6: reliant.v1.ConnectionGrant.workflow:type_name -> reliant.v1.WorkflowPrincipal
 	9,  // 7: reliant.v1.ConnectionGrant.attended_agent:type_name -> reliant.v1.AttendedAgentPrincipal
-	63, // 8: reliant.v1.ConnectionGrant.created_at:type_name -> google.protobuf.Timestamp
-	63, // 9: reliant.v1.ConnectionGrant.revoked_at:type_name -> google.protobuf.Timestamp
+	65, // 8: reliant.v1.ConnectionGrant.created_at:type_name -> google.protobuf.Timestamp
+	65, // 9: reliant.v1.ConnectionGrant.revoked_at:type_name -> google.protobuf.Timestamp
 	8,  // 10: reliant.v1.ConnectionGrantRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
 	5,  // 11: reliant.v1.ConnectionGrantRequest.status:type_name -> reliant.v1.ConnectionGrantRequestStatus
-	63, // 12: reliant.v1.ConnectionGrantRequest.decided_at:type_name -> google.protobuf.Timestamp
-	63, // 13: reliant.v1.ConnectionGrantRequest.created_at:type_name -> google.protobuf.Timestamp
+	65, // 12: reliant.v1.ConnectionGrantRequest.decided_at:type_name -> google.protobuf.Timestamp
+	65, // 13: reliant.v1.ConnectionGrantRequest.created_at:type_name -> google.protobuf.Timestamp
 	14, // 14: reliant.v1.Integration.methods:type_name -> reliant.v1.IntegrationAuthMethod
 	15, // 15: reliant.v1.Integration.connection_params:type_name -> reliant.v1.IntegrationConnectionParam
 	13, // 16: reliant.v1.Integration.org_policy:type_name -> reliant.v1.IntegrationOrgPolicy
 	0,  // 17: reliant.v1.IntegrationAuthMethod.kind:type_name -> reliant.v1.ConnectionAuthKind
-	59, // 18: reliant.v1.IntegrationAuthMethod.field_labels:type_name -> reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
+	61, // 18: reliant.v1.IntegrationAuthMethod.field_labels:type_name -> reliant.v1.IntegrationAuthMethod.FieldLabelsEntry
 	12, // 19: reliant.v1.ListIntegrationsResponse.integrations:type_name -> reliant.v1.Integration
 	7,  // 20: reliant.v1.ListConnectionsResponse.connections:type_name -> reliant.v1.Connection
 	7,  // 21: reliant.v1.GetConnectionResponse.connection:type_name -> reliant.v1.Connection
 	6,  // 22: reliant.v1.CreateApiKeyConnectionRequest.kind:type_name -> reliant.v1.ApiKeyConnectionKind
-	60, // 23: reliant.v1.CreateApiKeyConnectionRequest.fields:type_name -> reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
-	61, // 24: reliant.v1.CreateApiKeyConnectionRequest.params:type_name -> reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
+	62, // 23: reliant.v1.CreateApiKeyConnectionRequest.fields:type_name -> reliant.v1.CreateApiKeyConnectionRequest.FieldsEntry
+	63, // 24: reliant.v1.CreateApiKeyConnectionRequest.params:type_name -> reliant.v1.CreateApiKeyConnectionRequest.ParamsEntry
 	7,  // 25: reliant.v1.CreateApiKeyConnectionResponse.connection:type_name -> reliant.v1.Connection
-	62, // 26: reliant.v1.StartOAuthRequest.params:type_name -> reliant.v1.StartOAuthRequest.ParamsEntry
-	7,  // 27: reliant.v1.CompleteOAuthResponse.connection:type_name -> reliant.v1.Connection
-	7,  // 28: reliant.v1.RenameConnectionResponse.connection:type_name -> reliant.v1.Connection
-	7,  // 29: reliant.v1.SetDefaultConnectionResponse.connection:type_name -> reliant.v1.Connection
-	8,  // 30: reliant.v1.ConnectionEvent.principal:type_name -> reliant.v1.WorkflowPrincipal
-	63, // 31: reliant.v1.ListConnectionEventsRequest.since:type_name -> google.protobuf.Timestamp
-	36, // 32: reliant.v1.ListConnectionEventsResponse.events:type_name -> reliant.v1.ConnectionEvent
-	10, // 33: reliant.v1.ListConnectionGrantsResponse.grants:type_name -> reliant.v1.ConnectionGrant
-	8,  // 34: reliant.v1.GrantConnectionRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
-	10, // 35: reliant.v1.GrantConnectionResponse.grant:type_name -> reliant.v1.ConnectionGrant
-	10, // 36: reliant.v1.RevokeConnectionGrantResponse.grant:type_name -> reliant.v1.ConnectionGrant
-	10, // 37: reliant.v1.SetAttendedAgentAccessResponse.grant:type_name -> reliant.v1.ConnectionGrant
-	8,  // 38: reliant.v1.RequestConnectionGrantRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
-	11, // 39: reliant.v1.RequestConnectionGrantResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
-	5,  // 40: reliant.v1.ListConnectionGrantRequestsRequest.status:type_name -> reliant.v1.ConnectionGrantRequestStatus
-	11, // 41: reliant.v1.ListConnectionGrantRequestsResponse.requests:type_name -> reliant.v1.ConnectionGrantRequest
-	11, // 42: reliant.v1.DecideConnectionGrantRequestResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
-	10, // 43: reliant.v1.DecideConnectionGrantRequestResponse.grant:type_name -> reliant.v1.ConnectionGrant
-	8,  // 44: reliant.v1.PreviewWorkflowDigestRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
-	57, // 45: reliant.v1.PreviewWorkflowDigestResponse.references:type_name -> reliant.v1.WorkflowConnectionReference
-	56, // 46: reliant.v1.PreviewWorkflowDigestResponse.definitions:type_name -> reliant.v1.WorkflowDefinition
-	55, // 47: reliant.v1.PreviewWorkflowDigestResponse.presets:type_name -> reliant.v1.PresetDigestEntry
-	16, // 48: reliant.v1.ConnectionService.ListIntegrations:input_type -> reliant.v1.ListIntegrationsRequest
-	18, // 49: reliant.v1.ConnectionService.ListConnections:input_type -> reliant.v1.ListConnectionsRequest
-	20, // 50: reliant.v1.ConnectionService.GetConnection:input_type -> reliant.v1.GetConnectionRequest
-	22, // 51: reliant.v1.ConnectionService.CreateApiKeyConnection:input_type -> reliant.v1.CreateApiKeyConnectionRequest
-	24, // 52: reliant.v1.ConnectionService.StartOAuth:input_type -> reliant.v1.StartOAuthRequest
-	26, // 53: reliant.v1.ConnectionService.CompleteOAuth:input_type -> reliant.v1.CompleteOAuthRequest
-	28, // 54: reliant.v1.ConnectionService.TestConnection:input_type -> reliant.v1.TestConnectionRequest
-	30, // 55: reliant.v1.ConnectionService.RenameConnection:input_type -> reliant.v1.RenameConnectionRequest
-	32, // 56: reliant.v1.ConnectionService.SetDefaultConnection:input_type -> reliant.v1.SetDefaultConnectionRequest
-	34, // 57: reliant.v1.ConnectionService.DeleteConnection:input_type -> reliant.v1.DeleteConnectionRequest
-	37, // 58: reliant.v1.ConnectionService.ListConnectionEvents:input_type -> reliant.v1.ListConnectionEventsRequest
-	39, // 59: reliant.v1.ConnectionService.ListConnectionGrants:input_type -> reliant.v1.ListConnectionGrantsRequest
-	41, // 60: reliant.v1.ConnectionService.GrantConnection:input_type -> reliant.v1.GrantConnectionRequest
-	43, // 61: reliant.v1.ConnectionService.RevokeConnectionGrant:input_type -> reliant.v1.RevokeConnectionGrantRequest
-	45, // 62: reliant.v1.ConnectionService.SetAttendedAgentAccess:input_type -> reliant.v1.SetAttendedAgentAccessRequest
-	47, // 63: reliant.v1.ConnectionService.RequestConnectionGrant:input_type -> reliant.v1.RequestConnectionGrantRequest
-	49, // 64: reliant.v1.ConnectionService.ListConnectionGrantRequests:input_type -> reliant.v1.ListConnectionGrantRequestsRequest
-	51, // 65: reliant.v1.ConnectionService.DecideConnectionGrantRequest:input_type -> reliant.v1.DecideConnectionGrantRequestRequest
-	53, // 66: reliant.v1.ConnectionService.PreviewWorkflowDigest:input_type -> reliant.v1.PreviewWorkflowDigestRequest
-	17, // 67: reliant.v1.ConnectionService.ListIntegrations:output_type -> reliant.v1.ListIntegrationsResponse
-	19, // 68: reliant.v1.ConnectionService.ListConnections:output_type -> reliant.v1.ListConnectionsResponse
-	21, // 69: reliant.v1.ConnectionService.GetConnection:output_type -> reliant.v1.GetConnectionResponse
-	23, // 70: reliant.v1.ConnectionService.CreateApiKeyConnection:output_type -> reliant.v1.CreateApiKeyConnectionResponse
-	25, // 71: reliant.v1.ConnectionService.StartOAuth:output_type -> reliant.v1.StartOAuthResponse
-	27, // 72: reliant.v1.ConnectionService.CompleteOAuth:output_type -> reliant.v1.CompleteOAuthResponse
-	29, // 73: reliant.v1.ConnectionService.TestConnection:output_type -> reliant.v1.TestConnectionResponse
-	31, // 74: reliant.v1.ConnectionService.RenameConnection:output_type -> reliant.v1.RenameConnectionResponse
-	33, // 75: reliant.v1.ConnectionService.SetDefaultConnection:output_type -> reliant.v1.SetDefaultConnectionResponse
-	35, // 76: reliant.v1.ConnectionService.DeleteConnection:output_type -> reliant.v1.DeleteConnectionResponse
-	38, // 77: reliant.v1.ConnectionService.ListConnectionEvents:output_type -> reliant.v1.ListConnectionEventsResponse
-	40, // 78: reliant.v1.ConnectionService.ListConnectionGrants:output_type -> reliant.v1.ListConnectionGrantsResponse
-	42, // 79: reliant.v1.ConnectionService.GrantConnection:output_type -> reliant.v1.GrantConnectionResponse
-	44, // 80: reliant.v1.ConnectionService.RevokeConnectionGrant:output_type -> reliant.v1.RevokeConnectionGrantResponse
-	46, // 81: reliant.v1.ConnectionService.SetAttendedAgentAccess:output_type -> reliant.v1.SetAttendedAgentAccessResponse
-	48, // 82: reliant.v1.ConnectionService.RequestConnectionGrant:output_type -> reliant.v1.RequestConnectionGrantResponse
-	50, // 83: reliant.v1.ConnectionService.ListConnectionGrantRequests:output_type -> reliant.v1.ListConnectionGrantRequestsResponse
-	52, // 84: reliant.v1.ConnectionService.DecideConnectionGrantRequest:output_type -> reliant.v1.DecideConnectionGrantRequestResponse
-	54, // 85: reliant.v1.ConnectionService.PreviewWorkflowDigest:output_type -> reliant.v1.PreviewWorkflowDigestResponse
-	67, // [67:86] is the sub-list for method output_type
-	48, // [48:67] is the sub-list for method input_type
-	48, // [48:48] is the sub-list for extension type_name
-	48, // [48:48] is the sub-list for extension extendee
-	0,  // [0:48] is the sub-list for field type_name
+	7,  // 26: reliant.v1.CreateReliantTokenConnectionResponse.connection:type_name -> reliant.v1.Connection
+	64, // 27: reliant.v1.StartOAuthRequest.params:type_name -> reliant.v1.StartOAuthRequest.ParamsEntry
+	7,  // 28: reliant.v1.CompleteOAuthResponse.connection:type_name -> reliant.v1.Connection
+	7,  // 29: reliant.v1.RenameConnectionResponse.connection:type_name -> reliant.v1.Connection
+	7,  // 30: reliant.v1.SetDefaultConnectionResponse.connection:type_name -> reliant.v1.Connection
+	8,  // 31: reliant.v1.ConnectionEvent.principal:type_name -> reliant.v1.WorkflowPrincipal
+	65, // 32: reliant.v1.ListConnectionEventsRequest.since:type_name -> google.protobuf.Timestamp
+	38, // 33: reliant.v1.ListConnectionEventsResponse.events:type_name -> reliant.v1.ConnectionEvent
+	10, // 34: reliant.v1.ListConnectionGrantsResponse.grants:type_name -> reliant.v1.ConnectionGrant
+	8,  // 35: reliant.v1.GrantConnectionRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	10, // 36: reliant.v1.GrantConnectionResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	10, // 37: reliant.v1.RevokeConnectionGrantResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	10, // 38: reliant.v1.SetAttendedAgentAccessResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	8,  // 39: reliant.v1.RequestConnectionGrantRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	11, // 40: reliant.v1.RequestConnectionGrantResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
+	5,  // 41: reliant.v1.ListConnectionGrantRequestsRequest.status:type_name -> reliant.v1.ConnectionGrantRequestStatus
+	11, // 42: reliant.v1.ListConnectionGrantRequestsResponse.requests:type_name -> reliant.v1.ConnectionGrantRequest
+	11, // 43: reliant.v1.DecideConnectionGrantRequestResponse.request:type_name -> reliant.v1.ConnectionGrantRequest
+	10, // 44: reliant.v1.DecideConnectionGrantRequestResponse.grant:type_name -> reliant.v1.ConnectionGrant
+	8,  // 45: reliant.v1.PreviewWorkflowDigestRequest.workflow:type_name -> reliant.v1.WorkflowPrincipal
+	59, // 46: reliant.v1.PreviewWorkflowDigestResponse.references:type_name -> reliant.v1.WorkflowConnectionReference
+	58, // 47: reliant.v1.PreviewWorkflowDigestResponse.definitions:type_name -> reliant.v1.WorkflowDefinition
+	57, // 48: reliant.v1.PreviewWorkflowDigestResponse.presets:type_name -> reliant.v1.PresetDigestEntry
+	16, // 49: reliant.v1.ConnectionService.ListIntegrations:input_type -> reliant.v1.ListIntegrationsRequest
+	18, // 50: reliant.v1.ConnectionService.ListConnections:input_type -> reliant.v1.ListConnectionsRequest
+	20, // 51: reliant.v1.ConnectionService.GetConnection:input_type -> reliant.v1.GetConnectionRequest
+	22, // 52: reliant.v1.ConnectionService.CreateApiKeyConnection:input_type -> reliant.v1.CreateApiKeyConnectionRequest
+	24, // 53: reliant.v1.ConnectionService.CreateReliantTokenConnection:input_type -> reliant.v1.CreateReliantTokenConnectionRequest
+	26, // 54: reliant.v1.ConnectionService.StartOAuth:input_type -> reliant.v1.StartOAuthRequest
+	28, // 55: reliant.v1.ConnectionService.CompleteOAuth:input_type -> reliant.v1.CompleteOAuthRequest
+	30, // 56: reliant.v1.ConnectionService.TestConnection:input_type -> reliant.v1.TestConnectionRequest
+	32, // 57: reliant.v1.ConnectionService.RenameConnection:input_type -> reliant.v1.RenameConnectionRequest
+	34, // 58: reliant.v1.ConnectionService.SetDefaultConnection:input_type -> reliant.v1.SetDefaultConnectionRequest
+	36, // 59: reliant.v1.ConnectionService.DeleteConnection:input_type -> reliant.v1.DeleteConnectionRequest
+	39, // 60: reliant.v1.ConnectionService.ListConnectionEvents:input_type -> reliant.v1.ListConnectionEventsRequest
+	41, // 61: reliant.v1.ConnectionService.ListConnectionGrants:input_type -> reliant.v1.ListConnectionGrantsRequest
+	43, // 62: reliant.v1.ConnectionService.GrantConnection:input_type -> reliant.v1.GrantConnectionRequest
+	45, // 63: reliant.v1.ConnectionService.RevokeConnectionGrant:input_type -> reliant.v1.RevokeConnectionGrantRequest
+	47, // 64: reliant.v1.ConnectionService.SetAttendedAgentAccess:input_type -> reliant.v1.SetAttendedAgentAccessRequest
+	49, // 65: reliant.v1.ConnectionService.RequestConnectionGrant:input_type -> reliant.v1.RequestConnectionGrantRequest
+	51, // 66: reliant.v1.ConnectionService.ListConnectionGrantRequests:input_type -> reliant.v1.ListConnectionGrantRequestsRequest
+	53, // 67: reliant.v1.ConnectionService.DecideConnectionGrantRequest:input_type -> reliant.v1.DecideConnectionGrantRequestRequest
+	55, // 68: reliant.v1.ConnectionService.PreviewWorkflowDigest:input_type -> reliant.v1.PreviewWorkflowDigestRequest
+	17, // 69: reliant.v1.ConnectionService.ListIntegrations:output_type -> reliant.v1.ListIntegrationsResponse
+	19, // 70: reliant.v1.ConnectionService.ListConnections:output_type -> reliant.v1.ListConnectionsResponse
+	21, // 71: reliant.v1.ConnectionService.GetConnection:output_type -> reliant.v1.GetConnectionResponse
+	23, // 72: reliant.v1.ConnectionService.CreateApiKeyConnection:output_type -> reliant.v1.CreateApiKeyConnectionResponse
+	25, // 73: reliant.v1.ConnectionService.CreateReliantTokenConnection:output_type -> reliant.v1.CreateReliantTokenConnectionResponse
+	27, // 74: reliant.v1.ConnectionService.StartOAuth:output_type -> reliant.v1.StartOAuthResponse
+	29, // 75: reliant.v1.ConnectionService.CompleteOAuth:output_type -> reliant.v1.CompleteOAuthResponse
+	31, // 76: reliant.v1.ConnectionService.TestConnection:output_type -> reliant.v1.TestConnectionResponse
+	33, // 77: reliant.v1.ConnectionService.RenameConnection:output_type -> reliant.v1.RenameConnectionResponse
+	35, // 78: reliant.v1.ConnectionService.SetDefaultConnection:output_type -> reliant.v1.SetDefaultConnectionResponse
+	37, // 79: reliant.v1.ConnectionService.DeleteConnection:output_type -> reliant.v1.DeleteConnectionResponse
+	40, // 80: reliant.v1.ConnectionService.ListConnectionEvents:output_type -> reliant.v1.ListConnectionEventsResponse
+	42, // 81: reliant.v1.ConnectionService.ListConnectionGrants:output_type -> reliant.v1.ListConnectionGrantsResponse
+	44, // 82: reliant.v1.ConnectionService.GrantConnection:output_type -> reliant.v1.GrantConnectionResponse
+	46, // 83: reliant.v1.ConnectionService.RevokeConnectionGrant:output_type -> reliant.v1.RevokeConnectionGrantResponse
+	48, // 84: reliant.v1.ConnectionService.SetAttendedAgentAccess:output_type -> reliant.v1.SetAttendedAgentAccessResponse
+	50, // 85: reliant.v1.ConnectionService.RequestConnectionGrant:output_type -> reliant.v1.RequestConnectionGrantResponse
+	52, // 86: reliant.v1.ConnectionService.ListConnectionGrantRequests:output_type -> reliant.v1.ListConnectionGrantRequestsResponse
+	54, // 87: reliant.v1.ConnectionService.DecideConnectionGrantRequest:output_type -> reliant.v1.DecideConnectionGrantRequestResponse
+	56, // 88: reliant.v1.ConnectionService.PreviewWorkflowDigest:output_type -> reliant.v1.PreviewWorkflowDigestResponse
+	69, // [69:89] is the sub-list for method output_type
+	49, // [49:69] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_connection_proto_init() }
@@ -4715,28 +4858,29 @@ func file_reliant_v1_connection_proto_init() {
 	file_reliant_v1_connection_proto_msgTypes[13].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[15].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[17].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[21].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[19].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[23].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[25].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[27].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[30].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[29].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[32].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[34].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[36].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[38].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[39].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[40].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[41].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[42].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[44].OneofWrappers = []any{}
-	file_reliant_v1_connection_proto_msgTypes[45].OneofWrappers = []any{}
 	file_reliant_v1_connection_proto_msgTypes[46].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[47].OneofWrappers = []any{}
+	file_reliant_v1_connection_proto_msgTypes[48].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_connection_proto_rawDesc), len(file_reliant_v1_connection_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   56,
+			NumMessages:   58,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

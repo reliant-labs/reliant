@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -42,7 +44,7 @@ func writeRestartRecord(t *testing.T, dataDir string, state daemonstate.State) {
 func restartableState(pid int) daemonstate.State {
 	return daemonstate.State{
 		PID: pid, Stream: daemonstate.StreamConnected, Executable: "/usr/bin/reliant", Revision: "0123456789abcdef",
-		Supervisor: "systemd:reliant-daemon.service", RestartRequests: true,
+		Supervisor: "systemd:reliant-daemon.service", RestartRequests: true, RestartGuard: true,
 	}
 }
 
@@ -246,4 +248,88 @@ func TestRestartFlagValidation(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+// A guarding daemon refused the restart because other chats have calls
+// running: the command lists them, says how to restart anyway, and the daemon
+// is untouched. The request carries the chat the command runs in.
+func TestRestartRefusedWhileOtherChatsRun(t *testing.T) {
+	dataDir := t.TempDir()
+	writeRestartRecord(t, dataDir, restartableState(oldDaemonPID))
+	f := &fakeRestartDaemon{t: t, dataDir: dataDir}
+	f.onSignal = func(req daemonstate.RestartRequest) {
+		f.setUpgrade(daemonstate.Upgrade{State: daemonstate.UpgradeRefused, RequestID: req.ID,
+			Chats: []daemonstate.ChatCalls{{ChatID: "chat-a", Calls: 2}, {ChatID: "chat-b", Calls: 1}}})
+	}
+	out := &lockedBuffer{}
+
+	err := restartDaemonProcess(context.Background(), out, f.control(), dataDir, restartableState(oldDaemonPID),
+		restartRequest{drain: true, fromChat: "chat-mine"}, fastRestartWaits)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "2 other chat(s) have 3 tool call(s) running here")
+	assert.Contains(t, err.Error(), "chat chat-a: 2 tool call(s)")
+	assert.Contains(t, err.Error(), "--interrupting-chats")
+	assert.Equal(t, "chat-mine", f.request.FromChat)
+	assert.False(t, f.request.InterruptChats)
+	assert.Len(t, f.signals, 1, "nothing but the request was sent")
+	assert.NotContains(t, out.String(), "Asked daemon", "no restart was started")
+}
+
+// At a terminal the person is asked; yes sends the request again accepting
+// the pause, and the restart goes ahead.
+func TestRestartAsksAtATerminal(t *testing.T) {
+	dataDir := t.TempDir()
+	writeRestartRecord(t, dataDir, restartableState(oldDaemonPID))
+	f := &fakeRestartDaemon{t: t, dataDir: dataDir}
+	var requests []daemonstate.RestartRequest
+	f.onSignal = func(req daemonstate.RestartRequest) {
+		requests = append(requests, req)
+		if !req.InterruptChats {
+			f.setUpgrade(daemonstate.Upgrade{State: daemonstate.UpgradeRefused, RequestID: req.ID,
+				Chats: []daemonstate.ChatCalls{{ChatID: "chat-a", Calls: 1}}})
+			return
+		}
+		f.setUpgrade(daemonstate.Upgrade{State: "updating", RequestID: req.ID, Running: 1})
+		f.steps = []func() bool{func() bool {
+			writeRestartRecord(t, dataDir, restartableState(newDaemonPID))
+			f.newAlive = true
+			return false
+		}}
+	}
+	out := &lockedBuffer{}
+	confirm := confirmInterruptingChats(strings.NewReader("y\n"), out)
+
+	err := restartDaemonProcess(context.Background(), out, f.control(), dataDir, restartableState(oldDaemonPID),
+		restartRequest{drain: true, confirm: confirm}, fastRestartWaits)
+	require.NoError(t, err, out.String())
+	require.Len(t, requests, 2)
+	assert.False(t, requests[0].InterruptChats)
+	assert.True(t, requests[1].InterruptChats)
+	assert.Contains(t, out.String(), "Restart anyway? [y/N]")
+	assert.Contains(t, out.String(), "Daemon restarted: PID 4242 → 4343")
+}
+
+// Anything but yes is no.
+func TestRestartConfirmDefaultsToNo(t *testing.T) {
+	chats := []daemonstate.ChatCalls{{ChatID: "c", Calls: 1}}
+	for _, answer := range []string{"\n", "n\n", "nope\n", ""} {
+		assert.False(t, confirmInterruptingChats(strings.NewReader(answer), io.Discard)(chats), "%q", answer)
+	}
+	assert.True(t, confirmInterruptingChats(strings.NewReader("YES\n"), io.Discard)(chats))
+}
+
+// A daemon from before the guard cannot say whose work it would pause: the
+// command asks for --interrupting-chats before sending anything.
+func TestRestartOfAnUnguardedDaemonNeedsTheFlag(t *testing.T) {
+	dataDir := t.TempDir()
+	old := restartableState(oldDaemonPID)
+	old.RestartGuard = false
+	writeRestartRecord(t, dataDir, old)
+	f := &fakeRestartDaemon{t: t, dataDir: dataDir}
+
+	err := restartDaemonProcess(context.Background(), &lockedBuffer{}, f.control(), dataDir, old,
+		restartRequest{drain: true}, fastRestartWaits)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--interrupting-chats")
+	assert.Empty(t, f.signals)
 }

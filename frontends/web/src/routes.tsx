@@ -202,6 +202,8 @@ const DashboardsPreview = lazyRoute(
   () => import('./components/Forge/Observability/Dashboards/__preview__/DashboardsPreview'), 'default')
 const MetricsExplorerPreview = lazyRoute(
   () => import('./components/Forge/Observability/Metrics/__preview__/MetricsExplorerPreview'), 'default')
+const GroupConsolePreview = lazyRoute(
+  () => import('./components/Forge/Console/__preview__/GroupConsolePreview'), 'default')
 const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
 const DataPreview = lazyRoute(
@@ -245,6 +247,8 @@ const GtmEventsPage = lazyRoute(
   () => import('./components/Gtm/Events/EventsPage'), 'EventsPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmCampaignDetailPage = lazyRoute(
+  () => import('./components/Gtm/Campaigns/CampaignDetailPage'), 'CampaignDetailPage')
 const GtmSignalsPage = lazyRoute(
   () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
@@ -859,6 +863,13 @@ const consolePrimitivesPreviewRoute = createRoute({
 // The Releases list and a release, in the real console, over the shop fixture
 // pack — every state (data, empty, error, loading, a ledger that failed) in
 // every scheme, no backend.
+// The group console: several apps at once over the multi-app fixture world.
+const forgeGroupConsolePreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forge-group-console-preview',
+  component: () => <DevOnlyRoute><GroupConsolePreview /></DevOnlyRoute>,
+})
+
 const forgeReleasesPreviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/forge-releases-preview',
@@ -1096,13 +1107,14 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmIdeasRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
+  const gtmCampaignRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns/$campaignId', component: GtmCampaignDetailPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmEventsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/events', component: GtmEventsPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
   const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1445,6 +1457,7 @@ export const routeTree = rootRoute.addChildren([
   forgeObservabilityPreviewRoute,
   forgeTraceLatencyPreviewRoute,
   consolePrimitivesPreviewRoute,
+  forgeGroupConsolePreviewRoute,
   forgeReleasesPreviewRoute,
   forgeWorkloadsPreviewRoute,
   forgeStoragePreviewRoute,

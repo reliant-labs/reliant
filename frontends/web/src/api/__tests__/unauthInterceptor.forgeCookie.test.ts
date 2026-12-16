@@ -7,7 +7,7 @@
  * with a bearer, and never a sign-out the broker did not confirm.
  */
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { ConnectError, Code } from '@connectrpc/connect'
+import { ConnectError, Code, createContextValues } from '@connectrpc/connect'
 
 const mocks = vi.hoisted(() => ({
   state: { identity: null as null | { id: string }, afterRefresh: null as null | { id: string } },
@@ -49,6 +49,7 @@ function buildRequest() {
     service: { typeName: 'reliant.v1.ChatService' },
     header: new Headers(),
     signal: new AbortController().signal,
+    contextValues: createContextValues(),
   }
 }
 

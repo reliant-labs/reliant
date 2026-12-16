@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * The shop pack's VulnerabilityService handlers: the four reads the Security
+ * The shop pack's VulnerabilityService handlers: the reads the Security
  * pages make (Vulnerabilities, SBOMs, an advisory, a release's findings, the
- * Overview's card), answered on the WIRE as control-plane would answer them.
- * The pack composes them with the other services' handlers (../index.ts
- * shopScenario).
+ * Overview's card, the findings across several projects), answered on the
+ * WIRE as control-plane would answer them. The pack composes them with the
+ * other services' handlers (../index.ts shopScenario).
  *
  * The data is shop's story (model/security.ts), and the server's rules
  * (filters, order, counts, paging, gate verdicts) are Security/vulnDataset.ts's.
@@ -18,6 +18,7 @@
 import { create } from "@bufbuild/protobuf";
 import { ListVulnerabilityEventsResponseSchema, VulnerabilityService } from "@/gen/controlplane/services/vulnerability/v1/vulnerability_pb";
 import { VULNERABILITY_READ_RPCS, vulnerabilityHandlers, type VulnerabilityReads } from "@/components/Forge/Security/vulnService";
+import { emptyPortfolioRow, portfolioOfRows } from "@/components/Forge/Security/vulnDataset";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
 import { shopVulnEngine } from "../model/security";
@@ -45,6 +46,14 @@ export function securityHandlers(now: () => number = demoNow, scope: PackScope =
     listVulnerabilities: (req) => answers().listVulnerabilities(req),
     getVulnerability: (req) => answers().getVulnerability(req),
     getReleaseVulnerabilities: (req) => answers().getReleaseVulnerabilities(req),
+    // Several projects at once: shop's row from its dataset, any other project one with nothing promoted (never NotFound).
+    getVulnerabilityPortfolio: (req) => {
+      const projects = req.projects.length ? req.projects : [scope.app];
+      return portfolioOfRows(
+        projects.map((project) => (project === scope.app ? answers().portfolioRow(project) : emptyPortfolioRow(project))),
+        answers().getVulnerabilitySummary({ project: scope.app, orgId: null }).database
+      );
+    },
   };
   const handlers: MockHandlers = {
     ...vulnerabilityHandlers(reads),

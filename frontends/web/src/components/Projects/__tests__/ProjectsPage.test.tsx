@@ -43,6 +43,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => state.navigate,
   useSearch: () => state.search,
+  useParams: () => ({}),
   useLocation: () => ({ pathname: "/projects" }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
     <a href={to} {...rest}>
@@ -75,7 +76,20 @@ vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () 
 // The first-visit tour offer: a signed-in person, no machine.
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
 vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
-// Render the real aggregate header, with its data reads isolated from this page test.
+// The Overview of several projects is the blended Overview (Workloads/blend, tested on its own):
+// here a stand-in drawing the header slots this page hands it, as the blended page places them.
+vi.mock("../../Forge/Console/ProjectsOverview", () => ({
+  ProjectsOverview: ({ headerActions, headerNavigation }: { headerActions?: ReactNode; headerNavigation?: ReactNode }) => (
+    <div data-testid="projects-overview">
+      <div>
+        <h1>Overview</h1>
+        {headerActions}
+      </div>
+      {headerNavigation}
+    </div>
+  ),
+}));
+// The scope the page reads, isolated from this page test.
 vi.mock("../../Forge/Console/severalProjects", () => ({ useSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
 vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
 vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }) }));
