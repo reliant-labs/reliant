@@ -3936,6 +3936,7 @@ type spawnChildWorkflowConfig struct {
 	presetName      string // Preset name from spawn tool call
 	title           string // Optional human-readable title for the thread
 	worktree        string // Optional worktree name/id the child works in instead of the chat's
+	worktreeProject string // Optional: which of a group chat's projects worktree is in (spawn's `project`)
 	// providers is the spawn call's own provider policy; nil when absent. It
 	// beats the preset's and what the child inherits.
 	providers *preset.ProviderRouting
@@ -3990,6 +3991,7 @@ func parseSpawnToolCall(ctx workflow.Context, spawnToolCall *reliantv1.ToolCallM
 		providers:  parsed.providers,
 		rawInput:   parsed.rawInput,
 	}
+	config.worktreeProject = parsed.worktreeProject
 
 	if agentID != "" {
 		// Resuming an existing conversation
@@ -4254,6 +4256,7 @@ func prepareSpawnInline(
 		ParentThread:         parentThread,
 		Origin:               model.ThreadOriginSpawn,
 		Worktree:             config.worktree,
+		WorktreeProject:      config.worktreeProject,
 		WorktreePath:         &threadWorktreePath,
 		InjectMessage:        injectMsg,
 		Logger:               logger,

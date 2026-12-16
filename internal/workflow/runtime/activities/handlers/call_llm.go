@@ -1509,6 +1509,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			}
 		}
 	}
+	// A group chat's thread bound to a worktree of an attached project
+	// works as that project's (threadHome): its checkout, configuration and
+	// repos, as execute_tools runs its calls. chatPrimary stays the chat's.
+	chatPrimary := project
+	if worktreeThreadBound && worktreePath != "" {
+		if home := threadHome(ctx, a.repo, chat, project, *effectiveWorktree); home != nil {
+			project = home
+		}
+	}
 
 	// The project's checkout on the machine this turn's tools run on (routed
 	// as ExecuteTools routes them), for the prompt's working directory. A
@@ -1817,7 +1826,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// (chat_group_folder.go): that folder is the working directory the
 	// prompt states. A chat with one project gets exactly the tools and
 	// prompt it always did (the prompt prefix is cached).
-	projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project)
+	projects := homedAt(chatProjects(ctx, a.chatProjects, a.repo, chat, chatPrimary), project.ID)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
 	var scope groupScope

@@ -39,7 +39,10 @@ import (
 // A chat started on a project group differs in one way: an omitted
 // `project` is the group folder (chat_group_folder.go), not a choice of the
 // primary, so a call that needs exactly one project must name it
-// (groupCallNeedsProject).
+// (groupCallNeedsProject). A sub-agent of a group chat spawned into a
+// worktree of an attached project is at home there (homedAt, threadHome):
+// that project is where its calls run as the primary's do above, and the
+// primary is reached like any attached project.
 //
 // `project` is taken out of the input before dispatch, so the daemon — of any
 // version — receives an ordinary single-project request. The recorded call
@@ -101,6 +104,75 @@ type chatProject struct {
 	branch *db.Worktree
 	// branchBound retains branch-mode intent even when the binding is archived.
 	branchBound bool
+	// home marks the project a call is at home in (homedAt): the primary,
+	// unless the call's thread works in a worktree of another of the chat's
+	// projects.
+	home bool
+}
+
+// homedAt marks the project homeID as the calls' home: the one an omitted
+// `project` means, whose workspace a call naming it keeps, and whose
+// checkout the caller resolved already. That is the primary, except for a
+// thread bound to a worktree of an attached project (a group chat's
+// spawn(worktree: …), threadHome), which is at home in that project and
+// reaches the primary like any other. An id that is none of the chat's
+// projects leaves the primary home.
+func homedAt(projects []chatProject, homeID string) []chatProject {
+	found := false
+	for _, p := range projects {
+		found = found || p.project.ID == homeID
+	}
+	if !found {
+		return projects
+	}
+	for i := range projects {
+		projects[i].home = projects[i].project.ID == homeID
+	}
+	return projects
+}
+
+// homeValue is the `project` value of the calls' home.
+func homeValue(projects []chatProject) string {
+	for _, p := range projects {
+		if p.home {
+			return p.value
+		}
+	}
+	if len(projects) > 0 {
+		return projects[0].value
+	}
+	return ""
+}
+
+// threadHome is the project a group chat's thread is at home in when it is
+// bound to worktreeID, a worktree of one of the chat's projects other than
+// the primary (resolveThreadWorktree resolves spawn(worktree: …) across them);
+// nil when that is the primary, or the chat is not a group chat.
+func threadHome(ctx context.Context, rows projectReader, chat *db.Chat, primary *db.Project, worktreeID string) *db.Project {
+	if rows == nil || primary == nil || worktreeID == "" || !isGroupChat(chat) {
+		return nil
+	}
+	wt, err := rows.GetWorktree(ctx, worktreeID)
+	if err != nil || wt == nil || wt.ProjectID == "" || wt.ProjectID == primary.ID {
+		return nil
+	}
+	home, err := rows.GetProject(ctx, wt.ProjectID)
+	if err != nil || home == nil {
+		logging.WarnContext(ctx, "[ChatProjects] The project of a thread's worktree could not be read; the thread works as the primary's", "chatID", chat.ID, "worktreeID", worktreeID, "error", err)
+		return nil
+	}
+	return home
+}
+
+// callProjects is the chat's projects as tec's call sees them: its primary
+// first, and tec's project home (a thread at home in an attached project
+// has tec.project set to it, and tec.chatPrimary to the chat's primary).
+func (a *ExecuteToolsActivity) callProjects(ctx context.Context, tec *toolExecutionContext) []chatProject {
+	primary := tec.project
+	if tec.chatPrimary != nil {
+		primary = tec.chatPrimary
+	}
+	return homedAt(chatProjects(ctx, a.chatProjects, a.rows, tec.chat, primary), tec.project.ID)
 }
 
 // chatProjects is the chat's projects, its primary first and then its
@@ -109,7 +181,7 @@ type chatProject struct {
 // project cannot be read is left out. Either way a call naming it is answered
 // with the projects that are left.
 func chatProjects(ctx context.Context, lister ChatProjectLister, projects projectReader, chat *db.Chat, primary *db.Project) []chatProject {
-	out := []chatProject{{project: primary, primary: true, branch: primaryBranch(ctx, projects, chat)}}
+	out := []chatProject{{project: primary, primary: true, home: true, branch: primaryBranch(ctx, projects, chat)}}
 	if lister != nil && projects != nil && chat != nil && !chat.NoMachine {
 		attached, err := lister.ListChatProjectsForChat(ctx, chat.ID)
 		if err != nil {
@@ -201,6 +273,8 @@ func groupCallNeedsProject(tec *toolExecutionContext, onBranches, inFolder bool)
 		return "`repo` names a repo inside one project"
 	case onBranches && tools.EditsFiles(tec.toolName):
 		return "this chat works on branches, one per project, and an edit names the project whose branch it changes (the project's first edit makes that branch)"
+	case !inFolder && tec.worktreeThreadBound && tec.worktree != nil && tec.worktree.Path != "":
+		return "this agent works in a workspace of one project, and a call without it would run there"
 	case !inFolder && runsInBranchWorkspace(tec):
 		return "this chat works in a branch workspace of its primary project, and a call without it would run there"
 	}
@@ -241,7 +315,7 @@ func (a *ExecuteToolsActivity) projectRequiredRefusal(ctx context.Context, tec *
 	if !isGroupChat(tec.chat) || !tools.RoutesByProject(tec.toolName) {
 		return ""
 	}
-	projects := chatProjects(ctx, a.chatProjects, a.rows, tec.chat, tec.project)
+	projects := a.callProjects(ctx, tec)
 	if len(projects) < 2 {
 		return ""
 	}
@@ -341,7 +415,7 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		tec.checkout = primaryCheckout()
 		return false, ""
 	}
-	projects := chatProjects(ctx, a.chatProjects, a.rows, tec.chat, tec.project)
+	projects := a.callProjects(ctx, tec)
 	target, ok := findChatProject(projects, value)
 	if !ok {
 		return false, unknownProjectRefusal(value, projects)
@@ -358,13 +432,18 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		// (bindCreatedWorktree), never makes one itself.
 		tec.branchTarget = &target
 	}
-	if target.primary {
+	if target.home {
+		// The primary, or the project the call's thread is at home in:
+		// where the call already runs.
 		tec.checkout = primary
 		return false, a.primaryWorkspace(ctx, tec, target, projects)
 	}
 
 	var blocked string
 	tec.checkout, tec.worktree, blocked = a.attachedWorkspace(ctx, tec, target, projects, primary)
+	if tec.chatPrimary == nil {
+		tec.chatPrimary = tec.project
+	}
 	tec.project = target.project
 	tec.worktreeThreadBound = false
 	tec.projectPathOverride = ""
@@ -381,6 +460,11 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 // another project). Anything else runs where tec already says: the chat's
 // worktree, a thread's own workspace, a run path.
 func (a *ExecuteToolsActivity) primaryWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, projects []chatProject) string {
+	if lost := batchBranchRepairsFrom(ctx).lostReason(tec.worktree.ID); lost != "" && tools.EditsFiles(tec.toolName) && !tec.worktreeThreadBound && target.branch != nil {
+		// The batch fell back from the primary's missing branch workspace
+		// to its main checkout: an edit is not made there.
+		return lostBranchRefusal(target, target.branch, lost)
+	}
 	if !needsChatBranch(tec, projects) || runsInBranchWorkspace(tec) || tec.checkout.missing != nil {
 		return ""
 	}
@@ -412,12 +496,18 @@ func (a *ExecuteToolsActivity) primaryWorkspace(ctx context.Context, tec *toolEx
 func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, projects []chatProject, primary callCheckout) (callCheckout, *rctx.WorktreeInfo, string) {
 	main := resolveCallCheckout(ctx, a.repo, a.machines, target.project, primary.pin(tec.daemonSelector), true)
 	branch := target.branch
+	if branch != nil && branch.DeletedAt != nil {
+		// The primary's binding, archived, reached from a thread at home in
+		// another project: no workspace, as an attached one would be.
+		branch = nil
+	}
+	made := false
 	if branch == nil && needsChatBranch(tec, projects) && main.missing == nil {
 		wt, note, err := a.makeChatBranch(ctx, tec, target, projects, main)
 		if err != nil {
 			return main, &rctx.WorktreeInfo{}, chatBranchRefusal(target, err)
 		}
-		branch, tec.note = wt, note
+		branch, tec.note, made = wt, note, true
 		if note != "" && tec.relinkFolder != nil {
 			tec.relinkFolder(ctx)
 		}
@@ -427,6 +517,26 @@ func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolE
 	}
 	if owner := ptrValue(branch.DaemonID); owner != "" && main.daemonID != "" && owner != main.daemonID {
 		return main, &rctx.WorktreeInfo{}, foreignBranchRefusal(target, branch, owner, main.daemonID)
+	}
+	if !made {
+		// A binding's directory can be gone from disk: put back where it
+		// was, from its branch, or the call refused (chat_branch_repair.go).
+		audience := tec.thread
+		if audience == "" {
+			audience = tec.chat.ID
+		}
+		check := a.ensureChatBranch(ctx, branchCheck{userID: target.project.UserID, selector: main.pin(primary.pin(tec.daemonSelector)), project: target.project, wt: branch, mainPath: main.main.Path, audience: audience})
+		switch {
+		case check.lost != "" && tools.WorktreeTakesProject(tec.toolName):
+			// The worktree tool acts on the project's worktrees from its
+			// main checkout; its create replaces the lost binding.
+			return main, &rctx.WorktreeInfo{}, ""
+		case check.lost != "":
+			return main, &rctx.WorktreeInfo{}, lostBranchRefusal(target, branch, check.lost)
+		case check.blocked != "":
+			return main, &rctx.WorktreeInfo{}, check.blocked
+		}
+		tec.note = check.takeNote() + tec.note
 	}
 	// A branch workspace runs without the main checkout.
 	inBranch := main
