@@ -32,6 +32,7 @@ import {
   groupByWorkspace,
   isProjectHiddenFromSidebar,
   listProjectGroups,
+  splitGroupChats,
   type WorkspaceGroup,
 } from "../../lib/sidebarGroups";
 import { useSidebarProjectPrefs } from "../../hooks/sidebar-project-queries";
@@ -58,7 +59,8 @@ import {
   Workflow as WorkflowIcon,
 } from "lucide-react";
 import { useChatStore } from "../../store/chatStore";
-import { useChat, useChatListWithWorkspaces, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
+import { useProjectGroups } from "../../hooks/project-group-queries";
+import { useChat, useChatListWithWorkspaces, useGroupChatList, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
 import { useAdoptRun, useUnadoptRun, type LiveRunsScope } from "../../hooks/run-queries";
 import { useTriggerName } from "../../hooks/trigger-queries";
 import { isAdoptedAutomation, isRun, withOpenChatPinned } from "../../lib/sidebarChatList";
@@ -827,15 +829,36 @@ export function ChatShellNav({
   // General conversations belong to no visible project scope. Read the normal
   // all-projects cache alongside scoped history so changing projects cannot hide them.
   const { data: allChatList } = useChatListWithWorkspaces(null);
+  // A group chat lives under its group (owner, 2026-12-16): a group's lens
+  // lists the chats started on the group in their own section, read by group
+  // (ListChats' project_group_id) since their primary may not be a member.
+  const lensGroupId = shell.mode === "many" && shell.lens?.kind === "group" ? shell.lens.groupId : null;
+  const { data: groupChatList } = useGroupChatList(lensGroupId);
+  const { groups: projectGroupsSeen } = useProjectGroups();
   const newChatShortcut = useShortcutLabel("newChat");
   const listedChats = useMemo(() => {
     const scoped = chatList?.chats ?? [];
     const ids = new Set(scoped.map((chat) => chat.id));
-    return [...scoped, ...(allChatList?.chats ?? []).filter((chat) => chat.generalChat && !ids.has(chat.id))];
-  }, [chatList?.chats, allChatList?.chats]);
+    const extra = [...(groupChatList?.chats ?? []), ...(allChatList?.chats ?? []).filter((chat) => chat.generalChat)];
+    return [
+      ...scoped,
+      ...extra.filter((chat) => {
+        if (ids.has(chat.id)) return false;
+        ids.add(chat.id);
+        return true;
+      }),
+    ];
+  }, [chatList?.chats, groupChatList?.chats, allChatList?.chats]);
   // The list carries each chat's workspace and every listed project's main
-  // one, so the sidebar groups from this response alone.
-  const mainWorktrees = chatList?.mainWorktrees;
+  // one, so the sidebar groups from this response alone (and the group's
+  // list, its chats' projects').
+  const mainWorktrees = useMemo(() => {
+    const scoped = chatList?.mainWorktrees;
+    const ofGroup = groupChatList?.mainWorktrees ?? [];
+    if (!scoped || ofGroup.length === 0) return scoped ?? (groupChatList ? ofGroup : undefined);
+    const ids = new Set(scoped.map((w) => w.id));
+    return [...scoped, ...ofGroup.filter((w) => !ids.has(w.id))];
+  }, [chatList?.mainWorktrees, groupChatList]);
   const scopedProjects = useMemo(
     () =>
       projectFilterId
@@ -1080,6 +1103,7 @@ export function ChatShellNav({
     foldedProjectGroups,
     hiddenProjectCount,
     activeGroups,
+    groupChatSections,
     flatList,
     generalChats,
     generalArchivedChats,
@@ -1096,13 +1120,29 @@ export function ChatShellNav({
     // Across projects, a hidden project's chats are left out with it, in the
     // flat view too (the navigation store filters the same way).
     const machineActiveChats = filterChatsByMachine(allActiveWorktreeChats, machineFilter, machineContext);
+    // A group chat lives under its group, never its primary project: its own
+    // section across projects, and not listed in one project's scope.
+    const sortOptions = { sortOrder, needsAttention: chatNeedsAttention };
+    const { sections: groupChatSections, rest: projectChats } = splitGroupChats(
+      machineActiveChats,
+      projectGroupsSeen,
+      projectFilterId
+        ? { mode: "one" }
+        : severalProjects
+          ? { mode: "many", projectIds: severalProjects, lensGroupId }
+          : shell.mode === "all"
+            ? { mode: "all" }
+            : { mode: "one" },
+      sortOptions,
+    );
     // The scope again on the client: a list read before the scope moved, or a
     // server that ignores it, never shows another project's chats here.
     const activeWorktreeChats = projectFilterId
-      ? machineActiveChats.filter((chat) => chat.projectId === projectFilterId)
+      ? projectChats.filter((chat) => chat.projectId === projectFilterId)
       : severalProjects
-        ? machineActiveChats.filter((chat) => severalProjects.includes(chat.projectId))
-        : machineActiveChats.filter((chat) => !isProjectHiddenFromSidebar(chat.projectId, listing));
+        ? projectChats.filter((chat) => severalProjects.includes(chat.projectId))
+        : projectChats.filter((chat) => !isProjectHiddenFromSidebar(chat.projectId, listing));
+    const groupChats = groupChatSections.flatMap((section) => section.chats);
     const generalArchived = projectArchivedChats.filter((chat) => chat.generalChat);
     const machineArchivedChats = filterChatsByMachine(projectArchivedChats.filter((chat) => !chat.generalChat), machineFilter, machineContext);
 
@@ -1195,7 +1235,8 @@ export function ChatShellNav({
       foldedProjectGroups: projectListing.folded,
       hiddenProjectCount: projectListing.hiddenCount,
       activeGroups: groupsArray,
-      flatList: sortChatList([...generalActive, ...flatList]),
+      groupChatSections,
+      flatList: sortChatList([...generalActive, ...groupChats, ...flatList]),
       generalChats: sortChatList(generalActive),
       generalArchivedChats: sortChatList(archivedList.filter((chat) => chat.generalChat)),
       archivedChats: sortChatList([...archivedList]),
@@ -1219,6 +1260,9 @@ export function ChatShellNav({
     scopedProjects,
     projectCheckouts,
     projectNames,
+    projectGroupsSeen,
+    lensGroupId,
+    shell.mode,
   ]);
 
   // The one chat row in the tab order: the open chat when the list shows it,
@@ -1230,12 +1274,14 @@ export function ChatShellNav({
         ? filteredArchivedChats
         : viewMode === "flat"
           ? flatList
-          : [...generalChats, ...(projectFilterId ? activeGroups : projectGroups.flatMap((group) => group.workspaces)).flatMap(
-              (group) => group.chats,
-            )];
+          : [
+              ...generalChats,
+              ...groupChatSections.flatMap((section) => section.chats),
+              ...(projectFilterId ? activeGroups : projectGroups.flatMap((group) => group.workspaces)).flatMap((group) => group.chats),
+            ];
     if (activeChatId && ordered.some((chat) => chat.id === activeChatId)) return activeChatId;
     return ordered[0]?.id ?? null;
-  }, [chatListTab, filteredArchivedChats, viewMode, flatList, generalChats, projectFilterId, activeGroups, projectGroups, activeChatId]);
+  }, [chatListTab, filteredArchivedChats, viewMode, flatList, generalChats, groupChatSections, projectFilterId, activeGroups, projectGroups, activeChatId]);
 
   // Whether chats can run yet (the host's ChatSetupGate). Until they can, the
   // Chats section is the Set up chats card, and New chat goes where the card does.
@@ -1935,6 +1981,53 @@ export function ChatShellNav({
     );
   };
 
+  // A project group's chats: one section under the group's name, above the
+  // project sections, open until closed. A group chat's workspace is its
+  // primary project's, an internal detail, so its rows name neither.
+  const renderGroupChatSection = (section: (typeof groupChatSections)[number]) => {
+    const sectionKey = `group:${section.groupId}`;
+    const isExpanded = expandedWorktreeGroups[sectionKey] ?? true;
+    const needsYou = section.chats.some((chat) => chat.liveActivity === ChatActivity.AWAITING_INPUT);
+    return (
+      <section key={sectionKey} aria-label={section.groupName} data-testid={`sidebar-group-${section.groupId}`} className="space-y-0.5">
+        <ChatSectionHeading
+          project={section.groupName}
+          expanded={isExpanded}
+          onToggle={() => setExpandedWorktreeGroups((prev) => ({ ...prev, [sectionKey]: !(prev[sectionKey] ?? true) }))}
+          trail={
+            needsYou ? (
+              <span
+                role="img"
+                aria-label="A chat needs you"
+                title="A chat needs you"
+                className="size-2 shrink-0 rounded-full bg-warning"
+                data-testid={`sidebar-group-needs-you-${section.groupId}`}
+              />
+            ) : undefined
+          }
+          testId={`sidebar-group-header-${section.groupId}`}
+        />
+        {isExpanded &&
+          section.chats.map((chat) => (
+            <ChatItem
+              key={chat.id}
+              chat={chat}
+              inGroup
+              editingChatId={editingChatId}
+              editingTitle={editingTitle}
+              activeChatId={activeChatId}
+              isTabStop={chat.id === tabStopChatId}
+              onChatClick={handleChatClick}
+              onContextMenu={handleChatContextMenu}
+              onEditingTitleChange={setEditingTitle}
+              onSaveRename={handleSaveRename}
+              onCancelRename={handleCancelRename}
+            />
+          ))}
+      </section>
+    );
+  };
+
   // Toggle archived workspace group expansion
   const toggleArchivedGroup = (groupKey: string) => {
     setExpandedArchivedGroups((prev) => ({
@@ -1999,7 +2092,8 @@ export function ChatShellNav({
     [expandedArchivedGroups, activeChatId, tabStopChatId, handleWorktreeContextMenu]
   );
 
-  const activeChatCount = generalChats.length + activeGroups.reduce((total, group) => total + group.chats.length, 0);
+  const groupChatCount = groupChatSections.reduce((total, section) => total + section.chats.length, 0);
+  const activeChatCount = generalChats.length + groupChatCount + activeGroups.reduce((total, group) => total + group.chats.length, 0);
   const visibleChatCount = chatListTab === "active" ? activeChatCount : filteredArchivedChats.length;
   const hasAnyVisibleChats = visibleChatCount > 0;
   // "No active chats" is only true once the list has answered: while it loads
@@ -2161,26 +2255,34 @@ export function ChatShellNav({
                             </div>
                           )
                         ) : (
-                          (projectGroups.length > 0 || foldedProjectGroups.length > 0) && (
-                            <div className="space-y-2">
-                              {projectGroups.map((group) => renderProjectSection(group))}
-                              {/* Projects with no chats, unused for a while and unpinned. */}
-                              {foldedProjectGroups.length > 0 && (
-                                <div data-testid="sidebar-more-projects" className="space-y-2">
-                                  <SidebarSubRow
-                                    label={`More projects (${foldedProjectGroups.length})`}
-                                    depth={1}
-                                    onClick={() => setMoreProjectsOpen((open) => !open)}
-                                    expanded={moreProjectsOpen}
-                                    testId="sidebar-more-projects-toggle"
-                                  />
-                                  {moreProjectsOpen && (
-                                    <div className="space-y-2">{foldedProjectGroups.map((group) => renderProjectSection(group))}</div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          )
+                          <>
+                            {/* Project groups' chats first: a group chat lives under its group. */}
+                            {groupChatSections.length > 0 && (
+                              <div className="mb-2 space-y-2" data-testid="sidebar-group-sections">
+                                {groupChatSections.map((section) => renderGroupChatSection(section))}
+                              </div>
+                            )}
+                            {(projectGroups.length > 0 || foldedProjectGroups.length > 0) && (
+                              <div className="space-y-2">
+                                {projectGroups.map((group) => renderProjectSection(group))}
+                                {/* Projects with no chats, unused for a while and unpinned. */}
+                                {foldedProjectGroups.length > 0 && (
+                                  <div data-testid="sidebar-more-projects" className="space-y-2">
+                                    <SidebarSubRow
+                                      label={`More projects (${foldedProjectGroups.length})`}
+                                      depth={1}
+                                      onClick={() => setMoreProjectsOpen((open) => !open)}
+                                      expanded={moreProjectsOpen}
+                                      testId="sidebar-more-projects-toggle"
+                                    />
+                                    {moreProjectsOpen && (
+                                      <div className="space-y-2">{foldedProjectGroups.map((group) => renderProjectSection(group))}</div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </>
                         )
                       ) : (
                         shownFlat.length > 0 && (

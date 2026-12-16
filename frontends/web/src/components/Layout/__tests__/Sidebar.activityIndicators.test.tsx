@@ -82,6 +82,7 @@ const listState = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 vi.mock("../../../hooks/chat-queries", () => ({
+  useGroupChatList: () => ({ data: undefined }),
   useChatListWithWorkspaces: () =>
     listState.mode === "loaded"
       ? { ...LIST, isPending: false, isError: false, refetch: listState.refetch }
