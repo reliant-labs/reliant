@@ -64,6 +64,12 @@ describe('parseFilePath', () => {
     }
   });
 
+  it.each(['cd /repo/a.md', 'cat ~/my notes.md', 'see /tmp/my notes.md'])(
+    'rejects a command or prose prefix: %s', (text) => {
+      expect(parseFilePath(text)).toBeNull();
+    },
+  );
+
   it('does not take a version number for an extension', () => {
     expect(parseFilePath('/api/v1.2')).toBeNull();
   });

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -51,7 +52,7 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 		sj, err := cfgpkg.EncodeCatalogJSON([]cfgpkg.StoredSkill{{SkillPath: "house-deploy", Name: "house-deploy", Description: "How we deploy", Scope: "project", Body: body}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, project.ID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: project.ID, DaemonID: daemonID, ProjectSkillsJSON: sj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 
