@@ -135,6 +135,9 @@ type Deps struct {
 	// TriggerReads reads the launch event of an existing chat, for the restarts
 	// that rebuild its WorkflowInput.
 	TriggerReads TriggerReads
+	// Plans lists a chat's plans and copies them onto a branch
+	// (planning.Service).
+	Plans Plans
 
 	// Waits reads the waits whose results DeliverWaitResult brings into
 	// their chats, and records each delivery (WaitDeliveries, deps.go).
@@ -196,6 +199,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.TriggerReads == nil {
 		return fmt.Errorf("chat: Deps.TriggerReads is required")
+	}
+	if d.Plans == nil {
+		return fmt.Errorf("chat: Deps.Plans is required")
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("chat: Deps.Chats is required")
@@ -420,6 +426,19 @@ func (s *Service) chatProjectStore() ChatProjects {
 		return fixtureChatProjects(s.deps.Repo, s.deps.ChatProjects)
 	}
 	return s.deps.ChatProjects
+}
+
+// fixturePlans fills Plans for the tests (nil in every binary: validateDeps
+// refuses a nil one), as fixtureTriggerReads fills TriggerReads.
+var fixturePlans func(Repository, Plans) Plans
+
+// plans is Deps.Plans; in this package's tests a fixture that left it
+// unnamed (the harness's mock) reads and writes through its own repository.
+func (s *Service) plans() Plans {
+	if fixturePlans != nil {
+		return fixturePlans(s.deps.Repo, s.deps.Plans)
+	}
+	return s.deps.Plans
 }
 
 // New creates a new chat service instance with the supplied Deps.

@@ -88,7 +88,7 @@ func newWaitFixture(t *testing.T, rootStatus db.WorkflowStatus, temporalStatus e
 	pause := &resetPause{repo: repo}
 	svc := &Service{
 		deps: Deps{
-			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Plans: &MockPlans{}, Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
 			Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()),

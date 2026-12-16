@@ -285,6 +285,64 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 		orm.WithLimit(1)))
 }
 
+// FirstAssistantMessageInWindow is the first assistant message (lowest seq)
+// of threadID in chatID created in [from, to], or nil: the reply one LLM
+// call produced, found from its span's time window. A non-empty runID or
+// nodeID also keeps out a message that names another run or node; a message
+// that names none still matches. Hidden rows are not left out: the caller
+// decides on the message the call produced, not on a later one. Read against
+// idx_messages_chat_created_at: the window is bounded (an hour and a minute
+// at most), so it is a short range of the chat whatever its thread's length.
+func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, threadID, runID, nodeID string, from, to time.Time) (*core.Message, error) {
+	if chatID == "" || threadID == "" {
+		return nil, fmt.Errorf("chat ID and thread ID cannot be empty")
+	}
+	var rows []*Message
+	q := db.Bun().NewSelect().Model(&rows).
+		Where("chat_id = ?", chatID).
+		Where("thread_id = ?", threadID).
+		Where("role = ?", reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT).
+		Where("created_at >= ?", from).
+		Where("created_at <= ?", to)
+	if runID != "" {
+		q = q.Where("(run_id IS NULL OR run_id = '' OR run_id = ?)", runID)
+	}
+	if nodeID != "" {
+		q = q.Where("(node_id IS NULL OR node_id = '' OR node_id = ?)", nodeID)
+	}
+	if err := q.OrderExpr("seq ASC").Limit(1).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("failed to find the assistant message in a window: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return messageFromRow(rows[0]), nil
+}
+
+// ListRecentTurnsBeforeSeq is the newest limit user and assistant messages
+// of threadID strictly before beforeSeq that the transcript renders (no
+// HIDDEN rows), newest first: the conversation that led to one reply. Read
+// against idx_messages_thread_seq walked backward.
+func ListRecentTurnsBeforeSeq(ctx context.Context, db orm.Context, threadID string, beforeSeq int64, limit int) ([]*core.Message, error) {
+	if threadID == "" {
+		return nil, fmt.Errorf("thread ID cannot be empty")
+	}
+	if limit <= 0 {
+		return []*core.Message{}, nil
+	}
+	rows, err := ListMessage(ctx, db,
+		orm.WhereEq(MessageFieldThreadID, threadID),
+		orm.WhereLt(MessageFieldSeq, beforeSeq),
+		orm.WhereIn(MessageFieldRole, []reliantv1.MessageRole{reliantv1.MessageRole_MESSAGE_ROLE_USER, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT}),
+		notTranscriptHidden,
+		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
+		orm.WithLimit(limit))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the turns before a message: %w", err)
+	}
+	return messagesFromRows(rows), nil
+}
+
 // LatestMessageWithTokens is the newest message carrying token data in the
 // thread's context window at contextSequence, at or before maxSeq when it is
 // set, or nil. Its token_count is the context size the LLM last reported,
