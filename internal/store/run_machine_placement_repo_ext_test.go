@@ -91,14 +91,23 @@ func TestRunMachinePlacements(t *testing.T) {
 		got  func() (int, error)
 		want int
 	}{
-		{"the pool's live runs on a: distinct live chats, the trigger's and the workflows'", func() (int, error) {
-			return store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "rp-a")
-		}, 3},
-		{"none on b", func() (int, error) { return store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "rp-b") }, 0},
-		{"pool members carry the same count", func() (int, error) {
+		{"every live run on a, however placed: distinct live chats, the pool's and the labels placement's", func() (int, error) {
+			return store.CountMachineLiveRuns(ctx, env.ORM, "rp-a")
+		}, 4},
+		{"none on b", func() (int, error) { return store.CountMachineLiveRuns(ctx, env.ORM, "rp-b") }, 0},
+		{"pool members carry the pool's own count: the trigger's and the workflows'", func() (int, error) {
 			ms, err := store.ListMachinePoolMembers(ctx, env.ORM, pool, storetest.SeedProjectID)
 			return liveRunsOf(ms, "rp-a"), err
 		}, 3},
+		{"and the machine's whole count", func() (int, error) {
+			ms, err := store.ListMachinePoolMembers(ctx, env.ORM, pool, storetest.SeedProjectID)
+			for _, m := range ms {
+				if m.DaemonID == "rp-a" {
+					return m.MachineLiveRuns, err
+				}
+			}
+			return -1, err
+		}, 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -159,7 +168,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	if got := move("rp-nodes", "test", "rp-a", "rp-c"); got.DaemonID != "rp-b" {
 		t.Fatalf("a stale move = %+v, want the placement left on b", got)
 	}
-	if n, err := store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "rp-b"); err != nil || n != 1 {
+	if n, err := store.CountMachineLiveRuns(ctx, env.ORM, "rp-b"); err != nil || n != 1 {
 		t.Fatalf("live runs on b after the move = %d, %v; want 1", n, err)
 	}
 	if got := move("rp-nodes", "lint", "rp-a", "rp-b"); got.DaemonID != "rp-b" || got.Scope != "lint" {

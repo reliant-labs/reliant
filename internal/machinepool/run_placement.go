@@ -203,8 +203,8 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 		if err != nil {
 			return PlaceRunOutput{}, err
 		}
-		members = withoutOwnSlot(members, held)
-		if m, ok := preferHeld(pool, members, held); ok {
+		members = withoutOwnSlot(members, held, req.ChatDaemonID)
+		if m, ok := preferHeld(pool, members, held, req.ask().Key); ok {
 			out, err := p.record(ctx, req, pool, m, p.chatSlotGuard(pool, m, req), from)
 			if errors.Is(err, errMemberBusy) {
 				continue
@@ -255,14 +255,19 @@ func (p *RunPlacer) heldMembers(ctx context.Context, req RunRequest, pool Pool) 
 	return held, nil
 }
 
-// withoutOwnSlot is members with the chat's own slot taken off each member
-// it holds: placing the chat there again takes no extra slot, so Decide must
-// not see that member as full of the chat itself.
-func withoutOwnSlot(members []Member, held map[string]bool) []Member {
+// withoutOwnSlot is members with the chat's own run taken off each member it
+// is counted on: those it holds in the pool, and the machine its chat runs on
+// (chatDaemonID, counted among that machine's live runs however it got
+// there). Placing the chat there again adds no run, so Decide must not see
+// that member as full of the chat itself.
+func withoutOwnSlot(members []Member, held map[string]bool, chatDaemonID string) []Member {
 	out := make([]Member, len(members))
 	for i, m := range members {
-		if held[m.DaemonID] && m.LiveRuns > 0 {
+		if (held[m.DaemonID] || m.DaemonID == chatDaemonID) && m.LiveRuns > 0 {
 			m.LiveRuns--
+		}
+		if held[m.DaemonID] && m.PoolRuns > 0 {
+			m.PoolRuns--
 		}
 		out[i] = m
 	}
@@ -272,7 +277,7 @@ func withoutOwnSlot(members []Member, held map[string]bool) []Member {
 // preferHeld is a member the chat already holds that could take the run now
 // (Decide's Run rules: eligible, connected, verified, a slot free once the
 // chat's own is not counted twice), least loaded first.
-func preferHeld(pool Pool, members []Member, held map[string]bool) (Member, bool) {
+func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (Member, bool) {
 	if len(held) == 0 {
 		return Member{}, false
 	}
@@ -282,7 +287,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool) (Member, bool
 		if !held[m.DaemonID] || ineligible(m, expected) != "" || m.Phase != PhaseConnected || !m.Verified {
 			continue
 		}
-		if pool.MaxRunsPerMember > 0 && m.LiveRuns >= pool.MaxRunsPerMember {
+		if limit := pool.scaledCap(m, pool.MaxRunsPerMember); limit > 0 && m.LiveRuns >= limit {
 			continue
 		}
 		runnable = append(runnable, m)
@@ -290,13 +295,14 @@ func preferHeld(pool Pool, members []Member, held map[string]bool) (Member, bool
 	if len(runnable) == 0 {
 		return Member{}, false
 	}
-	return leastLoaded(runnable), true
+	return leastLoaded(pool, runnable, key), true
 }
 
 // chatSlotGuard is SlotGuard for a placement of req's chat: under the pool's
-// row lock it counts member's live runs, unless the chat already holds a live
-// run there (heldMembers, read again under the lock): a chat counts once, and
-// keeps that slot.
+// row lock it counts member's live runs, unless the chat is already counted
+// there (it holds a live run there, heldMembers read again under the lock, or
+// the member is the machine its chat runs on): a chat counts once, and keeps
+// that slot.
 func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if err := p.pools.LockMachinePool(ctx, pool.ID); err != nil {
@@ -309,14 +315,14 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if err != nil {
 			return "", err
 		}
-		if held[member.DaemonID] {
+		if held[member.DaemonID] || member.DaemonID == req.ChatDaemonID {
 			return "", p.Dequeue(ctx, pool.ID, req.ask())
 		}
-		n, err := p.pools.CountMachinePoolMemberLiveRuns(ctx, pool.ID, member.DaemonID)
+		n, err := p.pools.CountMachineLiveRuns(ctx, member.DaemonID)
 		if err != nil {
 			return "", err
 		}
-		if n >= pool.Cap(req.Priority) {
+		if n >= pool.MemberCap(member, req.Priority) {
 			return MemberBusy, nil
 		}
 		return p.takeTurn(ctx, pool, req.ProjectID, req.ask())

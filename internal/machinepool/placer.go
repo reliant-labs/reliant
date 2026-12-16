@@ -19,10 +19,11 @@ type MemberReader interface {
 // Store is what the Placer reads. store.MachinePoolExtStore implements it.
 type Store interface {
 	MemberReader
-	// LockMachinePool and CountMachinePoolMemberLiveRuns run inside the
-	// launch transaction (SlotGuard).
+	// LockMachinePool and CountMachineLiveRuns run inside the launch
+	// transaction (SlotGuard). CountMachineLiveRuns is every live run on
+	// the machine, however it was placed (Member.LiveRuns).
 	LockMachinePool(ctx context.Context, id string) error
-	CountMachinePoolMemberLiveRuns(ctx context.Context, poolID, daemonID string) (int, error)
+	CountMachineLiveRuns(ctx context.Context, daemonID string) (int, error)
 	// CountTriggerCapacityHeldByMember is, per member of poolID, how many
 	// slots of one trigger-capacity scope (owner, project, workflow ref) its
 	// runs hold: the admitted, unreleased executions whose chat the pool
@@ -169,7 +170,7 @@ func membersOf(ctx context.Context, r MemberReader, row *core.MachinePool, proje
 		}
 		members = append(members, m)
 	}
-	return members, nil
+	return WithPoolCPUs(members), nil
 }
 
 // Capacity is how many runs of one workflow (its trigger-capacity scope:
@@ -219,11 +220,14 @@ func (p *Placer) SlotGuard(pool Pool, member Member) func(ctx context.Context) (
 
 // SlotGuardFor is the launch-transaction check that member still has a slot
 // free for ask in pool: it row-locks the pool, so concurrent launches onto it
-// take slots one at a time, then counts the member's live runs against the
-// ask's cap (Pool.Cap). With a queue, it then checks the ask's turn (Admits,
-// over the queue and the members of projectID as they are inside the lock)
-// and takes the ask out of the queue: placed and dequeued in one
-// transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
+// take slots one at a time, then counts the member's live runs (every run on
+// the machine, however placed) against the ask's cap for that member
+// (Pool.MemberCap). The pool's lock orders only this pool's launches: a run
+// pinned to the machine, or placed by another pool, can land beside it, so
+// the bound holds against what each launch sees, not as a hard ceiling. With
+// a queue, it then checks the ask's turn (Admits, over the queue and the
+// members of projectID as they are inside the lock) and takes the ask out of
+// the queue: placed and dequeued in one transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
 // one when the runs ahead are owed the slot — or "" to proceed. A pool with
 // no per-member bound only takes the lock.
 func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask Ask) func(ctx context.Context) (string, error) {
@@ -234,11 +238,11 @@ func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask As
 		if pool.MaxRunsPerMember <= 0 {
 			return "", nil
 		}
-		n, err := p.store.CountMachinePoolMemberLiveRuns(ctx, pool.ID, member.DaemonID)
+		n, err := p.store.CountMachineLiveRuns(ctx, member.DaemonID)
 		if err != nil {
 			return "", err
 		}
-		if n >= pool.Cap(ask.Priority) {
+		if n >= pool.MemberCap(member, ask.Priority) {
 			return MemberBusy, nil
 		}
 		return p.takeTurn(ctx, pool, projectID, ask)
@@ -271,7 +275,9 @@ func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
 	}
 	return Member{
 		DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: Phase(r.Phase),
-		LiveRuns: r.LiveRuns, Installed: r.Installed, Verified: r.Verified,
+		// The machine's runs include the pool's: never read below them.
+		LiveRuns: max(r.MachineLiveRuns, r.LiveRuns), PoolRuns: r.LiveRuns, CPUs: r.CPUs,
+		Installed: r.Installed, Verified: r.Verified,
 		CatalogDigest: digest, CatalogPushedAt: pushed,
 	}, nil
 }

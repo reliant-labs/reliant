@@ -239,9 +239,11 @@ export type MachinePoolSpec = Message<"reliant.v1.MachinePoolSpec"> & {
   memberSize: string;
 
   /**
-   * At most this many live runs placed by the pool on one member; 0 is no
-   * limit. A full member is passed over; a pool with every member full
-   * queues the run.
+   * At most this many live runs on one member, counting every run on the
+   * machine however it was placed (pinned to it, or placed by another
+   * pool), and scaled down on a member with fewer CPUs than the pool's
+   * largest; 0 is no limit. A full member is passed over; a pool with every
+   * member full queues the run.
    *
    * @generated from field: uint32 max_runs_per_member = 6;
    */
