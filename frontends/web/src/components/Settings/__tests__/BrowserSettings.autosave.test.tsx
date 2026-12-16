@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ update: vi.fn(async () => {}), success: vi.fn() }));
 vi.mock("../../../hooks/settings-queries", () => ({
   FALLBACK_BROWSER_PAGE: "https://www.google.com",
-  useBrowserPreferences: () => ({ data: { defaultPage: "https://example.com" }, isPending: false }),
+  useBrowserPreferences: () => ({ data: { defaultPage: "https://example.com", linkTarget: "builtin" }, isPending: false }),
   useUpdateBrowserPreferences: () => ({ mutateAsync: mocks.update }),
 }));
 vi.mock("../../../lib/toast-manager", () => ({ toast: { success: mocks.success, error: vi.fn() } }));
@@ -35,5 +35,17 @@ describe("Built-in browser homepage", () => {
     });
     expect(mocks.update).not.toHaveBeenCalled();
     expect(field).toHaveValue("https://example.com");
+  });
+
+  it("turns off opening dev links in the built-in browser", async () => {
+    mocks.update.mockClear();
+    render(<BrowserSettings />);
+    const toggle = screen.getByLabelText("Open dev links in the built-in browser");
+    expect(toggle).toBeChecked();
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(mocks.update).toHaveBeenCalledWith({ linkTarget: "system" });
+    expect(mocks.success).toHaveBeenCalledWith("Links open in your default browser");
   });
 });

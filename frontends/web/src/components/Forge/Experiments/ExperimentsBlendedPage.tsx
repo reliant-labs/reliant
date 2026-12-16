@@ -168,8 +168,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
         title="Experiments"
         scope={scope}
         controls={
-          <Button variant="primary" size="sm" onClick={startNew} disabled={!canCreate} data-testid="experiments-new">
-            <Plus className="h-4 w-4" aria-hidden="true" />
+          <Button variant="primary" size="sm" onClick={startNew} disabled={!canCreate} data-testid="experiments-new" leftIcon={<Plus />}>
             New change
           </Button>
         }

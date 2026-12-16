@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -82,7 +83,7 @@ func (f *fixture) syncReactor(content string, at time.Time) {
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "reactor", Name: "reactor", RelativePath: reactorPath, YAMLContent: content}})
 	require.NoError(f.t, err)
 	db.HoldProjectOnMachineForTest(f.t, f.repo, f.projectID, f.daemonID)
-	_, err = f.repo.SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
 		ProjectID: f.projectID, DaemonID: f.daemonID, ProjectWorkflowsJSON: wj, PushedAt: at.UTC(),
 	}, false, nil)
 
