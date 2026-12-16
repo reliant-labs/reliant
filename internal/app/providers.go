@@ -56,6 +56,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/privacy"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/temporal"
@@ -472,7 +473,7 @@ func NewProcessRuntime(d ProcessRuntimeDeps) (*ProcessRuntime, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	repo := d.DB
 	// LLM drivers resolve per-user keys from the database.
-	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, repo)
+	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, rowreads.WithRepo(repo))
 	healer := drivers.InstallReliantKeyHealer(d.ProviderAccounts, repo, cp.URL, cp.InternalServiceSecret, d.ControlPlane.GetManagedKeysPerOrg())
 	// A run's gateway calls carry its attribution, signed as the internal
 	// service; only the worker's activities attach one (llm.WithRunAttribution).

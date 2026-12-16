@@ -1,0 +1,76 @@
+// Copyright (c) 2025 Reliant Labs
+
+package rowreads
+
+import (
+	"context"
+
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdrafts"
+)
+
+// Drafts is the saved-workflow reads that the launch, trigger, chat and
+// streaming store roles name beside the repository facade, served by
+// workflowdrafts over the repository's database and transactions. Unlike
+// Reads, each is scoped to what the caller may see, exactly as the facade's
+// reads were: they are the drafts service's own. The zero value reads nothing.
+type Drafts struct {
+	svc workflowdrafts.Service
+	err error
+}
+
+// DraftsOf is the drafts reads over repo: the Repo is the drafts service's
+// transaction runner, org locker and user-update publisher. A nil repo yields
+// reads that all fail with ErrNoDatabase.
+func DraftsOf(repo *db.Repo) Drafts {
+	if repo == nil || repo.ORM() == nil {
+		return Drafts{}
+	}
+	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
+		Tx:      repo,
+		Locks:   repo,
+		Updates: repo,
+		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
+	})
+	return Drafts{svc: svc, err: err}
+}
+
+func (d Drafts) service() (workflowdrafts.Service, error) {
+	if d.err != nil {
+		return nil, d.err
+	}
+	if d.svc == nil {
+		return nil, ErrNoDatabase
+	}
+	return d.svc, nil
+}
+
+// GetWorkflowDraft is the draft by id, when the caller may see it.
+func (d Drafts) GetWorkflowDraft(ctx context.Context, id string) (*core.WorkflowDraft, error) {
+	svc, err := d.service()
+	if err != nil {
+		return nil, err
+	}
+	return svc.GetWorkflowDraft(ctx, id)
+}
+
+// GetWorkflowDraftBySlug is userID's draft of slug, when the caller may see it.
+func (d Drafts) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error) {
+	svc, err := d.service()
+	if err != nil {
+		return nil, err
+	}
+	return svc.GetWorkflowDraftBySlug(ctx, userID, slug)
+}
+
+// GetWorkflowDraftsBySlugs reads userID's drafts of slugs in one query
+// (launch.PrefetchWorkflowDrafts asserts a resolver's store for it).
+func (d Drafts) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*workflowdrafts.DraftsBySlug, error) {
+	svc, err := d.service()
+	if err != nil {
+		return nil, err
+	}
+	return svc.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
+}

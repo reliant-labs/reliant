@@ -522,7 +522,7 @@ nodes:
       # pass), for the founder to delete before presenting.
       body: >-
         {{ cel.bind(b, size(nodes.check.violations) == 0 ? string(nodes.voice.deck.?body_md.orValue('')) : string(nodes.?redraft.?response.?body_md.orValue('')),
-           b + '\n\n---\n\n## Review notes (delete this slide before presenting)\n\n- ' + nodes.voice.note
+           b + '\n\n---\n\n` + DeckReviewNotesHeading + `\n\n- ' + nodes.voice.note
            + (size(nodes.check.violations) > 0 ? ' Redrafted by ' + string(nodes.?redraft.?model.orValue('draft_model')) + ' after failing the checks.' : '')) }}
   # Saves only: one DECK item, in REVIEW and in this campaign (bound).
   - id: save
@@ -2599,7 +2599,7 @@ nodes:
            + '## Asks\n\n[FOUNDER: one to three specific asks (an introduction to a named kind of person or company, a hire, feedback on a decision), or delete this section.]\n\n'
            + 'Thanks,\n[FOUNDER: your name]')) }}
       sources: >-
-        {{ '\n\n---\n\n## Sources (delete this section before sending)\n\n'
+        {{ '\n\n---\n\n` + SourcesHeading + `\n\n'
            + nodes.final.update.metrics.map(m, '- ' + string(m.name).replace('\n', ' ') + ': ' + string(m.source).replace('\n', ' ')).join('\n') + '\n'
            + (size(nodes.shipped.repos) == 0 ? '- Shipped: no repositories set (the repos input), so nothing was read from GitHub; product posts published in the month (list_gtm_calendar).'
               : nodes.shipped.repos.map(s, '- Shipped, ' + s.repo + ': ' + (s.read ? string(s.total) + ' pull requests merged ' + nodes.period.from + ' to ' + nodes.period.last_day + ' (GitHub issue search' + (s.total > 100 ? '; the first 100 were read' : '') + ')' : 'not read (' + s.error + ')')).join('\n'))

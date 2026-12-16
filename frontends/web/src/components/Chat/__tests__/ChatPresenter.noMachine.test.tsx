@@ -34,6 +34,13 @@ const store = vi.hoisted(() => ({
 vi.mock("../../../hooks/chat-queries", () => ({
   useChat: () => ({ data: state.chat }),
 }));
+// Where the project is installed decides whether "Move this chat to …" is
+// offered beside Continue without machine (MoveChatToMachineButton's own
+// suite); installed nowhere here, so it never is.
+vi.mock("@/hooks/project-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
+  useProjectDaemonInstalls: () => ({ data: [], isLoading: false }),
+}));
 vi.mock("@/hooks/useOnboardingQueries", () => ({
   useDaemonList: () => ({ data: state.daemons, isLoading: false }),
   useResumeDaemon: () => ({ mutate: vi.fn(), isPending: false }),
@@ -65,6 +72,8 @@ vi.mock("../ResumeDaemonPill", () => ({ ResumeDaemonPill: () => <div data-testid
 vi.mock("../OomKillBanner", () => ({ OomKillBanner: () => null }));
 vi.mock("../DiskPressureBanner", () => ({ DiskPressureBanner: () => null }));
 vi.mock("../MachineHealthBanner", () => ({ MachineHealthBanner: () => null }));
+// The waiting band reads WaitService; these tests are not about it.
+vi.mock("../WaitingNote", () => ({ WaitingNote: () => null }));
 vi.mock("../BackgroundWorkPill", () => ({ BackgroundWorkPill: () => null }));
 
 // ChatPresenter reads the chat's pending questions to tell whether the thread

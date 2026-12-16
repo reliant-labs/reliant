@@ -12,6 +12,7 @@ architecture differs by runtime:
 - **Web browser**: there is no local daemon. Users run `reliant auth serve` in their terminal, which starts a lightweight HTTP server on `localhost:19284` with:
   - `GET /health` — the frontend pings this to detect availability
   - `POST /oauth/start` — receives the authorize URL template, opens the browser, waits for the callback, returns the auth code
+  - `GET /oauth/authorize` — the same flow for **Safari** (and every iOS browser). WebKit blocks an https page's fetch to `http://127.0.0.1` as mixed content (WebKit bug 171934), so there the probe and `/oauth/start` can never succeed. The web app instead opens a tab in the click and navigates it to this endpoint; the helper redirects it to the provider, the localhost callback redirects it to `public/oauth-helper-return.html` on the app's origin with the result in the fragment, and that page hands it back over a BroadcastChannel. In Safari the availability hook makes no probe and reports the helper `unverified` (`frontends/web/src/lib/oauth-helper-navigation.ts`, `internal/auth/oauthhelper/navigate.go`).
 
 The `auth serve` server is **stateless** — it only bridges the localhost
 callback gap. Token exchange and persistence always go through the

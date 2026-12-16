@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/assert"
@@ -24,7 +25,9 @@ import (
 // still there to be counted.
 type wholeConfigRowCounter struct {
 	*db.Repo
+	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Drafts
 
 	mu    sync.Mutex
 	reads int
@@ -51,7 +54,7 @@ func TestLaunchChatStartReadsOnlyTheConfigColumnsItNeeds(t *testing.T) {
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
 
-	counter := &wholeConfigRowCounter{Repo: repo, Reads: rowreads.Of(repo)}
+	counter := &wholeConfigRowCounter{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
 	starter := &fakeStarter{}
 	launcher, _ := newTestLauncher(t, counter, starter)
 

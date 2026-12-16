@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/toolinput"
 )
 
@@ -27,6 +28,9 @@ const (
 	confirmDenyOnce  = "DENY_ONCE"
 	// confirmSummaryMaxBytes caps the JSON shown on the card.
 	confirmSummaryMaxBytes = 2 << 10
+	// confirmArgumentsMaxBytes caps the full arguments a card keeps when
+	// its summary is cut (InputRequired.Arguments).
+	confirmArgumentsMaxBytes = 64 << 10
 )
 
 // confirmsEveryCall reports whether a's calls wait for the owner's
@@ -96,6 +100,7 @@ func (t *integrationTool) confirmationPause(params map[string]any, hash string) 
 		Key:          confirmKey,
 		Title:        t.confirmTitle(),
 		BodyMarkdown: confirmBody(t.Name(), params),
+		Arguments:    confirmArguments(params),
 		Options: []toolinput.Option{
 			{Value: confirmAllowOnce, Label: "Allow once"},
 			{Value: confirmDenyOnce, Label: "Don't allow", Denies: true},
@@ -106,7 +111,9 @@ func (t *integrationTool) confirmationPause(params map[string]any, hash string) 
 	return WithResponseMetadata(resp, toolinput.Encode(ir))
 }
 
-// confirmTitle is "<integration display name>: <action display name>".
+// confirmTitle is "<integration display name>: <action display name>", with
+// " (destructive)" when the action calls an MCP tool its vendor marks
+// destructive.
 func (t *integrationTool) confirmTitle() string {
 	integration := t.manifest.GetDisplayName()
 	if integration == "" {
@@ -116,7 +123,34 @@ func (t *integrationTool) confirmTitle() string {
 	if action == "" {
 		action = t.action.GetId()
 	}
-	return integration + ": " + action
+	title := integration + ": " + action
+	if manifest.McpDestructive(t.manifest, t.action) {
+		title += " (destructive)"
+	}
+	return title
+}
+
+// confirmArguments is the call's arguments as indented JSON when the card's
+// summary (confirmBody) cannot show them whole, so the card can show them in
+// full when expanded; "" when the summary already does. Past
+// confirmArgumentsMaxBytes they are cut, and say so: the approval binds the
+// call by its hash (ArgsHash), not by what the card shows.
+func confirmArguments(params map[string]any) string {
+	if params == nil {
+		params = map[string]any{}
+	}
+	raw, err := json.MarshalIndent(params, "", "  ")
+	if err != nil || len(raw) <= confirmSummaryMaxBytes {
+		return ""
+	}
+	if len(raw) <= confirmArgumentsMaxBytes {
+		return string(raw)
+	}
+	cut := confirmArgumentsMaxBytes
+	for cut > 0 && !utf8.RuneStart(raw[cut]) {
+		cut--
+	}
+	return string(raw[:cut]) + fmt.Sprintf("\n… (truncated: %d of %d bytes shown)", cut, len(raw))
 }
 
 // confirmBody summarises the call for the card: its arguments as an indented,

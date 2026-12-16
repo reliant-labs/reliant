@@ -253,6 +253,10 @@ type Item struct {
 	// LinkNote, on a save's result and GetItem only (never stored), says why
 	// its links are not tagged, or why one was left untagged; "" otherwise.
 	LinkNote string
+	// UnfinishedMarkers is the template text left in it for a person to
+	// delete or fill (UnfinishedMarkers): while any is, it is not approved,
+	// sent, shared or published. Computed on every read, never stored.
+	UnfinishedMarkers []UnfinishedMarker
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".

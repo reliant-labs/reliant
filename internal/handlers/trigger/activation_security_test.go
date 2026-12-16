@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -68,14 +69,14 @@ func TestAgentActivationPresetMutationInvalidatesApproval(t *testing.T) {
 	testkit.Slow(t, "DB-backed preset privilege mutation")
 	e, p := securityActivation(t)
 	preset := &db.Preset{ID: uuid.NewString(), UserID: e.userID, Name: "safety", Slug: "safety", Tag: "agent", Params: map[string]interface{}{"credential": "initial-secret"}, CreatedAt: time.Now(), UpdatedAt: time.Now()}
-	_, err := e.repo.CreatePreset(e.ctx, preset)
+	_, err := rowreads.Of(e.repo).CreatePreset(e.ctx, preset)
 	require.NoError(t, err)
 	p.Presets = map[string]string{"default": "safety"}
 	before, err := e.svc.PrepareActivation(e.ctx, e.userID, tools.ToolCreateTriggerActivation, p)
 	require.NoError(t, err)
 	preset.Params["credential"] = "changed-secret"
 	preset.Params["tools"] = []any{"shell"}
-	_, err = e.repo.UpdatePreset(e.ctx, preset)
+	_, err = rowreads.Of(e.repo).UpdatePreset(e.ctx, preset)
 	require.NoError(t, err)
 	after, err := e.svc.PrepareActivation(e.ctx, e.userID, tools.ToolCreateTriggerActivation, p)
 	require.NoError(t, err)
@@ -180,7 +181,7 @@ func TestAgentActivationAtomicDependencyMutation(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("activation never reached write barrier")
 	}
-	draft, err := e.repo.GetWorkflowDraftBySlug(e.ctx, e.userID, "secure-child")
+	draft, err := workflowdraftstest.New(t, e.repo).GetWorkflowDraftBySlug(e.ctx, e.userID, "secure-child")
 	require.NoError(t, err)
 	editCtx, cancel := context.WithTimeout(e.ctx, 50*time.Millisecond)
 	defer cancel()

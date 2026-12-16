@@ -3002,6 +3002,39 @@ message GtmItem {
   // tagged (no first-party domain, a skipped channel …), or why a link was
   // left untagged; empty otherwise.
   string link_note = 44;
+  // Read-only, every read: text a drafting template left in the title,
+  // email subject or body for a person to delete or fill before the item
+  // goes out (review notes, the investor update's Sources section, an
+  // unfilled [FOUNDER] placeholder), in field and line order. While any is
+  // left, approving or scheduling the item, sending it (card or auto-send),
+  // activating a share link of it, recording a compose publication and
+  // publishing it to the blog are refused (FailedPrecondition, naming each).
+  repeated GtmUnfinishedMarker unfinished_markers = 45;
+}
+
+// GtmUnfinishedMarker is one piece of template text left in an item
+// (GtmItem.unfinished_markers).
+message GtmUnfinishedMarker {
+  GtmUnfinishedMarkerKind kind = 1;
+  // The field it is in: "title", "email_subject" or "body_md".
+  string field = 2;
+  // Its 1-based line in that field.
+  int32 line = 3;
+  // The marker as found: a heading's text, or the placeholder (clipped).
+  string text = 4;
+}
+
+// GtmUnfinishedMarkerKind is what a GtmUnfinishedMarker is.
+enum GtmUnfinishedMarkerKind {
+  GTM_UNFINISHED_MARKER_KIND_UNSPECIFIED = 0;
+  // A "Review notes (delete this … )" heading: which model wrote,
+  // critiqued and edited the draft.
+  GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES = 1;
+  // The investor update's "Sources (delete this section before sending)"
+  // heading.
+  GTM_UNFINISHED_MARKER_KIND_SOURCES = 2;
+  // An unfilled [FOUNDER] or [FOUNDER: …] placeholder.
+  GTM_UNFINISHED_MARKER_KIND_FOUNDER_PLACEHOLDER = 3;
 }
 
 // GtmSendMethod is how a SENT email went out (GtmItem.sent_via).

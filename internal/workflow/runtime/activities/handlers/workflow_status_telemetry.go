@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -15,8 +16,10 @@ import (
 )
 
 // recordRunEnd reports a terminal status to monitoring: it counts the run by
-// how it ended (telemetry.MetricWorkflowRuns) and, for a failed run, sets an
-// error status on this activity's span (RunActivity:WorkflowStatus).
+// how it ended (telemetry.MetricWorkflowRuns), records how long a root run
+// took (telemetry.MetricWorkflowRunDuration, from input.RunStartedAtMs), and,
+// for a failed run, sets an error status on this activity's span
+// (RunActivity:WorkflowStatus).
 //
 // A run that fails at the application level — a node's expression errors, a
 // provider gives up — ends with every activity it ran succeeding and no RPC
@@ -49,7 +52,7 @@ func (a *WorkflowStatusActivity) recordRunEnd(ctx context.Context, input Workflo
 	if recorder == nil {
 		recorder = wfobserve.DefaultRecorder()
 	}
-	recorder.CountRun(ctx, wfobserve.RunEnd{Workflow: name, Outcome: outcome, Child: isChildRun(input)})
+	recorder.CountRun(ctx, wfobserve.RunEnd{Workflow: name, Outcome: outcome, Child: isChildRun(input), Duration: runDuration(input, time.Now())})
 
 	span := trace.SpanFromContext(ctx)
 	span.SetAttributes(
@@ -67,6 +70,15 @@ func (a *WorkflowStatusActivity) recordRunEnd(ctx context.Context, input Workflo
 	reason := "workflow run failed: " + class
 	span.RecordError(errors.New(reason))
 	span.SetStatus(codes.Error, reason)
+}
+
+// runDuration is how long a run took up to now, from its start; zero when its
+// status does not carry the start.
+func runDuration(input WorkflowStatusInput, now time.Time) time.Duration {
+	if input.RunStartedAtMs <= 0 {
+		return 0
+	}
+	return now.Sub(time.UnixMilli(input.RunStartedAtMs))
 }
 
 // runFailureClass is a failed run's error.type: WorkflowRunFailurePolicyRefused

@@ -1,0 +1,133 @@
+{
+  "run": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "ray-retry",
+    "project": "ray",
+    "state": "ML_RUN_STATE_SUCCEEDED",
+    "badges": [
+      "ML_RUN_BADGE_UNTRACKED"
+    ],
+    "createdAt": "2026-12-01T12:00:00Z",
+    "startedAt": "2026-12-01T12:01:25Z",
+    "endedAt": "2026-12-01T12:03:10Z",
+    "currentPhaseKey": "train",
+    "restarts": 1,
+    "summary": {
+      "ray.cpu_utilization": 0.0032500000000000003,
+      "ray.cpus": 1,
+      "ray.memory_used_bytes": 1790726144,
+      "ray.nodes": 2,
+      "ray.object_store_bytes": 888073420,
+      "ray.object_store_used_bytes": 0
+    },
+    "params": {
+      "ray.submission_mode": "K8sJobMode",
+      "ray.version": "2.52.0"
+    },
+    "phases": [
+      {
+        "key": "train",
+        "kind": "ML_PHASE_KIND_CUSTOM",
+        "label": "train",
+        "state": "ML_PHASE_STATE_SUCCEEDED",
+        "clusterId": "ml-ray-e2e",
+        "queueId": "ray-queue",
+        "orchestrator": "RayJob",
+        "startedAt": "2026-12-01T12:01:25Z",
+        "endedAt": "2026-12-01T12:03:10Z",
+        "attempts": [
+          {
+            "n": 1,
+            "state": "ML_PHASE_STATE_FAILED",
+            "endReason": "ML_ATTEMPT_END_REASON_UNKNOWN",
+            "endDetail": "raycluster ray-retry-00001 ended; KubeRay retried rayjob ray-retry on a new RayCluster",
+            "queuedAt": "2026-12-01T12:00:01Z",
+            "admittedAt": "2026-12-01T12:00:05Z",
+            "runningAt": "2026-12-01T12:01:25Z",
+            "endedAt": "2026-12-01T12:01:51.801404828Z",
+            "worldSize": 2,
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:00:01Z",
+                "end": "2026-12-01T12:00:05Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:00:05Z",
+                "end": "2026-12-01T12:01:25Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:01:25Z",
+                "end": "2026-12-01T12:01:51.801404828Z"
+              }
+            ],
+            "workload": {
+              "name": "rayjob-ray-retry-00002",
+              "uid": "00000000-0000-0000-0000-000000000002",
+              "localQueue": "ray-queue",
+              "clusterQueue": "ray-cluster-queue",
+              "createdAt": "2026-12-01T12:00:01Z",
+              "quotaReservedAt": "2026-12-01T12:00:05Z",
+              "admittedAt": "2026-12-01T12:00:05Z",
+              "flavor": "cpu"
+            }
+          },
+          {
+            "n": 2,
+            "state": "ML_PHASE_STATE_SUCCEEDED",
+            "endReason": "ML_ATTEMPT_END_REASON_COMPLETED",
+            "endDetail": "rayjob ray-retry succeeded",
+            "queuedAt": "2026-12-01T12:01:51.801404828Z",
+            "admittedAt": "2026-12-01T12:01:51.801404828Z",
+            "runningAt": "2026-12-01T12:02:29Z",
+            "endedAt": "2026-12-01T12:03:10Z",
+            "worldSize": 2,
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:01:51.801404828Z",
+                "end": "2026-12-01T12:01:51.801404828Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:01:51.801404828Z",
+                "end": "2026-12-01T12:02:29Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:02:29Z",
+                "end": "2026-12-01T12:03:10Z"
+              }
+            ],
+            "workload": {
+              "name": "rayjob-ray-retry-00002",
+              "uid": "00000000-0000-0000-0000-000000000002",
+              "localQueue": "ray-queue",
+              "clusterQueue": "ray-cluster-queue",
+              "createdAt": "2026-12-01T12:00:01Z",
+              "quotaReservedAt": "2026-12-01T12:00:05Z",
+              "admittedAt": "2026-12-01T12:00:05Z",
+              "flavor": "cpu"
+            }
+          }
+        ],
+        "worldSize": 2,
+        "summary": {
+          "ray.cpu_utilization": 0.0032500000000000003,
+          "ray.cpus": 1,
+          "ray.memory_used_bytes": 1790726144,
+          "ray.nodes": 2,
+          "ray.object_store_bytes": 888073420,
+          "ray.object_store_used_bytes": 0
+        }
+      }
+    ],
+    "clusterIds": [
+      "ml-ray-e2e"
+    ],
+    "launchedVia": "observed",
+    "orchestrator": "RayJob"
+  }
+}
