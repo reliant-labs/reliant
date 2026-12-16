@@ -210,12 +210,12 @@ export function SpeedInsightsView() {
   );
 }
 
-function hasSamples(row: VitalsRow | undefined): boolean {
+export function hasSamples(row: VitalsRow | undefined): boolean {
   return !!row && VITALS.some((v) => samplesOf(row.vitals[v]) > 0);
 }
 
 /** The headline: the score, its rating, and the chart of it (or of the vital `metric` names). */
-function ScoreCard({
+export function ScoreCard({
   summary,
   device,
   pct,
@@ -302,7 +302,7 @@ function ScoreRing({ score, rating }: { score: number | null; rating: Rating | n
   );
 }
 
-function VitalCard({ vital, summary, pct, selected, onSelect }: { vital: Vital; summary: VitalsRow; pct: Percentile; selected: boolean; onSelect: () => void }) {
+export function VitalCard({ vital, summary, pct, selected, onSelect }: { vital: Vital; summary: VitalsRow; pct: Percentile; selected: boolean; onSelect: () => void }) {
   const stat = summary.vitals[vital];
   const rating = rateVital(vital, stat.value);
   const split = distribution(stat);
@@ -354,7 +354,8 @@ function DistributionBar({ split }: { split: Record<Rating, number> | null }) {
   );
 }
 
-function RoutesTable({ rows, pct, loading, failed }: { rows: VitalsRow[]; pct: Percentile; loading: boolean; failed: boolean }) {
+/** Each route, worst score first; on a page across several apps each leads with its app (`appTag`). */
+export function RoutesTable({ rows, pct, loading, failed, appTag }: { rows: VitalsRow[]; pct: Percentile; loading: boolean; failed: boolean; appTag?: (row: VitalsRow) => ReactNode }) {
   const sorted = useMemo(() => routesByScore(rows), [rows]);
   const TH = "h-9 px-3 text-meta font-medium text-ink-muted";
   let body: ReactNode;
@@ -367,6 +368,7 @@ function RoutesTable({ rows, pct, loading, failed }: { rows: VitalsRow[]; pct: P
         <table className="w-full min-w-[48rem] border-collapse">
           <thead>
             <tr className="border-b border-border">
+              {appTag && <th className={cn(TH, "text-left")}>App</th>}
               <th className={cn(TH, "text-left")}>Route</th>
               <th className={cn(TH, "text-right")} aria-sort="ascending">
                 Score
@@ -383,7 +385,8 @@ function RoutesTable({ rows, pct, loading, failed }: { rows: VitalsRow[]; pct: P
             {sorted.map((row) => {
               const rating = rateScore(row.score);
               return (
-                <tr key={row.page} className="border-b border-border-subtle last:border-b-0" data-testid="speed-insights-route">
+                <tr key={`${row.app ?? ""}|${row.page}`} className="border-b border-border-subtle last:border-b-0" data-testid="speed-insights-route" data-app={row.app}>
+                  {appTag && <td className="h-11 px-3">{appTag(row)}</td>}
                   <td className="h-11 max-w-0 truncate px-3 font-mono text-code text-ink">{row.page || "/"}</td>
                   <td className="h-11 px-3 text-right">
                     <span className={cn("inline-flex min-w-9 justify-center rounded-md px-1.5 py-0.5 text-ui font-semibold tabular-nums", rating ? INK[rating] : "text-ink-muted")}>{row.score ?? "—"}</span>
@@ -414,7 +417,7 @@ function RoutesTable({ rows, pct, loading, failed }: { rows: VitalsRow[]; pct: P
   );
 }
 
-function SpeedInsightsEmpty({ windowWords }: { windowWords: string }) {
+export function SpeedInsightsEmpty({ windowWords }: { windowWords: string }) {
   return (
     <ProjectEmptyCta
       testId="speed-insights-empty"

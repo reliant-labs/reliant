@@ -437,7 +437,7 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 	if err != nil {
 		logging.InfoContext(ctx, "[DaemonRouter] cannot reattach to a tool request: its machine does not resolve",
 			"user_id", userID, "request_id", requestID, "error", err)
-		return nil, false, nil
+		return nil, false, fmt.Errorf("%w: its machine does not resolve: %v", ErrReattachUndetermined, err)
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok {
@@ -447,7 +447,7 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 	if err != nil {
 		logging.WarnContext(ctx, "[DaemonRouter] cannot reattach to a tool request: no result subscription",
 			"user_id", userID, "daemon_id", daemonID, "request_id", requestID, "error", err)
-		return nil, false, nil
+		return nil, false, fmt.Errorf("%w: no result subscription: %v", ErrReattachUndetermined, err)
 	}
 	defer inbox.close()
 
@@ -456,11 +456,17 @@ func (r *NATSDaemonRouter) ReattachToolRequest(ctx context.Context, userID, requ
 		return early, true, nil
 	}
 	if err != nil {
-		// A daemon older than tool.status answers it with a failure, and one
-		// that cannot be reached cannot vouch for the request either.
+		// A daemon older than tool.status answers it with a failure: it keeps
+		// no results, so nothing of the request is waiting there. One that
+		// could not be reached, or kept deferring its answer, cannot vouch for
+		// the request either — but it may still be running it, and the caller
+		// is told so (ErrReattachUndetermined).
 		logging.InfoContext(ctx, "[DaemonRouter] cannot reattach to a tool request: the daemon cannot say what became of it",
 			"user_id", userID, "daemon_id", daemonID, "request_id", requestID, "error", err)
-		return nil, false, nil
+		if errors.Is(err, errDaemonReportedFailure) && !statusDeferred(err) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("%w: %v", ErrReattachUndetermined, err)
 	}
 	switch {
 	case status.State == ToolRequestRunning, status.State == ToolRequestCompleted:

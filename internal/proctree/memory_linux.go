@@ -35,6 +35,10 @@ func applyMemoryBounds(root, commands, self string, memTotal int64, b MemoryBoun
 		case self == "" || filepath.Dir(self) != root:
 			problems = append(problems, fmt.Sprintf("the daemon's cgroup %q is not in %s, so its memory is not protected", self, root))
 		default:
+			// Keep a larger operator reservation, as daemon protection does.
+			if held, err := readBytes(filepath.Join(self, "memory.min")); err == nil {
+				d.DaemonMin = max(d.DaemonMin, held)
+			}
 			if err := writeBytes(filepath.Join(self, "memory.min"), d.DaemonMin); err != nil {
 				problems = append(problems, fmt.Sprintf("cannot protect the daemon's memory: %v", err))
 			} else {

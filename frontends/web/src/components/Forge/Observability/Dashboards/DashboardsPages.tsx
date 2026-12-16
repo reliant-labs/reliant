@@ -36,8 +36,8 @@ import { DashboardsList, type DashboardsSearch } from "./DashboardsList";
 import { DashboardView, type DashboardHrefs } from "./DashboardView";
 import type { DashboardHub } from "./dashboardHubs";
 import { useDashboardHub } from "./useDashboardHub";
-import { useSeveralApps } from "../../Console/severalProjects";
-import { orgDashboardHref } from "../../Org/OrgDashboards";
+import { useSeveralApps, type SeveralApp } from "../../Console/severalProjects";
+import { dashboardAppTag, orgDashboardHref } from "../../Org/OrgDashboards";
 
 /** The roster's recorded environments, as the observability pages address them (control-plane id ↔ name). */
 function useRecordedEnvs(): ObsEnvironment[] {
@@ -142,7 +142,7 @@ function useNavigateTo() {
 
 export function DashboardsPage() {
   const several = useSeveralApps();
-  if (several) return <DashboardsAcrossProjects apps={several.apps.map((candidate) => candidate.app)} />;
+  if (several) return <DashboardsAcrossProjects several={several.apps} />;
   return <ProjectDashboardsPage />;
 }
 
@@ -151,7 +151,9 @@ export function DashboardsPage() {
  * row opens in its app), narrowed to the shell's projects by default, plus
  * the organization's own views. The `apps` key is the URL's.
  */
-function DashboardsAcrossProjects({ apps }: { apps: string[] }) {
+function DashboardsAcrossProjects({ several }: { several: readonly SeveralApp[] }) {
+  const apps = useMemo(() => several.map((candidate) => candidate.app), [several]);
+  const appTag = useMemo(() => dashboardAppTag(several), [several]);
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as DashboardsSearch & { apps?: string[] };
   const onSearch = useSearchUpdater<DashboardsSearch>();
@@ -171,7 +173,7 @@ function DashboardsAcrossProjects({ apps }: { apps: string[] }) {
         <h1 className="text-section text-ink">Dashboards</h1>
         <p className="mt-1 text-ui text-ink-muted">Every dashboard of {apps.length} projects, and your organization&apos;s. Each opens in its own project.</p>
       </div>
-      <DashboardsList env="all" environments={orgEnvironments.environments} search={{ q: search.q, group: search.group, source: search.source, owner: search.owner }} onSearch={onSearch} hrefs={ORG_HREFS} navigateTo={navigateTo} appFilter={appFilter} />
+      <DashboardsList env="all" environments={orgEnvironments.environments} search={{ q: search.q, group: search.group, source: search.source, owner: search.owner }} onSearch={onSearch} hrefs={ORG_HREFS} navigateTo={navigateTo} appFilter={appFilter} appTag={appTag} />
     </div>
   );
 }

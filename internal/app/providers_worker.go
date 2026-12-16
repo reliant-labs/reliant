@@ -88,6 +88,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/stopnudge"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -96,6 +97,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggertools"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
+	webhooksender "github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
@@ -154,7 +157,9 @@ type WorkerDaemonRouterDeps struct {
 //forge:root-only worker
 func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error) {
 	repo := d.DB
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo)}
+	// A tool call that finds its machine away waits for it from when a
+	// gateway dropped its stream, too (toolexec.WithStreamDropWatch).
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
 	var cpService controlplane.Service
 	cpURL := ""
 	if cp := ControlPlaneEndpoint(d.ControlPlane); cp.Hosted() {
@@ -415,6 +420,10 @@ type WorkerChatDeps struct {
 //
 //forge:root-only worker
 func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
+	plans, err := newToolPlanning(d.Logger, d.Config, d.DB)
+	if err != nil {
+		return nil, fmt.Errorf("planning: %w", err)
+	}
 	svc, err := chat.New(chat.Deps{
 		Logger:           d.Logger,
 		Config:           d.Config,
@@ -450,6 +459,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB.ORM()), Tagged: store.NewShareEventExtStore(d.DB.ORM())},
 		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		Plans:         plans,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -944,10 +954,46 @@ type TemporalWorkerDeps struct {
 	// Gate decides which feature-gated tools call_llm offers a run's owner
 	// (NewFeatureGate).
 	Gate featuregate.Gate
+	// Authority is the token authority: control-plane's
+	// AccessTokenInternalService on a hosted deployment, whose
+	// ResolveEntitledOrgs says which orgs hold Reliant Engine, so their runs
+	// are metered (workerEngineSwitch). Nil, or a self-hosted store, meters
+	// nothing.
+	// forge:optional-dep
+	Authority tokenauthority.Authority
 	// OrgMoves is the steps of a project's move to another org; nil, so
 	// the activities are not registered, where NewOrgMoves says.
 	// forge:optional-dep
 	OrgMoves orgmove.Service
+	// Vault opens webhook endpoints' signing secrets for the webhook delivery
+	// activities; nil registers the delivery workflow without them (a worker
+	// built for a test).
+	// forge:optional-dep
+	Vault vault.Service
+}
+
+// webhookDeliveryActivities are the webhook delivery workflow's activities:
+// the delivery log, the run event log and the endpoints' secrets, sending
+// through the SSRF guard http/request@1 uses (netguard.New: no private,
+// loopback, link-local or metadata destination, whatever the deployment's
+// allow_private_egress says, as for http/request@1).
+func webhookDeliveryActivities(d TemporalWorkerDeps) (*webhookdelivery.Activities, error) {
+	if d.Vault == nil || d.DB == nil {
+		return nil, nil
+	}
+	orm := d.DB.ORM()
+	sender, err := webhooksender.NewInstrumented(webhooksender.Deps{Guard: netguard.New()})
+	if err != nil {
+		return nil, err
+	}
+	return webhookdelivery.NewActivities(webhookdelivery.ActivityDeps{
+		Endpoints:  store.NewWebhookEndpointExtStore(orm),
+		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
+		Deliveries: store.NewWebhookDeliveryExtStore(orm),
+		Events:     store.NewRunEventLogExtStore(orm),
+		Vault:      d.Vault,
+		Sender:     sender,
+	})
 }
 
 // orgAdminNotifier is the control plane as the worker's notifier of an org's
@@ -1175,6 +1221,10 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		return nil, fmt.Errorf("server actions: %w", err)
 	}
 	serverActions.Handlers = handlers
+	webhookActivities, err := webhookDeliveryActivities(d)
+	if err != nil {
+		return nil, fmt.Errorf("webhook deliveries: %w", err)
+	}
 	worker, _, err := workersetup.NewWorker(&workersetup.Config{
 		OrgMoves:               d.OrgMoves,
 		StopNudges:             nudges,
@@ -1215,6 +1265,9 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		AllowPrivateEgress:  AllowPrivateEgress(d.Network),
 		WorkflowTaskSlots:   int(d.WorkflowTaskSlots),
 		WorkflowTaskPollers: int(d.WorkflowTaskPollers),
+		EngineSwitch:        workerEngineSwitch(d),
+		NodeExecutions:      engineNodeExecutions(d),
+		WebhookDeliveries:   webhookActivities,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create worker: %w", err)
@@ -1245,6 +1298,23 @@ type WorkflowEventRelayDeps struct {
 func NewWorkflowEventRelay(d WorkflowEventRelayDeps) (*workflowevent.Relay, error) {
 	return workflowevent.NewRelay(store.NewRunEventExtStore(d.DB.ORM()), d.Temporal.Client, v2workflow.SharedTaskQueue).
 		WithRoutes(store.NewTriggerExtStore(d.DB.ORM())), nil
+}
+
+// WebhookRelayDeps is the webhook outbox and the workflows it fans out to.
+type WebhookRelayDeps struct {
+	DB       *db.Repo
+	Temporal *TemporalClient
+}
+
+// NewWebhookRelay fans run events out of the webhook outbox into their
+// endpoints' delivery workflows (internal/webhookout/delivery). Every worker
+// runs a relay; rows are leased with SKIP LOCKED, so they share the queue.
+//
+//forge:root-only worker
+func NewWebhookRelay(d WebhookRelayDeps) (*webhookdelivery.Relay, error) {
+	orm := d.DB.ORM()
+	return webhookdelivery.NewRelay(store.NewWebhookOutboxExtStore(orm), store.NewWebhookEndpointExtStore(orm),
+		store.NewWebhookDeliveryExtStore(orm), d.Temporal.Client, v2workflow.SharedTaskQueue), nil
 }
 
 type TriggerDeliveryRelayDeps struct {

@@ -157,6 +157,11 @@ var drainCommandClass = map[string]drainClass{
 
 	"repo.discover": drainAdmits,
 
+	// A group chat's folder of links: a few symlinks made or removed, nothing
+	// started; held, the chat's turn would run without its folder.
+	"group_workspace.ensure": drainAdmits,
+	"group_workspace.remove": drainAdmits,
+
 	"skills.delete_global":     drainAdmits,
 	"skills.get_home_dir":      drainAdmits,
 	"skills.read_file":         drainAdmits,

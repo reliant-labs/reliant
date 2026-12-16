@@ -100,9 +100,9 @@ func TestUpsertAndGetToolCall(t *testing.T) {
 	f := setupToolCallFixture(t, repo)
 	call := newTestToolCall(f, "toolu_"+uuid.New().String())
 
-	require.NoError(t, repo.UpsertToolCall(ctx, call))
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
-	got, err := repo.GetToolCall(ctx, call.ID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), call.ID)
 	require.NoError(t, err)
 	require.Equal(t, call.ID, got.ID)
 	require.Equal(t, f.chatID, got.ChatID)
@@ -127,15 +127,15 @@ func TestUpsertToolCallIsIdempotent(t *testing.T) {
 	f := setupToolCallFixture(t, repo)
 	call := newTestToolCall(f, "toolu_"+uuid.New().String())
 
-	require.NoError(t, repo.UpsertToolCall(ctx, call))
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
 	completedAt := time.Now().UTC()
 	call.Status = core.ToolCallStatusCompleted
 	call.CompletedAt = &completedAt
 	call.StartedAt = &completedAt
-	require.NoError(t, repo.UpsertToolCall(ctx, call))
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
-	got, err := repo.GetToolCall(ctx, call.ID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), call.ID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCompleted, got.Status)
 	require.NotNil(t, got.CompletedAt)
@@ -147,7 +147,7 @@ func TestUpsertToolCallIsIdempotent(t *testing.T) {
 }
 
 // The CHECK constraint exists so a row cannot claim to be COMPLETED without a
-// completion time. The repository rejects it earlier with a named error, but
+// completion time. store.UpsertToolCall rejects it earlier with a named error, but
 // both layers must hold.
 func TestUpsertToolCallRejectsCompletedWithoutCompletedAt(t *testing.T) {
 	t.Parallel()
@@ -161,7 +161,7 @@ func TestUpsertToolCallRejectsCompletedWithoutCompletedAt(t *testing.T) {
 	call.Status = core.ToolCallStatusCompleted
 	call.CompletedAt = nil
 
-	err := repo.UpsertToolCall(ctx, call)
+	err := store.UpsertToolCall(ctx, repo.ORM(), call)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "completed_at")
 }
@@ -175,7 +175,7 @@ func TestUpsertToolCallResultIsIdempotent(t *testing.T) {
 
 	f := setupToolCallFixture(t, repo)
 	call := newTestToolCall(f, "toolu_"+uuid.New().String())
-	require.NoError(t, repo.UpsertToolCall(ctx, call))
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
 	now := time.Now().UTC()
 	result := &ToolCallResult{
@@ -186,12 +186,12 @@ func TestUpsertToolCallResultIsIdempotent(t *testing.T) {
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	require.NoError(t, repo.UpsertToolCallResult(ctx, f.chatID, result))
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), f.chatID, result))
 
 	result.Content = "second"
 	result.IsError = true
 	result.UpdatedAt = time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCallResult(ctx, f.chatID, result))
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), f.chatID, result))
 
 	got, err := store.FindToolCallResult(ctx, repo.ORM(), call.ID)
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestToolCallResultRequiresExistingCall(t *testing.T) {
 	f := setupToolCallFixture(t, repo)
 	now := time.Now().UTC()
 
-	err := repo.UpsertToolCallResult(ctx, f.chatID, &ToolCallResult{
+	err := store.UpsertToolCallResult(ctx, repo.ORM(), f.chatID, &ToolCallResult{
 		ToolCallID: "toolu_does_not_exist",
 		MessageID:  &f.messageID,
 		Content:    "orphan",
@@ -237,10 +237,10 @@ func TestDeletingToolCallCascadesToResult(t *testing.T) {
 
 	f := setupToolCallFixture(t, repo)
 	call := newTestToolCall(f, "toolu_"+uuid.New().String())
-	require.NoError(t, repo.UpsertToolCall(ctx, call))
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCallResult(ctx, f.chatID, &ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), f.chatID, &ToolCallResult{
 		ToolCallID: call.ID,
 		MessageID:  &f.messageID,
 		Content:    "result",
@@ -274,10 +274,10 @@ func TestListToolCallsByMessageIDsMatchesEveryID(t *testing.T) {
 
 	for _, f := range []toolCallFixture{f1, f2, f3} {
 		call := newTestToolCall(f, "toolu_"+uuid.New().String())
-		require.NoError(t, repo.UpsertToolCall(ctx, call))
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
 		now := time.Now().UTC()
-		require.NoError(t, repo.UpsertToolCallResult(ctx, f.chatID, &ToolCallResult{
+		require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), f.chatID, &ToolCallResult{
 			ToolCallID: call.ID,
 			MessageID:  &f.messageID,
 			Content:    "ok",
@@ -288,7 +288,7 @@ func TestListToolCallsByMessageIDsMatchesEveryID(t *testing.T) {
 
 	ids := []string{f1.messageID, f2.messageID, f3.messageID}
 
-	calls, err := repo.ListToolCallsByMessageIDs(ctx, ids)
+	calls, err := store.ListToolCallsByMessageIDs(ctx, repo.ORM(), ids)
 	require.NoError(t, err)
 	require.Len(t, calls, 3, "every message id in the batch must match, not just the first")
 
@@ -301,7 +301,7 @@ func TestListToolCallsByMessageIDsEmptyInput(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	calls, err := repo.ListToolCallsByMessageIDs(ctx, nil)
+	calls, err := store.ListToolCallsByMessageIDs(ctx, repo.ORM(), nil)
 	require.NoError(t, err)
 	require.Empty(t, calls)
 
@@ -321,7 +321,7 @@ func TestListToolCallsByChatOrdersByRequestedAt(t *testing.T) {
 		call := newTestToolCall(f, "toolu_order_"+uuid.New().String())
 		call.RequestedAt = base.Add(offset)
 		call.ToolName = []string{"third", "first", "second"}[i]
-		require.NoError(t, repo.UpsertToolCall(ctx, call))
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 	}
 
 	calls, err := store.ListToolCallsByChat(ctx, repo.ORM(), f.chatID)
@@ -346,21 +346,23 @@ func TestToolCallWithNullInput(t *testing.T) {
 	call := newTestToolCall(f, "toolu_"+uuid.New().String())
 	call.Input = nil
 
-	require.NoError(t, repo.UpsertToolCall(ctx, call))
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 
-	got, err := repo.GetToolCall(ctx, call.ID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), call.ID)
 	require.NoError(t, err)
 	require.Nil(t, got.Input)
 }
 
-func TestGetToolCallNotFound(t *testing.T) {
+// A missing call is nil, not an error (rowreads.GetToolCall turns it into
+// svcerr.NotFound for the roles that want one).
+func TestFindToolCallMissingIsNil(t *testing.T) {
 	t.Parallel()
 
 	repo, _, cleanup := setupTestRepo(t)
 	defer cleanup()
 	ctx := context.Background()
 
-	_, err := repo.GetToolCall(ctx, "toolu_missing")
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "not found")
+	got, err := store.FindToolCall(ctx, repo.ORM(), "toolu_missing")
+	require.NoError(t, err)
+	require.Nil(t, got)
 }

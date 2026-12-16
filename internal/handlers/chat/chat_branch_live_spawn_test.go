@@ -109,7 +109,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 	// tool call abandoned by a killed run.
 	childWorkflowID := uuid.NewString()
 	startedAt := now
-	require.NoError(t, db.UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, db.UpsertToolCallStatus(ctx, rowreads.WithRepo(repo), &core.ToolCall{
 		ID:              toolCallID,
 		ChatID:          chatID,
 		ThreadID:        &threadID,
@@ -179,7 +179,7 @@ func TestBranchChat_LiveSpawn_DoesNotRepairSourceThread(t *testing.T) {
 		"branching must not synthesize a tool_result for a spawn that is still running")
 
 	// The durable status must still say the call is alive.
-	call, err := repo.GetToolCall(ctx, f.toolCallID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, f.toolCallID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusExecuting, call.Status,
 		"branching must not move a running spawn out of EXECUTING")

@@ -228,8 +228,8 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 or v2 is refreshed")
-	for _, id := range []string{"draft", "redraft"} {
+	assert.Equal(t, int32(4), seed.Version, "a SEED row of v1, v2 or v3 is refreshed")
+	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
 		}
@@ -237,9 +237,10 @@ func TestDrafterTemplate(t *testing.T) {
 	assert.Equal(t, []string{"save_gtm_item", "update_gtm_campaign_step"}, agentTools(t, nodes["save"]))
 	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW"}, boundParams(nodes["save"], "save_gtm_item"))
 	checks := nodes["check"]["outputs"].(map[string]any)["results"].(string)
-	for _, s := range []string{"'—'", "an emoji", "inputs.hashtag_channels", "'COLD_OUTREACH'", "claims_checked"} {
+	for _, s := range []string{"'—'", "an emoji", "inputs.hashtag_channels", "'COLD_OUTREACH'", "claims_checked", "inputs.banned_phrases", "a semicolon", "a bullet list"} {
 		assert.Contains(t, checks, s)
 	}
+	assert.Contains(t, checks, "nodes.voice.drafts", "the checks run on the drafts after the voice passes")
 	assert.Contains(t, nodes["select"]["outputs"].(map[string]any)["drafts"], "inputs.channel_keys", "the workflow, not the model, keeps the channels asked for")
 	assert.Contains(t, nodes["redraft"]["condition"], "size(r.violations) > 0")
 	assert.Equal(t, nodes["redraft"]["condition"], nodes["recheck"]["condition"])
@@ -262,8 +263,8 @@ func TestDrafterLinkChecks(t *testing.T) {
 		t.Run(tc.body, func(t *testing.T) {
 			draft := map[string]any{"key": "d", "channel_key": "linkedin", "channel_id": "c", "title": "Title", "body_md": tc.body, "claims_checked": true}
 			ctx := &wfcel.NodeResolutionContext{
-				Inputs: map[string]any{"channel_keys": []string{}, "hashtag_channels": []string{}},
-				Nodes:  map[string]any{"select": map[string]any{"drafts": []any{draft}}},
+				Inputs: voiceTestInputs(map[string]any{"channel_keys": []string{}, "hashtag_channels": []string{}}),
+				Nodes:  map[string]any{"voice": map[string]any{"drafts": []any{draft}}},
 			}
 			checked, err := wfcel.EvaluateTemplate(nodes["check"]["outputs"].(map[string]any)["results"].(string), ctx)
 			require.NoError(t, err)
@@ -292,8 +293,8 @@ func TestDrafterRedraftChannelIdentity(t *testing.T) {
 			original := map[string]any{"key": "draft-1", "channel_key": "allowed", "channel_id": "channel-1", "title": "Title", "body_md": "Bad — body", "claims_checked": true}
 			redraft := map[string]any{"key": "draft-1", "channel_key": tc.channelKey, "channel_id": tc.channelID, "title": "Title", "body_md": "Fixed body", "claims_checked": true}
 			ctx := &wfcel.NodeResolutionContext{
-				Inputs: map[string]any{"channel_keys": tc.allowed, "hashtag_channels": []string{}},
-				Nodes:  map[string]any{"select": map[string]any{"drafts": []any{original}}},
+				Inputs: voiceTestInputs(map[string]any{"channel_keys": tc.allowed, "hashtag_channels": []string{}}),
+				Nodes:  map[string]any{"voice": map[string]any{"drafts": []any{original}, "note": "Voice passes: drafted by m."}},
 			}
 			checked, err := wfcel.EvaluateTemplate(nodes["check"]["outputs"].(map[string]any)["results"].(string), ctx)
 			require.NoError(t, err)
@@ -437,6 +438,8 @@ func TestInvestorUpdateTemplate(t *testing.T) {
 	for _, id := range []string{"draft", "redraft"} {
 		assert.Equal(t, []string{"get_gtm_campaign_brief", "read_product_analytics", "list_gtm_metrics", "list_gtm_campaigns", "list_gtm_prospects", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
 	}
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "get_gtm_drafting_brief", "check_gtm_claims"}, agentTools(t, nodes["edit"]))
+	assert.NotContains(t, nodes["critique"]["thread"].(map[string]any)["inject"].(map[string]any)["content"], "metrics", "the voice passes read wording, never the numbers")
 	assert.Equal(t, []string{"list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["save"]))
 	assert.Equal(t, map[string]any{"status": "REVIEW", "campaign_id": "{{ inputs.campaign_id }}"}, boundParams(nodes["save"], "save_gtm_item"))
 
@@ -549,8 +552,8 @@ func TestInvestorUpdateChecks(t *testing.T) {
 	_, nodes := seedNodes(t, "investor-update")
 	period := map[string]any{"label": "November 2026"}
 	check := func(u map[string]any) []any {
-		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{}, Nodes: map[string]any{
-			"period": period, "draft": map[string]any{"completed": true, "response": u}}}
+		ctx := &wfcel.NodeResolutionContext{Inputs: voiceTestInputs(map[string]any{}), Nodes: map[string]any{
+			"period": period, "voice": map[string]any{"update": u}}}
 		return investorEval(t, nodes, "check", "violations", ctx).([]any)
 	}
 	assert.Empty(t, check(investorUpdate()))
@@ -565,6 +568,7 @@ func TestInvestorUpdateChecks(t *testing.T) {
 		"another month":      {func(u map[string]any) { u["subject"] = "Acme: October 2026 update" }, "a subject that does not name November 2026"},
 		"an em dash":         {func(u map[string]any) { u["gtm_md"] = "- Launch — 30 emails" }, "an em dash"},
 		"claims not checked": {func(u map[string]any) { u["claims_checked"] = false }, "claims not checked with check_gtm_claims"},
+		"a banned phrase":    {func(u map[string]any) { u["highlights_md"] = "- A robust month" }, `a banned phrase or shape (banned_phrases: \brobust(?:ly|ness)?\b)`},
 		"no shipped section": {func(u map[string]any) { u["shipped_md"] = "" }, "no Shipped section"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -589,8 +593,10 @@ func TestInvestorUpdateChecks(t *testing.T) {
 // the record, titled by the month so a rerun finds it.
 func TestInvestorUpdateDrafts(t *testing.T) {
 	_, nodes := seedNodes(t, "investor-update")
-	inputs := map[string]any{"campaign_id": "c1", "email_channel_id": "ch-investors", "recipient_statuses": []any{"NEW", "RESEARCHED", "DRAFTED", "SENT", "REPLIED", "MEETING"}, "max_recipients": 50}
+	inputs := voiceTestInputs(map[string]any{"campaign_id": "c1", "email_channel_id": "ch-investors", "recipient_statuses": []any{"NEW", "RESEARCHED", "DRAFTED", "SENT", "REPLIED", "MEETING"}, "max_recipients": 50})
 	ctx := &wfcel.NodeResolutionContext{Inputs: inputs, Nodes: map[string]any{
+		"voice":   map[string]any{"note": "Voice passes: drafted by claude-x; critique by gpt-y; edit by gemini-z."},
+		"check":   map[string]any{"violations": []any{}},
 		"period":  map[string]any{"label": "November 2026", "from": "2026-11-01", "last_day": "2026-11-30"},
 		"final":   map[string]any{"ok": true, "update": investorUpdate()},
 		"shipped": map[string]any{"repos": []any{map[string]any{"repo": "acme/app", "read": true, "total": 140, "prs": []any{}, "error": ""}, map[string]any{"repo": "acme/site", "read": false, "total": 0, "prs": []any{}, "error": "not_connected"}}},
@@ -607,7 +613,7 @@ func TestInvestorUpdateDrafts(t *testing.T) {
 		assert.Contains(t, body, s)
 	}
 	sources := compose["sources"].(string)
-	for _, s := range []string{"## Sources (delete this section before sending)", "- mau: read_product_analytics mau", "- Shipped, acme/app: 140 pull requests merged 2026-11-01 to 2026-11-30 (GitHub issue search; the first 100 were read)", "- Shipped, acme/site: not read (not_connected)"} {
+	for _, s := range []string{"## Sources (delete this section before sending)", "- mau: read_product_analytics mau", "- Voice passes: drafted by claude-x; critique by gpt-y; edit by gemini-z.", "- Shipped, acme/app: 140 pull requests merged 2026-11-01 to 2026-11-30 (GitHub issue search; the first 100 were read)", "- Shipped, acme/site: not read (not_connected)"} {
 		assert.Contains(t, sources, s)
 	}
 	assert.EqualValues(t, 5, compose["listed"])
@@ -676,7 +682,7 @@ func TestTeardownOutreachTemplate(t *testing.T) {
 	}
 	assert.Equal(t, []string{"list_gtm_prospects", "save_gtm_prospect"}, agentTools(t, nodes["record"]))
 	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
-	for _, id := range []string{"draft", "redraft"} {
+	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "attach_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
 		}
@@ -962,7 +968,7 @@ func TestTeardownFindingsAndEmailChecks(t *testing.T) {
 		"contact_id": "C0", "kind": "code", "url": "https://github.com/example/app/blob/" + sha + "/lib/ai.ts#L10", "anchor": "lib/ai.ts", "excerpt": "await generateText(opts)", "statement": "The AI call has no span.", "fix": "Wrap it in a span."}},
 		"https://example.com/x": map[string]any{"valid": false, "finding": map[string]any{"contact_id": "C0", "kind": "page", "url": "https://example.com/x"}}}
 	ctx := &wfcel.NodeResolutionContext{
-		Inputs: map[string]any{"max_chars": 1200},
+		Inputs: voiceTestInputs(map[string]any{"max_chars": 1200}),
 		Nodes: map[string]any{
 			"targets": map[string]any{"targets": targets},
 			"probe":   map[string]any{"_results": probe},
@@ -1004,8 +1010,10 @@ func TestTeardownFindingsAndEmailChecks(t *testing.T) {
 		merge(good, map[string]any{"body_md": "Hi Ada,\n\nWe are the best observability tool \u2014 try us.", "claims_checked": false}),
 		merge(good, map[string]any{"contact_id": "C1"}),
 		merge(good, map[string]any{"lead_finding_id": "f9"}),
+		merge(good, map[string]any{"body_md": good["body_md"].(string) + "\n\nI came across your repo; it is robust."}),
+		merge(good, map[string]any{"body_md": good["body_md"].(string) + "\n\nThe header reads `max-age=0; includeSubDomains` today."}),
 	})).([]any)
-	require.Len(t, checks, 4)
+	require.Len(t, checks, 6)
 	assert.Empty(t, checks[0].(map[string]any)["violations"])
 	assert.Equal(t, "Example", checks[0].(map[string]any)["target"].(map[string]any)["account"])
 	bad := strings.Join(toStrings(checks[1].(map[string]any)["violations"]), "; ")
@@ -1014,10 +1022,16 @@ func TestTeardownFindingsAndEmailChecks(t *testing.T) {
 	}
 	assert.Contains(t, toStrings(checks[2].(map[string]any)["violations"]), "a contact_id that is not one of the prospects given", "no email for a prospect with no finding")
 	assert.Contains(t, toStrings(checks[3].(map[string]any)["violations"]), "a lead_finding_id that is not one of its verified findings")
+	voiced := strings.Join(toStrings(checks[4].(map[string]any)["violations"]), "; ")
+	for _, s := range []string{"a semicolon", `banned_phrases: \bI came across\b`, `banned_phrases: \brobust(?:ly|ness)?\b`} {
+		assert.Contains(t, voiced, s)
+	}
+	assert.Empty(t, checks[5].(map[string]any)["violations"], "a semicolon quoted as code is not the email's")
 }
 
+// withSelect binds the emails the teardown checks read: the voice step's.
 func withSelect(ctx *wfcel.NodeResolutionContext, emails []any) *wfcel.NodeResolutionContext {
-	ctx.Nodes["select"] = map[string]any{"emails": emails}
+	ctx.Nodes["voice"] = map[string]any{"emails": emails}
 	return ctx
 }
 
@@ -1213,19 +1227,66 @@ func TestEventFinderTemplate(t *testing.T) {
 	assert.Contains(t, seed.DescriptionMD, "yours to check the terms of")
 }
 
-// The event follow-up drafter drafts in REVIEW and cannot send: exactly
-// GTM's read and draft tools, no send tool.
+// The event follow-up drafter drafts in REVIEW and cannot send: the
+// drafting, critique and edit agents only read and check claims; the
+// workflow checks the drafts; the saving agent can only create items in
+// REVIEW and link each email to its event. No agent has a send tool.
 func TestEventFollowUpTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "event-follow-up")
 	assert.False(t, seed.NeedsMachine)
 	assert.Equal(t, gtm.WorkflowEventFollowUp, seed.Purpose)
+	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (the drafter saved) is refreshed")
 	assert.NotContains(t, seed.Definition, "campaign_id")
-	tools := agentTools(t, nodes["draft"])
-	assert.ElementsMatch(t, []string{"list_gtm_events", "get_gtm_drafting_brief", "check_gtm_claims", "save_gtm_item", "link_gtm_event_contact", "list_gtm_calendar", "list_gtm_channels"}, tools)
-	assert.NotContains(t, tools, "send_gtm_email")
+	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
+		for _, tool := range agentTools(t, nodes[id]) {
+			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "link_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
+		}
+	}
+	assert.ElementsMatch(t, []string{"list_gtm_events", "get_gtm_drafting_brief", "check_gtm_claims", "list_gtm_calendar", "list_gtm_channels"}, agentTools(t, nodes["draft"]))
+	assert.Equal(t, []string{"save_gtm_item", "link_gtm_event_contact"}, agentTools(t, nodes["save"]))
+	assert.Equal(t, map[string]any{"id": "", "status": "REVIEW"}, boundParams(nodes["save"], "save_gtm_item"))
+	assert.NotContains(t, seed.Definition, "send_gtm_email")
 	assert.Contains(t, seed.Definition, "Never approve, schedule or send")
 	assert.Contains(t, seed.Definition, "Never invent what was discussed")
 	assert.Contains(t, seed.Definition, `cron: ["0 14 * * *"]`)
+	assert.Contains(t, nodes["check"]["outputs"].(map[string]any)["results"], "nodes.voice.drafts")
+}
+
+// The event follow-up's checks: an email needs its contact, subject and
+// event, and holds no em dash, semicolon, bullet list or banned phrase; a
+// recap post may use a list. One draft per key, at most max_drafts emails,
+// recaps only when asked for.
+func TestEventFollowUpChecks(t *testing.T) {
+	_, nodes := seedNodes(t, "event-follow-up")
+	email := map[string]any{"key": "p1", "format": "EMAIL", "event_id": "e1", "contact_id": "p1", "title": "Follow-up: Ann", "email_subject": "the migration you mentioned",
+		"body_md": "Hi Ann,\n\nYou said your migrations take a night. Here is the script we use to split them: https://example.com/split.\n\nWorth a call next week?\n\nSam", "claims_checked": true}
+	recap := map[string]any{"key": "recap:e1", "format": "SHORT_POST", "event_id": "e1", "channel_id": "li", "title": "Recap", "body_md": "Three talks worth your time:\n- one\n- two", "claims_checked": true}
+	ctx := &wfcel.NodeResolutionContext{Inputs: voiceTestInputs(map[string]any{"max_drafts": 1, "draft_recap": true}), Nodes: map[string]any{}}
+	check := func(ds ...any) []any {
+		ctx.Nodes["voice"] = map[string]any{"drafts": ds}
+		return investorEval(t, nodes, "check", "results", ctx).([]any)
+	}
+	got := check(email, recap,
+		merge(email, map[string]any{"key": "p2", "contact_id": "", "body_md": "Hi,\n\nGreat chat; let me know if you have any questions."}),
+		merge(email, map[string]any{"key": "p3", "event_id": " ", "body_md": "Hi,\n\n- one\n- two"}))
+	require.Len(t, got, 4)
+	assert.Empty(t, got[0].(map[string]any)["violations"])
+	assert.Empty(t, got[1].(map[string]any)["violations"], "a recap post may hold a list")
+	bad := strings.Join(toStrings(got[2].(map[string]any)["violations"]), "; ")
+	for _, s := range []string{"an email with no contact_id or no email_subject", "a semicolon", "banned_phrases: \\blet me know if you have any questions\\b"} {
+		assert.Contains(t, bad, s)
+	}
+	bad = strings.Join(toStrings(got[3].(map[string]any)["violations"]), "; ")
+	assert.Contains(t, bad, "no event_id")
+	assert.Contains(t, bad, "a bullet list")
+
+	ctx.Nodes["draft"] = map[string]any{"completed": true, "response": map[string]any{"drafts": []any{email, merge(email, map[string]any{"key": "p2"}), email, recap}}}
+	selected := investorEval(t, nodes, "select", "drafts", ctx).([]any)
+	require.Len(t, selected, 2, "one email (max_drafts 1) and the recap")
+	assert.Equal(t, "p1", selected[0].(map[string]any)["key"])
+	assert.Equal(t, "recap:e1", selected[1].(map[string]any)["key"])
+	ctx.Inputs["draft_recap"] = false
+	assert.Len(t, investorEval(t, nodes, "select", "drafts", ctx), 1, "no recap unless asked for")
 }
 
 // Deck writer: run by hand; the drafting agents read and check claims but
@@ -1238,6 +1299,7 @@ func TestDeckWriterTemplate(t *testing.T) {
 	for _, id := range []string{"draft", "redraft"} {
 		assert.Equal(t, []string{"get_gtm_campaign_brief", "get_gtm_positioning", "list_gtm_facts", "read_product_analytics", "list_gtm_calendar", "check_gtm_claims"}, agentTools(t, nodes[id]), id)
 	}
+	assert.Contains(t, nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"], "nodes.final.body", "the deck is saved with its review notes slide")
 	assert.Equal(t, []string{"list_gtm_calendar", "save_gtm_item"}, agentTools(t, nodes["save"]))
 	assert.Equal(t, map[string]any{"format": "DECK", "status": "REVIEW", "campaign_id": "{{ inputs.campaign_id }}"}, boundParams(nodes["save"], "save_gtm_item"))
 	var doc struct {
@@ -1275,9 +1337,10 @@ func TestDeckWriterChecks(t *testing.T) {
 		"a number unsourced":      {map[string]any{"body_md": strings.ReplaceAll(good, "Source: read_product_analytics active_users, 2026-11-01 to 2026-12-01", ""), "claims_checked": true}, []any{"numbers with no Source: line"}},
 		"an em dash":              {map[string]any{"body_md": good + " — yes", "claims_checked": true}, []any{"an em dash"}},
 		"a headless slide":        {map[string]any{"body_md": good + "\n\n---\n\nno heading", "claims_checked": true}, []any{"a slide that does not start with a heading"}},
+		"a banned word":           {map[string]any{"body_md": strings.ReplaceAll(good, "One line.", "A seamless platform."), "claims_checked": true}, []any{`a banned phrase or shape (banned_phrases: \bseamless(?:ly)?\b)`}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			ctx := &wfcel.NodeResolutionContext{Nodes: map[string]any{"draft": map[string]any{"completed": true, "response": tc.deck}}}
+			ctx := &wfcel.NodeResolutionContext{Inputs: voiceTestInputs(map[string]any{}), Nodes: map[string]any{"voice": map[string]any{"deck": tc.deck}}}
 			assert.Equal(t, tc.want, investorEval(t, nodes, "check", "violations", ctx))
 		})
 	}

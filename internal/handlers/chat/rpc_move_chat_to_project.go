@@ -206,7 +206,7 @@ func (s *Service) MoveChatToProject(
 		}
 		// A project attached to the chat that becomes its primary is no
 		// longer an attachment (the primary is never a chat_projects row).
-		if err := s.deps.Repo.DetachChatProject(txCtx, chat.ID, target.ID); err != nil {
+		if err := s.chatProjectStore().DeleteChatProject(txCtx, chat.ID, target.ID); err != nil {
 			return err
 		}
 		configData, err := json.Marshal(map[string]interface{}{

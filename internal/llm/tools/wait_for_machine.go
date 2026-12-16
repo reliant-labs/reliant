@@ -40,6 +40,33 @@ type WaitForMachineResponseMetadata struct {
 	Degraded bool `json:"degraded,omitempty"`
 	// HealthReason is the daemon's reason while Degraded.
 	HealthReason string `json:"health_reason,omitempty"`
+	// WorkspaceBlocked is why the run's workspace still refuses machine
+	// calls on a connected machine (WorkspaceGate) when the wait ended
+	// without it clearing; empty otherwise.
+	WorkspaceBlocked string `json:"workspace_blocked,omitempty"`
+}
+
+// WorkspaceGate re-checks, on the run's machine, the workspace a batch's
+// machine calls run in: "" once they may run there, else why not yet. The
+// tool executor hands one to wait_for_machine (WithWorkspaceGate) when it
+// refused the batch's machine calls for a reason that passes by itself — the
+// machine finalizing a clean-up of that workspace — so the wait waits that out
+// too. Without it wait_for_machine was refused with the same message as every
+// other machine call, at once, however long its timeout (obs c282a641,
+// d7206984): the one tool meant for waiting could not wait.
+type WorkspaceGate func(ctx context.Context) string
+
+type workspaceGateKey struct{}
+
+// WithWorkspaceGate returns ctx carrying gate for wait_for_machine.
+func WithWorkspaceGate(ctx context.Context, gate WorkspaceGate) context.Context {
+	return context.WithValue(ctx, workspaceGateKey{}, gate)
+}
+
+// WorkspaceGateFrom is the gate WithWorkspaceGate put in ctx, nil when none.
+func WorkspaceGateFrom(ctx context.Context) WorkspaceGate {
+	gate, _ := ctx.Value(workspaceGateKey{}).(WorkspaceGate)
+	return gate
 }
 
 const (
@@ -52,7 +79,7 @@ const (
 	waitForMachineDescription = `Wait for this run's machine to reconnect, then return so you can retry.
 
 WHEN TO USE:
-A machine tool (shell, view, edit, ...) just failed because the machine this run works on is not connected. Do NOT end your turn over it, and do NOT retry the failed call in a loop — call wait_for_machine once, then retry the call that failed.
+A machine tool (shell, view, edit, ...) just failed because the machine this run works on is not connected, or because the machine is finishing a clean-up of this run's workspace (the refusal says to call wait_for_machine). Do NOT end your turn over it, and do NOT retry the failed call in a loop — call wait_for_machine once, then retry the call that failed.
 
 WHEN NOT TO USE:
 - The tool failed for some other reason (bad arguments, a command that exited non-zero). Only a machine that is not connected is worth waiting on.
@@ -138,6 +165,10 @@ func (t *waitForMachineTool) Execute(rc *rctx.ToolContext, params WaitForMachine
 	// failedSince is when the current unbroken run of Failed looks began;
 	// zero while the machine is not reporting Failed.
 	var failedSince time.Time
+	// gate, when set, keeps the wait going on a connected machine until the
+	// run's workspace takes machine calls again; blocked is its last answer.
+	gate := WorkspaceGateFrom(rc.Context)
+	var blocked string
 
 	for {
 		status, err := t.observer.MachineStatus(rc.Context, userID)
@@ -146,18 +177,22 @@ func (t *waitForMachineTool) Execute(rc *rctx.ToolContext, params WaitForMachine
 			last = stateOf(status)
 			lastMessage = status.StatusMessage
 			failedSince = machinefailure.RunStart(failedSince, status.Failed, time.Now())
-			if resp, done := t.terminalResponse(status, time.Since(start), failedSince); done {
+			blocked = ""
+			if resp, done := t.settled(rc.Context, gate, status, time.Since(start), failedSince, &blocked); done {
 				return resp, nil
 			}
 		}
 
 		if !time.Now().Before(deadline) {
+			if blocked != "" {
+				return workspaceStillBlocked(blocked, time.Since(start), true), nil
+			}
 			return t.timedOutResponse(last, lastMessage, time.Since(start)), nil
 		}
 
 		select {
 		case <-rc.Done():
-			return t.stoppedEarly(rc, userID, last, lastMessage, failedSince, time.Since(start)), nil
+			return t.stoppedEarly(rc, gate, userID, last, lastMessage, failedSince, time.Since(start)), nil
 		case <-time.After(t.pollInterval):
 		}
 	}
@@ -201,6 +236,31 @@ func (t *waitForMachineTool) terminalResponse(status MachineStatus, waited time.
 	return ToolResponse{}, false
 }
 
+// settled is terminalResponse, except that a usable connected machine
+// settles the wait only once gate (nil: none) passes; while it does not,
+// *blocked is why.
+func (t *waitForMachineTool) settled(ctx context.Context, gate WorkspaceGate, status MachineStatus, waited time.Duration, failedSince time.Time, blocked *string) (ToolResponse, bool) {
+	if gate != nil && status.Connected && !status.Degraded {
+		if *blocked = gate(ctx); *blocked != "" {
+			return ToolResponse{}, false
+		}
+		return waitResponse(fmt.Sprintf(
+			"The machine is connected and this run's workspace takes machine calls again (waited %s). Retry the call that failed.",
+			formatWaitDuration(waited)),
+			WaitForMachineResponseMetadata{Connected: true, State: "connected", WaitedMs: waited.Milliseconds()}), true
+	}
+	return t.terminalResponse(status, waited, failedSince)
+}
+
+// workspaceStillBlocked answers a wait that ended on a connected machine
+// whose workspace still refuses machine calls: timed out, or stopped early.
+func workspaceStillBlocked(blocked string, waited time.Duration, timedOut bool) ToolResponse {
+	text := fmt.Sprintf("The machine is connected, but this run's workspace still refuses machine calls after %s — not an error. ", formatWaitDuration(waited)) +
+		"Call wait_for_machine again to keep waiting."
+	return waitResponse(withReason(text, blocked),
+		WaitForMachineResponseMetadata{Connected: true, State: "connected", WaitedMs: waited.Milliseconds(), TimedOut: timedOut, StoppedEarly: !timedOut, WorkspaceBlocked: blocked})
+}
+
 func (t *waitForMachineTool) timedOutResponse(state, message string, waited time.Duration) ToolResponse {
 	text := fmt.Sprintf("The machine is still not connected after %s — not an error. ", formatWaitDuration(waited)) +
 		stillWaitingGuidance(state)
@@ -212,7 +272,7 @@ func (t *waitForMachineTool) timedOutResponse(state, message string, waited time
 // detached, bounded context — the call's own is the one that just died — since
 // the machine may have come back in the instant before, and "it is back" is the
 // answer the agent was waiting for.
-func (t *waitForMachineTool) stoppedEarly(rc *rctx.ToolContext, userID, last, lastMessage string, failedSince time.Time, waited time.Duration) ToolResponse {
+func (t *waitForMachineTool) stoppedEarly(rc *rctx.ToolContext, gate WorkspaceGate, userID, last, lastMessage string, failedSince time.Time, waited time.Duration) ToolResponse {
 	checkCtx, cancel := context.WithTimeout(context.WithoutCancel(rc.Context), stoppedEarlyCheckTimeout)
 	defer cancel()
 
@@ -220,8 +280,12 @@ func (t *waitForMachineTool) stoppedEarly(rc *rctx.ToolContext, userID, last, la
 		last = stateOf(status)
 		lastMessage = status.StatusMessage
 		failedSince = machinefailure.RunStart(failedSince, status.Failed, time.Now())
-		if resp, done := t.terminalResponse(status, waited, failedSince); done {
+		var blocked string
+		if resp, done := t.settled(checkCtx, gate, status, waited, failedSince, &blocked); done {
 			return resp
+		}
+		if blocked != "" {
+			return workspaceStillBlocked(blocked, waited, false)
 		}
 	}
 

@@ -107,7 +107,7 @@ func TestSendAgentMessage_SubAgentStoppedByTheUserStaysFinished(t *testing.T) {
 func stoppedSpawnRun(t *testing.T, repo *db.Repo, ctx context.Context, fx sendAgentMessageFixture, toolCallID string) {
 	t.Helper()
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: fx.chatID, ThreadID: &fx.rootThreadID, ToolName: "spawn",
 		Status: core.ToolCallStatusFailed, ChildWorkflowID: &fx.childThreadID,
 		Input:       []byte(`{"preset":"general","prompt":"do the risky part"}`),

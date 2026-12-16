@@ -71,7 +71,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 			ID: child, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: child, Status: db.Active(), CreatedAt: branchNoteForkTime,
 		}))
-		require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 			ID: "toolu_" + uuid.NewString(), ChatID: chatID, ThreadID: &threadID, MessageID: &spawnMsg,
 			ToolName: "spawn", Status: core.ToolCallStatusBackgrounded, ChildWorkflowID: &child,
 			RequestedAt: branchNoteForkTime, CreatedAt: branchNoteForkTime, UpdatedAt: branchNoteForkTime,
