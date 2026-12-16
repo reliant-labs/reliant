@@ -330,18 +330,22 @@ function acrossProjects(projects: readonly string[] | null): { sent: string[]; t
 
 /**
  * Several projects' runs merged into one list, newest first across them, paged
- * by the server's token (ListTestRuns.projects, control-plane#4013). Its key
- * is the generated one, the request with the projects sorted. A server from
- * before it refuses the request (InvalidArgument on the empty project): the
- * page reads that as "not available here". `null`: nothing is fetched.
+ * by the server's token (ListTestRuns.projects, control-plane#4013), narrowed
+ * by `filters` (every ListTestRuns filter but the release, which needs one
+ * project, and the environment, whose id is one project's). Its key is the
+ * generated one, the request with the projects sorted. A server from before
+ * it refuses the request (InvalidArgument on the empty project): the page
+ * reads that as "not available here". `null`: nothing is fetched.
  */
-export function useTestRunsAcross(projects: readonly string[] | null) {
+export function useTestRunsAcross(projects: readonly string[] | null, filters: TestRunFilters = NO_FILTERS) {
   const org = useOrgScope();
   const { sent, tooMany } = acrossProjects(projects);
   const query = useInfiniteQuery(
     inOrg(
-      testsServiceQueries.listTestRunsInfinite(firstPage(runsRequest({ orgId: org.orgId, project: "", projects: sent, filters: {}, pageSize: TESTS_PAGE_SIZE })), {
+      testsServiceQueries.listTestRunsInfinite(firstPage(runsRequest({ orgId: org.orgId, project: "", projects: sent, filters, pageSize: TESTS_PAGE_SIZE })), {
         enabled: sent.length > 0 && orgQueryEnabled(org),
+        // Only an answer read in this org: every request names it (generated key).
+        placeholderData: keepPreviousInOrg(org.orgId),
         ...LIVE,
         select: runPages,
       }),
@@ -353,17 +357,18 @@ export function useTestRunsAcross(projects: readonly string[] | null) {
 
 /**
  * Several projects' flaky tests merged into one list, by flake rate across
- * them (ListFlakyTests.projects). Authorized across the whole org: a caller
- * bound to some environments is refused (PermissionDenied). `null`: nothing
- * is fetched.
+ * them (ListFlakyTests.projects), narrowed by `filters` (a state tab).
+ * Authorized across the whole org: a caller bound to some environments is
+ * refused (PermissionDenied). `null`: nothing is fetched.
  */
-export function useFlakyTestsAcross(projects: readonly string[] | null) {
+export function useFlakyTestsAcross(projects: readonly string[] | null, filters: FlakyFilters = NO_FILTERS) {
   const org = useOrgScope();
   const { sent, tooMany } = acrossProjects(projects);
   const query = useInfiniteQuery(
     inOrg(
-      testsServiceQueries.listFlakyTestsInfinite(firstPage(flakyRequest({ orgId: org.orgId, project: "", projects: sent, filters: {}, pageSize: TESTS_PAGE_SIZE })), {
+      testsServiceQueries.listFlakyTestsInfinite(firstPage(flakyRequest({ orgId: org.orgId, project: "", projects: sent, filters, pageSize: TESTS_PAGE_SIZE })), {
         enabled: sent.length > 0 && orgQueryEnabled(org),
+        placeholderData: keepPreviousInOrg(org.orgId),
         ...LIVE,
         select: flakePages,
       }),
@@ -371,4 +376,15 @@ export function useFlakyTestsAcross(projects: readonly string[] | null) {
     )
   );
   return { ...query, tooMany };
+}
+
+const NO_FILTERS = {} as const;
+
+/**
+ * Tests of several projects at once, each by the same key as useTest: what a
+ * flaky list across projects draws each row's recent runs from.
+ */
+export function useTestsAcross(tests: readonly { project: string; testId: string }[]) {
+  const org = useOrgScope();
+  return useQueries({ queries: tests.map(({ project, testId }) => testRead(org, project, testId)) });
 }

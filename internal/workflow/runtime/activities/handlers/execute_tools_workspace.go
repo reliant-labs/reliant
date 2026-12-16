@@ -48,6 +48,9 @@ type batchWorkspace struct {
 	noteIndex int
 	// blocked refuses machine calls without failing the conversation activity.
 	blocked string
+	// groupFolder is the group chat's folder of its projects on the batch's
+	// machine, where its calls in the primary's checkout start; "" for none.
+	groupFolder string
 	// recheck, set when blocked passes by itself (a clean-up the machine is
 	// finalizing), asks the machine again: "" once the batch's calls may
 	// run. wait_for_machine is let through with it (refusalFor) to wait
@@ -279,6 +282,20 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if resp.Status != toolexec.WorkspacePresent {
 		logging.InfoContext(ctx, "[ExecuteTools] Batch working directory was missing",
 			"chatID", rtx.ChatID, "status", resp.Status, "path", path, "runningIn", resp.Path, "detail", resp.Detail)
+	}
+	// A group chat whose calls run in its primary's main checkout starts
+	// them in its folder of every project's checkout, made (or put back,
+	// after a restart or a re-clone) here, before they run. Anywhere else —
+	// a branch worktree, a thread's own, a run path, a fallback — is the
+	// primary's alone, as before.
+	runningIn := path
+	if resp.Path != "" {
+		runningIn = resp.Path
+	}
+	if !threadBound && !boundToMain && !inBranch && resp.Status == toolexec.WorkspacePresent && samePath(runningIn, mainPath) {
+		if folder := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); folder != nil {
+			out.groupFolder = folder.path
+		}
 	}
 	return out
 }

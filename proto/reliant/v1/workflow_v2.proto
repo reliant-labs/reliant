@@ -779,6 +779,10 @@ message ToolCallMsg {
   // signature reaches the message row) and then clears this field before the
   // result is returned to the workflow.
   string thought_signature = 4 [(reliant) = {message_only: true}];
+  // The working directory advertised when this call was generated. Execution
+  // must not reinterpret the call relative to the primary checkout if the
+  // group folder cannot be provided. Retained in workflow history for retries.
+  string advertised_group_folder = 5;
 }
 
 // ToolResultMsg represents the result of executing a tool.

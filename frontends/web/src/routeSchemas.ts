@@ -718,8 +718,8 @@ export const forgeConsoleSearchSchema = z.object({
 });
 
 /**
- * Usage: the scope, and `period` (this month by default): the aggregate Usage
- * page's window across several projects (Usage/usageAggregateModel.ts).
+ * Usage: the scope, and `period` (this month by default), kept so a link
+ * from the earlier several-projects Usage page still parses.
  */
 export const forgeConsoleUsageSearchSchema = forgeConsoleSearchSchema.extend({
   period: z.enum(["month", "last-month", "30d", "90d"]).optional().catch(undefined),

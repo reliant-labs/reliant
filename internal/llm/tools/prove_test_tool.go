@@ -145,7 +145,7 @@ func (t *proveTestTool) Execute(tc *rctx.ToolContext, params ProveTestParams) (T
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
-	dir, err := ResolveRepoPath(tc, params.Repo)
+	dir, err := ResolveRepoRoot(tc, params.Repo)
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}

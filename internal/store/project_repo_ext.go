@@ -267,7 +267,9 @@ func ListProjects(ctx context.Context, db orm.Context, filters core.ProjectFilte
 	if limit == 0 {
 		limit = 100
 	}
-	opts := []orm.QueryOption{orm.WhereEq(ProjectFieldUserID, filters.UserID), orm.WhereIsNull(ProjectFieldDeleteAfter)}
+	// A project with a kind (an Engine app's hidden app project) is never
+	// listed: no person's list, sidebar or picker shows it.
+	opts := []orm.QueryOption{orm.WhereEq(ProjectFieldUserID, filters.UserID), orm.WhereIsNull(ProjectFieldDeleteAfter), orm.WhereIsNull(ProjectFieldKind)}
 	if filters.Org != nil {
 		opts = append(opts, whereOrg(ProjectFieldOrgID, filters.Org))
 	}
@@ -407,6 +409,7 @@ func projectFromCore(p *core.Project) *Project {
 		IsForge:          p.IsForge,
 		ForgeProjectName: p.ForgeProjectName,
 		OrgID:            p.OrgID,
+		Kind:             p.Kind,
 		CreatedAt:        p.CreatedAt,
 		UpdatedAt:        p.UpdatedAt,
 		LastActive:       p.LastActive,
@@ -443,5 +446,6 @@ func projectToCore(row *Project) *core.Project {
 		Tags:              append([]string(nil), row.Tags...),
 		NoCheckout:        row.NoCheckout,
 		SystemGeneralChat: row.SystemGeneralChat,
+		Kind:              row.Kind,
 	}
 }

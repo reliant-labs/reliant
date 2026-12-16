@@ -134,7 +134,8 @@ function Overview({ summary, hrefs, now, environment }: { summary: TestSummary; 
   );
 }
 
-function Cell({ label, figure, children, testId, primary }: { label: string; figure: ReactNode; children?: ReactNode; testId: string; primary?: boolean }) {
+/** One figure of the headline: its label, the figure, and the words under it. */
+export function HeadlineCell({ label, figure, children, testId, primary }: { label: string; figure: ReactNode; children?: ReactNode; testId: string; primary?: boolean }) {
   return (
     <div className="min-w-0 space-y-1 p-4" data-testid={testId}>
       <p className="text-meta font-medium text-ink-muted">{label}</p>
@@ -144,7 +145,8 @@ function Cell({ label, figure, children, testId, primary }: { label: string; fig
   );
 }
 
-const linkClass = "font-medium text-ink underline-offset-2 hover:underline";
+export const HEADLINE_LINK = "font-medium text-ink underline-offset-2 hover:underline";
+const linkClass = HEADLINE_LINK;
 
 function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsOverviewHrefs; now: number }) {
   const coverage = headlineCoverage(summary.latest);
@@ -154,7 +156,7 @@ function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsO
   return (
     <Card padding="none" data-testid="tests-headline">
       <div className="grid grid-cols-1 divide-y divide-border-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-        <Cell label="Coverage" testId="tests-headline-coverage" primary figure={coverage ? formatPercent(coverage.percent) : "—"}>
+        <HeadlineCell label="Coverage" testId="tests-headline-coverage" primary figure={coverage ? formatPercent(coverage.percent) : "—"}>
           {coverage ? (
             <>
               <p>
@@ -177,14 +179,14 @@ function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsO
           ) : (
             <p>{summary.latest ? "The newest report has no coverage." : "No report yet: its runs are still being processed."}</p>
           )}
-        </Cell>
-        <Cell label="Pass rate" testId="tests-headline-pass-rate" figure={summary.passRate === null ? "—" : formatPassRate(summary.passRate)}>
+        </HeadlineCell>
+        <HeadlineCell label="Pass rate" testId="tests-headline-pass-rate" figure={summary.passRate === null ? "—" : formatPassRate(summary.passRate)}>
           <p>{summary.passRateRuns > 0 ? `over the last ${summary.passRateRuns} ${summary.passRateRuns === 1 ? "run" : "runs"}` : "No run judged yet"}</p>
           <Link href={hrefs.runs} className={linkClass}>
             See runs
           </Link>
-        </Cell>
-        <Cell label="Flaky tests" testId="tests-headline-flaky" figure={summary.flaky}>
+        </HeadlineCell>
+        <HeadlineCell label="Flaky tests" testId="tests-headline-flaky" figure={summary.flaky}>
           <p>
             {summary.quarantined} quarantined · {summary.suspected} suspected
           </p>
@@ -192,8 +194,8 @@ function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsO
           <Link href={hrefs.flaky} className={linkClass}>
             Triage
           </Link>
-        </Cell>
-        <Cell
+        </HeadlineCell>
+        <HeadlineCell
           label="Last run"
           testId="tests-headline-last-run"
           figure={ranMs !== null ? <span title={formatWhen(ranMs, now)}>{formatAgo(ranMs, now)}</span> : "—"}
@@ -213,7 +215,7 @@ function Headline({ summary, hrefs, now }: { summary: TestSummary; hrefs: TestsO
           ) : (
             <p>No run recorded</p>
           )}
-        </Cell>
+        </HeadlineCell>
       </div>
     </Card>
   );
