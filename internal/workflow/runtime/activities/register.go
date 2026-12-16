@@ -271,7 +271,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	}
 	var runFunding handlers.RunFundingStore
 	if deps.Repo != nil {
-		runFunding = handlers.NewRunFundingStore(deps.Repo.ORM(), deps.Repo)
+		runFunding = handlers.NewRunFundingStore(deps.Repo.ORM(), repoRows)
 	}
 	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects))
 	v2.RegisterActivity(registry, handlers.NewInvokeToolActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
@@ -288,8 +288,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	v2.RegisterActivity(registry, handlers.NewCompactActivity(handlers.CompactDeps{Store: tools.WithChats(deps.Repo), Triggers: attendanceTriggers, Threads: deps.Threads, ToolResults: toolCalls, DriverResolver: deps.DriverResolver}).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage))
-	v2.RegisterActivity(registry, handlers.NewGenerateTitleActivity(tools.WithChats(deps.Repo), attendanceTriggers, deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(deps.Repo))
-	v2.RegisterActivity(registry, handlers.NewDraftAutomationActivity(deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(deps.Repo))
+	v2.RegisterActivity(registry, handlers.NewGenerateTitleActivity(tools.WithChats(deps.Repo), attendanceTriggers, deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
+	v2.RegisterActivity(registry, handlers.NewDraftAutomationActivity(deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
 
 	// ========================================================================
 	// APPROVAL ACTIVITIES
@@ -357,7 +357,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		pauser = store.NewTriggerWritesExtStore(deps.Repo.ORM())
 		checkpoints = store.NewWorkflowCheckpointExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(deps.Repo, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources))
+	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(rowreads.WithRepo(deps.Repo), workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(deps.Repo, launchEvents, workspaceRows, deps.ToolExecutor))
@@ -387,8 +387,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewSkippedStepActivity())
 	v2.RegisterActivity(registry, handlers.NewFetchThreadResultActivity(deps.Threads))
 	v2.RegisterActivity(registry, handlers.NewValidateThreadOwnershipActivity(repoRows))
-	v2.RegisterActivity(registry, handlers.NewLoadPresetParamsActivity(deps.Repo))
-	v2.RegisterObservabilityActivity(registry, handlers.NewEmitToolCallStatusActivity(deps.Repo))
+	v2.RegisterActivity(registry, handlers.NewLoadPresetParamsActivity(repoRows))
+	v2.RegisterObservabilityActivity(registry, handlers.NewEmitToolCallStatusActivity(repoRows))
 	// Reports a completed node of an Engine run for billing: it reports
 	// what already happened, so a stopped run still reports the nodes it ran.
 	v2.RegisterObservabilityActivity(registry, handlers.NewReportNodeExecutionActivity(deps.NodeExecutions))

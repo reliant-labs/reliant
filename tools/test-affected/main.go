@@ -894,7 +894,11 @@ func (r *runner) rootGoStepsOf(pl *Plan) []step {
 	case len(pl.Go.Packages) == 0:
 		return nil
 	}
-	rest, budgeted := r.splitBudgeted(pl.Go.Packages)
+	whole, guards, run := splitGuards(pl.Go)
+	var rest, budgeted []string
+	if len(whole) > 0 { // splitBudgeted(nil) lists a FULL lane
+		rest, budgeted = r.splitBudgeted(whole)
+	}
 	// one is a scoped step over pkgs: under -test-budget, -json right after
 	// "test", and the filter turns it back into plain go test output and
 	// times each test.
@@ -913,7 +917,33 @@ func (r *runner) rootGoStepsOf(pl *Plan) []step {
 	for i, p := range budgeted {
 		steps = append(steps, one(budgetedStepName(p, r.pkgTimeouts[p]), budgetedLane(i), append(withTimeout(base, r.pkgTimeouts[p]), p)))
 	}
+	if len(guards) > 0 {
+		steps = append(steps, one("go (tree guards)", captureLaneGo+"-guards", append(append(append([]string{}, base...), "-run", run), guards...)))
+	}
 	return steps
+}
+
+// splitGuards splits the Go lane's packages into those that run whole and
+// those GoPlan.Run limits to their tree-walking tests, with one -run pattern
+// for all of them: the union of their tests' names, as control-plane's PR
+// check runs them (a name another of those packages also declares runs
+// there too, which costs a test, never a miss).
+func splitGuards(gp GoPlan) (whole, guards []string, run string) {
+	var names []string
+	for _, p := range gp.Packages {
+		pat, ok := gp.Run[p]
+		if !ok {
+			whole = append(whole, p)
+			continue
+		}
+		guards = append(guards, p)
+		names = append(names, strings.Split(strings.TrimSuffix(strings.TrimPrefix(pat, "^("), ")$"), "|")...)
+	}
+	if len(guards) == 0 {
+		return whole, nil, ""
+	}
+	slices.Sort(names)
+	return whole, guards, "^(" + strings.Join(slices.Compact(names), "|") + ")$"
 }
 
 // splitBudgeted splits the Go lane's packages (nil: a FULL lane's ./...,

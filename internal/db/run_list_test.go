@@ -86,7 +86,7 @@ func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
 		if payload == nil {
 			payload = map[string]any{}
 		}
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 			ID: "evt-" + s.id, TriggerID: triggerRef, UserID: s.user, Kind: s.launch,
 			DedupeKey: "dedupe-" + s.id, OccurredAt: s.at, Payload: payload,
 			Outcome: core.TriggerEventLaunched, ChatID: &s.id, CreatedAt: s.at,

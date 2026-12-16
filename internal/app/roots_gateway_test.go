@@ -28,6 +28,9 @@ func TestGatewayStopsTheHandOverFirst(t *testing.T) {
 		"tool_bridge",
 		"state_derivation",
 		"tools_daemon_sweeper",
+		// The tools daemon announces refetches through g.chatUpdates(),
+		// which publishes to both update hubs: they close after it.
+		"chat_update_hub",
 		"user_update_hub",
 		"nats_conn",
 		"db_repo",

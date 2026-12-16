@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,7 +91,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 	})
 	require.NoError(t, err)
 	e.resolver = resolver
-	e.loads = NewLoadWorkflowActivity(repo, workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
+	e.loads = NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	e.statuses = NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
 	return e
 }
@@ -117,7 +118,7 @@ func (e *shadowEnv) project(files ...config.StoredWorkflow) {
 	e.t.Helper()
 	data, err := config.EncodeCatalogJSON(files)
 	require.NoError(e.t, err)
-	_, err = e.repo.SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(e.repo.ORM(), e.repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
 		ProjectID: e.projectID, DaemonID: e.daemonID, ProjectWorkflowsJSON: data, PushedAt: time.Now().UTC(),
 	}, true, nil)
 	require.NoError(e.t, err)

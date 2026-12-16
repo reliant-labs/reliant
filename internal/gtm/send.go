@@ -358,6 +358,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err := checkEmailNormalized(row.EmailSubject, row.BodyMd); err != nil {
 			return err
 		}
+		// Every send, card or auto, whenever it was approved: never with a
+		// template's review notes or placeholders still in it.
+		if err := refuseUnfinished(row.ID, row.Title, row.EmailSubject, row.BodyMd, "send it"); err != nil {
+			return err
+		}
 		// Every send, card or auto: no suppressed recipient and no
 		// suppressed linked contact (its account's domain included), as the
 		// list stands now (an entry added after the card was approved

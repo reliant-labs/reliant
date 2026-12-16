@@ -62,6 +62,10 @@ type LoadWorkflowOutput struct {
 	// cannot look up itself. Telemetry only; empty when the chat has none,
 	// or from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// OwnerUserID is the user who owns the run's chat (chat.UserID): tools
+	// that act as the user act as them, so the run holds only their session
+	// (runtime.runSession). Empty when the chat could not be read.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
 	// EngineMetered reports that OrgID has Reliant Engine on, so the run's
 	// node executions are reported for billing (RunAttribution). Decided by
 	// a root load only, once: the workflow reads it from this recorded
@@ -216,6 +220,7 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		CatalogPin:        wfCtx.catalogPin,
 		ProjectDefinition: loaded.ProjectDefinition,
 		OrgID:             telemetry.RunScopeFromContext(ctx).OrgID,
+		OwnerUserID:       wfCtx.userID, // workflowsource.ChatOptions: chat.UserID
 	}
 	if input.Root {
 		// Provenance, not resolution, which the pin already governs: a
@@ -231,7 +236,10 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			src.Root.ClosureDigest = ""
 		}
 		out.WorkflowSource = &src
-		out.EngineMetered = a.engineMetered(ctx, out.OrgID)
+		out.EngineMetered, err = a.engineMetered(ctx, out.OrgID)
+		if err != nil {
+			return nil, err
+		}
 		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
 	}
 	return out, nil
@@ -255,20 +263,17 @@ func (a *LoadWorkflowActivity) markShadowedLoad(ctx context.Context, input LoadW
 	return nil
 }
 
-// engineMetered is whether a run in orgID is metered as an Engine run:
-// failing closed, so a switch that cannot answer leaves the run unmetered
-// (logged), and a run with no org is never metered.
-func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) bool {
+// engineMetered distinguishes a disabled entitlement from an unavailable
+// answer: an outage must retry the root load, never pin an unmetered run.
+func (a *LoadWorkflowActivity) engineMetered(ctx context.Context, orgID string) (bool, error) {
 	if a.engine == nil || orgID == "" {
-		return false
+		return false, nil
 	}
 	on, err := a.engine.EngineEnabled(ctx, orgID)
 	if err != nil {
-		logging.WarnContext(ctx, "could not read the Engine switch; the run is not metered as an Engine run",
-			"org_id", orgID, "error", err)
-		return false
+		return false, fmt.Errorf("read Engine entitlement: %w", err)
 	}
-	return on
+	return on, nil
 }
 
 // pinCatalog sets the project catalog this load resolves against: pin, the

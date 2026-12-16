@@ -73,9 +73,10 @@ type WorkflowStatusInput struct {
 	// (MarkDeclaredFailureNode), so the run's diagnostics name where it ended
 	// instead of finding no failed node; a skip's is left alone.
 	OutcomeNode string `json:"outcome_node,omitempty"`
-	// RunStartedAtMs is when the run began (unix ms), on a "completed"
-	// status: its outcome is judged from the node attempts since then
-	// (run_outcome.go). Zero reads every attempt the run has.
+	// RunStartedAtMs is when the run began (unix ms), on a terminal status:
+	// its duration is recorded from it (recordRunEnd), and on "completed" its
+	// outcome is judged from the node attempts since then (run_outcome.go).
+	// Zero records no duration and reads every attempt the run has.
 	RunStartedAtMs int64 `json:"run_started_at_ms,omitempty"`
 	// RunID is the run's id (forge.ai.run.id), on a "completed" status: its
 	// outcome is judged from the node attempts recorded under it

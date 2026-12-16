@@ -40,9 +40,21 @@ import (
 // is none; a directory it did not make it leaves where it is, untrusted, and
 // its credentialed commands get no SignalEnv (they fail closed).
 //
-// A second daemon on the same home still replaces a scratch another daemon
-// made, so a credentialed step of the other daemon running at that moment
-// loses its scratch (and fails closed). What is moved aside is kept for
+// Several daemons share one home (one per instance, ~/.reliant/instances),
+// each with its own data directory and record. A daemon starting with no
+// record yet replaces a scratch another daemon made, so a credentialed step of
+// the other daemon running at that moment loses its scratch. A daemon that
+// has a record also trusts a directory made after it wrote it (its birth
+// time, which no process can set, is not before the record's modification
+// time): from then on this daemon hid and sealed the path from every
+// credentials-none command, so the directory was made by another daemon (a
+// daemon too old to hide the path lets its commands write into whichever
+// scratch is there, so refusing a newer one never defended against it), and
+// only a directory older than the record, one a command could have planted
+// before, is moved aside. Without that, two daemons each replaced the other's
+// scratch at every credentialed command, hundreds of times a day, and pnpm
+// installs into the copy store in it (pnpm_credentialed_linux.go) failed with
+// ENOENT mid-install (control-plane#5206). What is moved aside is kept for
 // inspection for movedAsideRetention, then pruned when a daemon starts
 // (PruneMovedAside).
 
@@ -87,7 +99,7 @@ const movedAsideRetention = 24 * time.Hour
 func ensureCredScratchAt(dir, record string) error {
 	fi, err := os.Lstat(dir)
 	switch {
-	case err == nil && fi.IsDir() && credScratchTrusted(fi, record):
+	case err == nil && fi.IsDir() && credScratchTrusted(dir, fi, record):
 		return os.Chmod(dir, 0o700)
 	case err == nil && record == "":
 		return errScratchNotMade
@@ -126,8 +138,9 @@ func ensureCredScratchAt(dir, record string) error {
 
 // credScratchTrusted reports whether fi, a directory at CredScratchDir, is the
 // one a version-2 daemon made: the identity recorded in the data directory, or
-// without one, the identity this process made.
-func credScratchTrusted(fi os.FileInfo, record string) bool {
+// one made after the record was written (another daemon's); without a record,
+// the identity this process made.
+func credScratchTrusted(dir string, fi os.FileInfo, record string) bool {
 	if !ownedByUs(fi) {
 		return false
 	}
@@ -139,7 +152,35 @@ func credScratchTrusted(fi os.FileInfo, record string) bool {
 		return id == scratchState.made
 	}
 	raw, err := os.ReadFile(record)
-	return err == nil && strings.TrimSpace(string(raw)) == id
+	if err != nil {
+		return false
+	}
+	if strings.TrimSpace(string(raw)) == id {
+		return true
+	}
+	rfi, err := os.Stat(record)
+	if err != nil {
+		return false
+	}
+	born, ok := birthTime(dir, fi)
+	return ok && !born.Before(rfi.ModTime())
+}
+
+// birthTime is when the directory at path, fi, was made, or false where the
+// filesystem does not keep it or another directory is there now.
+func birthTime(path string, fi os.FileInfo) (time.Time, bool) {
+	sys, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return time.Time{}, false
+	}
+	var st unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_BTIME|unix.STATX_INO, &st); err != nil {
+		return time.Time{}, false
+	}
+	if st.Mask&unix.STATX_BTIME == 0 || st.Ino != sys.Ino {
+		return time.Time{}, false
+	}
+	return time.Unix(st.Btime.Sec, int64(st.Btime.Nsec)), true
 }
 
 // PruneMovedAside removes the credentialed scratch directories this package
