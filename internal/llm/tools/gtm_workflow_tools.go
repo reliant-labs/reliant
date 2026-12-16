@@ -140,7 +140,7 @@ func gtmDefinitionWindow(def string, start, column, budget int) (window string, 
 				return
 			}
 			size += len(b) - 2
-			window += line[j : j+n]
+			part.WriteString(line[j : j+n])
 			last = i + 1
 			j += n
 		}
