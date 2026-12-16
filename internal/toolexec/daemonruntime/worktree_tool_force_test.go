@@ -88,10 +88,12 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 	}
 	machine.mu.Lock()
 	defer machine.mu.Unlock()
-	require.Len(t, machine.commands, 4, "two refused creates, two successful creates; no external cleanup")
-	for _, command := range machine.commands {
-		require.Equal(t, "worktree.create", command)
-	}
+	// Each create first refreshes the repo registry (repo.discover, #4503),
+	// then creates both repos' checkouts; no external cleanup.
+	require.Equal(t, []string{
+		"repo.discover", "worktree.create", "worktree.create",
+		"repo.discover", "worktree.create", "worktree.create",
+	}, machine.commands, "two refused creates, two successful creates; no external cleanup")
 }
 
 type forceToolMachine struct {
@@ -106,7 +108,7 @@ func (m *forceToolMachine) Send(ctx context.Context, _, _, command string, paylo
 	m.mu.Lock()
 	m.commands = append(m.commands, command)
 	m.mu.Unlock()
-	if command != "worktree.create" {
+	if command != "worktree.create" && command != "repo.discover" {
 		return nil, fmt.Errorf("unexpected command %s", command)
 	}
 	return DefaultRegistry().Handle(ctx, command, payload)

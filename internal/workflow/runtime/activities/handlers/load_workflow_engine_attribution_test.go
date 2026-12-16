@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A run's root load reports its Reliant Engine attribution from its chat:
@@ -40,7 +41,7 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 		}))
 		return id
 	}
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 
 	engineChat := newChat(&endUser, &app)
 	out, err := loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: engineChat, Root: true})

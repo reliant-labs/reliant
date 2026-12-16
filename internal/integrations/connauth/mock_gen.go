@@ -558,6 +558,113 @@ func (m *MockActingBroker) CredentialCalls() []MockActingBrokerCredentialCall {
 // Compile-time check.
 var _ ActingBroker = (*MockActingBroker)(nil)
 
+// forge:section MockBotConnectionBroker
+// forge:hash=7a74265f4f372948b8aaa1cb06a871864ae73911b437a1e513b9a7e221dadb8a
+
+// MockBotConnectionBroker is a test mock for the BotConnectionBroker interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockBotConnectionBroker.<Method>Func not set" error.
+type MockBotConnectionBroker struct {
+	contractkit.Recorder
+	OwnsBotConnectionIDFunc func(string) bool
+	ActingCredentialFunc    func(context.Context, string, httpaction.CredentialRequest) (httpaction.Credential, error)
+	CredentialFunc          func(context.Context, string) (httpaction.Credential, error)
+}
+
+// OwnsBotConnectionID records the call and delegates to OwnsBotConnectionIDFunc when set.
+func (m *MockBotConnectionBroker) OwnsBotConnectionID(id string) bool {
+	m.Recorder.Record("OwnsBotConnectionID", id)
+	if m.OwnsBotConnectionIDFunc != nil {
+		return m.OwnsBotConnectionIDFunc(id)
+	}
+	return false
+}
+
+// ActingCredential records the call and delegates to ActingCredentialFunc when set.
+func (m *MockBotConnectionBroker) ActingCredential(ctx context.Context, ownerUserID string, req httpaction.CredentialRequest) (httpaction.Credential, error) {
+	m.Recorder.Record("ActingCredential", ctx, ownerUserID, req)
+	if m.ActingCredentialFunc != nil {
+		return m.ActingCredentialFunc(ctx, ownerUserID, req)
+	}
+	return *new(httpaction.Credential), contractkit.MockNotSet("MockBotConnectionBroker", "ActingCredential")
+}
+
+// Credential records the call and delegates to CredentialFunc when set.
+func (m *MockBotConnectionBroker) Credential(ctx context.Context, ownerUserID string) (httpaction.Credential, error) {
+	m.Recorder.Record("Credential", ctx, ownerUserID)
+	if m.CredentialFunc != nil {
+		return m.CredentialFunc(ctx, ownerUserID)
+	}
+	return *new(httpaction.Credential), contractkit.MockNotSet("MockBotConnectionBroker", "Credential")
+}
+
+// MockBotConnectionBrokerOwnsBotConnectionIDCall is one recorded call of MockBotConnectionBroker.OwnsBotConnectionID, one
+// field per parameter.
+type MockBotConnectionBrokerOwnsBotConnectionIDCall struct {
+	ID string
+}
+
+// OwnsBotConnectionIDCalls returns every recorded OwnsBotConnectionID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OwnsBotConnectionID").
+func (m *MockBotConnectionBroker) OwnsBotConnectionIDCalls() []MockBotConnectionBrokerOwnsBotConnectionIDCall {
+	var out []MockBotConnectionBrokerOwnsBotConnectionIDCall
+	for _, c := range m.Recorder.Calls("OwnsBotConnectionID") {
+		var r MockBotConnectionBrokerOwnsBotConnectionIDCall
+		r.ID, _ = c.Args[0].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockBotConnectionBrokerActingCredentialCall is one recorded call of MockBotConnectionBroker.ActingCredential, one
+// field per parameter.
+type MockBotConnectionBrokerActingCredentialCall struct {
+	Ctx         context.Context
+	OwnerUserID string
+	Req         httpaction.CredentialRequest
+}
+
+// ActingCredentialCalls returns every recorded ActingCredential call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ActingCredential").
+func (m *MockBotConnectionBroker) ActingCredentialCalls() []MockBotConnectionBrokerActingCredentialCall {
+	var out []MockBotConnectionBrokerActingCredentialCall
+	for _, c := range m.Recorder.Calls("ActingCredential") {
+		var r MockBotConnectionBrokerActingCredentialCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerUserID, _ = c.Args[1].(string)
+		r.Req, _ = c.Args[2].(httpaction.CredentialRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockBotConnectionBrokerCredentialCall is one recorded call of MockBotConnectionBroker.Credential, one
+// field per parameter.
+type MockBotConnectionBrokerCredentialCall struct {
+	Ctx         context.Context
+	OwnerUserID string
+}
+
+// CredentialCalls returns every recorded Credential call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Credential").
+func (m *MockBotConnectionBroker) CredentialCalls() []MockBotConnectionBrokerCredentialCall {
+	var out []MockBotConnectionBrokerCredentialCall
+	for _, c := range m.Recorder.Calls("Credential") {
+		var r MockBotConnectionBrokerCredentialCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerUserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ BotConnectionBroker = (*MockBotConnectionBroker)(nil)
+
 // forge:section MockOrgActingBroker
 // forge:hash=3eb469048bad3eb4a8bf4feb2aec32baa8f9bdf53aa3cfdb77e9a90b285efc2d
 

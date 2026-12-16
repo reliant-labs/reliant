@@ -233,6 +233,14 @@ func readLoadavg(path string) (l1, l5, l15 float64, ok bool) {
 	return vals[0], vals[1], vals[2], true
 }
 
+// Pressure is resource's ("cpu", "memory", "io") PSI avg60 under procRoot
+// ("/proc" on Linux), in percent; full is -1 where the file has no "full"
+// line, and ok is false where there is no PSI (another platform, an old
+// kernel, a container /proc without it).
+func Pressure(procRoot, resource string) (some, full float64, ok bool) {
+	return readPressure(filepath.Join(procRoot, "pressure", resource))
+}
+
 // readPressure parses a PSI file's avg60 for "some" and "full":
 //
 //	some avg10=0.00 avg60=0.00 avg300=0.00 total=0

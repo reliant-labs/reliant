@@ -3,7 +3,7 @@ import type { Chat } from "../api/client";
 import type { Chat as ProtoChat, ChatSelection, ListArchivedChatsResponse } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { getOrgScope, orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
-import { chatListScope, EMPTY_CHAT_SCOPE, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
+import { chatListScope, EMPTY_CHAT_SCOPE, groupChatListScope, projectIdsOfScope, scopeListsProject } from "../lib/chatProjectFilter";
 import { queryClient } from "../lib/query-client";
 import { chatServiceKeys, chatServiceQueries } from "./chat-service-hooks_gen";
 import type { StartChatRequest, UpdateChatRequest } from "../types/api";
@@ -197,6 +197,13 @@ export function upsertChatInListCache(
     if (!envelope || key[3] !== chatKeys.list(null, orgId)[3] || projectIdsOfScope(scope).length < 2) continue;
     if (scopeHolds(scope, resolvedProjectId)) queryClient.setQueryData(key, upsertInto(envelope, chat));
   }
+  // A group chat's own group's list, where loaded (useGroupChatList).
+  if (chat.projectGroupId) {
+    queryClient.setQueryData(
+      chatKeys.list(groupChatListScope(chat.projectGroupId), orgId),
+      (prev: ChatListEnvelope | undefined) => (prev ? upsertInto(prev, chat) : prev),
+    );
+  }
   queryClient.setQueryData(
     chatKeys.list(resolvedProjectId, orgId),
     (prev: ChatListEnvelope | undefined): ChatListEnvelope => {
@@ -295,6 +302,14 @@ export function getCachedListMainWorktrees(scope: string | null): WorktreeSummar
 }
 
 /**
+ * The cached list of one project group's chats (imperative, non-reactive):
+ * undefined until useGroupChatList has loaded it.
+ */
+export function getCachedGroupChatList(groupId: string): ChatListEnvelope | undefined {
+  return queryClient.getQueryData<ChatListEnvelope>(chatKeys.list(groupChatListScope(groupId)));
+}
+
+/**
  * Remove a chat from every list cache envelope and drop its detail cache.
  */
 export function removeChatFromListCache(
@@ -370,6 +385,30 @@ export function useChatListWithWorkspaces(
         },
         initialData: empty ? emptyEnvelope : undefined,
         enabled: !empty && (options.enabled ?? true) && orgQueryEnabled(org),
+      },
+      org,
+    ),
+  );
+}
+
+/**
+ * The chats started on one project group (ListChats' project_group_id), with
+ * the main workspaces of their projects: the sidebar's section of the group a
+ * lens shows. A group chat lives under its group whichever member is its
+ * primary, so this is read beside the lens's project list rather than
+ * derived from it. Its cache entry is a list like any other (chatKeys.list,
+ * scope groupChatListScope), so every patch, removal and invalidation of the
+ * chat lists reaches it. Null reads nothing.
+ */
+export function useGroupChatList(groupId: string | null, options: { enabled?: boolean } = {}) {
+  const org = useOrgScope();
+  return useQuery(
+    withOrgFailure(
+      {
+        queryKey: chatKeys.list(groupChatListScope(groupId ?? ""), org.orgId),
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<ChatListEnvelope> =>
+          chatActions.listChatsOfGroup(groupId!, { signal, orgId: org.orgId }),
+        enabled: !!groupId && (options.enabled ?? true) && orgQueryEnabled(org),
       },
       org,
     ),

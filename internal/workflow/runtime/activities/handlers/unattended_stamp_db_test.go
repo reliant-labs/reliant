@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -47,7 +48,7 @@ func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 		t.Helper()
 		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: user, ProjectID: projectID, OrgID: &org,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), TriggerID: trigger, UserID: user, Kind: kind, DedupeKey: "fire-" + chatID,
 			OccurredAt: now, Payload: payload, Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,
 		})

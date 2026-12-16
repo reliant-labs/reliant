@@ -78,7 +78,7 @@ func seedRuns(t *testing.T, env *storetest.Env, seeds []runSeed) {
 			if s.parent != "" {
 				payload["parent_chat_id"] = s.parent
 			}
-			if _, err := env.Repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+			if _, err := store.InsertTriggerEventIfAbsent(ctx, env.Repo.ORM(), &core.TriggerEvent{
 				ID: "evt-" + s.id, UserID: s.user, Kind: s.launch, DedupeKey: "dedupe-" + s.id,
 				OccurredAt: at, Payload: payload, Outcome: core.TriggerEventLaunched, ChatID: ptr(s.id), CreatedAt: at,
 			}); err != nil {

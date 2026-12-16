@@ -764,9 +764,8 @@ function DelegatedGitHub({ redirectAfter, onClose }: { redirectAfter: string; on
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="button" variant="primary" disabled={linking} onClick={() => void link()}>
+        <Button type="button" variant="primary" disabled={linking} onClick={() => void link()} rightIcon={<ExternalLink />}>
           {linking ? "Opening GitHub…" : "Link GitHub"}
-          <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden />
         </Button>
       </div>
     </div>

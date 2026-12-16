@@ -32,8 +32,10 @@ still want to connect an account from this machine — the OAuth provider
 redirects to localhost, which only exists where your browser is.
 
 The server exposes:
-  GET  /health       — identity + readiness (service, version), for the web app's probe
-  POST /oauth/start  — Start an OAuth flow (opens browser, waits for callback)
+  GET  /health           — identity + readiness (service, version), for the web app's probe
+  POST /oauth/start      — Start an OAuth flow (opens browser, waits for callback)
+  GET  /oauth/authorize  — The same flow as browser navigations, for Safari, which
+                           blocks the web app's requests to this helper
 
 Example:
   reliant auth serve
