@@ -4,9 +4,10 @@ package workflowcatalog_test
 
 import (
 	"context"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"strings"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
