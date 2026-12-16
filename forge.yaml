@@ -178,6 +178,12 @@ generate:
         - name: sdk-ts-gen
           command: [scripts/proto-generate-atomic.sh, buf.gen.sdk-ts.yaml, sdk/ts/src/gen]
           writes: [sdk/ts/src/gen]
+        # Reliant Engine's TypeScript SDK's generated protobuf subset
+        # (@reliantlabs/engine), from buf.gen.sdk-engine-ts.yaml. Replaced
+        # wholesale, only after buf succeeds.
+        - name: sdk-engine-ts-gen
+          command: [scripts/proto-generate-atomic.sh, buf.gen.sdk-engine-ts.yaml, sdk/ts/engine/src/gen]
+          writes: [sdk/ts/engine/src/gen]
         # The Go SDK's copy of the public protos (sdk/go/gen, its own module),
         # from buf.gen.sdk-go.yaml. Replaced wholesale, only after buf succeeds;
         # the script then strips the forgepb import so the SDK needs no forge.

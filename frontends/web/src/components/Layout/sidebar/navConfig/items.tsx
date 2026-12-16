@@ -330,7 +330,8 @@ function obsRow(view: ObsNavView, extra: Partial<NavRow> = {}): NavRow {
     id: `obs-${view}`,
     label: OBS_NAV_LABELS[view],
     flatIcon: icon(OBS_VIEW_ICONS[view]),
-    href: (ctx) => (ctx.mode !== "one" ? orgPath({ kind: "obs-view", view }) : consoleHref({ kind: "obs-view", view })(ctx)),
+    // Across several projects, the org page, with the console's environment (it narrows to that env in every app).
+    href: (ctx) => (ctx.mode !== "one" ? withSearch(orgPath({ kind: "obs-view", view }), { env: ctx.console?.env }) : consoleHref({ kind: "obs-view", view })(ctx)),
     match: (ctx) =>
       (ctx.page?.kind === "obs-view" && ctx.page.view === view) || (ctx.orgPage?.kind === "obs-view" && ctx.orgPage.view === view),
     available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
@@ -404,7 +405,7 @@ export const obsOverview: NavRow = {
   label: "Overview",
   flatIcon: icon(LayoutDashboard),
   href: (ctx) =>
-    ctx.mode !== "one" ? orgPath({ kind: "observability" }) : ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : undefined,
+    ctx.mode !== "one" ? withSearch(orgPath({ kind: "observability" }), { env: ctx.console?.env }) : ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : undefined,
   match: isObsOverview,
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
 };

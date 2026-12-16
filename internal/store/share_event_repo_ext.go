@@ -213,6 +213,7 @@ func ListSharedProjects(ctx context.Context, db orm.Context, f core.SharedProjec
 		orm.WhereEq(ProjectFieldVisibility, string(core.VisibilityOrg)),
 		orm.WhereNotEq(ProjectFieldUserID, f.ViewerUserID),
 		orm.WhereIsNull(ProjectFieldDeleteAfter),
+		orm.WhereIsNull(ProjectFieldKind), // never an Engine app project
 		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
 		orm.WithOrderBy(ProjectFieldID, orm.Asc),
 		orm.WithLimit(limit),
@@ -249,7 +250,8 @@ func ListTaggedProjectCandidates(ctx context.Context, db orm.Context, f ProjectC
 		return []*core.Project{}, nil
 	}
 	var rows []*Project
-	q := db.Bun().NewSelect().Model(&rows).Where("delete_after IS NULL")
+	// Never an Engine app's hidden app project (projects.kind).
+	q := db.Bun().NewSelect().Model(&rows).Where("delete_after IS NULL").Where("kind IS NULL")
 	if f.OrgID == "" {
 		q = q.Where("org_id IS NULL AND user_id = ?", f.ViewerUserID)
 	} else {

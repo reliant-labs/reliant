@@ -14,9 +14,15 @@
 
 import type { PortfolioCoverage, PortfolioProject, PortfolioTotals, TestPortfolio } from "@/services/controlPlane/tests/types";
 
-import type { AggregateTotal } from "../Console/aggregate/AggregatePage";
 import type { SeveralApp } from "../Console/severalProjects";
 import { formatPassRate, formatPercent } from "./testsModel";
+
+/** One figure over several projects, as the backend computed it, already formatted ("1,204", "92.4%"). */
+export interface AggregateTotal {
+  label: string;
+  value: string;
+  trend?: { direction: "up" | "down" | "flat"; value: string };
+}
 
 const LANGUAGE_NAMES: Record<string, string> = {
   go: "Go",

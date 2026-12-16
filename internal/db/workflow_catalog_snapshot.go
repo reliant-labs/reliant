@@ -37,6 +37,9 @@ type PinnedCatalog struct {
 	// RepoStates is the git state DaemonID's files were synced from, read in
 	// the same row read as Workflows; nil when none was reported.
 	RepoStates []config.SyncedRepoState
+	// Published is the published workflow version the pin names
+	// (PublishedCatalogPin); nil for a catalog snapshot.
+	Published *PublishedCatalogVersion
 }
 
 // PinnedUserWorkflow is one account workflow as a ref resolved it at the pin.
@@ -171,6 +174,11 @@ func (r *Repo) pinnableUserWorkflows(ctx context.Context, scope CatalogPinScope)
 func (r *Repo) GetPinnedProjectCatalog(ctx context.Context, pin string) (*PinnedCatalog, bool, error) {
 	if pin == "" {
 		return nil, false, fmt.Errorf("catalog pin cannot be empty")
+	}
+	// A published version's bundle, not a snapshot: never pruned, never
+	// touched, and read by its id.
+	if versionID, ok := PublishedVersionOfPin(pin); ok {
+		return r.getPublishedCatalog(ctx, versionID)
 	}
 	now := time.Now().UTC()
 	cache := r.pinnedCatalogs()
