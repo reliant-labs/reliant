@@ -223,7 +223,11 @@ func TestChatBranches_ThePrimarysCreatedBranchIsAnnounced(t *testing.T) {
 func (f *multiProjectChat) spawnIn(t *testing.T, worktree, project string) CreateWorkflowWithThreadOutput {
 	t.Helper()
 	repo := rowreads.WithRepo(f.h.Repo())
-	act := NewCreateWorkflowWithThreadActivity(threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), repo, workflowRunsOf(f.h.Repo())).
+	// Creating a thread interrupts nothing: no chat access, signal or
+	// tool cancellation is needed.
+	svc := threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM()),
+		Chats: nil, Signaler: nil, ToolCanceler: nil})
+	act := NewCreateWorkflowWithThreadActivity(svc, repo, workflowRunsOf(f.h.Repo())).
 		WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM()), repo)
 	threadID := uuid.NewString()
 	origin := db.ThreadOriginSpawn
