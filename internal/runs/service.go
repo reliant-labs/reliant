@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -395,10 +396,11 @@ func (s *Service) clearUsageLimitWait(ctx context.Context, chatID string) {
 // inputUpdate, when non-empty, reaches the run before its resume does — the
 // live run or the one a reset made (PauseController.ResumeWorkflow).
 func (s *Service) Resume(ctx context.Context, chatID string, inputUpdate map[string]interface{}) (ResumeOutcome, error) {
-	_, workflowID, err := s.chatRun(ctx, chatID)
+	chat, workflowID, err := s.chatRun(ctx, chatID)
 	if err != nil {
 		return ResumeOutcome{}, err
 	}
+	ctx = withOwnerResumeSession(ctx, chat)
 
 	if s.isStuck(ctx, workflowID) {
 		logging.WarnContext(ctx, "[runs] Refusing to resume stuck run — database says failed while Temporal says running",
@@ -440,10 +442,11 @@ func (s *Service) Resume(ctx context.Context, chatID string, inputUpdate map[str
 // replay rebuilds the run from the inputs its history recorded, so a change
 // the caller is carrying would otherwise never reach it.
 func (s *Service) ResumeInterrupted(ctx context.Context, chatID string, inputUpdate map[string]interface{}) (ResumeOutcome, error) {
-	_, workflowID, err := s.chatRun(ctx, chatID)
+	chat, workflowID, err := s.chatRun(ctx, chatID)
 	if err != nil {
 		return ResumeOutcome{}, err
 	}
+	ctx = withOwnerResumeSession(ctx, chat)
 
 	newRunID, resumeErr := s.pause.ResumeInterruptedWorkflow(ctx, workflowID, chatID, inputUpdate)
 	if resumeErr == nil {
@@ -754,6 +757,14 @@ func (s *Service) chatRun(ctx context.Context, chatID string) (*db.Chat, string,
 		return nil, "", ErrNoWorkflow
 	}
 	return chat, workflowID, nil
+}
+
+// withOwnerResumeSession marks ctx so the resume it carries hands the run the
+// chat owner's current sign-in, when the owner is the one resuming
+// (auth.OwnerSession). Anyone else's resume, and one with no caller (a
+// machine reconnecting), hands it nothing.
+func withOwnerResumeSession(ctx context.Context, chat *db.Chat) context.Context {
+	return workflow.WithResumeSession(ctx, auth.OwnerSession(ctx, chat.UserID))
 }
 
 // isStuck reports the one state no resume can serve: the database records the

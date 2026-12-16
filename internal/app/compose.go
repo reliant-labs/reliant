@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
@@ -258,6 +259,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Projects:        store.NewProjectExtStore(g.Database().ORM()),
 		Access:          g.Projectaccess(),
 		Installs:        store.NewProjectDaemonExtStore(g.Database().ORM()),
+		Catalogs:        machinecatalog.NewFromORM(g.Database().ORM(), g.Database()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
@@ -2061,7 +2063,7 @@ func (g *Graph) newProviderbackoff() (providerbackoff.Service, error) {
 		Config:   g.Cfg,
 		Markers:  store.NewProviderBackoffExtStore(g.Database().ORM()),
 		Tx:       g.Database(),
-		Activity: g.Database(),
+		Activity: db.ChatActivity(g.Database()),
 	})
 	if err != nil {
 		return nil, err
