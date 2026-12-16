@@ -1062,6 +1062,7 @@ func (r *Repo) GetUserUpdatesSince(ctx context.Context, userID string, sinceSeq 
 // UpdateChatState updates a chat's state and emits a user update
 func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatState, reason string) error {
 	var chat *Chat
+	var cancelledWaits int64
 	// Admission and reclamation share the parent worktree row lock. The store
 	// takes it before changing a chat binding/state; no transaction spans I/O.
 	err := r.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
@@ -1084,6 +1085,14 @@ func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatSta
 		if err := store.UpdateChatState(ctx, r.ORM(), chatID, state, name, time.Now().UTC()); err != nil {
 			return err
 		}
+		if state == ChatStateArchived {
+			// An archived chat has no one to deliver a wait's result to:
+			// its open (and resolved, undelivered) waits are cancelled with
+			// the archive, so none resumes a chat the user put away.
+			if cancelledWaits, err = store.CancelChatWaits(ctx, r.ORM(), chatID, WaitCancelledByChatArchived, "the chat was archived"); err != nil {
+				return fmt.Errorf("cancel the chat's waits: %w", err)
+			}
+		}
 		if wt == nil || wt.IsMain {
 			return nil
 		}
@@ -1105,6 +1114,11 @@ func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatSta
 		return err
 	}
 	previousState := chat.State
+	if cancelledWaits > 0 {
+		if err := r.UpdateWriter().EmitChatRefetch(ctx, chatID, RefetchWaits); err != nil {
+			logging.WarnContext(ctx, "Failed to announce the archived chat's cancelled waits", "chatID", chatID, "error", err)
+		}
+	}
 	if chat.WorktreeID != nil {
 		if err := r.UpdateWriter().EmitUserRefetch(ctx, chat.UserID, RefetchWorktreeChanges, RefetchOpts{ProjectID: &chat.ProjectID, WorktreeID: chat.WorktreeID}); err != nil {
 			logging.WarnContext(ctx, "Failed to notify worktree state change", "chatID", chatID, "error", err)

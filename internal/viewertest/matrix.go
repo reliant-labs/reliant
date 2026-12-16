@@ -51,6 +51,9 @@ var Matrix = map[string]Viewer{
 	// Questions as read-only cards; answering stays the owner's.
 	"reliant.v1.QuestionService/ListPendingQuestions": Answered,
 	"reliant.v1.QuestionService/ListAsyncQuestions":   Answered,
+	// A chat's waits as read-only cards, without each check's evidence and
+	// errors; cancelling stays the owner's and its members'.
+	"reliant.v1.WaitService/ListWaits": Answered,
 	// The project card, without its path.
 	"reliant.v1.ProjectService/GetProject": Answered,
 
