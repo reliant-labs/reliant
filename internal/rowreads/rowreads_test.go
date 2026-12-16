@@ -161,3 +161,68 @@ func TestPresetRows(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoDatabase)
 	require.ErrorIs(t, Reads{}.DeletePreset(ctx, "pr2"), ErrNoDatabase)
 }
+
+// A user's settings are theirs alone: another user reading the same key,
+// scope or key pattern through the reads gets none of them. The facade
+// classified these reads personal (internal/authz userScopedReads); this pins
+// the owner predicate they keep here.
+func TestSettingRowsAreTheirOwnersOnly(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	r := Of(repo)
+	project := "p1"
+
+	require.NoError(t, r.CreateSetting(ctx, &db.Setting{ID: "s1", UserID: "owner", Key: "theme", Value: "dark", ValueType: "string"}))
+	require.NoError(t, r.CreateSetting(ctx, &db.Setting{ID: "s2", UserID: "owner", ProjectID: &project, Key: "theme", Value: "light", ValueType: "string"}))
+
+	_, err := r.GetSetting(ctx, "other", nil, "theme")
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's setting: %v", err)
+	_, err = r.GetSetting(ctx, "other", &project, "theme")
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's project setting: %v", err)
+	_, ok := r.GetSettingValue(ctx, "other", "theme")
+	require.False(t, ok, "another user read the owner's setting value")
+	listed, err := r.ListSettings(ctx, "other", nil)
+	require.NoError(t, err)
+	require.Empty(t, listed)
+	listed, err = r.ListSettings(ctx, "other", &project)
+	require.NoError(t, err)
+	require.Empty(t, listed)
+	byKey, err := r.ListSettingsByKey(ctx, "other", "%")
+	require.NoError(t, err)
+	require.Empty(t, byKey)
+
+	// The owner still reads both, so the empty answers above are the owner
+	// predicate, not missing rows.
+	byKey, err = r.ListSettingsByKey(ctx, "owner", "%")
+	require.NoError(t, err)
+	require.Len(t, byKey, 2)
+}
+
+// A user's presets are theirs alone: another user resolving the same slug,
+// globally or in the same project, or listing the project's tag, gets none
+// of them.
+func TestPresetRowsAreTheirOwnersOnly(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	r := Of(repo)
+	project := "p1"
+
+	_, err := r.CreatePreset(ctx, &db.Preset{ID: "pr1", UserID: "owner", Name: "Fast", Slug: "fast", Tag: "agent", Params: map[string]interface{}{}})
+	require.NoError(t, err)
+	_, err = r.CreatePreset(ctx, &db.Preset{ID: "pr2", UserID: "owner", ProjectID: &project, Name: "Scoped", Slug: "fast", Tag: "agent", Params: map[string]interface{}{}})
+	require.NoError(t, err)
+
+	_, err = r.GetPresetBySlug(ctx, "other", "fast")
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's preset: %v", err)
+	_, err = r.GetPresetBySlugAndProject(ctx, "other", "fast", project)
+	require.True(t, svcerr.IsNotFound(err), "another user read the owner's project preset: %v", err)
+	tagged, err := r.ListPresetsByTag(ctx, "other", "agent", project)
+	require.NoError(t, err)
+	require.Empty(t, tagged)
+
+	tagged, err = r.ListPresetsByTag(ctx, "owner", "agent", project)
+	require.NoError(t, err)
+	require.Len(t, tagged, 2)
+}
