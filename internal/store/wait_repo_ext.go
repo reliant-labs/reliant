@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -83,6 +84,78 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		return nil, false, err
 	}
 	return waitToCore(&row), created, nil
+}
+
+// AdmitWait stores a new wait under the open-wait caps, in one READ
+// COMMITTED transaction (it opens one, or joins the one ctx carries):
+//
+//  1. Take the transaction-scoped advisory lock of the wait's org (of its
+//     chat, when it has no org), so concurrent registrations in one org
+//     count and write one at a time on every replica.
+//  2. Return the chat's existing wait for w.ToolCallID, if any (a retried
+//     tool call): it was admitted once, and is not counted again.
+//  3. Refuse when the chat already has caps.PerChat open waits, or the org
+//     caps.PerOrg (no org: no org cap).
+//  4. Otherwise store it and its watches (InsertWait).
+func AdmitWait(ctx context.Context, db orm.Context, w *core.Wait, watches []core.WaitWatch, caps core.WaitCaps) (core.WaitAdmission, error) {
+	if w.ChatID == "" || w.ToolCallID == "" {
+		return core.WaitAdmission{}, errors.New("admit wait: chat and tool call are required")
+	}
+	var out core.WaitAdmission
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		lockKey := "waits:chat:" + w.ChatID
+		if w.OrgID != "" {
+			lockKey = "waits:org:" + w.OrgID
+		}
+		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lockKey); err != nil {
+			return fmt.Errorf("lock waits: %w", err)
+		}
+		existing, err := GetWaitByToolCall(ctx, db, w.ChatID, w.ToolCallID)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			out = core.WaitAdmission{Wait: existing}
+			return nil
+		}
+		counts, err := CountOpenWaits(ctx, db, w.ChatID, w.OrgID)
+		if err != nil {
+			return err
+		}
+		if caps.PerChat > 0 && counts.Chat >= caps.PerChat {
+			out = core.WaitAdmission{Exceeded: core.WaitCapChat, Limit: caps.PerChat}
+			return nil
+		}
+		if w.OrgID != "" && caps.PerOrg > 0 && counts.Org >= caps.PerOrg {
+			out = core.WaitAdmission{Exceeded: core.WaitCapOrg, Limit: caps.PerOrg}
+			return nil
+		}
+		got, created, err := InsertWait(ctx, db, w, watches)
+		if err != nil {
+			return err
+		}
+		out = core.WaitAdmission{Wait: got, Created: created}
+		return nil
+	})
+	if err != nil {
+		return core.WaitAdmission{}, err
+	}
+	return out, nil
+}
+
+// GetWaitByToolCall returns the wait a chat's tool call registered, or
+// (nil, nil) when there is none.
+func GetWaitByToolCall(ctx context.Context, db orm.Context, chatID, toolCallID string) (*core.Wait, error) {
+	var row Wait
+	err := db.Bun().NewSelect().Model(&row).
+		Where("chat_id = ? AND tool_call_id = ?", chatID, toolCallID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return waitToCore(&row), nil
 }
 
 // GetWait returns one wait, or (nil, nil) when there is none.
