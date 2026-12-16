@@ -912,6 +912,22 @@ func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32
 	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
+// DecideApproval resolves an approval as UpdateApprovalStatus does and
+// records decidedBy, the person who approved or denied it (approvals.decided_by;
+// empty leaves it NULL, read as the chat's owner).
+func (r *Repo) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
+	now := time.Now()
+	if err := store.DecideApproval(ctx, r.ORM(), id, status, denialReason, actionTaken, metadata, &now, decidedBy); err != nil {
+		return err
+	}
+	approval, err := store.GetApproval(ctx, r.ORM(), id)
+	if err != nil {
+		return err
+	}
+	// Activity may have changed from AWAITING_INPUT → RUNNING
+	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
+}
+
 // ==================== Stub implementations for remaining Repository methods ====================
 
 // These will be implemented as needed - returning clear errors for now
@@ -2781,89 +2797,12 @@ func (r *Repo) workflowDrafts() (workflowdrafts.Service, error) {
 	return r.drafts, r.draftsErr
 }
 
-func (r *Repo) CreateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.CreateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) UpdateWorkflowDraft(ctx context.Context, draft *WorkflowDraft) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraft(ctx, draft)
-}
-
-func (r *Repo) GetWorkflowDraft(ctx context.Context, id string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraft(ctx, id)
-}
-
-func (r *Repo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftBySlug(ctx, userID, slug)
-}
-
 func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
 	svc, err := r.workflowDrafts()
 	if err != nil {
 		return nil, err
 	}
 	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
-}
-
-func (r *Repo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*WorkflowDraftsBySlug, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
-}
-
-// Deprecated: use workflowdrafts.Service.GetWorkflowDraftByName. Kept as a
-// forwarder: the v1 contract removes an exported method only in a major.
-func (r *Repo) GetWorkflowDraftByName(ctx context.Context, userID, name string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetWorkflowDraftByName(ctx, userID, name)
-}
-
-// Deprecated: use workflowdrafts.Service.ListWorkflowDraftsByUser.
-func (r *Repo) ListWorkflowDraftsByUser(ctx context.Context, userID string) ([]*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.ListWorkflowDraftsByUser(ctx, userID)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinition.
-func (r *Repo) UpdateWorkflowDraftDefinition(ctx context.Context, id string, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinition(ctx, id, name, slug, definition, status)
-}
-
-// Deprecated: use workflowdrafts.Service.UpdateWorkflowDraftDefinitionAtVersion.
-func (r *Repo) UpdateWorkflowDraftDefinitionAtVersion(ctx context.Context, id string, version int64, name string, slug string, definition string, status WorkflowDraftStatus) error {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return err
-	}
-	return svc.UpdateWorkflowDraftDefinitionAtVersion(ctx, id, version, name, slug, definition, status)
 }
 
 // ==================== Preset Repository ====================

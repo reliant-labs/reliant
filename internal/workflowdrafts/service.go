@@ -30,7 +30,11 @@ var ErrVersionConflict = svcerr.Aborted("workflow draft changed since it was rea
 
 // Deps holds dependencies for the workflowdrafts package.
 type Deps struct {
+	// Logger is the observe chain's logger; nil keeps the chain's default.
+	// forge:optional-dep
 	Logger *slog.Logger
+	// Config is unused; nil is fine.
+	// forge:optional-dep
 	Config *config.Config
 
 	Tx      TxRunner

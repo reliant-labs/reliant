@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -69,7 +70,7 @@ func newBuilderTestFixture(t *testing.T) *builderTestFixture {
 func (f *builderTestFixture) saveDraft(t *testing.T, owner, slug string, status db.WorkflowDraftStatus) {
 	t.Helper()
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: owner, Name: slug, Slug: slug,
 		Definition: builderTestDraftYAML, Status: status, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))

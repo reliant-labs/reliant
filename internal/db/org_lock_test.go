@@ -27,7 +27,7 @@ func TestWorkflowDrafts_WritesDecideOnTheRowUnderTheOrgLock(t *testing.T) {
 	ctx := authz.WithMembership(context.Background(), liveIn{"home": true})
 	stored := func(id string) *WorkflowDraft {
 		t.Helper()
-		d, err := repo.GetWorkflowDraft(context.Background(), id)
+		d, err := testDrafts(t, repo).GetWorkflowDraft(context.Background(), id)
 		require.NoError(t, err)
 		return d
 	}
@@ -36,7 +36,7 @@ func TestWorkflowDrafts_WritesDecideOnTheRowUnderTheOrgLock(t *testing.T) {
 	// now admits an upsert and a delete.
 	upserted, deleted := newDraftForTest(userID), newDraftForTest(userID)
 	for _, d := range []*WorkflowDraft{upserted, deleted} {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, d))
+		require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, d))
 	}
 	// The backfill commits between that check and the writes, stamping both
 	// with acme, which the caller has left.
@@ -57,7 +57,7 @@ func TestWorkflowDrafts_WritesDecideOnTheRowUnderTheOrgLock(t *testing.T) {
 	intervening := newDraftForTest(userID)
 	acme := "acme"
 	intervening.OrgID = &acme
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), intervening))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(context.Background(), intervening))
 	fresh := newDraftForTest(userID)
 	fresh.Slug, fresh.Definition = intervening.Slug, "name: mine\n"
 	_, err = testDrafts(t, repo).UpsertWorkflowDraft(ctx, fresh)
@@ -79,7 +79,7 @@ func TestAssignUnassignedOrg_WaitsBehindAWriteHoldingTheOrgLock(t *testing.T) {
 	userID := "user-org-lock-" + uuid.NewString()[:8]
 	ctx := context.Background()
 	draft := newDraftForTest(userID)
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, draft))
 
 	locked, release := make(chan struct{}), make(chan struct{})
 	writeDone := make(chan error, 1)
@@ -116,14 +116,14 @@ func TestAssignUnassignedOrg_WaitsBehindAWriteHoldingTheOrgLock(t *testing.T) {
 		return err == nil && waiting > 0
 	}, 10*time.Second, 5*time.Millisecond, "the backfill never queued on the org lock")
 	require.False(t, backfilled.Load(), "the backfill ran while a write held the org lock")
-	got, err := repo.GetWorkflowDraft(ctx, draft.ID)
+	got, err := testDrafts(t, repo).GetWorkflowDraft(ctx, draft.ID)
 	require.NoError(t, err)
 	require.Nil(t, got.OrgID, "stamped under a write's org lock")
 
 	close(release)
 	require.NoError(t, <-writeDone)
 	require.NoError(t, <-backfillDone)
-	got, err = repo.GetWorkflowDraft(ctx, draft.ID)
+	got, err = testDrafts(t, repo).GetWorkflowDraft(ctx, draft.ID)
 	require.NoError(t, err)
 	require.NotNil(t, got.OrgID)
 	require.Equal(t, "acme", *got.OrgID, "stamped once the write committed")
@@ -136,7 +136,7 @@ func TestLockUserOrgs_ComparesEveryReadIsNotDistinctFrom(t *testing.T) {
 	userID := "user-org-read-" + uuid.NewString()[:8]
 	ctx := context.Background()
 	draft := newDraftForTest(userID)
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, draft))
 	acme := "acme"
 	check := func(read OrgRead) error {
 		return repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {

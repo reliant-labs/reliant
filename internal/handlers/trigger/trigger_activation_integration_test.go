@@ -129,7 +129,7 @@ func TestDeclaredTriggerActivationsFireEndToEnd(t *testing.T) {
 	createMainWorktree(t, repo, projectID, now)
 	daemonID := uuid.NewString()
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: "triage", Slug: "triage", Definition: activatedWorkflowYAML,
 		Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -201,7 +201,7 @@ func TestDeclaredTriggerActivationsFireEndToEnd(t *testing.T) {
 	// --- the workflow is edited: the declaration is renamed ---------------
 	// Every activation of it is now broken: reported in ListTriggers, and an
 	// event that would have fired it is recorded as failed, not launched.
-	draft, err := repo.GetWorkflowDraftBySlug(ctx, userID, "triage")
+	draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, userID, "triage")
 	require.NoError(t, err)
 	renamed := strings.Replace(activatedWorkflowYAML, "- name: new-issue", "- name: issue-opened", 1)
 	require.NoError(t, workflowdraftstest.New(t, repo).UpdateWorkflowDraftDefinition(ctx, draft.ID, "triage", "triage", renamed, db.WorkflowDraftStatusComplete))

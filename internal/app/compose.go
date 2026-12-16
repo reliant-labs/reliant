@@ -1038,6 +1038,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Integrations: g.IntegrationSettings(),
 		DB:           g.Database(),
+		Vault:        g.Vault(),
 	})
 }
 
@@ -1315,6 +1316,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
 		Grants:        nil, // optional — no provider
+		Gate:          g.FeatureGate(),
 	}
 	grants, err := connectionGrants(g.Database())
 	if err != nil {
@@ -1807,6 +1809,7 @@ func (g *Graph) newScenario() (*scenario.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.WithRepo(g.Database()),
+		Scenarios:      store.NewWorkflowScenarioExtStore(g.Database().ORM()),
 		Drafts:         g.Workflowdrafts(),
 		ProjectConfigs: store.NewProjectConfigExtStore(g.Database().ORM()),
 		ProjectRows:    store.NewProjectExtStore(g.Database().ORM()),

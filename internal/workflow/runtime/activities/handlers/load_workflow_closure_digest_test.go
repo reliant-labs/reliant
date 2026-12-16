@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 const closureLeaf = "name: %s\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
@@ -188,7 +189,7 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 			ID: uuid.NewString(), UserID: userID, Name: name, Slug: name, Version: 1, Definition: def,
 			Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 		}
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, d))
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, d))
 		return d
 	}
 	create("kid", child)
@@ -205,10 +206,10 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	require.True(t, strings.HasPrefix(before, closuredigest.Prefix))
 	assert.Equal(t, before, digestOf())
 
-	kid, err := repo.GetWorkflowDraftBySlug(ctx, userID, "kid")
+	kid, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, userID, "kid")
 	require.NoError(t, err)
 	kid.Definition += "# edited\n"
-	require.NoError(t, repo.UpdateWorkflowDraft(ctx, kid))
+	require.NoError(t, workflowdraftstest.New(t, repo).UpdateWorkflowDraft(ctx, kid))
 	assert.NotEqual(t, before, digestOf(), "an edit to an account child changes the digest of the account root")
 }
 
