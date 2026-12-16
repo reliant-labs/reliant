@@ -1111,13 +1111,13 @@ function handleChatConfigChanged(update: UserUpdate) {
   // A moved chat leaves one project's list and joins another's; a chat bound
   // to a new workspace in place (a group chat's primary got its branch
   // mid-run) is listed under it, with the summary the patch cleared.
-  const rebound = !moved && !!data.worktree_id;
-  if (moved || rebound) {
+  const reboundTo = moved ? undefined : data.worktree_id;
+  if (moved || reboundTo) {
     streamInvalidation.invalidate(chatKeys.lists());
   }
   // The open chat's workspace views (the file tree among them) follow it.
-  if (rebound && useChatStore.getState().activeChatId === chat_id) {
-    void followOpenChatWorkspace(chat_id, data.worktree_id!).catch((error: unknown) =>
+  if (reboundTo && useChatStore.getState().activeChatId === chat_id) {
+    void followOpenChatWorkspace(chat_id, reboundTo).catch((error: unknown) =>
       logger.warn(`${LOG_PREFIX} Could not follow the open chat into its new workspace`, { chatId: chat_id.slice(0, 8), error }),
     );
   }
