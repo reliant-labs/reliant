@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
@@ -17,7 +18,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -45,12 +45,12 @@ nodes:
 func (f *fixture) saveDeclaringWorkflow(slug, yaml string) {
 	f.t.Helper()
 	ctx := context.Background()
-	if existing, err := f.repo.GetWorkflowDraftBySlug(ctx, f.userID, slug); err == nil && existing != nil {
+	if existing, err := workflowdraftstest.New(f.t, f.repo).GetWorkflowDraftBySlug(ctx, f.userID, slug); err == nil && existing != nil {
 		require.NoError(f.t, workflowdraftstest.New(f.t, f.repo).UpdateWorkflowDraftDefinition(ctx, existing.ID, slug, slug, yaml, db.WorkflowDraftStatusComplete))
 		return
 	}
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(f.t, workflowdraftstest.New(f.t, f.repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: f.userID, Name: slug, Slug: slug, Definition: yaml,
 		Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))

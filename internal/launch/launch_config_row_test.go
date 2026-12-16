@@ -27,6 +27,7 @@ type wholeConfigRowCounter struct {
 	*db.Repo
 	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Drafts
 
 	mu    sync.Mutex
 	reads int
@@ -53,7 +54,7 @@ func TestLaunchChatStartReadsOnlyTheConfigColumnsItNeeds(t *testing.T) {
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
 
-	counter := &wholeConfigRowCounter{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
+	counter := &wholeConfigRowCounter{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
 	starter := &fakeStarter{}
 	launcher, _ := newTestLauncher(t, counter, starter)
 

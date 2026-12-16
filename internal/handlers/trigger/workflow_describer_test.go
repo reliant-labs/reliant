@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A list describes each workflow once, however many of its activations it
@@ -32,7 +33,7 @@ func TestWorkflowDescriberDescribesEachWorkflowOnce(t *testing.T) {
 	}, true, nil)
 	require.NoError(t, err)
 
-	counting := &countingRepo{Repo: env.repo, Catalog: catalogreads.Over(env.repo.ORM())}
+	counting := &countingRepo{Repo: env.repo, Catalog: catalogreads.Over(env.repo.ORM()), Drafts: rowreads.DraftsOf(env.repo)}
 	sources := newWorkflowDescriber(counting)
 	activation := func(id, workflow string) *core.Trigger {
 		return &core.Trigger{ID: id, UserID: env.userID, ProjectID: env.projectID, DaemonID: env.daemonID, Workflow: workflow}

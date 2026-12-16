@@ -347,6 +347,25 @@ func TestChatBranches_PrimaryWorktreeCreationRelinksBeforeNextCall(t *testing.T)
 	require.Empty(t, blocked)
 	req := next.buildToolRequest()
 	assert.Equal(t, made.Path, req.WorktreePath)
+	assert.Equal(t, machine.folder, callGroupFolder(ctx, next))
+
+	for _, tc := range []struct {
+		name, path, want string
+	}{
+		{"creation checkout", f.primaryDir, ""},
+		{"machine checkout", next.checkout.main.Path, ""},
+		{"no run path", "", ""},
+		{"checkout subdirectory", f.primaryDir + "/src", f.primaryDir + "/src"},
+		{"branch root", made.Path, made.Path},
+		{"branch subdirectory", made.Path + "/src", made.Path + "/src"},
+		{"explicit run path", "/another/workspace", "/another/workspace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, groupRunPath(next.chat, tc.path, next.checkout, made.Path))
+			assert.Equal(t, tc.path, groupRunPath(next.chat, tc.path, next.checkout, ""), "without a branch the run path is unchanged")
+			assert.Equal(t, tc.path, groupRunPath(&db.Chat{}, tc.path, next.checkout, made.Path), "single-project chats are unchanged")
+		})
+	}
 }
 
 func TestChatProjectsNote_DescribesTheChatsBranches(t *testing.T) {

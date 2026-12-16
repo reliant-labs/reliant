@@ -200,7 +200,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	// an edit made since (groupRunPath).
 	runPath := rtx.ProjectPath
 	if !threadBound {
-		runPath = groupRunPath(chat, runPath, mainPath, branchPath(worktree))
+		runPath = groupRunPath(chat, runPath, checkout, branchPath(worktree))
 	}
 	path := checkout.path(runPath, branchPath(worktree))
 	switch {

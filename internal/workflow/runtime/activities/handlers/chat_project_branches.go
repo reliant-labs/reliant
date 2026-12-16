@@ -397,8 +397,10 @@ func foreignBranchRefusal(target chatProject, wt *db.Worktree, owner, selected s
 // checkout keeps that path after an edit made the primary's branch workspace
 // mid-run (primaryWorkspace); it now means the chat's workspace, which is the
 // branch, so it is no path of its own. Any other run path is kept.
-func groupRunPath(chat *db.Chat, runPath, mainPath, branchPath string) string {
-	if isGroupChat(chat) && branchPath != "" && samePath(runPath, mainPath) {
+func groupRunPath(chat *db.Chat, runPath string, checkout callCheckout, branchPath string) string {
+	// A run may still name the creation checkout or another machine's
+	// checkout. Compare its resolved path, just as dispatch does.
+	if isGroupChat(chat) && branchPath != "" && runPath != "" && samePath(checkout.path(runPath, branchPath), checkout.main.Path) {
 		return ""
 	}
 	return runPath

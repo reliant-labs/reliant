@@ -1830,7 +1830,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		if chatRoot == "" {
 			chatRoot = projectPath
 		}
-		runPath := groupRunPath(chat, rtx.ProjectPath, projectPath, worktreePath)
+		runPath := groupRunPath(chat, rtx.ProjectPath, turnCheckout, worktreePath)
 		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
 		inPrimaryMain := inChatWorkspace && worktreePath == ""
 		if inChatWorkspace && chatRoot != "" {

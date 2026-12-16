@@ -315,7 +315,7 @@ func (a *ExecuteToolsActivity) WithChatProjects(l ChatProjectLister) *ExecuteToo
 func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolExecutionContext) (attached bool, refusal string) {
 	resolved := resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.daemonSelector, tec.worktree.Path == "")
 	if !tec.worktreeThreadBound {
-		tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, resolved.main.Path, tec.worktree.Path)
+		tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, resolved, tec.worktree.Path)
 	}
 	primaryCheckout := func() callCheckout { return resolved }
 	worktreeTool := isGroupChat(tec.chat) && tools.WorktreeTakesProject(tec.toolName)
@@ -391,7 +391,7 @@ func (a *ExecuteToolsActivity) primaryWorkspace(ctx context.Context, tec *toolEx
 	tec.worktree = branchWorkspaceInfo(wt)
 	id := wt.ID
 	tec.chat.WorktreeID = &id
-	tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, tec.checkout.main.Path, wt.Path)
+	tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, tec.checkout, wt.Path)
 	tec.checkout = resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.checkout.pin(tec.daemonSelector), false)
 	tec.note = note
 	if note != "" && tec.relinkFolder != nil {
