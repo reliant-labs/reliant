@@ -502,3 +502,144 @@ func TestGoogleCalendarURL(t *testing.T) {
 	assert.Equal(t, "20270305T140000Z/20270305T163000Z", u.Query().Get("dates"))
 	assert.Equal(t, "Online", u.Query().Get("location"))
 }
+
+// Investor finder: the brief only reaches the criteria step; the web step
+// has only websearch and fetch; every request the workflow makes itself is
+// a GET with no redirect followed; records are saved into no campaign; it
+// drafts and sends nothing.
+func TestInvestorFinderTemplate(t *testing.T) {
+	seed, nodes := seedNodes(t, "investor-finder")
+	assert.False(t, seed.NeedsMachine)
+	assert.Equal(t, gtm.WorkflowOther, seed.Purpose)
+	for _, s := range []string{"never guesses or completes an email", "segment fundraising", "max_new (default 10)", "drafts, contacts and sends nothing"} {
+		assert.Contains(t, seed.DescriptionMD, s)
+	}
+	assert.Contains(t, seed.Definition, `cron: ["0 10 * * 1"]`)
+	assert.Equal(t, []string{"get_gtm_campaign_brief", "get_gtm_positioning", "list_gtm_prospects"}, agentTools(t, nodes["criteria"]))
+	assert.Equal(t, []string{"websearch", "fetch"}, agentTools(t, nodes["research"]))
+	assert.Equal(t, map[string]any{"format": "html"}, boundParams(nodes["research"], "fetch"))
+	research := nodes["research"]["thread"].(map[string]any)
+	assert.Equal(t, "new", research["mode"])
+	prompt := research["inject"].(map[string]any)["content"].(string)
+	assert.NotContains(t, prompt, "brief", "the web step never sees the private brief")
+	assert.Contains(t, prompt, "Never guess, construct or complete an address")
+	assert.Equal(t, []string{"list_gtm_prospects", "save_gtm_prospect"}, agentTools(t, nodes["record"]))
+	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
+	assert.NotContains(t, seed.Definition, "save_gtm_item")
+	actions := 0
+	for _, n := range allNodes(t, seed.Definition) {
+		if n["type"] != "action" {
+			continue
+		}
+		actions++
+		with := n["with"].(map[string]any)
+		assert.Equal(t, "http/request@1", n["uses"])
+		assert.Equal(t, "GET", with["method"])
+		assert.Equal(t, false, with["follow_redirects"])
+	}
+	assert.Equal(t, 3, actions, "the evidence page, the facts page and the contact page")
+}
+
+// The sources: https pages, one per firm and person, none already held,
+// at most twice max_new.
+func TestInvestorFinderSources(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-finder")
+	inv := func(firm, partner, url string) map[string]any {
+		return map[string]any{"firm": firm, "partner": partner, "kind": "vc", "firm_url": "https://x.example", "evidence_url": url,
+			"evidence_quote": "q", "why": "w", "stage_wording": "unknown", "check_wording": "unknown", "location_wording": "unknown", "contact_kind": "none"}
+	}
+	ctx := &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"max_new": 1},
+		Nodes: map[string]any{
+			"terms": map[string]any{"known": []any{"held vc|ana ruiz", "solo angel|"}},
+			"research": map[string]any{"completed": true, "response": map[string]any{"investors": []any{
+				inv("Acme Ventures", "Bo Li", "https://acme.example/portfolio"),
+				inv("Acme Ventures", "Bo Li", "https://acme.example/team"),
+				inv("Held VC", "Ana Ruiz", "https://held.example/"),
+				inv("Solo Angel", "", "https://solo.example/"),
+				inv("Plain", "", "http://plain.example/"),
+				inv("Second", "", "https://second.example/a"),
+				inv("Third", "", "https://third.example/a"),
+			}}},
+		},
+	}
+	got := teardownEval(t, output(nodes["sources"], "candidates"), ctx).([]any)
+	require.Len(t, got, 2, "twice max_new")
+	assert.Equal(t, "acme ventures|bo li", got[0].(map[string]any)["key"])
+	assert.Equal(t, "https://acme.example/portfolio", got[0].(map[string]any)["facts_url"], "facts default to the evidence page")
+	assert.Equal(t, "second|", got[1].(map[string]any)["key"], "held ones, a duplicate and an http page are left out")
+}
+
+// The quote gate: the evidence quote must be on its page; a stage, check
+// size or location not on the facts page becomes "not stated"; a contact
+// route that does not check out becomes none; an address is kept only when
+// the investor's own page shows it.
+func TestInvestorFinderGate(t *testing.T) {
+	_, nodes := seedNodes(t, "investor-finder")
+	gate := inlineNode(t, nodes["verify"], "gate")
+	page := func(text string) map[string]any {
+		return map[string]any{"is_error": false, "data": map[string]any{"status": 200, "text": text}}
+	}
+	evidence := `<p>We led the seed round of <b>Tracewell</b>, observability for AI agents.</p><p>We invest at pre-seed and seed.</p><p>Checks of $250k to $1M.</p>`
+	item := map[string]any{"firm": "Acme Ventures", "partner": "Bo Li", "kind": "vc", "firm_url": "https://acme.example",
+		"evidence_url": "https://acme.example/portfolio", "facts_url": "https://acme.example/portfolio",
+		"evidence_quote": "We led the seed round of <b>Tracewell</b>", "why": "An observability seed.",
+		"stage_wording": "We invest at pre-seed and seed.", "check_wording": "Checks of $1M to $5M.", "location_wording": "unknown",
+		"contact_kind": "published_email", "contact_url": "https://acme.example/contact", "contact_quote": "Pitch us: pitch\x40acme.example", "contact_value": "pitch\x40acme.example",
+		"key": "acme ventures|bo li"}
+	eval := func(it map[string]any, nodesCtx map[string]any) (bool, map[string]any) {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"item": it}, Nodes: nodesCtx}
+		return teardownEval(t, output(gate, "valid"), ctx).(bool), teardownEval(t, output(gate, "investor"), ctx).(map[string]any)
+	}
+	ok, got := eval(item, map[string]any{"evidence": page(evidence), "contact": page(`<p>Pitch us: pitch` + "\x40" + `acme.example</p>`)})
+	assert.True(t, ok)
+	assert.Equal(t, "We invest at pre-seed and seed.", got["stage"])
+	assert.Equal(t, "not stated", got["check"], "a check size not on the page is never recorded")
+	assert.Equal(t, "not stated", got["location"])
+	assert.Equal(t, "published_email", got["contact_kind"])
+
+	_, got = eval(item, map[string]any{"evidence": page(evidence), "contact": page(`<p>Pitch us through the form.</p>`)})
+	assert.Equal(t, "none", got["contact_kind"], "an address the page does not show is never kept")
+	assert.Equal(t, "", got["contact_value"])
+
+	guessed := merge(item, map[string]any{"contact_quote": "Bo Li, partner", "contact_value": "bo\x40acme.example"})
+	_, got = eval(guessed, map[string]any{"evidence": page(evidence), "contact": page(`<p>Bo Li, partner</p>`)})
+	assert.Equal(t, "none", got["contact_kind"], "a constructed address is dropped")
+
+	intro := merge(item, map[string]any{"contact_kind": "intro", "contact_url": item["evidence_url"], "contact_quote": "seed round of <b>Tracewell</b>", "contact_value": "Tracewell"})
+	_, got = eval(intro, map[string]any{"evidence": page(evidence)})
+	assert.Equal(t, "intro", got["contact_kind"])
+
+	ok, _ = eval(merge(item, map[string]any{"evidence_quote": "We led the Series C of Tracewell"}), map[string]any{"evidence": page(evidence), "contact": page("")})
+	assert.False(t, ok, "a quote not on the page drops the investor")
+	ok, _ = eval(item, map[string]any{"evidence": map[string]any{"is_error": false, "data": map[string]any{"status": 301, "text": evidence}}})
+	assert.False(t, ok, "a redirect is not the page")
+
+	// The record the workflow builds, capped at max_new.
+	ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"max_new": 1}, Nodes: map[string]any{"verify": map[string]any{"_results": map[string]any{
+		"a": map[string]any{"valid": true, "investor": merge(item, map[string]any{"stage": "We invest at pre-seed and seed.", "check": "not stated", "location": "not stated"})},
+		"b": map[string]any{"valid": true, "investor": merge(item, map[string]any{"firm": "Other", "stage": "not stated", "check": "not stated", "location": "not stated", "contact_kind": "none", "contact_value": "", "contact_url": ""})},
+		"c": map[string]any{"valid": false, "investor": merge(item, map[string]any{"firm": "Dropped"})},
+	}}}}
+	verified := teardownEval(t, output(nodes["checked"], "verified"), ctx).([]any)
+	require.Len(t, verified, 1, "at most max_new")
+	rec := verified[0].(map[string]any)
+	md := rec["research_md"].(string)
+	assert.Contains(t, md, "UNVERIFIED research from public pages fetched ")
+	assert.Contains(t, md, `"We led the seed round of <b>Tracewell</b>" (https://acme.example/portfolio, fetched `)
+	assert.Contains(t, md, "- Check size: not stated\n")
+	ctx.Inputs["max_new"] = 5
+	all := teardownEval(t, output(nodes["checked"], "verified"), ctx).([]any)
+	require.Len(t, all, 2)
+	for _, v := range all {
+		r := v.(map[string]any)
+		if r["firm"] == "Acme Ventures" {
+			assert.Equal(t, "pitch\x40acme.example", r["email"], "a published address is the contact's email")
+			assert.Contains(t, r["research_md"], "- Contact route: the address they publish")
+		} else {
+			assert.Equal(t, "", r["email"])
+			assert.Contains(t, r["research_md"], "- Contact route: none published: look for a warm introduction")
+		}
+	}
+	assert.Len(t, teardownEval(t, output(nodes["checked"], "rejected"), ctx), 1)
+}
