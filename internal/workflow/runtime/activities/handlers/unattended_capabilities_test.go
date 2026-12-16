@@ -92,7 +92,7 @@ func TestUnattendedRun_IsNotOfferedLoadedOrRunAuthoringTools(t *testing.T) {
 		assert.Contains(t, results[id].GetContent(), reason)
 		assert.Equal(t, 0, mock.GetExecutionCount(id), "%s must not run", id)
 
-		row, err := f.h.Repo().GetToolCall(context.Background(), id)
+		row, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), id)
 		require.NoError(t, err)
 		assert.Equal(t, core.ToolCallStatusFailed, row.Status)
 		require.NotNil(t, row.ErrorMessage)

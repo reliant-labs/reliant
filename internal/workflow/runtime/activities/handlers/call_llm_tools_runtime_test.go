@@ -642,7 +642,7 @@ func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) 
 		ID: childThread, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThread, Status: db.Active(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "toolu_" + uuid.New().String(), ChatID: chatID, ThreadID: &parentThread,
 		ToolName: "spawn", Status: dbcore.ToolCallStatusBackgrounded, ChildWorkflowID: &childThread,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,

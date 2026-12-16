@@ -108,7 +108,7 @@ func TestPauseChat_CancelsToolsBeforeSignalingWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	callID := "toolu_" + uuid.NewString()
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID:          callID,
 		ChatID:      chatID,
 		ThreadID:    &rootThreadID,

@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
@@ -55,7 +56,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 		})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: cicd, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)
@@ -243,7 +244,7 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 		pj, err := config.EncodeCatalogJSON(presets)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: cicd, ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)

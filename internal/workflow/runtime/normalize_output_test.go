@@ -37,7 +37,7 @@ func TestNormalizeActivityOutput_FillsEveryDeclaredField(t *testing.T) {
 	toolCalls, ok := normalized["tool_calls"].([]interface{})
 	require.True(t, ok)
 	require.Len(t, toolCalls, 1)
-	assert.Equal(t, map[string]interface{}{"id": "tc1", "name": "view", "input": ""}, toolCalls[0],
+	assert.Equal(t, map[string]interface{}{"id": "tc1", "name": "view", "input": "", "advertised_group_folder": ""}, toolCalls[0],
 		"each repeated-message element is filled")
 
 	assert.NotContains(t, normalized, "thinking", "message_only fields are never reintroduced")

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -128,12 +129,12 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	complexity := int32(reliantv1.PlanComplexity_PLAN_COMPLEXITY_SIMPLE)
 	older := &db.Plan{ID: uuid.NewString(), ThreadID: sourceChatID, Title: "older", Status: int32(db.PlanStatusCompleted), CreatedAt: base}
 	newer := &db.Plan{ID: uuid.NewString(), ThreadID: sourceChatID, Title: "newer", Description: &desc, Complexity: &complexity, Status: int32(db.PlanStatusActive), CreatedAt: base.Add(time.Minute)}
-	require.NoError(t, repo.CreatePlan(ctx, older))
-	require.NoError(t, repo.CreatePlan(ctx, newer))
+	require.NoError(t, planningtest.New(t, repo).CreatePlan(ctx, older))
+	require.NoError(t, planningtest.New(t, repo).CreatePlan(ctx, newer))
 	parent := &db.Task{ID: uuid.NewString(), PlanID: newer.ID, Title: "parent", Status: int32(db.TaskStatusCompleted), Position: 0}
-	require.NoError(t, repo.CreateTask(ctx, parent))
-	require.NoError(t, repo.CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: newer.ID, ParentTaskID: &parent.ID, Title: "child", Description: &desc, Status: int32(db.TaskStatusInProgress), Position: 1}))
-	require.NoError(t, repo.CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: older.ID, Title: "lone", Status: int32(db.TaskStatusCompleted), Position: 0}))
+	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, parent))
+	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: newer.ID, ParentTaskID: &parent.ID, Title: "child", Description: &desc, Status: int32(db.TaskStatusInProgress), Position: 1}))
+	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: older.ID, Title: "lone", Status: int32(db.TaskStatusCompleted), Position: 0}))
 
 	service := newBranchTestService(repo, catalogpintest.Repo(t, repo))
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
@@ -143,7 +144,7 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	require.NoError(t, err)
 	branchChatID := resp.Msg.Chat.Id
 
-	plans, err := repo.ListPlansByChatID(ctx, branchChatID)
+	plans, err := planningtest.New(t, repo).ListPlansByChatID(ctx, branchChatID)
 	require.NoError(t, err)
 	require.Len(t, plans, 2)
 	// Newest first, as in the source.
@@ -159,7 +160,7 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	require.Equal(t, desc, *plans[0].Description)
 	require.Equal(t, complexity, *plans[0].Complexity)
 
-	tasks, err := repo.ListTasksByPlan(ctx, plans[0].ID)
+	tasks, err := planningtest.New(t, repo).ListTasksByPlan(ctx, plans[0].ID)
 	require.NoError(t, err)
 	require.Len(t, tasks, 2)
 	require.Equal(t, "parent", tasks[0].Title)
@@ -171,13 +172,13 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	for _, task := range tasks {
 		require.Equal(t, int32(db.TaskStatusPending), task.Status)
 	}
-	lone, err := repo.ListTasksByPlan(ctx, plans[1].ID)
+	lone, err := planningtest.New(t, repo).ListTasksByPlan(ctx, plans[1].ID)
 	require.NoError(t, err)
 	require.Len(t, lone, 1)
 	require.Equal(t, "lone", lone[0].Title)
 
 	// The source keeps its own plans as they were.
-	sourcePlans, err := repo.ListPlansByChatID(ctx, sourceChatID)
+	sourcePlans, err := planningtest.New(t, repo).ListPlansByChatID(ctx, sourceChatID)
 	require.NoError(t, err)
 	require.Len(t, sourcePlans, 2)
 	require.Equal(t, newer.ID, sourcePlans[0].ID)

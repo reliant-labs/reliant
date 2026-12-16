@@ -174,6 +174,9 @@ func (s *service) pinnableUserWorkflows(ctx context.Context, scope db.CatalogPin
 // storage directly. The returned catalog's strings, map and slice are shared:
 // read them, never write them.
 func (s *service) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	if versionID, ok := db.PublishedVersionOfPin(pin); ok {
+		return s.getPublishedCatalog(ctx, versionID)
+	}
 	if pin == "" {
 		return nil, false, fmt.Errorf("catalog pin cannot be empty")
 	}

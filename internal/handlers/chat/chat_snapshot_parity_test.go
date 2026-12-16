@@ -84,7 +84,7 @@ func TestChatSnapshot_MatchesListMessagesEnrichment(t *testing.T) {
 		ToolInput:  ptr.Of(`{"title":"child agent"}`),
 		CreatedAt:  now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &mainThreadID, MessageID: &msgID,
 		ToolName: "spawn", Status: core.ToolCallStatusExecuting,
 		ChildWorkflowID: &childThreadID,

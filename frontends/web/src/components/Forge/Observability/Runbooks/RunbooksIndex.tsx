@@ -53,7 +53,9 @@ export function RunbooksIndex(props: RunbooksIndexProps) {
 
 type Row = { page: Runbook };
 
-function columns(now: number): DataTableColumn<Row>[] {
+
+/** The index's columns, for any row holding a page (the blended page's rows carry their app too). */
+export function runbookColumns<R extends Row>(now: number): DataTableColumn<R>[] {
   return [
     {
       key: "name",
@@ -91,7 +93,7 @@ function columns(now: number): DataTableColumn<Row>[] {
 
 function PagesTable({ pages, hrefs, label }: { pages: Runbook[]; hrefs: RunbookHrefs; label: string }) {
   const now = Date.now();
-  const cols = useMemo(() => columns(now), [now]);
+  const cols = useMemo(() => runbookColumns<Row>(now), [now]);
   return (
     <DataTable<Row>
       flush

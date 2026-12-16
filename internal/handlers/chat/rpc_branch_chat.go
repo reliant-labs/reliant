@@ -367,7 +367,7 @@ func (s *Service) BranchChat(
 
 		// Copy the source chat's plans and tasks to the branched thread, as
 		// pending, in one statement however many there are.
-		plans, tasks, err := s.deps.Repo.CopyChatPlansToThread(txCtx, sourceChatID, branchWorkflowID)
+		plans, tasks, err := s.plans().CopyChatPlansToThread(txCtx, sourceChatID, branchWorkflowID)
 		if err != nil {
 			return fmt.Errorf("failed to copy plan to branched chat: %w", err)
 		}

@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // requestShapeDriver records the prompts and each tool's schema, as the
@@ -46,7 +47,8 @@ func (d *requestShapeDriver) StreamResponse(ctx context.Context, prompts []strin
 
 // One call_llm turn of a chat, with the file and planning tools; wired reads
 // the chat's attached projects.
-func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, wired bool) *requestShapeDriver {
+// A router, when given, is the machine the turn's tools run on.
+func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, wired bool, router ...toolexec.DaemonRouter) *requestShapeDriver {
 	t.Helper()
 	driver := &requestShapeDriver{}
 	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()),
@@ -59,6 +61,9 @@ func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, 
 	})
 	if wired {
 		act = act.WithChatProjects(store.NewChatProjectExtStore(h.Repo().ORM()))
+	}
+	if len(router) > 0 {
+		act = act.WithDaemonRouter(router[0])
 	}
 	input := ActivityInput{
 		Runtime: RuntimeContext{ChatID: chatID, Thread: chatID},
