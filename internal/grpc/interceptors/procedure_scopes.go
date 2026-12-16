@@ -67,10 +67,6 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.RunServiceCancelRunProcedure:          fat.ScopeRunsControl,
 	reliantv1connect.RunServiceInterruptRunProcedure:       fat.ScopeRunsControl,
 
-	reliantv1connect.WaitServiceGetWaitProcedure:    fat.ScopeReliantAPI,
-	reliantv1connect.WaitServiceListWaitsProcedure:  fat.ScopeReliantAPI,
-	reliantv1connect.WaitServiceCancelWaitProcedure: fat.ScopeReliantAPI,
-
 	reliantv1connect.TriggerServiceFireTriggerProcedure: fat.ScopeTriggersFire,
 
 	reliantv1connect.TriggerServiceCreateTriggerProcedure:      fat.ScopeTriggersManage,
@@ -675,6 +671,11 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.StreamingServiceStreamChatUpdatesProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.StreamingServiceStreamOrgUpdatesProcedure:  fat.ScopeReliantAPI,
 	reliantv1connect.StreamingServiceStreamUserUpdatesProcedure: fat.ScopeReliantAPI,
+
+	// reliant.v1.WaitService
+	reliantv1connect.WaitServiceCancelWaitProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceGetWaitProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceListWaitsProcedure:  fat.ScopeReliantAPI,
 
 	// reliant.v1.TaskService
 	reliantv1connect.TaskServiceAddTaskDependencyProcedure:    fat.ScopeReliantAPI,
