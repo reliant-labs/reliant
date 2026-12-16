@@ -14,7 +14,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -129,8 +128,7 @@ func TestListMessages_StatementCount_LongCompactedSpawnHeavyChat(t *testing.T) {
 	cfg, err := pgx.ParseConfig(dsn)
 	require.NoError(t, err)
 	cfg.Tracer = counter
-	raw := stdlib.OpenDB(*cfg)
-	t.Cleanup(func() { _ = raw.Close() })
+	raw := db.OpenWaitingTestPool(t, cfg)
 	repo, err := db.NewRepoWithDriver(raw, db.DriverPostgres)
 	require.NoError(t, err)
 

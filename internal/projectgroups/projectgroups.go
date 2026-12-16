@@ -196,7 +196,7 @@ func readableProjects(ctx context.Context, userID string, projects []*core.Proje
 	viewing := authz.WithViewerReads(ctx)
 	out := make(map[string]Member, len(projects))
 	for _, p := range projects {
-		if p == nil {
+		if p == nil || p.SystemGeneralChat {
 			continue
 		}
 		if _, done := out[p.ID]; done {

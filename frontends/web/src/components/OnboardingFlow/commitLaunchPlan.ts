@@ -59,6 +59,7 @@ import { fetchDaemonList } from "@/hooks/daemon-registry-queries";
 import { queryClient } from "@/lib/query-client";
 import { ACCOUNT_REQUIRED_MACHINE_COPY } from "@/lib/accountRequired";
 import { isAnonymousSession } from "@/lib/anonymousSession";
+import { describeOnboardingFailure } from "./onboardingErrors";
 import { isCloudCompute } from "./types";
 import type { LaunchPlan } from "./types";
 
@@ -326,8 +327,9 @@ export function retryCommit(commitKey: string): void {
   commits.delete(commitKey);
 }
 
+// The server's sentence, without the `[code]` framing ConnectError.message adds.
 function messageOf(err: unknown, fallback: string): string {
-  return err instanceof Error && err.message ? err.message : fallback;
+  return describeOnboardingFailure(err, fallback);
 }
 
 /** Grant AI access. Runs FIRST — it is fast and often a no-op. */

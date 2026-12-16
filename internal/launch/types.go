@@ -78,6 +78,7 @@ type SeedMessage struct {
 
 // Spec is what to launch.
 type Spec struct {
+	GeneralChat bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree
@@ -110,6 +111,10 @@ type Spec struct {
 	// chat and its runs (internal/authz, END USERS). nil attributes nothing.
 	// Ignored for an existing chat, whose end user was fixed at creation.
 	EndUserID *string
+	// EngineAppID attributes a new chat to the Reliant Engine app (the
+	// service-account user) that started it (core.Chat.EngineAppID), for
+	// metering. Ignored for an existing chat.
+	EngineAppID *string
 
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.

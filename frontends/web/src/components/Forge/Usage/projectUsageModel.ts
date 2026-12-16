@@ -106,3 +106,23 @@ export function projectDaily(daily: readonly ProjectCostDay[]): ProjectDaily {
     total: settle(total),
   };
 }
+
+// ── Several apps (the blended Usage page) ───────────────────────────────────
+
+/**
+ * Several apps' figures of one kind summed (month to date, the forecast,
+ * last month), under the same contract: an app whose figure is absent (not
+ * measured, not read) is never $0, so it makes the sum a lower bound, and
+ * nothing measured anywhere is "n/a". `bases` are the measured figures'
+ * bases, each once: the page says them, never adding a settled figure to an
+ * estimate silently.
+ */
+export function sumProjectAmounts(amounts: readonly (ProjectCostAmount | undefined)[]): AggregateAmount & { bases: string[] } {
+  let acc: Acc | undefined;
+  const bases = new Set<string>();
+  for (const amount of amounts) {
+    acc = add(acc, amount);
+    if (amount?.usdNanos !== undefined && amount.basis) bases.add(amount.basis);
+  }
+  return { ...settle(acc), bases: [...bases] };
+}

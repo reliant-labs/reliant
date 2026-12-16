@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // fakeCP is control-plane's ProjectAppDeletionInternalService: per app, the
@@ -224,12 +225,12 @@ func TestAppHeldByAnotherLiveProjectIsKept(t *testing.T) {
 		id := uuid.NewString()
 		require.NoError(t, f.repo.CreateProject(f.ctx, &db.Project{ID: id, UserID: "someone", OrgID: &org, Name: "other",
 			Path: "/p/" + id, ForgeProjectName: forgeName, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-		require.NoError(t, f.repo.CreateRepo(f.ctx, &core.Repo{ID: "repo-" + id, ProjectID: id, Name: "r", CreatedAt: now, UpdatedAt: now}))
+		require.NoError(t, rowreads.Of(f.repo).CreateRepo(f.ctx, &core.Repo{ID: "repo-" + id, ProjectID: id, Name: "r", CreatedAt: now, UpdatedAt: now}))
 		var fa []core.RepoForgeApp
 		for _, a := range apps {
 			fa = append(fa, core.RepoForgeApp{Subpath: a, Name: a})
 		}
-		require.NoError(t, f.repo.SetRepoForgeApps(f.ctx, "repo-"+id, fa, true))
+		require.NoError(t, rowreads.Of(f.repo).SetRepoForgeApps(f.ctx, "repo-"+id, fa, true))
 		if deleted {
 			_, err := f.repo.ORM().Bun().NewRaw(`UPDATE projects SET delete_after = now() + interval '7 days' WHERE id = ?`, id).Exec(f.ctx)
 			require.NoError(t, err)

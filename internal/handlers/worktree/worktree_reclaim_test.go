@@ -316,7 +316,7 @@ func newMultiRepoEnv(t *testing.T) (*reclaimEnv, []string) {
 		require.NoError(t, os.WriteFile(filepath.Join(p, "a.txt"), []byte(name+"\n"), 0o644))
 		gitIn(t, p, "add", ".")
 		gitIn(t, p, "commit", "-q", "-m", "init")
-		require.NoError(t, e.repo.CreateRepo(e.ctx, &core.Repo{ID: uuid.NewString(), ProjectID: e.project.ID, Name: name, RelativePath: name, CreatedAt: now, UpdatedAt: now}))
+		require.NoError(t, rowreads.Of(e.repo).CreateRepo(e.ctx, &core.Repo{ID: uuid.NewString(), ProjectID: e.project.ID, Name: name, RelativePath: name, CreatedAt: now, UpdatedAt: now}))
 		repoPaths = append(repoPaths, p)
 	}
 	return e, repoPaths

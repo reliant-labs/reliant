@@ -82,8 +82,31 @@ func New(cfg Config) *Limiter {
 	// daemon rollback and hierarchy recreation required for that.
 	if err := enableController(l.root, l.commands, "memory"); err != nil {
 		logging.Warn("proctree: cannot enable the memory controller for command cgroups; heavy commands run without a memory bound", "error", err)
+	} else if cfg.CgroupRoot == "" {
+		l.protectDaemon()
 	}
 	return l
+}
+
+// protectDaemon claims the daemon's memory reservation on its own cgroup,
+// the root's self/ (daemon_memory_linux.go), and says when it cannot hold.
+func (l *Limiter) protectDaemon() {
+	own := ownCgroup()
+	if own == "" || filepath.Join(cgroupFS, filepath.Dir(own)) != l.root {
+		return
+	}
+	p, err := protectDaemonMemory(cgroupFS, own, hostMemoryBytes())
+	switch {
+	case err != nil:
+		logging.Warn("proctree: cannot reserve the daemon's memory; a machine out of memory can stall it until its gateway drops it", "error", err)
+	case p.bytes == 0:
+	case p.withheldBy != "":
+		logging.Warn("proctree: the daemon's memory reservation has no effect: an ancestor cgroup grants no memory protection, "+
+			"so a machine out of memory can stall the daemon until its gateway drops it (set MemoryMin= on that unit or slice)",
+			"reserved_bytes", p.bytes, "ancestor", p.withheldBy)
+	default:
+		logging.Info("proctree: reserved memory for the daemon", "reserved_bytes", p.bytes, "cgroup", own)
+	}
 }
 
 // enableController enables controller ctl for the command cgroups. With cpu,

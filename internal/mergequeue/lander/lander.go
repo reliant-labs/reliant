@@ -62,29 +62,20 @@ var (
 	ErrNotLandable = errors.New("lander: the batch is not landable")
 )
 
-// Store is the queue state the lander reads and writes: every method is
-// pipelinestore.Repo's of the same name (internal/db/pipeline_*.go,
-// internal/store/pipeline_*_repo_ext.go).
+// Store is the pipeline state the lander reads and writes beside the queue's
+// own tables: every method is pipelinestore.Repo's of the same name
+// (internal/store/pipeline_*_repo_ext.go). The queue's tables are [Deps.Queue], its PR
+// record reads [Deps.Records] and each PR's pipeline row [Deps.PRs].
 type Store interface {
 	GetPipelineRepo(ctx context.Context, id string) (*core.PipelineRepo, error)
 	SetPipelineRepoQueueState(ctx context.Context, id string, version int64, state core.PipelineQueueState, pausedBy string) (*core.PipelineRepo, error)
-	// GetQueuePRRecord is the scheduler's read of a PR record by id (M7,
-	// internal/db/pipeline_queue_scheduler.go).
-	GetQueuePRRecord(ctx context.Context, id string) (*core.PRRecord, error)
+}
+
+// PRs is each landed or ejected PR's pr_pipeline row, which the lander
+// moves on. store.PipelinePrExtStore satisfies it.
+type PRs interface {
 	GetPRPipeline(ctx context.Context, recordID string) (*core.PRPipeline, error)
 	TransitionPRPipeline(ctx context.Context, recordID string, version int64, to core.PRPipeline) (*core.PRPipeline, error)
-
-	ListQueueBatchEntries(ctx context.Context, batchID string) ([]*core.QueueEntry, error)
-	MarkQueueEntryLanded(ctx context.Context, id, landedSHA string) (*core.QueueEntry, error)
-	EjectQueueEntry(ctx context.Context, id string, reason core.QueueEjectReason) (*core.QueueEntry, error)
-	RequeueQueueEntries(ctx context.Context, batchID string) (int64, error)
-
-	GetQueueBatch(ctx context.Context, id string) (*core.QueueBatch, error)
-	CreateQueueBatch(ctx context.Context, b core.QueueBatchNew) (*core.QueueBatch, error)
-	SetQueueBatchState(ctx context.Context, id string, from, to core.QueueBatchState, u core.QueueBatchUpdate) (*core.QueueBatch, error)
-	MarkQueueBatchLanded(ctx context.Context, id, landedSHA string) (*core.QueueBatch, error)
-	PatchQueueBatchVerdict(ctx context.Context, id string, patch json.RawMessage) (*core.QueueBatch, error)
-	InsertMainHealth(ctx context.Context, h core.MainHealthRecord) (*core.MainHealthRecord, error)
 }
 
 // Identity is who a landing writes as.
@@ -208,7 +199,13 @@ type Problem struct {
 
 // Deps are the lander's collaborators.
 type Deps struct {
-	Store       Store
+	Store Store
+	PRs   PRs
+	// Queue is the queue's own tables: queue_entries, queue_batches and
+	// main_health.
+	Queue PipelineQueueExtStore
+	// Records is the queue's reads of PR records.
+	Records     PipelineSchedulerExtStore
 	Credentials Credentials
 	// Verifier gates main after an integrity failure. nil records the verify
 	// batch and leaves it for a person (the queue stays paused).
@@ -216,7 +213,7 @@ type Deps struct {
 	// forge:optional-dep
 	Verifier Verifier
 	// Display shows landings and ejections on GitHub. nil is a
-	// display.Projector over Store.
+	// display.Projector over Queue.
 	//
 	// forge:optional-dep
 	Display Display
@@ -251,8 +248,8 @@ type Lander struct{ d Deps }
 
 // New returns a lander.
 func New(d Deps) (*Lander, error) {
-	if d.Store == nil || d.Credentials == nil {
-		return nil, errors.New("lander: a store and credentials are required")
+	if d.Store == nil || d.PRs == nil || d.Queue == nil || d.Records == nil || d.Credentials == nil {
+		return nil, errors.New("lander: a store, the PR rows, the queue, its records and credentials are required")
 	}
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
@@ -270,7 +267,7 @@ func New(d Deps) (*Lander, error) {
 		d.MaxWait = time.Minute
 	}
 	if d.Display == nil {
-		d.Display = &display.Projector{Store: d.Store, Logger: d.Logger}
+		d.Display = &display.Projector{Store: d.Queue, Logger: d.Logger}
 	}
 	return &Lander{d: d}, nil
 }
@@ -317,7 +314,7 @@ func (l *Lander) Land(ctx context.Context, req Request) (Result, error) {
 	if repo.QueueState == core.PipelineQueuePaused {
 		return Result{}, fmt.Errorf("%w: the queue is paused", ErrNotLandable)
 	}
-	batch, err := l.d.Store.GetQueueBatch(ctx, req.Batch.ID)
+	batch, err := l.d.Queue.GetQueueBatch(ctx, req.Batch.ID)
 	if err != nil {
 		return Result{}, err
 	}
@@ -341,7 +338,7 @@ func (l *Lander) Land(ctx context.Context, req Request) (Result, error) {
 		return g.res, err
 	}
 	for _, e := range req.Entries {
-		rec, err := l.d.Store.GetQueuePRRecord(ctx, e.RecordID)
+		rec, err := l.d.Records.GetQueuePRRecord(ctx, e.RecordID)
 		if err != nil {
 			return g.res, err
 		}
@@ -426,7 +423,7 @@ func (g *landing) run(ctx context.Context) (Result, error) {
 		}
 		// The merge happened: record it before judging it, so the record
 		// matches GitHub whatever the checks say.
-		if _, err := g.l.d.Store.MarkQueueEntryLanded(ctx, e.ID, mergeSHA); err != nil && !errors.Is(err, core.ErrPipelineVersionConflict) {
+		if _, err := g.l.d.Queue.MarkQueueEntryLanded(ctx, e.ID, mergeSHA); err != nil && !errors.Is(err, core.ErrPipelineVersionConflict) {
 			return g.res, err
 		}
 		landedAny = true
@@ -440,10 +437,10 @@ func (g *landing) run(ctx context.Context) (Result, error) {
 		}
 		previous = mergeSHA
 	}
-	if _, err := g.l.d.Store.MarkQueueBatchLanded(ctx, g.batch.ID, previous); err != nil {
+	if _, err := g.l.d.Queue.MarkQueueBatchLanded(ctx, g.batch.ID, previous); err != nil {
 		return g.res, err
 	}
-	if _, err := g.l.d.Store.InsertMainHealth(ctx, core.MainHealthRecord{
+	if _, err := g.l.d.Queue.InsertMainHealth(ctx, core.MainHealthRecord{
 		OrgID: g.repo.OrgID, ProjectID: g.repo.ProjectID, RepoID: g.repo.ID, SHA: previous,
 		Source: core.MainHealthGate, Verdict: core.MainHealthPass, BatchID: g.batch.ID,
 	}); err != nil {
@@ -622,7 +619,7 @@ func (g *landing) stop(ctx context.Context, i int, landedAny bool, p *Problem, e
 
 // eject takes an entry out of the queue, wakes its PR and shows why.
 func (g *landing) eject(ctx context.Context, e *core.QueueEntry, rec *core.PRRecord, reason core.QueueEjectReason, detail string) error {
-	if _, err := g.l.d.Store.EjectQueueEntry(ctx, e.ID, reason); err != nil && !errors.Is(err, core.ErrPipelineVersionConflict) {
+	if _, err := g.l.d.Queue.EjectQueueEntry(ctx, e.ID, reason); err != nil && !errors.Is(err, core.ErrPipelineVersionConflict) {
 		return err
 	}
 	now := g.l.d.Now().UTC()
@@ -639,11 +636,11 @@ func (g *landing) eject(ctx context.Context, e *core.QueueEntry, rec *core.PRRec
 // abandon ends the batch without landing it and puts its unlanded entries
 // back to waiting.
 func (g *landing) abandon(ctx context.Context) error {
-	if _, err := g.l.d.Store.SetQueueBatchState(ctx, g.batch.ID, core.QueueBatchPassed, core.QueueBatchAbandoned, core.QueueBatchUpdate{}); err != nil &&
+	if _, err := g.l.d.Queue.SetQueueBatchState(ctx, g.batch.ID, core.QueueBatchPassed, core.QueueBatchAbandoned, core.QueueBatchUpdate{}); err != nil &&
 		!errors.Is(err, core.ErrPipelineVersionConflict) {
 		return err
 	}
-	n, err := g.l.d.Store.RequeueQueueEntries(ctx, g.batch.ID)
+	n, err := g.l.d.Queue.RequeueQueueEntries(ctx, g.batch.ID)
 	if err != nil {
 		return err
 	}
@@ -691,7 +688,7 @@ func (g *landing) pause(ctx context.Context, p *Problem) (Result, error) {
 	if err := g.record(ctx); err != nil {
 		return g.res, err
 	}
-	verify, err := g.l.d.Store.CreateQueueBatch(ctx, core.QueueBatchNew{
+	verify, err := g.l.d.Queue.CreateQueueBatch(ctx, core.QueueBatchNew{
 		OrgID: g.repo.OrgID, ProjectID: g.repo.ProjectID, RepoID: g.repo.ID, BaseSHA: p.MainSHA,
 		ParentBatchID: g.batch.ID, Kind: core.QueueBatchVerify,
 	})
@@ -711,7 +708,7 @@ func (g *landing) pause(ctx context.Context, p *Problem) (Result, error) {
 }
 
 func (g *landing) verify(ctx context.Context, b *core.QueueBatch, sha string) (Result, error) {
-	st := g.l.d.Store
+	st := g.l.d.Queue
 	b, err := st.SetQueueBatchState(ctx, b.ID, core.QueueBatchBuilding, core.QueueBatchGating, core.QueueBatchUpdate{
 		CandidateSHA: sha, CandidateRef: ghport.BranchRef(baseBranch(g.repo)),
 	})
@@ -876,13 +873,13 @@ const transitionTries = 3
 
 func (g *landing) transition(ctx context.Context, recordID string, change func(*core.PRPipeline)) error {
 	for range transitionTries {
-		p, err := g.l.d.Store.GetPRPipeline(ctx, recordID)
+		p, err := g.l.d.PRs.GetPRPipeline(ctx, recordID)
 		if err != nil || p == nil {
 			return err
 		}
 		to := *p
 		change(&to)
-		_, err = g.l.d.Store.TransitionPRPipeline(ctx, recordID, p.Version, to)
+		_, err = g.l.d.PRs.TransitionPRPipeline(ctx, recordID, p.Version, to)
 		if !errors.Is(err, core.ErrPipelineVersionConflict) {
 			return err
 		}
@@ -921,6 +918,6 @@ func (g *landing) patch(ctx context.Context, doc map[string]any) error {
 	if err != nil {
 		return err
 	}
-	_, err = g.l.d.Store.PatchQueueBatchVerdict(ctx, g.batch.ID, raw)
+	_, err = g.l.d.Queue.PatchQueueBatchVerdict(ctx, g.batch.ID, raw)
 	return err
 }

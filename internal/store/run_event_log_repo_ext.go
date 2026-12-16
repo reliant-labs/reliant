@@ -48,7 +48,7 @@ func ListRunLogEvents(ctx context.Context, db orm.Context, runID string, afterSe
 	return events, nil
 }
 
-// Retention of run_event_log (internal/db/run_retention.go). A run's log is
+// Retention of run_event_log (internal/retention). A run's log is
 // deleted once the run stopped for good before the cutoff and its log has had
 // no event since; its run_event_log_counters row is kept.
 //
@@ -136,6 +136,33 @@ WHERE run_id = $1 AND seq IN (
 		return 0, fmt.Errorf("prune run event log %s: %w", runID, err)
 	}
 	return res.RowsAffected()
+}
+
+// LoadRunLogEvent reads one event of runID's log by its seq; a missing one
+// (its chat was purged) is core.ErrRunLogEventNotFound.
+func LoadRunLogEvent(ctx context.Context, db orm.Context, runID string, seq int64) (*core.RunLogEvent, error) {
+	rows, err := ListRunEventLog(ctx, db,
+		orm.WhereEq(RunEventLogFieldRunID, runID),
+		orm.WhereEq(RunEventLogFieldSeq, seq),
+		orm.WithLimit(1),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load run log event: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, core.ErrRunLogEventNotFound
+	}
+	r := rows[0]
+	version := core.RunLogEventVersion
+	if r.EventVersion != nil {
+		version = int(*r.EventVersion)
+	}
+	return &core.RunLogEvent{
+		RunID: r.RunID, Seq: r.Seq, ChatID: r.ChatID, WorkflowID: r.WorkflowID,
+		Type: core.RunLogEventType(r.EventType), Version: version,
+		SourceKind: r.SourceKind, SourceID: r.SourceID,
+		Payload: r.Payload, OccurredAt: r.OccurredAt,
+	}, nil
 }
 
 // RunEventLogExtra carries fields on RunEventLog that are NOT columns. Every

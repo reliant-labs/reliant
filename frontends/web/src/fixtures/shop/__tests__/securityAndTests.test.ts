@@ -27,8 +27,8 @@ import { VulnerabilityService } from "@/gen/controlplane/services/vulnerability/
 import { CoverageSourceService } from "@/gen/reliant/v1/coverage_source_pb";
 import { vulnerabilityServiceQueries } from "@/hooks/controlplane/vulnerability-service-hooks_gen";
 import { setTransport } from "@/lib/connect";
-import type { DetailRequest, ListRequest, ReleaseRequest, SummaryRequest as VulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/types";
-import { detailOf, detailRequest, findingPageOf, listRequest, releaseOf, releaseRequest, summaryOf as vulnerabilitySummaryOf, summaryRequest as vulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/wire";
+import type { DetailRequest, ListRequest, PortfolioRequest as VulnerabilityPortfolioRequest, ReleaseRequest, SummaryRequest as VulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/types";
+import { detailOf, detailRequest, findingPageOf, listRequest, portfolioOf as vulnerabilityPortfolioOf, portfolioRequest as vulnerabilityPortfolioRequest, releaseOf, releaseRequest, summaryOf as vulnerabilitySummaryOf, summaryRequest as vulnerabilitySummaryRequest } from "@/services/controlPlane/vulnerabilities/wire";
 import { testsServiceQueries } from "@/hooks/controlplane/tests-service-hooks_gen";
 import { onControlPlane } from "@/hooks/test-queries";
 import type { CoverageRequest, FileCoverageRequest, FlakyRequest, PortfolioRequest, ReleaseTestsRequest, RunRequest, RunsRequest, SummaryRequest, TestRequest } from "@/services/controlPlane/tests/types";
@@ -112,6 +112,7 @@ const vulnReads = {
   listVulnerabilities: async (r: ListRequest) => findingPageOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.listVulnerabilities(listRequest(r)))),
   getVulnerability: async (r: DetailRequest) => detailOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.getVulnerability(detailRequest(r)))),
   getReleaseVulnerabilities: async (r: ReleaseRequest) => releaseOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.getReleaseVulnerabilities(releaseRequest(r)))),
+  getVulnerabilityPortfolio: async (r: VulnerabilityPortfolioRequest) => vulnerabilityPortfolioOf(await vulnQueries.fetchQuery(vulnerabilityServiceQueries.getVulnerabilityPortfolio(vulnerabilityPortfolioRequest(r)))),
 };
 
 /** The shop pack's transport, as the demo serves it; every client in this file reaches it. */
@@ -388,6 +389,19 @@ describe("the demo's Tests answers across several projects", () => {
     expect(portfolio.projects).toEqual([]);
     expect(portfolio.totals.projectsWithRuns).toBe(0);
   });
+
+  it("answers the merged runs and flaky lists (projects) with shop's, each row naming its project, and nothing for a set without shop", async () => {
+    const alone = await api().listTestRuns({ ...req, filters: {} });
+    const runs = await api().listTestRuns({ orgId: null, project: "", projects: ["shop", "docs"], filters: {} });
+    expect(runs.runs.map((run) => run.runId)).toEqual(alone.runs.map((run) => run.runId));
+    expect(new Set(runs.runs.map((run) => run.project))).toEqual(new Set(["shop"]));
+    expect(runs.totalCount).toBe(alone.totalCount);
+    const flaky = await api().listFlakyTests({ orgId: null, project: "", projects: ["docs", "shop"], filters: {} });
+    expect(flaky.tests.length).toBeGreaterThan(0);
+    expect(new Set(flaky.tests.map((flake) => flake.project))).toEqual(new Set(["shop"]));
+    const none = await api().listTestRuns({ orgId: null, project: "", projects: ["docs", "mobile-api"], filters: {} });
+    expect(none.runs).toEqual([]);
+  });
 });
 
 describe("the demo's coverage source", () => {
@@ -411,6 +425,7 @@ describe("the demo transport's Security and Tests RPCs", () => {
     listVulnerabilities: () => vulnReads.listVulnerabilities({ ...req, filters: {} }),
     getVulnerability: () => vulnReads.getVulnerability({ ...req, advisoryId: SHOP_ADVISORIES[0]!.advisory.id }),
     getReleaseVulnerabilities: () => vulnReads.getReleaseVulnerabilities({ ...req, version: VERSIONS[0]! }),
+    getVulnerabilityPortfolio: () => vulnReads.getVulnerabilityPortfolio({ orgId: null, projects: ["shop", "docs"] }),
     getTestSummary: () => testsApi.getTestSummary(req),
     listTestRuns: () => testsApi.listTestRuns({ ...req, filters: {} }),
     getTestRun: async () => testsApi.getTestRun({ ...req, runId: (await testsApi.listTestRuns({ ...req, filters: {} })).runs[0]!.runId }),
@@ -425,9 +440,8 @@ describe("the demo transport's Security and Tests RPCs", () => {
 
   it("serves every read the Security and Tests pages' clients make, and nothing else of theirs", () => {
     // A read added without a handler fails here, not as a "Sample data isn't available" page:
-    // Every project Security read has one (paged variants are the same rpcs).
-    // The cross-project portfolio read is not used by these pages.
-    const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite") && name !== "getVulnerabilityPortfolio");
+    // Every Security read has one (paged variants are the same rpcs).
+    const generatedReads = Object.keys(vulnerabilityServiceQueries).filter((name) => !name.endsWith("Infinite"));
     expect(generatedReads.sort()).toEqual(Object.keys(SECURITY_RPCS).sort());
     // Every generated TestsService read is a page's, but the ingest's HasCoverageBlob (CI asks it); the paged reads are their lists'.
     const pageReads = Object.keys(testsServiceQueries).filter((method) => !method.endsWith("Infinite") && method !== "hasCoverageBlob");

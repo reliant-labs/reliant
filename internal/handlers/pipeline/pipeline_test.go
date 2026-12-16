@@ -80,6 +80,7 @@ func newEnv(t *testing.T, enabled bool) *env {
 		Config:   &config.Config{},
 		Pipeline: &configv1.PipelineConfig{Enabled: enabled},
 		Store:    pipelinestore.WithRepo(repo),
+		Queue:    store.NewPipelineQueueExtStore(repo.ORM()),
 		Now:      func() time.Time { return e.now },
 	}))
 	e.project("p-ada", adminID, org)
@@ -288,15 +289,15 @@ func TestPipelineReadsNeedOrgMembership(t *testing.T) {
 		head_sha, snapshot_at, observed_at) VALUES ('rec-1', 'github', ?, ?, ?, 17, 'open', 'aaaa', now(), now())`,
 		install, repoGHID, repoName).Exec(ctx)
 	require.NoError(t, err)
-	_, _, err = e.repo.EnsurePRPipeline(ctx, core.PRPipelineNew{RecordID: "rec-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
+	_, _, err = store.EnsurePRPipeline(ctx, e.repo.ORM(), core.PRPipelineNew{RecordID: "rec-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
 		State: core.PRPipelineAwaitingReview, StateHeadSHA: "aaaa"})
 	require.NoError(t, err)
-	_, _, err = e.repo.EnqueueQueueEntry(ctx, core.QueueEntryNew{ID: "q-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
+	_, _, err = store.EnqueueQueueEntry(ctx, e.repo.ORM(), core.QueueEntryNew{ID: "q-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(),
 		RecordID: "rec-1", HeadSHA: "aaaa", Priority: 50})
 	require.NoError(t, err)
-	batch, err := e.repo.CreateQueueBatch(ctx, core.QueueBatchNew{ID: "b-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(), BaseSHA: "bbbb"})
+	batch, err := store.CreateQueueBatch(ctx, e.repo.ORM(), core.QueueBatchNew{ID: "b-1", OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(), BaseSHA: "bbbb"})
 	require.NoError(t, err)
-	_, err = e.repo.InsertMainHealth(ctx, core.MainHealthRecord{OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(), SHA: "bbbb",
+	_, err = store.InsertMainHealth(ctx, e.repo.ORM(), core.MainHealthRecord{OrgID: org, ProjectID: "p-ada", RepoID: r.GetId(), SHA: "bbbb",
 		Source: core.AllMainHealthSources[0], Verdict: core.AllMainHealthVerdicts[0]})
 	require.NoError(t, err)
 

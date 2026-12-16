@@ -121,6 +121,9 @@ type daemonClient struct {
 	// results holds each tool result until a gateway acknowledges it, so a
 	// result finished while the daemon was between streams still arrives.
 	results resultOutbox
+	// chatCalls counts the running tool calls per chat, for the owner's
+	// restart guard (chat_calls.go, upgrade_owner.go).
+	chatCalls chatCalls
 
 	cancelMu    sync.Mutex
 	cancelByReq map[string]context.CancelFunc
@@ -1563,30 +1566,18 @@ func (d *daemonClient) receiveSession(
 func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySession, msg *reliantv1.ServerMessage) error {
 	if isActivity(msg) {
 		d.upgrade.markActivity() // an auto-update waits for a quiet moment
+		if isTerminalActivity(msg) {
+			d.upgrade.markTerminalActivity() // and even an overdue one for idle terminals
+		}
 	}
 	switch m := msg.Message.(type) {
 	case *reliantv1.ServerMessage_ToolRequest:
 		if m.ToolRequest == nil {
 			return nil
 		}
-		// Draining for a restart: refused unrun, before it is recorded, so
-		// the same request id runs normally once the daemon is back.
-		if d.upgrade.refusing() {
-			d.refuseForUpgrade(s, m.ToolRequest)
-			return nil
+		if run := d.prepareToolRequest(s, m.ToolRequest); run != nil {
+			go run()
 		}
-		// Recorded before the goroutine starts, so a status question that
-		// arrives right behind the request already finds it running. A
-		// request id this daemon already ran is never run again
-		// (result_once.go).
-		if known, fresh := d.results.begin(m.ToolRequest.RequestId); !fresh {
-			d.answerRepeatedRequest(s, m.ToolRequest.RequestId, known)
-			return nil
-		}
-		if s != nil && m.ToolRequest.RequestId != "" {
-			s.inFlight.Add(1) // until a gateway acknowledges the result
-		}
-		go d.executeTool(s, m.ToolRequest)
 		return nil
 
 	case *reliantv1.ServerMessage_ToolResultAck:
@@ -1760,7 +1751,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 		// process-output subscribe case below). The PTY buffered its initial
 		// shell prompt until now, so the prompt is delivered once the pump reads.
 		if sid := m.TerminalOutputSubscribe.GetSessionId(); sid != "" {
-			d.startTerminalOutputPump(sid)
+			d.startTerminalOutputPump(streamContext(m.TerminalOutputSubscribe.GetTraceContext()), sid)
 		}
 		return nil
 
@@ -1878,10 +1869,11 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		}
 		if sendErr := d.reply(s, &reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_DaemonCommandResponse{DaemonCommandResponse: &reliantv1.DaemonCommandResponse{
-				RequestId:   req.RequestId,
-				CommandType: req.CommandType,
-				Success:     true,
-				Payload:     payload,
+				RequestId:    req.RequestId,
+				CommandType:  req.CommandType,
+				Success:      true,
+				Payload:      payload,
+				TraceContext: echoTraceContext(req.GetTraceContext()),
 			}},
 		}); sendErr != nil {
 			logSendFailure(logPrefix+" Failed to send tool status", sendErr, "request_id", req.RequestId)
@@ -1898,8 +1890,8 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
-	if !d.upgrade.beginCommand() {
-		d.sendCommandFailure(s, req, errors.New("this machine is restarting for an update; retry after the restart"))
+	if !d.upgrade.beginCommand(req.CommandType) {
+		d.sendCommandFailure(s, req, fmt.Errorf("this machine is restarting and does not start %s until it is back; retry after the restart", req.CommandType))
 		return
 	}
 	defer d.upgrade.endCommand()
@@ -1951,6 +1943,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 				// The gateway's span splits the round trip with it: the
 				// daemon exports no spans of its own.
 				HandlerElapsedMs: time.Since(start).Milliseconds(),
+				TraceContext:     echoTraceContext(req.GetTraceContext()),
 			},
 		},
 	}
@@ -2106,6 +2099,7 @@ func (d *daemonClient) sendCommandFailure(s *gatewaySession, req *reliantv1.Daem
 				CommandType:  req.CommandType,
 				Success:      false,
 				ErrorMessage: cause.Error(),
+				TraceContext: echoTraceContext(req.GetTraceContext()),
 			},
 		},
 	}
@@ -2262,6 +2256,61 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 	return otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier(req.GetTraceContext()))
 }
 
+// prepareToolRequest registers fresh work before dispatch. The restart guard
+// and drain transition use the same lock, so neither can miss an accepted chat.
+// The returned execution owns the registration, including all early returns.
+func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.ToolRequest) func() {
+	var chatContext struct {
+		ChatID string `json:"chat_id"`
+	}
+	_ = json.Unmarshal([]byte(req.GetContextJson()), &chatContext)
+	d.upgrade.mu.Lock()
+	if d.upgrade.draining {
+		d.upgrade.mu.Unlock()
+		d.refuseForUpgrade(s, req)
+		return nil
+	}
+	known, fresh := d.results.begin(req.RequestId)
+	if !fresh {
+		d.upgrade.mu.Unlock()
+		d.answerRepeatedRequest(s, req.RequestId, known)
+		return nil
+	}
+	end := d.chatCalls.begin(chatContext.ChatID)
+	d.upgrade.mu.Unlock()
+	if s != nil && req.RequestId != "" {
+		s.inFlight.Add(1) // until a gateway acknowledges the result
+	}
+	return func() {
+		defer end()
+		d.executeTool(s, req)
+	}
+}
+
+// streamContext is dispatchContext for a streamed message — terminal input,
+// resize, an output subscribe — whose trace_context the gateway sets from the
+// span that forwarded it: log lines written for it carry that trace_id. Empty
+// from a gateway that predates the field: a bare background context.
+func streamContext(traceContext map[string]string) context.Context {
+	if len(traceContext) == 0 {
+		return context.Background()
+	}
+	return otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier(traceContext))
+}
+
+// echoTraceContext is what a response to a request carrying traceContext
+// echoes back to the gateway: its traceparent alone. The daemon originates no
+// trace context and sends nothing it was not handed; tracestate and baggage
+// are not repeated, since the gateway reads ids only (it does not trust a
+// daemon's context further). Nil when the request carried none.
+func echoTraceContext(traceContext map[string]string) map[string]string {
+	tp := traceContext["traceparent"]
+	if tp == "" {
+		return nil
+	}
+	return map[string]string{"traceparent": tp}
+}
+
 func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest) {
 	if req == nil {
 		return
@@ -2315,7 +2364,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 		if err := d.results.markRunStep(req.RequestId, time.Duration(req.TimeoutMs)*time.Millisecond); err != nil {
 			logging.Warn(logPrefix+" Not running a run step: its tombstone could not be persisted",
 				"request_id", req.RequestId, "error", err)
-			d.sendToolResult(s, req.RequestId, failClosedRunStep(req.RequestId, err))
+			d.sendToolResultFor(s, req, failClosedRunStep(req.RequestId, err))
 			return
 		}
 	}
@@ -2337,7 +2386,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// that worktree, and a worktree being retired refuses it.
 	releaseRecovery, admissionErr := beginRecoveryWorkIn(workspaceRoot)
 	if admissionErr != nil {
-		d.sendToolResult(s, req.RequestId, &toolexec.ExecutionResult{
+		d.sendToolResultFor(s, req, &toolexec.ExecutionResult{
 			Success: false, IsError: true, Content: admissionErr.Error(),
 			ErrorMessage: admissionErr.Error(), ErrorCode: toolexec.ErrorCodeRecoveryFinalizing,
 		})
@@ -2345,7 +2394,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	}
 	defer releaseRecovery()
 	if refused := d.guard.preflight(workspaceRoot); refused != nil {
-		d.sendToolResult(s, req.RequestId, refused)
+		d.sendToolResultFor(s, req, refused)
 		return
 	}
 
@@ -2415,7 +2464,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	}
 
 	logToolFinished(req.ToolName, result, time.Since(toolStart))
-	d.sendToolResult(s, req.RequestId, result)
+	d.sendToolResultFor(s, req, result)
 }
 
 // toolResponse is the wire reply to a tool request.

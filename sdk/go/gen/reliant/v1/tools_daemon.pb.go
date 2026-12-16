@@ -1527,7 +1527,16 @@ type ToolResponse struct {
 	// rendered page). Without them a daemon-placed tool's media reached the
 	// model as its text caption only. Empty from a daemon that predates the
 	// field; a server that predates it ignores them.
-	Media         []*ToolResponseMedia `protobuf:"bytes,9,rep,name=media,proto3" json:"media,omitempty"`
+	Media []*ToolResponseMedia `protobuf:"bytes,9,rep,name=media,proto3" json:"media,omitempty"`
+	// The traceparent of the ToolRequest this answers (its trace_context),
+	// echoed by the daemon and kept with the held result, so a result
+	// redelivered on a later stream, or after a daemon restart, can be linked
+	// back to the dispatch that caused it. The daemon only echoes: it
+	// originates no trace context. The gateway treats it as untrusted, reads
+	// its trace and span ids only (never its sampled flag, tracestate or
+	// baggage) and uses them as a span link, never as a parent. Empty from a
+	// daemon that predates the field.
+	TraceContext  map[string]string `protobuf:"bytes,10,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1621,6 +1630,13 @@ func (x *ToolResponse) GetBackgrounded() bool {
 func (x *ToolResponse) GetMedia() []*ToolResponseMedia {
 	if x != nil {
 		return x.Media
+	}
+	return nil
+}
+
+func (x *ToolResponse) GetTraceContext() map[string]string {
+	if x != nil {
+		return x.TraceContext
 	}
 	return nil
 }
@@ -6412,8 +6428,12 @@ type DaemonCommandResponse struct {
 	// trip is the stream in both directions and the daemon's send backlog.
 	// 0 when the daemon refused the command before running it.
 	HandlerElapsedMs int64 `protobuf:"varint,7,opt,name=handler_elapsed_ms,json=handlerElapsedMs,proto3" json:"handler_elapsed_ms,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The traceparent of the DaemonCommandRequest this answers, echoed by the
+	// daemon (ToolResponse.trace_context has the same rules: untrusted, ids
+	// only, a link at most). Empty from a daemon that predates the field.
+	TraceContext  map[string]string `protobuf:"bytes,8,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DaemonCommandResponse) Reset() {
@@ -6488,11 +6508,22 @@ func (x *DaemonCommandResponse) GetHandlerElapsedMs() int64 {
 	return 0
 }
 
+func (x *DaemonCommandResponse) GetTraceContext() map[string]string {
+	if x != nil {
+		return x.TraceContext
+	}
+	return nil
+}
+
 // TerminalInputMessage sends raw PTY input bytes (server -> daemon)
 type TerminalInputMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"` // Raw PTY input bytes
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Data      []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"` // Raw PTY input bytes
+	// W3C trace context of the gateway span that forwarded this input, as
+	// ToolRequest.trace_context. The daemon continues it in its log lines.
+	// Empty from a gateway that predates the field.
+	TraceContext  map[string]string `protobuf:"bytes,3,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6541,12 +6572,22 @@ func (x *TerminalInputMessage) GetData() []byte {
 	return nil
 }
 
+func (x *TerminalInputMessage) GetTraceContext() map[string]string {
+	if x != nil {
+		return x.TraceContext
+	}
+	return nil
+}
+
 // TerminalResizeMessage requests a terminal resize (server -> daemon)
 type TerminalResizeMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	Cols          uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	Cols      uint32                 `protobuf:"varint,2,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows      uint32                 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	// W3C trace context of the gateway span that forwarded this resize, as
+	// TerminalInputMessage.trace_context.
+	TraceContext  map[string]string `protobuf:"bytes,4,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6600,6 +6641,13 @@ func (x *TerminalResizeMessage) GetRows() uint32 {
 		return x.Rows
 	}
 	return 0
+}
+
+func (x *TerminalResizeMessage) GetTraceContext() map[string]string {
+	if x != nil {
+		return x.TraceContext
+	}
+	return nil
 }
 
 // TerminalOutputMessage sends raw PTY output bytes (daemon -> server)
@@ -6729,8 +6777,12 @@ func (x *TerminalSessionEvent) GetPid() int32 {
 // starting the PTY output pump until this arrives, so the initial shell prompt
 // is buffered until the full subscriber chain is established.
 type TerminalOutputSubscribeMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// W3C trace context of the gateway span that forwarded this subscribe, as
+	// TerminalInputMessage.trace_context: the daemon continues it in the log
+	// lines of the output pump it starts.
+	TraceContext  map[string]string `protobuf:"bytes,2,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6772,11 +6824,21 @@ func (x *TerminalOutputSubscribeMessage) GetSessionId() string {
 	return ""
 }
 
+func (x *TerminalOutputSubscribeMessage) GetTraceContext() map[string]string {
+	if x != nil {
+		return x.TraceContext
+	}
+	return nil
+}
+
 // ProcessOutputSubscribeMessage subscribes to a process's output (server -> daemon)
 type ProcessOutputSubscribeMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProcessId     string                 `protobuf:"bytes,1,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
-	NewOnly       bool                   `protobuf:"varint,2,opt,name=new_only,json=newOnly,proto3" json:"new_only,omitempty"` // If true, skip existing output
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProcessId string                 `protobuf:"bytes,1,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	NewOnly   bool                   `protobuf:"varint,2,opt,name=new_only,json=newOnly,proto3" json:"new_only,omitempty"` // If true, skip existing output
+	// W3C trace context of the gateway span that forwarded this subscribe, as
+	// TerminalOutputSubscribeMessage.trace_context.
+	TraceContext  map[string]string `protobuf:"bytes,3,rep,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6823,6 +6885,13 @@ func (x *ProcessOutputSubscribeMessage) GetNewOnly() bool {
 		return x.NewOnly
 	}
 	return false
+}
+
+func (x *ProcessOutputSubscribeMessage) GetTraceContext() map[string]string {
+	if x != nil {
+		return x.TraceContext
+	}
+	return nil
 }
 
 // ProcessOutputUnsubscribeMessage unsubscribes from a process's output (server -> daemon)
@@ -7056,7 +7125,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a@\n" +
 	"\x12MachineLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb5\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc7\x03\n" +
 	"\fToolResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x18\n" +
@@ -7068,7 +7137,12 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\a \x01(\tR\terrorCode\x12\"\n" +
 	"\fbackgrounded\x18\b \x01(\bR\fbackgrounded\x123\n" +
-	"\x05media\x18\t \x03(\v2\x1d.reliant.v1.ToolResponseMediaR\x05media\"X\n" +
+	"\x05media\x18\t \x03(\v2\x1d.reliant.v1.ToolResponseMediaR\x05media\x12O\n" +
+	"\rtrace_context\x18\n" +
+	" \x03(\v2*.reliant.v1.ToolResponse.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\x11TraceContextEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"X\n" +
 	"\x11ToolResponseMedia\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x12\n" +
@@ -7506,7 +7580,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\texec_mode\x18\x04 \x01(\tR\bexecMode\x12%\n" +
 	"\x0eexec_allowlist\x18\x05 \x03(\tR\rexecAllowlist\x12\x1d\n" +
 	"\n" +
-	"expires_at\x18\x06 \x01(\tR\texpiresAt\"\xe0\x01\n" +
+	"expires_at\x18\x06 \x01(\tR\texpiresAt\"\xfb\x02\n" +
 	"\x15DaemonCommandResponse\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12!\n" +
@@ -7514,16 +7588,28 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\asuccess\x18\x03 \x01(\bR\asuccess\x12\x18\n" +
 	"\apayload\x18\x04 \x01(\fR\apayload\x12#\n" +
 	"\rerror_message\x18\x05 \x01(\tR\ferrorMessage\x12,\n" +
-	"\x12handler_elapsed_ms\x18\a \x01(\x03R\x10handlerElapsedMs\"I\n" +
+	"\x12handler_elapsed_ms\x18\a \x01(\x03R\x10handlerElapsedMs\x12X\n" +
+	"\rtrace_context\x18\b \x03(\v23.reliant.v1.DaemonCommandResponse.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\x11TraceContextEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe3\x01\n" +
 	"\x14TerminalInputMessage\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"^\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12W\n" +
+	"\rtrace_context\x18\x03 \x03(\v22.reliant.v1.TerminalInputMessage.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\x11TraceContextEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf9\x01\n" +
 	"\x15TerminalResizeMessage\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
 	"\x04cols\x18\x02 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\x03 \x01(\rR\x04rows\"J\n" +
+	"\x04rows\x18\x03 \x01(\rR\x04rows\x12X\n" +
+	"\rtrace_context\x18\x04 \x03(\v23.reliant.v1.TerminalResizeMessage.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\x11TraceContextEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"J\n" +
 	"\x15TerminalOutputMessage\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x12\n" +
@@ -7539,14 +7625,22 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12EVENT_TYPE_CREATED\x10\x01\x12\x15\n" +
 	"\x11EVENT_TYPE_CLOSED\x10\x02\x12\x14\n" +
-	"\x10EVENT_TYPE_ERROR\x10\x03\"?\n" +
+	"\x10EVENT_TYPE_ERROR\x10\x03\"\xe3\x01\n" +
 	"\x1eTerminalOutputSubscribeMessage\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"Y\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12a\n" +
+	"\rtrace_context\x18\x02 \x03(\v2<.reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\x11TraceContextEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfc\x01\n" +
 	"\x1dProcessOutputSubscribeMessage\x12\x1d\n" +
 	"\n" +
 	"process_id\x18\x01 \x01(\tR\tprocessId\x12\x19\n" +
-	"\bnew_only\x18\x02 \x01(\bR\anewOnly\"@\n" +
+	"\bnew_only\x18\x02 \x01(\bR\anewOnly\x12`\n" +
+	"\rtrace_context\x18\x03 \x03(\v2;.reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntryR\ftraceContext\x1a?\n" +
+	"\x11TraceContextEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"@\n" +
 	"\x1fProcessOutputUnsubscribeMessage\x12\x1d\n" +
 	"\n" +
 	"process_id\x18\x01 \x01(\tR\tprocessId\"\xc0\x01\n" +
@@ -7605,7 +7699,7 @@ func file_reliant_v1_tools_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_tools_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_reliant_v1_tools_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
+var file_reliant_v1_tools_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
 var file_reliant_v1_tools_daemon_proto_goTypes = []any{
 	(FileChangeType)(0),                     // 0: reliant.v1.FileChangeType
 	(DaemonUpgradeState)(0),                 // 1: reliant.v1.DaemonUpgradeState
@@ -7688,11 +7782,17 @@ var file_reliant_v1_tools_daemon_proto_goTypes = []any{
 	nil,                                     // 78: reliant.v1.LocalModelHTTPChunk.HeadersEntry
 	nil,                                     // 79: reliant.v1.DaemonRegister.LabelsEntry
 	nil,                                     // 80: reliant.v1.DaemonRegister.MachineLabelsEntry
-	nil,                                     // 81: reliant.v1.ToolRequest.TraceContextEntry
-	nil,                                     // 82: reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
-	nil,                                     // 83: reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
-	nil,                                     // 84: reliant.v1.IndexedSkill.MetadataEntry
-	nil,                                     // 85: reliant.v1.DaemonCommandRequest.TraceContextEntry
+	nil,                                     // 81: reliant.v1.ToolResponse.TraceContextEntry
+	nil,                                     // 82: reliant.v1.ToolRequest.TraceContextEntry
+	nil,                                     // 83: reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
+	nil,                                     // 84: reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
+	nil,                                     // 85: reliant.v1.IndexedSkill.MetadataEntry
+	nil,                                     // 86: reliant.v1.DaemonCommandRequest.TraceContextEntry
+	nil,                                     // 87: reliant.v1.DaemonCommandResponse.TraceContextEntry
+	nil,                                     // 88: reliant.v1.TerminalInputMessage.TraceContextEntry
+	nil,                                     // 89: reliant.v1.TerminalResizeMessage.TraceContextEntry
+	nil,                                     // 90: reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntry
+	nil,                                     // 91: reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntry
 }
 var file_reliant_v1_tools_daemon_proto_depIdxs = []int32{
 	16, // 0: reliant.v1.DaemonMessage.register:type_name -> reliant.v1.DaemonRegister
@@ -7717,80 +7817,86 @@ var file_reliant_v1_tools_daemon_proto_depIdxs = []int32{
 	79, // 19: reliant.v1.DaemonRegister.labels:type_name -> reliant.v1.DaemonRegister.LabelsEntry
 	80, // 20: reliant.v1.DaemonRegister.machine_labels:type_name -> reliant.v1.DaemonRegister.MachineLabelsEntry
 	18, // 21: reliant.v1.ToolResponse.media:type_name -> reliant.v1.ToolResponseMedia
-	25, // 22: reliant.v1.DaemonHeartbeat.disk:type_name -> reliant.v1.DiskReport
-	30, // 23: reliant.v1.DaemonHeartbeat.health:type_name -> reliant.v1.MachineHealth
-	24, // 24: reliant.v1.DaemonHeartbeat.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
-	20, // 25: reliant.v1.DaemonHeartbeat.machine_stats:type_name -> reliant.v1.MachineStats
-	21, // 26: reliant.v1.DaemonHeartbeat.process_stats:type_name -> reliant.v1.DaemonProcessStats
-	22, // 27: reliant.v1.DaemonHeartbeat.cgroup_stats:type_name -> reliant.v1.DaemonCgroupStats
-	20, // 28: reliant.v1.DaemonResourceStats.machine:type_name -> reliant.v1.MachineStats
-	21, // 29: reliant.v1.DaemonResourceStats.process:type_name -> reliant.v1.DaemonProcessStats
-	22, // 30: reliant.v1.DaemonResourceStats.cgroup:type_name -> reliant.v1.DaemonCgroupStats
-	1,  // 31: reliant.v1.DaemonUpgradeStatus.state:type_name -> reliant.v1.DaemonUpgradeState
-	31, // 32: reliant.v1.DiskReport.volumes:type_name -> reliant.v1.DiskVolume
-	28, // 33: reliant.v1.DiskReport.processes:type_name -> reliant.v1.ProcessReport
-	26, // 34: reliant.v1.DiskReport.worktree_reclaim:type_name -> reliant.v1.WorktreeReclaimProposals
-	27, // 35: reliant.v1.WorktreeReclaimProposals.proposals:type_name -> reliant.v1.WorktreeReclaimProposal
-	29, // 36: reliant.v1.ProcessReport.top:type_name -> reliant.v1.ProcessTree
-	2,  // 37: reliant.v1.MachineHealth.state:type_name -> reliant.v1.MachineHealthState
-	32, // 38: reliant.v1.DiskVolume.consumers:type_name -> reliant.v1.DiskConsumer
-	3,  // 39: reliant.v1.DiskVolume.guard:type_name -> reliant.v1.DiskGuardState
-	38, // 40: reliant.v1.ServerMessage.tool_request:type_name -> reliant.v1.ToolRequest
-	39, // 41: reliant.v1.ServerMessage.heartbeat:type_name -> reliant.v1.ServerHeartbeat
-	40, // 42: reliant.v1.ServerMessage.registration_ack:type_name -> reliant.v1.RegistrationAck
-	60, // 43: reliant.v1.ServerMessage.tool_cancel:type_name -> reliant.v1.ToolExecutionCancel
-	41, // 44: reliant.v1.ServerMessage.load_project_configs:type_name -> reliant.v1.LoadProjectConfigsRequest
-	43, // 45: reliant.v1.ServerMessage.watch_project_configs:type_name -> reliant.v1.WatchProjectConfigsRequest
-	44, // 46: reliant.v1.ServerMessage.unwatch_project_configs:type_name -> reliant.v1.UnwatchProjectConfigsRequest
-	64, // 47: reliant.v1.ServerMessage.kill_process:type_name -> reliant.v1.DaemonKillProcessRequest
-	66, // 48: reliant.v1.ServerMessage.daemon_command:type_name -> reliant.v1.DaemonCommandRequest
-	69, // 49: reliant.v1.ServerMessage.terminal_input:type_name -> reliant.v1.TerminalInputMessage
-	70, // 50: reliant.v1.ServerMessage.terminal_resize:type_name -> reliant.v1.TerminalResizeMessage
-	74, // 51: reliant.v1.ServerMessage.process_output_subscribe:type_name -> reliant.v1.ProcessOutputSubscribeMessage
-	75, // 52: reliant.v1.ServerMessage.process_output_unsubscribe:type_name -> reliant.v1.ProcessOutputUnsubscribeMessage
-	73, // 53: reliant.v1.ServerMessage.terminal_output_subscribe:type_name -> reliant.v1.TerminalOutputSubscribeMessage
-	35, // 54: reliant.v1.ServerMessage.hello:type_name -> reliant.v1.GatewayHello
-	61, // 55: reliant.v1.ServerMessage.tool_background:type_name -> reliant.v1.ToolExecutionBackground
-	13, // 56: reliant.v1.ServerMessage.local_model_http_request:type_name -> reliant.v1.LocalModelHTTPRequest
-	14, // 57: reliant.v1.ServerMessage.local_model_http_cancel:type_name -> reliant.v1.LocalModelHTTPCancel
-	12, // 58: reliant.v1.ServerMessage.local_model_refresh:type_name -> reliant.v1.LocalModelRefresh
-	36, // 59: reliant.v1.ServerMessage.drain:type_name -> reliant.v1.GatewayDrain
-	37, // 60: reliant.v1.ServerMessage.tool_result_ack:type_name -> reliant.v1.ToolResultAck
-	34, // 61: reliant.v1.ServerMessage.restart_requested:type_name -> reliant.v1.RestartRequested
-	4,  // 62: reliant.v1.RestartRequested.urgency:type_name -> reliant.v1.RestartUrgency
-	81, // 63: reliant.v1.ToolRequest.trace_context:type_name -> reliant.v1.ToolRequest.TraceContextEntry
-	45, // 64: reliant.v1.LoadProjectConfigsResponse.snapshot:type_name -> reliant.v1.ProjectConfigSnapshot
-	82, // 65: reliant.v1.ProjectConfigSnapshot.mcp_configs:type_name -> reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
-	54, // 66: reliant.v1.ProjectConfigSnapshot.workflows:type_name -> reliant.v1.IndexedWorkflow
-	55, // 67: reliant.v1.ProjectConfigSnapshot.presets:type_name -> reliant.v1.IndexedPreset
-	56, // 68: reliant.v1.ProjectConfigSnapshot.scenarios:type_name -> reliant.v1.IndexedScenario
-	57, // 69: reliant.v1.ProjectConfigSnapshot.skills:type_name -> reliant.v1.IndexedSkill
-	83, // 70: reliant.v1.ProjectConfigSnapshot.repo_memories_md:type_name -> reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
-	49, // 71: reliant.v1.ProjectConfigSnapshot.repo_states:type_name -> reliant.v1.SyncedRepoState
-	46, // 72: reliant.v1.ProjectConfigSnapshot.forge_apps:type_name -> reliant.v1.SyncedForgeApps
-	47, // 73: reliant.v1.SyncedForgeApps.repos:type_name -> reliant.v1.SyncedRepoForgeApps
-	48, // 74: reliant.v1.SyncedRepoForgeApps.apps:type_name -> reliant.v1.SyncedForgeApp
-	51, // 75: reliant.v1.ProjectConfigDelta.changed_files:type_name -> reliant.v1.ChangedFile
-	45, // 76: reliant.v1.ProjectConfigDelta.snapshot_if_compacted:type_name -> reliant.v1.ProjectConfigSnapshot
-	0,  // 77: reliant.v1.ChangedFile.change_type:type_name -> reliant.v1.FileChangeType
-	84, // 78: reliant.v1.IndexedSkill.metadata:type_name -> reliant.v1.IndexedSkill.MetadataEntry
-	59, // 79: reliant.v1.ProjectDiscovery.projects:type_name -> reliant.v1.DiscoveredProject
-	67, // 80: reliant.v1.DaemonCommandRequest.policy:type_name -> reliant.v1.ConnectorPolicy
-	85, // 81: reliant.v1.DaemonCommandRequest.trace_context:type_name -> reliant.v1.DaemonCommandRequest.TraceContextEntry
-	5,  // 82: reliant.v1.TerminalSessionEvent.event_type:type_name -> reliant.v1.TerminalSessionEvent.EventType
-	8,  // 83: reliant.v1.ToolsDaemonService.ConnectDaemon:input_type -> reliant.v1.DaemonMessage
-	33, // 84: reliant.v1.ToolsDaemonService.ConnectGateway:input_type -> reliant.v1.ServerMessage
-	62, // 85: reliant.v1.ToolsDaemonService.ReportToolResult:input_type -> reliant.v1.ReportToolResultRequest
-	6,  // 86: reliant.v1.ToolsDaemonService.WhoAmI:input_type -> reliant.v1.WhoAmIRequest
-	33, // 87: reliant.v1.ToolsDaemonService.ConnectDaemon:output_type -> reliant.v1.ServerMessage
-	8,  // 88: reliant.v1.ToolsDaemonService.ConnectGateway:output_type -> reliant.v1.DaemonMessage
-	63, // 89: reliant.v1.ToolsDaemonService.ReportToolResult:output_type -> reliant.v1.ReportToolResultResponse
-	7,  // 90: reliant.v1.ToolsDaemonService.WhoAmI:output_type -> reliant.v1.WhoAmIResponse
-	87, // [87:91] is the sub-list for method output_type
-	83, // [83:87] is the sub-list for method input_type
-	83, // [83:83] is the sub-list for extension type_name
-	83, // [83:83] is the sub-list for extension extendee
-	0,  // [0:83] is the sub-list for field type_name
+	81, // 22: reliant.v1.ToolResponse.trace_context:type_name -> reliant.v1.ToolResponse.TraceContextEntry
+	25, // 23: reliant.v1.DaemonHeartbeat.disk:type_name -> reliant.v1.DiskReport
+	30, // 24: reliant.v1.DaemonHeartbeat.health:type_name -> reliant.v1.MachineHealth
+	24, // 25: reliant.v1.DaemonHeartbeat.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
+	20, // 26: reliant.v1.DaemonHeartbeat.machine_stats:type_name -> reliant.v1.MachineStats
+	21, // 27: reliant.v1.DaemonHeartbeat.process_stats:type_name -> reliant.v1.DaemonProcessStats
+	22, // 28: reliant.v1.DaemonHeartbeat.cgroup_stats:type_name -> reliant.v1.DaemonCgroupStats
+	20, // 29: reliant.v1.DaemonResourceStats.machine:type_name -> reliant.v1.MachineStats
+	21, // 30: reliant.v1.DaemonResourceStats.process:type_name -> reliant.v1.DaemonProcessStats
+	22, // 31: reliant.v1.DaemonResourceStats.cgroup:type_name -> reliant.v1.DaemonCgroupStats
+	1,  // 32: reliant.v1.DaemonUpgradeStatus.state:type_name -> reliant.v1.DaemonUpgradeState
+	31, // 33: reliant.v1.DiskReport.volumes:type_name -> reliant.v1.DiskVolume
+	28, // 34: reliant.v1.DiskReport.processes:type_name -> reliant.v1.ProcessReport
+	26, // 35: reliant.v1.DiskReport.worktree_reclaim:type_name -> reliant.v1.WorktreeReclaimProposals
+	27, // 36: reliant.v1.WorktreeReclaimProposals.proposals:type_name -> reliant.v1.WorktreeReclaimProposal
+	29, // 37: reliant.v1.ProcessReport.top:type_name -> reliant.v1.ProcessTree
+	2,  // 38: reliant.v1.MachineHealth.state:type_name -> reliant.v1.MachineHealthState
+	32, // 39: reliant.v1.DiskVolume.consumers:type_name -> reliant.v1.DiskConsumer
+	3,  // 40: reliant.v1.DiskVolume.guard:type_name -> reliant.v1.DiskGuardState
+	38, // 41: reliant.v1.ServerMessage.tool_request:type_name -> reliant.v1.ToolRequest
+	39, // 42: reliant.v1.ServerMessage.heartbeat:type_name -> reliant.v1.ServerHeartbeat
+	40, // 43: reliant.v1.ServerMessage.registration_ack:type_name -> reliant.v1.RegistrationAck
+	60, // 44: reliant.v1.ServerMessage.tool_cancel:type_name -> reliant.v1.ToolExecutionCancel
+	41, // 45: reliant.v1.ServerMessage.load_project_configs:type_name -> reliant.v1.LoadProjectConfigsRequest
+	43, // 46: reliant.v1.ServerMessage.watch_project_configs:type_name -> reliant.v1.WatchProjectConfigsRequest
+	44, // 47: reliant.v1.ServerMessage.unwatch_project_configs:type_name -> reliant.v1.UnwatchProjectConfigsRequest
+	64, // 48: reliant.v1.ServerMessage.kill_process:type_name -> reliant.v1.DaemonKillProcessRequest
+	66, // 49: reliant.v1.ServerMessage.daemon_command:type_name -> reliant.v1.DaemonCommandRequest
+	69, // 50: reliant.v1.ServerMessage.terminal_input:type_name -> reliant.v1.TerminalInputMessage
+	70, // 51: reliant.v1.ServerMessage.terminal_resize:type_name -> reliant.v1.TerminalResizeMessage
+	74, // 52: reliant.v1.ServerMessage.process_output_subscribe:type_name -> reliant.v1.ProcessOutputSubscribeMessage
+	75, // 53: reliant.v1.ServerMessage.process_output_unsubscribe:type_name -> reliant.v1.ProcessOutputUnsubscribeMessage
+	73, // 54: reliant.v1.ServerMessage.terminal_output_subscribe:type_name -> reliant.v1.TerminalOutputSubscribeMessage
+	35, // 55: reliant.v1.ServerMessage.hello:type_name -> reliant.v1.GatewayHello
+	61, // 56: reliant.v1.ServerMessage.tool_background:type_name -> reliant.v1.ToolExecutionBackground
+	13, // 57: reliant.v1.ServerMessage.local_model_http_request:type_name -> reliant.v1.LocalModelHTTPRequest
+	14, // 58: reliant.v1.ServerMessage.local_model_http_cancel:type_name -> reliant.v1.LocalModelHTTPCancel
+	12, // 59: reliant.v1.ServerMessage.local_model_refresh:type_name -> reliant.v1.LocalModelRefresh
+	36, // 60: reliant.v1.ServerMessage.drain:type_name -> reliant.v1.GatewayDrain
+	37, // 61: reliant.v1.ServerMessage.tool_result_ack:type_name -> reliant.v1.ToolResultAck
+	34, // 62: reliant.v1.ServerMessage.restart_requested:type_name -> reliant.v1.RestartRequested
+	4,  // 63: reliant.v1.RestartRequested.urgency:type_name -> reliant.v1.RestartUrgency
+	82, // 64: reliant.v1.ToolRequest.trace_context:type_name -> reliant.v1.ToolRequest.TraceContextEntry
+	45, // 65: reliant.v1.LoadProjectConfigsResponse.snapshot:type_name -> reliant.v1.ProjectConfigSnapshot
+	83, // 66: reliant.v1.ProjectConfigSnapshot.mcp_configs:type_name -> reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
+	54, // 67: reliant.v1.ProjectConfigSnapshot.workflows:type_name -> reliant.v1.IndexedWorkflow
+	55, // 68: reliant.v1.ProjectConfigSnapshot.presets:type_name -> reliant.v1.IndexedPreset
+	56, // 69: reliant.v1.ProjectConfigSnapshot.scenarios:type_name -> reliant.v1.IndexedScenario
+	57, // 70: reliant.v1.ProjectConfigSnapshot.skills:type_name -> reliant.v1.IndexedSkill
+	84, // 71: reliant.v1.ProjectConfigSnapshot.repo_memories_md:type_name -> reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
+	49, // 72: reliant.v1.ProjectConfigSnapshot.repo_states:type_name -> reliant.v1.SyncedRepoState
+	46, // 73: reliant.v1.ProjectConfigSnapshot.forge_apps:type_name -> reliant.v1.SyncedForgeApps
+	47, // 74: reliant.v1.SyncedForgeApps.repos:type_name -> reliant.v1.SyncedRepoForgeApps
+	48, // 75: reliant.v1.SyncedRepoForgeApps.apps:type_name -> reliant.v1.SyncedForgeApp
+	51, // 76: reliant.v1.ProjectConfigDelta.changed_files:type_name -> reliant.v1.ChangedFile
+	45, // 77: reliant.v1.ProjectConfigDelta.snapshot_if_compacted:type_name -> reliant.v1.ProjectConfigSnapshot
+	0,  // 78: reliant.v1.ChangedFile.change_type:type_name -> reliant.v1.FileChangeType
+	85, // 79: reliant.v1.IndexedSkill.metadata:type_name -> reliant.v1.IndexedSkill.MetadataEntry
+	59, // 80: reliant.v1.ProjectDiscovery.projects:type_name -> reliant.v1.DiscoveredProject
+	67, // 81: reliant.v1.DaemonCommandRequest.policy:type_name -> reliant.v1.ConnectorPolicy
+	86, // 82: reliant.v1.DaemonCommandRequest.trace_context:type_name -> reliant.v1.DaemonCommandRequest.TraceContextEntry
+	87, // 83: reliant.v1.DaemonCommandResponse.trace_context:type_name -> reliant.v1.DaemonCommandResponse.TraceContextEntry
+	88, // 84: reliant.v1.TerminalInputMessage.trace_context:type_name -> reliant.v1.TerminalInputMessage.TraceContextEntry
+	89, // 85: reliant.v1.TerminalResizeMessage.trace_context:type_name -> reliant.v1.TerminalResizeMessage.TraceContextEntry
+	5,  // 86: reliant.v1.TerminalSessionEvent.event_type:type_name -> reliant.v1.TerminalSessionEvent.EventType
+	90, // 87: reliant.v1.TerminalOutputSubscribeMessage.trace_context:type_name -> reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntry
+	91, // 88: reliant.v1.ProcessOutputSubscribeMessage.trace_context:type_name -> reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntry
+	8,  // 89: reliant.v1.ToolsDaemonService.ConnectDaemon:input_type -> reliant.v1.DaemonMessage
+	33, // 90: reliant.v1.ToolsDaemonService.ConnectGateway:input_type -> reliant.v1.ServerMessage
+	62, // 91: reliant.v1.ToolsDaemonService.ReportToolResult:input_type -> reliant.v1.ReportToolResultRequest
+	6,  // 92: reliant.v1.ToolsDaemonService.WhoAmI:input_type -> reliant.v1.WhoAmIRequest
+	33, // 93: reliant.v1.ToolsDaemonService.ConnectDaemon:output_type -> reliant.v1.ServerMessage
+	8,  // 94: reliant.v1.ToolsDaemonService.ConnectGateway:output_type -> reliant.v1.DaemonMessage
+	63, // 95: reliant.v1.ToolsDaemonService.ReportToolResult:output_type -> reliant.v1.ReportToolResultResponse
+	7,  // 96: reliant.v1.ToolsDaemonService.WhoAmI:output_type -> reliant.v1.WhoAmIResponse
+	93, // [93:97] is the sub-list for method output_type
+	89, // [89:93] is the sub-list for method input_type
+	89, // [89:89] is the sub-list for extension type_name
+	89, // [89:89] is the sub-list for extension extendee
+	0,  // [0:89] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_tools_daemon_proto_init() }
@@ -7850,7 +7956,7 @@ func file_reliant_v1_tools_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_tools_daemon_proto_rawDesc), len(file_reliant_v1_tools_daemon_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   80,
+			NumMessages:   86,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

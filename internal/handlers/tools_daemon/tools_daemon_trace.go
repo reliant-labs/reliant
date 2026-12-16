@@ -21,9 +21,11 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -32,23 +34,26 @@ const daemonTracerName = "github.com/reliant-labs/reliant/internal/handlers/tool
 // Span attribute keys. client.address and geo.* are OpenTelemetry semantic
 // conventions; the rest are ours.
 const (
-	attrDaemonID          = "reliant.daemon.id"
-	attrDaemonType        = "reliant.daemon.type"
-	attrDaemonPlatform    = "reliant.daemon.platform"
-	attrDaemonAttach      = "reliant.daemon.attach_source"
-	attrCommandType       = "reliant.daemon.command.type"
-	attrCommandRequestID  = "reliant.daemon.command.request_id"
-	attrCommandTimeoutMs  = "reliant.daemon.command.timeout_ms"
-	attrCommandOutcome    = "reliant.daemon.command.outcome"
-	attrCommandErrorCode  = "reliant.daemon.command.error_code"
-	attrHandlerElapsedMs  = "reliant.daemon.command.handler_elapsed_ms"
-	attrTransitElapsedMs  = "reliant.daemon.command.transit_ms"
-	attrToolName          = "reliant.daemon.tool.name"
-	attrClientAddress     = "client.address"
-	attrNetworkPeerAddr   = "network.peer.address"
-	attrGeoCountryISOCode = "geo.country.iso_code"
-	attrGeoRegionISOCode  = "geo.region.iso_code"
-	attrGeoLocalityName   = "geo.locality.name"
+	attrDaemonID         = "reliant.daemon.id"
+	attrDaemonType       = "reliant.daemon.type"
+	attrDaemonPlatform   = "reliant.daemon.platform"
+	attrDaemonAttach     = "reliant.daemon.attach_source"
+	attrCommandType      = "reliant.daemon.command.type"
+	attrCommandRequestID = "reliant.daemon.command.request_id"
+	attrCommandTimeoutMs = "reliant.daemon.command.timeout_ms"
+	attrCommandOutcome   = "reliant.daemon.command.outcome"
+	attrCommandErrorCode = "reliant.daemon.command.error_code"
+	attrHandlerElapsedMs = "reliant.daemon.command.handler_elapsed_ms"
+	attrTransitElapsedMs = "reliant.daemon.command.transit_ms"
+	attrToolName         = "reliant.daemon.tool.name"
+	// attrToolResultRedelivered marks a tool result published by a gateway
+	// that had no waiter for it: the daemon resent it on a later stream.
+	attrToolResultRedelivered = "reliant.daemon.tool.result_redelivered"
+	attrClientAddress         = "client.address"
+	attrNetworkPeerAddr       = "network.peer.address"
+	attrGeoCountryISOCode     = "geo.country.iso_code"
+	attrGeoRegionISOCode      = "geo.region.iso_code"
+	attrGeoLocalityName       = "geo.locality.name"
 )
 
 // Geo request headers. Nothing in this stack resolves an IP to a place, so the
@@ -189,6 +194,7 @@ func endDaemonCommandSpan(span trace.Span, resp *reliantv1.DaemonCommandResponse
 		return
 	}
 	span.AddEvent("daemon.command.response")
+	linkDaemonCommandEcho(span, resp)
 	handler := time.Duration(resp.GetHandlerElapsedMs()) * time.Millisecond
 	attrs := []attribute.KeyValue{attribute.Int64(attrHandlerElapsedMs, resp.GetHandlerElapsedMs())}
 	if resp.GetHandlerElapsedMs() > 0 && roundTrip >= handler {
@@ -246,4 +252,51 @@ func endDaemonToolSpan(span trace.Span, resp *toolexec.ToolExecutionResponse, er
 	default:
 		span.SetAttributes(attribute.String(attrCommandOutcome, "ok"))
 	}
+}
+
+// daemonTraceLink is the span link to a trace context a daemon sent back (an
+// echoed ToolResponse or DaemonCommandResponse trace_context). A daemon is
+// not a trusted peer, so only its trace and span ids are read — never its
+// sampled flag, tracestate or baggage (observability.IDsOnlySpanContext) —
+// and they are only ever linked to, never adopted as a parent. ok is false
+// when it sent none (a daemon that predates the field).
+func daemonTraceLink(tc map[string]string) (trace.Link, bool) {
+	if len(tc) == 0 {
+		return trace.Link{}, false
+	}
+	return observability.LinkFromCarrier(propagation.MapCarrier(tc))
+}
+
+// startToolResultPublishSpan opens the gateway's PRODUCER span for publishing
+// a tool result that had no waiter on this replica: the daemon redelivered it
+// on a later stream (or after it restarted), and the dispatch that asked for
+// it is in another trace, on another stream. The span is a new root — the
+// daemon's echo of the dispatch's context is untrusted — linked to that
+// dispatch, and its context rides the result's NATS headers to the worker,
+// which links back (toolexec.linkForeignReply).
+func startToolResultPublishSpan(ctx context.Context, conn *daemonConnection, tr *reliantv1.ToolResponse) (context.Context, trace.Span) {
+	opts := []trace.SpanStartOption{
+		trace.WithNewRoot(),
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(append(daemonConnAttributes(conn),
+			attribute.String(attrCommandRequestID, tr.GetRequestId()),
+			attribute.Bool(attrToolResultRedelivered, true),
+		)...),
+	}
+	if link, ok := daemonTraceLink(tr.GetTraceContext()); ok {
+		opts = append(opts, trace.WithLinks(link))
+	}
+	return otel.Tracer(daemonTracerName).Start(ctx, "gateway.tool.result.publish", opts...)
+}
+
+// linkDaemonCommandEcho links span to the trace context the daemon echoed on
+// resp when it is not span's own: the answer belongs to a command dispatched
+// under another context. The common case — the echo of span's own context —
+// adds nothing.
+func linkDaemonCommandEcho(span trace.Span, resp *reliantv1.DaemonCommandResponse) {
+	link, ok := daemonTraceLink(resp.GetTraceContext())
+	if !ok || link.SpanContext.SpanID() == span.SpanContext().SpanID() {
+		return
+	}
+	span.AddLink(link)
 }

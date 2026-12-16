@@ -396,10 +396,15 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	// one exception is an async question's answer (the question service,
 	// threadwake.WithoutQuestionYield): it answers a different question
 	// than the one its thread may be parked on, which must stay open.
+	//
+	// When that person is the chat's owner, the doorbell also hands the run
+	// their current sign-in, so tools that act as the user keep working in a
+	// run that has outlived the session it started with (run_session.go).
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
 		FromUser: threadwake.YieldsQuestions(ctx),
+		UserJWT:  auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))

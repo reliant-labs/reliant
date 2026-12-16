@@ -275,6 +275,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	selector.AddReceive(signalCh, func(ch workflow.ReceiveChannel, more bool) {
 		var signalData map[string]interface{}
 		ch.Receive(ctx, &signalData)
+		// The owner's current sign-in, when the owner decided
+		// (run_session.go): the call the card was for acts with it.
+		runSessionFrom(ctx).offerFromSignal(ctx, signalData)
 		if s, ok := signalData["status"].(string); ok {
 			status = s
 		} else {

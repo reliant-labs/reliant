@@ -64,6 +64,8 @@ On a self-hosted deployment there is no control plane to mint tokens, so Reliant
 | `commit.statuses` | A ref's combined commit status and each context's latest status. Needs the **Commit statuses** permission (see below) | no |
 | `release.create` | Publish a release, or save a draft, for a tag (created from `target_commitish` when it does not exist). **Workflow steps only** | yes |
 | `release.update` | Edit a release's notes, title or tag, or publish a draft. **Workflow steps only** | yes |
+| `ref.create` | Create a branch at a commit, with no checkout. **Workflow steps only** | yes |
+| `content.put` | Create or replace one text file on a branch as one commit, with no checkout. **Workflow steps only** | yes |
 
 The four `app.*`, `users.search` and `user.get_by_id` actions are what the value types below list their options from. The two `app.*` actions need a GitHub App user token (the hosted connection, or an oauth2 connection to a GitHub App), not a personal access token.
 
@@ -166,6 +168,20 @@ GitHub's **Re-run** button re-runs nothing for an App's check: it sends the App 
 `commit.statuses` reads the older Status API that external CI posts to: the combined `state` and each context's latest status. Check runs (GitHub Actions, Apps) are `check_run.list`; a required check may be either. It needs the App's **Commit statuses: Read** permission, which Reliant's hosted App does not request yet, so on the hosted deployment GitHub refuses it with 403 ("Resource not accessible by integration") for now. A personal access token or a self-hosted App with that permission can use it today.
 
 `release.create` and `release.update` publish what was shipped. They are workflow steps, never agent tools, like `pr.merge`. Acting as the Reliant bot, their token carries the `contents` permission alone.
+
+### Opening a pull request with no checkout
+
+A workflow with no machine opens a pull request in three steps: `ref.create` makes a branch at the base branch's head (`branch.get` returns its `sha`), `content.put` commits each file to that branch, and `pr.create` opens the pull request. `content.put` takes the file's text and sends it base64-encoded; to replace a file that exists, pass its current blob `sha` (`repo.get_content` returns it), or GitHub refuses the write. Name the branch after what it publishes: a second run for the same thing then fails at `ref.create` with *Reference already exists* instead of opening a duplicate.
+
+`ref.create` and `content.put` write a repository from Reliant's servers rather than from your machine, so each is held to all of the following. Reliant refuses the write, before anything reaches GitHub, when one does not hold:
+
+- **A workflow step.** Each is a workflow's own `action` step. Neither is an agent tool: an agent in a chat still writes to repositories through its machine.
+- **An activation acting as the Reliant bot.** The run was started by an activation with `--acting-as app` (the default for a new activation on a hosted deployment). A run you start yourself, or a reply you type in a run's chat, does not act as the bot.
+- **The activation's repository.** The step's `owner` and `repo` must name the repository the activation is bound to: the repository of the GitHub event that fired it, else the activation's own `repository` input (`owner/name`).
+- **The bot's token for that one repository.** The write is sent with the GitHub App installation token Reliant mints for that one repository, carrying the `contents` permission alone. Your own GitHub token, a saved connection and a step's declared secret are never used for these writes.
+- **No executable GitHub configuration.** `content.put` refuses `.github/workflows/**` and `.github/actions/**` before minting a token. These paths can execute code with repository secrets and are not part of this server-side write exception. `ref.create` only creates a new branch at an existing commit: it cannot update an existing ref or accept a force option.
+
+Every write has a recorded intent before it is sent; successful branch and file writes record the pushed commit SHA so incoming push events can be attributed to their originating run.
 
 ### Unattended runs
 

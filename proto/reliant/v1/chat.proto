@@ -600,6 +600,22 @@ service ChatService {
     };
   }
 
+  // ContinueChatInProject creates a separate project chat from settled visible
+  // text. It does not share access, start a run, or change the original chat.
+  // forge:custom
+  rpc ContinueChatInProject(ContinueChatInProjectRequest) returns (ContinueChatInProjectResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "create"
+        target: {
+          kind: "chat"
+          id: "response.chat.id"
+          label: "response.chat.title"
+        }
+      }
+    };
+  }
+
   // ListChatProjects lists the projects a chat works in: its primary project
   // (Chat.project_id) first, then the projects attached to it, oldest first.
   // The chat's owner only: a viewer of a shared chat is answered as anyone
@@ -808,6 +824,10 @@ message Chat {
   // and it may name a group that has since been deleted or that the caller
   // cannot see. Unset: started on one project.
   optional string project_group_id = 49;
+  // True for a general conversation, independent of any project or machine.
+  bool general_chat = 50;
+  // The general chat this project chat was copied from, if it still exists.
+  optional string source_general_chat_id = 51;
 }
 
 // ChatOrigin is who started a chat. It is the chat list's policy key: a USER
@@ -1138,6 +1158,8 @@ message StartChatRequest {
   // attached_project_ids, with chat_id, or with a worktree_id whose project
   // is not the chosen primary.
   optional string project_group_id = 26;
+  // Start a project-free general conversation, without a machine.
+  bool general_chat = 27;
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.
@@ -2030,6 +2052,23 @@ message SetChatDaemonRequest {
 
 // SetChatDaemonResponse confirms the daemon was set.
 message SetChatDaemonResponse {
+  Chat chat = 1;
+}
+
+// ContinueChatInProjectRequest names the original general chat and destination.
+message ContinueChatInProjectRequest {
+  string chat_id = 1;
+  string project_id = 2;
+  // Stable UUID chosen by the client; retrying returns the same continuation.
+  optional string continuation_id = 3;
+  // Optional machine to pin for the first turn. Empty uses the project default.
+  optional string daemon_id = 4;
+  // Continue without a machine, independently of the project's default.
+  optional bool no_machine = 5;
+}
+
+// ContinueChatInProjectResponse contains the newly created, pending chat.
+message ContinueChatInProjectResponse {
   Chat chat = 1;
 }
 

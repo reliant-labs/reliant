@@ -44,7 +44,7 @@ func TestOnModeRefusesAVerdictWithNoActivation(t *testing.T) {
 	f := newFixture(t, core.PipelineRepoModeOn)
 	a := f.open("a", 50, nil)
 	// A later round on the same head, by a run of no activation.
-	if _, err := f.db.InsertPRHeadVerdict(f.ctx, core.PRHeadVerdictRecord{
+	if _, err := f.pipelines.InsertPRHeadVerdict(f.ctx, core.PRHeadVerdictRecord{
 		OrgID: testOrg, ProjectID: testProject, RecordID: a.recordID, HeadSHA: a.head, Round: 2,
 		Verdict: core.PRHeadVerdictPass, Rule: core.PRVerdictRuleNoModelLowRisk, RiskTier: "low", ReviewerPrincipal: "test",
 	}); err != nil {
