@@ -391,8 +391,10 @@ export function ReplayPlayer(props: ReplayPlayerProps) {
     const id = setInterval(() => {
       const replayer = replayerRef.current;
       if (!replayer) return;
-      const at = replayer.getCurrentTime();
       const m = replayer.getMetaData();
+      // A late tick (a busy main thread, or one that races "finish") reads the
+      // Replayer's clock past the recording's end: the playhead stops there.
+      const at = Math.min(replayer.getCurrentTime(), m.totalTime);
       setOffset(at);
       setMeta({ startTime: m.startTime, endTime: m.endTime });
       feedRef.current?.setPlayhead(m.startTime + at);
@@ -425,7 +427,7 @@ export function ReplayPlayer(props: ReplayPlayerProps) {
     if (!replayer) return;
     if (playingRef.current) {
       replayer.pause();
-      setOffset(replayer.getCurrentTime());
+      setOffset(Math.min(replayer.getCurrentTime(), replayer.getMetaData().totalTime));
       setPlaying(false);
       return;
     }
