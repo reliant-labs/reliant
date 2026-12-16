@@ -10,8 +10,9 @@
 // than reaching the store, and a machine read that fails other than not-found
 // names the machine. A handle with no database fails every read. A project's
 // repo rows and their forge apps ride here too, writes included (repos.go),
-// as do the settings and presets (settings.go, presets.go) and the tool-call
-// rows (tool_calls.go).
+// as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
+// the settings and presets (settings.go, presets.go), and the tool-call rows
+// (tool_calls.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -24,6 +25,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -43,6 +45,8 @@ type Reads struct {
 	worktrees store.WorktreeExtStore
 	// forgeApps serves the forge apps recorded in a project's repos (repos.go).
 	forgeApps store.RepoForgeAppExtStore
+	// triggerEvents serves the trigger_events ledger rows (trigger_events.go).
+	triggerEvents store.TriggerEventExtStore
 	// settings and presets serve the setting and preset rows (settings.go,
 	// presets.go).
 	settings store.SettingExtStore
@@ -59,7 +63,7 @@ func New(db orm.Context) Reads {
 		return Reads{}
 	}
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
-		forgeApps: store.NewRepoForgeAppExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
+		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db)}
 }
 
@@ -139,11 +143,14 @@ func (r Reads) ListReposByProject(ctx context.Context, projectID string) ([]*cor
 }
 
 // Repo is the repository facade with the by-id row reads served by the
-// generated stores. The facade no longer carries those reads, so the embedded
-// Reads are the only source of them.
+// generated stores, and the live workflow catalog's reads (catalogreads:
+// the synced workflow and preset columns, provenance, source diagnostics and
+// machine names). The facade no longer carries those reads, so the embedded
+// Reads and Catalog are the only source of them.
 type Repo struct {
 	*db.Repo
 	Reads
+	catalogreads.Catalog
 }
 
 // GetChat retains the computed chat read moved out of the facade on main.
@@ -157,5 +164,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo)}
+	return Repo{Repo: repo, Reads: Of(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

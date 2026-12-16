@@ -267,7 +267,7 @@ func TestChatBranches_AnArchivedBranchWorkspaceIsMadeAgain(t *testing.T) {
 	t.Parallel()
 	f, machine := branchGroupChat(t)
 	ctx := context.Background()
-	f.h.CreateTestWorktree(ctx, f.project, f.chat, t.TempDir())
+	// The attached branch is the chat's only branch binding.
 	old := &db.Worktree{ID: "wt-" + uuid.NewString(), Name: "old", Path: t.TempDir(), Branch: "old-branch", BaseBranch: "main", ProjectID: f.api.ID, Status: 1,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
 	require.NoError(t, f.h.Repo().CreateWorktree(ctx, old))
@@ -287,6 +287,68 @@ func TestChatBranches_AnArchivedBranchWorkspaceIsMadeAgain(t *testing.T) {
 // The prompt of a group chat that works on branches says so: edits name their
 // project, each project's entry links its branch workspace, and one without
 // is still its main checkout. One that does not is told how to start.
+func TestChatBranches_ForeignBranchIsNotLinkedEvenWhenItsPathExists(t *testing.T) {
+	t.Parallel()
+	f, machine := branchGroupChat(t)
+	ctx := context.Background()
+	owner := "foreign-box"
+	_, err := f.h.DB().ExecContext(ctx, `INSERT INTO daemons (id, user_id, name) VALUES ($1, $2, 'foreign')`, owner, f.api.UserID)
+	require.NoError(t, err)
+	wt := &db.Worktree{ID: uuid.NewString(), Name: "foreign", Path: t.TempDir(), Branch: "feat/x", BaseBranch: "main", ProjectID: f.api.ID, DaemonID: &owner, Status: 1,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
+	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	_, err = store.BindChatBranch(ctx, f.h.Repo().ORM(), f.chat, f.api.ID, wt.ID, "")
+	require.NoError(t, err)
+
+	result, req := f.callOn(t, machine, tools.ShellToolName, `{"command":"ls"}`)
+	require.False(t, result.IsError, result.Content)
+	require.NotNil(t, req)
+	assert.Equal(t, machine.folder, req.GroupFolder)
+	sent := machine.sent()
+	require.NotEmpty(t, sent)
+	for _, ensure := range sent {
+		assert.Equal(t, []groupworkspace.Link{{Name: "Test-Project", Target: f.primaryDir}}, ensure.Links,
+			"the foreign branch is omitted, not replaced with main, even though its path exists")
+	}
+	result, req = f.callOn(t, machine, tools.ToolView, `{"file_path":"a.go","project":"api"}`)
+	assert.Nil(t, req)
+	assert.True(t, result.IsError)
+	assert.Contains(t, result.Content, "lives on machine foreign-box")
+}
+
+func TestChatBranches_PrimaryWorktreeCreationRelinksBeforeNextCall(t *testing.T) {
+	t.Parallel()
+	f, machine := branchGroupChat(t)
+	ctx := context.Background()
+	made := &db.Worktree{ID: uuid.NewString(), Name: "feature", Path: t.TempDir(), Branch: "feat/x", BaseBranch: "main", ProjectID: f.project, Status: 1,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), LastActive: time.Now().UTC()}
+	require.NoError(t, f.h.Repo().CreateWorktree(ctx, made))
+	executor := &daemonLikeExecutor{}
+	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).
+		WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(machine).
+		WithChatBranches(NewChatBranchStore(rowreads.WithRepo(f.h.Repo()), store.NewChatProjectExtStore(f.h.Repo().ORM())))
+	// Calls in Execute run concurrently. Exercise a call that starts after
+	// create completes, keeping the same batch context and original run path.
+	ctx = withBatchGroupFolder(ctx, machine.folder)
+	tec, blocked := act.loadToolExecutionContext(ctx, f.chat, f.chat, tools.ToolWorktree,
+		`{"action":"create","name":"feature","project":"Test Project"}`, "create", f.primaryDir)
+	require.Empty(t, blocked)
+	_, blocked = act.routeCallProject(ctx, tec)
+	require.Empty(t, blocked)
+	result := act.bindCreatedWorktree(ctx, tec, message.ToolResult{Content: "created"})
+	assert.Contains(t, result.Content, `"feature" is now this chat's branch workspace`)
+	sent := machine.sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, made.Path, sent[0].Links[0].Target, "the immediate relink uses the newly bound primary")
+	next, blocked := act.loadToolExecutionContext(ctx, f.chat, f.chat, tools.ShellToolName, `{"command":"ls"}`, "shell", f.primaryDir)
+	require.Empty(t, blocked)
+	next.groupFolder = machine.folder
+	_, blocked = act.routeCallProject(ctx, next)
+	require.Empty(t, blocked)
+	req := next.buildToolRequest()
+	assert.Equal(t, made.Path, req.WorktreePath)
+}
+
 func TestChatProjectsNote_DescribesTheChatsBranches(t *testing.T) {
 	t.Parallel()
 	api := &db.Project{ID: "q", Name: "api"}

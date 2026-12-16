@@ -132,7 +132,7 @@ func attachedBranch(ctx context.Context, rows projectReader, chat *db.Chat, cp *
 // projects has a branch workspace for it.
 func worksOnBranches(projects []chatProject) bool {
 	for _, p := range projects {
-		if p.branch != nil {
+		if p.branch != nil || p.branchBound {
 			return true
 		}
 	}
@@ -151,6 +151,9 @@ func needsChatBranch(tec *toolExecutionContext, projects []chatProject) bool {
 // (checkout).
 func folderTarget(p chatProject, checkout callCheckout) string {
 	if p.branch != nil && p.branch.Path != "" {
+		if owner := ptrValue(p.branch.DaemonID); owner != "" && owner != checkout.daemonID {
+			return "" // Never expose a foreign branch or silently substitute main.
+		}
 		return p.branch.Path
 	}
 	return checkout.main.Path
@@ -442,6 +445,10 @@ func (a *ExecuteToolsActivity) bindCreatedWorktree(ctx context.Context, tec *too
 		logging.WarnContext(ctx, "[ChatBranches] Could not bind the created worktree to the chat", "chatID", tec.chat.ID, "worktreeID", wt.ID, "error", err)
 		note = fmt.Sprintf("[Not this chat's branch workspace] The worktree was created, but it could not be made this chat's branch workspace of %q (%v); the chat's calls to %q run where they did.\n\n", target.value, err, target.value)
 	case bound == wt.ID:
+		if target.primary {
+			id := wt.ID
+			tec.chat.WorktreeID = &id
+		}
 		note = fmt.Sprintf("[Branch workspace] %q is now this chat's branch workspace of %q (branch `%s`): the chat works on branches, one per project. "+
 			"Its calls to %q run there, the group folder links it in place of the project's main checkout, and the first edit in each other project makes that project's branch workspace with the same branch name.\n\n",
 			wt.Name, target.value, wt.Branch, target.value)

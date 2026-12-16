@@ -99,6 +99,8 @@ type chatProject struct {
 	// checkout. An attached project's is live; the primary's may be archived,
 	// as the batch's workspace check brings it back (reviveWorktree).
 	branch *db.Worktree
+	// branchBound retains branch-mode intent even when the binding is archived.
+	branchBound bool
 }
 
 // chatProjects is the chat's projects, its primary first and then its
@@ -122,7 +124,7 @@ func chatProjects(ctx context.Context, lister ChatProjectLister, projects projec
 				logging.WarnContext(ctx, "[ChatProjects] An attached project could not be read; left out", "chatID", chat.ID, "projectID", cp.ProjectID, "error", err)
 				continue
 			}
-			out = append(out, chatProject{project: p, branch: attachedBranch(ctx, projects, chat, cp)})
+			out = append(out, chatProject{project: p, branch: attachedBranch(ctx, projects, chat, cp), branchBound: isGroupChat(chat) && ptrValue(cp.WorktreeID) != ""})
 		}
 	}
 	names := make(map[string]int, len(out))

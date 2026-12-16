@@ -1261,7 +1261,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		WriteLedger:         d.WriteLedger,
 		FeatureGate:         d.Gate,
 		TriggerPollers:      d.Pollers,
-		TriggerPollInbox:    webhook.PollInbox{Store: d.DB},
+		TriggerPollInbox:    webhook.PollInbox{Store: store.NewTriggerDeliveryExtStore(d.DB.ORM())},
 		TriggerCredentials:  triggerCredentials(creds),
 		AllowPrivateEgress:  AllowPrivateEgress(d.Network),
 		WorkflowTaskSlots:   int(d.WorkflowTaskSlots),
@@ -1401,9 +1401,14 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 		membership = d.Membership
 	}
 	policies := d.Policies
-	return recorddue.NewInstrumented(recorddue.Deps{Store: repo, Intake: intake, Scope: func(ctx context.Context) context.Context {
-		return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
-	}}), nil
+	return recorddue.NewInstrumented(recorddue.Deps{
+		Store:  store.NewRecordDueExtStore(repo.ORM()),
+		Events: rowreads.WithRepo(repo),
+		Intake: intake,
+		Scope: func(ctx context.Context) context.Context {
+			return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
+		},
+	}), nil
 }
 
 // WorkflowCheckSyncerDeps is the GitHub-writing checks configuration and the

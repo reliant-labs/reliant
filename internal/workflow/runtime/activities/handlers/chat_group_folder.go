@@ -135,7 +135,11 @@ func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *
 	if len(projects) < 2 {
 		return nil
 	}
-	primary := callCheckout{main: projectcheckout.Target{Path: mainPath}}
+	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.machines, project.UserID, selector)
+	if err != nil {
+		return nil
+	}
+	primary := callCheckout{main: projectcheckout.Target{Path: mainPath}, daemonID: daemonID}
 	checkouts := chatProjectCheckouts(ctx, a.repo, a.machines, projects, primary, selector)
 	return ensureGroupFolder(ctx, a.machines, chat, project.UserID, selector, projects, checkouts)
 }

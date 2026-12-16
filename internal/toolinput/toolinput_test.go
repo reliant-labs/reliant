@@ -41,6 +41,11 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 			RequestState: ArgsHash("attio__create_record", map[string]any{"name": "Acme"}),
 		},
 		"no options": {Source: SourceVendor, Key: "approval_choice"},
+		"reliant confirm with full arguments": {
+			Source: SourceReliant, Integration: "ads", Tool: "ads__create_campaign", Key: "confirm",
+			BodyMarkdown: "```json\n{\"name\": … (truncated)\n```", RequestState: "h",
+			Arguments: "{\n  \"name\": \"Launch\"\n}",
+		},
 	}
 	for name, want := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -255,6 +260,15 @@ func TestApprovalMetadata(t *testing.T) {
 		`{"denies":true,"description":"","label":"Don't allow","value":"DENY_ONCE"}]}`
 	if string(b) != want {
 		t.Fatalf("ApprovalMetadata JSON:\n got %s\nwant %s", b, want)
+	}
+
+	// The full arguments ride along only when the card carries them.
+	b, err = json.Marshal(ApprovalMetadata(&InputRequired{Source: SourceReliant, Key: "confirm", BodyMarkdown: "cut", Arguments: `{"a":1}`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != `{"arguments":"{\"a\":1}","body_markdown":"cut","options":[]}` {
+		t.Errorf("with arguments: ApprovalMetadata JSON = %s", b)
 	}
 
 	for name, in := range map[string]*InputRequired{"nil": nil, "no options": {Source: SourceReliant, Key: "confirm"}} {

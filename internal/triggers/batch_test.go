@@ -101,7 +101,7 @@ func TestABatchPinsAndReadsTheCatalogOncePerScope(t *testing.T) {
 
 	var pin string
 	for _, trig := range trigs {
-		ev, err := p.repo.GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
+		ev, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
 		require.NoError(t, err)
 		p.assertProvenance(t, ev.Definition, provenanceWorkflow)
 		require.NotEmpty(t, ev.Definition.CatalogPin)
@@ -135,7 +135,7 @@ func TestABatchDoesNotShareAFailedRead(t *testing.T) {
 	for _, trig := range trigs[1:] {
 		_, err := intake.Accept(p.ctx, trig, webhookEvent(trig, "d1"), AcceptOptions{Batch: batch})
 		require.NoError(t, err, "the failure was the first trigger's alone")
-		ev, err := p.repo.GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
+		ev, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, core.TriggerEventKindWebhook, trig.ID+":d1")
 		require.NoError(t, err)
 		p.assertProvenance(t, ev.Definition, provenanceWorkflow)
 	}

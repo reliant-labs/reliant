@@ -15,8 +15,6 @@
 ALTER TABLE chat_projects
     ADD COLUMN worktree_id text REFERENCES worktrees (id) ON DELETE SET NULL;
 
-CREATE INDEX chat_projects_worktree ON chat_projects (worktree_id) WHERE worktree_id IS NOT NULL;
-
 COMMENT ON COLUMN chat_projects.worktree_id IS
     'The branch workspace (a worktree of this project) the chat works in for this project; NULL for its main checkout. The primary''s is chats.worktree_id.';
 

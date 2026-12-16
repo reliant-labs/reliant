@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // The definition load names the chat's owner: the only user whose session
@@ -32,7 +33,7 @@ func TestLoadWorkflowActivity_ReportsTheChatsOwner(t *testing.T) {
 		ID: chatID, UserID: owner, ProjectID: projectID, Title: "test",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 
 	out, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "builtin://agent", Root: true})
 	require.NoError(t, err)

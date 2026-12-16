@@ -1,4 +1,4 @@
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import { cn } from '../../lib/utils';
@@ -6,9 +6,10 @@ import type { Components } from 'react-markdown';
 import { useState, useMemo, useCallback } from 'react';
 import { ImagePreviewModal } from './ImagePreviewModal';
 import { cachedImageSize, rememberImageSize, type ImageSize } from './imageSizeCache';
-import { isFilePath } from '../../lib/filePath';
+import { isFilePath, parseFilePath, parseTypedPath, type ParsedFilePath } from '../../lib/filePath';
 import { isHttpUrl } from '../../lib/url';
 import { FileLink } from './FileLink';
+import { FILE_PATH_ATTRIBUTE, remarkFilePaths } from './remarkFilePaths';
 import { CodeBlock } from './CodeBlock';
 import { openLink } from '../../lib/open-link';
 import { CHAT_LINK_CLASS } from './LinkifiedText';
@@ -43,13 +44,20 @@ interface MarkdownImageProps {
 const highlightTransformer = rehypeHighlight();
 const sharedRehypeHighlight = () => highlightTransformer;
 
+// remarkFilePaths after remark-gfm, so a URL autolink is already a link (and
+// skipped) when paths are looked for.
+const REMARK_PLUGINS = [remarkGfm, remarkFilePaths];
+
 /**
  * An inline code span: mono at the surrounding size, on a faint ink wash, with
  * no border (a bordered chip per span made prose read as a form).
  */
 const INLINE_CODE_CLASS = "rounded bg-foreground/[0.06] px-1 py-px font-mono text-[0.875em] font-normal text-foreground";
-/** A file path: mono with no box; it opens in the right panel. */
-const FILE_PATH_CLASS = "font-mono text-[0.875em] decoration-border hover:underline";
+/**
+ * A file path: mono with no box; it opens in the right panel. break-all: a
+ * long absolute path wraps at the column edge rather than overflowing it.
+ */
+const FILE_PATH_CLASS = "font-mono text-[0.875em] decoration-border hover:underline break-all text-left";
 
 const IMAGE_URL_PATTERN = /\bhttps?:\/\/[^\s<>]+?\.(?:jpg|jpeg|png|gif|webp|svg|bmp|ico)(?:\?[^\s<>]*)?\b/gi;
 
@@ -141,6 +149,43 @@ function MarkdownImage({ src, alt, onImageClick, imageErrors, setImageErrors, ..
   );
 }
 
+/**
+ * The file a markdown link's href names, or null when it names something else
+ * (a web URL, an anchor, an app route without a file name): `file://` URLs,
+ * absolute and home paths, and `./` / `../` paths, each with an optional
+ * `:line`.
+ */
+export function filePathOfHref(href: string): ParsedFilePath | null {
+  if (href.startsWith('file://')) {
+    return parseTypedPath(href);
+  }
+  if (href.startsWith('//') || !/^(?:\/|~\/|\.\.?\/)/.test(href)) {
+    return null;
+  }
+  let decoded = href;
+  try {
+    decoded = decodeURI(href);
+  } catch {
+    // Not percent-encoded after all; use it as written.
+  }
+  if (decoded.startsWith('.')) {
+    return parseFilePath(decoded);
+  }
+  // A link's target may hold spaces (it was percent-encoded); it names a
+  // file only with a file name, so "/settings/billing" stays an app route.
+  const parsed = parseTypedPath(decoded);
+  return parsed && /\.[A-Za-z0-9]+$/.test(parsed.path) ? parsed : null;
+}
+
+/**
+ * react-markdown's URL sanitizer, letting `file://` through for
+ * filePathOfHref (the default empties every scheme it does not know). Such a
+ * link never becomes an <a>: it is a FileLink or nothing.
+ */
+function urlTransform(url: string): string {
+  return url.startsWith('file://') ? url : defaultUrlTransform(url);
+}
+
 function createMarkdownComponents(
   onImageClick: (url: string, alt: string) => void,
   imageErrors: Set<string>,
@@ -179,9 +224,12 @@ function createMarkdownComponents(
       const isInline = !className || !className.includes('language-');
 
       if (isInline) {
-        // Check if the inline code is a file path
+        // Check if the inline code is a file path. A fenced block with no
+        // language arrives here too (no class); its text ends in a newline,
+        // which an inline span's never holds, and it is never one link.
         const text = String(children);
-        if (isFilePath(text)) {
+        const isBlock = text.includes('\n');
+        if (!isBlock && isFilePath(text)) {
           return (
             <FileLink path={text} worktreeId={worktreeId} inline prose className={FILE_PATH_CLASS} />
           );
@@ -192,7 +240,7 @@ function createMarkdownComponents(
         // keeping the code foreground rather than the link color, since the author
         // marked it up as something to read, not somewhere to go — but hover
         // underline and the pointer make it clear it is still clickable.
-        if (isHttpUrl(text)) {
+        if (!isBlock && isHttpUrl(text)) {
           const url = text.trim();
           return (
             <a
@@ -329,21 +377,48 @@ function createMarkdownComponents(
       <hr className="my-6 border-border-subtle" {...props} />
     ),
 
-    a: ({ children, href, ...props }) => (
-      <a
-        href={href}
-        className={CHAT_LINK_CLASS}
-        onClick={(e) => {
-          if (href && onLinkClick) {
-            e.preventDefault();
-            onLinkClick(href);
-          }
-        }}
-        {...props}
-      >
-        {children}
-      </a>
-    ),
+    // A path in prose (remarkFilePaths), shown as written; every other span
+    // (a highlighted code token) passes through untouched.
+    span: ({ node: _node, children, ...props }) => {
+      const filePath = (props as Record<string, unknown>)[FILE_PATH_ATTRIBUTE];
+      if (typeof filePath === 'string') {
+        return (
+          <FileLink path={filePath} worktreeId={worktreeId} inline prose className={FILE_PATH_CLASS}>
+            {filePath}
+          </FileLink>
+        );
+      }
+      return <span {...props}>{children}</span>;
+    },
+
+    a: ({ children, href, ...props }) => {
+      // A markdown link to a file ("[notes](/abs/notes.md)", "file:///…")
+      // opens it in the viewer. As an <a> its click navigated the app to
+      // that path instead.
+      const linkedPath = href ? filePathOfHref(href) : null;
+      if (linkedPath) {
+        return (
+          <FileLink path={linkedPath} worktreeId={worktreeId} inline prose className={FILE_PATH_CLASS}>
+            {children}
+          </FileLink>
+        );
+      }
+      return (
+        <a
+          href={href}
+          className={CHAT_LINK_CLASS}
+          onClick={(e) => {
+            if (href && onLinkClick) {
+              e.preventDefault();
+              onLinkClick(href);
+            }
+          }}
+          {...props}
+        >
+          {children}
+        </a>
+      );
+    },
 
     strong: ({ children, ...props }) => (
       <strong className="text-foreground font-semibold" {...props}>
@@ -442,9 +517,10 @@ export function MarkdownRenderer({
       className
     )}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={REMARK_PLUGINS}
         rehypePlugins={rehypePlugins}
         components={markdownComponents}
+        urlTransform={urlTransform}
       >
         {processedContent}
       </ReactMarkdown>

@@ -156,6 +156,42 @@ VALUES ($1, $1, '/wt/' || $1, 'feat/' || $1, 'main', $2, NOW(), NOW(), NOW())`, 
 // A chat's branch workspace of a project is bound once: the first bind wins
 // and a later one learns it, unless it replaces the stale (archived) one it
 // found. The primary's binding is the chat's own worktree.
+func TestListChatsForWorktreeScopesBothBindingsToUser(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedAttachableProject(t, env, "p-api")
+	seedBranchWorktree(t, env, "wt-attached", "p-api")
+	seedBranchWorktree(t, env, "wt-primary", storetest.SeedProjectID)
+	for _, owner := range []string{storetest.SeedUserID, "other-user"} {
+		for _, binding := range []string{"primary", "attached"} {
+			id := owner + "-" + binding
+			seedChat(t, env, id)
+			mustExec(t, env, `UPDATE chats SET user_id = $1 WHERE id = $2`, owner, id)
+			if binding == "primary" {
+				mustExec(t, env, `UPDATE chats SET worktree_id = 'wt-primary' WHERE id = $1`, id)
+			} else {
+				mustExec(t, env, `INSERT INTO chat_projects (chat_id, project_id, worktree_id) VALUES ($1, 'p-api', 'wt-attached')`, id)
+			}
+		}
+	}
+	for _, owner := range []string{storetest.SeedUserID, "other-user", "foreign-user"} {
+		for _, binding := range []string{"primary", "attached"} {
+			chats, err := store.ListChatsForWorktree(ctx, env.ORM, owner, "wt-"+binding, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owner == "foreign-user" {
+				if len(chats) != 0 {
+					t.Fatalf("foreign lookup returned %+v", chats)
+				}
+			} else if len(chats) != 1 || chats[0].ChatID != owner+"-"+binding {
+				t.Fatalf("%s/%s returned %+v", owner, binding, chats)
+			}
+		}
+	}
+}
+
 func TestBindChatBranch(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)

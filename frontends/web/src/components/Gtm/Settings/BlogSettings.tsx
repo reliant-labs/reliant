@@ -40,6 +40,10 @@ export function blogErrorText(code: string): string {
       return "The platform cannot host the blog right now.";
     case "render_failed":
       return "A post could not be rendered.";
+    case "changed_since_approval":
+      return "The post changed after it was pressed: press Publish to blog again.";
+    case "unfinished_draft":
+      return "The post still has review notes or a [FOUNDER] placeholder: edit them out, approve it and press Publish to blog again.";
     default:
       return "The last publish did not go live; the next one tries again.";
   }
