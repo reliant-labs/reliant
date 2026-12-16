@@ -636,7 +636,8 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					}
 					call := meteredToolCall{name: toolName, callID: toolCallID, location: location, response: responseToolSet[toolName], turnParent: turnTraceParent(rtx)}
 					result := meter.run(ctx, call, func(callCtx context.Context) message.ToolResult {
-						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.blocked, activityID, workflowRunID, attemptNumber, workingPath)
+						callCtx = workspace.callContext(callCtx, toolName)
+						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolName), activityID, workflowRunID, attemptNumber, workingPath)
 					})
 
 					resultsChan <- toolCallResult{
@@ -1656,7 +1657,7 @@ func (a *ExecuteToolsActivity) emitToolStatusWith(ctx context.Context, chatID, t
 	}
 
 	// Create chat_update (best-effort, don't fail on error)
-	if err := a.repo.EmitToolCallUpdate(ctx, chatID, update); err != nil {
+	if err := db.EmitToolCallUpdate(ctx, a.repo, chatID, update); err != nil {
 		// Log error but continue - status updates are best-effort. A write
 		// that ran out of context is the activity being cancelled or starved,
 		// which its wrapper reports: WARN, not a DB fault.

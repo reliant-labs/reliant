@@ -86,7 +86,7 @@ func catalogConnectionToProto(e *catalogindex.Entry, methods *connections.Integr
 		for _, m := range methods.Methods {
 			out.Methods = append(out.Methods, &reliantv1.IntegrationAuthMethod{
 				Kind: connectionrpc.AuthKind(m.Kind), Available: m.Available,
-				UnavailableReason: m.Reason, FieldLabels: m.FieldLabels,
+				UnavailableReason: m.Reason, FieldLabels: m.FieldLabels, ReliantMints: m.ReliantMints,
 			})
 		}
 	} else {
