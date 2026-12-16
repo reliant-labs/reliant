@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/client"
 
-	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -31,8 +31,7 @@ func (s *receiptStarts) ExecuteWorkflow(_ context.Context, opts client.StartWork
 }
 
 type receiptCatalog struct {
-	*db.Repo
-	catalogreads.Catalog
+	rowreads.Repo
 	reads  int
 	before func(context.Context) error
 }
@@ -61,7 +60,7 @@ func newReceiptFixture(t *testing.T) *receiptFixture {
 	t.Helper()
 	f := &receiptFixture{Env: storetest.New(t), now: time.Now().UTC().Truncate(time.Millisecond),
 		starts: &receiptStarts{ids: map[string]int{}}, mux: http.NewServeMux()}
-	f.catalog = &receiptCatalog{Repo: f.Repo, Catalog: catalogreads.Over(f.Repo.ORM())}
+	f.catalog = &receiptCatalog{Repo: rowreads.WithRepo(f.Repo)}
 	f.intake = triggers.NewIntake(triggers.NewStores(f.Repo), f.starts, "test-queue").WithWorkflows(triggers.LaunchWorkflows{Repo: f.catalog})
 	f.relay = NewRelay(NewStores(f.Repo), f.intake, db.TestConnections(t, f.Repo), nil)
 	f.relay.now = func() time.Time { return f.now }

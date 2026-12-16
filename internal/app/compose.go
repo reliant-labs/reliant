@@ -406,7 +406,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Logger:             g.Log,
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
-		TagPrefs:           g.Database(),
+		TagPrefs:           rowreads.WithRepo(g.Database()),
 		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
@@ -1361,6 +1361,10 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 
 // newChat constructs the chat handler (internal/handlers/chat).
 func (g *Graph) newChat() (*chat.Service, error) {
+	plans, err := newToolPlanning(g.Log, g.Cfg, g.Database())
+	if err != nil {
+		return nil, fmt.Errorf("planning: %w", err)
+	}
 	return chat.New(chat.Deps{
 		Logger:           g.Log,
 		Config:           g.Cfg,
@@ -1397,6 +1401,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat started on a project group (StartChatRequest.project_group_id).
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
+		Plans:         plans,
 	})
 }
 
@@ -1733,7 +1738,7 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 		Refetch:     g.chatUpdates(),
 		Logger:      g.Log,
 		Config:      g.Cfg,
-		Store:       g.Database(),
+		Store:       rowreads.WithRepo(g.Database()),
 		Chats:       chataccess.NewFromORM(g.Database().ORM()),
 		Accounts:    g.CredentialsProvideraccounts(),
 		Funding:     store.NewChatPersonalFundingExtStore(g.Database().ORM()),
@@ -1815,7 +1820,7 @@ func (g *Graph) newSettings() (*settings.Service, error) {
 		Refetch:                 g.chatUpdates(),
 		Logger:                  g.Log,
 		Config:                  g.Cfg,
-		Repo:                    g.Database(),
+		Repo:                    rowreads.WithRepo(g.Database()),
 		Accounts:                g.CredentialsProvideraccounts(),
 		Privacy:                 g.Privacy(),
 		ControlPlane:            controlPlaneClient(g.ServerProcessConfig.GetControlPlane()),

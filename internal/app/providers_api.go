@@ -364,6 +364,10 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
+			Chats: store.NewChatExtStore(d.DB.ORM()), Threads: store.NewThreadExtStore(d.DB.ORM()),
+			Messages: store.NewMessageExtStore(d.DB.ORM()), Blocks: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		}, cp.InternalServiceSecret),
 		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
@@ -1269,7 +1273,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
-		WithKeepFiles(worktreesweep.KeepSetting{R: database}).
+		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(database)}).
 		WithUseStore(worktrees).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},

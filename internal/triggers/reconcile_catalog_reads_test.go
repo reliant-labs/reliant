@@ -14,16 +14,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
 // machineCatalogCountingRepo is the real store, counting reads of a
 // machine's synced workflow catalog.
 type machineCatalogCountingRepo struct {
-	*db.Repo
-	catalogreads.Catalog
+	rowreads.Repo
 	machineReads atomic.Int64
 }
 
@@ -59,7 +58,7 @@ func TestReconcilePassReadsEachMachineCatalogOnce(t *testing.T) {
 		}))
 	}
 
-	repo := &machineCatalogCountingRepo{Repo: p.repo, Catalog: catalogreads.Over(p.repo.ORM())}
+	repo := &machineCatalogCountingRepo{Repo: rowreads.WithRepo(p.repo)}
 	report, err := NewReconciler(NewStores(p.repo), LaunchWorkflows{Repo: repo}, nil).ReconcileAll(p.ctx)
 	require.NoError(t, err)
 	// The fixture's own "release" activation, which this catalog no longer

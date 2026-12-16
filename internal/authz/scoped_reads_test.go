@@ -77,22 +77,22 @@ var userScopedReads = map[string]string{
 	"GetProjectByPathAndUser":      readCallersFilter,
 	"GetProjectByRemoteURLAndUser": readCallersFilter,
 
-	"GetPresetBySlugAndProject": readParentAuthorized,
-	"ListPresetsByTag":          readParentAuthorized,
-	"ListUserPresetsByProject":  readParentAuthorized,
-	"ListWorktrees":             readParentAuthorized,
+	// GetPresetBySlugAndProject and ListPresetsByTag left the facade for
+	// internal/rowreads (presets.go): still keyed by a project the caller
+	// authorized first, and owner-scoped there (TestPresetRowsAreTheirOwnersOnly).
+	"ListUserPresetsByProject": readParentAuthorized,
+	"ListWorktrees":            readParentAuthorized,
 	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,
 	"GetIntegrationAccessSubject": readPersonal,
 	// Whether the caller's own grants reach a repository: PullRequestRecordService's gate.
 	"GetLatestUserUpdateSequence": readPersonal,
-	"GetPresetBySlug":             readPersonal,
-	"GetSetting":                  readPersonal,
-	"GetSettingValue":             readPersonal,
-	"ListSettings":                readPersonal,
-	"ListSettingsByKey":           readPersonal,
-	"ListVisibilityOverrides":     readPersonal,
+	// GetPresetBySlug, GetSetting, GetSettingValue, ListSettings and
+	// ListSettingsByKey left the facade for internal/rowreads (presets.go,
+	// settings.go): still personal, and owner-scoped there
+	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
+	"ListVisibilityOverrides": readPersonal,
 
 	"IsDaemonAttached":                  readOrgless,
 	"ListAttachedDaemonIDsForUser":      readOrgless,

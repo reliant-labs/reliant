@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"connectrpc.com/connect"
@@ -20,6 +19,7 @@ import (
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -145,7 +145,7 @@ params:
 				"temperature": 0.9,
 			},
 		}
-		_, err := repo.CreatePreset(ctx, userPreset)
+		_, err := rowreads.Of(repo).CreatePreset(ctx, userPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -230,7 +230,7 @@ params:
 				"model": map[string]interface{}{"id": "claude-4.6-opus"},
 			},
 		}
-		_, err := repo.CreatePreset(ctx, userPreset)
+		_, err := rowreads.Of(repo).CreatePreset(ctx, userPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}

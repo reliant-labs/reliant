@@ -55,7 +55,7 @@ func TestFireOfATriggerWithNoWorkflowUsesTheOwnersDefault(t *testing.T) {
 	f := newFireFixture(t, func(tr *core.Trigger, _ *core.ScheduleConfig) { tr.Workflow = "" })
 	f.firer.WithWorkflows(LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
 	ctx := context.Background()
-	require.NoError(t, f.repo.CreateSetting(ctx, &db.Setting{
+	require.NoError(t, rowreads.Of(f.repo).CreateSetting(ctx, &db.Setting{
 		ID: uuid.NewString(), UserID: f.trigger.UserID, Key: "config.default_workflow",
 		Value: "builtin://scope-conversation", ValueType: "string", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}))

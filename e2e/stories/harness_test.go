@@ -213,7 +213,7 @@ func requireStack(t *testing.T) *Stack {
 			stackErr = fmt.Errorf("init model registry: %w", err)
 			return
 		}
-		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 		stack = &Stack{Repo: repo, Temporal: tc}
 	})
@@ -473,6 +473,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		MessageReads:      store.NewMessageExtStore(s.Repo.ORM()),
 		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
+		Plans:             planningtest.New(t, s.Repo),
 		Temporal:          s.Temporal,
 		Pause:             pause,
 	})

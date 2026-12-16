@@ -296,6 +296,11 @@ func (w *worktreeTool) handleCreate(ctx context.Context, p *WorktreeParams, rc *
 	if checkout == "" {
 		return fail("this run's machine has no checkout of the project; switch the chat to a machine that has it, or clone the project onto this one")
 	}
+	if p.BaseBranchRepo != "" && p.BaseBranch == "" {
+		return fail("base_branch_repo needs base_branch: name the branch that repository starts from")
+	}
+	// Before base_branch_repo is checked: it may name a repository cloned
+	// into the project since it was registered.
 	repos, err := w.projectRepos(ctx, rc, project, machine, checkout)
 	if err != nil {
 		return fail("%v", err)
@@ -305,9 +310,6 @@ func (w *worktreeTool) handleCreate(ctx context.Context, p *WorktreeParams, rc *
 	// from their own default branch (the daemon's detection).
 	globalBase, baseBranches := p.BaseBranch, map[string]string(nil)
 	if p.BaseBranchRepo != "" {
-		if p.BaseBranch == "" {
-			return fail("base_branch_repo needs base_branch: name the branch that repository starts from")
-		}
 		target := baseBranchRepo(repos, p.BaseBranchRepo)
 		if target == nil {
 			return fail("base_branch_repo %q is not a repository of this project (its repositories: %s)", p.BaseBranchRepo, repoNames(repos))
@@ -769,8 +771,9 @@ func (w *worktreeTool) project(ctx context.Context, rc *rctx.ToolContext) (*db.P
 }
 
 // projectRepos lists the repositories a workspace gets a checkout of: the
-// chat's, else the registry's, else whatever exists on the machine (the
-// registry trails the filesystem after a manual `git init`).
+// chat's, else the registry's, with any nested repository cloned into the
+// project since (repopkg.RefreshFromDaemon); else whatever exists on the
+// machine (the registry trails the filesystem after a manual `git init`).
 func (w *worktreeTool) projectRepos(ctx context.Context, rc *rctx.ToolContext, project *db.Project, m *workspaceMachine, checkout string) ([]*core.Repo, error) {
 	repos := rc.Repos
 	if len(repos) == 0 {
@@ -780,11 +783,12 @@ func (w *worktreeTool) projectRepos(ctx context.Context, rc *rctx.ToolContext, p
 			return nil, fmt.Errorf("list the project's repositories: %w", err)
 		}
 	}
-	if len(repos) == 0 {
-		var err error
-		if repos, err = repopkg.AdoptFromDaemon(ctx, w.repo, m, project, checkout); err != nil {
-			return nil, fmt.Errorf("could not check the project for git repositories on this run's machine: %w", err)
-		}
+	if len(repos) > 0 {
+		return repopkg.RefreshFromDaemon(ctx, w.repo, m, project, checkout, repos), nil
+	}
+	repos, err := repopkg.AdoptFromDaemon(ctx, w.repo, m, project, checkout)
+	if err != nil {
+		return nil, fmt.Errorf("could not check the project for git repositories on this run's machine: %w", err)
 	}
 	if len(repos) == 0 {
 		return nil, errors.New(repopkg.NoReposMessage(checkout))
