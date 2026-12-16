@@ -18,9 +18,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// No real tool is gated yet, so these gate websearch for the length of each
-// test (tools.GateToolForTest), which swaps process-wide state: none of them
-// runs in parallel.
+// These gate websearch for the length of each test (tools.GateToolForTest),
+// which swaps process-wide state: none of them runs in parallel.
 
 const (
 	entitlementOwner = "user-1"
@@ -32,8 +31,10 @@ func entitlementChat() *db.Chat {
 	return &db.Chat{ID: "chat-1", UserID: entitlementOwner, OrgID: &org}
 }
 
-func reachesEverything() tools.ToolAccess {
-	return tools.ResolveToolAccess([]string{tools.ToolView}, []string{tools.LoadableWildcard}, nil)
+// reachesTheGatedTool is a declaration that reaches websearch, gated behind
+// GTM for the test, and no shipped gated tool: so it asks about one feature.
+func reachesTheGatedTool() tools.ToolAccess {
+	return tools.ResolveToolAccess([]string{tools.ToolView}, []string{tools.ToolWebSearch}, nil)
 }
 
 func TestEntitledFeatures(t *testing.T) {
@@ -44,17 +45,17 @@ func TestEntitledFeatures(t *testing.T) {
 		gate := &featuregate.MockGate{AllowedFunc: func(_ context.Context, f featuregate.Feature, userID, orgID string) (bool, error) {
 			return f == featuregate.GTM && userID == entitlementOwner && orgID == entitlementOrg, nil
 		}}
-		assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesEverything()))
+		assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesTheGatedTool()))
 	})
 	t.Run("a refusal entitles nothing", func(t *testing.T) {
 		gate := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return false, nil }}
-		assert.Empty(t, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesEverything()))
+		assert.Empty(t, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesTheGatedTool()))
 	})
 	t.Run("an error fails closed", func(t *testing.T) {
 		gate := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) {
 			return true, errors.New("membership outage")
 		}}
-		assert.Empty(t, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesEverything()))
+		assert.Empty(t, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesTheGatedTool()))
 	})
 	t.Run("the ask is bounded by a deadline", func(t *testing.T) {
 		gate := &featuregate.MockGate{AllowedFunc: func(ctx context.Context, _ featuregate.Feature, _, _ string) (bool, error) {
@@ -63,14 +64,14 @@ func TestEntitledFeatures(t *testing.T) {
 			assert.LessOrEqual(t, time.Until(deadline), entitlementTimeout)
 			return true, nil
 		}}
-		assert.NotEmpty(t, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesEverything()))
+		assert.NotEmpty(t, entitledFeatures(ctx, gate, nil, entitlementChat(), reachesTheGatedTool()))
 	})
 	t.Run("no gate entitles nothing", func(t *testing.T) {
-		assert.Empty(t, entitledFeatures(ctx, nil, nil, entitlementChat(), reachesEverything()))
+		assert.Empty(t, entitledFeatures(ctx, nil, nil, entitlementChat(), reachesTheGatedTool()))
 	})
 	t.Run("no chat entitles nothing", func(t *testing.T) {
 		gate := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return true, nil }}
-		assert.Empty(t, entitledFeatures(ctx, gate, nil, nil, reachesEverything()))
+		assert.Empty(t, entitledFeatures(ctx, gate, nil, nil, reachesTheGatedTool()))
 	})
 	t.Run("a declaration that reaches no gated tool never asks", func(t *testing.T) {
 		gate := &featuregate.MockGate{}
@@ -127,7 +128,7 @@ func TestEntitledFeatures_Cache(t *testing.T) {
 		return answer, nil
 	}}
 	ask := func() map[string]bool {
-		return entitledFeatures(ctx, gate, cache, entitlementChat(), reachesEverything())
+		return entitledFeatures(ctx, gate, cache, entitlementChat(), reachesTheGatedTool())
 	}
 
 	assert.Equal(t, map[string]bool{"gtm": true}, ask())
@@ -152,7 +153,7 @@ func TestEntitledFeatures_Cache(t *testing.T) {
 
 	other := entitlementChat()
 	other.UserID = "user-2"
-	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, other, reachesEverything()))
+	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, other, reachesTheGatedTool()))
 	assert.Equal(t, 5, gate.CallCount("Allowed"), "answers are per user")
 }
 
@@ -172,12 +173,12 @@ func TestEntitledFeatures_CacheIsPerOrg(t *testing.T) {
 		return chat
 	}
 	cache := newEntitlementCache(nil)
-	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, inOrg(entitlementOrg), reachesEverything()), "org A: entitled")
-	assert.Empty(t, entitledFeatures(ctx, gate, cache, inOrg(orgB), reachesEverything()), "org B: A's cached yes does not stand for B")
+	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, inOrg(entitlementOrg), reachesTheGatedTool()), "org A: entitled")
+	assert.Empty(t, entitledFeatures(ctx, gate, cache, inOrg(orgB), reachesTheGatedTool()), "org B: A's cached yes does not stand for B")
 
 	cache = newEntitlementCache(nil)
-	assert.Empty(t, entitledFeatures(ctx, gate, cache, inOrg(orgB), reachesEverything()), "org B first: not entitled")
-	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, inOrg(entitlementOrg), reachesEverything()), "B's cached no does not stand for A")
+	assert.Empty(t, entitledFeatures(ctx, gate, cache, inOrg(orgB), reachesTheGatedTool()), "org B first: not entitled")
+	assert.Equal(t, map[string]bool{"gtm": true}, entitledFeatures(ctx, gate, cache, inOrg(entitlementOrg), reachesTheGatedTool()), "B's cached no does not stand for A")
 	assert.Equal(t, 4, gate.CallCount("Allowed"), "each (user, org) asked once")
 }
 
@@ -192,7 +193,11 @@ func TestGetAvailableTools_OffersGatedToolsOnlyWhenEntitled(t *testing.T) {
 		Thread:     "thread-1",
 	}
 	resolve := func(allowed bool) *tools.Capabilities {
-		gate := &featuregate.MockGate{AllowedFunc: func(context.Context, featuregate.Feature, string, string) (bool, error) { return allowed, nil }}
+		// Loadable "*" reaches the shipped gated tools too; only GTM's
+		// answer is the test's.
+		gate := &featuregate.MockGate{AllowedFunc: func(_ context.Context, f featuregate.Feature, _, _ string) (bool, error) {
+			return allowed && f == featuregate.GTM, nil
+		}}
 		a := (&CallLLMActivity{}).WithFeatureGate(gate)
 		return a.getAvailableTools(context.Background(), entitlementChat(), "", "", nil, req).Capabilities
 	}
