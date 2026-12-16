@@ -111,6 +111,10 @@ type APIHTTPRoutesDeps struct {
 	// LinkAppToProject is control-plane's internally authenticated link of a
 	// hosted app to its owning project (LinkAppToProjectPath).
 	LinkAppToProject http.Handler
+	// DeleteProjectCreatedForApp is control-plane's internally authenticated
+	// removal of the project a deploy made for a hosted app it is deleting
+	// (DeleteProjectCreatedForAppPath).
+	DeleteProjectCreatedForApp http.Handler
 	// GtmAssetRelay is the worker's internally authenticated write and
 	// delete of GTM asset objects through this process's bucket
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
@@ -180,6 +184,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.LinkAppToProject != nil {
 		handle(LinkAppToProjectPath, deps.LinkAppToProject)
+	}
+	if deps.DeleteProjectCreatedForApp != nil {
+		handle(DeleteProjectCreatedForAppPath, deps.DeleteProjectCreatedForApp)
 	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)
