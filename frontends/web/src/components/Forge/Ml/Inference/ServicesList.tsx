@@ -39,7 +39,7 @@ import {
   orNotCollected,
   type MlColumn,
 } from "../kit";
-import { kvTone, owningServiceId, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
+import { isRayServe, kvTone, owningServiceId, servicesKpis, servingAlertBelongsToServices, sloTone } from "./inferenceModel";
 import { VerdictCell } from "./VerdictChecks";
 
 const SERVING_KINDS = new Set([MlSubjectKind.INFERENCE_SERVICE, MlSubjectKind.REVISION, MlSubjectKind.REPLICA]);
@@ -77,11 +77,26 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
       ),
       sort: (s) => s.name,
     },
-    { key: "env", header: "Env", render: (s) => <span className="text-ink-muted">{s.env}</span>, sort: (s) => s.env },
+    {
+      key: "env",
+      header: "Env",
+      // A Ray Serve service is observed in a cluster, not promoted to an env: its namespace stands in.
+      render: (s) => (isRayServe(s) && !s.env ? <span className="text-ink-muted" title={`Observed in cluster ${s.clusterId}, namespace ${s.project}: a RayService is not on the release ledger`}>{s.project}</span> : <span className="text-ink-muted">{s.env}</span>),
+      sort: (s) => s.env || s.project,
+    },
     {
       key: "model",
       header: "Model · rev",
-      render: (s) => (
+      render: (s) =>
+        isRayServe(s) ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="text-ink-muted" title="A Ray Serve app serves its own code: no model on the ledger">no model</span>
+            <span className="text-ink-muted">·</span>
+            <SubjectLink subject={{ kind: MlSubjectKind.REVISION, id: s.revisionId }} mono>
+              {s.release || tail(s.revisionId)}
+            </SubjectLink>
+          </span>
+        ) : (
         <span className="inline-flex items-center gap-1.5">
           <SubjectLink subject={{ kind: MlSubjectKind.MODEL_VERSION, id: s.modelVersionId }} className="max-w-40 truncate">{`${s.modelId === s.name ? "" : `${tail(s.modelId)} `}${tail(s.modelVersionId)}`}</SubjectLink>
           <span className="text-ink-muted">·</span>
@@ -89,7 +104,7 @@ function ServicesBody({ services }: { services: readonly MlInferenceService[] })
             {s.release}
           </SubjectLink>
         </span>
-      ),
+        ),
     },
     { key: "runtime", header: "Runtime", render: (s) => <span className="text-ink-muted">{s.runtime.replace(/^(vLLM \d+\.\d+)\.\d+$/, "$1")}</span> },
     {
@@ -188,7 +203,7 @@ function NoServices() {
     <Panel title="Services" testId="ml-inference-empty">
       <EmptyNote>
         No inference service yet. A service appears here when an environment runs a release whose <code className="font-mono text-code">forge.Manifests</code> group takes a model as a release input
-        (<code className="font-mono text-code">{'release_inputs = {"input:<name>": "model:<name>"}'}</code>) and the model is declared with <code className="font-mono text-code">forge.Model</code>.
+        (<code className="font-mono text-code">{'release_inputs = {"input:<name>": "model:<name>"}'}</code>) and the model is declared with <code className="font-mono text-code">forge.Model</code>, or when the cluster collector reports a KubeRay RayService.
       </EmptyNote>
     </Panel>
   );

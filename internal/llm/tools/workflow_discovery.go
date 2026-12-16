@@ -731,7 +731,7 @@ func writeValidationSection(sb *strings.Builder, check workflowToolCheck) {
 }
 
 // workflowProvenanceReader says which machine and commit each synced copy of
-// a project workflow comes from (db.Repo.ProjectWorkflowProvenance). A store
+// a project workflow comes from (catalogreads.Catalog.ProjectWorkflowProvenance). A store
 // without it lists no provenance.
 type workflowProvenanceReader interface {
 	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error)

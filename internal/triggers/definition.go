@@ -45,7 +45,7 @@ type catalogPinner interface {
 }
 
 // workflowProvenanceStore says which machine's copy of a project workflow is
-// which (db.Repo.ProjectWorkflowProvenance).
+// which (catalogreads.Catalog.ProjectWorkflowProvenance).
 type workflowProvenanceStore interface {
 	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error)
 }
@@ -322,7 +322,7 @@ func attributeMachine(ctx context.Context, store any, t *core.Trigger, def *core
 	}
 }
 
-// machineNamer names a machine for display (db.Repo.MachineDisplayName).
+// machineNamer names a machine for display (catalogreads.Catalog.MachineDisplayName).
 type machineNamer interface {
 	MachineDisplayName(ctx context.Context, daemonID string) string
 }

@@ -21,7 +21,7 @@ import (
 
 func recordLaunchEvent(t *testing.T, repo *Repo, chatID string, kind core.TriggerEventKind, triggerID *string, at time.Time) {
 	t.Helper()
-	created, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := store.InsertTriggerEventIfAbsent(context.Background(), repo.ORM(), &core.TriggerEvent{
 		ID:         "evt-" + chatID + "-" + string(kind),
 		TriggerID:  triggerID,
 		UserID:     "test-user",

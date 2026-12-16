@@ -106,7 +106,7 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 	})
 	require.NoError(t, err)
 
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
 	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
 
 	// startRun is a run's root load and its "started" status, as the runtime
@@ -225,7 +225,7 @@ func TestSecretsResolveForAProjectWorkflowWithNoAccountTwin(t *testing.T) {
 		State: db.ChatStateIdle, ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	dbtest.SetChatOrigin(t, repo, chatID, core.ChatOriginAutomation)
-	out, err := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "trader-bot", Root: true})
+	out, err := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "trader-bot", Root: true})
 	require.NoError(t, err)
 	require.NotNil(t, out.WorkflowSource)
 	require.NotNil(t, out.WorkflowSource.Root.Shadowed, "a root load always says whether it shadowed something")

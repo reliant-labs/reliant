@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -25,7 +26,7 @@ func connectionGrants(repo *db.Repo) (*connectiongrants.Service, error) {
 		Projects:       store.NewProjectExtStore(orm),
 		Runs:           store.NewWorkflowExtStore(orm),
 		Chats:          store.NewChatsWithActivityExtStore(orm),
-		Source:         repo,
+		Source:         rowreads.WithRepo(repo),
 		Pins:           repo,
 		Tx:             repo,
 		Cards:          repo,

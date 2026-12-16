@@ -66,7 +66,7 @@ func TestSendMessage_RestartOfCompletedChatCarriesLaunchTrigger(t *testing.T) {
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: scheduledAt, UpdatedAt: scheduledAt,
 	}))
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: "evt-restart", TriggerID: &triggerID, UserID: "test-user",
 		Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-restart", OccurredAt: scheduledAt,
 		Payload: map[string]any{"scheduled_for": "2026-01-02T09:00:00Z", "trigger_name": "nightly"},
@@ -151,7 +151,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: scheduledAt, UpdatedAt: scheduledAt,
 	}))
 	record := func(chatID string, kind core.TriggerEventKind, trigger *string) {
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: "evt-" + chatID, TriggerID: trigger, UserID: "test-user", Kind: kind,
 			DedupeKey: "dedupe-" + chatID, OccurredAt: scheduledAt, Payload: map[string]any{},
 			Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: scheduledAt,
@@ -197,7 +197,7 @@ func seedScheduledChat(t *testing.T, ctx context.Context, repo *db.Repo, chatID 
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: at, UpdatedAt: at,
 	}))
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: "evt-" + chatID, TriggerID: &triggerID, UserID: "test-user",
 		Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID, OccurredAt: at,
 		Payload: map[string]any{"trigger_name": "nightly"}, Outcome: core.TriggerEventLaunched,

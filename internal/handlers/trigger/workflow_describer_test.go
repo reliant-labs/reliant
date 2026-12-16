@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -31,7 +32,7 @@ func TestWorkflowDescriberDescribesEachWorkflowOnce(t *testing.T) {
 	}, true, nil)
 	require.NoError(t, err)
 
-	counting := &countingRepo{Repo: env.repo}
+	counting := &countingRepo{Repo: env.repo, Catalog: catalogreads.Over(env.repo.ORM())}
 	sources := newWorkflowDescriber(counting)
 	activation := func(id, workflow string) *core.Trigger {
 		return &core.Trigger{ID: id, UserID: env.userID, ProjectID: env.projectID, DaemonID: env.daemonID, Workflow: workflow}

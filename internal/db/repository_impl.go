@@ -1549,53 +1549,6 @@ func (r *Repo) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, 
 	return store.ListAttachedDaemonIDsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
 }
 
-// GetProjectWorkflowsJSON reads one column of the project config record: the
-// synced .reliant/workflows. It returns svcerr.NotFound when the
-// project has no record. Prefer it (and GetProjectPresetsJSON) to
-// store.GetProjectConfigRecord whenever that column is all a caller needs: the
-// full row carries every indexed skill body and can run to tens of MB.
-//
-// A value this Repo read before is served again while the record is
-// unchanged (catalogColumnCache).
-func (r *Repo) GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return r.projectConfigColumn(ctx, "project.workflows", projectID, store.GetProjectWorkflowsJSONVersioned)
-}
-
-// GetProjectPresetsJSON reads one column of the project config record: the
-// synced .reliant/presets. It returns svcerr.NotFound when the
-// project has no record. Cached as GetProjectWorkflowsJSON is.
-func (r *Repo) GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error) {
-	if projectID == "" {
-		return nil, fmt.Errorf("project ID cannot be empty")
-	}
-	return r.projectConfigColumn(ctx, "project.presets", projectID, store.GetProjectPresetsJSONVersioned)
-}
-
-// projectConfigColumn reads one JSON column of projectID's config record
-// through the catalog column cache, svcerr.NotFound when there is none.
-func (r *Repo) projectConfigColumn(ctx context.Context, column, projectID string,
-	versioned func(ctx context.Context, db orm.Context, projectID string) (*string, string, bool, error),
-) (*string, error) {
-	value, found, err := r.catalogColumns().read(ctx, catalogColumnKey{column: column, projectID: projectID}, catalogColumnReads{
-		version: func(ctx context.Context) (string, bool, error) {
-			return store.ProjectConfigVersion(ctx, r.ORM(), projectID)
-		},
-		versioned: func(ctx context.Context) (*string, string, bool, error) {
-			return versioned(ctx, r.ORM(), projectID)
-		},
-	}, r.fillsCatalogColumns(ctx))
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, store.MissingProjectConfig()
-	}
-	return value, nil
-}
-
 // EnsureMainWorktree gives the project its main worktree when it has none
 // (store.EnsureMainWorktree). Every path that creates a project calls it.
 func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
@@ -2445,53 +2398,6 @@ func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...O
 	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
 }
 
-// CreateTriggerEvent records one firing. The insert is ON CONFLICT
-// (kind, dedupe_key) DO NOTHING, so created=false means a firing for that
-// key already existed and nothing was written. That constraint is what
-// makes "a chat starts exactly once" and "a retried scheduled fire cannot
-// launch twice" database guarantees rather than client conventions.
-func (r *Repo) CreateTriggerEvent(ctx context.Context, ev *core.TriggerEvent) (bool, error) {
-	if ev == nil {
-		return false, fmt.Errorf("trigger event cannot be nil")
-	}
-	if ev.DedupeKey == "" {
-		// An empty dedupe key would make every firing of this kind collide
-		// with every other one, which is far worse than a missing row: the
-		// second real firing would silently report "already launched".
-		return false, fmt.Errorf("trigger event dedupe key cannot be empty")
-	}
-	return store.InsertTriggerEventIfAbsent(ctx, r.ORM(), ev)
-}
-
-func (r *Repo) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
-	if dedupeKey == "" {
-		return nil, fmt.Errorf("trigger event dedupe key cannot be empty")
-	}
-	return store.GetTriggerEventByDedupe(ctx, r.ORM(), kind, dedupeKey)
-}
-
-// UpdateTriggerEventOutcome is store.UpdateTriggerEventOutcome.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventOutcome; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventOutcome(ctx context.Context, id string, outcome core.TriggerEventOutcome, detail string, chatID *string) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventOutcome(ctx, r.ORM(), id, outcome, detail, chatID)
-}
-
-// UpdateTriggerEventPayload is store.UpdateTriggerEventPayload.
-//
-// Deprecated: use store.TriggerEventExtStore.UpdateTriggerEventPayload; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) UpdateTriggerEventPayload(ctx context.Context, id string, payload map[string]any) error {
-	if id == "" {
-		return fmt.Errorf("trigger event ID cannot be empty")
-	}
-	return store.UpdateTriggerEventPayload(ctx, r.ORM(), id, payload)
-}
-
 // ClaimRunEvents leases up to max undispatched events until leaseUntil.
 //
 // Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
@@ -2513,13 +2419,6 @@ func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, trigg
 		return nil, fmt.Errorf("user ID cannot be empty")
 	}
 	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// PriorTriggerFailures returns, for each triggerIDs[i], when its newest failed
-// firing in [before[i]-window, before[i]) occurred, nil when none
-// (store.PriorTriggerFailures).
-func (r *Repo) PriorTriggerFailures(ctx context.Context, userID string, triggerIDs []string, before []time.Time, window time.Duration) ([]*time.Time, error) {
-	return store.PriorTriggerFailures(ctx, r.ORM(), userID, triggerIDs, before, window)
 }
 
 // ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
