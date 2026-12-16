@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/heavyjob"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/proctree"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -143,7 +144,16 @@ func daemonGuards(cfg *config.DaemonConfig) daemonruntime.Guards {
 	if err != nil {
 		logging.Warn("Heavy commands keep the default memory bound", "setting", "heavy_memory_high (RELIANT_HEAVY_MEMORY_HIGH)", "error", err)
 	}
+	commandsHigh, err := heavyjob.ParseMemoryHigh(cfg.GetCommandsMemoryHigh())
+	if err != nil {
+		logging.Warn("Commands keep the default memory bound", "setting", "commands_memory_high (RELIANT_COMMANDS_MEMORY_HIGH)", "error", err)
+	}
+	daemonMin, err := heavyjob.ParseMemoryHigh(cfg.GetDaemonMemoryMin())
+	if err != nil {
+		logging.Warn("The daemon keeps the default memory floor", "setting", "daemon_memory_min (RELIANT_DAEMON_MEMORY_MIN)", "error", err)
+	}
 	return daemonruntime.Guards{
+		Memory:             proctree.MemoryBounds{CommandsHigh: commandsHigh, DaemonMin: daemonMin},
 		Disk:               disk,
 		HeavyCommands:      commands,
 		HeavyShare:         int(cfg.GetHeavyShare()),
