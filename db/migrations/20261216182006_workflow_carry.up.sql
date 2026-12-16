@@ -1,7 +1,7 @@
 -- forge:backward-compatible — two new tables; the previous release never names them.
 
 -- Migration: workflow_carry
--- Created: 2026-12-16T04:04:53Z
+-- Created: 2026-12-16T18:20:06Z
 --
 -- Activation carry (Workflow.carry; research design
 -- design-workflow-state.md §3.1): what a workflow's runs remember from one
