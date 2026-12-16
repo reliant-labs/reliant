@@ -146,6 +146,9 @@ type Attachments interface {
 	SetDaemonAttachmentPorts(ctx context.Context, daemonID string, ports []uint32) error
 	SetDaemonAttachmentMemory(ctx context.Context, daemonID string, usedBytes, limitBytes int64, pressure bool) error
 	SetDaemonAttachmentHealth(ctx context.Context, daemonID string, health core.MachineHealth) error
+	// SetDaemonAttachmentUpgrade records the restart a heartbeat reported on
+	// the lease (the zero value clears it); a no-op without one.
+	SetDaemonAttachmentUpgrade(ctx context.Context, daemonID string, upgrade core.DaemonUpgrade) error
 	// SetDaemonAttachmentResources records a heartbeat's resource reading
 	// (the resmetrics JSON) on the lease; a no-op without one.
 	SetDaemonAttachmentResources(ctx context.Context, daemonID, statsJSON string) error

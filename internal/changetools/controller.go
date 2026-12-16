@@ -185,7 +185,7 @@ func changeErrorOf(resp *http.Response, body []byte) error {
 func (c *Controller) asUserSession(userID string) (string, error) {
 	jwt, ok := c.session(userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
-		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in the Experiments page of the Forge console, or send a message in this chat to refresh the session")
+		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in the Experiments page of the Forge console, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
 	}
 	return strings.TrimSpace(jwt), nil
 }

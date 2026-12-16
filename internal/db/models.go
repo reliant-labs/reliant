@@ -205,6 +205,7 @@ type (
 	DaemonAttachment       = core.DaemonAttachment
 	DaemonBuild            = core.DaemonBuild
 	MachineHealth          = core.MachineHealth
+	DaemonUpgrade          = core.DaemonUpgrade
 	MachineHealthState     = core.MachineHealthState
 )
 

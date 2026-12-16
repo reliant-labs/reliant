@@ -5,12 +5,17 @@
  * its chunk behind a loading frame. ConsoleLayout renders it in place of the
  * route's Outlet while the shell shows several projects; another host (the
  * org console) can mount it the same way, with the projects it shows.
+ *
+ * Its links open their app alone (../blend/oneApp.tsx OneAppLinks): a row,
+ * a tag or a shared table leaves the group; a page's group-level links (a
+ * tab, "All releases") say so with GroupLink.
  */
 
 import { Suspense } from "react";
 
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 
+import { OneAppLinks } from "../blend/oneApp";
 import { aggregatePageOf, type AggregatePageProps } from "./registry";
 
 export function AggregateHost({ page, apps, mode }: AggregatePageProps) {
@@ -26,7 +31,9 @@ export function AggregateHost({ page, apps, mode }: AggregatePageProps) {
           </div>
         }
       >
-        <Page page={page} apps={apps} mode={mode} />
+        <OneAppLinks>
+          <Page page={page} apps={apps} mode={mode} />
+        </OneAppLinks>
       </Suspense>
     </div>
   );

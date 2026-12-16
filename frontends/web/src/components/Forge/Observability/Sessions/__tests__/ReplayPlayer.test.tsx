@@ -195,6 +195,42 @@ describe("playback", () => {
   });
 });
 
+describe("what of the session the recording covers", () => {
+  it("shows the recording's own length beside the session's, and reports its span", async () => {
+    const { api } = scripted([page([meta(0), snapshot(10), step(5000)])]);
+    const onRecording = vi.fn();
+    renderPlayer(api, { onRecording });
+    expect(await screen.findByTestId("replay-length")).toHaveTextContent("Session 30s · recorded 5s");
+    await waitFor(() => expect(onRecording).toHaveBeenLastCalledWith({ startMs: T, endMs: T + 5000, complete: true }));
+    // It starts with the session: nothing to warn about.
+    expect(screen.queryByTestId("replay-notice-late-start")).not.toBeInTheDocument();
+  });
+
+  it("says when a recording starts long after its session, and why", async () => {
+    // Prod's shape: a 12m40s session whose recording starts 12m39s in and lasts half a second.
+    const start = 12 * 60_000 + 39_000;
+    const { api } = scripted([page([meta(start), snapshot(start + 10), step(start + 500)])]);
+    renderPlayer(api, { session: { ...SESSION, endedMs: T + 12 * 60_000 + 40_000 } });
+    expect(await screen.findByTestId("replay-length")).toHaveTextContent("Session 12m 40s · recorded 500ms");
+    const notice = screen.getByTestId("replay-notice-late-start");
+    expect(notice).toHaveTextContent("The recording starts 12m 39s after the session began");
+    expect(notice).toHaveTextContent(/page load sampled for replay/);
+    expect(notice).toHaveTextContent(/was not recorded/);
+  });
+
+  it("calls a recording with pages still to read at least as long as what arrived", async () => {
+    const { api } = scripted([page([meta(0), snapshot(10), step(4000)], { nextPageToken: "p2" }), page([step(9000)])]);
+    renderPlayer(api, { feedTiming: { aheadMs: 1 } });
+    expect(await screen.findByTestId("replay-length")).toHaveTextContent("recorded at least 4s");
+  });
+
+  it("calls a live recording's length so far", async () => {
+    const { api } = scripted([page([meta(0), snapshot(10), step(3000)], { resumeToken: "r1" })]);
+    renderPlayer(api, { live: true, feedTiming: { pollMs: 60_000 } });
+    expect(await screen.findByTestId("replay-length")).toHaveTextContent("recorded 3s so far");
+  });
+});
+
 describe("a live session", () => {
   it("polls with resume_token and appends what was recorded since", async () => {
     const { api, getSessionReplay } = scripted([
@@ -221,9 +257,22 @@ describe("an incomplete recording", () => {
   it("says it cannot be played without a full snapshot, and never builds a Replayer", async () => {
     const { api } = scripted([page([meta(0), step(1000), step(2000)])]);
     renderPlayer(api);
-    expect(await screen.findByTestId("replay-incomplete")).toHaveTextContent(/no full snapshot/);
+    const note = await screen.findByTestId("replay-incomplete");
+    expect(note).toHaveTextContent(/no full snapshot/);
+    // Why, in the reader's terms: the snapshot's upload never finished.
+    expect(note).toHaveTextContent("This recording's page snapshot never finished uploading");
+    expect(note).toHaveTextContent(/tab most likely closed/);
     expect(screen.getByTestId("replay-player")).toHaveAttribute("data-state", "incomplete");
+    expect(screen.queryByTestId("replay-length")).not.toBeInTheDocument();
     expect(FakeReplayer.instances).toHaveLength(0);
+  });
+
+  it("while a live session's snapshot has not arrived, says it may never, and for how long it waits", async () => {
+    const { api } = scripted([page([meta(0)], { resumeToken: "r1" })]);
+    renderPlayer(api, { live: true, feedTiming: { pollMs: 60_000 } });
+    const note = await screen.findByTestId("replay-waiting-snapshot");
+    expect(note).toHaveTextContent("1 event has arrived, but no full snapshot");
+    expect(note).toHaveTextContent(/stops waiting after 5m/);
   });
 
   it("does not offer a one-event recording, and tells the list it is unplayable", async () => {
@@ -250,7 +299,9 @@ describe("an incomplete recording", () => {
   it("says nothing was kept when a recorded session has no events left", async () => {
     const { api } = scripted([page([])]);
     renderPlayer(api);
-    expect(await screen.findByTestId("replay-empty")).toHaveTextContent(/retention|uploaded/);
+    const note = await screen.findByTestId("replay-empty");
+    expect(note).toHaveTextContent(/never finished/);
+    expect(note).toHaveTextContent(/retention/);
   });
 
   it("notes a recording that stops well before its session, and events it could not read", async () => {

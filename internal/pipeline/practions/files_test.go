@@ -5,14 +5,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/mergequeue/buildjob"
 	"github.com/reliant-labs/reliant/internal/pipeline/practions"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // pr.next lists a head's files on the gate pool against its merge base with
@@ -45,7 +44,7 @@ func TestNextWithNoGatePoolDaemonSendsTheHeadToAModel(t *testing.T) {
 		got["reason"] != "changed files unavailable without a gate pool daemon" {
 		t.Fatalf("a head with unknown files goes to a model, high risk: %v", got)
 	}
-	if v, err := h.env.Repo.LatestPRHeadVerdict(h.ctx, h.record, "head-1"); err != nil || v != nil {
+	if v, err := store.LatestPRHeadVerdict(h.ctx, h.env.ORM, h.record, "head-1"); err != nil || v != nil {
 		t.Fatalf("no structural verdict is written: %+v %v", v, err)
 	}
 	if r := h.row(); r.State != core.PRPipelineReviewing {
@@ -58,7 +57,9 @@ func TestNextWithNoFilesSendsTheHeadToAModel(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t, core.PipelineRepoModeShadow)
 	h.gh.set(h.number, "head-1", "docs/guide.md@b1")
-	svc, err := practions.New(practions.Deps{Store: rowreads.WithRepo(h.env.Repo), GitHub: h.gh, Inbox: h.inbox, Now: func() time.Time { return h.now }})
+	d := h.deps()
+	d.Files = nil
+	svc, err := practions.New(d)
 	if err != nil {
 		t.Fatal(err)
 	}

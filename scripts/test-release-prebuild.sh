@@ -7,7 +7,11 @@
 # poll (Windows' <channel>.yml, both Linux architectures), uploads feeds last, stores a
 # versioned object immutable for a year and a feed for a minute, a versioned key is
 # write-once (same bytes skipped, other bytes refused before any upload), and a dry run
-# uploads nothing. A fake gh and a fake aws; no network.
+# uploads nothing. A retry's lookup of the build an earlier attempt saved is retried
+# with backoff and reports a lookup that never answered apart from "none saved"; the
+# rebuild that follows a failed lookup publishes only what R2 lacks, keeps another
+# build's bytes only where no update feed references them, and otherwise refuses,
+# uploading nothing. A fake gh and a fake aws; no network.
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-prebuild.sh"
 fx="$(mktemp -d)"
@@ -193,6 +197,38 @@ rm "$fx/r2/Reliant-1.2.3-mac-arm64.dmg"
 grep -q -- '--bucket downloads --key latest-mac.yml' "$HEAD_CALLS" && fail "a feed was checked as if write-once: $(cat "$HEAD_CALLS")"
 echo "ok: a versioned key is write-once: same bytes skipped, other bytes refused before any upload"
 
+# 3c. A rebuild after a failed lookup of the saved build (SAVED_BUILD_LOOKUP=failed):
+# what R2 lacks goes up, a key another build published stays when no feed references
+# it, and one a feed references (or its blockmap) refuses the publish, nothing uploaded.
+dist linux Reliant-1.2.3-linux-x86_64.AppImage Reliant-1.2.3-linux-x86_64.AppImage.blockmap \
+  Reliant-1.2.3-linux-arm64.AppImage Reliant-1.2.3-linux-amd64.deb latest-linux.yml latest-linux-arm64.yml
+printf 'version: 1.2.3\nfiles:\n  - url: Reliant-1.2.3-linux-x86_64.AppImage\n    sha512: x\npath: Reliant-1.2.3-linux-x86_64.AppImage\n' > "$fx/linux/latest-linux.yml"
+printf "version: '1.2.3'\r\nfiles:\r\n  - url: 'Reliant-1.2.3-linux-arm64.AppImage'\r\npath: Reliant-1.2.3-linux-arm64.AppImage\r\n" > "$fx/linux/latest-linux-arm64.yml"
+rebuilt() { SAVED_BUILD_LOOKUP=failed publish linux latest v1.2.3 "$fx/linux"; }
+echo "$E3B0" > "$fx/r2/Reliant-1.2.3-linux-x86_64.AppImage"
+rebuilt || fail "a rebuild meeting its own bytes: $(cat "$fx/out")"
+! grep -q 'x86_64.AppImage s3://' "$AWS_CALLS" || fail "a key holding these bytes was uploaded again: $(cat "$AWS_CALLS")"
+[ "$(wc -l < "$AWS_CALLS")" = 5 ] || fail "want the 5 missing objects uploaded: $(cat "$AWS_CALLS")"
+echo "ok: a rebuild after a failed lookup publishes what R2 lacks"
+echo 0000000000000000000000000000000000000000000000000000000000000000 > "$fx/r2/Reliant-1.2.3-linux-amd64.deb"
+rebuilt || fail "a rebuild meeting another build's unreferenced .deb: $(cat "$fx/out")"
+! grep -q 'amd64.deb s3://' "$AWS_CALLS" || fail "another build's .deb was overwritten: $(cat "$AWS_CALLS")"
+grep -q 'publish Reliant-1.2.3-linux-amd64.deb: already published with an earlier build.s bytes, kept' "$fx/out" || fail "the kept key is not said: $(cat "$fx/out")"
+tail -2 "$AWS_CALLS" | grep -c 'latest-linux' | grep -qx 2 || fail "the feeds were not published last: $(cat "$AWS_CALLS")"
+echo "ok: a key no feed references keeps the earlier build's bytes, and the rest publishes"
+for ref in Reliant-1.2.3-linux-x86_64.AppImage Reliant-1.2.3-linux-x86_64.AppImage.blockmap Reliant-1.2.3-linux-arm64.AppImage; do
+  echo 0000000000000000000000000000000000000000000000000000000000000000 > "$fx/r2/$ref"
+  ! rebuilt || fail "a rebuild published beside another build's $ref, which a feed references"
+  [ ! -s "$AWS_CALLS" ] || fail "uploaded before refusing ($ref): $(cat "$AWS_CALLS")"
+  grep -q "s3://downloads/$ref is already published with other bytes.*update feeds reference it.*could not be fetched" "$fx/out" ||
+    fail "the refusal does not name $ref or say why: $(cat "$fx/out")"
+  echo "$E3B0" > "$fx/r2/$ref"
+done
+! publish linux latest v1.2.3 "$fx/linux" || fail "a publish without a failed lookup kept another build's .deb"
+grep -q 'write-once' "$fx/out" || fail "the strict refusal changed: $(cat "$fx/out")"
+rm -f "$fx"/r2/Reliant-1.2.3-linux-*
+echo "ok: a key a feed references (or its blockmap) refuses the rebuild, nothing uploaded; without a failed lookup every key is write-once"
+
 # 4. R2 refuses aws-cli's default multipart checksums (InvalidPart): uploads run
 # with checksums only where required, and a refused upload is retried.
 cat > "$fx/bin/aws" << 'AWS'
@@ -218,4 +254,48 @@ echo 3 > "$fx/aws-fails"
 grep -q 'cannot upload Reliant-1.2.3-mac-arm64.dmg .* after 3 attempts' "$fx/out" || fail "the final failure does not say which file: $(cat "$fx/out")"
 ! grep -q 'latest-mac.yml s3://' "$AWS_CALLS" || fail "the feed was published although its installer never uploaded: $(cat "$AWS_CALLS")"
 echo "ok: an upload refused 3 times fails the publish before any feed"
+
+# 5. A retry's lookup of the build an earlier attempt saved: a failed call is
+# retried with backoff (5s, 15s, 45s: 4 attempts), a lookup that answers "none
+# saved" is not, and one that never answers says lookup=failed (exit 0).
+cat > "$fx/bin/gh" << 'GH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$GH_CALLS"
+n="$(cat "$FX/gh-fails" 2>/dev/null || echo 0)"
+if [ "$n" -gt 0 ]; then
+  echo $((n - 1)) > "$FX/gh-fails"
+  echo "HTTP 502: Bad Gateway" >&2
+  exit 1
+fi
+case "$*" in
+  "api repos/acme/app/actions/runs/77/artifacts?name=macos-builds -q "*) cat "$FX/saved" ;;
+  *) echo "unexpected gh: $*" >&2; exit 90 ;;
+esac
+GH
+cat > "$fx/bin/sleep" << 'SLEEP'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FX/sleeps"
+SLEEP
+chmod +x "$fx/bin/gh" "$fx/bin/sleep"
+# earlier <want stdout> <want gh calls> <gh failures> <saved count> <name>
+earlier_is() {
+  local got
+  : > "$GH_CALLS"; : > "$fx/sleeps"; echo "$3" > "$fx/gh-fails"; printf '%s\n' "$4" > "$fx/saved"
+  got="$(LOOKUP_RETRY_SECONDS="0 0 0" bash "$src" earlier acme/app 77 macos-builds 2> "$fx/err")" || fail "$5: earlier failed: $(cat "$fx/err")"
+  [ "$got" = "$1" ] || fail "$5: earlier printed '$got', want '$1' ($(cat "$fx/err"))"
+  [ "$(wc -l < "$GH_CALLS")" = "$2" ] || fail "$5: want $2 lookups: $(cat "$GH_CALLS")"
+  echo "ok: $5"
+}
+earlier_is run=77 1 0 1 "a saved build is published, no rebuild"
+earlier_is "" 1 0 0 "a lookup that finds no saved build builds, not retried"
+earlier_is run=77 3 2 1 "a lookup that fails twice is retried, then publishes the saved build"
+earlier_is "" 2 1 0 "a retried lookup that finds no saved build builds"
+earlier_is lookup=failed 4 4 1 "a lookup that fails 4 times reports lookup=failed: rebuild"
+earlier_is lookup=failed 4 9 1 "a lookup that keeps failing stops after 4 attempts"
+earlier_is lookup=failed 4 0 "<html>" "an answer that is not a count is a failed lookup"
+grep -q 'looking up macos-builds failed (attempt 3 of 4)' "$fx/err" || fail "the retries are not reported: $(cat "$fx/err")"
+: > "$fx/sleeps"; echo 4 > "$fx/gh-fails"
+[ "$(bash "$src" earlier acme/app 77 macos-builds 2> /dev/null)" = lookup=failed ] || fail "the default backoff did not end in lookup=failed"
+[ "$(tr '\n' ' ' < "$fx/sleeps")" = "5 15 45 " ] || fail "want the default backoff 5s 15s 45s, slept: $(cat "$fx/sleeps")"
+echo "ok: the default backoff waits 5s, 15s and 45s"
 echo "PASS: release-prebuild.sh"

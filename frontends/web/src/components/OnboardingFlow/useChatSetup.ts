@@ -12,6 +12,8 @@ import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 
 import { useCurrentUser, useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useProjects } from "@/hooks/project-queries";
+import { useChat } from "@/hooks/chat-queries";
+import { chatShellRouteOf } from "@/lib/chatRoute";
 import { logger } from "@/lib/logger";
 import { isForgeShell } from "@/lib/shell";
 import type { IndexSearch } from "@/routeSchemas";
@@ -47,7 +49,15 @@ export function useChatRouteRedirect(): { holding: boolean; setup: ChatSetup } {
   const routeSetup = setup === "connect-machine" && !hasNoCheckoutProject
     ? projectsLoading ? "checking" : projectsError ? "unknown" : setup
     : setup;
-  const action = chatRouteAction({ pathname, href, chatIntent, userLoading, user, setup: routeSetup, forgeBrand: isForgeShell(), hasNoCheckoutProject });
+  const route = chatShellRouteOf(pathname);
+  const detail = useChat(route?.kind === "chat" ? route.chatId : undefined);
+  const action = chatRouteAction({
+    pathname, href, chatIntent, userLoading, user, setup: routeSetup,
+    forgeBrand: isForgeShell(), hasNoCheckoutProject,
+    generalChat: detail.data?.generalChat,
+    continuedInProject: Boolean(detail.data?.sourceGeneralChatId),
+    chatLoading: route?.kind === "chat" && detail.isLoading,
+  });
 
   const to = action.kind === "go" ? action.to : null;
   const searchKey = action.kind === "go" ? JSON.stringify(action.search) : "";

@@ -332,7 +332,14 @@ func TestPlaywrightPipelineSplitContract(t *testing.T) {
 // scripts need it, and the runner images have it.
 func ciShell(t *testing.T, script string, env map[string]string) (bool, string) {
 	t.Helper()
+	return ciShellIn(t, "", script, env)
+}
+
+// ciShellIn is ciShell run from dir.
+func ciShellIn(t *testing.T, dir, script string, env map[string]string) (bool, string) {
+	t.Helper()
 	cmd := exec.Command("bash", "-c", script)
+	cmd.Dir = dir
 	cmd.Env = os.Environ()
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)
@@ -407,7 +414,7 @@ func TestPlaywrightFailsClosedInAggregation(t *testing.T) {
 		run := func(playwright string) bool {
 			ok, out := ciShell(t, guard.Run, map[string]string{"RESULTS": needsJSON(map[string]string{
 				"lanes": "success", "release-gate": "success", "web-bundle": "success",
-				"playwright": playwright, "electron-package": "success",
+				"playwright": playwright, "electron-package": "success", "sdk-replace": "success",
 			})})
 			if !ok && !strings.Contains(out, "playwright: "+playwright) {
 				t.Errorf("playwright=%s: guard failed without naming the lane:\n%s", playwright, out)

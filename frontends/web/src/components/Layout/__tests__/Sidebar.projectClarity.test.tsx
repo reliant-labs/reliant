@@ -160,6 +160,15 @@ const chatIn = (region: HTMLElement) =>
   Array.from(region.querySelectorAll("[data-chat-id]")).map((row) => row.getAttribute("data-chat-id"));
 
 describe("Sidebar: which project a chat is in", () => {
+  it("shows general chats as ungrouped history without a backing project", () => {
+    listed.chats = [...CHATS, { ...chat("general", "system"), generalChat: true }];
+    renderSidebar();
+    const row = screen.getByText("Chat general").closest("[data-chat-id]");
+    expect(row).toBeInTheDocument();
+    expect(row?.closest('[data-testid^="sidebar-project-header"]')).toBeNull();
+    expect(screen.queryByRole("region", { name: "system" })).not.toBeInTheDocument();
+  });
+
   it("heads every project's chats with \"project · branch\", and marks the open chat on its row, not its project", () => {
     renderSidebar();
     const api = section("api");

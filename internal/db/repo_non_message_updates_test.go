@@ -101,7 +101,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesToolCalls(t *testing.T) {
 
 	for _, toolCallID := range []string{"toolu_a", "toolu_hyphen-b-c"} {
 		for _, status := range []ToolCallStatus{ToolCallStatusPending, ToolCallStatusExecuting, ToolCallStatusCompleted} {
-			require.NoError(t, repo.EmitToolCallUpdate(ctx, chatID, ToolCallUpdate{
+			require.NoError(t, EmitToolCallUpdate(ctx, repo, chatID, ToolCallUpdate{
 				ToolCallID: toolCallID, ToolName: "view", Status: status,
 			}))
 			time.Sleep(time.Millisecond)

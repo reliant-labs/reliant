@@ -22,11 +22,13 @@ import { ConnectError } from "@connectrpc/connect";
 
 import {
   ApiKeyConnectionKind,
+  ConnectionAccessMode,
   ConnectionAuthKind,
   ConnectionOwnerKind,
   ConnectionStatus,
   type Connection as ProtoConnection,
   type CreateApiKeyConnectionResponse,
+  type CreateReliantTokenConnectionResponse,
   type Integration as ProtoIntegration,
   type IntegrationAuthMethod as ProtoAuthMethod,
   type IntegrationConnectionParam as ProtoConnectionParam,
@@ -40,8 +42,10 @@ import {
   connectionServiceKeys,
   connectionServiceQueries,
   useCreateApiKeyConnection as useCreateApiKeyConnectionRpc,
+  useCreateReliantTokenConnection as useCreateReliantTokenConnectionRpc,
   useDeleteConnection as useDeleteConnectionRpc,
   useRenameConnection as useRenameConnectionRpc,
+  useSetAttendedAgentAccess as useSetAttendedAgentAccessRpc,
   useSetDefaultConnection as useSetDefaultConnectionRpc,
   useTestConnection as useTestConnectionRpc,
 } from "./connection-service-hooks_gen";
@@ -89,6 +93,17 @@ export interface Connection {
    * Connection without them.
    */
   scopes?: string[];
+  /**
+   * The hosts its credential may be sent to, exact and lower case, fixed at
+   * creation (to change them, make a new connection). Absent when it is not
+   * pinned to hosts.
+   */
+  allowedHosts?: string[];
+  /**
+   * Who may use it: "owner" as before access modes, or "grants" (only the
+   * principals an administrator granted it). Absent reads as "owner".
+   */
+  accessMode?: "owner" | "grants";
 }
 
 export interface AuthMethod {
@@ -98,6 +113,13 @@ export interface AuthMethod {
   unavailableReason: string;
   /** Form fields a pasted credential needs, keyed by the CreateApiKeyConnection field key. */
   fieldLabels: Record<string, string>;
+  /**
+   * An api_key this deployment can fill itself: the key is a Reliant access
+   * token the server mints for the signed-in person
+   * (`useCreateReliantTokenConnection`), so nothing needs pasting. Absent
+   * (false) everywhere else.
+   */
+  reliantMints?: boolean;
 }
 
 export interface ConnectionParam {
@@ -129,6 +151,11 @@ export interface Integration {
   connectsThrough?: string;
   /** The scopes it needs on the connectsThrough integration's grant. */
   requiredScopes?: string[];
+  /**
+   * A pasted-credential connection to it must name the hosts the credential
+   * may be sent to (the generic HTTP integration, which can reach any host).
+   */
+  requiresAllowedHosts?: boolean;
 }
 
 // ── Proto mapping ───────────────────────────────────────────────────────────
@@ -169,6 +196,7 @@ export function authMethodFromProto(proto: ProtoAuthMethod): AuthMethod {
     available: proto.available,
     unavailableReason: proto.unavailableReason,
     fieldLabels: { ...proto.fieldLabels },
+    reliantMints: proto.reliantMints,
   };
 }
 
@@ -199,6 +227,8 @@ export function connectionFromProto(proto: ProtoConnection): Connection {
     ownerKind: proto.ownerKind === ConnectionOwnerKind.ORG ? "org" : "user",
     orgId: proto.orgId,
     ...(proto.scopes.length > 0 ? { scopes: [...proto.scopes] } : {}),
+    ...(proto.allowedHosts.length > 0 ? { allowedHosts: [...proto.allowedHosts] } : {}),
+    ...(proto.accessMode === ConnectionAccessMode.GRANTS ? { accessMode: "grants" as const } : {}),
   };
 }
 
@@ -210,6 +240,7 @@ function integrationFromProto(proto: ProtoIntegration): Integration {
     params: proto.connectionParams.map(connectionParamFromProto),
     ...(proto.orgPolicy ? { orgPolicy: { allowed: proto.orgPolicy.allowed, enforced: proto.orgPolicy.enforced } } : {}),
     ...(proto.connectsThrough ? { connectsThrough: proto.connectsThrough, requiredScopes: [...proto.requiredScopes] } : {}),
+    ...(proto.requiresAllowedHosts ? { requiresAllowedHosts: true } : {}),
   };
 }
 
@@ -358,6 +389,8 @@ export interface ApiKeyConnectionInput {
   params: Record<string, string>;
   /** Make it this organization's instead of the caller's (its admins only). */
   ownerOrgId?: string;
+  /** The hosts the credential may be sent to (an integration that requiresAllowedHosts). */
+  allowedHosts?: string[];
 }
 
 /** The CreateApiKeyConnection request for a pasted credential. */
@@ -369,11 +402,12 @@ export function apiKeyConnectionRequest(input: ApiKeyConnectionInput) {
     fields: input.fields,
     params: input.params,
     ownerOrgId: input.ownerOrgId || undefined,
+    ...(input.allowedHosts && input.allowedHosts.length > 0 ? { allowedHosts: input.allowedHosts } : {}),
   };
 }
 
-/** The connection a CreateApiKeyConnection answer carries. */
-export function createdConnection(response: CreateApiKeyConnectionResponse): Connection {
+/** The connection a CreateApiKeyConnection or CreateReliantTokenConnection answer carries. */
+export function createdConnection(response: CreateApiKeyConnectionResponse | CreateReliantTokenConnectionResponse): Connection {
   if (!response.connection) throw new Error("No connection in response");
   return connectionFromProto(response.connection);
 }
@@ -386,6 +420,19 @@ export function createdConnection(response: CreateApiKeyConnectionResponse): Con
 export function useCreateApiKeyConnection() {
   const queryClient = useQueryClient();
   return useCreateApiKeyConnectionRpc({
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: catalogServiceKeys.all }),
+  });
+}
+
+/**
+ * Connect an integration whose key is a Reliant access token without pasting
+ * one (`AuthMethod.reliantMints`): the server mints a token for the signed-in
+ * person with only the scopes the integration needs, and revokes it when the
+ * connection is removed. Invalidates the catalog as a pasted key does.
+ */
+export function useCreateReliantTokenConnection() {
+  const queryClient = useQueryClient();
+  return useCreateReliantTokenConnectionRpc({
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: catalogServiceKeys.all }),
   });
 }
@@ -420,4 +467,12 @@ export function useDeleteConnection() {
 /** Probes the live credential; it records the account label it finds, so the list refreshes. */
 export function useTestConnection() {
   return useTestConnectionRpc(useConnectionWriteOptions());
+}
+
+/**
+ * Turns members' agent chats' use of a grants-mode connection on or off
+ * (`mutateAsync({ connectionId, enabled, ownerOrgId })`).
+ */
+export function useSetAttendedAgentAccess() {
+  return useSetAttendedAgentAccessRpc(useConnectionWriteOptions());
 }
