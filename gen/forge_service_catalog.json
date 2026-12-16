@@ -84340,6 +84340,10 @@
             {
               "name": "thought_signature",
               "kind": "string"
+            },
+            {
+              "name": "advertised_group_folder",
+              "kind": "string"
             }
           ],
           "reliant.v1.ToolCapabilities": [

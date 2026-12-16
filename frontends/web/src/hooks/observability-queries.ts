@@ -707,8 +707,8 @@ export function usePanelQuery(
   return query;
 }
 
-/** One panel read of usePanelQueries: usePanelQuery's arguments, by name. */
-export interface PanelRead {
+/** One panel read: usePanelQuery's arguments, by name. */
+interface PanelRead {
   scope: ObsScope | null;
   range: RangePreset;
   panel: Panel;
@@ -717,7 +717,7 @@ export interface PanelRead {
   options?: PanelQueryOptions;
 }
 
-/** The query usePanelQuery and usePanelQueries run for one panel read: the same key, so they share the cache. */
+/** The query usePanelQuery runs for one panel read. */
 function panelQuery(api: ObservabilityContextApi, { scope, range, panel, services = [], groupBy = [], options = {} }: PanelRead) {
   const window = panelWindow(range, panelRead(panel), options.offset);
   const enabled = !!scope && panelRunsQuery(panel.kind) && (options.enabled ?? true);
@@ -734,16 +734,6 @@ function panelQuery(api: ObservabilityContextApi, { scope, range, panel, service
       }
     : queryPanelRead(panelRequest(scope, range, panel, services, groupBy, options.offset), window, panelHeaders(options.dashboardId, panel.id));
   return { read: { ...read, enabled }, postgres };
-}
-
-/**
- * Several panel reads at once, one result per read in order: usePanelQuery
- * for a list whose length is data (one read per project of an aggregate
- * page). Each waits its turn in the read scheduler like any panel. None polls.
- */
-export function usePanelQueries(reads: readonly PanelRead[]) {
-  const api = useObservabilityApi();
-  return useQueries({ queries: reads.map((read) => panelQuery(api, read).read) });
 }
 
 /**
