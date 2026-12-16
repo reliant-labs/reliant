@@ -96,12 +96,12 @@ func TestListLiveBackgroundSpawns(t *testing.T) {
 
 func setToolInput(t *testing.T, repo *Repo, toolCallID, input string) {
 	t.Helper()
-	call, err := repo.GetToolCall(context.Background(), toolCallID)
+	call, err := store.FindToolCall(context.Background(), repo.ORM(), toolCallID)
 	if err != nil {
 		t.Fatalf("GetToolCall: %v", err)
 	}
 	call.Input = []byte(input)
-	if err := repo.UpsertToolCall(context.Background(), call); err != nil {
+	if err := store.UpsertToolCall(context.Background(), repo.ORM(), call); err != nil {
 		t.Fatalf("UpsertToolCall: %v", err)
 	}
 }

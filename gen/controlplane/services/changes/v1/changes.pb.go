@@ -1685,10 +1685,20 @@ func (x *GetChangeRequest) GetChangeId() string {
 }
 
 type GetChangeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Change        *Change                `protobuf:"bytes,1,opt,name=change,proto3" json:"change,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Change *Change                `protobuf:"bytes,1,opt,name=change,proto3" json:"change,omitempty"`
+	// What this control plane enforces, by name: a client gates on a feature
+	// here, never on the server's version, and reads its absence (a server that
+	// predates it) as "not enforced". Values (never withdrawn):
+	//   - "acting-for-user-approval": a request carrying
+	//     `Reliant-Acting-For-User` is never by itself a person's approval, and
+	//     a widening it makes in a protected environment needs step_up_code or
+	//     the person's GrantChangeApproval grant of exactly that call (A PERSON
+	//     APPROVES PRODUCTION). Reliant's server lets an agent widen a
+	//     protected change only when the GetChange it reads first says so.
+	ServerFeatures []string `protobuf:"bytes,2,rep,name=server_features,json=serverFeatures,proto3" json:"server_features,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetChangeResponse) Reset() {
@@ -1724,6 +1734,13 @@ func (*GetChangeResponse) Descriptor() ([]byte, []int) {
 func (x *GetChangeResponse) GetChange() *Change {
 	if x != nil {
 		return x.Change
+	}
+	return nil
+}
+
+func (x *GetChangeResponse) GetServerFeatures() []string {
+	if x != nil {
+		return x.ServerFeatures
 	}
 	return nil
 }
@@ -4182,9 +4199,10 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\achanges\x18\x01 \x03(\v2\x17.controlplane.v1.ChangeR\achanges\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"/\n" +
 	"\x10GetChangeRequest\x12\x1b\n" +
-	"\tchange_id\x18\x01 \x01(\tR\bchangeId\"D\n" +
+	"\tchange_id\x18\x01 \x01(\tR\bchangeId\"m\n" +
 	"\x11GetChangeResponse\x12/\n" +
-	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"\xa1\x01\n" +
+	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\x12'\n" +
+	"\x0fserver_features\x18\x02 \x03(\tR\x0eserverFeatures\"\xa1\x01\n" +
 	"\x13CreateChangeRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12 \n" +
