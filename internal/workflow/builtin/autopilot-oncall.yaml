@@ -601,8 +601,9 @@ nodes:
             tool: "{{ iter.item.ai.?tool.orValue('') != '' ? string(iter.item.ai.tool) : '-' }}"
 
         # Two read-only statements with every value bound by forge (--param, the env's range and scope), never
-        # spliced: the alert's signal per change arm in the window, and the trace ids that show it worst. The
-        # columns are fixed: arms (change_key, variant, calls, value), traces (trace_id, change_key, variant, score).
+        # spliced: the alert's signal per change arm and measured run in the window, and the trace ids that show it
+        # worst. The columns are fixed: arms (change_key, variant, calls, value, run), traces (trace_id, change_key,
+        # variant, score). The arms read 51 rows for a 50-row breakdown: a 51st row says the breakdown is incomplete.
         # lint:allow requires-undeclared-tool — reliant is the daemon's own binary; where it cannot run forge the AI alert is investigated without the breakdown, the designed fallback, rather than refused at preflight
         # lint:allow run-exit-code-unread — two documents, one exit code: ai_arm reads each document's own rows, and one that failed is no rows
         - id: ai_evidence
@@ -612,7 +613,7 @@ nodes:
           args:
             command: |
               cd '{{ nodes.dir.stdout }}' || exit 3
-              reliant forge obs query '{{ iter.item.ai.env }}' {{ nodes.ai_query.flags }} --since {{ nodes.ai_query.since }} --fields columns,rows --limit 50 --param signal='{{ iter.item.ai.signal }}' --param service='{{ iter.item.ai.service }}' --param tool='{{ nodes.ai_query.tool }}' --sql-file - <<'AI_ARMS_SQL'
+              reliant forge obs query '{{ iter.item.ai.env }}' {{ nodes.ai_query.flags }} --since {{ nodes.ai_query.since }} --fields columns,rows --limit 51 --param signal='{{ iter.item.ai.signal }}' --param service='{{ iter.item.ai.service }}' --param tool='{{ nodes.ai_query.tool }}' --sql-file - <<'AI_ARMS_SQL'
               WITH
                 SpanAttributes['gen_ai.operation.name'] AS op,
                 op IN ('chat', 'text_completion', 'generate_content', 'embeddings') AS is_call,
@@ -627,17 +628,18 @@ nodes:
                      countIf(counted) AS calls,
                      multiIf({signal:String} IN ('errors', 'tool_errors'), countIf(counted AND failed) / greatest(countIf(counted), 1),
                              {signal:String} = 'latency', quantileIf(0.95)(Duration / 1e6, counted),
-                             sumIf(tokens, counted) / greatest(countIf(counted), 1)) AS value
+                             sumIf(tokens, counted) / greatest(countIf(counted), 1)) AS value,
+                     SpanAttributes['forge.change.run'] AS run
               FROM otel_traces
               WHERE Timestamp >= {from:DateTime64(9)} AND Timestamp < {to:DateTime64(9)}
                 AND ResourceAttributes['deployment.environment.name'] IN {envs:Array(String)}
                 AND ServiceName = {service:String}
                 AND mapContains(SpanAttributes, 'gen_ai.operation.name')
                 AND SpanAttributes['forge.change.key'] != ''
-              GROUP BY change_key, variant
+              GROUP BY change_key, variant, run
               HAVING calls > 0
-              ORDER BY change_key, variant
-              LIMIT 50
+              ORDER BY change_key, run, variant
+              LIMIT 51
               AI_ARMS_SQL
               echo; echo @@ai-section-end@@
               reliant forge obs query '{{ iter.item.ai.env }}' {{ nodes.ai_query.flags }} --since {{ nodes.ai_query.since }} --fields columns,rows --limit 10 --param signal='{{ iter.item.ai.signal }}' --param service='{{ iter.item.ai.service }}' --param tool='{{ nodes.ai_query.tool }}' --sql-file - <<'AI_TRACES_SQL'
@@ -668,12 +670,16 @@ nodes:
               AI_TRACES_SQL
               echo; echo @@ai-section-end@@
 
-        # What the breakdown says. An arm is BLAMED when, within its change, it is the clear outlier: at least
-        # ai_min_calls calls, and against EVERY other arm of that change seen in the window (each with as many
-        # calls) its value is at least twice (latency and cost: 1.5 times) theirs, by a floor that rules out noise
-        # (an error share 0.05 higher and at least 0.1; 200 ms of p95; 100 tokens a call). The regression is
-        # attributed to an arm only when exactly ONE arm of the whole service is blamed; anything else (no change
-        # on the spans, one arm only, two suspects) attributes nothing, and nothing is stopped.
+        # What the breakdown says. Arms are compared within one change AND one measured run (forge.change.run, set
+        # on a span only inside a running experiment or rollout): an earlier run's failures are never weighed against,
+        # or blamed on, a newer run's arms. An arm is BLAMED when, within its change's run, it is the clear outlier:
+        # it and EVERY other arm of that change's run seen in the window have at least ai_min_calls calls (an
+        # undersampled peer may be the worse arm, so nothing in that run is blamed), and against each of them its
+        # value is at least twice (latency and cost: 1.5 times) theirs, by a floor that rules out noise (an error
+        # share 0.05 higher and at least 0.1; 200 ms of p95; 100 tokens a call). Nothing is blamed when the
+        # breakdown is incomplete (more than 50 rows: an arm or a second suspect may be missing from it). The
+        # regression is attributed to an arm only when exactly ONE arm of the whole service is blamed; anything else
+        # (no change or no run on the spans, one arm only, two suspects) attributes nothing, and nothing is stopped.
         - id: ai_arm
           type: compute
           tolerate_failure: true
@@ -684,8 +690,15 @@ nodes:
                  type(doc) == map && type(doc.?rows.orValue(null)) == list
                    ? doc.rows.filter(r, type(r) == list && size(r) >= 4).map(r, {
                        'key': string(r[0]), 'variant': string(r[1]),
-                       'calls': double(string(r[2])), 'value': double(string(r[3]))})
+                       'calls': double(string(r[2])), 'value': double(string(r[3])),
+                       'run': size(r) >= 5 ? string(r[4]) : ''})
                    : [])) }}
+            # Every row of the service's breakdown was read: at most 50 rows, and forge did not say it cut any.
+            complete: >-
+              {{ cel.bind(segs, string(nodes.?ai_evidence.?stdout.orValue('')).split('\n@@ai-section-end@@'),
+                 cel.bind(doc, size(segs) > 0 && size(segs[0]) < 1000000 ? json.decode(segs[0]).orValue({}) : {},
+                 type(doc) == map && type(doc.?rows.orValue(null)) == list
+                   && size(doc.rows) <= 50 && doc.?truncated.orValue(false) != true)) }}
             blamed: >-
               {{ cel.bind(segs, string(nodes.?ai_evidence.?stdout.orValue('')).split('\n@@ai-section-end@@'),
                  cel.bind(doc, size(segs) > 0 && size(segs[0]) < 1000000 ? json.decode(segs[0]).orValue({}) : {},
@@ -693,17 +706,22 @@ nodes:
                  cel.bind(minc, 20.0,
                  cel.bind(ratio, sig in ['errors', 'tool_errors'] ? 2.0 : 1.5,
                  cel.bind(floor, sig in ['errors', 'tool_errors'] ? 0.05 : (sig == 'latency' ? 200.0 : 100.0),
-                 cel.bind(arms, type(doc) == map && type(doc.?rows.orValue(null)) == list
+                 cel.bind(complete, type(doc) == map && type(doc.?rows.orValue(null)) == list
+                     && size(doc.rows) <= 50 && doc.?truncated.orValue(false) != true,
+                 cel.bind(arms, complete
                      ? doc.rows.filter(r, type(r) == list && size(r) >= 4).map(r, {
                          'key': string(r[0]), 'variant': string(r[1]),
-                         'calls': double(string(r[2])), 'value': double(string(r[3]))})
-                       .filter(r, r.key != '' && r.variant != '' && r.calls >= minc)
+                         'calls': double(string(r[2])), 'value': double(string(r[3])),
+                         'run': size(r) >= 5 ? string(r[4]) : ''})
+                       .filter(r, r.key != '' && r.variant != '')
                      : [],
                  arms.filter(r,
-                     arms.exists(o, o.key == r.key && o.variant != r.variant)
+                     r.run != '' && r.calls >= minc
+                     && arms.exists(o, o.key == r.key && o.run == r.run && o.variant != r.variant)
+                     && arms.filter(o, o.key == r.key && o.run == r.run && o.variant != r.variant).all(o, o.calls >= minc)
                      && (sig in ['errors', 'tool_errors'] ? r.value >= 0.1 : true)
-                     && arms.filter(o, o.key == r.key && o.variant != r.variant)
-                          .all(o, r.value >= ratio * o.value && r.value - o.value >= floor))))))))) }}
+                     && arms.filter(o, o.key == r.key && o.run == r.run && o.variant != r.variant)
+                          .all(o, r.value >= ratio * o.value && r.value - o.value >= floor)))))))))) }}
             traces: >-
               {{ cel.bind(segs, string(nodes.?ai_evidence.?stdout.orValue('')).split('\n@@ai-section-end@@'),
                  cel.bind(doc, size(segs) > 1 && size(segs[1]) < 1000000 ? json.decode(segs[1]).orValue({}) : {},
@@ -781,6 +799,8 @@ nodes:
             arms_line: >-
               {{ cel.bind(arms, nodes.?ai_arm.?arms.orValue([]),
                  size(arms) == 0 ? 'No GenAI span of the service in the window carries forge.change.key, so the signal cannot be broken down by prompt arm.'
+                 : nodes.?ai_arm.?complete.orValue(false) != true ? 'The breakdown per prompt arm has more than 50 rows, so it is incomplete and no arm is blamed. The first arms read: '
+                   + arms.slice(0, math.least(size(arms), 12)).map(a, '`' + untrustedText(a.key, 64) + '`/`' + untrustedText(a.variant, 64) + '` ' + string(double(int(double(a.value) * 1000.0)) / 1000.0) + ' over ' + string(int(double(a.calls))) + ' calls').join('; ') + '.'
                  : 'Per prompt arm over the last ' + nodes.ai_query.since + ' (' + (iter.item.ai.signal in ['errors', 'tool_errors'] ? 'failed share of calls' : (iter.item.ai.signal == 'latency' ? 'p95 ms of model calls' : 'tokens per model call')) + '): '
                    + arms.slice(0, math.least(size(arms), 12)).map(a, '`' + untrustedText(a.key, 64) + '`/`' + untrustedText(a.variant, 64) + '` ' + string(double(int(double(a.value) * 1000.0)) / 1000.0) + ' over ' + string(int(double(a.calls))) + ' calls').join('; ') + '.') }}
 
@@ -799,7 +819,8 @@ nodes:
 
         # Stop the blamed arm's change, through the same StopChange kill switch a person uses, as this automation's
         # owner. stop_change_arm itself refuses unless the change's people opted it in (autopilot_may_stop, off by
-        # default), it runs an experiment or rollout, the arm is live and is not the default. It only ever stops.
+        # default), it runs an experiment or rollout, its current run is the run the breakdown measured, the arm is
+        # live and is not the default. It only ever stops.
         - id: arm_stop
           type: invoke_tool
           tolerate_failure: true
@@ -808,6 +829,7 @@ nodes:
             environment: "{{ iter.item.ai.env_id != '' ? iter.item.ai.env_id : iter.item.ai.env }}"
             change_key: "{{ string(nodes.ai_pick.arm.key) }}"
             variant: "{{ string(nodes.ai_pick.arm.variant) }}"
+            run: "{{ string(nodes.ai_pick.arm.run) }}"
             reason: >-
               {{ untrustedText('Autopilot on-call: ' + iter.item.name + ' on ' + iter.item.ai.service + ' in ' + iter.item.ai.env + ' (alert ' + iter.item.fp + ', run ' + workflow.id.substring(0, 8) + '). ' + nodes.ai_note.arms_line, 480) }}
 

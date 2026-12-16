@@ -141,6 +141,11 @@ func TestOnCallAI_CredentialedStepsInterpolateOnlyCheckedValues(t *testing.T) {
 	stop := nodeByID(t, file, "arm_stop")
 	assert.Equal(t, "invoke_tool", stop["type"])
 	assert.Equal(t, "stop_change_arm", stop["tool"])
+	// The stop names the measured run the breakdown blamed, so stop_change_arm
+	// refuses it when the change has moved on to a newer run.
+	assert.Equal(t, "{{ string(nodes.ai_pick.arm.run) }}", mapAt(t, stop, "params")["run"])
+	assert.Contains(t, evidence, "SpanAttributes['forge.change.run'] AS run")
+	assert.Contains(t, evidence, "--limit 51", "one row past the 50-row breakdown says it is incomplete")
 	agent := mapAt(t, nodeByID(t, file, "agent"), "args")
 	for _, tool := range agent["tools"].([]any) {
 		assert.NotContains(t, []string{"stop_change_arm", "manage_change"}, tool, "the investigator never holds a change tool")

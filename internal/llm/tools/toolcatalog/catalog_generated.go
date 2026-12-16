@@ -2549,6 +2549,7 @@ var generatedToolParams = map[string]ToolParams{
 			"change_key":  {},
 			"environment": {},
 			"reason":      {},
+			"run":         {},
 			"variant":     {},
 		},
 		Unbindable: map[string]string{},

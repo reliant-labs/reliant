@@ -24,7 +24,9 @@ import (
 // a change nobody opted in, one that is not running an experiment or a
 // rollout, a variant that is not one of its live arms, the change's default
 // (stopping hands everyone the default, so it would spread that arm, not stop
-// it), and a change the environment's current release does not declare. It
+// it), a change whose current run is not the run the regression was measured
+// on (an earlier run's failures never stop a newer run), and a change the
+// environment's current release does not declare. It
 // never launches, ramps, rolls out, edits or previews anything, and it never
 // turns the opt-in on: a person does that.
 //
@@ -54,6 +56,7 @@ const (
 	armWhyNotOptedIn  = "not_opted_in"
 	armWhyNoChange    = "no_change"
 	armWhyNotRunning  = "not_running"
+	armWhyRunChanged  = "run_changed"
 	armWhyUndeclared  = "undeclared"
 	armWhyDefaultArm  = "default_arm"
 	armWhyNotAnArm    = "not_an_arm"
@@ -63,15 +66,16 @@ const (
 	armWhyError       = "error"
 )
 
-const stopChangeArmDescription = `Stop a running Forge Change whose arm (variant) an AI alert attributes a regression to, when, and only when, the change's people opted in to Autopilot stopping it (autopilot_may_stop). Stopping is the kill switch: everyone gets the change's default and its open run ends; it is recorded in the change's audit trail with the reason given here. It refuses a change that is not opted in, not running an experiment or rollout, not declared by the environment's current release, a variant that is not one of its live arms, and the change's default variant (stopping would hand everyone that arm). It never launches, ramps, rolls out or edits a change.
+const stopChangeArmDescription = `Stop a running Forge Change whose arm (variant) an AI alert attributes a regression to, when, and only when, the change's people opted in to Autopilot stopping it (autopilot_may_stop). Stopping is the kill switch: everyone gets the change's default and its open run ends; it is recorded in the change's audit trail with the reason given here. It refuses a change that is not opted in, not running an experiment or rollout, whose current run is not the run the regression was measured on (forge.change.run), not declared by the environment's current release, a variant that is not one of its live arms, and the change's default variant (stopping would hand everyone that arm). It never launches, ramps, rolls out or edits a change.
 
-In a workflow, call it as a node with no model: type: invoke_tool, tool: stop_change_arm, params: {environment, change_key, variant, reason}.`
+In a workflow, call it as a node with no model: type: invoke_tool, tool: stop_change_arm, params: {environment, change_key, variant, run, reason}.`
 
 // StopChangeArmParams is stop_change_arm's input.
 type StopChangeArmParams struct {
 	Environment string `json:"environment" jsonschema:"required,description=The change's environment: its id (an alert's reliant_env_id) or its name."`
 	ChangeKey   string `json:"change_key" jsonschema:"required,description=The change's key (changes.yaml), as forge.change.key on the regressed spans."`
 	Variant     string `json:"variant" jsonschema:"required,description=The arm the regression is attributed to, as forge.change.variant on the regressed spans."`
+	Run         string `json:"run" jsonschema:"required,description=The measured run (experiment or rollout) the regression was seen in, as forge.change.run on the regressed spans. The stop is refused unless it is the change's current run."`
 	Reason      string `json:"reason" jsonschema:"required,description=Why it is stopped (500 characters at most), recorded with the stop: the alert and the evidence."`
 }
 
@@ -81,8 +85,8 @@ type StopChangeArmOutput struct {
 	// Status is stopped, refused or failed.
 	Status string `json:"status"`
 	// Why is the rule that decided: stopped, not_opted_in, no_change,
-	// not_running, undeclared, default_arm, not_an_arm, invalid, unavailable
-	// or error.
+	// not_running, run_changed, undeclared, default_arm, not_an_arm, invalid,
+	// unavailable or error.
 	Why string `json:"why"`
 	// Detail says it for a person.
 	Detail        string `json:"detail"`
@@ -90,6 +94,8 @@ type StopChangeArmOutput struct {
 	ChangeKey     string `json:"change_key"`
 	EnvironmentID string `json:"environment_id,omitempty"`
 	Variant       string `json:"variant"`
+	// Run is the measured run the stop was asked for.
+	Run string `json:"run"`
 	// Revision is the change's revision after the stop, or as read.
 	Revision int64 `json:"revision,omitempty"`
 }
@@ -120,7 +126,7 @@ func (t *stopChangeArmTool) RequiresPermission(StopChangeArmParams) (bool, error
 }
 
 func (t *stopChangeArmTool) Execute(tc *rctx.ToolContext, p StopChangeArmParams) (ToolResponse, error) {
-	out := StopChangeArmOutput{ChangeKey: strings.TrimSpace(p.ChangeKey), Variant: strings.TrimSpace(p.Variant)}
+	out := StopChangeArmOutput{ChangeKey: strings.TrimSpace(p.ChangeKey), Variant: strings.TrimSpace(p.Variant), Run: strings.TrimSpace(p.Run)}
 	env := strings.TrimSpace(p.Environment)
 	reason := strings.Join(strings.Fields(p.Reason), " ")
 	var problems []string
@@ -132,6 +138,9 @@ func (t *stopChangeArmTool) Execute(tc *rctx.ToolContext, p StopChangeArmParams)
 	}
 	if out.Variant == "" {
 		problems = append(problems, "variant is required")
+	}
+	if out.Run == "" {
+		problems = append(problems, "run is required (forge.change.run of the regressed spans)")
 	}
 	if reason == "" {
 		problems = append(problems, "reason is required")
@@ -200,6 +209,13 @@ func (t *stopChangeArmTool) judge(ctx context.Context, caller *runCaller, env st
 	case c.Mode != "experiment" && c.Mode != "rollout":
 		return c, ArmStopRefused, armWhyNotRunning, fmt.Sprintf(
 			"Change %s is %s, not running an experiment or a rollout, so it has no arm to stop. Nothing changed.", c.Key, describeDelivery(*c))
+	case c.Run == nil || c.Run.ID != out.Run:
+		current := "no open run"
+		if c.Run != nil {
+			current = "run " + c.Run.ID
+		}
+		return c, ArmStopRefused, armWhyRunChanged, fmt.Sprintf(
+			"The regression was measured on run %s of change %s, but its current run is %s: an earlier run's failures never stop a newer one. Nothing changed.", out.Run, c.Key, current)
 	case c.Declaration == nil:
 		return c, ArmStopRefused, armWhyUndeclared, fmt.Sprintf(
 			"The environment's current release does not declare change %s, so its default is unknown and stopping it is not a safe bet. Nothing changed.", c.Key)
