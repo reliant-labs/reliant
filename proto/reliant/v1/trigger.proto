@@ -107,6 +107,29 @@ service TriggerService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // GetActivationCarry returns what an owned trigger's runs carry from one
+  // run to the next (Workflow.carry): the values its last run saved.
+  // forge:custom — owner-scoped read of the activation's carry row
+  rpc GetActivationCarry(GetActivationCarryRequest) returns (GetActivationCarryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ResetActivationCarry empties an owned trigger's carry at the revision
+  // read, so its next run starts with no `previous`. A person's act: an
+  // agent is refused. Recorded in the trigger's configuration history.
+  // forge:custom — person-only, compare-and-set on the carry's revision, audited in trigger_changes
+  rpc ResetActivationCarry(ResetActivationCarryRequest) returns (ResetActivationCarryResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "reset_carry"
+        target: {
+          kind: "trigger"
+          id: "trigger_id"
+        }
+      }
+    };
+  }
+
   // GetLaunchEvent returns the event that launched a chat: its kind, the
   // scheduled slot and manual flag for a schedule, the parent chat for an
   // agent start, and the start (workflow, presets, params) for all of them.
@@ -1611,6 +1634,29 @@ message FireTriggerResponse {
   // Id of the fire workflow this request started. The firing itself is
   // asynchronous: poll ListTriggerEvents for its outcome.
   string fire_workflow_id = 1;
+}
+
+// GetActivationCarryRequest is the request for GetActivationCarry.
+message GetActivationCarryRequest {
+  string trigger_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+// GetActivationCarryResponse is the response for GetActivationCarry.
+message GetActivationCarryResponse {
+  // The carry; its revision is 0 when nothing was ever stored.
+  ActivationCarry carry = 1;
+}
+
+// ResetActivationCarryRequest is the request for ResetActivationCarry.
+message ResetActivationCarryRequest {
+  string trigger_id = 1 [(buf.validate.field).string.min_len = 1];
+  // The revision read; another revision is a conflict (a run saved since).
+  int64 expected_revision = 2;
+}
+
+// ResetActivationCarryResponse is the response for ResetActivationCarry.
+message ResetActivationCarryResponse {
+  ActivationCarry carry = 1;
 }
 
 // ListTriggerEventsRequest is the request for ListTriggerEvents.

@@ -797,7 +797,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.TriggerService
-  // forge:hash=f24670d4aeb04fa688a3377fb14c5cbaf16d114e98d597d8bb3d2d845e8b61fa
+  // forge:hash=4562db155a202623ab4b0b8f25795dcbd0ce420b518658c11e67a694f2b97c08
   & {
     "reliant.v1.TriggerService/CreateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").CreateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").CreateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/GetTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").GetTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetTriggerResponseSchema>>;
@@ -807,6 +807,8 @@ export type ScenarioRpcHandlers =
     "reliant.v1.TriggerService/SetTriggerEnabled"?: (req: import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledResponseSchema>>;
     "reliant.v1.TriggerService/FireTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").FireTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").FireTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggerEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsResponseSchema>>;
+    "reliant.v1.TriggerService/GetActivationCarry"?: (req: import("@/gen/reliant/v1/trigger_pb").GetActivationCarryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetActivationCarryResponseSchema>>;
+    "reliant.v1.TriggerService/ResetActivationCarry"?: (req: import("@/gen/reliant/v1/trigger_pb").ResetActivationCarryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ResetActivationCarryResponseSchema>>;
     "reliant.v1.TriggerService/GetLaunchEvent"?: (req: import("@/gen/reliant/v1/trigger_pb").GetLaunchEventRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetLaunchEventResponseSchema>>;
     "reliant.v1.TriggerService/RotateWebhookToken"?: (req: import("@/gen/reliant/v1/trigger_pb").RotateWebhookTokenRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").RotateWebhookTokenResponseSchema>>;
     "reliant.v1.TriggerService/EnableWorkflow"?: (req: import("@/gen/reliant/v1/trigger_pb").EnableWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").EnableWorkflowResponseSchema>>;

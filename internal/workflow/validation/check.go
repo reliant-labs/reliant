@@ -71,5 +71,6 @@ func validateCheckCEL(wf *reliantv1.Workflow, typeCtx *WorkflowTypeContext, resu
 	scope := newWorkflowScope(wf, []string{wf.GetName()}, typeCtx, nil)
 	scope.root = true
 	scope.run = true
+	scope.previous = len(wf.GetCarry()) > 0
 	scope.validateCheckOutput(result)
 }

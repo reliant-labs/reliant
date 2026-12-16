@@ -901,8 +901,13 @@ type GetRunResponse struct {
 	// outputs are never included; command streams are redacted, bounded tails.
 	Nodes          []*RunNodeExecution `protobuf:"bytes,2,rep,name=nodes,proto3" json:"nodes,omitempty"`
 	NodesTruncated bool                `protobuf:"varint,3,opt,name=nodes_truncated,json=nodesTruncated,proto3" json:"nodes_truncated,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// What the run read from its activation's carry and what it saved
+	// (Workflow.carry): the values its workflow's author declared, which hold
+	// ids, cursors, counters and decisions. Unset for a run that saved none
+	// (its workflow declares no carry, or no activation started it).
+	Carry         *RunCarry `protobuf:"bytes,4,opt,name=carry,proto3" json:"carry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetRunResponse) Reset() {
@@ -956,6 +961,248 @@ func (x *GetRunResponse) GetNodesTruncated() bool {
 	return false
 }
 
+func (x *GetRunResponse) GetCarry() *RunCarry {
+	if x != nil {
+		return x.Carry
+	}
+	return nil
+}
+
+// RunCarry is one run's activation carry: what it read when it started and
+// what it saved when it ended.
+type RunCarry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The activation (trigger) whose carry it is.
+	TriggerId string `protobuf:"bytes,1,opt,name=trigger_id,json=triggerId,proto3" json:"trigger_id,omitempty"`
+	// What the run read as `previous.carry`; unset when it read none.
+	CarryIn *structpb.Struct `protobuf:"bytes,2,opt,name=carry_in,json=carryIn,proto3" json:"carry_in,omitempty"`
+	// The carry's revision the run read (0: none stored).
+	RevisionIn int64 `protobuf:"varint,3,opt,name=revision_in,json=revisionIn,proto3" json:"revision_in,omitempty"`
+	// What the run's carry templates evaluated to; unset when they did not.
+	CarryOut *structpb.Struct `protobuf:"bytes,4,opt,name=carry_out,json=carryOut,proto3" json:"carry_out,omitempty"`
+	// RunCarryOutcome: "saved" (revision_out is the new revision),
+	// "conflict" (another run of the activation saved first: not saved),
+	// "error" (a template failed or the carry was over its cap: not saved,
+	// the stored carry kept), "unchanged" (it evaluated to what was stored).
+	Outcome     string `protobuf:"bytes,5,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	RevisionOut int64  `protobuf:"varint,6,opt,name=revision_out,json=revisionOut,proto3" json:"revision_out,omitempty"`
+	// Why it was not saved, for conflict and error.
+	Note          string                 `protobuf:"bytes,7,opt,name=note,proto3" json:"note,omitempty"`
+	SavedAt       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=saved_at,json=savedAt,proto3" json:"saved_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunCarry) Reset() {
+	*x = RunCarry{}
+	mi := &file_reliant_v1_run_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunCarry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunCarry) ProtoMessage() {}
+
+func (x *RunCarry) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_run_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunCarry.ProtoReflect.Descriptor instead.
+func (*RunCarry) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RunCarry) GetTriggerId() string {
+	if x != nil {
+		return x.TriggerId
+	}
+	return ""
+}
+
+func (x *RunCarry) GetCarryIn() *structpb.Struct {
+	if x != nil {
+		return x.CarryIn
+	}
+	return nil
+}
+
+func (x *RunCarry) GetRevisionIn() int64 {
+	if x != nil {
+		return x.RevisionIn
+	}
+	return 0
+}
+
+func (x *RunCarry) GetCarryOut() *structpb.Struct {
+	if x != nil {
+		return x.CarryOut
+	}
+	return nil
+}
+
+func (x *RunCarry) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *RunCarry) GetRevisionOut() int64 {
+	if x != nil {
+		return x.RevisionOut
+	}
+	return 0
+}
+
+func (x *RunCarry) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *RunCarry) GetSavedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SavedAt
+	}
+	return nil
+}
+
+// ActivationCarry is what an activation's runs carry from one to the next
+// (Workflow.carry): the values the last run saved.
+type ActivationCarry struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	TriggerId string                 `protobuf:"bytes,1,opt,name=trigger_id,json=triggerId,proto3" json:"trigger_id,omitempty"`
+	// The stored values; empty when nothing is stored or after a reset.
+	Values *structpb.Struct `protobuf:"bytes,2,opt,name=values,proto3" json:"values,omitempty"`
+	// The compare-and-set revision; 0 when nothing was ever stored.
+	Revision int64 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	// The workflow's carry_version it was saved under.
+	CarryVersion string `protobuf:"bytes,4,opt,name=carry_version,json=carryVersion,proto3" json:"carry_version,omitempty"`
+	// The run that saved it, how that run ended, and when; empty after a
+	// reset.
+	RunId      string                 `protobuf:"bytes,5,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	RunStatus  string                 `protobuf:"bytes,6,opt,name=run_status,json=runStatus,proto3" json:"run_status,omitempty"`
+	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	// A person's reset: who and when; empty otherwise.
+	ResetBy       string                 `protobuf:"bytes,8,opt,name=reset_by,json=resetBy,proto3" json:"reset_by,omitempty"`
+	ResetAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=reset_at,json=resetAt,proto3" json:"reset_at,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ActivationCarry) Reset() {
+	*x = ActivationCarry{}
+	mi := &file_reliant_v1_run_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActivationCarry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActivationCarry) ProtoMessage() {}
+
+func (x *ActivationCarry) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_run_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActivationCarry.ProtoReflect.Descriptor instead.
+func (*ActivationCarry) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ActivationCarry) GetTriggerId() string {
+	if x != nil {
+		return x.TriggerId
+	}
+	return ""
+}
+
+func (x *ActivationCarry) GetValues() *structpb.Struct {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *ActivationCarry) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ActivationCarry) GetCarryVersion() string {
+	if x != nil {
+		return x.CarryVersion
+	}
+	return ""
+}
+
+func (x *ActivationCarry) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ActivationCarry) GetRunStatus() string {
+	if x != nil {
+		return x.RunStatus
+	}
+	return ""
+}
+
+func (x *ActivationCarry) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+func (x *ActivationCarry) GetResetBy() string {
+	if x != nil {
+		return x.ResetBy
+	}
+	return ""
+}
+
+func (x *ActivationCarry) GetResetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResetAt
+	}
+	return nil
+}
+
+func (x *ActivationCarry) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
 // One recorded node attempt, not an aggregate that hides earlier failures.
 type RunNodeExecution struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
@@ -982,7 +1229,7 @@ type RunNodeExecution struct {
 
 func (x *RunNodeExecution) Reset() {
 	*x = RunNodeExecution{}
-	mi := &file_reliant_v1_run_proto_msgTypes[7]
+	mi := &file_reliant_v1_run_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -994,7 +1241,7 @@ func (x *RunNodeExecution) String() string {
 func (*RunNodeExecution) ProtoMessage() {}
 
 func (x *RunNodeExecution) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[7]
+	mi := &file_reliant_v1_run_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1007,7 +1254,7 @@ func (x *RunNodeExecution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunNodeExecution.ProtoReflect.Descriptor instead.
 func (*RunNodeExecution) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RunNodeExecution) GetId() string {
@@ -1193,7 +1440,7 @@ type ListRunsRequest struct {
 
 func (x *ListRunsRequest) Reset() {
 	*x = ListRunsRequest{}
-	mi := &file_reliant_v1_run_proto_msgTypes[8]
+	mi := &file_reliant_v1_run_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1205,7 +1452,7 @@ func (x *ListRunsRequest) String() string {
 func (*ListRunsRequest) ProtoMessage() {}
 
 func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[8]
+	mi := &file_reliant_v1_run_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1218,7 +1465,7 @@ func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListRunsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListRunsRequest) GetSessionId() string {
@@ -1367,7 +1614,7 @@ type ListRunsResponse struct {
 
 func (x *ListRunsResponse) Reset() {
 	*x = ListRunsResponse{}
-	mi := &file_reliant_v1_run_proto_msgTypes[9]
+	mi := &file_reliant_v1_run_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1379,7 +1626,7 @@ func (x *ListRunsResponse) String() string {
 func (*ListRunsResponse) ProtoMessage() {}
 
 func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[9]
+	mi := &file_reliant_v1_run_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1392,7 +1639,7 @@ func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListRunsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListRunsResponse) GetRuns() []*Run {
@@ -1449,7 +1696,7 @@ type UnlaunchedTriggerEvent struct {
 
 func (x *UnlaunchedTriggerEvent) Reset() {
 	*x = UnlaunchedTriggerEvent{}
-	mi := &file_reliant_v1_run_proto_msgTypes[10]
+	mi := &file_reliant_v1_run_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1461,7 +1708,7 @@ func (x *UnlaunchedTriggerEvent) String() string {
 func (*UnlaunchedTriggerEvent) ProtoMessage() {}
 
 func (x *UnlaunchedTriggerEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[10]
+	mi := &file_reliant_v1_run_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1474,7 +1721,7 @@ func (x *UnlaunchedTriggerEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlaunchedTriggerEvent.ProtoReflect.Descriptor instead.
 func (*UnlaunchedTriggerEvent) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UnlaunchedTriggerEvent) GetId() string {
@@ -1570,7 +1817,7 @@ type LastRunPerWorkflowRequest struct {
 
 func (x *LastRunPerWorkflowRequest) Reset() {
 	*x = LastRunPerWorkflowRequest{}
-	mi := &file_reliant_v1_run_proto_msgTypes[11]
+	mi := &file_reliant_v1_run_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1582,7 +1829,7 @@ func (x *LastRunPerWorkflowRequest) String() string {
 func (*LastRunPerWorkflowRequest) ProtoMessage() {}
 
 func (x *LastRunPerWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[11]
+	mi := &file_reliant_v1_run_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1595,7 +1842,7 @@ func (x *LastRunPerWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LastRunPerWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*LastRunPerWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *LastRunPerWorkflowRequest) GetProjectId() string {
@@ -1637,7 +1884,7 @@ type LastRunPerWorkflowResponse struct {
 
 func (x *LastRunPerWorkflowResponse) Reset() {
 	*x = LastRunPerWorkflowResponse{}
-	mi := &file_reliant_v1_run_proto_msgTypes[12]
+	mi := &file_reliant_v1_run_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1649,7 +1896,7 @@ func (x *LastRunPerWorkflowResponse) String() string {
 func (*LastRunPerWorkflowResponse) ProtoMessage() {}
 
 func (x *LastRunPerWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[12]
+	mi := &file_reliant_v1_run_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1662,7 +1909,7 @@ func (x *LastRunPerWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LastRunPerWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*LastRunPerWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *LastRunPerWorkflowResponse) GetRuns() []*Run {
@@ -1681,7 +1928,7 @@ type PauseRunRequest struct {
 
 func (x *PauseRunRequest) Reset() {
 	*x = PauseRunRequest{}
-	mi := &file_reliant_v1_run_proto_msgTypes[13]
+	mi := &file_reliant_v1_run_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +1940,7 @@ func (x *PauseRunRequest) String() string {
 func (*PauseRunRequest) ProtoMessage() {}
 
 func (x *PauseRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[13]
+	mi := &file_reliant_v1_run_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +1953,7 @@ func (x *PauseRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseRunRequest.ProtoReflect.Descriptor instead.
 func (*PauseRunRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PauseRunRequest) GetRunId() string {
@@ -1728,7 +1975,7 @@ type PauseRunResponse struct {
 
 func (x *PauseRunResponse) Reset() {
 	*x = PauseRunResponse{}
-	mi := &file_reliant_v1_run_proto_msgTypes[14]
+	mi := &file_reliant_v1_run_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1740,7 +1987,7 @@ func (x *PauseRunResponse) String() string {
 func (*PauseRunResponse) ProtoMessage() {}
 
 func (x *PauseRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[14]
+	mi := &file_reliant_v1_run_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1753,7 +2000,7 @@ func (x *PauseRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseRunResponse.ProtoReflect.Descriptor instead.
 func (*PauseRunResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PauseRunResponse) GetSuccess() bool {
@@ -1779,7 +2026,7 @@ type ResumeRunRequest struct {
 
 func (x *ResumeRunRequest) Reset() {
 	*x = ResumeRunRequest{}
-	mi := &file_reliant_v1_run_proto_msgTypes[15]
+	mi := &file_reliant_v1_run_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1791,7 +2038,7 @@ func (x *ResumeRunRequest) String() string {
 func (*ResumeRunRequest) ProtoMessage() {}
 
 func (x *ResumeRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[15]
+	mi := &file_reliant_v1_run_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1804,7 +2051,7 @@ func (x *ResumeRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeRunRequest.ProtoReflect.Descriptor instead.
 func (*ResumeRunRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ResumeRunRequest) GetRunId() string {
@@ -1828,7 +2075,7 @@ type ResumeRunResponse struct {
 
 func (x *ResumeRunResponse) Reset() {
 	*x = ResumeRunResponse{}
-	mi := &file_reliant_v1_run_proto_msgTypes[16]
+	mi := &file_reliant_v1_run_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1840,7 +2087,7 @@ func (x *ResumeRunResponse) String() string {
 func (*ResumeRunResponse) ProtoMessage() {}
 
 func (x *ResumeRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[16]
+	mi := &file_reliant_v1_run_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1853,7 +2100,7 @@ func (x *ResumeRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeRunResponse.ProtoReflect.Descriptor instead.
 func (*ResumeRunResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ResumeRunResponse) GetSuccess() bool {
@@ -1886,7 +2133,7 @@ type CancelRunRequest struct {
 
 func (x *CancelRunRequest) Reset() {
 	*x = CancelRunRequest{}
-	mi := &file_reliant_v1_run_proto_msgTypes[17]
+	mi := &file_reliant_v1_run_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1898,7 +2145,7 @@ func (x *CancelRunRequest) String() string {
 func (*CancelRunRequest) ProtoMessage() {}
 
 func (x *CancelRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[17]
+	mi := &file_reliant_v1_run_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1911,7 +2158,7 @@ func (x *CancelRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRunRequest.ProtoReflect.Descriptor instead.
 func (*CancelRunRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CancelRunRequest) GetRunId() string {
@@ -1931,7 +2178,7 @@ type CancelRunResponse struct {
 
 func (x *CancelRunResponse) Reset() {
 	*x = CancelRunResponse{}
-	mi := &file_reliant_v1_run_proto_msgTypes[18]
+	mi := &file_reliant_v1_run_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1943,7 +2190,7 @@ func (x *CancelRunResponse) String() string {
 func (*CancelRunResponse) ProtoMessage() {}
 
 func (x *CancelRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[18]
+	mi := &file_reliant_v1_run_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1956,7 +2203,7 @@ func (x *CancelRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRunResponse.ProtoReflect.Descriptor instead.
 func (*CancelRunResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CancelRunResponse) GetSuccess() bool {
@@ -1984,7 +2231,7 @@ type InterruptRunRequest struct {
 
 func (x *InterruptRunRequest) Reset() {
 	*x = InterruptRunRequest{}
-	mi := &file_reliant_v1_run_proto_msgTypes[19]
+	mi := &file_reliant_v1_run_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1996,7 +2243,7 @@ func (x *InterruptRunRequest) String() string {
 func (*InterruptRunRequest) ProtoMessage() {}
 
 func (x *InterruptRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[19]
+	mi := &file_reliant_v1_run_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2009,7 +2256,7 @@ func (x *InterruptRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptRunRequest.ProtoReflect.Descriptor instead.
 func (*InterruptRunRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *InterruptRunRequest) GetRunId() string {
@@ -2044,7 +2291,7 @@ type InterruptRunResponse struct {
 
 func (x *InterruptRunResponse) Reset() {
 	*x = InterruptRunResponse{}
-	mi := &file_reliant_v1_run_proto_msgTypes[20]
+	mi := &file_reliant_v1_run_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2056,7 +2303,7 @@ func (x *InterruptRunResponse) String() string {
 func (*InterruptRunResponse) ProtoMessage() {}
 
 func (x *InterruptRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_run_proto_msgTypes[20]
+	mi := &file_reliant_v1_run_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2069,7 +2316,7 @@ func (x *InterruptRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InterruptRunResponse.ProtoReflect.Descriptor instead.
 func (*InterruptRunResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_run_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_run_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *InterruptRunResponse) GetCancelledToolCalls() int32 {
@@ -2156,11 +2403,39 @@ const file_reliant_v1_run_proto_rawDesc = "" +
 	"messageIds\x120\n" +
 	"\x14not_delivered_reason\x18\x03 \x01(\tR\x12notDeliveredReason\"&\n" +
 	"\rGetRunRequest\x12\x15\n" +
-	"\x06run_id\x18\x01 \x01(\tR\x05runId\"\x90\x01\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\"\xbc\x01\n" +
 	"\x0eGetRunResponse\x12!\n" +
 	"\x03run\x18\x01 \x01(\v2\x0f.reliant.v1.RunR\x03run\x122\n" +
 	"\x05nodes\x18\x02 \x03(\v2\x1c.reliant.v1.RunNodeExecutionR\x05nodes\x12'\n" +
-	"\x0fnodes_truncated\x18\x03 \x01(\bR\x0enodesTruncated\"\xa8\x04\n" +
+	"\x0fnodes_truncated\x18\x03 \x01(\bR\x0enodesTruncated\x12*\n" +
+	"\x05carry\x18\x04 \x01(\v2\x14.reliant.v1.RunCarryR\x05carry\"\xbc\x02\n" +
+	"\bRunCarry\x12\x1d\n" +
+	"\n" +
+	"trigger_id\x18\x01 \x01(\tR\ttriggerId\x122\n" +
+	"\bcarry_in\x18\x02 \x01(\v2\x17.google.protobuf.StructR\acarryIn\x12\x1f\n" +
+	"\vrevision_in\x18\x03 \x01(\x03R\n" +
+	"revisionIn\x124\n" +
+	"\tcarry_out\x18\x04 \x01(\v2\x17.google.protobuf.StructR\bcarryOut\x12\x18\n" +
+	"\aoutcome\x18\x05 \x01(\tR\aoutcome\x12!\n" +
+	"\frevision_out\x18\x06 \x01(\x03R\vrevisionOut\x12\x12\n" +
+	"\x04note\x18\a \x01(\tR\x04note\x125\n" +
+	"\bsaved_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\asavedAt\"\xa2\x03\n" +
+	"\x0fActivationCarry\x12\x1d\n" +
+	"\n" +
+	"trigger_id\x18\x01 \x01(\tR\ttriggerId\x12/\n" +
+	"\x06values\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06values\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x03R\brevision\x12#\n" +
+	"\rcarry_version\x18\x04 \x01(\tR\fcarryVersion\x12\x15\n" +
+	"\x06run_id\x18\x05 \x01(\tR\x05runId\x12\x1d\n" +
+	"\n" +
+	"run_status\x18\x06 \x01(\tR\trunStatus\x12;\n" +
+	"\vfinished_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\x12\x19\n" +
+	"\breset_by\x18\b \x01(\tR\aresetBy\x125\n" +
+	"\breset_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aresetAt\x129\n" +
+	"\n" +
+	"updated_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xa8\x04\n" +
 	"\x10RunNodeExecution\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vworkflow_id\x18\x02 \x01(\tR\n" +
@@ -2335,7 +2610,7 @@ func file_reliant_v1_run_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_reliant_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_reliant_v1_run_proto_goTypes = []any{
 	(RunOutcome)(0),                    // 0: reliant.v1.RunOutcome
 	(RunDisplayState)(0),               // 1: reliant.v1.RunDisplayState
@@ -2347,75 +2622,86 @@ var file_reliant_v1_run_proto_goTypes = []any{
 	(*SignalRunResponse)(nil),          // 7: reliant.v1.SignalRunResponse
 	(*GetRunRequest)(nil),              // 8: reliant.v1.GetRunRequest
 	(*GetRunResponse)(nil),             // 9: reliant.v1.GetRunResponse
-	(*RunNodeExecution)(nil),           // 10: reliant.v1.RunNodeExecution
-	(*ListRunsRequest)(nil),            // 11: reliant.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),           // 12: reliant.v1.ListRunsResponse
-	(*UnlaunchedTriggerEvent)(nil),     // 13: reliant.v1.UnlaunchedTriggerEvent
-	(*LastRunPerWorkflowRequest)(nil),  // 14: reliant.v1.LastRunPerWorkflowRequest
-	(*LastRunPerWorkflowResponse)(nil), // 15: reliant.v1.LastRunPerWorkflowResponse
-	(*PauseRunRequest)(nil),            // 16: reliant.v1.PauseRunRequest
-	(*PauseRunResponse)(nil),           // 17: reliant.v1.PauseRunResponse
-	(*ResumeRunRequest)(nil),           // 18: reliant.v1.ResumeRunRequest
-	(*ResumeRunResponse)(nil),          // 19: reliant.v1.ResumeRunResponse
-	(*CancelRunRequest)(nil),           // 20: reliant.v1.CancelRunRequest
-	(*CancelRunResponse)(nil),          // 21: reliant.v1.CancelRunResponse
-	(*InterruptRunRequest)(nil),        // 22: reliant.v1.InterruptRunRequest
-	(*InterruptRunResponse)(nil),       // 23: reliant.v1.InterruptRunResponse
-	nil,                                // 24: reliant.v1.StartRunRequest.InputsEntry
-	nil,                                // 25: reliant.v1.StartRunRequest.PresetsEntry
-	(WorkflowState)(0),                 // 26: reliant.v1.WorkflowState
-	(WorkflowStopReason)(0),            // 27: reliant.v1.WorkflowStopReason
-	(ChatActivity)(0),                  // 28: reliant.v1.ChatActivity
-	(*InputMessage)(nil),               // 29: reliant.v1.InputMessage
-	(*timestamppb.Timestamp)(nil),      // 30: google.protobuf.Timestamp
-	(*structpb.Value)(nil),             // 31: google.protobuf.Value
+	(*RunCarry)(nil),                   // 10: reliant.v1.RunCarry
+	(*ActivationCarry)(nil),            // 11: reliant.v1.ActivationCarry
+	(*RunNodeExecution)(nil),           // 12: reliant.v1.RunNodeExecution
+	(*ListRunsRequest)(nil),            // 13: reliant.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),           // 14: reliant.v1.ListRunsResponse
+	(*UnlaunchedTriggerEvent)(nil),     // 15: reliant.v1.UnlaunchedTriggerEvent
+	(*LastRunPerWorkflowRequest)(nil),  // 16: reliant.v1.LastRunPerWorkflowRequest
+	(*LastRunPerWorkflowResponse)(nil), // 17: reliant.v1.LastRunPerWorkflowResponse
+	(*PauseRunRequest)(nil),            // 18: reliant.v1.PauseRunRequest
+	(*PauseRunResponse)(nil),           // 19: reliant.v1.PauseRunResponse
+	(*ResumeRunRequest)(nil),           // 20: reliant.v1.ResumeRunRequest
+	(*ResumeRunResponse)(nil),          // 21: reliant.v1.ResumeRunResponse
+	(*CancelRunRequest)(nil),           // 22: reliant.v1.CancelRunRequest
+	(*CancelRunResponse)(nil),          // 23: reliant.v1.CancelRunResponse
+	(*InterruptRunRequest)(nil),        // 24: reliant.v1.InterruptRunRequest
+	(*InterruptRunResponse)(nil),       // 25: reliant.v1.InterruptRunResponse
+	nil,                                // 26: reliant.v1.StartRunRequest.InputsEntry
+	nil,                                // 27: reliant.v1.StartRunRequest.PresetsEntry
+	(WorkflowState)(0),                 // 28: reliant.v1.WorkflowState
+	(WorkflowStopReason)(0),            // 29: reliant.v1.WorkflowStopReason
+	(ChatActivity)(0),                  // 30: reliant.v1.ChatActivity
+	(*InputMessage)(nil),               // 31: reliant.v1.InputMessage
+	(*structpb.Struct)(nil),            // 32: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),      // 33: google.protobuf.Timestamp
+	(*structpb.Value)(nil),             // 34: google.protobuf.Value
 }
 var file_reliant_v1_run_proto_depIdxs = []int32{
-	26, // 0: reliant.v1.Run.state:type_name -> reliant.v1.WorkflowState
-	27, // 1: reliant.v1.Run.stop_reason:type_name -> reliant.v1.WorkflowStopReason
-	28, // 2: reliant.v1.Run.activity:type_name -> reliant.v1.ChatActivity
+	28, // 0: reliant.v1.Run.state:type_name -> reliant.v1.WorkflowState
+	29, // 1: reliant.v1.Run.stop_reason:type_name -> reliant.v1.WorkflowStopReason
+	30, // 2: reliant.v1.Run.activity:type_name -> reliant.v1.ChatActivity
 	1,  // 3: reliant.v1.Run.display_state:type_name -> reliant.v1.RunDisplayState
 	0,  // 4: reliant.v1.Run.run_outcome:type_name -> reliant.v1.RunOutcome
-	24, // 5: reliant.v1.StartRunRequest.inputs:type_name -> reliant.v1.StartRunRequest.InputsEntry
-	29, // 6: reliant.v1.StartRunRequest.messages:type_name -> reliant.v1.InputMessage
-	25, // 7: reliant.v1.StartRunRequest.presets:type_name -> reliant.v1.StartRunRequest.PresetsEntry
+	26, // 5: reliant.v1.StartRunRequest.inputs:type_name -> reliant.v1.StartRunRequest.InputsEntry
+	31, // 6: reliant.v1.StartRunRequest.messages:type_name -> reliant.v1.InputMessage
+	27, // 7: reliant.v1.StartRunRequest.presets:type_name -> reliant.v1.StartRunRequest.PresetsEntry
 	3,  // 8: reliant.v1.StartRunResponse.run:type_name -> reliant.v1.Run
-	29, // 9: reliant.v1.SignalRunRequest.messages:type_name -> reliant.v1.InputMessage
+	31, // 9: reliant.v1.SignalRunRequest.messages:type_name -> reliant.v1.InputMessage
 	3,  // 10: reliant.v1.GetRunResponse.run:type_name -> reliant.v1.Run
-	10, // 11: reliant.v1.GetRunResponse.nodes:type_name -> reliant.v1.RunNodeExecution
-	26, // 12: reliant.v1.ListRunsRequest.state:type_name -> reliant.v1.WorkflowState
-	1,  // 13: reliant.v1.ListRunsRequest.display_states:type_name -> reliant.v1.RunDisplayState
-	30, // 14: reliant.v1.ListRunsRequest.started_after:type_name -> google.protobuf.Timestamp
-	30, // 15: reliant.v1.ListRunsRequest.started_before:type_name -> google.protobuf.Timestamp
-	3,  // 16: reliant.v1.ListRunsResponse.runs:type_name -> reliant.v1.Run
-	13, // 17: reliant.v1.ListRunsResponse.unlaunched_events:type_name -> reliant.v1.UnlaunchedTriggerEvent
-	2,  // 18: reliant.v1.UnlaunchedTriggerEvent.outcome:type_name -> reliant.v1.UnlaunchedTriggerEventOutcome
-	3,  // 19: reliant.v1.LastRunPerWorkflowResponse.runs:type_name -> reliant.v1.Run
-	3,  // 20: reliant.v1.ResumeRunResponse.run:type_name -> reliant.v1.Run
-	31, // 21: reliant.v1.StartRunRequest.InputsEntry.value:type_name -> google.protobuf.Value
-	4,  // 22: reliant.v1.RunService.StartRun:input_type -> reliant.v1.StartRunRequest
-	6,  // 23: reliant.v1.RunService.SignalRun:input_type -> reliant.v1.SignalRunRequest
-	8,  // 24: reliant.v1.RunService.GetRun:input_type -> reliant.v1.GetRunRequest
-	11, // 25: reliant.v1.RunService.ListRuns:input_type -> reliant.v1.ListRunsRequest
-	14, // 26: reliant.v1.RunService.LastRunPerWorkflow:input_type -> reliant.v1.LastRunPerWorkflowRequest
-	16, // 27: reliant.v1.RunService.PauseRun:input_type -> reliant.v1.PauseRunRequest
-	18, // 28: reliant.v1.RunService.ResumeRun:input_type -> reliant.v1.ResumeRunRequest
-	20, // 29: reliant.v1.RunService.CancelRun:input_type -> reliant.v1.CancelRunRequest
-	22, // 30: reliant.v1.RunService.InterruptRun:input_type -> reliant.v1.InterruptRunRequest
-	5,  // 31: reliant.v1.RunService.StartRun:output_type -> reliant.v1.StartRunResponse
-	7,  // 32: reliant.v1.RunService.SignalRun:output_type -> reliant.v1.SignalRunResponse
-	9,  // 33: reliant.v1.RunService.GetRun:output_type -> reliant.v1.GetRunResponse
-	12, // 34: reliant.v1.RunService.ListRuns:output_type -> reliant.v1.ListRunsResponse
-	15, // 35: reliant.v1.RunService.LastRunPerWorkflow:output_type -> reliant.v1.LastRunPerWorkflowResponse
-	17, // 36: reliant.v1.RunService.PauseRun:output_type -> reliant.v1.PauseRunResponse
-	19, // 37: reliant.v1.RunService.ResumeRun:output_type -> reliant.v1.ResumeRunResponse
-	21, // 38: reliant.v1.RunService.CancelRun:output_type -> reliant.v1.CancelRunResponse
-	23, // 39: reliant.v1.RunService.InterruptRun:output_type -> reliant.v1.InterruptRunResponse
-	31, // [31:40] is the sub-list for method output_type
-	22, // [22:31] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	12, // 11: reliant.v1.GetRunResponse.nodes:type_name -> reliant.v1.RunNodeExecution
+	10, // 12: reliant.v1.GetRunResponse.carry:type_name -> reliant.v1.RunCarry
+	32, // 13: reliant.v1.RunCarry.carry_in:type_name -> google.protobuf.Struct
+	32, // 14: reliant.v1.RunCarry.carry_out:type_name -> google.protobuf.Struct
+	33, // 15: reliant.v1.RunCarry.saved_at:type_name -> google.protobuf.Timestamp
+	32, // 16: reliant.v1.ActivationCarry.values:type_name -> google.protobuf.Struct
+	33, // 17: reliant.v1.ActivationCarry.finished_at:type_name -> google.protobuf.Timestamp
+	33, // 18: reliant.v1.ActivationCarry.reset_at:type_name -> google.protobuf.Timestamp
+	33, // 19: reliant.v1.ActivationCarry.updated_at:type_name -> google.protobuf.Timestamp
+	28, // 20: reliant.v1.ListRunsRequest.state:type_name -> reliant.v1.WorkflowState
+	1,  // 21: reliant.v1.ListRunsRequest.display_states:type_name -> reliant.v1.RunDisplayState
+	33, // 22: reliant.v1.ListRunsRequest.started_after:type_name -> google.protobuf.Timestamp
+	33, // 23: reliant.v1.ListRunsRequest.started_before:type_name -> google.protobuf.Timestamp
+	3,  // 24: reliant.v1.ListRunsResponse.runs:type_name -> reliant.v1.Run
+	15, // 25: reliant.v1.ListRunsResponse.unlaunched_events:type_name -> reliant.v1.UnlaunchedTriggerEvent
+	2,  // 26: reliant.v1.UnlaunchedTriggerEvent.outcome:type_name -> reliant.v1.UnlaunchedTriggerEventOutcome
+	3,  // 27: reliant.v1.LastRunPerWorkflowResponse.runs:type_name -> reliant.v1.Run
+	3,  // 28: reliant.v1.ResumeRunResponse.run:type_name -> reliant.v1.Run
+	34, // 29: reliant.v1.StartRunRequest.InputsEntry.value:type_name -> google.protobuf.Value
+	4,  // 30: reliant.v1.RunService.StartRun:input_type -> reliant.v1.StartRunRequest
+	6,  // 31: reliant.v1.RunService.SignalRun:input_type -> reliant.v1.SignalRunRequest
+	8,  // 32: reliant.v1.RunService.GetRun:input_type -> reliant.v1.GetRunRequest
+	13, // 33: reliant.v1.RunService.ListRuns:input_type -> reliant.v1.ListRunsRequest
+	16, // 34: reliant.v1.RunService.LastRunPerWorkflow:input_type -> reliant.v1.LastRunPerWorkflowRequest
+	18, // 35: reliant.v1.RunService.PauseRun:input_type -> reliant.v1.PauseRunRequest
+	20, // 36: reliant.v1.RunService.ResumeRun:input_type -> reliant.v1.ResumeRunRequest
+	22, // 37: reliant.v1.RunService.CancelRun:input_type -> reliant.v1.CancelRunRequest
+	24, // 38: reliant.v1.RunService.InterruptRun:input_type -> reliant.v1.InterruptRunRequest
+	5,  // 39: reliant.v1.RunService.StartRun:output_type -> reliant.v1.StartRunResponse
+	7,  // 40: reliant.v1.RunService.SignalRun:output_type -> reliant.v1.SignalRunResponse
+	9,  // 41: reliant.v1.RunService.GetRun:output_type -> reliant.v1.GetRunResponse
+	14, // 42: reliant.v1.RunService.ListRuns:output_type -> reliant.v1.ListRunsResponse
+	17, // 43: reliant.v1.RunService.LastRunPerWorkflow:output_type -> reliant.v1.LastRunPerWorkflowResponse
+	19, // 44: reliant.v1.RunService.PauseRun:output_type -> reliant.v1.PauseRunResponse
+	21, // 45: reliant.v1.RunService.ResumeRun:output_type -> reliant.v1.ResumeRunResponse
+	23, // 46: reliant.v1.RunService.CancelRun:output_type -> reliant.v1.CancelRunResponse
+	25, // 47: reliant.v1.RunService.InterruptRun:output_type -> reliant.v1.InterruptRunResponse
+	39, // [39:48] is the sub-list for method output_type
+	30, // [30:39] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_run_proto_init() }
@@ -2426,16 +2712,16 @@ func file_reliant_v1_run_proto_init() {
 	file_reliant_v1_chat_proto_init()
 	file_reliant_v1_run_proto_msgTypes[0].OneofWrappers = []any{}
 	file_reliant_v1_run_proto_msgTypes[1].OneofWrappers = []any{}
-	file_reliant_v1_run_proto_msgTypes[7].OneofWrappers = []any{}
-	file_reliant_v1_run_proto_msgTypes[8].OneofWrappers = []any{}
-	file_reliant_v1_run_proto_msgTypes[11].OneofWrappers = []any{}
+	file_reliant_v1_run_proto_msgTypes[9].OneofWrappers = []any{}
+	file_reliant_v1_run_proto_msgTypes[10].OneofWrappers = []any{}
+	file_reliant_v1_run_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_run_proto_rawDesc), len(file_reliant_v1_run_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   23,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -41,6 +41,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
 	"github.com/reliant-labs/reliant/internal/webhookout"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
+	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -1411,6 +1413,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
+		CarryRuns: store.NewWorkflowCarryExtStore(g.Database().ORM()),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
 		// Read here, not in a provider, so the API root's config reach names
 		// them. Zero is runlimit's built-in default.
@@ -1449,7 +1452,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
 		Owners:         g.Triggerowner(),
 		Firings:        store.NewTriggerEventExtStore(g.Database().ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.Database().ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.Database().ORM()), Triggers: store.NewTriggerExtStore(g.Database().ORM()), FiringReads: store.NewTriggerEventExtStore(g.Database().ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.Database().ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.Database().ORM()), Carries: store.NewWorkflowCarryExtStore(g.Database().ORM()), Triggers: store.NewTriggerExtStore(g.Database().ORM()), FiringReads: store.NewTriggerEventExtStore(g.Database().ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(g.Database().ORM()),
 		Pools:          store.NewMachinePoolExtStore(g.Database().ORM()),
 		Syncer:         syncer,
@@ -2769,4 +2772,18 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 		Config: g.Cfg,
 		Usage:  g.Engineusage(),
 	})
+}
+
+// newWorkflowcarry constructs the workflowcarry package (internal/workflowcarry).
+func (g *Graph) newWorkflowcarry() (workflowcarry.Service, error) {
+	return workflowcarry.NewServiceWithForgeMiddleware(workflowcarry.New(workflowcarry.Deps{
+		Store: g.WorkflowcarryPgcarry(),
+	})), nil
+}
+
+// newWorkflowcarryPgcarry constructs the workflowcarry/pgcarry package (internal/workflowcarry/pgcarry).
+func (g *Graph) newWorkflowcarryPgcarry() (pgcarry.Service, error) {
+	return pgcarry.NewServiceWithForgeMiddleware(pgcarry.New(pgcarry.Deps{
+		DB: g.ORM(),
+	})), nil
 }
