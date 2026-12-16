@@ -11,9 +11,10 @@ import { signedInPreviewUrl } from "./proxy-session";
  * Opens a link the user clicked.
  *
  * A dev URL — loopback, or a preview URL of the active daemon — opens in
- * Reliant's embedded browser, where the app under development is previewed.
- * Everything else (GitHub, docs, …) opens in the user's default browser, which
- * has their logins, password manager and extensions.
+ * Reliant's embedded browser, where the app under development is previewed,
+ * unless the user chose their default browser for links in Settings → Built-in
+ * browser. Everything else (GitHub, docs, …) opens in the user's default
+ * browser, which has their logins, password manager and extensions.
  *
  * With a cloud daemon, `localhost:N` means the workspace pod's port N, so a
  * loopback URL is first rewritten to the active daemon's preview URL. With a
@@ -37,7 +38,7 @@ export async function openLink(url: string, worktreeId?: string): Promise<void> 
   // viewer on there is nothing to render the tab, so the system browser is the
   // only outcome that actually shows the user the page.
   const projectId = useProjectStore.getState().currentProject?.id;
-  if (!worktreeId || !projectId || !isElectron()) {
+  if (!worktreeId || !projectId || !isElectron() || !(await devLinksOpenInBuiltInBrowser())) {
     return openExternalLink(target);
   }
 
@@ -49,6 +50,21 @@ export async function openLink(url: string, worktreeId?: string): Promise<void> 
   } catch (error) {
     logger.error("[openLink] Embedded browser failed, falling back to external:", error);
     return openExternalLink(target);
+  }
+}
+
+/**
+ * Whether a dev link the user opens goes to the built-in browser: true unless
+ * they chose their default browser in settings. When the preference cannot be
+ * read, the built-in browser — the default — is the answer.
+ */
+export async function devLinksOpenInBuiltInBrowser(): Promise<boolean> {
+  try {
+    const { readBrowserPreferences } = await import("../hooks/settings-queries");
+    return (await readBrowserPreferences()).linkTarget !== "system";
+  } catch (error) {
+    logger.warn("[openLink] Couldn't read where links open, using the built-in browser:", error);
+    return true;
   }
 }
 
