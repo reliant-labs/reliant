@@ -247,10 +247,14 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		memoryRepos = store.NewThreadExtStore(deps.Repo.ORM())
 	}
 	var chatProjects handlers.ChatProjectLister
+	// The waits a drained WAIT_RESULT row reports on; nil without a database,
+	// which attributes the row without its wait.
+	var waitResults handlers.WaitResults
 	if deps.Repo != nil {
 		chatProjects = store.NewChatProjectExtStore(deps.Repo.ORM())
+		waitResults = store.NewWaitExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder, MemoryRepos: memoryRepos}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
+	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder, MemoryRepos: memoryRepos, Waits: waitResults}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
 
 	// ========================================================================
 	// TOOL EXECUTION ACTIVITIES
@@ -390,7 +394,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// Reports a completed node of an Engine run for billing: it reports
 	// what already happened, so a stopped run still reports the nodes it ran.
 	v2.RegisterObservabilityActivity(registry, handlers.NewReportNodeExecutionActivity(deps.NodeExecutions))
-	v2.RegisterActivity(registry, handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: repoRows, Mailbox: mailboxStore.queue, Threads: deps.Threads}))
+	v2.RegisterActivity(registry, handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: repoRows, Mailbox: mailboxStore.queue, Threads: deps.Threads, Waits: waitResults}))
 	v2.RegisterActivity(registry, handlers.NewEnqueueAgentMessageActivity(handlers.EnqueueAgentMessageDeps{Mailbox: mailboxStore.enqueue}))
 	v2.RegisterActivity(registry, handlers.NewLookupStoppedSubAgentActivity(stoppedAgents))
 
