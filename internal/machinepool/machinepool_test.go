@@ -261,6 +261,7 @@ func TestPlacement_MemberDiesMidRun(t *testing.T) {
 		d := Decide(p, snapshot())
 		if d.Kind == Run {
 			members[d.Member.Name].LiveRuns++
+			members[d.Member.Name].PoolRuns++
 		}
 		return d
 	}
@@ -298,7 +299,7 @@ func TestPlacement_MemberDiesMidRun(t *testing.T) {
 	}
 
 	// B's run ends (Stage 3 / #1889) and B comes back on the pool's catalog.
-	members["b"].LiveRuns, members["b"].Phase = 0, PhaseConnected
+	members["b"].LiveRuns, members["b"].PoolRuns, members["b"].Phase = 0, 0, PhaseConnected
 	if d := place(); d.Kind != Run || d.Member.Name != "b" {
 		t.Fatalf("after B recovered: %v on %q, want b", d.Kind, d.Member.Name)
 	}

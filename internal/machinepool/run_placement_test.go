@@ -181,15 +181,15 @@ func TestPlaceRun(t *testing.T) {
 			wantRecord: "id-b", wantRecordPool: "pool-1",
 		},
 		{
-			name: "a member full of runs the pool did not place takes none",
+			name: "unrelated runs do not consume pool slots; equal machine load prefers fewer pool runs",
 			store: func() *fakeRunStore {
 				a, b := memberRow("a", "connected", 0), memberRow("b", "connected", 1)
 				a.MachineLiveRuns, b.MachineLiveRuns = 2, 2
 				return newFakeRunStore(a, b)
 			},
 			req:        poolRequest(""),
-			want:       PlaceRunOutput{Waiting: true, PoolID: "pool-1", PoolName: "cicd"},
-			wantReason: WaitingPrefix + "cicd (a: full (2/2 runs); b: full (2/2 runs))",
+			want:       PlaceRunOutput{DaemonID: "id-a", DaemonName: "a", PoolID: "pool-1", PoolName: "cicd"},
+			wantRecord: "id-a", wantRecordPool: "pool-1",
 		},
 		{
 			name: "the machine the chat runs on counts the chat once, so its own run never fills it",

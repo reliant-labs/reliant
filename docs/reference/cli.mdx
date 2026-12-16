@@ -887,8 +887,10 @@ still want to connect an account from this machine — the OAuth provider
 redirects to localhost, which only exists where your browser is.
 
 The server exposes:
-  GET  /health       — identity + readiness (service, version), for the web app's probe
-  POST /oauth/start  — Start an OAuth flow (opens browser, waits for callback)
+  GET  /health           — identity + readiness (service, version), for the web app's probe
+  POST /oauth/start      — Start an OAuth flow (opens browser, waits for callback)
+  GET  /oauth/authorize  — The same flow as browser navigations, for Safari, which
+                           blocks the web app's requests to this helper
 
 Example:
   reliant auth serve
@@ -29616,8 +29618,8 @@ the flags you pass change; the rest keep their current values.
 
 --selector is the labels a member's labels must contain (repeatable, or
 comma-separated key=value); without one a new pool selects pool=`<name>`.
---max-runs-per-member bounds the live runs on one member, however they were
-placed, scaled down on a member with fewer CPUs than the pool's largest (0:
+--max-runs-per-member uniformly bounds the live runs this pool places on
+one member, regardless of CPU size or unrelated runs (0:
 no bound). --min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle

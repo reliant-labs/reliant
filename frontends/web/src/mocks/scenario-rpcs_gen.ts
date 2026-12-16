@@ -824,6 +824,14 @@ export type ScenarioRpcHandlers =
     "reliant.v1.UsageService/GetLLMUsage"?: (req: import("@/gen/reliant/v1/usage_pb").GetLLMUsageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/usage_pb").GetLLMUsageResponseSchema>>;
   }
 
+  // forge:section reliant.v1.WaitService
+  // forge:hash=592b696a37701b4f9c251baafb196e971fc75110023f0addeb7a7500c810ba02
+  & {
+    "reliant.v1.WaitService/ListWaits"?: (req: import("@/gen/reliant/v1/wait_pb").ListWaitsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").ListWaitsResponseSchema>>;
+    "reliant.v1.WaitService/GetWait"?: (req: import("@/gen/reliant/v1/wait_pb").GetWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").GetWaitResponseSchema>>;
+    "reliant.v1.WaitService/CancelWait"?: (req: import("@/gen/reliant/v1/wait_pb").CancelWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").CancelWaitResponseSchema>>;
+  }
+
   // forge:section reliant.v1.WorkflowService
   // forge:hash=2b6c7a368305b9fb24059b5b5712f1447b8e33d92f5d30996af9a5e553f8bb86
   & {
