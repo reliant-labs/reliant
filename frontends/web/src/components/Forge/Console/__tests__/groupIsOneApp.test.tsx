@@ -88,6 +88,31 @@ describe("the group console is the one-app console over the union of its apps", 
     group.unmount();
   }, 60_000);
 
+  // The strip holds what the app runs: its workloads and jobs, its site and its managed databases (one chip each,
+  // the database's hollow, opening Data), as on one app. The group's is that union and nothing else: no key-value
+  // store, and nothing for a member that is not deployed (ledger) or for the extra databases of no member.
+  it("Overview's Services strip: one app's chips, and over the group the union of the members' chips", async () => {
+    const chipsOf = async (scope: "one" | "group", expected: string[]) => {
+      const view = openConsole("", scope, { inShell: true });
+      const strip = await screen.findByTestId("overview-services-strip", {}, { timeout: 20_000 });
+      let names: string[] = [];
+      await waitFor(
+        () => {
+          names = [...strip.querySelectorAll('[data-testid^="overview-strip-"]')].map((chip) => chip.querySelector(".font-medium")?.textContent ?? "").sort();
+          expect(names).toEqual([...expected].sort());
+        },
+        { timeout: 20_000 },
+      );
+      view.unmount();
+      return names;
+    };
+    const WORKLOADS = ["api", "inventory", "worker", "shop-migrate", "shop-web"];
+    // shop's databases (group/data.ts): shop and sessions. Its key-value store, cache, is not a chip.
+    await chipsOf("one", [...WORKLOADS, "shop", "sessions"]);
+    // The members' databases: shop's two, billing's ledger and search's catalog.
+    await chipsOf("group", [...WORKLOADS, "shop", "sessions", "ledger", "catalog"]);
+  }, 90_000);
+
   it("Releases: one list, every member's releases, a version two apps share named by its app", async () => {
     const group = await open("releases", "group");
     await screen.findByTestId("console-releases", {}, { timeout: 20_000 });

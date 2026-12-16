@@ -36,8 +36,9 @@ import { useAppSetValue } from "@/hooks/appSetValue";
 import Link from "@/components/forge-ui/link";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { useSelectorCatalog } from "@/components/Projects/ProjectSelector";
-import { lensOfSearch, sameLens, sameScope, scopeOfSearch } from "@/lib/urlState/shellScope";
+import { lensKey, lensOfSearch, sameLens, sameScope, scopeOfSearch } from "@/lib/urlState/shellScope";
 import { useShellScopeStore } from "@/lib/urlState/shellScopeStore";
+import { useShellFrame } from "@/components/Layout/shell/shellFrame";
 import { useForgeRoster } from "@/hooks/forge-queries";
 import { AppScopeProvider } from "@/fixtures/scope";
 
@@ -140,22 +141,75 @@ export function useConsoleAppSet(focus: string, pathname: string, only: unknown)
 }
 
 /**
+ * How long a list page waits, once the catalog is read, for a shell to MOUNT a
+ * publisher of its scope before it reads as it can without one. The real
+ * shell's nav (AppShellFrame, always mounted, collapsed or not) registers in
+ * its mount commit and publishes in its first effect, a frame after the page
+ * at most; it is lazy, so on a cold load its chunk races the page's, and the
+ * catalog read this wait starts after (a network round trip) is what it races
+ * against. 300ms on top: several frames, and below what reads as a hang.
+ */
+export const SCOPE_PUBLISHER_WAIT_MS = 300;
+
+/**
+ * The most a list page ever waits, whatever is mounted: a publisher that never
+ * publishes (a group whose read failed keeps the nav's lens unresolved) or a
+ * catalog that never settles must not hold the page.
+ */
+export const SCOPE_WAIT_CAP_MS = 5_000;
+
+/**
  * Whether the URL names several projects (`?projects=a,b|all`, `?group=`,
  * `?tag=`) that the shell has not resolved yet: the catalog is not read, or
  * the nav has not published the URL's scope (usePublishShellScope). Until
  * then a list page waits: rendered as the URL's app alone for that moment,
  * every read it made would be a request for a page nobody sees. A lens zoomed
  * into one project publishes that lens too, so it resolves (to one app).
+ *
+ * It never waits forever. With no shell at all (outside AppShellFrame, and no
+ * publisher mounted by the page's first effect: an embed, a bare preview) it
+ * does not wait; with no publisher mounted SCOPE_PUBLISHER_WAIT_MS after the
+ * catalog is read (a preview frame whose nav publishes nothing), nor past
+ * SCOPE_WAIT_CAP_MS whatever is mounted, nor once the catalog read settles
+ * without one. The page then reads as it did before this wait: the set
+ * useSeveralApps can tell, else the URL's app alone; a scope published later
+ * still turns it into the set.
  */
 export function useSetResolving(search: Record<string, unknown>, listPage: boolean): boolean {
   const published = useShellScopeStore((state) => state.published);
-  const { catalog } = useSelectorCatalog(undefined);
-  if (!listPage) return false;
+  const { inShell } = useShellFrame();
+  const { catalog, loading } = useSelectorCatalog(undefined);
   const lens = lensOfSearch(search);
   const scope = scopeOfSearch(search);
-  if (!lens && scope?.mode !== "many" && scope?.mode !== "all") return false;
-  if (!catalog || !published) return true;
-  return lens ? !sameLens(published.lens, lens) : !sameScope(published.scope, scope);
+  const wanted = listPage && (!!lens || scope?.mode === "many" || scope?.mode === "all");
+  // What the URL names, as a key: giving up is for this scope, not the next one.
+  const key = wanted ? (lens ? `lens:${lensKey(lens)}` : `scope:${JSON.stringify(scope)}`) : "";
+  const matched = !!catalog && !!published && (lens ? sameLens(published.lens, lens) : sameScope(published.scope, scope));
+  const catalogSettled = !!catalog || !loading;
+  const [gaveUp, setGaveUp] = useState("");
+  const waiting = wanted && !matched && gaveUp !== key;
+
+  // No shell: nothing will publish. Read from the store, not the render: a publisher mounted with this page registered in the commit's layout effects.
+  useEffect(() => {
+    if (waiting && !inShell && useShellScopeStore.getState().publishers === 0) setGaveUp(key);
+  }, [waiting, inShell, key]);
+  // A shell frame whose nav publishes nothing: no publisher mounted a moment after the catalog is read.
+  useEffect(() => {
+    if (!waiting || !catalogSettled) return;
+    const timer = setTimeout(() => {
+      if (useShellScopeStore.getState().publishers === 0) setGaveUp(key);
+    }, SCOPE_PUBLISHER_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, catalogSettled, key]);
+  // Whatever is mounted, never past the cap.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setGaveUp(key), SCOPE_WAIT_CAP_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, key]);
+
+  // A catalog read that settled without a catalog will not resolve anything either.
+  return waiting && !(catalogSettled && !catalog);
 }
 
 /** What a list page shows while its set resolves (useSetResolving): ForgeResolve's resolving state. */

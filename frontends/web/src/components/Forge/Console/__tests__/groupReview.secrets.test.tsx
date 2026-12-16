@@ -176,7 +176,10 @@ describe("Secrets over a group write to the secret's owner", () => {
   }, 90_000);
 
   it("an open update stays bound to its owner when the listing moves the name to another member", async () => {
-    // TOKEN is shop's alone (an orphan, so shown bare), version 1; billing's later is version 1 too.
+    // The review's scenario (finding 3): TOKEN is shop's alone (an orphan: no member declares it, so it is
+    // shown bare), at version 1. While its update form is open, shop's TOKEN goes and billing gains a TOKEN
+    // at the SAME version, and a metadata refresh succeeds: billing is now the name's sole owner, and a write
+    // that re-resolved the shown name would go there with a cas (1) billing's store would accept.
     let owner = "shop";
     answer(LIST, (body) => listing(envOf(body) === `${owner}_env-dev` ? ["TOKEN"] : []));
     answer(SET, () => ({ version: 2 }));
@@ -194,9 +197,15 @@ describe("Secrets over a group write to the secret's owner", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
+    // The form is still the one opened on shop's TOKEN, unchanged.
+    expect(screen.getByTestId("set-secret-form")).toBeInTheDocument();
     await typeValueAndSave("rotated");
-    await waitFor(() => expect(sentTo(SET)).toHaveLength(1), WAIT);
-    expect(sentTo(SET)[0]).toMatchObject({ environmentId: "shop_env-dev", name: "TOKEN", cas: 1 });
+    // Sent to shop's env, or refused (shown on the form) — never to billing's.
+    await waitFor(() => expect(sentTo(SET).length > 0 || !!screen.queryByTestId("set-secret-error")).toBe(true), WAIT);
+    const writes = sentTo(SET).map(envOf);
+    expect(writes).not.toContain("billing_env-dev");
+    expect(writes).toEqual(["shop_env-dev"]);
+    expect(sentTo(SET)[0]).toMatchObject({ name: "TOKEN", cas: 1 });
     view.unmount();
   }, 90_000);
 

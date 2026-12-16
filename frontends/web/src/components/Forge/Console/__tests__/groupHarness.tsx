@@ -20,6 +20,7 @@ import { SHOP_SERVE } from "@/fixtures/shop";
 import { GROUP_WORLD_GROUP_ID, groupWorldPack, groupWorldProjectId } from "@/fixtures/shop/groupWorld";
 import { shopProject } from "@/fixtures/shop/workspace";
 import type { FixturePack } from "@/fixtures/transport";
+import { ShellFrameContext } from "@/components/Layout/shell/shellFrame";
 import { usePublishShellScope, useShellProject } from "@/components/Layout/sidebar/shellProject";
 
 import { ConsoleFixturePreview } from "../../__preview__/ConsoleFixturePreview";
@@ -71,14 +72,32 @@ export function groupOnlyIds(root: HTMLElement): string[] {
 export function openConsole(
   page: string,
   scope: "group" | "one",
-  { env = "prod", search = "", world = "split", pack, interceptors }: { env?: string; search?: string; world?: "split" | "full"; pack?: FixturePack; interceptors?: Interceptor[] } = {},
+  {
+    env = "prod",
+    search = "",
+    world = "split",
+    pack,
+    interceptors,
+    inShell = false,
+  }: {
+    env?: string;
+    search?: string;
+    world?: "split" | "full";
+    pack?: FixturePack;
+    interceptors?: Interceptor[];
+    /** Render the console as a page of the app's shell (its landing layouts: the Overview's Services strip). */
+    inShell?: boolean;
+  } = {},
 ) {
   const shellScope = scope === "group" ? `group=${GROUP_WORLD_GROUP_ID}` : `projects=${groupWorldProjectId("shop")}`;
   const base = page.startsWith("/") ? page : `/forge/p/shop${page ? `/${page}` : ""}`;
   const path = `${base}${base.includes("?") ? "&" : "?"}${shellScope}&env=${env}${search ? `&${search}` : ""}`;
   const serve = interceptors ? { ...SHOP_SERVE, interceptors } : SHOP_SERVE;
-  return render(<ConsoleFixturePreview path={path} pack={pack ?? (scope === "group" && world === "split" ? SPLIT : ONE_APP)} serve={serve} project={PROJECT} frame={ScopeFrame} />);
+  return render(<ConsoleFixturePreview path={path} pack={pack ?? (scope === "group" && world === "split" ? SPLIT : ONE_APP)} serve={serve} project={PROJECT} frame={ScopeFrame} wrap={inShell ? inTheShell : undefined} />);
 }
+
+const IN_SHELL = { inShell: true, navDocked: true };
+const inTheShell = (console: ReactNode) => <ShellFrameContext.Provider value={IN_SHELL}>{console}</ShellFrameContext.Provider>;
 
 /** What a request names, as text (its method and JSON body): what `recordRequests` keeps. */
 export interface RecordedRequest {

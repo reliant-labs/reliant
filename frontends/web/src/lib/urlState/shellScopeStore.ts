@@ -44,7 +44,19 @@ interface PublishedScope {
   lens?: ScopeLens | null;
 }
 
-export const useShellScopeStore = create<{ published: PublishedScope | null }>(() => ({ published: null }));
+/**
+ * `published`: the scope the nav shows (null: none on screen). `publishers`:
+ * how many publishers (usePublishShellScope) are mounted, so a page that
+ * waits on the published scope can tell a shell still about to publish from
+ * a host with none at all (Console/consoleAppSet.tsx useSetResolving).
+ */
+export const useShellScopeStore = create<{ published: PublishedScope | null; publishers: number }>(() => ({ published: null, publishers: 0 }));
+
+/** Counts a mounted publisher until the returned release is called (usePublishShellScope). */
+export function registerShellPublisher(): () => void {
+  useShellScopeStore.setState((state) => ({ publishers: state.publishers + 1 }));
+  return () => useShellScopeStore.setState((state) => ({ publishers: Math.max(0, state.publishers - 1) }));
+}
 
 function filterScope(projectFilterId: string | null): ShellScope {
   return projectFilterId ? { mode: "one", projectId: projectFilterId } : { mode: "all" };

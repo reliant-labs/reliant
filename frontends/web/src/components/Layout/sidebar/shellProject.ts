@@ -41,7 +41,7 @@
  * back each entry's scope.
  */
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
 
 import { useChat } from "@/hooks/chat-queries";
@@ -50,7 +50,7 @@ import { orgFreePath } from "@/lib/paths/org";
 import { useProjectGroups } from "@/hooks/project-group-queries";
 import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
 import { focusOfSearch, lensKey, lensOfKey, lensOfSearch, scopeOfSearch, type ScopeLens } from "@/lib/urlState/shellScope";
-import { publishShellScope, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
+import { publishShellScope, registerShellPublisher, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import {
   appRowKey,
@@ -477,6 +477,8 @@ export function usePublishShellScope(shell: ShellProject, search: Record<string,
     });
   }, [scopeKey, focus, lensId, waiting]);
   useEffect(() => () => publishShellScope(null), []);
+  // Counted from the commit it mounts in (before any page's effects run), so a page waiting on the scope knows one is coming.
+  useLayoutEffect(() => registerShellPublisher(), []);
 }
 
 /**
