@@ -23,6 +23,8 @@ import { SubAgentGroup } from "./SubAgentGroup";
 import { RequestMachineCard, requestMachineReason } from "./tool-renderers/RequestMachineToolRenderer";
 import { DraftAutomationCard, isDraftAutomationTool } from "./tool-renderers/DraftAutomationToolRenderer";
 import { AskUserCard } from "./AskUserCard";
+import { WaitForCard } from "./WaitForCard";
+import { isWaitForTool } from "../../lib/waits";
 import { ThoughtRow } from "./ThoughtRow";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import { ErrorMessage } from "./ErrorMessage";
@@ -641,6 +643,7 @@ function ChatMessageComponent({
       (exec) =>
         exec.call.name === "ask_user" ||
         isRequestMachineTool(exec.call.name) ||
+        (isWaitForTool(exec.call.name) && !exec.result?.is_error) ||
         (isDraftAutomationTool(exec.call.name) && !!exec.result && !exec.result.is_error),
     ),
   );
@@ -826,12 +829,24 @@ function ChatMessageComponent({
           metadata={exec.result?.metadata}
         />
       ));
-    const userCards = [...machineRequestCards, ...askUserCards, ...draftCards];
+    // A wait_for parks the chat on a condition: its card says on what, until
+    // when, and offers Cancel. A refused call keeps its tool row (the error).
+    const isWaitCard = (exec: EnhancedToolExecution) => isWaitForTool(exec.call.name) && !exec.result?.is_error;
+    const waitCards = executions.filter(isWaitCard).map((exec) => (
+      <WaitForCard
+        key={`${keyBase}-wait-for-${exec.call.id}`}
+        chatId={chatId || undefined}
+        toolCallId={exec.call.id}
+        input={exec.call.input}
+        result={exec.result?.content}
+      />
+    ));
+    const userCards = [...machineRequestCards, ...askUserCards, ...waitCards, ...draftCards];
     if (hideToolExecutions) {
       return userCards.length > 0 ? <Fragment key={keyBase}>{userCards}</Fragment> : null;
     }
     const runExecutions = executions.filter(
-      (exec) => !isRequestMachineTool(exec.call.name) && exec.call.name !== "ask_user",
+      (exec) => !isRequestMachineTool(exec.call.name) && exec.call.name !== "ask_user" && !isWaitCard(exec),
     );
     // Images the tools in this run generated. Rendered AFTER the
     // tool card and OUTSIDE it: the card explains how the image was
