@@ -232,6 +232,11 @@ export function BlendHeader({
   controls?: ReactNode;
   testId?: string;
 }) {
+  const filtered = scope.all.length > 1;
+  // An app with nothing deployed is a muted pill that says so (ProjectFilter): a notes line saying
+  // only that again goes.
+  const pillsSayUndeployed =
+    filtered && scope.notInEnv.length === 0 && scope.beyondCap.length === 0 && scope.undeployed.every((candidate) => candidate.deployed === false);
   return (
     <div className="space-y-3" data-testid={testId ?? "blend-header"}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -244,8 +249,8 @@ export function BlendHeader({
         </div>
         {controls && <div className="flex shrink-0 flex-wrap items-center gap-2">{controls}</div>}
       </div>
-      {scope.all.length > 1 && <ProjectFilter apps={scope.all} only={scope.only} onChange={scope.setOnly} />}
-      <BlendNotes scope={scope} />
+      {filtered && <ProjectFilter apps={scope.all} only={scope.only} onChange={scope.setOnly} />}
+      <BlendNotes scope={pillsSayUndeployed ? { ...scope, undeployed: [] } : scope} />
     </div>
   );
 }

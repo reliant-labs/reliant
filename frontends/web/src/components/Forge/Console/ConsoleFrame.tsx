@@ -37,7 +37,7 @@ import { useConsoleScopeBar } from "./consoleScopeBar";
 import { EnvScopeControl } from "./EnvScopeControl";
 import type { ScopeOption } from "./envScope";
 import { consolePath, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { severalModeOf, useSeveralApps, type SeveralApp } from "./severalProjects";
+import { severalModeOf, ShowAllApps, useSeveralScope, type SeveralApp } from "./severalProjects";
 import { envNamesOf } from "./blend/blendScope";
 import { useRouteUsesEnvScope } from "./useConsoleNavModel";
 
@@ -64,7 +64,9 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   const envScoped = useRouteUsesEnvScope();
   // Several projects in the shell: a list page is about all of them (severalProjects.tsx), so the
   // trail starts there, not at the focused app; a page about one object still names its app.
-  const several = useSeveralApps();
+  // A scope that shows one app is that app's own page (severalProjects.tsx): its trail, plus the way back to all.
+  const severalScope = useSeveralScope();
+  const several = severalScope && !severalScope.one ? severalScope : null;
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const across = !!several && severalModeOf(page) !== "one";
   // A blended page's environments are every app's (blend/blendScope.ts), not the focused app's.
@@ -83,6 +85,7 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
         actions={
           <>
           {ScopeActions && <ScopeActions />}
+          <ShowAllApps scope={severalScope} />
           {learn && <LearnLink section={learn} />}
           {envScoped && blended ? (
             <BlendedEnvScopeControl apps={several!.apps} value={env} onChange={onEnvChange} pinnedEnv={pinnedEnvOf(page)} />
