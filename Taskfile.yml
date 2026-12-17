@@ -742,11 +742,23 @@ tasks:
     # two together). `npm run build` is `tsc -b && vite build`, so a type
     # error fails it. NODE_ENV=production is on the build command only: npm
     # reads it too, and on an install it would skip devDependencies.
+    # The lint and the build each run even when the other fails, so one run
+    # (the release gate's webbuild step, ci.yml's web-bundle job) names every
+    # cause: three task cmds stopped at the first, and an ESLint finding hid
+    # every type error until the next round. verify-bundle reads the build's
+    # dist/, so after a failed build it is skipped, saying so.
     desc: Lint, then build the renderer exactly as a release does (production, no config) and verify the bundle
     cmds:
-      - cd frontends/web && npm run lint
-      - cd frontends/web && NODE_ENV=production npm run build
-      - node .github/scripts/verify-bundle.mjs --dist frontends/web/dist
+      - |
+        rc=0
+        (cd frontends/web && npm run lint) || rc=1
+        if (cd frontends/web && NODE_ENV=production npm run build); then
+          node .github/scripts/verify-bundle.mjs --dist frontends/web/dist || rc=1
+        else
+          rc=1
+          echo "build:web:verify: skipped: verify-bundle because the build failed"
+        fi
+        exit $rc
 
   test:web:e2e:
     desc: Run desktop Chromium and representative touch Chromium/WebKit against the built renderer

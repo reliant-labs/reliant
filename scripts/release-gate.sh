@@ -67,23 +67,29 @@
 # every Go package and vitest file the merge tier deferred (test),
 # integration and e2e. dev-docs/merge-and-release-gates.md lists the split.
 #
-# Steps, in order (every step runs even after a failure; one table at the end):
+# Steps, in order (every step runs even after a failure, and so does every
+# independent check inside a step, so one round names every cause; one table
+# at the end):
 #   npm          pnpm install --frozen-lockfile (npm ci for a pre-pnpm
 #                checkout's package-lock.json) wherever node_modules is
-#                stale (frontends/web, electron, tools/protoc-gen-es)
+#                stale (frontends/web, electron, tools/protoc-gen-es); every
+#                one, even after one fails. A step that needs a failed one's
+#                node_modules (generate, webbuild, test-web, test-electron)
+#                does not run: UNJUDGED, "npm install of <dir> failed"
 #   generate     task generate:check  (pinned forge generate is a no-op, + conventions)
 #   docs         task generate:docs:check
 #   lint         forge lint --no-fix --skip-frontends, UNSCOPED: golangci
 #                over the module (untagged, then a pass per build tag that
 #                gates files: e2e, integration, replayfixtures, ...; forge's
-#                golangci lane does both), buf lint, every whole-project lane; then the
-#                static-export and seo lanes by name. The frontends' eslint
-#                and typecheck lanes are covered by webbuild's lint and
-#                production renderer build. Its lane timings go into the
-#                step's `timings`
+#                golangci lane does both), buf lint, every whole-project lane; then,
+#                even when that fails, the static-export and seo lanes by name.
+#                The frontends' eslint and typecheck lanes are covered by
+#                webbuild's lint and production renderer build. Its lane
+#                timings go into the step's `timings`
 #   build        go build ./...
 #   webbuild     task build:web:verify (lint; production renderer, whose `tsc -b`
-#                is the web type-check, tests included; artifact verification)
+#                is the web type-check, tests included, even when the lint
+#                fails; artifact verification, skipped after a failed build)
 #   vet          the model-serialization vettool over ./... (scripts/vet.sh
 #                --model-only): go vet's own analyzers are golangci's govet,
 #                which lint runs over the module
@@ -430,8 +436,12 @@ cmd_run() {
     git worktree add -q --detach "$snap" "$sha" || die "cannot create the private checkout $snap"
   fi
   (cd "$snap" && git checkout -q --detach -f "$sha" && git clean -q -ffdx -e node_modules) || die "cannot check out $sha in $snap"
-  local L="$records/run-$(git rev-parse --short=12 "$sha").$(date -u +%Y%m%dT%H%M%SZ)"
-  mkdir -p "$L"
+  # This run's own directory, never another's: the parts of one sha run side
+  # by side (rl-gate.sh) and can start in the same second, and a step's
+  # markers ($L/npm-failed, $L/go-timeouts) judge only this run's steps.
+  local L
+  L=$(mktemp -d "$records/run-$(git rev-parse --short=12 "$sha").$(date -u +%Y%m%dT%H%M%SZ)${part:+.$part${shard:+-${shard%/*}of${shard#*/}}}.XXXXXX") \
+    || die "cannot create a log directory under $records"
   echo "release-gate: $(git log --oneline -1 "$sha" | cut -c1-100)"
   echo "release-gate: private checkout $snap, logs $L (queued ${slot_wait}s for a heavy slot)"
   steps_json="[]"
@@ -451,13 +461,16 @@ cmd_run() {
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
     (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && run_step "$step") >"$L/$step.log" 2>&1
     rc=$?; e=$(date +%s)
-    # A step's result: PASS, FAIL, or (the coverage step, exit 3) UNJUDGED:
-    # a Go package timed out, so the floor had no whole run to judge. Not
-    # PASS, so the record is red, but the red is test-go's timeout, never a
-    # coverage drop (control-plane's rc.sh names only FAIL steps as causes).
+    # A step's result: PASS, FAIL, or (exit 3) UNJUDGED: the coverage step
+    # when a Go package timed out, so the floor had no whole run to judge, or
+    # a step that needs node_modules the npm step failed to install (its
+    # $L/<step>.unjudged, npm_unjudged). Not PASS, so the record is red, but
+    # the red is test-go's timeout or npm's install, never a coverage drop or
+    # the step's code (control-plane's rc.sh names only FAIL steps as causes).
     res=FAIL reason=""
     [ "$rc" = 0 ] && res=PASS
     [ "$step" = coverage ] && [ "$rc" = 3 ] && res=UNJUDGED reason="a Go package timed out: no whole run to judge"
+    [ "$rc" = 3 ] && [ -s "$L/$step.unjudged" ] && res=UNJUDGED reason=$(cat "$L/$step.unjudged")
     [ "$step" = test-go ] && [ -s "$L/go-failures" ] && reason="failed: $(go_failures_text <"$L/go-failures")"
     [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="${reason:+$reason; }timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
     [ "$res" = PASS ] || fail=1
@@ -738,7 +751,12 @@ hotfix_packages() {
 run_step() {
   case "$1" in
     npm)
-      local d scripts
+      # Every frontend installs even after one fails: a failed one is named in
+      # $L/npm-failed, and each step that needs its node_modules reports itself
+      # UNJUDGED naming the install (npm_unjudged) instead of a FAIL of its own,
+      # which blamed the code for the install (generate, webbuild, test-web and
+      # test-electron, a cascade of misleading reds behind the one cause).
+      local d scripts rc=0
       for d in frontends/web electron tools/protoc-gen-es; do
         # The install follows the checkout's own lockfile, not this runner's:
         # a hotfix gates a production commit that may predate the move to
@@ -759,23 +777,33 @@ run_step() {
             && { [ "$d" != electron ] || [ -f "$d/node_modules/electron/path.txt" ]; }; then
             continue
           fi
-          pnpm install --dir "$d" --frozen-lockfile $scripts --config.confirmModulesPurge=false --reporter=silent || return 1
+          pnpm install --dir "$d" --frozen-lockfile $scripts --config.confirmModulesPurge=false --reporter=silent || { npm_failed "$d"; rc=1; continue; }
           touch "$d/node_modules/.modules.yaml"
         elif [ -f "$d/package-lock.json" ]; then
           if [ "$d/node_modules/.package-lock.json" -nt "$d/package-lock.json" ] \
             && { [ "$d" != electron ] || [ -f "$d/node_modules/electron/path.txt" ]; }; then
             continue
           fi
-          npm ci --prefix "$d" $scripts --no-audit --no-fund --loglevel=error || return 1
+          npm ci --prefix "$d" $scripts --no-audit --no-fund --loglevel=error || { npm_failed "$d"; rc=1; continue; }
         else
-          echo "npm: $d has a package.json but neither pnpm-lock.yaml nor package-lock.json"; return 1
+          echo "npm: $d has a package.json but neither pnpm-lock.yaml nor package-lock.json"; npm_failed "$d"; rc=1
         fi
-      done ;;
-    generate) task generate:check ;;
+      done
+      return "$rc" ;;
+    generate) npm_unjudged generate tools/protoc-gen-es && return 3; task generate:check ;;
     docs) task generate:docs:check ;;
-    lint) "$forge_sh" lint --quiet --no-fix --skip-frontends && "$forge_sh" lint --quiet --no-fix --static-export --seo ;;
+    lint)
+      # Both runs, even after the first fails: chained, a Go lint finding hid
+      # every static-export and SEO finding until the next round.
+      local rc=0
+      "$forge_sh" lint --quiet --no-fix --skip-frontends || rc=1
+      "$forge_sh" lint --quiet --no-fix --static-export --seo || rc=1
+      return "$rc" ;;
     build) go build ./... ;;
-    webbuild) task build:web:verify ;;
+    # The task runs its lint and its production build each even when the
+    # other fails, and verify-bundle only over a build that succeeded
+    # (Taskfile.yml).
+    webbuild) npm_unjudged webbuild frontends/web && return 3; task build:web:verify ;;
     vet) bash scripts/vet.sh --model-only ./... ;;
     merge)
       # The merge gate against the hotfix's base, every dependent of a change included.
@@ -790,11 +818,14 @@ run_step() {
       fi
       [ -n "${pkgs// /}" ] || { echo "test-go: shard $RG_GO_SHARD is empty; lower the shard count"; return 1; }
       echo "test-go${RG_GO_SHARD:+ shard $RG_GO_SHARD}: $(wc -w <<<"$pkgs") package pattern(s)"
-      pinned_forge_bin || { echo "test-go: could not build the pinned forge (go.mod's github.com/reliant-labs/forge/cmd/forge)"; return 1; }
+      # A FAIL, not UNJUDGED, though no test ran: the pin may be the commit's
+      # fault (a forge that does not build), and control-plane names a red's
+      # causes by its FAIL steps and reads only their logs as evidence.
+      pinned_forge_bin || { echo "test-go: FAILED before any test ran: could not build the pinned forge (go.mod's github.com/reliant-labs/forge/cmd/forge), which the tests that run forge need"; return 1; }
       # shellcheck disable=SC2086 # one word per package
       test_go $pkgs ;;
-    test-web) task test:web ;;
-    test-electron) task test:electron ;;
+    test-web) npm_unjudged test-web frontends/web && return 3; task test:web ;;
+    test-electron) npm_unjudged test-electron electron && return 3; task test:electron ;;
     integration) task test:integration ;;
     e2e) task test:e2e ;;
     coverage)
@@ -817,6 +848,26 @@ run_step() {
       bash scripts/coverage-floor.sh check --json-out "$L/coverage.json" "${profiles[@]}" ;;
     *) echo "unknown step $1"; return 2 ;;
   esac
+}
+
+# npm_failed <dir>: the npm step could not install <dir> (npm_unjudged).
+npm_failed() {
+  echo "npm: the install of $1 failed; the steps that need its node_modules report UNJUDGED"
+  echo "$1" >>"$L/npm-failed"
+}
+# npm_unjudged <step> <dir>...: true, having said so and written <step>'s
+# reason to $L/<step>.unjudged (cmd_run reads it on exit 3), when the npm
+# step could not install one of the <dir>s the step needs. Run anyway, the
+# step would fail on the missing node_modules: a red naming the code, not
+# the install the npm step already failed on.
+npm_unjudged() {
+  local step=$1 d bad=""; shift
+  for d in "$@"; do
+    grep -qxF "$d" "$L/npm-failed" 2>/dev/null && bad="${bad:+$bad, }$d"
+  done
+  [ -n "$bad" ] || return 1
+  echo "npm install of $bad failed" >"$L/$step.unjudged"
+  echo "$step: UNJUDGED, not run: the npm install of $bad failed (the npm step's log), and this step needs it"
 }
 
 # go_budgets: "<import path> <seconds>" for every package
