@@ -241,7 +241,7 @@ func TestProjectDirHeal_LeavesAFolderThatLivesOnAnotherMachine(t *testing.T) {
 	}
 	require.NoError(t, repo.CreateProject(ctx, elsewhere))
 	laptop := &db.Daemon{ID: "laptop-" + uuid.NewString(), UserID: userID, Name: "laptop", CreatedAt: now, UpdatedAt: now}
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, laptop))
+	require.NoError(t, repo.UpsertDaemon(ctx, laptop))
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, elsewhere.ID, laptop.ID, elsewhere.Path, nil))
 
 	router := &mkdirRecordingRouter{}
@@ -285,10 +285,10 @@ func TestProjectDirHeal_AReplacedMachinesLeftoverRowDoesNotBlockTheHeal(t *testi
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, myProject.ID, "old-cloud-"+uuid.NewString(), myProject.Path, nil))
 	// A row on a machine some other user owns is not this user's either.
 	foreign := &db.Daemon{ID: "foreign-" + uuid.NewString(), UserID: "someone-else", CreatedAt: now, UpdatedAt: now}
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, foreign))
+	require.NoError(t, repo.UpsertDaemon(ctx, foreign))
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, myProject.ID, foreign.ID, myProject.Path, nil))
 	replacement := &db.Daemon{ID: "new-cloud-" + uuid.NewString(), UserID: userID, CreatedAt: now, UpdatedAt: now}
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, replacement))
+	require.NoError(t, repo.UpsertDaemon(ctx, replacement))
 
 	router := &mkdirRecordingRouter{}
 	newProjectService(t, rowreads.WithRepo(repo), router).ensureProjectDirsOnDaemon(userID, replacement.ID)

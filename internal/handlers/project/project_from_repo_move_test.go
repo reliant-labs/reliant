@@ -114,7 +114,7 @@ func TestCreateProjectFromRepo_DefaultsToTheMachinesProjectsDirectory(t *testing
 	ctx, userID := fromRepoCtx()
 	selfHosted := "self_hosted"
 	build := "build-" + uuid.NewString()[:8]
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: build, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/srv/src")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: build, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/srv/src")}))
 
 	name := "widgets-" + uuid.NewString()[:8]
 	_, err := svc.CreateProjectFromRepo(ctx, connect.NewRequest(&reliantv1.CreateProjectFromRepoRequest{
@@ -126,7 +126,7 @@ func TestCreateProjectFromRepo_DefaultsToTheMachinesProjectsDirectory(t *testing
 	// A managed machine keeps the managed default.
 	managed := "managed"
 	cloud := "cloud-" + uuid.NewString()[:8]
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: userID, DaemonType: &managed, WorkingDir: ptrStr("/home/workspace")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: userID, DaemonType: &managed, WorkingDir: ptrStr("/home/workspace")}))
 	other := "gadgets-" + uuid.NewString()[:8]
 	_, err = svc.CreateProjectFromRepo(ctx, connect.NewRequest(&reliantv1.CreateProjectFromRepoRequest{
 		CloneUrl: "https://github.com/acme/" + other + ".git", DaemonId: cloud,
@@ -142,7 +142,7 @@ func TestMachineProjectsDir_ADaemonStartedInsideACheckoutUsesItsParent(t *testin
 	ctx, userID := fromRepoCtx()
 	selfHosted := "self_hosted"
 	laptop := "laptop-" + uuid.NewString()[:8]
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/Users/me/src/reliant/web")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/Users/me/src/reliant/web")}))
 	p := seedMultiRepoProject(t, ctx, repo, userID, "https://github.com/acme/"+uuid.NewString())
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, p.ID, laptop, "/Users/me/src/reliant", nil))
 
@@ -196,7 +196,7 @@ func TestMachineProjectsDir_StaleCheckoutAtTheWorkingDirectoryDoesNotDecide(t *t
 			ctx, userID := fromRepoCtx()
 			selfHosted := "self_hosted"
 			box := "box-" + uuid.NewString()[:8]
-			require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: box, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/home/workspace")}))
+			require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: box, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/home/workspace")}))
 			seedCheckout(t, ctx, repo, userID, box, "/home/workspace", tc.deleted)
 			seedCheckout(t, ctx, repo, userID, box, "/home/workspace/projects/a", false)
 			seedCheckout(t, ctx, repo, userID, box, "/home/workspace/projects/b", false)
@@ -219,7 +219,7 @@ func TestMachineProjectsDir_AFailedCloneIsNoEvidence(t *testing.T) {
 	ctx, userID := fromRepoCtx()
 	selfHosted := "self_hosted"
 	box := "box-" + uuid.NewString()[:8]
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: box, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/home/workspace")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: box, UserID: userID, DaemonType: &selfHosted, WorkingDir: ptrStr("/home/workspace")}))
 	for _, path := range []string{"/opt/elsewhere/a", "/opt/elsewhere/b"} {
 		p := seedCheckout(t, ctx, repo, userID, box, path, false)
 		recorded, err := repo.RecordFailedProjectDaemonRestoreInScope(ctx, p.ID, box, path, nil, "clone failed", nil)
@@ -289,9 +289,9 @@ func TestCreateProjectFromRepo_IgnoresAnotherPlatformsCheckoutPath(t *testing.T)
 
 	suffix := uuid.NewString()[:8]
 	mac, mac2, linuxBox := "mac-"+suffix, "mac2-"+suffix, "ovh-"+suffix
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: userID, Platform: ptrStr("darwin/arm64")}))
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mac2, UserID: userID, Platform: ptrStr("darwin/arm64")}))
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: linuxBox, UserID: userID, Platform: ptrStr("linux/amd64")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: userID, Platform: ptrStr("darwin/arm64")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mac2, UserID: userID, Platform: ptrStr("darwin/arm64")}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: linuxBox, UserID: userID, Platform: ptrStr("linux/amd64")}))
 
 	name := "control-plane-" + suffix
 	cloneURL := "https://github.com/reliant-labs/" + name + ".git"
