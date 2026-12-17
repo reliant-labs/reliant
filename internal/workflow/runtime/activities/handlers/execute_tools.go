@@ -116,6 +116,10 @@ type toolExecutionContext struct {
 	// relinkFolder puts the group folder's links right again once a branch
 	// workspace is bound; nil when the batch has no folder.
 	relinkFolder func(ctx context.Context)
+	// chatPrimary is the chat's primary project when project is another of
+	// its projects: the one a call named (routeCallProject), or the one its
+	// thread is at home in (threadHome). Nil while project is the primary.
+	chatPrimary *db.Project
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -176,6 +180,14 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 	}
 	tec.worktree = wt
 	tec.worktreeThreadBound = threadBound
+	if threadBound {
+		// A group chat's thread bound to a worktree of an attached project
+		// works as that project's: its checkout, repos and machine
+		// (threadHome). The chat's primary is still its primary.
+		if home := threadHome(ctx, a.rows, chat, project, wt.ID); home != nil {
+			tec.chatPrimary, tec.project, project = project, home, home
+		}
+	}
 
 	// Load nested repos. Failures degrade gracefully: tools fall back to
 	// single-repo behavior when repos is empty.
@@ -557,6 +569,9 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// gone missing — once, before any call runs. A retried attempt executes
 	// nothing (isActivityRetry), so it has nothing to check.
 	workspace := batchWorkspace{noteIndex: -1}
+	// A group chat's branch workspaces are checked once a batch, by its
+	// pre-flight or its first call to each (chat_branch_repair.go).
+	ctx = withBatchBranchRepairs(ctx, newBranchRepairs())
 	// An interrupted turn runs nothing either (settleInterruptedCall), so it
 	// must not wake or repair a machine.
 	if !isActivityRetry(attemptNumber) && !rtx.InterruptedTurn {

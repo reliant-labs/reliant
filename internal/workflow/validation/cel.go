@@ -2764,7 +2764,9 @@ func validateCELWithTypes(wf *reliantv1.Workflow, result *Result, loader Workflo
 	}
 	scope := newWorkflowScope(wf, []string{wf.GetName()}, typeCtx, nil)
 	scope.root = true
+	scope.previous = len(wf.GetCarry()) > 0
 	validateWorkflowScope(scope, result)
 	validateOnFailureCEL(wf, typeCtx, result)
 	validateCheckCEL(wf, typeCtx, result)
+	validateCarryCEL(wf, typeCtx, result)
 }

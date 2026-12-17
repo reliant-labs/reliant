@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/scores/v1/scores.proto.
  */
 export const file_services_scores_v1_scores: GenFile = /*@__PURE__*/
-  fileDesc("Ch9zZXJ2aWNlcy9zY29yZXMvdjEvc2NvcmVzLnByb3RvEg9jb250cm9scGxhbmUudjEi6gQKBVNjb3JlEhQKAmlkGAEgASgJQgi6SAVyAxiAARIMCgRuYW1lGAIgASgJEigKBHR5cGUYAyABKA4yGi5jb250cm9scGxhbmUudjEuU2NvcmVUeXBlEhIKBXZhbHVlGAQgASgBSACIAQESFwoFbGFiZWwYBSABKAlCCLpIBXIDGIABEhYKBHRleHQYBiABKAlCCLpIBXIDGIAQEhkKB2NvbW1lbnQYByABKAlCCLpIBXIDGIAQEiwKBnNvdXJjZRgIIAEoDjIcLmNvbnRyb2xwbGFuZS52MS5TY29yZVNvdXJjZRIOCgZhdXRob3IYCSABKAkSGQoIdHJhY2VfaWQYCiABKAlCB7pIBHICGEASGAoHc3Bhbl9pZBgLIAEoCUIHukgEcgIYIBIhCg9jb252ZXJzYXRpb25faWQYDCABKAlCCLpIBXIDGIACEhsKCXNhbXBsZV9pZBgNIAEoCUIIukgFcgMYgAISHQoLcmVzcG9uc2VfaWQYDiABKAlCCLpIBXIDGIACEi0KCXRpbWVzdGFtcBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZW52X2lkGBAgASgJEg8KB3NlcnZpY2UYESABKAkSVAoKYXR0cmlidXRlcxgSIAMoCzImLmNvbnRyb2xwbGFuZS52MS5TY29yZS5BdHRyaWJ1dGVzRW50cnlCGLpIFZoBEhAgIgdyBRABGIABKgVyAxiAAhoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIICgZfdmFsdWUieAoSQ3JlYXRlU2NvcmVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIaCgZlbnZfaWQYAiABKAlCCrpIB3IFEAEYgAESLQoFc2NvcmUYAyABKAsyFi5jb250cm9scGxhbmUudjEuU2NvcmVCBrpIA8gBASI8ChNDcmVhdGVTY29yZVJlc3BvbnNlEiUKBXNjb3JlGAEgASgLMhYuY29udHJvbHBsYW5lLnYxLlNjb3JlIsICCg9TY29yZXNUaW1lUmFuZ2USKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoIcmVsYXRpdmUYAyABKAsyHy5jb250cm9scGxhbmUudjEuUmVsYXRpdmVXaW5kb3c6pwG6SKMBGqABChhzY29yZXNfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaWmhhcyh0aGlzLnJlbGF0aXZlKSA/ICFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkgOiBoYXModGhpcy5zdGFydCkgJiYgaGFzKHRoaXMuZW5kKSLaAwoLU2NvcmVzU2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhoKCHNlcnZpY2VzGAMgAygJQgi6SAWSAQIQMhI8Cgp0aW1lX3JhbmdlGAQgASgLMiAuY29udHJvbHBsYW5lLnYxLlNjb3Jlc1RpbWVSYW5nZUIGukgDyAEBEiEKCnByb2plY3RfaWQYBSABKAlCCLpIBXIDGIABSACIAQESGQoHZW52X2lkcxgGIAMoCUIIukgFkgECEDISJgoLcHJvamVjdF9pZHMYCyADKAlCEbpIDpIBCxAyIgdyBRABGIABOoUBukiBARp/Ch5zY29yZXNfc2NvcGUucHJvamVjdF9leGNsdXNpdmUSJ3NldCBwcm9qZWN0X2lkIG9yIHByb2plY3RfaWRzLCBub3QgYm90aBo0IWhhcyh0aGlzLnByb2plY3RfaWQpIHx8IHNpemUodGhpcy5wcm9qZWN0X2lkcykgPT0gMEINCgtfcHJvamVjdF9pZEoECAIQA0oECAcQCEoECAgQCUoECAkQCkoECAoQC1IGZW52X2lkUgdmaWx0ZXJzUg5wbGF0Zm9ybV9zY29wZVIMaW5zdGFuY2VfaWRzUg5pbnN0YW5jZV91c2VycyLQAQoRTGlzdFNjb3Jlc1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5jb250cm9scGxhbmUudjEuU2NvcmVzU2NvcGVCBrpIA8gBARIZCgh0cmFjZV9pZBgCIAEoCUIHukgEcgIYQBIrChBjb252ZXJzYXRpb25faWRzGAMgAygJQhG6SA6SAQsQMiIHcgUQARiAAhIaCgRuYW1lGAQgASgJQge6SARyAhhASACIAQESGQoFbGltaXQYBSABKAVCCrpIBxoFGOgHKABCBwoFX25hbWUiTwoSTGlzdFNjb3Jlc1Jlc3BvbnNlEiYKBnNjb3JlcxgBIAMoCzIWLmNvbnRyb2xwbGFuZS52MS5TY29yZRIRCgl0cnVuY2F0ZWQYAiABKAgiUQoVTGlzdEV2YWx1YXRvcnNSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIfCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIHukgEcgIQASJIChZMaXN0RXZhbHVhdG9yc1Jlc3BvbnNlEi4KCmV2YWx1YXRvcnMYASADKAsyGi5jb250cm9scGxhbmUudjEuRXZhbHVhdG9yIs4CCglFdmFsdWF0b3ISCwoDa2V5GAEgASgJEhAKCGRlY2xhcmVkGAIgASgIEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhIKCnNjb3JlX25hbWUYBCABKAkSEgoKc2NvcmVfdHlwZRgFIAEoCRISCgpjYXRlZ29yaWVzGAYgAygJEhMKC2p1ZGdlX21vZGVsGAcgASgJEg8KB3ZlcnNpb24YCCABKAkSHAoUZGVjbGFyZWRfc2FtcGxlX3JhdGUYCSABKAESGAoQZmlsdGVyX29wZXJhdGlvbhgKIAEoCRIXCg9maWx0ZXJfd29ya2Zsb3cYCyABKAkSFAoMZmlsdGVyX2FnZW50GAwgASgJEhQKDGZpbHRlcl9tb2RlbBgNIAEoCRIuCgVzdGF0ZRgOIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5FdmFsdWF0b3JTdGF0ZSLzAQoORXZhbHVhdG9yU3RhdGUSDwoHZW5hYmxlZBgBIAEoCBIYCgtzYW1wbGVfcmF0ZRgCIAEoAUgAiAEBEhoKEm1vbnRobHlfYnVkZ2V0X3VzZBgDIAEoARIRCglzcGVudF91c2QYBCABKAESEwoLc3BlbnRfbW9udGgYBSABKAkSDgoGanVkZ2VkGAYgASgDEg4KBmZhaWxlZBgHIAEoAxISCgp1cGRhdGVkX2J5GAggASgJEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQg4KDF9zYW1wbGVfcmF0ZSL1AQoYU2V0RXZhbHVhdG9yU3RhdGVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIfCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIHukgEcgIQARIWCgNrZXkYAyABKAlCCbpIBnIEEAEYQBIPCgdlbmFibGVkGAQgASgIEjEKC3NhbXBsZV9yYXRlGAUgASgBQhe6SBQSEhkAAAAAAADwPyEAAAAAAAAAAEgAiAEBEjMKEm1vbnRobHlfYnVkZ2V0X3VzZBgGIAEoAUIXukgUEhIZAAAAAABq+EApAAAAAAAAAABCDgoMX3NhbXBsZV9yYXRlIkoKGVNldEV2YWx1YXRvclN0YXRlUmVzcG9uc2USLQoJZXZhbHVhdG9yGAEgASgLMhouY29udHJvbHBsYW5lLnYxLkV2YWx1YXRvciqIAQoJU2NvcmVUeXBlEhoKFlNDT1JFX1RZUEVfVU5TUEVDSUZJRUQQABIWChJTQ09SRV9UWVBFX05VTUVSSUMQARIWChJTQ09SRV9UWVBFX0JPT0xFQU4QAhIaChZTQ09SRV9UWVBFX0NBVEVHT1JJQ0FMEAMSEwoPU0NPUkVfVFlQRV9URVhUEAQqrAEKC1Njb3JlU291cmNlEhwKGFNDT1JFX1NPVVJDRV9VTlNQRUNJRklFRBAAEh4KGlNDT1JFX1NPVVJDRV9VU0VSX0ZFRURCQUNLEAESGgoWU0NPUkVfU09VUkNFX0xMTV9KVURHRRACEhUKEVNDT1JFX1NPVVJDRV9DT0RFEAMSFgoSU0NPUkVfU09VUkNFX0hVTUFOEAQSFAoQU0NPUkVfU09VUkNFX0FQSRAFMv0ICg1TY29yZXNTZXJ2aWNlErACCgtDcmVhdGVTY29yZRIjLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTY29yZVJlcXVlc3QaJC5jb250cm9scGxhbmUudjEuQ3JlYXRlU2NvcmVSZXNwb25zZSLVAaK7GNABCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6dTpzYSBzY29yZSBpcyB0ZWxlbWV0cnkgc3RvcmVkIGluIHRoZSBvcmcncyBvYnNlcnZhYmlsaXR5IHRlbmFudCwgYXQgZXZhbHVhdG9yIHZvbHVtZTsgaXQgaXMgbm90IGFuIG9yZyBhY3Rpdml0eSBldmVudBLnAQoKTGlzdFNjb3JlcxIiLmNvbnRyb2xwbGFuZS52MS5MaXN0U2NvcmVzUmVxdWVzdBojLmNvbnRyb2xwbGFuZS52MS5MaXN0U2NvcmVzUmVzcG9uc2UijwGQAgGiuxiHAQgBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6KjooYSByZWFkOiBsaXN0cyBzY29yZXMgYW5kIGNoYW5nZXMgbm90aGluZxLOAQoOTGlzdEV2YWx1YXRvcnMSJi5jb250cm9scGxhbmUudjEuTGlzdEV2YWx1YXRvcnNSZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLkxpc3RFdmFsdWF0b3JzUmVzcG9uc2Uia5ACAaK7GGQIARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOi46LGEgcmVhZDogbGlzdHMgZXZhbHVhdG9ycyBhbmQgY2hhbmdlcyBub3RoaW5nEpICChFTZXRFdmFsdWF0b3JTdGF0ZRIpLmNvbnRyb2xwbGFuZS52MS5TZXRFdmFsdWF0b3JTdGF0ZVJlcXVlc3QaKi5jb250cm9scGxhbmUudjEuU2V0RXZhbHVhdG9yU3RhdGVSZXNwb25zZSKlAaK7GKABCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTpYOlZyZWNvcmRlZCBvbiB0aGUgc3RhdGUgcm93ICh1cGRhdGVkX2J5LCB1cGRhdGVkX2F0KTsgc3BlbmQgc2hvd3MgaW4gdGhlIG9yZydzIExMTSB1c2FnZRppgrUYZQoNU2NvcmVzU2VydmljZRIFMS4wLjAaTVNjb3JlcyBvZiBMTE0gdHJhY2VzIGFuZCBjb252ZXJzYXRpb25zOiBmZWVkYmFjaywgZXZhbHVhdGlvbnMgYW5kIGFubm90YXRpb25zQtMBChNjb20uY29udHJvbHBsYW5lLnYxQgtTY29yZXNQcm90b1ABWlJnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc2NvcmVzL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ch9zZXJ2aWNlcy9zY29yZXMvdjEvc2NvcmVzLnByb3RvEg9jb250cm9scGxhbmUudjEi6gQKBVNjb3JlEhQKAmlkGAEgASgJQgi6SAVyAxiAARIMCgRuYW1lGAIgASgJEigKBHR5cGUYAyABKA4yGi5jb250cm9scGxhbmUudjEuU2NvcmVUeXBlEhIKBXZhbHVlGAQgASgBSACIAQESFwoFbGFiZWwYBSABKAlCCLpIBXIDGIABEhYKBHRleHQYBiABKAlCCLpIBXIDGIAQEhkKB2NvbW1lbnQYByABKAlCCLpIBXIDGIAQEiwKBnNvdXJjZRgIIAEoDjIcLmNvbnRyb2xwbGFuZS52MS5TY29yZVNvdXJjZRIOCgZhdXRob3IYCSABKAkSGQoIdHJhY2VfaWQYCiABKAlCB7pIBHICGEASGAoHc3Bhbl9pZBgLIAEoCUIHukgEcgIYIBIhCg9jb252ZXJzYXRpb25faWQYDCABKAlCCLpIBXIDGIACEhsKCXNhbXBsZV9pZBgNIAEoCUIIukgFcgMYgAISHQoLcmVzcG9uc2VfaWQYDiABKAlCCLpIBXIDGIACEi0KCXRpbWVzdGFtcBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZW52X2lkGBAgASgJEg8KB3NlcnZpY2UYESABKAkSVAoKYXR0cmlidXRlcxgSIAMoCzImLmNvbnRyb2xwbGFuZS52MS5TY29yZS5BdHRyaWJ1dGVzRW50cnlCGLpIFZoBEhAgIgdyBRABGIABKgVyAxiAAhoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIICgZfdmFsdWUieAoSQ3JlYXRlU2NvcmVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIaCgZlbnZfaWQYAiABKAlCCrpIB3IFEAEYgAESLQoFc2NvcmUYAyABKAsyFi5jb250cm9scGxhbmUudjEuU2NvcmVCBrpIA8gBASI8ChNDcmVhdGVTY29yZVJlc3BvbnNlEiUKBXNjb3JlGAEgASgLMhYuY29udHJvbHBsYW5lLnYxLlNjb3JlIsICCg9TY29yZXNUaW1lUmFuZ2USKQoFc3RhcnQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKA2VuZBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMQoIcmVsYXRpdmUYAyABKAsyHy5jb250cm9scGxhbmUudjEuUmVsYXRpdmVXaW5kb3c6pwG6SKMBGqABChhzY29yZXNfdGltZV9yYW5nZS5ib3VuZHMSKHNldCBzdGFydCBhbmQgZW5kLCBvciByZWxhdGl2ZSwgbm90IGJvdGgaWmhhcyh0aGlzLnJlbGF0aXZlKSA/ICFoYXModGhpcy5zdGFydCkgJiYgIWhhcyh0aGlzLmVuZCkgOiBoYXModGhpcy5zdGFydCkgJiYgaGFzKHRoaXMuZW5kKSLaAwoLU2NvcmVzU2NvcGUSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhoKCHNlcnZpY2VzGAMgAygJQgi6SAWSAQIQMhI8Cgp0aW1lX3JhbmdlGAQgASgLMiAuY29udHJvbHBsYW5lLnYxLlNjb3Jlc1RpbWVSYW5nZUIGukgDyAEBEiEKCnByb2plY3RfaWQYBSABKAlCCLpIBXIDGIABSACIAQESGQoHZW52X2lkcxgGIAMoCUIIukgFkgECEDISJgoLcHJvamVjdF9pZHMYCyADKAlCEbpIDpIBCxAyIgdyBRABGIABOoUBukiBARp/Ch5zY29yZXNfc2NvcGUucHJvamVjdF9leGNsdXNpdmUSJ3NldCBwcm9qZWN0X2lkIG9yIHByb2plY3RfaWRzLCBub3QgYm90aBo0IWhhcyh0aGlzLnByb2plY3RfaWQpIHx8IHNpemUodGhpcy5wcm9qZWN0X2lkcykgPT0gMEINCgtfcHJvamVjdF9pZEoECAIQA0oECAcQCEoECAgQCUoECAkQCkoECAoQC1IGZW52X2lkUgdmaWx0ZXJzUg5wbGF0Zm9ybV9zY29wZVIMaW5zdGFuY2VfaWRzUg5pbnN0YW5jZV91c2VycyLQAQoRTGlzdFNjb3Jlc1JlcXVlc3QSMwoFc2NvcGUYASABKAsyHC5jb250cm9scGxhbmUudjEuU2NvcmVzU2NvcGVCBrpIA8gBARIZCgh0cmFjZV9pZBgCIAEoCUIHukgEcgIYQBIrChBjb252ZXJzYXRpb25faWRzGAMgAygJQhG6SA6SAQsQMiIHcgUQARiAAhIaCgRuYW1lGAQgASgJQge6SARyAhhASACIAQESGQoFbGltaXQYBSABKAVCCrpIBxoFGOgHKABCBwoFX25hbWUiTwoSTGlzdFNjb3Jlc1Jlc3BvbnNlEiYKBnNjb3JlcxgBIAMoCzIWLmNvbnRyb2xwbGFuZS52MS5TY29yZRIRCgl0cnVuY2F0ZWQYAiABKAgiUQoVTGlzdEV2YWx1YXRvcnNSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIfCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIHukgEcgIQASJIChZMaXN0RXZhbHVhdG9yc1Jlc3BvbnNlEi4KCmV2YWx1YXRvcnMYASADKAsyGi5jb250cm9scGxhbmUudjEuRXZhbHVhdG9yIs4CCglFdmFsdWF0b3ISCwoDa2V5GAEgASgJEhAKCGRlY2xhcmVkGAIgASgIEhMKC2Rlc2NyaXB0aW9uGAMgASgJEhIKCnNjb3JlX25hbWUYBCABKAkSEgoKc2NvcmVfdHlwZRgFIAEoCRISCgpjYXRlZ29yaWVzGAYgAygJEhMKC2p1ZGdlX21vZGVsGAcgASgJEg8KB3ZlcnNpb24YCCABKAkSHAoUZGVjbGFyZWRfc2FtcGxlX3JhdGUYCSABKAESGAoQZmlsdGVyX29wZXJhdGlvbhgKIAEoCRIXCg9maWx0ZXJfd29ya2Zsb3cYCyABKAkSFAoMZmlsdGVyX2FnZW50GAwgASgJEhQKDGZpbHRlcl9tb2RlbBgNIAEoCRIuCgVzdGF0ZRgOIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5FdmFsdWF0b3JTdGF0ZSLzAQoORXZhbHVhdG9yU3RhdGUSDwoHZW5hYmxlZBgBIAEoCBIYCgtzYW1wbGVfcmF0ZRgCIAEoAUgAiAEBEhoKEm1vbnRobHlfYnVkZ2V0X3VzZBgDIAEoARIRCglzcGVudF91c2QYBCABKAESEwoLc3BlbnRfbW9udGgYBSABKAkSDgoGanVkZ2VkGAYgASgDEg4KBmZhaWxlZBgHIAEoAxISCgp1cGRhdGVkX2J5GAggASgJEi4KCnVwZGF0ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQg4KDF9zYW1wbGVfcmF0ZSL1AQoYU2V0RXZhbHVhdG9yU3RhdGVSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIfCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIHukgEcgIQARIWCgNrZXkYAyABKAlCCbpIBnIEEAEYQBIPCgdlbmFibGVkGAQgASgIEjEKC3NhbXBsZV9yYXRlGAUgASgBQhe6SBQSEhkAAAAAAADwPyEAAAAAAAAAAEgAiAEBEjMKEm1vbnRobHlfYnVkZ2V0X3VzZBgGIAEoAUIXukgUEhIZAAAAAABq+EApAAAAAAAAAABCDgoMX3NhbXBsZV9yYXRlIkoKGVNldEV2YWx1YXRvclN0YXRlUmVzcG9uc2USLQoJZXZhbHVhdG9yGAEgASgLMhouY29udHJvbHBsYW5lLnYxLkV2YWx1YXRvciLkAQoTQW5ub3RhdGlvbkNyaXRlcmlvbhIdCgpzY29yZV9uYW1lGAEgASgJQgm6SAZyBBABGEASNAoEdHlwZRgCIAEoDjIaLmNvbnRyb2xwbGFuZS52MS5TY29yZVR5cGVCCrpIB4IBBBABIAASJQoKY2F0ZWdvcmllcxgDIAMoCUIRukgOkgELEBQiB3IFEAEYgAESEAoDbWluGAQgASgBSACIAQESEAoDbWF4GAUgASgBSAGIAQESHQoLZGVzY3JpcHRpb24YBiABKAlCCLpIBXIDGIAIQgYKBF9taW5CBgoEX21heCJXChVBbm5vdGF0aW9uUXVldWVDb3VudHMSDwoHcGVuZGluZxgBIAEoAxIQCghhc3NpZ25lZBgCIAEoAxIMCgRkb25lGAMgASgDEg0KBXRvdGFsGAQgASgDIrUDCg9Bbm5vdGF0aW9uUXVldWUSCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEhYKDmVudmlyb25tZW50X2lkGAMgASgJEgwKBG5hbWUYBCABKAkSEwoLZGVzY3JpcHRpb24YBSABKAkSFAoMaW5zdHJ1Y3Rpb25zGAYgASgJEjYKCGNyaXRlcmlhGAcgAygLMiQuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25Dcml0ZXJpb24SFAoMcmV2aWV3ZXJfaWRzGAggAygJEhAKCGFyY2hpdmVkGAkgASgIEhUKDWxlYXNlX3NlY29uZHMYCiABKAUSEgoKY3JlYXRlZF9ieRgLIAEoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgp1cGRhdGVkX2J5GA0gASgJEi4KCnVwZGF0ZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjYKBmNvdW50cxgPIAEoCzImLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uUXVldWVDb3VudHMiagoQQW5ub3RhdGlvblRhcmdldBIZCgh0cmFjZV9pZBgBIAEoCUIHukgEcgIYQBIYCgdzcGFuX2lkGAIgASgJQge6SARyAhggEiEKD2NvbnZlcnNhdGlvbl9pZBgDIAEoCUIIukgFcgMYgAIikQEKD0Fubm90YXRpb25WYWx1ZRIdCgpzY29yZV9uYW1lGAEgASgJQgm6SAZyBBABGEASEgoFdmFsdWUYAiABKAFIAIgBARIXCgVsYWJlbBgDIAEoCUIIukgFcgMYgAESFgoEdGV4dBgEIAEoCUIIukgFcgMYgBASEAoIc2NvcmVfaWQYBSABKAlCCAoGX3ZhbHVlIu4BChJBbm5vdGF0aW9uRGVjaXNpb24SCgoCaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRITCgtyZXZpZXdlcl9pZBgDIAEoCRIzCgdvdXRjb21lGAQgASgOMiIuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25PdXRjb21lEjAKBnZhbHVlcxgFIAMoCzIgLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uVmFsdWUSDwoHY29tbWVudBgGIAEoCRIuCgpkZWNpZGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLvAwoOQW5ub3RhdGlvbkl0ZW0SCgoCaWQYASABKAkSEAoIcXVldWVfaWQYAiABKAkSMQoGdGFyZ2V0GAMgASgLMiEuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25UYXJnZXQSNQoGc291cmNlGAQgASgOMiUuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25JdGVtU291cmNlEhMKC3NvdXJjZV9ub3RlGAUgASgJEjUKBnN0YXR1cxgGIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uSXRlbVN0YXR1cxITCgthc3NpZ25lZF90bxgHIAEoCRI0ChBsZWFzZV9leHBpcmVzX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpkZWNpZGVkX2J5GAkgASgJEjAKDGNvbXBsZXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIYWRkZWRfYnkYCyABKAkSLgoKY3JlYXRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNgoJZGVjaXNpb25zGA0gAygLMiMuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25EZWNpc2lvbiLHAgocQ3JlYXRlQW5ub3RhdGlvblF1ZXVlUmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESIgoOZW52aXJvbm1lbnRfaWQYAiABKAlCCrpIB3IFEAEYgAESGAoEbmFtZRgDIAEoCUIKukgHcgUQARiAARIdCgtkZXNjcmlwdGlvbhgEIAEoCUIIukgFcgMYgBASHgoMaW5zdHJ1Y3Rpb25zGAUgASgJQgi6SAVyAxiAQBJCCghjcml0ZXJpYRgGIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uQ3JpdGVyaW9uQgq6SAeSAQQIARAKEikKDHJldmlld2VyX2lkcxgHIAMoCUITukgQkgENCAEQMiIHcgUQARiAARIiCg1sZWFzZV9zZWNvbmRzGAggASgFQgu6SAgaBhiAowUoACJQCh1DcmVhdGVBbm5vdGF0aW9uUXVldWVSZXNwb25zZRIvCgVxdWV1ZRgBIAEoCzIgLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uUXVldWUisAMKHFVwZGF0ZUFubm90YXRpb25RdWV1ZVJlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhsKCHF1ZXVlX2lkGAIgASgJQgm6SAZyBBABGEASHQoEbmFtZRgDIAEoCUIKukgHcgUQARiAAUgAiAEBEiIKC2Rlc2NyaXB0aW9uGAQgASgJQgi6SAVyAxiAEEgBiAEBEiMKDGluc3RydWN0aW9ucxgFIAEoCUIIukgFcgMYgEBIAogBARJACghjcml0ZXJpYRgGIAMoCzIkLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uQ3JpdGVyaW9uQgi6SAWSAQIQChInCgxyZXZpZXdlcl9pZHMYByADKAlCEbpIDpIBCxAyIgdyBRABGIABEhUKCGFyY2hpdmVkGAggASgISAOIAQESJwoNbGVhc2Vfc2Vjb25kcxgJIAEoBUILukgIGgYYgKMFKDxIBIgBAUIHCgVfbmFtZUIOCgxfZGVzY3JpcHRpb25CDwoNX2luc3RydWN0aW9uc0ILCglfYXJjaGl2ZWRCEAoOX2xlYXNlX3NlY29uZHMiUAodVXBkYXRlQW5ub3RhdGlvblF1ZXVlUmVzcG9uc2USLwoFcXVldWUYASABKAsyIC5jb250cm9scGxhbmUudjEuQW5ub3RhdGlvblF1ZXVlIoUBChtMaXN0QW5ub3RhdGlvblF1ZXVlc1JlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEiAKDmVudmlyb25tZW50X2lkGAIgASgJQgi6SAVyAxiAARIRCglyZXZpZXdpbmcYAyABKAgSGAoQaW5jbHVkZV9hcmNoaXZlZBgEIAEoCCJQChxMaXN0QW5ub3RhdGlvblF1ZXVlc1Jlc3BvbnNlEjAKBnF1ZXVlcxgBIAMoCzIgLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uUXVldWUiUQoZR2V0QW5ub3RhdGlvblF1ZXVlUmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESGwoIcXVldWVfaWQYAiABKAlCCbpIBnIEEAEYQCJNChpHZXRBbm5vdGF0aW9uUXVldWVSZXNwb25zZRIvCgVxdWV1ZRgBIAEoCzIgLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uUXVldWUikgEKGUFkZEFubm90YXRpb25JdGVtc1JlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhsKCHF1ZXVlX2lkGAIgASgJQgm6SAZyBBABGEASPwoHdGFyZ2V0cxgDIAMoCzIhLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uVGFyZ2V0Qgu6SAiSAQUIARD0AyI/ChpBZGRBbm5vdGF0aW9uSXRlbXNSZXNwb25zZRINCgVhZGRlZBgBIAEoBRISCgpkdXBsaWNhdGVzGAIgASgFIugBChRBbm5vdGF0aW9uU3BhbkZpbHRlchIbCglvcGVyYXRpb24YASABKAlCCLpIBXIDGIABEhoKCHdvcmtmbG93GAIgASgJQgi6SAVyAxiAAhIXCgVhZ2VudBgDIAEoCUIIukgFcgMYgAISFwoFbW9kZWwYBCABKAlCCLpIBXIDGIACEhkKB3NlcnZpY2UYBSABKAlCCLpIBXIDGIACEhMKC2Vycm9yc19vbmx5GAYgASgIEjUKBnRhcmdldBgHIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uVGFyZ2V0S2luZCKzAQoYQW5ub3RhdGlvbkxvd1Njb3JlU291cmNlEh0KCnNjb3JlX25hbWUYASABKAlCCbpIBnIEEAEYQBISCgViZWxvdxgCIAEoAUgAiAEBEiEKBmxhYmVscxgDIAMoCUIRukgOkgELEBQiB3IFEAEYgAESNwoHc291cmNlcxgEIAMoDjIcLmNvbnRyb2xwbGFuZS52MS5TY29yZVNvdXJjZUIIukgFkgECEAVCCAoGX2JlbG93IroCChpGaWxsQW5ub3RhdGlvblF1ZXVlUmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESGwoIcXVldWVfaWQYAiABKAlCCbpIBnIEEAEYQBI8Cgp0aW1lX3JhbmdlGAMgASgLMiAuY29udHJvbHBsYW5lLnYxLlNjb3Jlc1RpbWVSYW5nZUIGukgDyAEBEjwKC3NwYW5fZmlsdGVyGAQgASgLMiUuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25TcGFuRmlsdGVySAASPgoJbG93X3Njb3JlGAUgASgLMikuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25Mb3dTY29yZVNvdXJjZUgAEhkKBWxpbWl0GAYgASgFQgq6SAcaBRj0AygAQg8KBnNvdXJjZRIFukgCCAEiZAobRmlsbEFubm90YXRpb25RdWV1ZVJlc3BvbnNlEg8KB21hdGNoZWQYASABKAUSDQoFYWRkZWQYAiABKAUSEgoKZHVwbGljYXRlcxgDIAEoBRIRCgl0cnVuY2F0ZWQYBCABKAgi0AEKGkxpc3RBbm5vdGF0aW9uSXRlbXNSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIbCghxdWV1ZV9pZBgCIAEoCUIJukgGcgQQARhAEj8KBnN0YXR1cxgDIAEoDjIlLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uSXRlbVN0YXR1c0IIukgFggECEAESHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRjIASgAEhwKCnBhZ2VfdG9rZW4YBSABKAlCCLpIBXIDGIACImYKG0xpc3RBbm5vdGF0aW9uSXRlbXNSZXNwb25zZRIuCgVpdGVtcxgBIAMoCzIfLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uSXRlbRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiUQoZTmV4dEFubm90YXRpb25JdGVtUmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESGwoIcXVldWVfaWQYAiABKAlCCbpIBnIEEAEYQCKDAQoaTmV4dEFubm90YXRpb25JdGVtUmVzcG9uc2USLQoEaXRlbRgBIAEoCzIfLmNvbnRyb2xwbGFuZS52MS5Bbm5vdGF0aW9uSXRlbRI2CgZjb3VudHMYAiABKAsyJi5jb250cm9scGxhbmUudjEuQW5ub3RhdGlvblF1ZXVlQ291bnRzIocCChtEZWNpZGVBbm5vdGF0aW9uSXRlbVJlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhsKCHF1ZXVlX2lkGAIgASgJQgm6SAZyBBABGEASGgoHaXRlbV9pZBgDIAEoCUIJukgGcgQQARhAEj8KB291dGNvbWUYBCABKA4yIi5jb250cm9scGxhbmUudjEuQW5ub3RhdGlvbk91dGNvbWVCCrpIB4IBBBABIAASOgoGdmFsdWVzGAUgAygLMiAuY29udHJvbHBsYW5lLnYxLkFubm90YXRpb25WYWx1ZUIIukgFkgECEAoSGQoHY29tbWVudBgGIAEoCUIIukgFcgMYgBAilQEKHERlY2lkZUFubm90YXRpb25JdGVtUmVzcG9uc2USNQoIZGVjaXNpb24YASABKAsyIy5jb250cm9scGxhbmUudjEuQW5ub3RhdGlvbkRlY2lzaW9uEiYKBnNjb3JlcxgCIAMoCzIWLmNvbnRyb2xwbGFuZS52MS5TY29yZRIWCg5zY29yZXNfcGVuZGluZxgDIAEoCCqIAQoJU2NvcmVUeXBlEhoKFlNDT1JFX1RZUEVfVU5TUEVDSUZJRUQQABIWChJTQ09SRV9UWVBFX05VTUVSSUMQARIWChJTQ09SRV9UWVBFX0JPT0xFQU4QAhIaChZTQ09SRV9UWVBFX0NBVEVHT1JJQ0FMEAMSEwoPU0NPUkVfVFlQRV9URVhUEAQqrAEKC1Njb3JlU291cmNlEhwKGFNDT1JFX1NPVVJDRV9VTlNQRUNJRklFRBAAEh4KGlNDT1JFX1NPVVJDRV9VU0VSX0ZFRURCQUNLEAESGgoWU0NPUkVfU09VUkNFX0xMTV9KVURHRRACEhUKEVNDT1JFX1NPVVJDRV9DT0RFEAMSFgoSU0NPUkVfU09VUkNFX0hVTUFOEAQSFAoQU0NPUkVfU09VUkNFX0FQSRAFKqoBChRBbm5vdGF0aW9uSXRlbVNvdXJjZRImCiJBTk5PVEFUSU9OX0lURU1fU09VUkNFX1VOU1BFQ0lGSUVEEAASIQodQU5OT1RBVElPTl9JVEVNX1NPVVJDRV9NQU5VQUwQARIhCh1BTk5PVEFUSU9OX0lURU1fU09VUkNFX0ZJTFRFUhACEiQKIEFOTk9UQVRJT05fSVRFTV9TT1VSQ0VfTE9XX1NDT1JFEAMqgwEKFEFubm90YXRpb25JdGVtU3RhdHVzEiYKIkFOTk9UQVRJT05fSVRFTV9TVEFUVVNfVU5TUEVDSUZJRUQQABIiCh5BTk5PVEFUSU9OX0lURU1fU1RBVFVTX1BFTkRJTkcQARIfChtBTk5PVEFUSU9OX0lURU1fU1RBVFVTX0RPTkUQAip2ChFBbm5vdGF0aW9uT3V0Y29tZRIiCh5BTk5PVEFUSU9OX09VVENPTUVfVU5TUEVDSUZJRUQQABIdChlBTk5PVEFUSU9OX09VVENPTUVfU0NPUkVEEAESHgoaQU5OT1RBVElPTl9PVVRDT01FX1NLSVBQRUQQAiqqAQoUQW5ub3RhdGlvblRhcmdldEtpbmQSJgoiQU5OT1RBVElPTl9UQVJHRVRfS0lORF9VTlNQRUNJRklFRBAAEiAKHEFOTk9UQVRJT05fVEFSR0VUX0tJTkRfVFJBQ0UQARIfChtBTk5PVEFUSU9OX1RBUkdFVF9LSU5EX1NQQU4QAhInCiNBTk5PVEFUSU9OX1RBUkdFVF9LSU5EX0NPTlZFUlNBVElPThADMokbCg1TY29yZXNTZXJ2aWNlErACCgtDcmVhdGVTY29yZRIjLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTY29yZVJlcXVlc3QaJC5jb250cm9scGxhbmUudjEuQ3JlYXRlU2NvcmVSZXNwb25zZSLVAaK7GNABCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6dTpzYSBzY29yZSBpcyB0ZWxlbWV0cnkgc3RvcmVkIGluIHRoZSBvcmcncyBvYnNlcnZhYmlsaXR5IHRlbmFudCwgYXQgZXZhbHVhdG9yIHZvbHVtZTsgaXQgaXMgbm90IGFuIG9yZyBhY3Rpdml0eSBldmVudBLnAQoKTGlzdFNjb3JlcxIiLmNvbnRyb2xwbGFuZS52MS5MaXN0U2NvcmVzUmVxdWVzdBojLmNvbnRyb2xwbGFuZS52MS5MaXN0U2NvcmVzUmVzcG9uc2UijwGQAgGiuxiHAQgBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6KjooYSByZWFkOiBsaXN0cyBzY29yZXMgYW5kIGNoYW5nZXMgbm90aGluZxLOAQoOTGlzdEV2YWx1YXRvcnMSJi5jb250cm9scGxhbmUudjEuTGlzdEV2YWx1YXRvcnNSZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLkxpc3RFdmFsdWF0b3JzUmVzcG9uc2Uia5ACAaK7GGQIARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyC1VuYXZhaWxhYmxlOi46LGEgcmVhZDogbGlzdHMgZXZhbHVhdG9ycyBhbmQgY2hhbmdlcyBub3RoaW5nEpICChFTZXRFdmFsdWF0b3JTdGF0ZRIpLmNvbnRyb2xwbGFuZS52MS5TZXRFdmFsdWF0b3JTdGF0ZVJlcXVlc3QaKi5jb250cm9scGxhbmUudjEuU2V0RXZhbHVhdG9yU3RhdGVSZXNwb25zZSKlAaK7GKABCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTpYOlZyZWNvcmRlZCBvbiB0aGUgc3RhdGUgcm93ICh1cGRhdGVkX2J5LCB1cGRhdGVkX2F0KTsgc3BlbmQgc2hvd3MgaW4gdGhlIG9yZydzIExMTSB1c2FnZRKJAgoVQ3JlYXRlQW5ub3RhdGlvblF1ZXVlEi0uY29udHJvbHBsYW5lLnYxLkNyZWF0ZUFubm90YXRpb25RdWV1ZVJlcXVlc3QaLi5jb250cm9scGxhbmUudjEuQ3JlYXRlQW5ub3RhdGlvblF1ZXVlUmVzcG9uc2UikAGiuxiLAQgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyDUFscmVhZHlFeGlzdHMyEkZhaWxlZFByZWNvbmRpdGlvbjILVW5hdmFpbGFibGU6NDoycmVjb3JkZWQgb24gdGhlIHF1ZXVlIHJvdyAoY3JlYXRlZF9ieSwgY3JlYXRlZF9hdCkS/wEKFVVwZGF0ZUFubm90YXRpb25RdWV1ZRItLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVBbm5vdGF0aW9uUXVldWVSZXF1ZXN0Gi4uY29udHJvbHBsYW5lLnYxLlVwZGF0ZUFubm90YXRpb25RdWV1ZVJlc3BvbnNlIoYBorsYgQEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDINQWxyZWFkeUV4aXN0czILVW5hdmFpbGFibGU6NDoycmVjb3JkZWQgb24gdGhlIHF1ZXVlIHJvdyAodXBkYXRlZF9ieSwgdXBkYXRlZF9hdCkS3AEKFExpc3RBbm5vdGF0aW9uUXVldWVzEiwuY29udHJvbHBsYW5lLnYxLkxpc3RBbm5vdGF0aW9uUXVldWVzUmVxdWVzdBotLmNvbnRyb2xwbGFuZS52MS5MaXN0QW5ub3RhdGlvblF1ZXVlc1Jlc3BvbnNlImeQAgGiuxhgCAEYATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMgtVbmF2YWlsYWJsZToqOihhIHJlYWQ6IGxpc3RzIHF1ZXVlcyBhbmQgY2hhbmdlcyBub3RoaW5nEuEBChJHZXRBbm5vdGF0aW9uUXVldWUSKi5jb250cm9scGxhbmUudjEuR2V0QW5ub3RhdGlvblF1ZXVlUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5HZXRBbm5vdGF0aW9uUXVldWVSZXNwb25zZSJykAIBorsYawgBGAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyC1VuYXZhaWxhYmxlOis6KWEgcmVhZDogcmVhZHMgYSBxdWV1ZSBhbmQgY2hhbmdlcyBub3RoaW5nEvkBChJBZGRBbm5vdGF0aW9uSXRlbXMSKi5jb250cm9scGxhbmUudjEuQWRkQW5ub3RhdGlvbkl0ZW1zUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5BZGRBbm5vdGF0aW9uSXRlbXNSZXNwb25zZSKJAaK7GIQBCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyEkZhaWxlZFByZWNvbmRpdGlvbjILVW5hdmFpbGFibGU6MjowcmVjb3JkZWQgb24gZWFjaCBpdGVtIHJvdyAoYWRkZWRfYnksIGNyZWF0ZWRfYXQpEo8CChNGaWxsQW5ub3RhdGlvblF1ZXVlEisuY29udHJvbHBsYW5lLnYxLkZpbGxBbm5vdGF0aW9uUXVldWVSZXF1ZXN0GiwuY29udHJvbHBsYW5lLnYxLkZpbGxBbm5vdGF0aW9uUXVldWVSZXNwb25zZSKcAaK7GJcBCAEyD0ludmFsaWRBcmd1bWVudDIQUGVybWlzc2lvbkRlbmllZDIITm90Rm91bmQyEkZhaWxlZFByZWNvbmRpdGlvbjIRUmVzb3VyY2VFeGhhdXN0ZWQyC1VuYXZhaWxhYmxlOjI6MHJlY29yZGVkIG9uIGVhY2ggaXRlbSByb3cgKGFkZGVkX2J5LCBjcmVhdGVkX2F0KRLiAQoTTGlzdEFubm90YXRpb25JdGVtcxIrLmNvbnRyb2xwbGFuZS52MS5MaXN0QW5ub3RhdGlvbkl0ZW1zUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5MaXN0QW5ub3RhdGlvbkl0ZW1zUmVzcG9uc2UicJACAaK7GGkIARgBMg9JbnZhbGlkQXJndW1lbnQyEFBlcm1pc3Npb25EZW5pZWQyCE5vdEZvdW5kMgtVbmF2YWlsYWJsZTopOidhIHJlYWQ6IGxpc3RzIGl0ZW1zIGFuZCBjaGFuZ2VzIG5vdGhpbmcSggIKEk5leHRBbm5vdGF0aW9uSXRlbRIqLmNvbnRyb2xwbGFuZS52MS5OZXh0QW5ub3RhdGlvbkl0ZW1SZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLk5leHRBbm5vdGF0aW9uSXRlbVJlc3BvbnNlIpIBorsYjQEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDISRmFpbGVkUHJlY29uZGl0aW9uMgtVbmF2YWlsYWJsZTo7OjlyZWNvcmRlZCBvbiB0aGUgYXNzaWdubWVudCByb3cgKHJldmlld2VyX2lkLCBhc3NpZ25lZF9hdCkSwAIKFERlY2lkZUFubm90YXRpb25JdGVtEiwuY29udHJvbHBsYW5lLnYxLkRlY2lkZUFubm90YXRpb25JdGVtUmVxdWVzdBotLmNvbnRyb2xwbGFuZS52MS5EZWNpZGVBbm5vdGF0aW9uSXRlbVJlc3BvbnNlIsoBorsYxQEIATIPSW52YWxpZEFyZ3VtZW50MhBQZXJtaXNzaW9uRGVuaWVkMghOb3RGb3VuZDISRmFpbGVkUHJlY29uZGl0aW9uMhFSZXNvdXJjZUV4aGF1c3RlZDILVW5hdmFpbGFibGU6YDpecmVjb3JkZWQgb24gdGhlIGRlY2lzaW9uIHJvdyAocmV2aWV3ZXJfaWQsIGRlY2lkZWRfYXQpIGFuZCBhcyBodW1hbiBzY29yZXMgaW4gdGhlIG9yZydzIHRlbmFudBppgrUYZQoNU2NvcmVzU2VydmljZRIFMS4wLjAaTVNjb3JlcyBvZiBMTE0gdHJhY2VzIGFuZCBjb252ZXJzYXRpb25zOiBmZWVkYmFjaywgZXZhbHVhdGlvbnMgYW5kIGFubm90YXRpb25zQtMBChNjb20uY29udHJvbHBsYW5lLnYxQgtTY29yZXNQcm90b1ABWlJnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvc2NvcmVzL3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_controlplane_v1_time_window, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * Score is one judgment about one target.
@@ -635,6 +635,1106 @@ export const SetEvaluatorStateResponseSchema: GenMessage<SetEvaluatorStateRespon
   messageDesc(file_services_scores_v1_scores, 12);
 
 /**
+ * AnnotationCriterion is one score a queue's reviewers give each item.
+ *
+ * @generated from message controlplane.v1.AnnotationCriterion
+ */
+export type AnnotationCriterion = Message<"controlplane.v1.AnnotationCriterion"> & {
+  /**
+   * The score's name: [A-Za-z][A-Za-z0-9_.:-]{0,63}, unique in the queue.
+   *
+   * @generated from field: string score_name = 1;
+   */
+  scoreName: string;
+
+  /**
+   * Numeric, boolean, categorical or text.
+   *
+   * @generated from field: controlplane.v1.ScoreType type = 2;
+   */
+  type: ScoreType;
+
+  /**
+   * A categorical criterion's labels: 1 to 20, unique, each 1 to 128
+   * characters. Empty for any other type.
+   *
+   * @generated from field: repeated string categories = 3;
+   */
+  categories: string[];
+
+  /**
+   * A numeric criterion's inclusive bounds, when set.
+   *
+   * @generated from field: optional double min = 4;
+   */
+  min?: number | undefined;
+
+  /**
+   * @generated from field: optional double max = 5;
+   */
+  max?: number | undefined;
+
+  /**
+   * What a reviewer judges, at most 1024 characters.
+   *
+   * @generated from field: string description = 6;
+   */
+  description: string;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationCriterion.
+ * Use `create(AnnotationCriterionSchema)` to create a new message.
+ */
+export const AnnotationCriterionSchema: GenMessage<AnnotationCriterion> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 13);
+
+/**
+ * AnnotationQueueCounts is a queue's progress.
+ *
+ * @generated from message controlplane.v1.AnnotationQueueCounts
+ */
+export type AnnotationQueueCounts = Message<"controlplane.v1.AnnotationQueueCounts"> & {
+  /**
+   * Items no reviewer has scored, held or not.
+   *
+   * @generated from field: int64 pending = 1;
+   */
+  pending: bigint;
+
+  /**
+   * Of pending, the items a reviewer holds now.
+   *
+   * @generated from field: int64 assigned = 2;
+   */
+  assigned: bigint;
+
+  /**
+   * Items a reviewer scored.
+   *
+   * @generated from field: int64 done = 3;
+   */
+  done: bigint;
+
+  /**
+   * pending + done.
+   *
+   * @generated from field: int64 total = 4;
+   */
+  total: bigint;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationQueueCounts.
+ * Use `create(AnnotationQueueCountsSchema)` to create a new message.
+ */
+export const AnnotationQueueCountsSchema: GenMessage<AnnotationQueueCounts> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 14);
+
+/**
+ * AnnotationQueue is one queue.
+ *
+ * @generated from message controlplane.v1.AnnotationQueue
+ */
+export type AnnotationQueue = Message<"controlplane.v1.AnnotationQueue"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string org_id = 2;
+   */
+  orgId: string;
+
+  /**
+   * The environment its targets belong to, and its scores are written in.
+   *
+   * @generated from field: string environment_id = 3;
+   */
+  environmentId: string;
+
+  /**
+   * @generated from field: string name = 4;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 5;
+   */
+  description: string;
+
+  /**
+   * Guidance to reviewers, markdown.
+   *
+   * @generated from field: string instructions = 6;
+   */
+  instructions: string;
+
+  /**
+   * @generated from field: repeated controlplane.v1.AnnotationCriterion criteria = 7;
+   */
+  criteria: AnnotationCriterion[];
+
+  /**
+   * The user ids of its reviewers.
+   *
+   * @generated from field: repeated string reviewer_ids = 8;
+   */
+  reviewerIds: string[];
+
+  /**
+   * @generated from field: bool archived = 9;
+   */
+  archived: boolean;
+
+  /**
+   * How long a reviewer holds an item they were handed.
+   *
+   * @generated from field: int32 lease_seconds = 10;
+   */
+  leaseSeconds: number;
+
+  /**
+   * @generated from field: string created_by = 11;
+   */
+  createdBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 12;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string updated_by = 13;
+   */
+  updatedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 14;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationQueueCounts counts = 15;
+   */
+  counts?: AnnotationQueueCounts | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationQueue.
+ * Use `create(AnnotationQueueSchema)` to create a new message.
+ */
+export const AnnotationQueueSchema: GenMessage<AnnotationQueue> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 15);
+
+/**
+ * AnnotationTarget is what an item asks a reviewer to judge: a span (trace_id
+ * and span_id), a trace (trace_id alone) or a conversation (conversation_id),
+ * the ids a score carries.
+ *
+ * @generated from message controlplane.v1.AnnotationTarget
+ */
+export type AnnotationTarget = Message<"controlplane.v1.AnnotationTarget"> & {
+  /**
+   * 32 hex characters.
+   *
+   * @generated from field: string trace_id = 1;
+   */
+  traceId: string;
+
+  /**
+   * 16 hex characters; only with trace_id.
+   *
+   * @generated from field: string span_id = 2;
+   */
+  spanId: string;
+
+  /**
+   * gen_ai.conversation.id.
+   *
+   * @generated from field: string conversation_id = 3;
+   */
+  conversationId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationTarget.
+ * Use `create(AnnotationTargetSchema)` to create a new message.
+ */
+export const AnnotationTargetSchema: GenMessage<AnnotationTarget> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 16);
+
+/**
+ * AnnotationValue is a reviewer's value for one criterion: value for a
+ * numeric or boolean (1 or 0) criterion, label for a categorical one, text for
+ * a text one.
+ *
+ * @generated from message controlplane.v1.AnnotationValue
+ */
+export type AnnotationValue = Message<"controlplane.v1.AnnotationValue"> & {
+  /**
+   * @generated from field: string score_name = 1;
+   */
+  scoreName: string;
+
+  /**
+   * @generated from field: optional double value = 2;
+   */
+  value?: number | undefined;
+
+  /**
+   * @generated from field: string label = 3;
+   */
+  label: string;
+
+  /**
+   * @generated from field: string text = 4;
+   */
+  text: string;
+
+  /**
+   * The id of the score it wrote. Output only.
+   *
+   * @generated from field: string score_id = 5;
+   */
+  scoreId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationValue.
+ * Use `create(AnnotationValueSchema)` to create a new message.
+ */
+export const AnnotationValueSchema: GenMessage<AnnotationValue> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 17);
+
+/**
+ * AnnotationDecision is one reviewer's decision on one item.
+ *
+ * @generated from message controlplane.v1.AnnotationDecision
+ */
+export type AnnotationDecision = Message<"controlplane.v1.AnnotationDecision"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string item_id = 2;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: string reviewer_id = 3;
+   */
+  reviewerId: string;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationOutcome outcome = 4;
+   */
+  outcome: AnnotationOutcome;
+
+  /**
+   * @generated from field: repeated controlplane.v1.AnnotationValue values = 5;
+   */
+  values: AnnotationValue[];
+
+  /**
+   * @generated from field: string comment = 6;
+   */
+  comment: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp decided_at = 7;
+   */
+  decidedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationDecision.
+ * Use `create(AnnotationDecisionSchema)` to create a new message.
+ */
+export const AnnotationDecisionSchema: GenMessage<AnnotationDecision> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 18);
+
+/**
+ * AnnotationItem is one target in a queue.
+ *
+ * @generated from message controlplane.v1.AnnotationItem
+ */
+export type AnnotationItem = Message<"controlplane.v1.AnnotationItem"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationTarget target = 3;
+   */
+  target?: AnnotationTarget | undefined;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationItemSource source = 4;
+   */
+  source: AnnotationItemSource;
+
+  /**
+   * Why it was added ("helpfulness=0.2"), or "".
+   *
+   * @generated from field: string source_note = 5;
+   */
+  sourceNote: string;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationItemStatus status = 6;
+   */
+  status: AnnotationItemStatus;
+
+  /**
+   * The reviewer who holds it now, and until when; "" when nobody does.
+   *
+   * @generated from field: string assigned_to = 7;
+   */
+  assignedTo: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp lease_expires_at = 8;
+   */
+  leaseExpiresAt?: Timestamp | undefined;
+
+  /**
+   * The reviewer who scored it, and when.
+   *
+   * @generated from field: string decided_by = 9;
+   */
+  decidedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp completed_at = 10;
+   */
+  completedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: string added_by = 11;
+   */
+  addedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 12;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * Every reviewer's decision on it, oldest first.
+   *
+   * @generated from field: repeated controlplane.v1.AnnotationDecision decisions = 13;
+   */
+  decisions: AnnotationDecision[];
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationItem.
+ * Use `create(AnnotationItemSchema)` to create a new message.
+ */
+export const AnnotationItemSchema: GenMessage<AnnotationItem> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 19);
+
+/**
+ * @generated from message controlplane.v1.CreateAnnotationQueueRequest
+ */
+export type CreateAnnotationQueueRequest = Message<"controlplane.v1.CreateAnnotationQueueRequest"> & {
+  /**
+   * The org the queue belongs to; the caller MUST be admitted to it.
+   *
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * A live environment of org_id.
+   *
+   * @generated from field: string environment_id = 2;
+   */
+  environmentId: string;
+
+  /**
+   * Unique in the org, 1 to 128 characters.
+   *
+   * @generated from field: string name = 3;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 4;
+   */
+  description: string;
+
+  /**
+   * @generated from field: string instructions = 5;
+   */
+  instructions: string;
+
+  /**
+   * 1 to 10 criteria.
+   *
+   * @generated from field: repeated controlplane.v1.AnnotationCriterion criteria = 6;
+   */
+  criteria: AnnotationCriterion[];
+
+  /**
+   * 1 to 50 user ids, each a member of org_id.
+   *
+   * @generated from field: repeated string reviewer_ids = 7;
+   */
+  reviewerIds: string[];
+
+  /**
+   * How long a reviewer holds an item: 60 to 86400 seconds; 0 is 1800.
+   *
+   * @generated from field: int32 lease_seconds = 8;
+   */
+  leaseSeconds: number;
+};
+
+/**
+ * Describes the message controlplane.v1.CreateAnnotationQueueRequest.
+ * Use `create(CreateAnnotationQueueRequestSchema)` to create a new message.
+ */
+export const CreateAnnotationQueueRequestSchema: GenMessage<CreateAnnotationQueueRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 20);
+
+/**
+ * @generated from message controlplane.v1.CreateAnnotationQueueResponse
+ */
+export type CreateAnnotationQueueResponse = Message<"controlplane.v1.CreateAnnotationQueueResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.AnnotationQueue queue = 1;
+   */
+  queue?: AnnotationQueue | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.CreateAnnotationQueueResponse.
+ * Use `create(CreateAnnotationQueueResponseSchema)` to create a new message.
+ */
+export const CreateAnnotationQueueResponseSchema: GenMessage<CreateAnnotationQueueResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 21);
+
+/**
+ * @generated from message controlplane.v1.UpdateAnnotationQueueRequest
+ */
+export type UpdateAnnotationQueueRequest = Message<"controlplane.v1.UpdateAnnotationQueueRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+
+  /**
+   * @generated from field: optional string name = 3;
+   */
+  name?: string | undefined;
+
+  /**
+   * @generated from field: optional string description = 4;
+   */
+  description?: string | undefined;
+
+  /**
+   * @generated from field: optional string instructions = 5;
+   */
+  instructions?: string | undefined;
+
+  /**
+   * Non-empty replaces the rubric. Decisions already made keep their values.
+   *
+   * @generated from field: repeated controlplane.v1.AnnotationCriterion criteria = 6;
+   */
+  criteria: AnnotationCriterion[];
+
+  /**
+   * Non-empty replaces the reviewers. A reviewer removed loses what they hold.
+   *
+   * @generated from field: repeated string reviewer_ids = 7;
+   */
+  reviewerIds: string[];
+
+  /**
+   * @generated from field: optional bool archived = 8;
+   */
+  archived?: boolean | undefined;
+
+  /**
+   * @generated from field: optional int32 lease_seconds = 9;
+   */
+  leaseSeconds?: number | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.UpdateAnnotationQueueRequest.
+ * Use `create(UpdateAnnotationQueueRequestSchema)` to create a new message.
+ */
+export const UpdateAnnotationQueueRequestSchema: GenMessage<UpdateAnnotationQueueRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 22);
+
+/**
+ * @generated from message controlplane.v1.UpdateAnnotationQueueResponse
+ */
+export type UpdateAnnotationQueueResponse = Message<"controlplane.v1.UpdateAnnotationQueueResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.AnnotationQueue queue = 1;
+   */
+  queue?: AnnotationQueue | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.UpdateAnnotationQueueResponse.
+ * Use `create(UpdateAnnotationQueueResponseSchema)` to create a new message.
+ */
+export const UpdateAnnotationQueueResponseSchema: GenMessage<UpdateAnnotationQueueResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 23);
+
+/**
+ * @generated from message controlplane.v1.ListAnnotationQueuesRequest
+ */
+export type ListAnnotationQueuesRequest = Message<"controlplane.v1.ListAnnotationQueuesRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * Only this environment's queues; "" for every environment.
+   *
+   * @generated from field: string environment_id = 2;
+   */
+  environmentId: string;
+
+  /**
+   * Only the queues the caller reviews.
+   *
+   * @generated from field: bool reviewing = 3;
+   */
+  reviewing: boolean;
+
+  /**
+   * Archived queues too.
+   *
+   * @generated from field: bool include_archived = 4;
+   */
+  includeArchived: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.ListAnnotationQueuesRequest.
+ * Use `create(ListAnnotationQueuesRequestSchema)` to create a new message.
+ */
+export const ListAnnotationQueuesRequestSchema: GenMessage<ListAnnotationQueuesRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 24);
+
+/**
+ * @generated from message controlplane.v1.ListAnnotationQueuesResponse
+ */
+export type ListAnnotationQueuesResponse = Message<"controlplane.v1.ListAnnotationQueuesResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.AnnotationQueue queues = 1;
+   */
+  queues: AnnotationQueue[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListAnnotationQueuesResponse.
+ * Use `create(ListAnnotationQueuesResponseSchema)` to create a new message.
+ */
+export const ListAnnotationQueuesResponseSchema: GenMessage<ListAnnotationQueuesResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 25);
+
+/**
+ * @generated from message controlplane.v1.GetAnnotationQueueRequest
+ */
+export type GetAnnotationQueueRequest = Message<"controlplane.v1.GetAnnotationQueueRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.GetAnnotationQueueRequest.
+ * Use `create(GetAnnotationQueueRequestSchema)` to create a new message.
+ */
+export const GetAnnotationQueueRequestSchema: GenMessage<GetAnnotationQueueRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 26);
+
+/**
+ * @generated from message controlplane.v1.GetAnnotationQueueResponse
+ */
+export type GetAnnotationQueueResponse = Message<"controlplane.v1.GetAnnotationQueueResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.AnnotationQueue queue = 1;
+   */
+  queue?: AnnotationQueue | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.GetAnnotationQueueResponse.
+ * Use `create(GetAnnotationQueueResponseSchema)` to create a new message.
+ */
+export const GetAnnotationQueueResponseSchema: GenMessage<GetAnnotationQueueResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 27);
+
+/**
+ * @generated from message controlplane.v1.AddAnnotationItemsRequest
+ */
+export type AddAnnotationItemsRequest = Message<"controlplane.v1.AddAnnotationItemsRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+
+  /**
+   * 1 to 500 targets.
+   *
+   * @generated from field: repeated controlplane.v1.AnnotationTarget targets = 3;
+   */
+  targets: AnnotationTarget[];
+};
+
+/**
+ * Describes the message controlplane.v1.AddAnnotationItemsRequest.
+ * Use `create(AddAnnotationItemsRequestSchema)` to create a new message.
+ */
+export const AddAnnotationItemsRequestSchema: GenMessage<AddAnnotationItemsRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 28);
+
+/**
+ * @generated from message controlplane.v1.AddAnnotationItemsResponse
+ */
+export type AddAnnotationItemsResponse = Message<"controlplane.v1.AddAnnotationItemsResponse"> & {
+  /**
+   * Targets added, and targets the queue already held.
+   *
+   * @generated from field: int32 added = 1;
+   */
+  added: number;
+
+  /**
+   * @generated from field: int32 duplicates = 2;
+   */
+  duplicates: number;
+};
+
+/**
+ * Describes the message controlplane.v1.AddAnnotationItemsResponse.
+ * Use `create(AddAnnotationItemsResponseSchema)` to create a new message.
+ */
+export const AddAnnotationItemsResponseSchema: GenMessage<AddAnnotationItemsResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 29);
+
+/**
+ * AnnotationSpanFilter matches the environment's GenAI spans (those carrying
+ * gen_ai.operation.name), as an online evaluator's filter does: every
+ * non-empty field must equal the span's attribute.
+ *
+ * @generated from message controlplane.v1.AnnotationSpanFilter
+ */
+export type AnnotationSpanFilter = Message<"controlplane.v1.AnnotationSpanFilter"> & {
+  /**
+   * gen_ai.operation.name.
+   *
+   * @generated from field: string operation = 1;
+   */
+  operation: string;
+
+  /**
+   * forge.ai.workflow.name.
+   *
+   * @generated from field: string workflow = 2;
+   */
+  workflow: string;
+
+  /**
+   * gen_ai.agent.name.
+   *
+   * @generated from field: string agent = 3;
+   */
+  agent: string;
+
+  /**
+   * gen_ai.request.model.
+   *
+   * @generated from field: string model = 4;
+   */
+  model: string;
+
+  /**
+   * service.name.
+   *
+   * @generated from field: string service = 5;
+   */
+  service: string;
+
+  /**
+   * Only spans with an error status.
+   *
+   * @generated from field: bool errors_only = 6;
+   */
+  errorsOnly: boolean;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationTargetKind target = 7;
+   */
+  target: AnnotationTargetKind;
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationSpanFilter.
+ * Use `create(AnnotationSpanFilterSchema)` to create a new message.
+ */
+export const AnnotationSpanFilterSchema: GenMessage<AnnotationSpanFilter> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 30);
+
+/**
+ * AnnotationLowScoreSource matches the environment's scores of one name (the
+ * newest row of each), and adds each one's target: a numeric or boolean score
+ * below `below`, or a categorical one whose label is among `labels`. Set one
+ * of below and labels.
+ *
+ * @generated from message controlplane.v1.AnnotationLowScoreSource
+ */
+export type AnnotationLowScoreSource = Message<"controlplane.v1.AnnotationLowScoreSource"> & {
+  /**
+   * @generated from field: string score_name = 1;
+   */
+  scoreName: string;
+
+  /**
+   * @generated from field: optional double below = 2;
+   */
+  below?: number | undefined;
+
+  /**
+   * @generated from field: repeated string labels = 3;
+   */
+  labels: string[];
+
+  /**
+   * Only scores from these sources; empty for any.
+   *
+   * @generated from field: repeated controlplane.v1.ScoreSource sources = 4;
+   */
+  sources: ScoreSource[];
+};
+
+/**
+ * Describes the message controlplane.v1.AnnotationLowScoreSource.
+ * Use `create(AnnotationLowScoreSourceSchema)` to create a new message.
+ */
+export const AnnotationLowScoreSourceSchema: GenMessage<AnnotationLowScoreSource> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 31);
+
+/**
+ * @generated from message controlplane.v1.FillAnnotationQueueRequest
+ */
+export type FillAnnotationQueueRequest = Message<"controlplane.v1.FillAnnotationQueueRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+
+  /**
+   * When the spans or scores were recorded. Required; at most 7 days.
+   *
+   * @generated from field: controlplane.v1.ScoresTimeRange time_range = 3;
+   */
+  timeRange?: ScoresTimeRange | undefined;
+
+  /**
+   * @generated from oneof controlplane.v1.FillAnnotationQueueRequest.source
+   */
+  source: {
+    /**
+     * @generated from field: controlplane.v1.AnnotationSpanFilter span_filter = 4;
+     */
+    value: AnnotationSpanFilter;
+    case: "spanFilter";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.AnnotationLowScoreSource low_score = 5;
+     */
+    value: AnnotationLowScoreSource;
+    case: "lowScore";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * At most this many targets are added; 0 is 100, the maximum 500.
+   *
+   * @generated from field: int32 limit = 6;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message controlplane.v1.FillAnnotationQueueRequest.
+ * Use `create(FillAnnotationQueueRequestSchema)` to create a new message.
+ */
+export const FillAnnotationQueueRequestSchema: GenMessage<FillAnnotationQueueRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 32);
+
+/**
+ * @generated from message controlplane.v1.FillAnnotationQueueResponse
+ */
+export type FillAnnotationQueueResponse = Message<"controlplane.v1.FillAnnotationQueueResponse"> & {
+  /**
+   * Distinct targets matched (at most limit), added, and already held.
+   *
+   * @generated from field: int32 matched = 1;
+   */
+  matched: number;
+
+  /**
+   * @generated from field: int32 added = 2;
+   */
+  added: number;
+
+  /**
+   * @generated from field: int32 duplicates = 3;
+   */
+  duplicates: number;
+
+  /**
+   * More targets matched than limit allowed.
+   *
+   * @generated from field: bool truncated = 4;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.FillAnnotationQueueResponse.
+ * Use `create(FillAnnotationQueueResponseSchema)` to create a new message.
+ */
+export const FillAnnotationQueueResponseSchema: GenMessage<FillAnnotationQueueResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 33);
+
+/**
+ * @generated from message controlplane.v1.ListAnnotationItemsRequest
+ */
+export type ListAnnotationItemsRequest = Message<"controlplane.v1.ListAnnotationItemsRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+
+  /**
+   * Only items in this status; unspecified for every item.
+   *
+   * @generated from field: controlplane.v1.AnnotationItemStatus status = 3;
+   */
+  status: AnnotationItemStatus;
+
+  /**
+   * 0 is 50, the maximum 200.
+   *
+   * @generated from field: int32 page_size = 4;
+   */
+  pageSize: number;
+
+  /**
+   * The previous page's next_page_token.
+   *
+   * @generated from field: string page_token = 5;
+   */
+  pageToken: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListAnnotationItemsRequest.
+ * Use `create(ListAnnotationItemsRequestSchema)` to create a new message.
+ */
+export const ListAnnotationItemsRequestSchema: GenMessage<ListAnnotationItemsRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 34);
+
+/**
+ * @generated from message controlplane.v1.ListAnnotationItemsResponse
+ */
+export type ListAnnotationItemsResponse = Message<"controlplane.v1.ListAnnotationItemsResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.AnnotationItem items = 1;
+   */
+  items: AnnotationItem[];
+
+  /**
+   * "" on the last page.
+   *
+   * @generated from field: string next_page_token = 2;
+   */
+  nextPageToken: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ListAnnotationItemsResponse.
+ * Use `create(ListAnnotationItemsResponseSchema)` to create a new message.
+ */
+export const ListAnnotationItemsResponseSchema: GenMessage<ListAnnotationItemsResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 35);
+
+/**
+ * @generated from message controlplane.v1.NextAnnotationItemRequest
+ */
+export type NextAnnotationItemRequest = Message<"controlplane.v1.NextAnnotationItemRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+};
+
+/**
+ * Describes the message controlplane.v1.NextAnnotationItemRequest.
+ * Use `create(NextAnnotationItemRequestSchema)` to create a new message.
+ */
+export const NextAnnotationItemRequestSchema: GenMessage<NextAnnotationItemRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 36);
+
+/**
+ * @generated from message controlplane.v1.NextAnnotationItemResponse
+ */
+export type NextAnnotationItemResponse = Message<"controlplane.v1.NextAnnotationItemResponse"> & {
+  /**
+   * The item the caller now holds; unset when nothing is left for them.
+   *
+   * @generated from field: controlplane.v1.AnnotationItem item = 1;
+   */
+  item?: AnnotationItem | undefined;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationQueueCounts counts = 2;
+   */
+  counts?: AnnotationQueueCounts | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.NextAnnotationItemResponse.
+ * Use `create(NextAnnotationItemResponseSchema)` to create a new message.
+ */
+export const NextAnnotationItemResponseSchema: GenMessage<NextAnnotationItemResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 37);
+
+/**
+ * @generated from message controlplane.v1.DecideAnnotationItemRequest
+ */
+export type DecideAnnotationItemRequest = Message<"controlplane.v1.DecideAnnotationItemRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string queue_id = 2;
+   */
+  queueId: string;
+
+  /**
+   * @generated from field: string item_id = 3;
+   */
+  itemId: string;
+
+  /**
+   * @generated from field: controlplane.v1.AnnotationOutcome outcome = 4;
+   */
+  outcome: AnnotationOutcome;
+
+  /**
+   * Scored: 1 value per criterion valued, at least one, each naming a
+   * criterion of the queue. Skipped: none.
+   *
+   * @generated from field: repeated controlplane.v1.AnnotationValue values = 5;
+   */
+  values: AnnotationValue[];
+
+  /**
+   * The reviewer's rationale, written on each score. Never prompt or
+   * completion content.
+   *
+   * @generated from field: string comment = 6;
+   */
+  comment: string;
+};
+
+/**
+ * Describes the message controlplane.v1.DecideAnnotationItemRequest.
+ * Use `create(DecideAnnotationItemRequestSchema)` to create a new message.
+ */
+export const DecideAnnotationItemRequestSchema: GenMessage<DecideAnnotationItemRequest> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 38);
+
+/**
+ * @generated from message controlplane.v1.DecideAnnotationItemResponse
+ */
+export type DecideAnnotationItemResponse = Message<"controlplane.v1.DecideAnnotationItemResponse"> & {
+  /**
+   * @generated from field: controlplane.v1.AnnotationDecision decision = 1;
+   */
+  decision?: AnnotationDecision | undefined;
+
+  /**
+   * The human scores the decision recorded, as they are published.
+   *
+   * @generated from field: repeated controlplane.v1.Score scores = 2;
+   */
+  scores: Score[];
+
+  /**
+   * True when some of the scores are not yet in the org's tenant: the
+   * decision is recorded and they are published in the background.
+   *
+   * @generated from field: bool scores_pending = 3;
+   */
+  scoresPending: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.DecideAnnotationItemResponse.
+ * Use `create(DecideAnnotationItemResponseSchema)` to create a new message.
+ */
+export const DecideAnnotationItemResponseSchema: GenMessage<DecideAnnotationItemResponse> = /*@__PURE__*/
+  messageDesc(file_services_scores_v1_scores, 39);
+
+/**
  * ScoreType is how a score's value, label or text is read (forge
  * genai.ScoreType).
  *
@@ -735,6 +1835,151 @@ export const ScoreSourceSchema: GenEnum<ScoreSource> = /*@__PURE__*/
   enumDesc(file_services_scores_v1_scores, 1);
 
 /**
+ * AnnotationItemSource is how an item was added.
+ *
+ * @generated from enum controlplane.v1.AnnotationItemSource
+ */
+export enum AnnotationItemSource {
+  /**
+   * @generated from enum value: ANNOTATION_ITEM_SOURCE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * By hand (AddAnnotationItems).
+   *
+   * @generated from enum value: ANNOTATION_ITEM_SOURCE_MANUAL = 1;
+   */
+  MANUAL = 1,
+
+  /**
+   * From a span filter (FillAnnotationQueue).
+   *
+   * @generated from enum value: ANNOTATION_ITEM_SOURCE_FILTER = 2;
+   */
+  FILTER = 2,
+
+  /**
+   * From a low score (FillAnnotationQueue).
+   *
+   * @generated from enum value: ANNOTATION_ITEM_SOURCE_LOW_SCORE = 3;
+   */
+  LOW_SCORE = 3,
+}
+
+/**
+ * Describes the enum controlplane.v1.AnnotationItemSource.
+ */
+export const AnnotationItemSourceSchema: GenEnum<AnnotationItemSource> = /*@__PURE__*/
+  enumDesc(file_services_scores_v1_scores, 2);
+
+/**
+ * AnnotationItemStatus is where an item stands.
+ *
+ * @generated from enum controlplane.v1.AnnotationItemStatus
+ */
+export enum AnnotationItemStatus {
+  /**
+   * @generated from enum value: ANNOTATION_ITEM_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No reviewer has scored it.
+   *
+   * @generated from enum value: ANNOTATION_ITEM_STATUS_PENDING = 1;
+   */
+  PENDING = 1,
+
+  /**
+   * A reviewer scored it.
+   *
+   * @generated from enum value: ANNOTATION_ITEM_STATUS_DONE = 2;
+   */
+  DONE = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.AnnotationItemStatus.
+ */
+export const AnnotationItemStatusSchema: GenEnum<AnnotationItemStatus> = /*@__PURE__*/
+  enumDesc(file_services_scores_v1_scores, 3);
+
+/**
+ * AnnotationOutcome is what a reviewer decided.
+ *
+ * @generated from enum controlplane.v1.AnnotationOutcome
+ */
+export enum AnnotationOutcome {
+  /**
+   * @generated from enum value: ANNOTATION_OUTCOME_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Scored: one human score per value.
+   *
+   * @generated from enum value: ANNOTATION_OUTCOME_SCORED = 1;
+   */
+  SCORED = 1,
+
+  /**
+   * Skipped: no score; the item stays for the other reviewers.
+   *
+   * @generated from enum value: ANNOTATION_OUTCOME_SKIPPED = 2;
+   */
+  SKIPPED = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.AnnotationOutcome.
+ */
+export const AnnotationOutcomeSchema: GenEnum<AnnotationOutcome> = /*@__PURE__*/
+  enumDesc(file_services_scores_v1_scores, 4);
+
+/**
+ * AnnotationTargetKind is what one matching span adds to a queue.
+ *
+ * @generated from enum controlplane.v1.AnnotationTargetKind
+ */
+export enum AnnotationTargetKind {
+  /**
+   * Its trace.
+   *
+   * @generated from enum value: ANNOTATION_TARGET_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Its trace (trace_id alone).
+   *
+   * @generated from enum value: ANNOTATION_TARGET_KIND_TRACE = 1;
+   */
+  TRACE = 1,
+
+  /**
+   * The span itself.
+   *
+   * @generated from enum value: ANNOTATION_TARGET_KIND_SPAN = 2;
+   */
+  SPAN = 2,
+
+  /**
+   * Its conversation (gen_ai.conversation.id); a span without one adds
+   * nothing.
+   *
+   * @generated from enum value: ANNOTATION_TARGET_KIND_CONVERSATION = 3;
+   */
+  CONVERSATION = 3,
+}
+
+/**
+ * Describes the enum controlplane.v1.AnnotationTargetKind.
+ */
+export const AnnotationTargetKindSchema: GenEnum<AnnotationTargetKind> = /*@__PURE__*/
+  enumDesc(file_services_scores_v1_scores, 5);
+
+/**
  * === ScoresService (controlplane.v1.ScoresService) ===
  *
  * Scores of an org's LLM traffic: one judgment (a number, a pass/fail, a label
@@ -833,6 +2078,137 @@ export const ScoresService: GenService<{
     methodKind: "unary";
     input: typeof SetEvaluatorStateRequestSchema;
     output: typeof SetEvaluatorStateResponseSchema;
+  },
+  /**
+   * CreateAnnotationQueue creates a queue in environment_id, a live
+   * environment of org_id, with its rubric and reviewers (members of the org).
+   *
+   * forge:custom — a queue is control-plane bookkeeping over telemetry in the
+   * org's tenant (annotation_queues), with its own authorization; not an
+   * entity of the generic CRUD kit.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.CreateAnnotationQueue
+   */
+  createAnnotationQueue: {
+    methodKind: "unary";
+    input: typeof CreateAnnotationQueueRequestSchema;
+    output: typeof CreateAnnotationQueueResponseSchema;
+  },
+  /**
+   * UpdateAnnotationQueue changes a queue: each field set replaces the
+   * queue's (criteria and reviewer_ids when non-empty), and archived hides it
+   * from reviewers' inboxes and stops new items.
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.UpdateAnnotationQueue
+   */
+  updateAnnotationQueue: {
+    methodKind: "unary";
+    input: typeof UpdateAnnotationQueueRequestSchema;
+    output: typeof UpdateAnnotationQueueResponseSchema;
+  },
+  /**
+   * ListAnnotationQueues lists an org's queues with their counts, by name;
+   * reviewing narrows to the queues the caller reviews (the review inbox).
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.ListAnnotationQueues
+   */
+  listAnnotationQueues: {
+    methodKind: "unary";
+    input: typeof ListAnnotationQueuesRequestSchema;
+    output: typeof ListAnnotationQueuesResponseSchema;
+  },
+  /**
+   * GetAnnotationQueue reads one queue with its counts.
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.GetAnnotationQueue
+   */
+  getAnnotationQueue: {
+    methodKind: "unary";
+    input: typeof GetAnnotationQueueRequestSchema;
+    output: typeof GetAnnotationQueueResponseSchema;
+  },
+  /**
+   * AddAnnotationItems adds targets to a queue by hand. A target the queue
+   * already holds is counted as a duplicate and left as it is.
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.AddAnnotationItems
+   */
+  addAnnotationItems: {
+    methodKind: "unary";
+    input: typeof AddAnnotationItemsRequestSchema;
+    output: typeof AddAnnotationItemsResponseSchema;
+  },
+  /**
+   * FillAnnotationQueue adds, once, the targets the queue's environment
+   * recorded in time_range that match a source: GenAI spans matching a filter,
+   * or the targets of low scores. It reads the org's tenant through the same
+   * gate as ListScores.
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.FillAnnotationQueue
+   */
+  fillAnnotationQueue: {
+    methodKind: "unary";
+    input: typeof FillAnnotationQueueRequestSchema;
+    output: typeof FillAnnotationQueueResponseSchema;
+  },
+  /**
+   * ListAnnotationItems lists a queue's items, oldest first, each with its
+   * decisions.
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.ListAnnotationItems
+   */
+  listAnnotationItems: {
+    methodKind: "unary";
+    input: typeof ListAnnotationItemsRequestSchema;
+    output: typeof ListAnnotationItemsResponseSchema;
+  },
+  /**
+   * NextAnnotationItem hands the calling reviewer an item to review and holds
+   * it for them for the queue's lease: the item they already hold, else the
+   * oldest pending item nobody holds and they have not decided. No item means
+   * the queue has nothing left for them.
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.NextAnnotationItem
+   */
+  nextAnnotationItem: {
+    methodKind: "unary";
+    input: typeof NextAnnotationItemRequestSchema;
+    output: typeof NextAnnotationItemResponseSchema;
+  },
+  /**
+   * DecideAnnotationItem records the calling reviewer's decision on an item:
+   * scored, writing one human score per criterion valued (a reviewer deciding
+   * again revises their scores), or skipped, which leaves the item to the
+   * other reviewers. An item another reviewer holds or has scored is refused.
+   *
+   * A scored decision is recorded first, with its scores, and its scores are
+   * then published to the org's tenant; a publication that fails is retried
+   * in the background until it succeeds, and the decision stands meanwhile
+   * (scores_pending). A revision waits until the reviewer's earlier scores of
+   * the item are published (FailedPrecondition scores_pending).
+   *
+   * forge:custom — see CreateAnnotationQueue.
+   *
+   * @generated from rpc controlplane.v1.ScoresService.DecideAnnotationItem
+   */
+  decideAnnotationItem: {
+    methodKind: "unary";
+    input: typeof DecideAnnotationItemRequestSchema;
+    output: typeof DecideAnnotationItemResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_scores_v1_scores, 0);

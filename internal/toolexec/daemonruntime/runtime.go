@@ -3229,7 +3229,10 @@ func buildSkillsIndex(projectPath string) ([]*reliantv1.IndexedSkill, []byte) {
 	indexed := make(map[skillIdentity]struct{}, len(snapshot.Definitions))
 
 	for _, def := range snapshot.Definitions {
-		h := hashBytes([]byte(def.Body), []byte(def.Description), []byte(def.SkillPath))
+		// Keywords are hashed because forge's rendered body drops them, so a
+		// keyword-only edit must still change the hash. hashBytes skips an
+		// empty chunk: a skill with no keywords keeps the hash it had.
+		h := hashBytes([]byte(def.Body), []byte(def.Description), []byte(def.SkillPath), []byte(strings.Join(def.Keywords, "\n")))
 		id := skillIdentity{path: def.SkillPath, scope: string(def.Scope), hash: h}
 		if _, dup := indexed[id]; dup {
 			continue
@@ -3276,6 +3279,7 @@ func buildSkillsIndex(projectPath string) ([]*reliantv1.IndexedSkill, []byte) {
 			ArgumentHint:           def.ArgumentHint,
 			Paths:                  def.Paths,
 			Source:                 def.Source,
+			Keywords:               def.Keywords,
 		})
 
 		acc.WriteString(def.SkillPath)

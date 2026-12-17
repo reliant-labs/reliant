@@ -567,6 +567,10 @@ message TestRunSummary {
   string ci_sha = 26;
   // forge:read-only
   string ci_event = 27;
+  // RecordTestRunRequest.event as uploaded: "main", "release", "pr" or
+  // "local". Empty for a run recorded without one (an older forge, or a
+  // server before this field). Asserted, never ci_event.
+  string event = 28;
 }
 
 // TestReleaseMarker places a release on a coverage trend.
@@ -737,6 +741,20 @@ message RecordTestRunRequest {
   // relative to it (forge internal/testflakes IssueTitle and EntryPath), so
   // without it the sweep files nothing for the project's Go tests.
   string go_module = 20 [(buf.validate.field).string.max_len = 512];
+  // What kind of run the uploader says this is: "main", "release", "pr" or
+  // "local" (forge's --event / --tests-event mark); empty for none. ASSERTED:
+  // nothing checks it, whatever credential uploads the run. It never fills
+  // TestRunSummary.ci_event, which stays the verified GitHub OIDC claim. A
+  // server before this field ignores it.
+  string event = 21 [(buf.validate.field).string = {
+    in: [
+      "",
+      "main",
+      "release",
+      "pr",
+      "local"
+    ]
+  }];
 }
 
 message RecordTestRunResponse {
@@ -881,6 +899,10 @@ message ListTestRunsRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 11;
+  // The runs whose uploader marked them with this event (TestRunSummary.event:
+  // "main", "release", "pr" or "local"). Empty: the runs recorded without
+  // one. A server before this field ignores it and lists every run.
+  optional string event = 13 [(buf.validate.field).string.max_len = 16];
 }
 
 message ListTestRunsResponse {
