@@ -15,9 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/models/message"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -77,7 +75,7 @@ func newCoreMemoryWorld(t *testing.T, core CoreMemory) *coreMemoryWorld {
 func (w *coreMemoryWorld) handler(t *testing.T) *CallLLMActivity {
 	t.Helper()
 	cfg := &cfgpkg.Config{GlobalMemoryMD: ambientGlobalCanary}
-	return NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, w.h.Repo()), Mailbox: store.NewAgentMessageExtStore(w.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(w.h.Repo()), Messages: store.NewMessageExtStore(w.h.Repo().ORM()), Senders: store.NewThreadExtStore(w.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(w.h.Repo().ORM()), ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+	return NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, w.h.Repo()), Mailbox: store.NewAgentMessageExtStore(w.h.Repo().ORM()), Spawns: store.NewToolCallExtStore(w.h.Repo().ORM()), ConfigProvider: ambientConfigProvider{cfg}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 		return w.driver, nil
 	}}).WithCoreMemory(w.coreMemory)
 }
