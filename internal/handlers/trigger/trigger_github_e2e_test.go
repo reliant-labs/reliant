@@ -180,7 +180,7 @@ func TestGitHubTriggersFireEndToEnd(t *testing.T) {
 			IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		createMainWorktree(t, repo, o.project, now)
-		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: o.daemon, UserID: userID}))
+		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: o.daemon, UserID: userID}))
 		o.ctx = context.WithValue(ctx, auth.UserIDContextKey, userID)
 		return o
 	}

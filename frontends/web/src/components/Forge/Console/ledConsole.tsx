@@ -143,10 +143,11 @@ export function ledNavExtras(host: LedConsoleHost, search: Record<string, unknow
 
 /**
  * The led console's spacing on the console's own chrome: a shorter gap above
- * each page, and the compact page heading a step smaller. Scoped to this
- * wrapper (display: contents), so it reaches nothing outside it.
+ * each page. The page heading keeps forge-ui's `text-title`, the size every
+ * group page's header uses, so one-app and group pages title alike. Scoped to
+ * this wrapper (display: contents), so it reaches nothing outside it.
  */
-const LED_SPACING = "contents md:[&_main]:pt-4 [&_[data-density=compact]_h1]:text-base";
+const LED_SPACING = "contents md:[&_main]:pt-4";
 
 const NO_HOST: LedConsoleHost = {};
 

@@ -15,6 +15,7 @@ export {
   blendApps,
   blendEnvOf,
   blendFacts,
+  blendTagged,
   envNamesOf,
   envsInBlend,
   useBlendScope,
