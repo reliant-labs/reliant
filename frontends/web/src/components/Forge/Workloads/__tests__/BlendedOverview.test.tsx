@@ -77,7 +77,7 @@ vi.mock("../blend/overviewProbes", async () => {
     detail: "since 5m",
     workload: kind === "alert" ? null : subject,
   });
-  const envs = (app: string, release: string) => [{ id: `${app}-prod`, name: "prod", release, promotedBy: "", preview: false, placed: true, declared: [] }];
+  const envs = (app: string, release: string) => [{ id: `${app}-prod`, name: "prod", release, promotedAt: new Date(Date.now() - 60_000).toISOString(), promotedBy: "", preview: false, placed: true, declared: [] }];
   const attention = (app: string, items: unknown[], release: string, previous: string) => ({
     items,
     envs: envs(app, release),
@@ -211,6 +211,27 @@ describe("the blended Overview", () => {
     expect(screen.getByTestId("overview-header")).toHaveTextContent("3 need attention");
   });
 
+  it("contains metadata in a narrow card with app, environment, suspect and rollback", async () => {
+    renderAt("/forge/p/shop?env=all");
+    const row = await screen.findByTestId("attention-blog-w-worker");
+    const card = screen.getByTestId("overview-attention");
+    card.style.width = "280px";
+    const tag = within(row).getByTestId("app-tag-blog");
+    const suspect = within(row).getByTestId("attention-suspect-blog-w-worker");
+    const metadata = suspect.parentElement!;
+    // JSDOM has no layout: assert the width-independent containment contract,
+    // not fabricated bounding boxes. Each item may occupy its own wrapped line.
+    expect(metadata).toHaveClass("flex-wrap", "min-w-0");
+    expect(tag.parentElement).toHaveClass("min-w-0", "max-w-full", "[&>*]:max-w-full");
+    expect(within(metadata).getByTitle("prod")).toHaveClass("min-w-0", "max-w-full");
+    expect(suspect).toHaveClass("min-w-0", "max-w-full", "break-words");
+    expect(suspect).not.toHaveClass("whitespace-nowrap", "shrink-0");
+    expect(within(suspect).getByRole("link", { name: "v2.0.0" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Ask Reliant about worker in blog" })).toBeInTheDocument();
+    await userEvent.click(within(row).getByTestId("attention-rollback-blog-w-worker"));
+    expect(spies.rollback.blog).toHaveBeenCalledWith({ env: "prod", current: "v2.0.0", previous: "v1.9.0" });
+  });
+
   it("rolls each row back through its own app's targets and promote flow", async () => {
     const user = userEvent.setup();
     renderAt("/forge/p/shop");
@@ -274,6 +295,18 @@ describe("the blended Overview", () => {
     expect(screen.queryByTestId("overview-env-shop")).toBeNull();
     expect(screen.getByTestId("blend-facts")).toHaveTextContent("One app in prod");
     expect(reads.strip.at(-1)).toMatchObject({ projectIds: ["blog"], envIds: ["blog-prod"] });
+  });
+
+  it("is the one app's Overview when one app is shown: no app tags, no one-row breakdown by app", async () => {
+    renderAt("/forge/p/shop?only=blog");
+    const row = await screen.findByTestId("attention-blog-w-worker");
+    expect(within(row).getByTestId("attention-rollback-blog-w-worker")).toHaveTextContent("Roll back prod to v1.9.0");
+    await screen.findByTestId("overview-release-blog-v2.0.0");
+    // The header names the app; nothing else on the page repeats it.
+    expect(within(screen.getByTestId("blended-overview")).queryAllByTestId(/^app-tag-/).filter((tag) => !tag.closest("[data-testid='overview-header']"))).toEqual([]);
+    expect(screen.queryByTestId("overview-requests-by-app")).toBeNull();
+    // The environment's cell is headed by the environment, as on the one-app Overview.
+    expect(screen.getByTestId("overview-env-blog")).toHaveTextContent("prod");
   });
 
   it("names the undeployed app, and never asks to select one project", async () => {

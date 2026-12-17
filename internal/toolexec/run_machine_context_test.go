@@ -45,3 +45,23 @@ func TestRunCPUWeightCrossesInTheToolContext(t *testing.T) {
 	assert.Zero(t, cpuWeightFromContext(m))
 	assert.Zero(t, cpuWeightFromContext(map[string]interface{}{RunCPUWeightContextKey: 1.5}), "not a whole number")
 }
+
+// The run's CPU tier crosses the same way as its weight; a value that is not
+// a tier name never reaches the daemon.
+func TestRunCPUTierCrossesInTheToolContext(t *testing.T) {
+	inProcess := (&ToolRequest{UserID: "u", ChatID: "c", CPUTier: "gate"}).toolContextMap()
+	wire, err := json.Marshal(inProcess)
+	require.NoError(t, err)
+	var overJSON map[string]interface{}
+	require.NoError(t, json.Unmarshal(wire, &overJSON))
+	for name, m := range map[string]map[string]interface{}{"in process": inProcess, "over JSON": overJSON} {
+		assert.Equal(t, "gate", cpuTierFromContext(m), name)
+	}
+
+	m := (&ToolRequest{UserID: "u", ChatID: "c"}).toolContextMap()
+	_, present := m[RunCPUTierContextKey]
+	assert.False(t, present, "no tier: nothing to carry")
+	assert.Empty(t, cpuTierFromContext(m))
+	assert.Empty(t, cpuTierFromContext(map[string]interface{}{RunCPUTierContextKey: "../gate"}), "not a tier name")
+	assert.Empty(t, cpuTierFromContext(map[string]interface{}{RunCPUTierContextKey: 7}), "not a string")
+}

@@ -44,6 +44,11 @@
 //     where that run's root workflow declares one (placement.cpu_weight,
 //     CPUWeight), so a machine's priority work wins the CPU agents'
 //     commands contend for.
+//   - On a machine that configures CPU tiers (cpu_tiers, internal/cputier),
+//     each command cgroup goes under its run's tier's cgroup, which has the
+//     machine's weight for the tier: a tier's share of a saturated machine
+//     no longer grows with how many commands it runs. The run's own weight
+//     then divides the tier's share among its commands.
 //   - A command that cannot have a cgroup (no delegated subtree, or a
 //     kernel that refused one) has its RLIMIT_NPROC lowered to
 //     CommandsShare of the user's instead, applied with prlimit as soon as it
@@ -58,6 +63,13 @@
 //	└── commands/            pids.max: Sizing.Shared, all commands together
 //	    └── cmd-<pid>-<n>/   pids.max: Sizing.PerCommand, one command;
 //	                         cpu.weight: its run's (CPUWeight)
+//
+// and, on a machine with CPU tiers (Config.CPUTiers):
+//
+//	└── commands/
+//	    ├── <tier>/          cpu.weight: the machine's for the tier
+//	    │   └── cmd-<pid>-<n>/
+//	    └── default/         a tier the machine does not configure
 //
 // A command that reaches a limit is told so in its own output
 // (Tree.LimitNote): which limit, how many threads it refused, and the setting
@@ -93,6 +105,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/procledger"
 )
@@ -205,6 +218,12 @@ type Limiter struct {
 	// memory is the memory bounds New applied (memory.go); nil when the
 	// memory controller is not available to it.
 	memory *memoryState
+	// tiers is the machine's CPU tiers (Config.CPUTiers) and tierDirs the
+	// cgroup of each, under commands; both nil when the machine has none
+	// or they could not be made, and every command cgroup is then made in
+	// commands itself.
+	tiers    cputier.Weights
+	tierDirs map[string]string
 }
 
 // cgroupSeq numbers this process's commands: their cgroups, cmd-<pid>-<n>,
@@ -235,6 +254,9 @@ type Config struct {
 	// Memory bounds the commands' memory together and protects the
 	// daemon's own (memory.go); the zero value derives both.
 	Memory MemoryBounds
+	// CPUTiers is DaemonConfig cpu_tiers (cputier.Parse): the weight of
+	// each tier's cgroup. nil makes no tiers.
+	CPUTiers cputier.Weights
 }
 
 var (
@@ -282,6 +304,9 @@ func (l *Limiter) String() string {
 	}
 	if m := l.memory.String(); m != "" {
 		s += "; " + m
+	}
+	if l.tierDirs != nil {
+		s += fmt.Sprintf("; grouped by CPU tier (cpu.weight %s; cpu_tiers, env RELIANT_CPU_TIERS)", l.tiers)
 	}
 	if l.goTrees != nil && goTreeCacheSupported {
 		s += "; a command in an agent worktree or scratch tree builds into its tree's own Go cache overlay when GOCACHEPROG is forge's cache prog (go_tree_cache, env RELIANT_GO_TREE_CACHE)"
@@ -376,6 +401,10 @@ type Owner struct {
 	// (its root workflow's placement.cpu_weight; CPUWeight); 0 for none,
 	// which keeps the kernel's 100.
 	CPUWeight int
+	// CPUTier is the CPU tier of the run the command belongs to
+	// (cputier.ForRun); "" for none, which runs it in the default tier on
+	// a machine with tiers.
+	CPUTier string
 }
 
 // Tree is one command's process tree. Its methods are safe on a nil *Tree.

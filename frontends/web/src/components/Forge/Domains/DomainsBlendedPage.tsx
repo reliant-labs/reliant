@@ -24,7 +24,7 @@ import { useApps } from "@/hooks/apps-queries";
 import { useForgeDomains, useRemoveDomain, useUnbindDomain, useVerifyDomain } from "@/hooks/forge-domain-queries";
 import { DOMAIN_AVAILABILITY_EXPLANATIONS, domainIsStuck, type ForgeDomain } from "@/services/forge/domains";
 
-import { AppTag, BlendHeader, blendApps, useBlendScope, useOpenOneApp, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendApps, blendTagged, useBlendScope, useOpenOneApp, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath } from "../Console/paths";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -82,6 +82,7 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
   const availability = data?.availability ?? "available";
   const envNameFor = (environmentId: string) => rows.find((row) => row.domain.binding?.environmentId === environmentId)?.envName ?? environmentId;
   const loading = scope.loading || (isLoading && all.length === 0);
+  const tagged = blendTagged(scope);
 
   return (
     <div className="min-w-0 space-y-4" data-testid="domains-blended">
@@ -123,7 +124,14 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
                 domain={domain}
                 open={open}
                 onToggle={() => setExpanded(open ? null : domain.id)}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "domains" })} />}
+                lead={
+                  // A fixed slot, so every hostname starts at one edge whatever its app's name.
+                  tagged ? (
+                    <span className="flex w-32 shrink-0">
+                      <AppTag app={app} href={consolePath(app.app, { kind: "domains" })} className="max-w-full" />
+                    </span>
+                  ) : undefined
+                }
                 testId={`domain-row-${app.app}-${domain.hostname}`}
                 binding={binding.redirectTo ? `Redirects to ${binding.redirectTo}` : `${binding.target} in ${envName}`}
               >

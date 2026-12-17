@@ -171,15 +171,23 @@ func TestRunnerGivesBudgetedPackagesAStepOfTheirOwn(t *testing.T) {
 		t.Errorf("only a budgeted package: its own step alone, got %+v", s)
 	}
 
-	// -capture records each in a lane of its own; -test-budget's filter
-	// times both.
-	r.capture, r.budget = true, time.Second
+	// -capture records both as lane short, the budgeted step in a run of
+	// its own beside the gate's (a run holds one capture per lane: lanes
+	// are stable, a budgeted package is a shard of short); -test-budget's
+	// filter times both.
+	r.capture, r.budget, r.testRun = true, time.Second, "/repo/.forge/tests/runs/R"
 	steps = byName(r.goSteps(&Plan{Go: GoPlan{Packages: []string{"./internal/leaf", "./internal/slow"}}}))
 	if got := steps["go"].argv[:4]; !slices.Equal(got, []string{"/repo/scripts/test-capture.sh", "--raw", "go", captureLaneGo}) || steps["go"].budget == nil {
 		t.Errorf("captured lane step: %q", steps["go"].argv)
 	}
-	if got := steps[slowName].argv[:4]; !slices.Equal(got, []string{"/repo/scripts/test-capture.sh", "--raw", "go", captureLaneGo + "-budget-1"}) || steps[slowName].budget == nil {
-		t.Errorf("a budgeted step records under a lane of its own, through the per-test filter: %q", steps[slowName].argv)
+	if slices.ContainsFunc(steps["go"].env, func(e string) bool { return strings.HasPrefix(e, "FORGE_TEST_RUN=") }) {
+		t.Errorf("the lane's own step records into the gate's run: env %q", steps["go"].env)
+	}
+	if got := steps[slowName].argv[:4]; !slices.Equal(got, []string{"/repo/scripts/test-capture.sh", "--raw", "go", captureLaneGo}) || steps[slowName].budget == nil {
+		t.Errorf("a budgeted step records as lane short, through the per-test filter: %q", steps[slowName].argv)
+	}
+	if !slices.Contains(steps[slowName].env, "FORGE_TEST_RUN=/repo/.forge/tests/runs/R-budget-1") {
+		t.Errorf("a budgeted step records into a run beside the gate's: env %q", steps[slowName].env)
 	}
 	if !slices.Contains(steps[slowName].env, "FORGE_TEST_COVERAGE=off") {
 		t.Errorf("a budgeted step records results without coverage too: env %q", steps[slowName].env)
@@ -200,6 +208,34 @@ func TestRunnerGivesBudgetedPackagesAStepOfTheirOwn(t *testing.T) {
 	}
 	if want := []string{"slot", "--", "go", "test", "-buildvcs=false", "-short", "-timeout", "900s", "./internal/slow"}; !slices.Equal(steps[slowName].argv, want) {
 		t.Errorf("FULL lane's budgeted package:\n got %q\nwant %q", steps[slowName].argv, want)
+	}
+
+	// Captured, with two budgeted packages: every step records lane short,
+	// each budgeted one in a run of its own beside the gate's; without a
+	// gate's run each captured step begins its own, as before.
+	two := &runner{root: "/repo", out: io.Discard, errOut: io.Discard, capture: true, testRun: "/runs/R",
+		pkgTimeouts:  map[string]time.Duration{"./internal/slow": 900 * time.Second, "./internal/slower": 600 * time.Second},
+		listPackages: func() ([]string, error) { return []string{"./cmd/x", "./internal/slow", "./internal/slower"}, nil }}
+	lanes, runs := map[string]bool{}, map[string]bool{}
+	for _, s := range two.goSteps(&Plan{Go: GoPlan{Full: true}}) {
+		lanes[s.argv[2]] = true
+		for _, e := range s.env {
+			if run, ok := strings.CutPrefix(e, "FORGE_TEST_RUN="); ok {
+				runs[run] = true
+			}
+		}
+	}
+	if want := map[string]bool{captureLaneGo: true}; !maps.Equal(lanes, want) {
+		t.Errorf("captured FULL lane with two budgeted packages records lanes %v, want only %q", slices.Collect(maps.Keys(lanes)), captureLaneGo)
+	}
+	if want := map[string]bool{"/runs/R-budget-1": true, "/runs/R-budget-2": true}; !maps.Equal(runs, want) {
+		t.Errorf("budgeted steps' runs = %v, want %v", runs, want)
+	}
+	two.testRun = ""
+	for _, s := range two.goSteps(&Plan{Go: GoPlan{Full: true}}) {
+		if slices.ContainsFunc(s.env, func(e string) bool { return strings.HasPrefix(e, "FORGE_TEST_RUN=") }) {
+			t.Errorf("no gate's run: %s names none: env %q", s.name, s.env)
+		}
 	}
 
 	// The packages cannot be listed: the FULL lane exactly as before.

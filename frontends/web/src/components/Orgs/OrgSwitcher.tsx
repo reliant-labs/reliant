@@ -158,20 +158,31 @@ function SidebarOrgSwitcher({
         label="Switch organization"
         density="compact"
         menuClassName="min-w-[220px] max-w-[280px]"
-        // The scope chip's org half is sized to its name, at most half the row; every other trigger takes the row.
-        triggerClassName={scope ? "flex min-w-0 max-w-[45%] flex-none" : "w-full"}
         trigger={(props) =>
           header ? (
             <OrgHeaderTrigger {...props} org={active} />
           ) : top ? (
-            <button {...props} type="button" data-testid="org-switcher" className={cn(SIDEBAR_ORG_TRIGGER, compact && "w-auto max-w-full flex-none gap-1.5 px-1.5")}>
+            <button
+              {...props}
+              type="button"
+              data-testid="org-switcher"
+              aria-label={scope ? `Organization: ${active.name}${plan ? `, ${plan} plan` : ""}. Switch organization` : undefined}
+              className={cn(
+                SIDEBAR_ORG_TRIGGER,
+                // The scope chip's org half is sized to its name and gives way first, at most 45% of the
+                // chip, so the scope beside it always shows (a function trigger takes no triggerClassName).
+                scope ? "max-w-[45%] flex-initial gap-1.5 px-1.5" : compact && "w-auto max-w-full flex-none gap-1.5 px-1.5",
+              )}
+            >
               {scope ? (
+                // No plan badge here: beside the scope it left the org's name no room. The tooltip names the plan.
                 <>
                   <OrgAvatar name={active.name} className="size-5 rounded-md text-meta" />
-                  <span className="min-w-0 truncate text-muted-foreground" data-testid="org-switcher-name">
-                    {active.name}
-                  </span>
-                  {plan && <OrgPlanBadge label={plan} />}
+                  <Tooltip content={plan ? `${active.name} · ${plan}` : active.name} side="bottom" focusable={false} triggerClassName="flex min-w-0">
+                    <span className="min-w-0 truncate text-muted-foreground" data-testid="org-switcher-name">
+                      {active.name}
+                    </span>
+                  </Tooltip>
                 </>
               ) : compact ? (
                 // Sized to the name (a flex-1 name would shrink-wrap to nothing beside the project);

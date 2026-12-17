@@ -87,6 +87,9 @@ type toolExecutionContext struct {
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
 	cpuWeight int
+	// cpuTier is the run's CPU tier (RuntimeContext.CPUTier), for the
+	// cgroup those go under; "" for none.
+	cpuTier string
 
 	// projectPathOverride allows sub-workflows to specify a different working directory
 	// When set, this path is used (rebased onto the call machine's checkout)
@@ -141,6 +144,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		toolCallID:          toolCallID,
 		projectPathOverride: projectPathOverride,
 		cpuWeight:           runCPUWeightOf(ctx),
+		cpuTier:             runCPUTierOf(ctx),
 	}
 
 	// Load chat directly from chatID
@@ -283,6 +287,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
 		CPUWeight:        tec.cpuWeight,
+		CPUTier:          tec.cpuTier,
 	}
 }
 
@@ -516,6 +521,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	// The run's CPU weight, for the cgroups of the commands its calls start.
 	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
+	ctx = context.WithValue(ctx, runCPUTierKey{}, rtx.CPUTier)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -1246,6 +1252,16 @@ type runCPUWeightKey struct{}
 func runCPUWeightOf(ctx context.Context) int {
 	w, _ := ctx.Value(runCPUWeightKey{}).(int)
 	return w
+}
+
+// runCPUTierKey carries the batch's RuntimeContext.CPUTier to each call.
+type runCPUTierKey struct{}
+
+// runCPUTierOf is the run's CPU tier the batch carries (runCPUTierKey); ""
+// for none.
+func runCPUTierOf(ctx context.Context) string {
+	tier, _ := ctx.Value(runCPUTierKey{}).(string)
+	return tier
 }
 
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
