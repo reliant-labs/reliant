@@ -18,9 +18,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/planningtest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // userStreamRaceRepo commits another write to the user's update stream from
@@ -98,7 +98,7 @@ func TestBranchChat_ConcurrentUserStreamWriteDoesNotAbortTheBranch(t *testing.T)
 	projectID := setupBranchProject(t, repo, ctx)
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	racing := &userStreamRaceRepo{Repository: rowreads.WithRepo(repo), real: repo}
+	racing := &userStreamRaceRepo{Repository: catalogpintest.Repo(t, repo), real: repo}
 	service := newBranchTestService(repo, racing)
 
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
@@ -136,7 +136,7 @@ func TestBranchChat_CopiesPlansAndTasksPending(t *testing.T) {
 	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: newer.ID, ParentTaskID: &parent.ID, Title: "child", Description: &desc, Status: int32(db.TaskStatusInProgress), Position: 1}))
 	require.NoError(t, planningtest.New(t, repo).CreateTask(ctx, &db.Task{ID: uuid.NewString(), PlanID: older.ID, Title: "lone", Status: int32(db.TaskStatusCompleted), Position: 0}))
 
-	service := newBranchTestService(repo, rowreads.WithRepo(repo))
+	service := newBranchTestService(repo, catalogpintest.Repo(t, repo))
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{
 		ChatId:    sourceChatID,
 		MessageId: msgID,

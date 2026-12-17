@@ -17,9 +17,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // chatOnlyStore is the tool-execution store reduced to the one read
@@ -137,7 +137,7 @@ func TestInvokeTool_NodeExposedGatedToolExecutesOnlyWhenEntitled(t *testing.T) {
 		_, err := h.sqlDB.ExecContext(context.Background(), `UPDATE chats SET org_id = $1 WHERE id = $2`, entitlementOrg, chatID)
 		require.NoError(t, err)
 		executor := &gateSeeingExecutor{hidden: map[string]bool{}}
-		a := NewInvokeToolActivityWithDeps(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).
+		a := NewInvokeToolActivityWithDeps(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())}).
 			WithFeatureGate(&featuregate.MockGate{AllowedFunc: func(_ context.Context, f featuregate.Feature, _, orgID string) (bool, error) {
 				return entitled && f == featuregate.GTM && orgID == entitlementOrg, nil
 			}})

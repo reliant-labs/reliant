@@ -3859,8 +3859,9 @@ export const TriggerService: GenService<{
   },
   /**
    * GetActivationCarry returns what an owned trigger's runs carry from one
-   * run to the next (Workflow.carry): the values its last run saved.
-   * forge:custom — owner-scoped read of the activation's carry row
+   * run to the next (Workflow.carry): the values its last run saved. A
+   * person's read: an agent is refused.
+   * forge:custom — person-only, owner-scoped read of the activation's carry row
    *
    * @generated from rpc reliant.v1.TriggerService.GetActivationCarry
    */

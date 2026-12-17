@@ -61,6 +61,9 @@ func TestWorkflowCarry(t *testing.T) {
 	assert.Empty(t, reset.RunID)
 	assert.Equal(t, "u-person", reset.ResetBy)
 	require.NotNil(t, reset.ResetAt)
+	var resets int
+	require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM trigger_changes WHERE trigger_id = 't1' AND operation = 'reset_carry'`).Scan(&resets))
+	assert.Equal(t, 1, resets, "the reset is in the trigger's configuration history")
 
 	require.NoError(t, store.RecordCarryRun(ctx, env.ORM, store.CarryRun{RunID: "run-1", TriggerID: "t1", CarryOut: map[string]any{"n": 1}, RevisionOut: 1, Outcome: "saved"}))
 	require.NoError(t, store.RecordCarryRun(ctx, env.ORM, store.CarryRun{RunID: "run-1", TriggerID: "t1", Outcome: "conflict"}), "a retried record changes nothing")

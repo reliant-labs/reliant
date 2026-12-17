@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +24,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -91,7 +92,7 @@ func groupChat(t *testing.T) (*multiProjectChat, *groupFolderRouter) {
 func (f *multiProjectChat) callWith(t *testing.T, router toolexec.DaemonRouter, name, input string) (*message.ToolResult, *toolexec.ToolRequest) {
 	t.Helper()
 	executor := &daemonLikeExecutor{}
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
+	act := NewExecuteToolsActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
 	call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: name, Input: input}
 	var output ExecuteToolsOutput
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
@@ -145,7 +146,7 @@ func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
 		return nil, errors.New("batch ensure failed")
 	}
 	executor := &daemonLikeExecutor{}
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
+	act := NewExecuteToolsActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
 	input := (ExecuteToolsInput{ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: []message.ToolCall{{ID: "toolu_" + uuid.NewString(), Name: tools.ShellToolName, Input: `{"command":"echo changed > api/file"}`}}}).V3()
 	input.Node.GetExecuteTools().ResolvedToolCalls[0].AdvertisedGroupFolder = folder.path
 	var output ExecuteToolsOutput
@@ -211,10 +212,10 @@ func TestGroupFolder_FallsBackToThePrimarysCheckout(t *testing.T) {
 	}
 }
 
-// A chat with attached projects that was not started on a group, and a group
-// chat working in a branch worktree, are left as they were: no folder is
-// asked for.
-func TestGroupFolder_OnlyAGroupChatInItsPrimarysMainCheckout(t *testing.T) {
+// A chat with attached projects that was not started on a group is left as
+// it was: no folder is asked for. A group chat's call naming its primary runs
+// in the chat's branch workspace, never through the folder.
+func TestGroupFolder_OnlyAGroupChatInItsOwnWorkspace(t *testing.T) {
 	t.Parallel()
 	t.Run("not a group chat", func(t *testing.T) {
 		t.Parallel()
@@ -231,8 +232,8 @@ func TestGroupFolder_OnlyAGroupChatInItsPrimarysMainCheckout(t *testing.T) {
 		f.h.CreateTestWorktree(context.Background(), f.project, f.chat, t.TempDir())
 		_, req := f.callWith(t, router, tools.ShellToolName, `{"command":"ls","project":"Test Project"}`)
 		require.NotNil(t, req)
-		assert.Empty(t, req.GroupFolder, "a branch worktree is the primary's alone")
-		assert.Empty(t, router.sent())
+		assert.Empty(t, req.GroupFolder, "a call naming its project runs in that project's workspace")
+		assert.NotEmpty(t, router.sent(), "the chat's branch workspace has its folder too")
 	})
 }
 
@@ -248,7 +249,7 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 	require.NoError(t, err)
 	primary, err := store.GetProject(ctx, f.h.Repo().ORM(), f.project)
 	require.NoError(t, err)
-	projects := chatProjects(ctx, store.NewChatProjectExtStore(f.h.Repo().ORM()), rowreads.WithRepo(f.h.Repo()), chat, primary)
+	projects := chatProjects(ctx, store.NewChatProjectExtStore(f.h.Repo().ORM()), catalogpintest.Repo(t, f.h.Repo()), chat, primary)
 	require.Len(t, projects, 3)
 	checkouts := []callCheckout{
 		{main: projectcheckout.Target{Path: f.primaryDir}},
@@ -256,9 +257,9 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 		{missing: errors.New("not here")},
 	}
 	folder := &groupFolder{path: "/home/u/.reliant/group-workspaces/" + f.chat, names: []string{"Test-Project", "api", "docs"}, ready: []bool{true, true, false}}
-	act := &CallLLMActivity{repo: rowreads.WithRepo(f.h.Repo())}
+	act := &CallLLMActivity{repo: catalogpintest.Repo(t, f.h.Repo())}
 
-	note := act.chatProjectsNote(ctx, projects, checkouts, folder, groupInFolder)
+	note := act.chatProjectsNote(ctx, projects, checkouts, folder, groupInFolder, false)
 	assert.Contains(t, note, "your working directory above is the chat's group folder")
 	assert.Contains(t, note, "it is required with `repo` (a repo is inside one project) and on code_context and prove_test")
 	assert.Contains(t, note, "Test-Project/README.md is the primary's README")
@@ -267,18 +268,18 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 	assert.Contains(t, note, "\n- api: ./api -> "+f.apiDir)
 	assert.Contains(t, note, "\n- docs: not checked out on this chat's machine")
 
-	without := act.chatProjectsNote(ctx, projects, checkouts, nil, groupInPrimary)
+	without := act.chatProjectsNote(ctx, projects, checkouts, nil, groupInPrimary, false)
 	assert.Contains(t, without, "omit it for the primary project, which your working directory above belongs to")
 	assert.Contains(t, without, "it is required with `repo`")
 	assert.Contains(t, without, "\n- api: "+f.apiDir)
 	assert.NotContains(t, without, "group folder")
 	assert.False(t, strings.Contains(without, "./api"))
 
-	branch := act.chatProjectsNote(ctx, projects, checkouts, nil, groupInBranch)
+	branch := act.chatProjectsNote(ctx, projects, checkouts, nil, groupInBranch, false)
 	assert.Contains(t, branch, "your working directory above is a branch workspace of the primary project alone")
 	assert.Contains(t, branch, "every file, search and shell call names the project it runs in")
 
-	attached := act.chatProjectsNote(ctx, projects, checkouts, nil, notGroupChat)
+	attached := act.chatProjectsNote(ctx, projects, checkouts, nil, notGroupChat, false)
 	assert.NotContains(t, attached, "required", "a chat of attachments is told what it always was")
 }
 

@@ -5,8 +5,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // is_child is what the product dashboards filter on to count a run once. It
@@ -50,7 +49,7 @@ func TestWorkflowStatus_ProductEventsFlagChildRuns(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	rec := newProductEventRecorder()
-	activity := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 	activity.trackerFor = rec.trackerFor
 
 	rootID, childID := uuid.NewString(), uuid.NewString()
@@ -106,7 +105,7 @@ func TestWorkflowStatus_ProductEventsCarryTheChatsOrigin(t *testing.T) {
 	missingChat := uuid.NewString()
 
 	rec := newProductEventRecorder()
-	activity := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 	activity.trackerFor = rec.trackerFor
 
 	want := map[string]string{

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/streaming"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A tool call the driver drops — a function call of a Responses response that
@@ -34,7 +35,7 @@ func TestCompletedStream_CancelsTheToolCallsTheDriverDropped(t *testing.T) {
 	ctx := context.Background()
 
 	hub := &captureHub{}
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo), hub: hub}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo), hub: hub}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	const keptCard, droppedCard, neverOpened = "fc_kept", "fc_dropped", "fc_never_opened"

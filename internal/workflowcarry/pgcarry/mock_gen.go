@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=72a5a71f3913313453d3a5a8bcbe7af855f86f603e74710823c8cbc6194f6700
+// forge:hash=ed59edfd7ca5f2702244798db898e19a9a8c1c10588aca9412428869169785d5
 
 // MockService is a test mock for the Service interface.
 //
@@ -27,9 +27,11 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	GetFunc    func(context.Context, string) (workflowcarry.Stored, error)
-	SaveFunc   func(context.Context, string, string, workflowcarry.Stored, int64) (int64, error)
-	RecordFunc func(context.Context, workflowcarry.RunRecord) error
+	GetFunc           func(context.Context, string) (workflowcarry.Stored, error)
+	SaveFunc          func(context.Context, string, string, workflowcarry.Stored, int64) (int64, error)
+	RecordFunc        func(context.Context, workflowcarry.RunRecord) error
+	SaveAndRecordFunc func(context.Context, string, string, workflowcarry.Stored, int64, workflowcarry.RunRecord) (int64, error)
+	GetRecordFunc     func(context.Context, string) (workflowcarry.RunRecord, bool, error)
 }
 
 // Get records the call and delegates to GetFunc when set.
@@ -57,6 +59,24 @@ func (m *MockService) Record(ctx context.Context, r workflowcarry.RunRecord) err
 		return m.RecordFunc(ctx, r)
 	}
 	return contractkit.MockNotSet("MockService", "Record")
+}
+
+// SaveAndRecord records the call and delegates to SaveAndRecordFunc when set.
+func (m *MockService) SaveAndRecord(ctx context.Context, triggerID string, runID string, c workflowcarry.Stored, expected int64, rec workflowcarry.RunRecord) (int64, error) {
+	m.Recorder.Record("SaveAndRecord", ctx, triggerID, runID, c, expected, rec)
+	if m.SaveAndRecordFunc != nil {
+		return m.SaveAndRecordFunc(ctx, triggerID, runID, c, expected, rec)
+	}
+	return 0, contractkit.MockNotSet("MockService", "SaveAndRecord")
+}
+
+// GetRecord records the call and delegates to GetRecordFunc when set.
+func (m *MockService) GetRecord(ctx context.Context, runID string) (workflowcarry.RunRecord, bool, error) {
+	m.Recorder.Record("GetRecord", ctx, runID)
+	if m.GetRecordFunc != nil {
+		return m.GetRecordFunc(ctx, runID)
+	}
+	return *new(workflowcarry.RunRecord), false, contractkit.MockNotSet("MockService", "GetRecord")
 }
 
 // MockServiceGetCall is one recorded call of MockService.Get, one
@@ -120,6 +140,54 @@ func (m *MockService) RecordCalls() []MockServiceRecordCall {
 		var r MockServiceRecordCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.R, _ = c.Args[1].(workflowcarry.RunRecord)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSaveAndRecordCall is one recorded call of MockService.SaveAndRecord, one
+// field per parameter.
+type MockServiceSaveAndRecordCall struct {
+	Ctx       context.Context
+	TriggerID string
+	RunID     string
+	C         workflowcarry.Stored
+	Expected  int64
+	Rec       workflowcarry.RunRecord
+}
+
+// SaveAndRecordCalls returns every recorded SaveAndRecord call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveAndRecord").
+func (m *MockService) SaveAndRecordCalls() []MockServiceSaveAndRecordCall {
+	var out []MockServiceSaveAndRecordCall
+	for _, c := range m.Recorder.Calls("SaveAndRecord") {
+		var r MockServiceSaveAndRecordCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.TriggerID, _ = c.Args[1].(string)
+		r.RunID, _ = c.Args[2].(string)
+		r.C, _ = c.Args[3].(workflowcarry.Stored)
+		r.Expected, _ = c.Args[4].(int64)
+		r.Rec, _ = c.Args[5].(workflowcarry.RunRecord)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetRecordCall is one recorded call of MockService.GetRecord, one
+// field per parameter.
+type MockServiceGetRecordCall struct {
+	Ctx   context.Context
+	RunID string
+}
+
+// GetRecordCalls returns every recorded GetRecord call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetRecord").
+func (m *MockService) GetRecordCalls() []MockServiceGetRecordCall {
+	var out []MockServiceGetRecordCall
+	for _, c := range m.Recorder.Calls("GetRecord") {
+		var r MockServiceGetRecordCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RunID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

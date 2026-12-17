@@ -119,6 +119,13 @@ type Store interface {
 	Save(ctx context.Context, triggerID, runID string, c Stored, expected int64) (int64, error)
 	// Record writes a run's record once; a retry changes nothing.
 	Record(ctx context.Context, r RunRecord) error
+	// SaveAndRecord is Save and the Record of its success in one
+	// transaction: the carry and the run's record are written together or
+	// not at all. rec's RevisionOut is set to the new revision. A conflict
+	// writes neither and is ErrConflict.
+	SaveAndRecord(ctx context.Context, triggerID, runID string, c Stored, expected int64, rec RunRecord) (int64, error)
+	// GetRecord returns runID's record; found is false when it has none.
+	GetRecord(ctx context.Context, runID string) (r RunRecord, found bool, err error)
 }
 
 // Deps is what the activities read and write through.
@@ -164,29 +171,50 @@ func SnapshotOf(cur Stored, carryVersion string) Snapshot {
 // that did not evaluate is not saved; a revision that moved since the run
 // read it is a conflict. Each is recorded on the run, never an error: the
 // run's own outcome does not depend on its carry.
+//
+// It is idempotent by run: a successful save and its record commit together
+// (SaveAndRecord), and a retry of the activity (a lost completion, a failed
+// record) returns the outcome the run's record already holds, or, when the
+// stored carry is the one this run saved, that save; it never reports its
+// own earlier write as a conflict.
 func (a *activities) Save(ctx context.Context, in SaveInput) (SaveResult, error) {
 	if a.deps.Store == nil {
 		return SaveResult{}, ErrNoStore
 	}
+	if prior, found, err := a.deps.Store.GetRecord(ctx, in.RunID); err != nil {
+		return SaveResult{}, err
+	} else if found {
+		return SaveResult{Outcome: prior.Outcome, Revision: prior.RevisionOut, Note: prior.Note}, nil
+	}
 	res := Check(in)
+	rec := RunRecord{RunID: in.RunID, TriggerID: in.TriggerID, CarryIn: in.CarryIn, RevisionIn: in.ExpectedRevision, CarryOut: in.Carry}
 	if res.Outcome == "" {
 		finished := in.FinishedAt
-		rev, err := a.deps.Store.Save(ctx, in.TriggerID, in.RunID, Stored{
+		saved := rec
+		saved.Outcome = OutcomeSaved
+		rev, err := a.deps.Store.SaveAndRecord(ctx, in.TriggerID, in.RunID, Stored{
 			Value: in.Carry, CarryVersion: in.CarryVersion, RunID: in.RunID, RunStatus: in.Status, FinishedAt: &finished,
-		}, in.ExpectedRevision)
+		}, in.ExpectedRevision, saved)
 		switch {
 		case errors.Is(err, ErrConflict):
+			// The stored carry may be this run's own, saved by an earlier
+			// try whose record did not land (a run with no workflows row
+			// records nothing).
+			cur, gerr := a.deps.Store.Get(ctx, in.TriggerID)
+			if gerr != nil {
+				return SaveResult{}, gerr
+			}
+			if cur.RunID == in.RunID && cur.Revision > in.ExpectedRevision {
+				return SaveResult{Outcome: OutcomeSaved, Revision: cur.Revision}, nil
+			}
 			res = SaveResult{Outcome: OutcomeConflict, Note: "not saved: another run of this activation saved its carry first, or a person reset it, after this run read it"}
 		case err != nil:
 			return SaveResult{}, err
 		default:
-			res = SaveResult{Outcome: OutcomeSaved, Revision: rev}
+			return SaveResult{Outcome: OutcomeSaved, Revision: rev}, nil
 		}
 	}
-	rec := RunRecord{
-		RunID: in.RunID, TriggerID: in.TriggerID, CarryIn: in.CarryIn, RevisionIn: in.ExpectedRevision,
-		CarryOut: in.Carry, RevisionOut: res.Revision, Outcome: res.Outcome, Note: res.Note,
-	}
+	rec.RevisionOut, rec.Outcome, rec.Note = res.Revision, res.Outcome, res.Note
 	if res.Outcome == OutcomeError {
 		rec.CarryOut = nil
 	}

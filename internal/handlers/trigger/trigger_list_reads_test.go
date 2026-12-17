@@ -11,7 +11,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"connectrpc.com/connect"
@@ -23,14 +22,13 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
-	*db.Repo
-	catalogreads.Catalog
-	rowreads.Reads
-	rowreads.Drafts
+	catalogpin.Repo
 	catalogs, drafts, draftBatches atomic.Int64
 }
 
@@ -108,7 +106,7 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now,
 	}))
 
-	counting := &countingRepo{Repo: env.repo, Catalog: catalogreads.Over(env.repo.ORM()), Reads: rowreads.Of(env.repo), Drafts: rowreads.DraftsOf(env.repo)}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, env.repo)}
 	env.configure(t, func(d *Deps) { d.Repo = counting })
 
 	resp, err := env.svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{ProjectId: &env.projectID}))
