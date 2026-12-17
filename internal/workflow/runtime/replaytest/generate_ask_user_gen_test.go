@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -49,7 +50,7 @@ func TestGenerateFixture_AskUserYieldsToMessage(t *testing.T) {
 	h.WaitWorkflowStatus(workflowID, db.Completed())
 	assert.False(t, h.LLM.Exhausted())
 
-	resolved, err := h.Stack.Repo.GetQuestionByID(h.Ctx, q.ID)
+	resolved, err := rowreads.Of(h.Stack.Repo).GetQuestionByID(h.Ctx, q.ID)
 	require.NoError(t, err)
 	require.Equal(t, db.QuestionStatusResolved, resolved.Status,
 		"the question the user did not answer must stop showing as pending")

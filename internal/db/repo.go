@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,7 +19,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
-	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -132,11 +130,6 @@ type Repo struct {
 	// ladder instead of sleeping through it: an exhausted retry budget is
 	// ~2.5s of sleep. Per Repo, so parallel tests cannot see each other's.
 	retrySleep func(time.Duration)
-
-	// planningSvc is the planning package over this Repo, built on first use.
-	planningOnce sync.Once
-	planningSvc  planning.Service
-	planningErr  error
 }
 
 // backoffBeforeRetry sleeps calculateBackoff(attempt) before RunTx retries.
@@ -843,7 +836,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 	// Fetch attachment metadata from database in bulk
 	attachmentMap := make(map[string]*Attachment)
 	if len(attachmentIDs) > 0 {
-		attachmentsData, err := r.GetAttachmentsByIDs(ctx, attachmentIDs)
+		attachmentsData, err := store.GetAttachmentsByIDs(ctx, r.ORM(), attachmentIDs)
 		if err != nil {
 			logging.WarnContext(ctx, "Failed to fetch attachments for message update", "error", err, "messageID", messageID)
 			// Continue anyway - we'll use placeholder data
