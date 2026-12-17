@@ -12,7 +12,7 @@ import (
 
 // workflow_catalog_snapshots holds the project workflows and presets a run
 // started with (forge:no-entity: these queries are its only reads and
-// writes). See db.Repo.PinProjectCatalog.
+// writes). See catalogpin.Service.PinProjectCatalog.
 
 // WorkflowCatalogSnapshot is one pinned catalog.
 type WorkflowCatalogSnapshot struct {

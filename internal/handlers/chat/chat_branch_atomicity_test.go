@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -120,7 +121,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	failingRepo := &branchAtomicityRepo{Repository: rowreads.WithRepo(repo), shouldFail: true}
+	failingRepo := &branchAtomicityRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: true}
 	service := &Service{
 		deps: Deps{
 			Writer: testMessageWriter(repo), Repo: failingRepo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),
@@ -174,7 +175,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 	}))
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	role := rowreads.WithRepo(repo)
+	role := catalogpintest.Repo(t, repo)
 	real := testMessageWriter(repo)
 	var branchChatID string
 	writer := &MockMessageWriter{SaveMessageToThreadFunc: func(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
@@ -238,7 +239,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 
 	sourceChatID, msgID := setupBranchAtomicitySource(t, repo, ctx, projectID)
 
-	failingRepo := &branchAtomicityRepo{Repository: rowreads.WithRepo(repo), shouldFail: false}
+	failingRepo := &branchAtomicityRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: false}
 	service := &Service{
 		deps: Deps{
 			Writer: testMessageWriter(repo), Repo: failingRepo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),

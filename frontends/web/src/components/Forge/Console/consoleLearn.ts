@@ -34,6 +34,7 @@ const BY_KIND: Partial<Record<string, LearnSection>> = {
   "tests-run": "tests",
   "tests-flaky": "tests",
   "tests-flaky-test": "tests",
+  "tests-cost": "tests",
   environments: "environments",
   environment: "environments",
   secrets: "secrets",

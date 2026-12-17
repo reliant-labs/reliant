@@ -18,10 +18,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/questions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -168,12 +168,25 @@ func registerNodeTypeActivities() {
 	}
 }
 
+// pinnedRows is deps.Repo with its row reads and deps.CatalogPins; with no
+// Repo, a store whose every read fails, as rowreads.WithRepo(nil) is.
+func pinnedRows(deps *Activities) catalogpin.Repo {
+	if deps.Repo == nil {
+		return catalogpin.Repo{}
+	}
+	if deps.CatalogPins == nil {
+		panic("activities: RegisterAll requires Activities.CatalogPins beside Activities.Repo")
+	}
+	return catalogpin.WithRepo(deps.Repo, deps.CatalogPins)
+}
+
 // RegisterAll registers all runtime workflow activities with the Temporal worker registry.
 // Activity types and metadata are registered in init() for static analysis.
 // This function registers activity instances with their runtime dependencies.
 func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
-	// repoRows is the facade plus the by-id row reads the activities' stores name.
-	repoRows := rowreads.WithRepo(deps.Repo)
+	// repoRows is the facade plus the by-id row reads the activities' stores
+	// name, and the catalog pins every store that resolves workflows reads.
+	repoRows := pinnedRows(deps)
 	var workflowRuns handlers.WorkflowRuns
 	var toolCalls handlers.ToolCalls
 	var questionsByStep handlers.QuestionsByStep
@@ -276,8 +289,13 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		runFunding = handlers.NewRunFundingStore(deps.Repo.ORM(), repoRows)
 	}
-	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects))
-	v2.RegisterActivity(registry, handlers.NewInvokeToolActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
+	// A group chat's branch workspaces per project, made on demand.
+	var chatBranches handlers.ChatBranchStore
+	if deps.Repo != nil {
+		chatBranches = handlers.NewChatBranchStore(repoRows, store.NewChatProjectExtStore(deps.Repo.ORM()))
+	}
+	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithChatBranches(chatBranches))
+	v2.RegisterActivity(registry, handlers.NewInvokeToolActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate).WithChatBranches(chatBranches))
 	// A nil Repo leaves actions without chat attachments rather than handing
 	// them a store that would dereference it.
 	var chatAttachments chatattach.Store

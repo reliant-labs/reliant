@@ -79,7 +79,7 @@ func waitForStagingFilter(t *testing.T, repo, started string, within time.Durati
 // has changed.
 func TestCancelledIndexWrite_DoesNotStrandLock(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds a slow-to-stage repo and cancels real git index writes mid-flight (~3s); runs in task test")
+		t.Skip("builds a slow-to-stage repo and cancels real git index writes mid-flight; runs in task test")
 	}
 	tests := []struct {
 		name        string
@@ -130,11 +130,12 @@ func TestCancelledIndexWrite_DoesNotStrandLock(t *testing.T) {
 			cancel()
 			_ = cmd.Wait()
 
-			// Give git's signal handler a moment to run. The default path has
-			// no handler to run, so this delay cannot mask the bug — it only
-			// avoids racing the graceful path's cleanup.
+			// Give the graceful path's cleanup a moment to land. The default
+			// path's git is SIGKILLed and reaped: nothing is left to remove
+			// its lock, so waiting the whole 30s for that only made the test
+			// 30s slower.
 			deadline := time.Now().Add(30 * time.Second)
-			for time.Now().Before(deadline) {
+			for !tc.wantStrand && time.Now().Before(deadline) {
 				if _, err := os.Stat(lock); os.IsNotExist(err) {
 					break
 				}

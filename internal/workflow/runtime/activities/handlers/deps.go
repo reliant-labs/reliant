@@ -487,7 +487,8 @@ type LoadWorkflowStore interface {
 	workflowsource.Store
 	workflowsource.MachineStore
 	workflowsource.PinnedStore
-	// PinProjectCatalog stores the catalog a run starts with (db.Repo).
+	// PinProjectCatalog stores the catalog a run starts with
+	// (catalogpin.Service).
 	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
 }
 

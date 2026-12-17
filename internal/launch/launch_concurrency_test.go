@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,6 +18,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // seedLaunchUser gives userID a project with its main worktree in repo, the
@@ -92,7 +91,7 @@ func TestConcurrentLaunchesForDistinctUsersAllSucceed(t *testing.T) {
 
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 
 	const users = 16
 	userIDs := make([]string, users)
@@ -156,7 +155,7 @@ func TestLaunchSucceedsWhenThePostCommitActivityEmitFails(t *testing.T) {
 
 	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	userID := "emit-failure-user-" + uuid.NewString()[:8]
 	projectID := seedLaunchUser(t, repo, userID)
 	injectActivityEventFailure(t, raw)
