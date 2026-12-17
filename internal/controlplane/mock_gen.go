@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=4706b68388ea099906a62024e73cc4197e2198c673f6f0784d532fc13e0f85ea
+// forge:hash=0a74f49025cd51afaff2ccf7e5b69892861ce10ac5dcf584c53c48a2bf9f6d64
 
 // MockService is a test mock for the Service interface.
 //
@@ -43,7 +43,7 @@ type MockService struct {
 	ResumeDaemonForRunFunc                  func(context.Context, string, string) (bool, error)
 	UpsertAutopilotReceiverFunc             func(context.Context, AutopilotReceiver) error
 	DeleteAutopilotReceiverFunc             func(context.Context, string) error
-	ListAutopilotReceiversFunc              func(context.Context) ([]string, error)
+	ListAutopilotReceiversFunc              func(context.Context) ([]ListedAutopilotReceiver, error)
 	PrepareProjectOrgMoveFunc               func(context.Context, ProjectOrgMoveStep, string) (int, error)
 	AbortProjectOrgMoveFunc                 func(context.Context, ProjectOrgMoveStep) error
 	RecordProjectOrgMoveFunc                func(context.Context, ProjectOrgMoveStep, string, map[string]int64) error
@@ -60,6 +60,9 @@ type MockService struct {
 	GetConversationTraceFunc                func(context.Context, ConversationTraceQuery) (ConversationTrace, error)
 	HasCoverageBlobFunc                     func(context.Context, string, string, string, string) (CoverageBlob, error)
 	ListHostedAppsFunc                      func(context.Context, string, string) ([]HostedApp, error)
+	AdmitEngineRunFunc                      func(context.Context, string) (EngineAdmission, error)
+	GetEngineUsageFunc                      func(context.Context, EngineUsageQuery) (EngineUsagePage, error)
+	ReportNodeExecutionFunc                 func(context.Context, NodeExecutionReport) (NodeExecutionReceipt, error)
 	ScheduleAppDeletionForProjectDeleteFunc func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	CancelAppDeletionForProjectRestoreFunc  func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	AdvanceAppPurgeForProjectPurgeFunc      func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
@@ -219,7 +222,7 @@ func (m *MockService) DeleteAutopilotReceiver(ctx context.Context, activationID 
 }
 
 // ListAutopilotReceivers records the call and delegates to ListAutopilotReceiversFunc when set.
-func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
+func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error) {
 	m.Recorder.Record("ListAutopilotReceivers", ctx)
 	if m.ListAutopilotReceiversFunc != nil {
 		return m.ListAutopilotReceiversFunc(ctx)
@@ -369,6 +372,33 @@ func (m *MockService) ListHostedApps(ctx context.Context, jwt string, orgID stri
 		return m.ListHostedAppsFunc(ctx, jwt, orgID)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ListHostedApps")
+}
+
+// AdmitEngineRun records the call and delegates to AdmitEngineRunFunc when set.
+func (m *MockService) AdmitEngineRun(ctx context.Context, orgID string) (EngineAdmission, error) {
+	m.Recorder.Record("AdmitEngineRun", ctx, orgID)
+	if m.AdmitEngineRunFunc != nil {
+		return m.AdmitEngineRunFunc(ctx, orgID)
+	}
+	return EngineAdmission{}, contractkit.MockNotSet("MockService", "AdmitEngineRun")
+}
+
+// GetEngineUsage records the call and delegates to GetEngineUsageFunc when set.
+func (m *MockService) GetEngineUsage(ctx context.Context, q EngineUsageQuery) (EngineUsagePage, error) {
+	m.Recorder.Record("GetEngineUsage", ctx, q)
+	if m.GetEngineUsageFunc != nil {
+		return m.GetEngineUsageFunc(ctx, q)
+	}
+	return EngineUsagePage{}, contractkit.MockNotSet("MockService", "GetEngineUsage")
+}
+
+// ReportNodeExecution records the call and delegates to ReportNodeExecutionFunc when set.
+func (m *MockService) ReportNodeExecution(ctx context.Context, r NodeExecutionReport) (NodeExecutionReceipt, error) {
+	m.Recorder.Record("ReportNodeExecution", ctx, r)
+	if m.ReportNodeExecutionFunc != nil {
+		return m.ReportNodeExecutionFunc(ctx, r)
+	}
+	return NodeExecutionReceipt{}, contractkit.MockNotSet("MockService", "ReportNodeExecution")
 }
 
 // ScheduleAppDeletionForProjectDelete records the call and delegates to ScheduleAppDeletionForProjectDeleteFunc when set.
@@ -1129,6 +1159,66 @@ func (m *MockService) ListHostedAppsCalls() []MockServiceListHostedAppsCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
 		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAdmitEngineRunCall is one recorded call of MockService.AdmitEngineRun, one
+// field per parameter.
+type MockServiceAdmitEngineRunCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// AdmitEngineRunCalls returns every recorded AdmitEngineRun call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AdmitEngineRun").
+func (m *MockService) AdmitEngineRunCalls() []MockServiceAdmitEngineRunCall {
+	var out []MockServiceAdmitEngineRunCall
+	for _, c := range m.Recorder.Calls("AdmitEngineRun") {
+		var r MockServiceAdmitEngineRunCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetEngineUsageCall is one recorded call of MockService.GetEngineUsage, one
+// field per parameter.
+type MockServiceGetEngineUsageCall struct {
+	Ctx context.Context
+	Q   EngineUsageQuery
+}
+
+// GetEngineUsageCalls returns every recorded GetEngineUsage call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetEngineUsage").
+func (m *MockService) GetEngineUsageCalls() []MockServiceGetEngineUsageCall {
+	var out []MockServiceGetEngineUsageCall
+	for _, c := range m.Recorder.Calls("GetEngineUsage") {
+		var r MockServiceGetEngineUsageCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Q, _ = c.Args[1].(EngineUsageQuery)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceReportNodeExecutionCall is one recorded call of MockService.ReportNodeExecution, one
+// field per parameter.
+type MockServiceReportNodeExecutionCall struct {
+	Ctx context.Context
+	R   NodeExecutionReport
+}
+
+// ReportNodeExecutionCalls returns every recorded ReportNodeExecution call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReportNodeExecution").
+func (m *MockService) ReportNodeExecutionCalls() []MockServiceReportNodeExecutionCall {
+	var out []MockServiceReportNodeExecutionCall
+	for _, c := range m.Recorder.Calls("ReportNodeExecution") {
+		var r MockServiceReportNodeExecutionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.R, _ = c.Args[1].(NodeExecutionReport)
 		out = append(out, r)
 	}
 	return out

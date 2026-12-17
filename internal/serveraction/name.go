@@ -15,8 +15,9 @@
 //     needs the implementations to do it;
 //   - the Handler that implements an action, bound only on the worker, where
 //     its dependencies (the database, GitHub) are;
-//   - the Dispatcher, which checks the platform switch (pipeline.enabled),
-//     the name, the handler and the params, establishes who the run is and
+//   - the Dispatcher, which checks the action's group switch (the
+//     pipeline's groups follow pipeline.enabled; any other group is
+//     switched on its own), the name, the handler and the params, establishes who the run is and
 //     where its definition came from, calls the handler, and turns its answer
 //     or failure into an Outcome that is safe to record in the run's history.
 //

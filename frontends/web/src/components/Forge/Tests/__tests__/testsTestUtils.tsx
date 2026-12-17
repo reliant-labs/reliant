@@ -13,18 +13,28 @@ import { render } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, type AnyRoute } from "@tanstack/react-router";
 
+import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
+import { GET_TEST_COST } from "@/services/controlPlane/tests/costService";
 import { createTransportScope, TransportScopeProvider, type TransportScope } from "@/lib/transportScope";
 
 import type { FixtureTests } from "../fixtures";
 
-/** A scope whose transport answers TestsService from `fixture` (and refuses every other rpc, Unimplemented). */
+/**
+ * A scope whose transport answers TestsService from `fixture`, and
+ * DeployService.GetCapabilities with its test features (and refuses every
+ * other rpc, Unimplemented). GetTestCost is not vendored yet: it is keyed by
+ * its hand-written descriptor's name (costService.ts).
+ */
 export function fixtureScope(fixture: FixtureTests, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })): TransportScope {
   const handlers: MockHandlers = {};
   for (const [method, handler] of Object.entries(fixture.handlers)) {
-    handlers[`${TestsService.typeName}/${TestsService.method[method as keyof typeof TestsService.method].name}`] = handler as never;
+    const key = method === "getTestCost" ? GET_TEST_COST : `${TestsService.typeName}/${TestsService.method[method as keyof typeof TestsService.method].name}`;
+    handlers[key] = handler as never;
   }
+  // Read when asked, so a test may replace the features after building the fixture.
+  handlers[`${DeployService.typeName}/${DeployService.method.getCapabilities.name}`] = () => ({ testFeatures: fixture.testFeatures });
   return createTransportScope({
     id: "tests-fixture",
     transport: mockTransport(handlers),

@@ -30,14 +30,10 @@ type Repository interface {
 	// Attachments role; UpsertDaemonAttachment stays here for now.
 	UpsertDaemonAttachment(ctx context.Context, att *db.DaemonAttachment) error
 
-	// Projects a daemon reports, the installs it finishes, and the project
-	// config it pushes. GetProjectMachineCatalogPushedAt reads the one column
-	// the staleness check needs, never the whole (large) record.
+	// Projects a daemon reports and the installs it finishes.
 	CreateProject(ctx context.Context, project *db.Project) error
 	// EnsureMainWorktree gives a new project its main worktree (idempotent).
 	EnsureMainWorktree(ctx context.Context, projectID string) error
-	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
-	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 
 	// What the owner's other clients are told.
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
@@ -46,7 +42,16 @@ type Repository interface {
 	ProjectReconcileRepo
 	CheckoutRestoreRepo
 	daemonHostnameLookup
+	daemonFingerprintLookup
 	projectfacts.ForgeNameWriter
+}
+
+// MachineCatalogs stores the project config snapshots a machine pushes.
+// GetProjectMachineCatalogPushedAt reads the one column the staleness check
+// needs, never the whole (large) record. machinecatalog.Service satisfies it.
+type MachineCatalogs interface {
+	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
+	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 }
 
 // MachineCheckouts is the machine's checkout lock and the detachments recorded

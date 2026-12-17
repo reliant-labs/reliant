@@ -21,7 +21,9 @@ export type RefetchType =
   | "config_health"
   | "plan_tasks"
   | "file_tree"
-  | "agent_mailbox";
+  | "agent_mailbox"
+  // Chat-scoped: one of the chat's waits (wait_for) changed state.
+  | "waits";
 
 export interface RefetchEvent {
   type: RefetchType;
@@ -62,6 +64,7 @@ export const useRefetchStore = create<RefetchStoreState>()(() => ({
     plan_tasks: 0,
     file_tree: 0,
     agent_mailbox: 0,
+    waits: 0,
   },
 }));
 

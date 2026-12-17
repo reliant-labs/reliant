@@ -53,6 +53,15 @@ describe("ListReleases", () => {
     expect(req.limit).toBe(2000);
   });
 
+  it("sends several projects as project_ids (sorted, once each), and never beside a project", async () => {
+    client.listReleases.mockResolvedValue({ releases: [], truncated: false });
+    await listReleases({ orgId: "org-1", projectIds: ["shop", "blog", "shop"], envIds: [], window: { startMs: 0, endMs: T } });
+    expect(client.listReleases.mock.calls[0][0].scope).toMatchObject({ projectIds: ["blog", "shop"], projectId: undefined });
+    await listReleases({ orgId: "org-1", projectId: "shop", projectIds: ["blog"], envIds: [], window: { startMs: 0, endMs: T } });
+    expect(client.listReleases.mock.calls[1][0].scope.projectIds).toBeUndefined();
+    expect(client.listReleases.mock.calls[1][0].scope.projectId).toBe("shop");
+  });
+
   it("maps each promotion and says when the list was cut", async () => {
     client.listReleases.mockResolvedValue({
       truncated: true,

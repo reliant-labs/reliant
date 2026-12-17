@@ -48,6 +48,9 @@ type batchWorkspace struct {
 	noteIndex int
 	// blocked refuses machine calls without failing the conversation activity.
 	blocked string
+	// groupFolder is the group chat's folder of its projects on the batch's
+	// machine, where its calls in the primary's checkout start; "" for none.
+	groupFolder string
 	// recheck, set when blocked passes by itself (a clean-up the machine is
 	// finalizing), asks the machine again: "" once the batch's calls may
 	// run. wait_for_machine is let through with it (refusalFor) to wait
@@ -192,8 +195,14 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	mainPath := checkout.main.Path
 
 	// The directory the calls would run in: buildToolRequest's own priority,
-	// where a thread-bound worktree beats the run's path.
-	path := checkout.path(rtx.ProjectPath, branchPath(worktree))
+	// where a thread-bound worktree beats the run's path. A group chat's run
+	// that began in its primary's main checkout runs in the branch workspace
+	// an edit made since (groupRunPath).
+	runPath := rtx.ProjectPath
+	if !threadBound {
+		runPath = groupRunPath(chat, runPath, checkout, branchPath(worktree))
+	}
+	path := checkout.path(runPath, branchPath(worktree))
 	switch {
 	case threadBound:
 		path = worktree.Path
@@ -279,6 +288,25 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if resp.Status != toolexec.WorkspacePresent {
 		logging.InfoContext(ctx, "[ExecuteTools] Batch working directory was missing",
 			"chatID", rtx.ChatID, "status", resp.Status, "path", path, "runningIn", resp.Path, "detail", resp.Detail)
+	}
+	// A group chat whose calls run in its own workspace of its primary (its
+	// main checkout, or its branch workspace when it works on branches)
+	// starts them in its folder of every project's workspace, made (or put
+	// back, after a restart or a re-clone) here, before they run. Anywhere
+	// else — a thread's own workspace, a run path, a fallback — is the
+	// primary's alone, as before.
+	runningIn := path
+	if resp.Path != "" {
+		runningIn = resp.Path
+	}
+	chatRoot := mainPath
+	if inBranch {
+		chatRoot = worktree.Path
+	}
+	if !threadBound && !boundToMain && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) && samePath(runningIn, chatRoot) {
+		if folder := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); folder != nil {
+			out.groupFolder = folder.path
+		}
 	}
 	return out
 }

@@ -72,7 +72,7 @@ It works in five phases:
 4. **Port.** It ports the components in order, one at a time, and each must pass generate, lint, build and tests before the next starts. It stops at the first component that can't go green and records how far it got.
 5. **Converge.** It wires the pieces together, checks the parity list and writes an honest summary of what it deferred.
 
-The source repository is not modified, so a stopped migration costs you nothing. If the app isn't Go, the workflow recommends adoption first, since forge can deploy it as it is. For a Go app too large to fork, the in-place route (`reliant forge project new --in-place --kind service`, one service per pull request with `// forge:unmanaged`) is described in `reliant forge skill load migration`.
+The source repository is not modified, so a stopped migration costs you nothing. If the app isn't Go, the workflow recommends adoption first, since forge can deploy it as it is. For a Go app too large to fork, the in-place route (`reliant forge project new --in-place --kind service`, one service per pull request with `// forge:unmanaged`) is described in `reliant forge skill load migration/port-go`.
 
 ## Limits
 

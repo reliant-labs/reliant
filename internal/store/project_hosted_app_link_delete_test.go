@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -194,6 +195,62 @@ func TestDeleteProjectCreatedForApp_GitCheckoutDeploysProject(t *testing.T) {
 		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: store.AppProjectKeptCheckedOut},
 			w.deleteCreated("shop", "app-1"), "its folder is still on the machine's disk")
 	})
+}
+
+// Each insert holds the project's FK key-share lock until commit. Deletion
+// must wait, then evaluate eligibility using a snapshot taken after that commit.
+func TestDeleteProjectCreatedForApp_WaitsForProjectWriters(t *testing.T) {
+	for _, tc := range []struct {
+		name, insert, reason string
+	}{
+		{"checkout", `INSERT INTO project_daemons (project_id, daemon_id, path, install_state) VALUES ($1, 'd-writer', '/w/shop', 'installing')`, store.AppProjectKeptCheckedOut},
+		{"detached checkout", `INSERT INTO project_daemon_detachments (project_id, daemon_id, path) VALUES ($1, 'd-writer', '/w/shop')`, store.AppProjectKeptCheckedOut},
+		{"repository", `INSERT INTO repos (id, project_id, name, relative_path) VALUES ('r-writer', $1, 'docs', 'docs')`, store.AppProjectKeptHasRepository},
+		{"other app", `INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES ('org-a', 'other-app', $1, 'name', false)`, store.AppProjectKeptHoldsOtherApps},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newLinkWorld(t)
+			id := w.linkApp(shopApp(withRemote)).ProjectID
+			w.exec(`INSERT INTO daemons (id, user_id, name) VALUES ('d-writer', $1, 'writer')`, linkOwner)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			tx, err := w.env.SQL.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			defer tx.Rollback()
+			var writerPID int
+			require.NoError(t, tx.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&writerPID))
+			_, err = tx.ExecContext(ctx, tc.insert, id)
+			require.NoError(t, err)
+
+			type result struct {
+				out store.DeleteProjectCreatedForAppResult
+				err error
+			}
+			done := make(chan result, 1)
+			go func() {
+				out, err := store.DeleteProjectCreatedForApp(ctx, w.env.ORM, store.DeleteProjectCreatedForAppInput{
+					OrgID: linkOrg, AppName: "shop", By: sandboxActor, DeleteAfter: linkEpoch,
+				})
+				done <- result{out, err}
+			}()
+			testkit.Eventually(t, "deletion to wait for the uncommitted project writer", func() bool {
+				var waiting bool
+				require.NoError(t, w.env.SQL.QueryRowContext(ctx, `SELECT EXISTS (
+					SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+					AND $1 = ANY(pg_blocking_pids(pid)))`, writerPID).Scan(&waiting))
+				return waiting
+			})
+			require.NoError(t, tx.Commit())
+			select {
+			case res := <-done:
+				require.NoError(t, res.err)
+				assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: tc.reason}, res.out)
+			case <-ctx.Done():
+				t.Fatal("deletion did not finish after the project writer committed")
+			}
+			assert.Empty(t, w.deletedBy(id))
+		})
+	}
 }
 
 func TestDeleteProjectCreatedForApp_ProjectAlreadyInItsDeleteWindow(t *testing.T) {

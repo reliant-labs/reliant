@@ -23,7 +23,7 @@ func (s *Service) DeleteScenario(
 	}
 
 	// Verify the scenario belongs to the user
-	scenario, err := s.deps.Repo.GetWorkflowScenario(ctx, req.Msg.ScenarioId)
+	scenario, err := s.deps.Scenarios.FindWorkflowScenario(ctx, req.Msg.ScenarioId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get scenario"))
 	}
@@ -34,7 +34,7 @@ func (s *Service) DeleteScenario(
 		return nil, svcerr.PermissionDenied("not authorized to delete this scenario")
 	}
 
-	if err := s.deps.Repo.DeleteWorkflowScenario(ctx, req.Msg.ScenarioId); err != nil {
+	if err := s.deps.Scenarios.RemoveWorkflowScenario(ctx, req.Msg.ScenarioId); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to delete scenario"))
 	}
 

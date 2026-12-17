@@ -446,3 +446,68 @@ func TestMessageUpdates_AcrossLayers(t *testing.T) {
 		t.Fatalf("n2 survived its delete: %v", got)
 	}
 }
+
+// FirstAssistantMessageInWindow is the first assistant message of one thread
+// created in the window, narrowed by run and node when asked; nil when there
+// is none.
+func TestFirstAssistantMessageInWindow(t *testing.T) {
+	f := newMsgFixture(t, "chat-judge-window")
+	msgs := f.seedTranscript(t)
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name, chat, thread, run, node string
+		from, to                      time.Duration
+		want                          *core.Message
+	}{
+		{"main thread", f.chat, f.main, "", "", 0, 10 * time.Second, msgs[1]},
+		{"its run and node", f.chat, f.main, "run", "node", 0, 10 * time.Second, msgs[1]},
+		{"node thread", f.chat, f.node, "", "", 0, 10 * time.Second, msgs[2]},
+		{"after it", f.chat, f.main, "", "", 2 * time.Second, 10 * time.Second, nil},
+		{"before it", f.chat, f.main, "", "", 0, 500 * time.Millisecond, nil},
+		{"another run", f.chat, f.main, "other", "", 0, 10 * time.Second, nil},
+		{"another node", f.chat, f.main, "", "other", 0, 10 * time.Second, nil},
+		{"another chat", "chat-other", f.main, "", "", 0, 10 * time.Second, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := store.FirstAssistantMessageInWindow(ctx, f.env.ORM, tt.chat, tt.thread, tt.run, tt.node, t0.Add(tt.from), t0.Add(tt.to))
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireSameMessage(t, tt.name, tt.want, got)
+		})
+	}
+}
+
+// ListRecentTurnsBeforeSeq is a thread's newest user and assistant messages
+// before a seq, newest first: never a system or HIDDEN one, nor another
+// thread's.
+func TestListRecentTurnsBeforeSeq(t *testing.T) {
+	f := newMsgFixture(t, "chat-judge-turns")
+	f.seedTranscript(t)
+	ctx := context.Background()
+	hidden := f.msg("m8", f.main, f.mainCW1, 8, reliantv1.MessageRole_MESSAGE_ROLE_USER)
+	hidden.Ordinal = 4
+	style := reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN
+	hidden.DisplayStyle = &style
+	if err := store.InsertMessage(ctx, f.env.ORM, hidden); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		before int64
+		limit  int
+		want   string
+	}{
+		{9, 10, "[m4 m1 m0]"},
+		{4, 10, "[m1 m0]"},
+		{9, 2, "[m4 m1]"},
+		{9, 0, "[]"},
+	} {
+		got, err := store.ListRecentTurnsBeforeSeq(ctx, f.env.ORM, f.main, tt.before, tt.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids(got) != tt.want {
+			t.Fatalf("before %d limit %d = %s, want %s", tt.before, tt.limit, ids(got), tt.want)
+		}
+	}
+}

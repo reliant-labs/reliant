@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -78,7 +79,7 @@ func TestChatSnapshot_CarriesSpawnChildWorkflowID(t *testing.T) {
 
 	// The durable tool-call row: still EXECUTING, and it knows its child.
 	// This is the state a spawn is in for the whole time its preview matters.
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &mainThreadID, MessageID: &msgID,
 		ToolName: "spawn", Status: core.ToolCallStatusExecuting,
 		ChildWorkflowID: &childThreadID,
@@ -115,7 +116,7 @@ func TestChatSnapshot_ToolCallUpdateUsesDurableStatus(t *testing.T) {
 	fixture := dbtest.SeedToolCall(t, ctx, repo, `{"command":"sleep 600"}`)
 
 	completedAt := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: fixture.ToolCallID, ChatID: fixture.ChatID, ThreadID: &fixture.ThreadID, MessageID: &fixture.MessageID,
 		ToolName: "bash", Status: core.ToolCallStatusCompleted, CompletedAt: &completedAt,
 		RequestedAt: completedAt.Add(-time.Minute), StartedAt: ptr.Of(completedAt.Add(-30 * time.Second)),

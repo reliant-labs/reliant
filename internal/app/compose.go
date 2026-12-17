@@ -32,12 +32,17 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
+	"github.com/reliant-labs/reliant/internal/engineusage"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
+	"github.com/reliant-labs/reliant/internal/webhookout"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -76,6 +81,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/engine_approval"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
@@ -110,6 +118,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
+	"github.com/reliant-labs/reliant/internal/handlers/wait"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -129,6 +138,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/providerusage"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -155,6 +165,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/vault"
+	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
+	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
@@ -248,6 +260,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Projects:        store.NewProjectExtStore(g.Database().ORM()),
 		Access:          g.Projectaccess(),
 		Installs:        store.NewProjectDaemonExtStore(g.Database().ORM()),
+		Catalogs:        machinecatalog.NewFromORM(g.Database().ORM(), g.Database()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
@@ -394,7 +407,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Logger:             g.Log,
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
-		TagPrefs:           g.Database(),
+		TagPrefs:           rowreads.WithRepo(g.Database()),
 		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
@@ -723,6 +736,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Pipeline:           g.ServerProcessConfig.GetPipeline(),
 		Recorder:           g.AccountRecorder(),
 		DB:                 g.Database(),
+		Vault:              g.Vault(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
@@ -736,11 +750,21 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the feature gate call_llm decides gated tools with.
 		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
+		// ... and the token authority whose grants say which orgs' runs
+		// are metered as Engine runs.
+		Authority: g.TokenAuthority(),
 	})
 }
 
 func (g *Graph) newWorkflowEventRelay() (*workflowevent.Relay, error) {
 	return NewWorkflowEventRelay(WorkflowEventRelayDeps{
+		Temporal: g.TemporalClient(),
+		DB:       g.Database(),
+	})
+}
+
+func (g *Graph) newWebhookRelay() (*webhookdelivery.Relay, error) {
+	return NewWebhookRelay(WebhookRelayDeps{
 		Temporal: g.TemporalClient(),
 		DB:       g.Database(),
 	})
@@ -1015,6 +1039,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Integrations: g.IntegrationSettings(),
 		DB:           g.Database(),
+		Vault:        g.Vault(),
 	})
 }
 
@@ -1149,60 +1174,64 @@ func (g *Graph) newPayloadGC() (*PayloadGC, error) {
 // service the API listener mounts, with each one's mount options.
 func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 	return NewUserRoutes(UserRoutesDeps{
-		Account:            g.Account(),
-		Approval:           g.Approval(),
-		Attachment:         g.Attachment(),
-		Background:         g.Background(),
-		Connection:         g.Connection(),
-		Worktree:           g.Worktree(),
-		Chat:               g.Chat(),
-		Run:                g.Run(),
-		Trigger:            g.Trigger(),
-		Catalog:            g.Catalog(),
-		Connector:          g.Connector(),
-		Daemon:             g.Daemon(),
-		DaemonRegistry:     g.DaemonRegistry(),
-		FileSystem:         g.FileSystem(),
-		Forge:              g.Forge(),
-		Inbox:              g.Inbox(),
-		MCP:                g.MCP(),
-		Message:            g.Message(),
-		ModelEndpoint:      g.ModelEndpoint(),
-		PackageCommands:    g.PackageCommands(),
-		Task:               g.Task(),
-		Plan:               g.Plan(),
-		Preset:             g.Preset(),
-		Project:            g.Project(),
-		ProviderAccount:    g.ProviderAccount(),
-		Question:           g.Question(),
-		Repo:               g.Repo(),
-		Scenario:           g.Scenario(),
-		Settings:           g.Settings(),
-		Streaming:          g.Streaming(),
-		System:             g.System(),
-		Terminal:           g.Terminal(),
-		Token:              g.Token(),
-		ToolCall:           g.ToolCall(),
-		Workflow:           g.Workflow(),
-		Logger:             g.Log,
-		Options:            apiMountOptions(g.ApiServerConfig.GetDisableForgeApi()),
-		Usage:              g.Usage(),
-		WorktreeReclaim:    g.WorktreeReclaim(),
-		Sharing:            g.Sharing(),
-		AutomationTakeover: g.AutomationTakeover(),
-		OrgProviderAccount: g.OrgProviderAccount(),
-		OrgUsage:           g.OrgUsage(),
-		OrgPolicyImpact:    g.OrgPolicyImpact(),
-		CoverageSource:     g.CoverageSource(),
-		PullRequestRecord:  g.PullRequestRecord(),
-		ChatTrace:          g.ChatTrace(),
-		Pipeline:           g.Pipeline(),
-		SvcGtm:             g.SvcGtm(),
-		ProjectGroup:       g.ProjectGroup(),
-		EngineRun:          g.EngineRun(),
-		EngineEndUser:      g.EngineEndUser(),
-		EngineApproval:     g.EngineApproval(),
-		SecretExec:         g.SecretExec(),
+		Account:               g.Account(),
+		Approval:              g.Approval(),
+		Attachment:            g.Attachment(),
+		Background:            g.Background(),
+		Connection:            g.Connection(),
+		Worktree:              g.Worktree(),
+		Chat:                  g.Chat(),
+		Run:                   g.Run(),
+		Trigger:               g.Trigger(),
+		Catalog:               g.Catalog(),
+		Connector:             g.Connector(),
+		Daemon:                g.Daemon(),
+		DaemonRegistry:        g.DaemonRegistry(),
+		FileSystem:            g.FileSystem(),
+		Forge:                 g.Forge(),
+		Inbox:                 g.Inbox(),
+		MCP:                   g.MCP(),
+		Message:               g.Message(),
+		ModelEndpoint:         g.ModelEndpoint(),
+		PackageCommands:       g.PackageCommands(),
+		Task:                  g.Task(),
+		Plan:                  g.Plan(),
+		Preset:                g.Preset(),
+		Project:               g.Project(),
+		ProviderAccount:       g.ProviderAccount(),
+		Question:              g.Question(),
+		Repo:                  g.Repo(),
+		Scenario:              g.Scenario(),
+		Settings:              g.Settings(),
+		Streaming:             g.Streaming(),
+		System:                g.System(),
+		Terminal:              g.Terminal(),
+		Token:                 g.Token(),
+		ToolCall:              g.ToolCall(),
+		Workflow:              g.Workflow(),
+		Logger:                g.Log,
+		Options:               apiMountOptions(g.ApiServerConfig.GetDisableForgeApi()),
+		Usage:                 g.Usage(),
+		WorktreeReclaim:       g.WorktreeReclaim(),
+		Sharing:               g.Sharing(),
+		AutomationTakeover:    g.AutomationTakeover(),
+		OrgProviderAccount:    g.OrgProviderAccount(),
+		OrgUsage:              g.OrgUsage(),
+		OrgPolicyImpact:       g.OrgPolicyImpact(),
+		CoverageSource:        g.CoverageSource(),
+		PullRequestRecord:     g.PullRequestRecord(),
+		ChatTrace:             g.ChatTrace(),
+		Pipeline:              g.Pipeline(),
+		SvcGtm:                g.SvcGtm(),
+		ProjectGroup:          g.ProjectGroup(),
+		EngineRun:             g.EngineRun(),
+		EngineEndUser:         g.EngineEndUser(),
+		EngineApproval:        g.EngineApproval(),
+		SecretExec:            g.SecretExec(),
+		EngineWorkflow:        g.EngineWorkflow(),
+		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
+		EngineUsage:           g.EngineUsage(),
+		Wait:                  g.Wait(),
 	})
 }
 
@@ -1289,6 +1318,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Connections:   g.APIConnections().Service,
 		OrgGitHubApps: nil, // optional — no provider
 		Grants:        nil, // optional — no provider
+		Gate:          g.FeatureGate(),
 	}
 	grants, err := connectionGrants(g.Database())
 	if err != nil {
@@ -1335,6 +1365,10 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 
 // newChat constructs the chat handler (internal/handlers/chat).
 func (g *Graph) newChat() (*chat.Service, error) {
+	plans, err := newToolPlanning(g.Log, g.Cfg, g.Database())
+	if err != nil {
+		return nil, fmt.Errorf("planning: %w", err)
+	}
 	return chat.New(chat.Deps{
 		Logger:           g.Log,
 		Config:           g.Cfg,
@@ -1371,6 +1405,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat started on a project group (StartChatRequest.project_group_id).
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
+		Plans:         plans,
 	})
 }
 
@@ -1521,7 +1556,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 	return inbox.New(inbox.Deps{
 		Logger:        g.Log,
 		Config:        g.Cfg,
-		Repo:          g.Database(),
+		Repo:          rowreads.WithRepo(g.Database()),
 		Chats:         store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		ProjectRows:   store.NewProjectExtStore(g.Database().ORM()),
 		Machines:      store.NewDaemonExtStore(g.Database().ORM()),
@@ -1573,7 +1608,7 @@ func (g *Graph) newMessage() (*message.Service, error) {
 	return message.New(message.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.WithRepo(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Senders: store.NewThreadExtStore(g.Database().ORM()),
 	})
@@ -1647,7 +1682,7 @@ func (g *Graph) newPreset() (*preset.Service, error) {
 		Projects: g.Projectaccess(),
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Repo:     g.Database(),
+		Repo:     rowreads.WithRepo(g.Database()),
 		Drafts:   g.Workflowdrafts(),
 	})
 }
@@ -1707,7 +1742,7 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 		Refetch:     g.chatUpdates(),
 		Logger:      g.Log,
 		Config:      g.Cfg,
-		Store:       g.Database(),
+		Store:       rowreads.WithRepo(g.Database()),
 		Chats:       chataccess.NewFromORM(g.Database().ORM()),
 		Accounts:    g.CredentialsProvideraccounts(),
 		Funding:     store.NewChatPersonalFundingExtStore(g.Database().ORM()),
@@ -1776,6 +1811,7 @@ func (g *Graph) newScenario() (*scenario.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.WithRepo(g.Database()),
+		Scenarios:      store.NewWorkflowScenarioExtStore(g.Database().ORM()),
 		Drafts:         g.Workflowdrafts(),
 		ProjectConfigs: store.NewProjectConfigExtStore(g.Database().ORM()),
 		ProjectRows:    store.NewProjectExtStore(g.Database().ORM()),
@@ -1789,7 +1825,7 @@ func (g *Graph) newSettings() (*settings.Service, error) {
 		Refetch:                 g.chatUpdates(),
 		Logger:                  g.Log,
 		Config:                  g.Cfg,
-		Repo:                    g.Database(),
+		Repo:                    rowreads.WithRepo(g.Database()),
 		Accounts:                g.CredentialsProvideraccounts(),
 		Privacy:                 g.Privacy(),
 		ControlPlane:            controlPlaneClient(g.ServerProcessConfig.GetControlPlane()),
@@ -1865,7 +1901,7 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 	return tool_call.New(tool_call.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
 		Chats:     store.NewChatExtStore(g.Database().ORM()),
 		Temporal:  g.TemporalClient().Client,
@@ -2037,7 +2073,7 @@ func (g *Graph) newProviderbackoff() (providerbackoff.Service, error) {
 		Config:   g.Cfg,
 		Markers:  store.NewProviderBackoffExtStore(g.Database().ORM()),
 		Tx:       g.Database(),
-		Activity: g.Database(),
+		Activity: db.ChatActivity(g.Database()),
 	})
 	if err != nil {
 		return nil, err
@@ -2559,17 +2595,58 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 	return runlog.NewServiceWithForgeMiddleware(svc), nil
 }
 
+// newWebhookout constructs the webhookout package (internal/webhookout): the
+// management of Reliant Engine's webhook endpoints, their secrets and their
+// delivery log. An endpoint URL is checked against the guard delivery dials
+// through (netguard's hosted policy, as http/request@1's guard is, whatever
+// allow_private_egress says). Principals is auth's: an org's service account
+// (an Engine app key) manages its org's endpoints, as do its owners and
+// admins.
+func (g *Graph) newWebhookout() (webhookout.Service, error) {
+	orm := g.Database().ORM()
+	svc, err := webhookout.New(webhookout.Deps{
+		Endpoints:  store.NewWebhookEndpointExtStore(orm),
+		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
+		Deliveries: store.NewWebhookDeliveryExtStore(orm),
+		Attempts:   store.NewWebhookDeliveryAttemptExtStore(orm),
+		Vault:      g.Vault(),
+		Starter:    webhookdelivery.Starter{Client: g.TemporalClient().Client, TaskQueue: v2workflow.SharedTaskQueue},
+		URLs:       netguard.Policy{},
+		Principals: webhookout.AuthPrincipals{},
+		Now:        nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return webhookout.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newWebhookoutSender constructs the webhookout/sender package (internal/webhookout/sender).
+func (g *Graph) newWebhookoutSender() (sender.Service, error) {
+	svc, err := sender.New(sender.Deps{
+		Guard: nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sender.NewServiceWithForgeMiddleware(svc), nil
+}
+
 // newEngineRun constructs the engine-run handler (internal/handlers/engine_run).
 func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 	return engine_run.New(engine_run.Deps{
-		Logger:   g.Log,
-		Config:   g.Cfg,
-		Runs:     g.Run(),
-		Records:  store.NewEngineRunExtStore(g.Database().ORM()),
-		Events:   g.Runlog(),
-		Gate:     g.EngineGate(),
-		Orgs:     engineOrgs(g.OrgResolver()),
-		EndUsers: g.Endusers(),
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Runs:      g.Run(),
+		Records:   store.NewEngineRunExtStore(g.Database().ORM()),
+		Events:    g.Runlog(),
+		Gate:      g.EngineGate(),
+		Orgs:      engineOrgs(g.OrgResolver()),
+		EndUsers:  g.Endusers(),
+		Admission: g.Engineadmission(),
+		Catalog:   g.Workflowcatalog(),
+		// The app's hidden app project, created on its first run.
+		AppProjects: store.NewEngineAppProjectExtStore(g.Database().ORM()),
 	})
 }
 
@@ -2617,5 +2694,113 @@ func (g *Graph) newEngineApproval() (*engine_approval.Service, error) {
 		Pending:   store.NewEngineRunExtStore(g.Database().ORM()),
 		Gate:      g.EngineGate(),
 		Orgs:      engineOrgs(g.OrgResolver()),
+	})
+}
+
+// newEngineWorkflow constructs the engine-workflow handler (internal/handlers/engine_workflow).
+func (g *Graph) newEngineWorkflow() (*engine_workflow.Service, error) {
+	return engine_workflow.New(engine_workflow.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Catalog: g.Workflowcatalog(),
+		Gate:    g.EngineGate(),
+		Orgs:    engineOrgs(g.OrgResolver()),
+	})
+}
+
+// newWorkflowcatalog constructs the published workflow catalog
+// (internal/workflowcatalog): Engine's publish, list and resolve, and the
+// resolver an engine run start pins a published version with.
+func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
+	orm := g.Database().ORM()
+	// An org's linked GitHub App installations, from control-plane: nil when
+	// self-hosted, which refuses publishing a workflow that names one.
+	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
+	if err != nil {
+		return nil, err
+	}
+	deps := workflowcatalog.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Workflows: store.NewPublishedWorkflowExtStore(orm),
+		Versions:  store.NewPublishedWorkflowVersionExtStore(orm),
+		Labels:    store.NewPublishedWorkflowLabelExtStore(orm),
+		Tx:        orm,
+		// A deployment with no orgs leaves Orgs a nil interface (every
+		// method is then refused), never a nil *orgs.Resolver.
+		Orgs: catalogOrgs(g.OrgResolver()),
+		// The connections a bundle names for its agents are checked at
+		// publish by the rule a run's call applies.
+		OrgConnections: connections.NewResolver(connections.ResolverDeps{
+			Owners: connections.NewOwners(orm), Runs: store.NewWorkflowExtStore(orm),
+			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+		}),
+		// A nil gitcredentialclient.Service converts to a nil interface.
+		OrgGitHubApps: apps,
+	}
+	svc, err := workflowcatalog.New(deps)
+	if err != nil {
+		return nil, err
+	}
+	return workflowcatalog.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineWebhookEndpoint constructs the engine-webhook-endpoint handler (internal/handlers/engine_webhook_endpoint).
+func (g *Graph) newEngineWebhookEndpoint() (*engine_webhook_endpoint.Service, error) {
+	return engine_webhook_endpoint.New(engine_webhook_endpoint.Deps{
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Webhooks: g.Webhookout(),
+		Orgs:     engineOrgs(g.OrgResolver()),
+		Gate:     g.EngineGate(),
+	})
+}
+
+// newEngineadmission constructs the engineadmission package
+// (internal/engineadmission): Engine's StartRun admission check, asked of
+// control-plane as the internal service.
+func (g *Graph) newEngineadmission() (engineadmission.Service, error) {
+	svc, err := engineadmission.New(engineadmission.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		ControlPlane: g.engineAdmitter(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineadmission.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineusage constructs the engineusage package (internal/engineusage):
+// Engine's usage read, control-plane's run-attributed figures (read as the
+// internal service; nil when self-hosted) named by this database's runs.
+func (g *Graph) newEngineusage() (engineusage.Service, error) {
+	svc, err := engineusage.New(engineusage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.InternalControlPlane().Client(),
+		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Orgs:   g.OrgResolver(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return engineusage.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newEngineUsage constructs the engine-usage handler (internal/handlers/engine_usage).
+func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
+	return engine_usage.New(engine_usage.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Usage:  g.Engineusage(),
+	})
+}
+
+// newWait constructs the wait handler (internal/handlers/wait).
+func (g *Graph) newWait() (*wait.Service, error) {
+	return wait.New(wait.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
 	})
 }

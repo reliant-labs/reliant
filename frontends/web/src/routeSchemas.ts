@@ -25,6 +25,7 @@ import type { VulnSearch } from "./components/Forge/Security/vulnModel";
 import { MIN_SEVERITIES } from "./services/controlPlane/vulnerabilities/types";
 import { RUN_SOURCES, RUN_STATUSES, type RunsSearch as TestRunsSearch } from "./components/Forge/Tests/runsModel";
 import { FLAKY_STATE_FILTERS, type FlakySearch } from "./components/Forge/Tests/flakyModel";
+import { COST_EVENTS, COST_WINDOW_PARAMS, type CostSearch } from "./components/Forge/Tests/costModel";
 import { HEALTH_WINDOWS } from "./services/controlPlane/observability/deliveryTypes";
 import { ISSUE_PLATFORMS, ISSUE_SORTS } from "./services/controlPlane/observability/issuesTypes";
 import { RANGE_PRESETS } from "./services/controlPlane/observability/window";
@@ -718,8 +719,8 @@ export const forgeConsoleSearchSchema = z.object({
 });
 
 /**
- * Usage: the scope, and `period` (this month by default): the aggregate Usage
- * page's window across several projects (Usage/usageAggregateModel.ts).
+ * Usage: the scope, and `period` (this month by default), kept so a link
+ * from the earlier several-projects Usage page still parses.
  */
 export const forgeConsoleUsageSearchSchema = forgeConsoleSearchSchema.extend({
   period: z.enum(["month", "last-month", "30d", "90d"]).optional().catch(undefined),
@@ -875,6 +876,20 @@ export const forgeConsoleTestsFlakySearchSchema = z.object({
 
 export type _TestsFlakySchemaCoversSearch = AssertNoDrift<Exclude<keyof FlakySearch, keyof z.output<typeof forgeConsoleTestsFlakySearchSchema>>>;
 export type _TestsFlakySearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.output<typeof forgeConsoleTestsFlakySearchSchema>, "env">, keyof FlakySearch>>;
+
+/**
+ * Tests › Cost: the scope, the window (7d, 30d or 90d; unset is 30d) and one
+ * gate kind (a run's `--event` mark; unset is every gate) (Tests/costModel.ts
+ * CostSearch).
+ */
+export const forgeConsoleTestsCostSearchSchema = z.object({
+  env: envScopeParam,
+  window: z.enum(COST_WINDOW_PARAMS).optional().catch(undefined),
+  event: z.enum(COST_EVENTS).optional().catch(undefined),
+});
+
+export type _TestsCostSchemaCoversSearch = AssertNoDrift<Exclude<keyof CostSearch, keyof z.output<typeof forgeConsoleTestsCostSearchSchema>>>;
+export type _TestsCostSearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.output<typeof forgeConsoleTestsCostSearchSchema>, "env">, keyof CostSearch>>;
 
 /**
  * Tests › Coverage: the scope, the path (repo-relative; a file path rides the
@@ -1188,6 +1203,8 @@ export const forgeOrgMlSearchSchema = z.object({
   group: z.string().optional().catch(undefined),
   filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
+  /** The Training list's orchestrator filter: "TrainJob", "JobSet", "RayJob", "RayCluster". */
+  orchestrator: z.string().optional().catch(undefined),
 });
 
 /**

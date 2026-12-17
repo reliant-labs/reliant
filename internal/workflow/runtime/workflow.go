@@ -1229,6 +1229,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		ctx = withCatalogPin(ctx, loadedWf.CatalogPin)
 	}
 	nameRunOrg(ctx, loadedWf.OrgID)
+	// Whose session the run may hold (run_session.go).
+	runSessionFrom(ctx).ownedBy(loadedWf.OwnerUserID)
+	// Who the run's charges belong to, decided from the recorded load
+	// (node_metering.go): every activity carries it from here, and an Engine
+	// run reports the nodes it completes under it.
+	ctx = startRunAttribution(ctx, loadedWf, execCtx)
+	defer drainNodeExecutionReports(ctx)
 	// Publish recorded provenance only after the actual root load confirms
 	// the same pin, origin and raw bytes. Neither an old activity result
 	// nor a later unpinned chat turn can supply launch evidence.
@@ -2938,6 +2945,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				if err != nil {
 					return nil, fmt.Errorf("approval %s failed: %w", step.Node.GetId(), err)
 				}
+				// Reported once resolved: the wait is never charged.
+				reportNodeExecution(ctx, execCtx, step.Node.GetId(), model.NodeTypeApproval)
 				nodeOutputs[step.Node.GetId()] = approvalOutput
 				events = append(events, &core.WorkflowEvent{
 					ID:           fmt.Sprintf("approval-%s-%s", workflowID, step.Node.GetId()),
@@ -3326,6 +3335,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				// Store output for edge routing
 				if !running.tolerated {
 					running.Output = publishWorkflowNodeOutputs(ctx, running.Node, running.Output)
+					if running.Node.GetType() == model.NodeTypeWorkflow {
+						reportNodeExecution(ctx, execCtx, running.StepID, model.NodeTypeWorkflow)
+					}
 				}
 				nodeOutputStore.Set(running.StepID, running.Output)
 
@@ -3690,6 +3702,17 @@ type LoadedWorkflow struct {
 	// OrgID is the org of the run's chat, for the run's own span
 	// (nameRunOrg); empty from a worker that predates it.
 	OrgID string `json:"org_id,omitempty"`
+	// OwnerUserID is the user who owns the run's chat: the only user whose
+	// session the run may hold (run_session.go). Empty from a worker that
+	// predates it, or when the chat could not be read.
+	OwnerUserID string `json:"owner_user_id,omitempty"`
+	// EngineMetered, EndUserID and EngineAppID are the run's billing
+	// identity beyond its org, from the root load
+	// (handlers.LoadWorkflowOutput): the run's RunAttribution
+	// (run_attribution.go). Empty from a worker that predates them.
+	EngineMetered bool   `json:"engine_metered,omitempty"`
+	EndUserID     string `json:"end_user_id,omitempty"`
+	EngineAppID   string `json:"engine_app_id,omitempty"`
 	// WorkflowSource is where the run's definitions come from (the
 	// db.RunWorkflowSource JSON), from a root load: the run records it with
 	// its "started" status. Empty from a worker that predates it.
@@ -5746,8 +5769,9 @@ type workflowStatusOpts struct {
 	// Outcome.
 	OutcomeNode string
 	// RunStartedAtMs is when the run began (ChildWorkflowTracker.runStartedAtMs),
-	// on a "completed" notification: the status activity judges the run's
-	// outcome from the node attempts since then when it has no RunID.
+	// on a terminal notification: the status activity records the run's
+	// duration from it, and on "completed" judges the run's outcome from the
+	// node attempts since then when it has no RunID.
 	RunStartedAtMs int64
 	// RunID is the run's id (ChildWorkflowTracker.runID), on a "completed"
 	// notification: the status activity judges the run's outcome from the
@@ -6283,7 +6307,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		notifyWorkflowPanic(cleanupCtx, chatID, workflowID, workflowName, thread, panicErr)
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
-			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun})
+			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
 		return runFailureForPanic(retErr)
 	}
 
@@ -6305,7 +6329,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		// Notify UI that workflow was cancelled and update workflow record
 		if err := notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "cancelled", parentWorkflowID, thread,
-			&workflowStatusOpts{LaunchRun: launchRun}); err != nil && attentionHandoff(ctx) != nil {
+			&workflowStatusOpts{LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()}); err != nil && attentionHandoff(ctx) != nil {
 			// The same backstop as normal completion's, below. The exhausted
 			// write rolled back this run's action_required and its cancelled
 			// lifecycle together. Ended CANCELED, the reconciler would repair
@@ -6345,7 +6369,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
 		// Notify UI that workflow failed and update workflow record
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
-			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun})
+			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
 		return nil
 	}
 

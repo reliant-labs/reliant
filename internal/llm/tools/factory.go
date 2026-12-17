@@ -315,6 +315,7 @@ type toolPlanning interface {
 	addDependencyPlanning
 	addTaskPlanning
 	createPlanPlanning
+	createSubtaskPlanning
 	getPlanPlanning
 	listReadyTasksPlanning
 	listTasksPlanning
@@ -620,7 +621,7 @@ func (f *ToolsFactory) UpdateTask() Tool {
 }
 
 func (f *ToolsFactory) CreateSubtask() Tool {
-	return NewCreateSubtaskTool(f.store(), f.refetch())
+	return NewCreateSubtaskTool(f.store(), f.planning(), f.refetch())
 }
 
 func (f *ToolsFactory) AddDependency() Tool {
@@ -891,7 +892,7 @@ func (f *ToolsFactory) GetPreset() Tool {
 
 // Scenario tools
 func (f *ToolsFactory) ListScenarios() Tool {
-	return NewListScenariosTool(f.store(), f.drafts())
+	return NewListScenariosTool(f.store(), f.drafts(), f.opts.Scenarios)
 }
 
 func (f *ToolsFactory) ViewScenario() Tool {

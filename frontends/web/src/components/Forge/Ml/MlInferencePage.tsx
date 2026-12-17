@@ -49,8 +49,13 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A Ray Serve service (a KubeRay RayService the control plane observes): its own figures, no model. */
+const isRay = (service: MlInferenceService) => service.runtime.startsWith("Ray Serve");
+const NOT_COLLECTED = "not collected";
+
 function ServiceSection({ service, now }: { service: MlInferenceService; now: number }) {
   const verdict = VERDICT[service.releaseVerdict];
+  const ray = isRay(service);
   return (
     <Section
       title={service.name}
@@ -63,15 +68,31 @@ function ServiceSection({ service, now }: { service: MlInferenceService; now: nu
           <span className="text-ink">
             Release <span className="font-mono text-code">{service.release || "—"}</span>
           </span>
-          <span className="text-ink-muted">
-            model{" "}
-            <code className="font-mono text-code text-ink" title={service.modelDigest}>
-              {service.modelDigest ? shortDigest(service.modelDigest) : "—"}
-            </code>
-          </span>
+          {ray ? (
+            <span className="text-ink-muted" title="A Ray Serve app serves its own code: no model on the ledger">
+              observed in {service.clusterId}
+            </span>
+          ) : (
+            <span className="text-ink-muted">
+              model{" "}
+              <code className="font-mono text-code text-ink" title={service.modelDigest}>
+                {service.modelDigest ? shortDigest(service.modelDigest) : "—"}
+              </code>
+            </span>
+          )}
           {service.releaseVerdictSummary && <span className="text-ink-muted">{service.releaseVerdictSummary}</span>}
           {service.releaseCheckedAtMs !== null && <span className="text-meta text-ink-muted">checked {formatAgo(service.releaseCheckedAtMs, now)}</span>}
         </div>
+        {ray ? (
+          <>
+            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3" data-testid={`ml-service-ray-${service.name}`}>
+              <Figure label="Requests / s" value={Number.isFinite(service.rps) ? service.rps.toFixed(service.rps < 10 ? 2 : 1) : NOT_COLLECTED} />
+              <Figure label="e2e p95" value={Number.isFinite(service.e2eP95Ms) ? millis(service.e2eP95Ms) : NOT_COLLECTED} />
+              <Figure label="Errors" value={Number.isFinite(service.errorRatio) ? `${(service.errorRatio * 100).toFixed(2)}%` : NOT_COLLECTED} />
+            </dl>
+            <p className="text-meta text-ink-muted">Ray Serve reports no TTFT, queue wait, tokens or KV cache, and nothing measures its replicas or accelerators.</p>
+          </>
+        ) : (
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Figure label="TTFT p95" value={millis(service.ttftP95Ms)} />
           <Figure label="Queue wait p95" value={millis(service.queueWaitP95Ms)} />
@@ -80,6 +101,7 @@ function ServiceSection({ service, now }: { service: MlInferenceService; now: nu
           <Figure label="Accelerator use" value={percent(service.acceleratorUtilizationPercent)} />
           <Figure label="KV cache" value={percent(service.kvCacheUsagePercent)} />
         </dl>
+        )}
         {service.coldStart && service.coldStart.stages.length > 0 && <StageBreakdown breakdown={service.coldStart} title="Cold start" testId={`ml-service-coldstart-${service.name}`} />}
       </div>
     </Section>

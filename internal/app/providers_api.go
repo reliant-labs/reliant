@@ -348,26 +348,30 @@ type HTTPRoutesDeps struct {
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
-		Auth:                       d.Auth,
-		Repo:                       d.DB,
-		Placement:                  daemonplacement.NewRecords(d.DB.ORM()),
-		Router:                     d.Router.NATSDaemonRouter,
-		OAuth:                      d.Connections.OAuth,
-		Inbound:                    d.Inbound,
-		Grants:                     d.Grants,
-		Tokens:                     d.Tokens,
-		PublicURL:                  d.Integrations.PublicURL,
-		OAuthIssuers:               d.OAuthIssuers,
-		OAuthScopes:                d.OAuthScopes,
-		AuthorizationServer:        d.Settings.AuthorizationServer,
-		ControlPlaneURL:            cp.URL,
-		HostedHTTPRedeem:           grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		SecretExecRedeem:           grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		OrgKeyUsage:                grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		Auth:                d.Auth,
+		Repo:                d.DB,
+		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
+		Router:              d.Router.NATSDaemonRouter,
+		OAuth:               d.Connections.OAuth,
+		Inbound:             d.Inbound,
+		Grants:              d.Grants,
+		Tokens:              d.Tokens,
+		PublicURL:           d.Integrations.PublicURL,
+		OAuthIssuers:        d.OAuthIssuers,
+		OAuthScopes:         d.OAuthScopes,
+		AuthorizationServer: d.Settings.AuthorizationServer,
+		ControlPlaneURL:     cp.URL,
+		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
+			Chats: store.NewChatExtStore(d.DB.ORM()), Threads: store.NewThreadExtStore(d.DB.ORM()),
+			Messages: store.NewMessageExtStore(d.DB.ORM()), Blocks: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+		}, cp.InternalServiceSecret),
 		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 	})
 }
 
@@ -995,11 +999,13 @@ func (l *GitHubAccessLoop) Run(ctx context.Context) error {
 }
 
 // TriggerAlertingDeps is the control plane that provisions alert receivers,
-// and the URL its Alertmanager delivers to.
+// the URL its Alertmanager delivers to, and the vault that seals a token
+// handed to it until it is promoted.
 type TriggerAlertingDeps struct {
 	DB           *db.Repo
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
+	Vault        vault.Service
 }
 
 // NewTriggerAlerting builds the provisioner of `source: alerting` webhook
@@ -1012,11 +1018,11 @@ type TriggerAlertingDeps struct {
 //
 //forge:root-only api
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
-	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL)
+	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL, d.Vault)
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1032,6 +1038,10 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 		logging.Warn("on-call automations are plain webhooks here: PUBLIC_URL is not set, so Alertmanager has no URL to deliver to")
 		return nil, nil
 	}
+	if sealer == nil {
+		logging.Warn("on-call automations are plain webhooks here: there is no vault to seal their tokens with")
+		return nil, nil
+	}
 	receivers := controlplane.NewInstrumented(controlplane.Deps{
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
@@ -1040,7 +1050,8 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 	if err != nil {
 		return nil, err
 	}
-	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Locker: locker, PublicURL: publicURL}), nil
+	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Sealer: sealer,
+		Locker: locker, PublicURL: publicURL}), nil
 }
 
 // TriggerInboundDeps is what the inbound receivers record events in, start
@@ -1070,7 +1081,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	ws := webhook.NewStores(repo)
 	in := webhook.NewInbound(ws,
 		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
+			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
@@ -1270,7 +1281,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
-		WithKeepFiles(worktreesweep.KeepSetting{R: database}).
+		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(database)}).
 		WithUseStore(worktrees).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
@@ -1376,7 +1387,7 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: repo}, d.Syncer).WithAlerting(d.Alerting)}, nil
+	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}, d.Syncer).WithAlerting(d.Alerting)}, nil
 }
 
 // Run reconciles until ctx ends.

@@ -721,6 +721,9 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 	if ItemFormat(row.Format) == FormatColdOutreach && !hasUnsubscribeLine(row.BodyMd) {
 		return "a cold outreach email needs an unsubscribe line", nil
 	}
+	if len(UnfinishedMarkers(row.Title, row.EmailSubject, row.BodyMd)) > 0 {
+		return unfinishedNote, nil
+	}
 	block, err := s.claimsBlock(ctx, row.OrgID, row.EmailSubject+"\n\n"+row.BodyMd)
 	if err != nil {
 		return "", err
@@ -964,6 +967,11 @@ func contentHash(r *store.GtmItem) string {
 // once the item is (its id may be assigned by the write), or nil.
 func (s *service) autoApprove(ctx context.Context, row *store.GtmItem) (*store.GtmAutoAction, error) {
 	if ItemStatus(row.Status) != ItemReview || ItemFormat(row.Format).EmailType() {
+		return nil, nil
+	}
+	// A draft with review notes or placeholders left stays in REVIEW for a
+	// person: no rule approves it.
+	if len(UnfinishedMarkers(row.Title, row.EmailSubject, row.BodyMd)) > 0 {
 		return nil, nil
 	}
 	set, err := s.store.GetAutoSettings(ctx, row.OrgID)

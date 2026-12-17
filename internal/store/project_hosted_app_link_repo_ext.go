@@ -256,6 +256,18 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 		}
 		return DeleteProjectCreatedForAppResult{}, err
 	}
+	// Take the row lock in its own statement. Under READ COMMITTED an
+	// eligibility query started before waiting for a writer's FK key-share
+	// lock would not see that writer's insert, even after it commits.
+	var locked []struct {
+		ID string `bun:"id"`
+	}
+	if err := db.Bun().NewRaw(`SELECT id FROM projects WHERE id = ?0 AND org_id = ?1 FOR UPDATE`, projectID, in.OrgID).Scan(ctx, &locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("lock the app's project: %w", err)
+	}
+	if len(locked) == 0 {
+		return DeleteProjectCreatedForAppResult{}, ErrOrgChanged
+	}
 	var rows []struct {
 		Deleted        bool `bun:"deleted"`
 		CreatedProject bool `bun:"created_project"`
@@ -274,8 +286,8 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 		OR EXISTS (SELECT 1 FROM project_daemon_detachments x WHERE x.project_id = p.id)) AS checked_out,
 	EXISTS (SELECT 1 FROM project_hosted_apps o WHERE o.project_id = p.id AND o.org_id = p.org_id
 		AND NOT (o.org_id = ?1 AND o.app_name = ?2)) AS holds_other_apps
-FROM projects p WHERE p.id = ?0 AND p.org_id = ?1 FOR UPDATE`, projectID, in.OrgID, in.AppName).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("lock the app's project: %w", err)
+FROM projects p WHERE p.id = ?0 AND p.org_id = ?1`, projectID, in.OrgID, in.AppName).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("read the app's project eligibility: %w", err)
 	}
 	if len(rows) == 0 {
 		return DeleteProjectCreatedForAppResult{}, ErrOrgChanged // Moved out of the org since the read.

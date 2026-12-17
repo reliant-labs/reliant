@@ -172,15 +172,15 @@ vi.mock("@/hooks/dashboard-queries", () => ({
 }));
 
 // The projects the shell shows (severalProjects.tsx useSeveralApps): null is one
-// project; a test sets several. The Overview's aggregate page is a probe here,
-// covered on its own (aggregate/__tests__/aggregatePages.test.tsx).
+// project; a test sets several. The blended Overview is a probe here, covered on
+// its own (Workloads/__tests__/BlendedOverview.test.tsx).
 const several = vi.hoisted(() => ({ value: null as null | { mode: "many" | "all"; apps: { key: string; name: string; app: string }[] } }));
 vi.mock("../severalProjects", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../severalProjects")>()),
   useSeveralApps: () => several.value,
 }));
-vi.mock("../ProjectsOverview", () => ({
-  ProjectsOverviewPage: ({ page, apps, mode }: { page: { kind: string }; apps: { app: string }[]; mode: string }) => (
+vi.mock("../../Workloads/blend/BlendedOverview", () => ({
+  BlendedOverviewPage: ({ page, apps, mode }: { page: { kind: string }; apps: { app: string }[]; mode: string }) => (
     <div data-testid="aggregate-probe" data-page={page.kind} data-apps={apps.map((app) => app.app).join(",")} data-mode={mode} />
   ),
 }));
@@ -272,6 +272,7 @@ function renderAt(
     testsRun: probe("tests-run"),
     testsFlaky: probe("tests-flaky"),
     testsFlakyTest: probe("tests-flaky-test"),
+    testsCost: probe("tests-cost"),
     environments: probe("environments"),
     environment: probe("environment"),
     secrets: probe("secrets"),

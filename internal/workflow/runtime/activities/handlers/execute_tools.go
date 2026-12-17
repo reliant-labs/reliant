@@ -101,6 +101,21 @@ type toolExecutionContext struct {
 	// there (resolveCallCheckout): the request's project root, and the main
 	// checkout a run path is rebased onto.
 	checkout callCheckout
+
+	// groupFolder is the group chat's folder of its projects' checkouts on
+	// that machine, where the call starts (toolexec.ToolRequest.GroupFolder);
+	// "" runs it in its checkout, as every call did before (callGroupFolder).
+	groupFolder string
+
+	// note goes in front of the call's result: a branch workspace its edit
+	// made (makeChatBranch).
+	note string
+	// branchTarget is the project a group chat's worktree call named, whose
+	// created worktree becomes the chat's (bindCreatedWorktree).
+	branchTarget *chatProject
+	// relinkFolder puts the group folder's links right again once a branch
+	// workspace is bound; nil when the batch has no folder.
+	relinkFolder func(ctx context.Context)
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -250,6 +265,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		ProjectPath:      tec.checkout.main.Path, // the project's checkout on the machine running the call
 		ProjectName:      tec.project.Name,
 		WorktreePath:     effectiveWorktreePath, // Uses override if set
+		GroupFolder:      tec.groupFolder,
 		Timeout:          toolexec.DefaultToolTimeout,
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
@@ -336,6 +352,9 @@ type ExecuteToolsActivity struct {
 	// usage records each call in the tool usage ledger. Set by
 	// WithToolUsage; nil records nothing.
 	usage ToolUsageRecorder
+	// branches makes a group chat's branch workspaces on demand. Set by
+	// WithChatBranches; nil makes none.
+	branches ChatBranchStore
 }
 
 // WithUpdates sets what tells the owner's clients a workspace changed; nil
@@ -545,10 +564,21 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
 		})
 	}
+	// Never reinterpret calls generated for a group folder as primary-checkout
+	// calls, including when a pre-flight returned early or routing changed.
+	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
+			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
+			break
+		}
+	}
 	workingPath := rtx.ProjectPath
 	if workspace.path != "" {
 		workingPath = workspace.path
 	}
+	// A group chat's calls that run in its primary's checkout start in the
+	// chat's folder of its projects instead (callGroupFolder).
+	ctx = withBatchGroupFolder(ctx, workspace.groupFolder)
 
 	// Mail for the thread ends the batch's waits early; see
 	// execute_tools_preemption.go.
@@ -993,7 +1023,11 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// on, and the next call re-resolves (cloning or switching machine
 	// unblocks it). A call in a branch worktree (Path set) runs without the
 	// main checkout.
+	namedProject := namesProject(message.ToolCall{Name: toolName, Input: tec.dispatchInput})
 	attached, refusal := a.routeCallProject(ctx, tec)
+	if !attached && !namedProject {
+		tec.groupFolder = callGroupFolder(ctx, tec)
+	}
 	if refusal == "" && !attached && tools.NeedsMachine(toolName) {
 		// A call that named its project skipped the batch's workspace check
 		// in runToolCall, which is the primary's: applied here, once it is
@@ -1051,6 +1085,10 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 
 	// Execute tool with status tracking
 	result := a.executeToolWithStatus(ctx, tec)
+	if tec.note != "" {
+		result.Content = tec.note + result.Content
+	}
+	result = a.bindCreatedWorktree(ctx, tec, result)
 
 	// A shell call that made a git worktree by hand is told — after it ran,
 	// never instead of running — that the worktree tool makes one the UI

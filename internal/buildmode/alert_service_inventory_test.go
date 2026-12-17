@@ -157,9 +157,12 @@ func TestEveryServedServiceHasItsAlertInventoryPart(t *testing.T) {
 	}
 
 	for name, service := range map[string]string{
-		"engine_approval": "reliant.engine.v1.EngineApprovalService",
-		"engine_run":      "reliant.engine.v1.EngineRunService",
-		"engine_end_user": "reliant.engine.v1.EngineEndUserService",
+		"engine_approval":         "reliant.engine.v1.EngineApprovalService",
+		"engine_run":              "reliant.engine.v1.EngineRunService",
+		"engine_end_user":         "reliant.engine.v1.EngineEndUserService",
+		"engine_workflow":         "reliant.engine.v1.EngineWorkflowService",
+		"engine_usage":            "reliant.engine.v1.EngineUsageService",
+		"engine_webhook_endpoint": "reliant.engine.v1.EngineWebhookEndpointService",
 	} {
 		p, ok := parts["alert-service-"+name+"_gen.json"]
 		if !ok || p.Alert.RPCService != service || !served[service] {

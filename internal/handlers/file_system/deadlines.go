@@ -22,7 +22,7 @@ const (
 	// stat, mkdir, copy or delete, or the tree walk.
 	fsCommandTimeoutMs int32 = 30_000
 	// fsScanTimeoutMs bounds a command that visits the whole workspace:
-	// content search and replace.
+	// content search and replace, and the flat file list.
 	fsScanTimeoutMs int32 = 60_000
 	// wholeFileReadTimeoutMs bounds fs.read_binary_file of a file up to the
 	// 25 MB whole-file cap (GetFilePreview, DownloadFile): a few chunked NATS
@@ -76,6 +76,7 @@ func FileSystemRPCDeadlines() map[string]time.Duration {
 		reliantv1connect.FileSystemServiceDeleteFileOrFolderProcedure:   seq(fsCommandTimeoutMs),
 		reliantv1connect.FileSystemServiceCopyFileProcedure:             seq(fsCommandTimeoutMs),
 		reliantv1connect.FileSystemServiceSearchFilesProcedure:          seq(fsScanTimeoutMs),
+		reliantv1connect.FileSystemServiceListFilePathsProcedure:        seq(fsScanTimeoutMs),
 		reliantv1connect.FileSystemServiceReplaceInFilesProcedure:       seq(fsScanTimeoutMs),
 		reliantv1connect.FileSystemServiceDownloadFileProcedure:         seq(homeDirTimeoutMs, previewInfoTimeoutMs, wholeFileReadTimeoutMs),
 		reliantv1connect.FileSystemServiceListMachineDirectoryProcedure: seq(machineListTimeoutMs),

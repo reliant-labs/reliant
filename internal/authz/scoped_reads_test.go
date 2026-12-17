@@ -39,12 +39,11 @@ const (
 // takes a user id or a *Filters struct. A new one fails
 // TestEveryUserScopedReadIsClassified until it is added here.
 var userScopedReads = map[string]string{
-	"GetUsableWorkflowBySlug":  readRepoChecks,
-	"GetWorkflowDraftByName":   readRepoChecks,
-	"GetWorkflowDraftBySlug":   readRepoChecks,
-	"GetWorkflowDraftsBySlugs": readRepoChecks,
-	// Deprecated forwarders still decide visibility through workflowdrafts.
-	"ListWorkflowDraftsByUser": readRepoChecks,
+	// A deprecated forwarder that still decides visibility through
+	// workflowdrafts. The other draft reads left the facade for
+	// workflowdrafts.Service (rowreads.Drafts serves them to the store roles),
+	// whose TestReads_AreScopedThroughAuthz pins their org scope.
+	"GetUsableWorkflowBySlug": readRepoChecks,
 
 	// Deprecated chat read forwarders retain the store's owner scope; callers
 	// must decide each row's org visibility before showing or acting on it.
@@ -77,22 +76,26 @@ var userScopedReads = map[string]string{
 	"GetProjectByPathAndUser":      readCallersFilter,
 	"GetProjectByRemoteURLAndUser": readCallersFilter,
 
-	"GetPresetBySlugAndProject": readParentAuthorized,
-	"ListPresetsByTag":          readParentAuthorized,
-	"ListUserPresetsByProject":  readParentAuthorized,
-	"ListWorktrees":             readParentAuthorized,
+	// GetPresetBySlugAndProject and ListPresetsByTag left the facade for
+	// internal/rowreads (presets.go): still keyed by a project the caller
+	// authorized first, and owner-scoped there (TestPresetRowsAreTheirOwnersOnly).
+	"ListUserPresetsByProject": readParentAuthorized,
+	"ListWorktrees":            readParentAuthorized,
 	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,
 	"GetIntegrationAccessSubject": readPersonal,
 	// Whether the caller's own grants reach a repository: PullRequestRecordService's gate.
 	"GetLatestUserUpdateSequence": readPersonal,
-	"GetPresetBySlug":             readPersonal,
-	"GetSetting":                  readPersonal,
-	"GetSettingValue":             readPersonal,
-	"ListSettings":                readPersonal,
-	"ListSettingsByKey":           readPersonal,
-	"ListVisibilityOverrides":     readPersonal,
+	// GetPresetBySlug, GetSetting, GetSettingValue, ListSettings and
+	// ListSettingsByKey left the facade for internal/rowreads (presets.go,
+	// settings.go): still personal, and owner-scoped there
+	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
+	"ListVisibilityOverrides": readPersonal,
+
+	// The registration resolver authorizes each match with CanWriteMachine
+	// and additionally restricts adoption to the credential's org.
+	"ListDaemonsByMachineFingerprint": readCallersFilter,
 
 	"IsDaemonAttached":                  readOrgless,
 	"ListAttachedDaemonIDsForUser":      readOrgless,

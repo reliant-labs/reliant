@@ -60,6 +60,9 @@ type InputRequired struct {
 	BodyMarkdown string
 	Options      []Option
 	RequestState string // vendor's opaque state, or Reliant's ArgsHash
+	// Arguments is the call's arguments as JSON, kept when BodyMarkdown
+	// cannot show them whole so the card can show them in full; "" otherwise.
+	Arguments string
 }
 
 // Decision is the person's answer, in MCP elicitation terms.
@@ -88,6 +91,7 @@ const (
 	fieldBodyMarkdown = "body_markdown"
 	fieldOptions      = "options"
 	fieldRequestState = "request_state"
+	fieldArguments    = "arguments"
 
 	fieldValue       = "value"
 	fieldLabel       = "label"
@@ -103,7 +107,7 @@ func Encode(ir *InputRequired) map[string]any {
 	if ir == nil {
 		return nil
 	}
-	return map[string]any{MetadataKey: map[string]any{
+	payload := map[string]any{
 		fieldSource:       string(ir.Source),
 		fieldIntegration:  ir.Integration,
 		fieldTool:         ir.Tool,
@@ -112,7 +116,11 @@ func Encode(ir *InputRequired) map[string]any {
 		fieldBodyMarkdown: ir.BodyMarkdown,
 		fieldOptions:      encodeOptions(ir.Options),
 		fieldRequestState: ir.RequestState,
-	}}
+	}
+	if ir.Arguments != "" {
+		payload[fieldArguments] = ir.Arguments
+	}
+	return map[string]any{MetadataKey: payload}
 }
 
 // Decode reads an InputRequired from tool response metadata (the whole map, as
@@ -131,6 +139,7 @@ func Decode(metadata map[string]any) (*InputRequired, bool) {
 		Title:        str(payload[fieldTitle]),
 		BodyMarkdown: str(payload[fieldBodyMarkdown]),
 		RequestState: str(payload[fieldRequestState]),
+		Arguments:    str(payload[fieldArguments]),
 	}
 	if ir.Source != SourceVendor && ir.Source != SourceReliant {
 		return nil, false
@@ -244,16 +253,21 @@ func DecisionFor(opts []Option, approved bool, actionTaken string, timedOut bool
 }
 
 // ApprovalMetadata is the approval's JSON metadata for ir's card:
-// {"options": [{value, label, description, denies}], "body_markdown": "..."}.
-// options is always present, empty when there are none.
+// {"options": [{value, label, description, denies}], "body_markdown": "...",
+// "arguments": "..."}. options is always present, empty when there are none;
+// arguments only when ir carries them.
 func ApprovalMetadata(ir *InputRequired) map[string]any {
 	if ir == nil {
 		return map[string]any{fieldOptions: []any{}, fieldBodyMarkdown: ""}
 	}
-	return map[string]any{
+	out := map[string]any{
 		fieldOptions:      encodeOptions(ir.Options),
 		fieldBodyMarkdown: ir.BodyMarkdown,
 	}
+	if ir.Arguments != "" {
+		out[fieldArguments] = ir.Arguments
+	}
+	return out
 }
 
 func encodeOptions(opts []Option) []any {

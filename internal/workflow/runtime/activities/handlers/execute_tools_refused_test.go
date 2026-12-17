@@ -54,7 +54,7 @@ func TestExecuteTools_RefusesCallTheWorkflowRefused(t *testing.T) {
 	assert.Equal(t, 0, mockExecutor.GetExecutionCount(refusedID), "a refused call is never executed")
 	assert.Equal(t, 1, mockExecutor.GetExecutionCount(readID), "the rest of the batch still runs")
 
-	call, err := h.Repo().GetToolCall(context.Background(), refusedID)
+	call, err := rowreads.Of(h.Repo()).GetToolCall(context.Background(), refusedID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusFailed, call.Status)
 	require.NotNil(t, call.ErrorMessage)

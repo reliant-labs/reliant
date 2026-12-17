@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonquery"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -177,7 +178,7 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 		editChat(chat)
 	}
 	require.NoError(t, repo.CreateChat(ctx, chat))
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: userID, Kind: launchKind, DedupeKey: chatID,
 		OccurredAt: time.Now(), Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: time.Now()})
 	require.NoError(t, err)

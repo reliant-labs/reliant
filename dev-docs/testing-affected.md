@@ -137,10 +137,7 @@ a lockfile, the vite or tsconfig config. The plan still lists, in `web.tests`,
 the vitest files the diff's own web modules reach (at the merge gate's two-edge
 cut). The merge gate runs exactly those (`run -web-full reached`), beside
 `tsc -b` over every web source; the whole suite (1033 files, ~20 min on a
-loaded host) stays in the release gate. In the merge queue the selected files,
-scoped or FULL, run in the `vitest` job's four shards (`run -web-shard <i>/4`,
-`scripts/vitest-shard.sh`) instead of on the gate's runner
-(merge-and-release-gates.md, "The merge queue's vitest files, in four shards").
+loaded host) stays in the release gate.
 
 **Why this and not the alternatives** (decided 2026-11-13):
 
@@ -167,7 +164,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 
 | Changed path | Effect |
 |---|---|
-| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...: a test file that walks the tree, lists it with `git ls-files`, or follows imports from the root with `os.ReadDir` and `parser.ParseFile`, filtering on a Go suffix such as `".go"` or `"_test.go"`; one that walks a tree of its own opts out with `test-affected:not-a-tree-walker` in a comment). `go run ./tools/test-affected walkers` lists them with their walking tests, which control-plane's PR check runs on any Go change (`guards-walkers`) |
+| a `.go` file | its package + reverse dependencies (test binary imports it); packages that walk every Go file (`architecture`, `features`, ...: a test file that walks the tree, lists it with `git ls-files`, or follows imports from the root with `os.ReadDir` and `parser.ParseFile`, filtering on a Go suffix such as `".go"` or `"_test.go"`; one that walks a tree of its own opts out with `test-affected:not-a-tree-walker` in a comment). `go run ./tools/test-affected walkers` lists them with their walking tests, which control-plane's PR check runs on any Go change (`guards-walkers`); a walker selected only for walking runs just those tests (`go.run`) |
 | a `_test.go` file | only its own package |
 | a Go file behind a build tag (`e2e`, `live`, ...) | nothing: `go test -short` does not build it |
 | a file a package `go:embed`s | its package + reverse dependencies, like code |
@@ -216,7 +213,7 @@ pinned forge regenerates, and its no-op check catches drift.
 What no selected test covers is still compiled. The merge gate's `build`
 phase compiles every package whose build contains a changed forge package
 (the plan's `go.build`), and its `testbuild` phase compiles every test
-package of the module whatever was selected (`scripts/test-build.sh`), so a
+package the change reaches that was not selected (`scripts/test-build.sh`), so a
 forge API change that breaks a package with no selected test fails the merge
 gate. The release gate on main runs the whole Go lane for every pin bump, as
 for every change.
@@ -323,7 +320,7 @@ release, the two gates run (`dev-docs/merge-and-release-gates.md`):
 
 | Gate | Go | Everything else |
 |---|---|---|
-| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint --graph --closed-sets --proto-format` on every diff, the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
+| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package it reaches (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint --graph --closed-sets --proto-format` on every diff, the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
 | **release** (`task release:gate`) | `task test`: every package, `-race -count=1`, no `-short`, so every slow test runs; then `task test:integration` and `task test:e2e` | unscoped `forge lint` (golangci-lint, buf, the frontends), `go vet`, `task generate:check`, `task generate:docs:check` |
 
 Nothing the merge gate skips is deleted; it runs in the release gate, and a

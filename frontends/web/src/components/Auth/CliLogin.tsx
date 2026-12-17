@@ -338,9 +338,10 @@ export function CliLogin() {
         variant="primary"
         className="flex-1"
         disabled={busy || !orgReady}
+        loading={busy && phase.decision === "approve"}
         onClick={() => void decide("approve")}
       >
-        {busy && phase.decision === "approve" ? <Loader2 className="w-4 h-4 animate-spin" /> : "Approve"}
+        Approve
       </Button>
     </div>
   );

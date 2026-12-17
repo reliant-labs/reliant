@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -45,7 +46,7 @@ func TestEmitToolCallStatus_SpawnLifecycleIsDurable(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	activityInstance := NewEmitToolCallStatusActivity(h.Repo())
+	activityInstance := NewEmitToolCallStatusActivity(rowreads.WithRepo(h.Repo()))
 	toolCallID := "toolu_" + uuid.New().String()
 	childWorkflowID := "wf-" + uuid.New().String()
 
@@ -60,7 +61,7 @@ func TestEmitToolCallStatus_SpawnLifecycleIsDurable(t *testing.T) {
 	}, &out))
 	assert.True(t, out.Success)
 
-	call, err := h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err, "an executing spawn must be durable immediately")
 	assert.Equal(t, core.ToolCallStatusExecuting, call.Status)
 	require.NotNil(t, call.StartedAt)
@@ -79,7 +80,7 @@ func TestEmitToolCallStatus_SpawnLifecycleIsDurable(t *testing.T) {
 		Input:           `{"prompt":"do the thing","preset":"researcher"}`,
 	}, &out))
 
-	call, err = h.Repo().GetToolCall(ctx, toolCallID)
+	call, err = rowreads.Of(h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCompleted, call.Status)
 	require.NotNil(t, call.CompletedAt, "COMPLETED without completed_at violates the CHECK constraint")
@@ -104,7 +105,7 @@ func TestEmitToolCallStatus_LiveEventCarriesChildWorkflowID(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	activityInstance := NewEmitToolCallStatusActivity(h.Repo())
+	activityInstance := NewEmitToolCallStatusActivity(rowreads.WithRepo(h.Repo()))
 	toolCallID := "toolu_" + uuid.New().String()
 	childWorkflowID := "wf-" + uuid.New().String()
 
@@ -144,7 +145,7 @@ func TestEmitToolCallStatus_SpawnFailureIsDurable(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	activityInstance := NewEmitToolCallStatusActivity(h.Repo())
+	activityInstance := NewEmitToolCallStatusActivity(rowreads.WithRepo(h.Repo()))
 	toolCallID := "toolu_" + uuid.New().String()
 
 	var out EmitToolCallStatusOutput
@@ -155,7 +156,7 @@ func TestEmitToolCallStatus_SpawnFailureIsDurable(t *testing.T) {
 		ChatID: chatID, ToolCallID: toolCallID, ToolName: "spawn", Status: "failed",
 	}, &out))
 
-	call, err := h.Repo().GetToolCall(ctx, toolCallID)
+	call, err := rowreads.Of(h.Repo()).GetToolCall(ctx, toolCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusFailed, call.Status)
 	require.NotNil(t, call.CompletedAt)
@@ -170,7 +171,7 @@ func TestEmitToolCallStatus_RetryIsIdempotent(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	activityInstance := NewEmitToolCallStatusActivity(h.Repo())
+	activityInstance := NewEmitToolCallStatusActivity(rowreads.WithRepo(h.Repo()))
 	toolCallID := "toolu_" + uuid.New().String()
 
 	input := EmitToolCallStatusInput{
@@ -196,7 +197,7 @@ func TestEmitToolCallStatus_UnknownStatusWritesNothing(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	activityInstance := NewEmitToolCallStatusActivity(h.Repo())
+	activityInstance := NewEmitToolCallStatusActivity(rowreads.WithRepo(h.Repo()))
 	toolCallID := "toolu_" + uuid.New().String()
 
 	var out EmitToolCallStatusOutput
@@ -218,7 +219,7 @@ func TestEmitToolCallStatus_StillEmitsChatUpdate(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	activityInstance := NewEmitToolCallStatusActivity(h.Repo())
+	activityInstance := NewEmitToolCallStatusActivity(rowreads.WithRepo(h.Repo()))
 	toolCallID := "toolu_" + uuid.New().String()
 
 	var out EmitToolCallStatusOutput
