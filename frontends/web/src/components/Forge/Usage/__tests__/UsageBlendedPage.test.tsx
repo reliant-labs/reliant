@@ -89,7 +89,8 @@ describe("UsageBlendedPage", () => {
     renderBlended(UsageBlendedPage, { kind: "usage" }, "/forge/p/shop/usage?only=blog");
     const headline = await screen.findByTestId("usage-headline");
     expect(headline).toHaveTextContent("$4.00");
-    expect(within(screen.getByTestId("usage-by-app")).queryByTestId("usage-by-app-shop")).toBeNull();
+    // One app is all of the total: no "By app" split.
+    expect(screen.queryByTestId("usage-by-app")).toBeNull();
     expect(reads.cost).not.toContain("shop");
   });
 });

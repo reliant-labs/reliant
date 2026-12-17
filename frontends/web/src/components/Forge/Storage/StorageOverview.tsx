@@ -16,7 +16,7 @@ import { withSearch } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import { consolePath } from "../Console/paths";
-import { AppTag, BlendHeader, useBlendScope, type BlendedApp } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, type BlendedApp } from "../Console/blend";
 import type { SeveralApp } from "../Console/severalProjects";
 import type { StorageBucket } from "@/services/controlPlane/storageBrowser/storageBrowserApi";
 import { useBrowsableBucketLists, useBrowsableBuckets } from "./useStorageBrowser";
@@ -145,6 +145,7 @@ export function StorageAcrossProjects({ apps, mode }: { apps: readonly SeveralAp
     .flatMap(({ app, env }, i) => (lists[i]?.data?.buckets ?? []).map((bucket) => ({ app, envName: env.name, bucket })))
     // The unreachable first: the buckets that need someone; the rest in the apps' order.
     .sort((a, b) => Number(a.bucket.reachable) - Number(b.bucket.reachable));
+  const tagged = blendTagged(scope);
   return (
     <div className="min-w-0 space-y-6" data-testid="console-storage" data-mode="several">
       <BlendHeader title="Storage" scope={scope} meta={loading ? undefined : <span className="text-ui text-ink-muted">{`${buckets.length} ${buckets.length === 1 ? "bucket" : "buckets"} · databases are on Data`}</span>} />
@@ -154,13 +155,13 @@ export function StorageAcrossProjects({ apps, mode }: { apps: readonly SeveralAp
         ) : buckets.length === 0 ? (
           <EmptyRow>{scope.shown.length === 0 ? "None of these apps is deployed in this environment." : "None of these apps declares a bucket here."}</EmptyRow>
         ) : (
-          <BucketTable showApp>
+          <BucketTable showApp={tagged}>
             {buckets.map(({ app, envName, bucket }) => (
               <BucketRow
                 key={`${app.key}/${envName}/${bucket.name}`}
                 bucket={bucket}
                 envName={envName}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "storage" })} />}
+                lead={tagged ? <AppTag app={app} href={consolePath(app.app, { kind: "storage" })} /> : undefined}
                 testId={`storage-bucket-${app.app}-${envName}-${bucket.name}`}
                 href={withSearch(consolePath(app.app, { kind: "storage" }), { env: envName, bucket: bucket.name })}
               />

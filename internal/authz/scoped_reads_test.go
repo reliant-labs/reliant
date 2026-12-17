@@ -91,7 +91,8 @@ var userScopedReads = map[string]string{
 	// ListSettingsByKey left the facade for internal/rowreads (presets.go,
 	// settings.go): still personal, and owner-scoped there
 	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
-	"ListVisibilityOverrides": readPersonal,
+	// ListVisibilityOverrides left for internal/rowreads (visibility.go) the
+	// same way (TestVisibilityOverridesAreTheirOwnersOnly).
 
 	// The machine-registry reads (ListDaemonsByMachineFingerprint, which the
 	// registration resolver authorizes match by match with CanWriteMachine,

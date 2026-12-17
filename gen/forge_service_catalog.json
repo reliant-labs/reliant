@@ -95483,9 +95483,7 @@
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Attachments",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -96655,9 +96653,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

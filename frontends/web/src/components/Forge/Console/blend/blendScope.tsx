@@ -190,6 +190,15 @@ export function BlendNotes({ scope }: { scope: Pick<BlendScope, "undeployed" | "
   );
 }
 
+/**
+ * Whether a blended page names each item's app (an AppTag, an App column):
+ * only when it shows more than one. With one app shown (`?only=`, or a group
+ * with one deployed app) every tag would say the same thing the header does.
+ */
+export function blendTagged(scope: Pick<BlendScope, "shown">): boolean {
+  return scope.shown.length > 1;
+}
+
 /** A blended page's facts: "5 apps in prod", "One app in all environments". */
 export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { needsDeploy?: boolean }): string {
   const count = scope.shown.length;

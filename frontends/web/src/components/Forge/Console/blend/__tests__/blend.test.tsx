@@ -15,7 +15,7 @@ import type { AppEnv, AppSummary } from "@/services/forge/apps";
 
 vi.mock("@/fixtures/scope", () => ({ AppScopeProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
-const { BLEND_MAX_APPS, BlendNotes, blendApps, blendFacts, envNamesOf, mergeTagged, sameFields, useFanOut } = await import("..");
+const { BLEND_MAX_APPS, BlendNotes, blendApps, blendFacts, blendTagged, envNamesOf, mergeTagged, sameFields, useFanOut } = await import("..");
 
 const app = (name: string, deployed = true) => ({ key: `p-${name}`, name, app: name, deployed });
 
@@ -95,6 +95,14 @@ describe("BlendNotes and facts", () => {
     expect(blendFacts({ shown: [{ ...app("a"), summary: undefined, envs: [] }, { ...app("b"), summary: undefined, envs: [] }], env: "prod", only: undefined })).toBe("2 apps in prod");
     expect(blendFacts({ shown: [], env: "all", only: "a" })).toBe("One app in all environments");
     expect(blendFacts({ shown: [{ ...app("a"), summary: undefined, envs: [] }], env: "prod", only: undefined, needsDeploy: false })).toBe("1 app");
+  });
+
+  it("tags each item with its app only when more than one app is shown", () => {
+    const shown = (...names: string[]) => names.map((name) => ({ ...app(name), summary: undefined, envs: [] }));
+    expect(blendTagged({ shown: shown("a", "b") })).toBe(true);
+    // One app (the filter, or a group with one deployed app): the header names it, every tag would repeat it.
+    expect(blendTagged({ shown: shown("a") })).toBe(false);
+    expect(blendTagged({ shown: [] })).toBe(false);
   });
 
   it("lists every app's environment names, prod first", () => {

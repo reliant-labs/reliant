@@ -228,6 +228,9 @@ describe("Services across several apps", () => {
     state.search = { env: "prod", only: "shop" };
     renderPage(<ServicesAcrossProjects apps={APPS} mode="many" />);
     expect(rowIds("services-row-")).toEqual(["services-row-shop-shop-api"]);
+    // One app shown: no App column.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "App" })).toBeNull();
   });
 });
 

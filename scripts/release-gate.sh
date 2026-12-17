@@ -74,7 +74,9 @@
 #   generate     task generate:check  (pinned forge generate is a no-op, + conventions)
 #   docs         task generate:docs:check
 #   lint         forge lint --no-fix --skip-frontends, UNSCOPED: golangci
-#                over the module, buf lint, every whole-project lane; then the
+#                over the module (untagged, then a pass per build tag that
+#                gates files: e2e, integration, replayfixtures, ...; forge's
+#                golangci lane does both), buf lint, every whole-project lane; then the
 #                static-export and seo lanes by name. The frontends' eslint
 #                and typecheck lanes are covered by webbuild's lint and
 #                production renderer build. Its lane timings go into the
