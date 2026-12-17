@@ -341,7 +341,7 @@ func coreSectionHeading(ns string) string {
 		return "## General"
 	}
 	name := ns
-	for _, b := range BuiltinNamespaces {
+	for _, b := range BuiltinNamespaces() {
 		if b.Name == ns {
 			name = b.DisplayName
 		}

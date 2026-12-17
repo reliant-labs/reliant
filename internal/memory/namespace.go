@@ -27,8 +27,10 @@ const MaxReadNamespaces = mempolicy.MaxReadNamespaces
 // BuiltinNamespace is a namespace Reliant ships, with what the UI shows for it.
 type BuiltinNamespace = mempolicy.BuiltinNamespace
 
-// BuiltinNamespaces is the registry, in the order the Memory page lists them.
-var BuiltinNamespaces = mempolicy.BuiltinNamespaces
+// BuiltinNamespaces returns the registry, in the order the Memory page lists them.
+func BuiltinNamespaces() []BuiltinNamespace {
+	return append([]BuiltinNamespace(nil), mempolicy.BuiltinNamespaces...)
+}
 
 // Policy is where a run's memory reads from and writes to.
 type Policy = mempolicy.Policy

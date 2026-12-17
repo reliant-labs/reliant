@@ -56,6 +56,20 @@ type WorkflowToolOption func(*workflowToolOptions)
 
 type workflowToolOptions struct {
 	secrets DeclaredSecretFiler
+	// gtmTemplates reads a GTM workflow template's definition, for
+	// create_workflow's gtm_template. Nil: the parameter is refused.
+	gtmTemplates GTMTemplateSource
+}
+
+// GTMTemplateSource returns the definition of the caller's org's GTM
+// workflow template key, or an error for the model.
+type GTMTemplateSource func(ctx *rctx.ToolContext, key string) (string, error)
+
+// WithGTMTemplateSource lets create_workflow start from a GTM workflow
+// template (gtm_template), read on the server, so a template larger than an
+// agent can copy through a tool call can still become a workflow.
+func WithGTMTemplateSource(src GTMTemplateSource) WorkflowToolOption {
+	return func(o *workflowToolOptions) { o.gtmTemplates = src }
 }
 
 // WithDeclaredSecretFiler files a saved workflow's mint: and request: asks.
