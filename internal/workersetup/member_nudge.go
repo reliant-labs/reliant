@@ -62,7 +62,7 @@ func sweepMemberNudges(ctx context.Context, ledger memberNudgeStore, nudger Memb
 			continue
 		}
 		answer, err := nudger.NotifyMemberUnreadNotices(ctx, controlplane.MemberUnreadNotice{OrgID: d.OrgID, UserID: d.UserID, Unread: d.Unread, Day: day})
-		outcome := ""
+		var outcome string
 		switch {
 		case errors.Is(err, controlplane.ErrOrgNotifyUnsupported):
 			outcome = "unsupported"

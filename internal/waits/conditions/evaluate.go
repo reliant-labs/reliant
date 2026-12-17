@@ -37,6 +37,8 @@ type Env struct {
 	Owner string
 	// Now is the evaluation's time.
 	Now time.Time
+	// LocalOnly preserves remote states without attempting GitHub reads.
+	LocalOnly bool
 }
 
 // LeafState is one condition's progress as last evaluated: one element of
@@ -109,7 +111,12 @@ func Evaluate(ctx context.Context, env Env, mode core.WaitMode, leaves []*relian
 		}
 	}
 	res := Result{States: states, ErrIndex: -1, Errors: make([]error, len(leaves))}
+	remoteSkipped := false
 	for _, i := range order {
+		if env.LocalOnly && leaves[i].GetTimeAt() == nil {
+			remoteSkipped = true
+			continue
+		}
 		st, err := EvaluateLeaf(ctx, env, leaves[i], states[i])
 		states[i] = st
 		if err != nil {
@@ -125,7 +132,7 @@ func Evaluate(ctx context.Context, env Env, mode core.WaitMode, leaves []*relian
 		}
 	}
 	if mode == core.WaitModeAll && len(leaves) > 0 {
-		res.Met = res.Err == nil
+		res.Met = res.Err == nil && !remoteSkipped
 		for _, st := range states {
 			res.Met = res.Met && st.Met
 		}

@@ -506,7 +506,7 @@ func (p *Purger) exec(ctx context.Context, s step, userID string) (int64, error)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return 0, nil
+		return 0, fmt.Errorf("accountpurge: %s: rows affected: %w", s.name, err)
 	}
 	return n, nil
 }

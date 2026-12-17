@@ -285,6 +285,13 @@ type RunCommandRequest struct {
 	// tool input. 0 keeps the kernel's 100; a daemon older than the field
 	// ignores it, and an older server never sends it.
 	CPUWeight int `json:"cpu_weight,omitempty"`
+	// CPUTier is the CPU tier of the run the command belongs to
+	// (internal/cputier): on a machine with tiers (daemon setting
+	// cpu_tiers) its cgroup goes under the tier's, or under "default" when
+	// the machine does not configure the tier. Built by the server from
+	// the run, never from tool input. "" is "default"; a daemon older than
+	// the field ignores it, and an older server never sends it.
+	CPUTier string `json:"cpu_tier,omitempty"`
 	// SecretEnv are stored secrets for this one approved command, each value
 	// sealed to the ephemeral key the daemon made for it (exec.prepare). The
 	// daemon refuses it unless Argv is set, never runs it in the background,

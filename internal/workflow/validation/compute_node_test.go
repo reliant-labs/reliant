@@ -121,3 +121,22 @@ edges:
 `)
 	assert.NotEmpty(t, errs, "a compute node reads only what ran before it")
 }
+
+// workflow.continuation is part of the checked workflow.* type: an entry route
+// on it validates clean, and a misspelling is caught at save time.
+func TestComputeValidation_WorkflowContinuationIsTyped(t *testing.T) {
+	src := func(expr string) string {
+		return `
+name: route
+entry: [route]
+nodes:
+  - id: route
+    type: compute
+    outputs:
+      step: "{{ ` + expr + ` }}"
+`
+	}
+	assert.Empty(t, computeFindings(t, src("workflow.continuation ? 'qa' : 'gather'")))
+	errs := computeFindings(t, src("workflow.contination ? 'qa' : 'gather'"))
+	assert.True(t, hasFinding(errs, "outputs.step"), "a misspelled field is caught: %v", messages(errs))
+}

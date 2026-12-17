@@ -92,7 +92,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 	})
 	require.NoError(t, err)
 	e.resolver = resolver
-	e.loads = NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	e.loads = NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	e.statuses = NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	return e
 }

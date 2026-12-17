@@ -555,6 +555,16 @@ func TestListRuns_FiltersByStateAndReportsEachRunsRootState(t *testing.T) {
 	assert.Contains(t, all.Content, "[failed]")
 	assert.Contains(t, all.Content, "[completed]")
 
+	// The structured half is what an invoke_tool node's data holds.
+	var meta ListRunsResponseMetadata
+	require.NoError(t, json.Unmarshal([]byte(all.Metadata), &meta))
+	states := map[string]string{}
+	for _, run := range meta.Runs {
+		states[run.RunID] = run.State
+	}
+	assert.Equal(t, "failed", states[ids["failed"]])
+	assert.Equal(t, "paused", states[ids["paused"]])
+
 	bad := callRunTool(t, NewListRunsTool(WithChats(repo)), callerRC(callerID, "tc3"), ListRunsToolName, ListRunsParams{State: "bogus"})
 	assert.True(t, bad.IsError)
 }

@@ -512,6 +512,7 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		// The cpu.weight its run declared (placement.cpu_weight), for the
 		// command's cgroup. Server-built.
 		CPUWeight: rctx.CPUWeight,
+		CPUTier:   rctx.CPUTier,
 	}
 	req.WritableCheckouts, req.WritableCheckoutsScope = workflowWritableCheckouts(rctx, params)
 	if credentials == daemonpolicy.CredentialsNone {

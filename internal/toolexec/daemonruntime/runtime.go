@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -348,6 +349,9 @@ type Guards struct {
 	// daemon's own (proctree, memory.go); zero fields derive, negative sets
 	// none.
 	Memory proctree.MemoryBounds
+	// CPUTiers is the weight of each CPU tier's cgroup (cputier.Parse);
+	// nil makes no tiers.
+	CPUTiers cputier.Weights
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
@@ -811,6 +815,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
 		Memory:         guards.Memory,
+		CPUTiers:       guards.CPUTiers,
 		WorktreeRoots:  goTreeRoots(worktreereclaim.DefaultRoot),
 		ScratchRoots:   goTreeRoots(idlereclaim.DefaultScratchRoot),
 	})
