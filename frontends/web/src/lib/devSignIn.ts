@@ -47,6 +47,7 @@ export const DEV_REFRESH_TOKEN = "dev-sign-in-cannot-refresh";
 
 /** True only in a Vite dev server started with VITE_DEV_SIGN_IN=true. */
 export function devSignInEnabled(): boolean {
+  // forge:lint-disable-next-line forgeconv-frontend-process-env: build-time on purpose: dev sign-in is compiled out of every non-dev bundle and must never be switchable by runtime config
   return import.meta.env.DEV && import.meta.env.VITE_DEV_SIGN_IN === "true";
 }
 

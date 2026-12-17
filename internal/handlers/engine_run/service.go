@@ -48,7 +48,7 @@ type Deps struct {
 	EndUsers EndUsers
 	// Gate answers whether an org holds Reliant Engine
 	// (featuregate.NewEntitled over control-plane's org entitlements).
-	Gate featuregate.Gate
+	Gate Gate
 	// Admission admits a new run's org before StartRun starts it
 	// (internal/engineadmission): it refuses an org with no Engine rate or
 	// a wallet that cannot cover a node execution. A deployment with no

@@ -763,6 +763,8 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the token authority whose grants say which orgs' runs
 		// are metered as Engine runs.
 		Authority: g.TokenAuthority(),
+		// ... and the webhook delivery activities' one outbound boundary.
+		WebhookSender: g.WebhookoutSender(),
 	})
 }
 

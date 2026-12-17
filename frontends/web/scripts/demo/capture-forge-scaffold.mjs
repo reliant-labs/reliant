@@ -176,8 +176,11 @@ function scrubber(work) {
     }
   };
   add(work, "~");
+  // forge:lint-disable-next-line forgeconv-frontend-process-env: a Node script run on the developer's machine, never bundled; it redacts this machine's own paths
   add(process.env.GOMODCACHE || safe(() => execFileSync("go", ["env", "GOMODCACHE"]).toString().trim()), "~/go/pkg/mod");
+  // forge:lint-disable-next-line forgeconv-frontend-process-env: a Node script run on the developer's machine, never bundled; it redacts this machine's own paths
   add(process.env.XDG_CACHE_HOME, "~/.cache");
+  // forge:lint-disable-next-line forgeconv-frontend-process-env: a Node script run on the developer's machine, never bundled; it redacts this machine's own paths
   add(process.env.HOME || homedir(), "~");
   pairs.sort((a, b) => b[0].length - a[0].length);
   const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;

@@ -235,9 +235,6 @@ func personGatedServer(t *testing.T, fake *fakeRegistry, p *fat.Principal, write
 				return nil
 			},
 			ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) { return nil, nil },
-			GetMachinePoolByNameFunc: func(context.Context, string, string) (*core.MachinePool, error) {
-				return nil, core.ErrMachinePoolNotFound
-			},
 			ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 				return nil, nil
 			},

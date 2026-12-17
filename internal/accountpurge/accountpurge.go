@@ -86,7 +86,7 @@ type Credentials interface {
 // Deps are what a Purger runs on.
 type Deps struct {
 	// DB is the forge ORM handle the purge's transaction opens on.
-	DB orm.Context
+	DB DB
 	// Automation, Accounts and Connections own the person's credential rows: automation tokens,
 	// provider accounts and their grants, and connections with their OAuth flows and events.
 	// Every table that holds a credential belongs to exactly one of them; a new one is added here

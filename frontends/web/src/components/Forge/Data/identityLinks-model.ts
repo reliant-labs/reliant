@@ -11,6 +11,7 @@ import { encodeFilter, type DataSearch } from "./dataUrl-model";
 // deprecated fallback, read only when config.js leaves the key unset, so a
 // bundle built with it keeps its behavior until its deploy sets the key.
 export function identityDataLinksEnabled(): boolean {
+  // forge:lint-disable-next-line forgeconv-frontend-process-env: the deprecated build-time fallback above, read only when runtime config leaves IDENTITY_DATA_LINKS unset
   const setting = loadConfig().IDENTITY_DATA_LINKS || import.meta.env.VITE_IDENTITY_DATA_LINKS;
   return setting !== "disabled";
 }

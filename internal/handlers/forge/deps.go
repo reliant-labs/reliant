@@ -17,7 +17,6 @@ import (
 // default resolution: the path it carries is that machine's path, and on any
 // other machine it names nothing. *toolexec.NATSDaemonRouter satisfies it.
 type Router interface {
-	SendDaemonCommand(ctx context.Context, userID, commandType string, payload []byte, timeoutMs int32) ([]byte, error)
 	// SendDaemonCommandToDaemon sends to the machine holding the checkout.
 	SendDaemonCommandToDaemon(ctx context.Context, userID, daemonID, commandType string, payload []byte, timeoutMs int32) ([]byte, error)
 	// PlacementDaemonID ranks the machines holding a checkout the way the

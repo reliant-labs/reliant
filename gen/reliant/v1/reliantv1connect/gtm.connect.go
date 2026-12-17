@@ -498,7 +498,7 @@ type GtmServiceClient interface {
 	// (/api/gtm/assets/{id}/content), whichever the storage work (PR-13)
 	// settles on. A PENDING asset is FailedPrecondition. Not a cacheable
 	// read: every call mints a new URL, a bearer secret until it expires.
-	// forge:mutation: mints a short-lived download URL on every call
+	// forge:mutation — mints a short-lived download URL on every call
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
@@ -781,10 +781,13 @@ type GtmServiceClient interface {
 	// workflow and its activations are untouched.
 	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
 	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults first.
+	// seeding the defaults first. Declared NO_SIDE_EFFECTS though that read
+	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
+	// NOTHING, and a refresh only moves a still-seeded row to the newer seed),
+	// and no reliant client enables Connect's useHttpGet.
 	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
 	// GetWorkflowTemplate returns one template by key, seeding as
-	// ListWorkflowTemplates does.
+	// ListWorkflowTemplates does (NO_SIDE_EFFECTS for the same reason).
 	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
 	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
 	// A person's act: an agent is PermissionDenied. The definition must be
@@ -863,6 +866,7 @@ type GtmServiceClient interface {
 	// needs_response; anyone else gets the stored copy and refresh_note. A
 	// view by the sender also fills in the thread id of an email sent before
 	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: calls out and writes: with refresh it reads the sender's Gmail and stores the messages it has not seen, and a view backfills the thread id
 	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
 	// DismissItemResponse is a person's "no response needed" on a sent
 	// email: needs_response clears until a newer reply arrives. A person's
@@ -921,7 +925,9 @@ type GtmServiceClient interface {
 	// attempts reset. A person's act: an agent is PermissionDenied.
 	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
 	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
-	// defaults (disabled) first.
+	// defaults (disabled) first. Declared NO_SIDE_EFFECTS though that read
+	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
+	// NOTHING) and no reliant client enables Connect's useHttpGet.
 	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
 	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
 	// revision read; the mapping is validated. Enabling one disables the
@@ -1464,12 +1470,14 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListWorkflowTemplatesProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		getWorkflowTemplate: connect.NewClient[v1.GetWorkflowTemplateRequest, v1.GetWorkflowTemplateResponse](
 			httpClient,
 			baseURL+GtmServiceGetWorkflowTemplateProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		upsertWorkflowTemplate: connect.NewClient[v1.UpsertWorkflowTemplateRequest, v1.UpsertWorkflowTemplateResponse](
@@ -1703,6 +1711,7 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListCrmConnectorsProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListCrmConnectors")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		upsertCrmConnector: connect.NewClient[v1.UpsertCrmConnectorRequest, v1.UpsertCrmConnectorResponse](
@@ -2811,7 +2820,7 @@ type GtmServiceHandler interface {
 	// (/api/gtm/assets/{id}/content), whichever the storage work (PR-13)
 	// settles on. A PENDING asset is FailedPrecondition. Not a cacheable
 	// read: every call mints a new URL, a bearer secret until it expires.
-	// forge:mutation: mints a short-lived download URL on every call
+	// forge:mutation — mints a short-lived download URL on every call
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
@@ -3094,10 +3103,13 @@ type GtmServiceHandler interface {
 	// workflow and its activations are untouched.
 	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
 	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults first.
+	// seeding the defaults first. Declared NO_SIDE_EFFECTS though that read
+	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
+	// NOTHING, and a refresh only moves a still-seeded row to the newer seed),
+	// and no reliant client enables Connect's useHttpGet.
 	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
 	// GetWorkflowTemplate returns one template by key, seeding as
-	// ListWorkflowTemplates does.
+	// ListWorkflowTemplates does (NO_SIDE_EFFECTS for the same reason).
 	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
 	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
 	// A person's act: an agent is PermissionDenied. The definition must be
@@ -3176,6 +3188,7 @@ type GtmServiceHandler interface {
 	// needs_response; anyone else gets the stored copy and refresh_note. A
 	// view by the sender also fills in the thread id of an email sent before
 	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: calls out and writes: with refresh it reads the sender's Gmail and stores the messages it has not seen, and a view backfills the thread id
 	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
 	// DismissItemResponse is a person's "no response needed" on a sent
 	// email: needs_response clears until a newer reply arrives. A person's
@@ -3234,7 +3247,9 @@ type GtmServiceHandler interface {
 	// attempts reset. A person's act: an agent is PermissionDenied.
 	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
 	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
-	// defaults (disabled) first.
+	// defaults (disabled) first. Declared NO_SIDE_EFFECTS though that read
+	// seeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO
+	// NOTHING) and no reliant client enables Connect's useHttpGet.
 	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
 	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
 	// revision read; the mapping is validated. Enabling one disables the
@@ -3773,12 +3788,14 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListWorkflowTemplatesProcedure,
 		svc.ListWorkflowTemplates,
 		connect.WithSchema(gtmServiceMethods.ByName("ListWorkflowTemplates")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceGetWorkflowTemplateHandler := connect.NewUnaryHandler(
 		GtmServiceGetWorkflowTemplateProcedure,
 		svc.GetWorkflowTemplate,
 		connect.WithSchema(gtmServiceMethods.ByName("GetWorkflowTemplate")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceUpsertWorkflowTemplateHandler := connect.NewUnaryHandler(
@@ -4012,6 +4029,7 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListCrmConnectorsProcedure,
 		svc.ListCrmConnectors,
 		connect.WithSchema(gtmServiceMethods.ByName("ListCrmConnectors")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceUpsertCrmConnectorHandler := connect.NewUnaryHandler(
