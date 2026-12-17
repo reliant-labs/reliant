@@ -14,12 +14,12 @@ import { CONFIG } from './visual/harness'
 //   cd frontends/web && npx vite --port 5199 --strictPort &      # your own, stop it by PID
 //   GROUP_SHOTS=1 BASE_URL=http://127.0.0.1:5199 npx playwright test e2e/group-console-shots.spec.ts --project=chromium
 //
-// GROUP_SHOTS_DIR  where the PNGs go (default: the group-console scratch dir)
+// GROUP_SHOTS_DIR  where the PNGs go (default: test-results/group-console-shots)
 // GROUP_SHOTS_PAGES  comma list of page ids to capture (default: all)
 // GROUP_SHOTS_ENV / GROUP_SHOTS_SCOPE  the env switch (default prod) and scope (group | all | a,b)
 // GROUP_SHOTS_DARK=1  dark mode;  GROUP_SHOTS_HEIGHT  viewport height (default 1700: the console scrolls inside the window)
 
-const DIR = process.env.GROUP_SHOTS_DIR || '/home/workspace/.reliant/scratch/6e81f2f7-327d-5645-a11b-399efe7e5c7f/group-console-shots'
+const DIR = process.env.GROUP_SHOTS_DIR || join('test-results', 'group-console-shots')
 const ALL = ['overview', 'releases', 'tests', 'services', 'environments', 'activity', 'tests-coverage', 'tests-runs', 'tests-flaky', 'secrets', 'domains', 'data', 'auth', 'storage', 'usage', 'runbooks', 'vulnerabilities', 'sboms', 'experiments', 'analytics', 'events', 'dashboards']
 const PAGES = (process.env.GROUP_SHOTS_PAGES || ALL.join(',')).split(',').filter(Boolean)
 const ENV = process.env.GROUP_SHOTS_ENV || 'prod'
@@ -38,7 +38,11 @@ test.describe('group console screenshots', () => {
     )
   })
 
-  mkdirSync(DIR, { recursive: true })
+  // In beforeAll, never at collection: a skipped (not opted-in) run must not touch the disk,
+  // and collection runs for every suite that loads this file.
+  test.beforeAll(() => {
+    mkdirSync(DIR, { recursive: true })
+  })
 
   for (const id of PAGES) {
     test(`group console: ${id}`, async ({ page }) => {

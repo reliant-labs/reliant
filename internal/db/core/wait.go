@@ -110,11 +110,11 @@ func (w *Wait) WaitedFor(now time.Time) time.Duration {
 func FormatWaited(d time.Duration) string {
 	d = d.Round(time.Second)
 	days := d / (24 * time.Hour)
-	d -= days * 24 * time.Hour
+	d %= 24 * time.Hour
 	hours := d / time.Hour
-	d -= hours * time.Hour
+	d %= time.Hour
 	minutes := d / time.Minute
-	seconds := (d - minutes*time.Minute) / time.Second
+	seconds := (d % time.Minute) / time.Second
 	switch {
 	case days > 0:
 		return fmt.Sprintf("%dd%dh", days, hours)
