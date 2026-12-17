@@ -86,7 +86,7 @@ func TestModelEndpointE2E(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(repo))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(repo)))
 	daemonCtx, stopDaemon := context.WithCancel(context.Background())
 	daemonDone := make(chan error, 1)
 	go func() {
@@ -173,7 +173,7 @@ func TestModelEndpointE2E(t *testing.T) {
 	}
 
 	spec := &handlers.LocalModelSpec{
-		Directory: local.NewRepoDirectory(repo, store.NewModelEndpointExtStore(repo.ORM())),
+		Directory: local.NewRepoDirectory(rowreads.Of(repo), store.NewModelEndpointExtStore(repo.ORM())),
 		Transport: func(userID, daemon, endpoint string) http.RoundTripper {
 			return toolexec.NewLocalModelTransport(router, userID, daemon, endpoint)
 		},

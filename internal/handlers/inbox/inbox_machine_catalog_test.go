@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -40,7 +41,7 @@ func TestListInbox_ActivationOnAMachineWithoutItsWorkflowIsBroken(t *testing.T) 
 	defaultID, cicdID := uuid.NewString(), uuid.NewString()
 	for id, host := range map[string]string{defaultID: "default", cicdID: "cicd"} {
 		h := host
-		require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &h}))
+		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &h}))
 	}
 	push := func(daemonID string, at int64, workflows []config.StoredWorkflow) {
 		t.Helper()
@@ -93,7 +94,7 @@ func TestListInbox_ActivationWhoseWorkflowDoesNotParseIsBroken(t *testing.T) {
 	f := newInboxFixture(t)
 	cicdID := uuid.NewString()
 	host := "cicd"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
 	const brokenPath = ".reliant/workflows/release.yaml"
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
 		{Slug: "release", Name: "release", RelativePath: "control-plane/.reliant/workflows/release.yaml", YAMLContent: releaseWorkflow},
