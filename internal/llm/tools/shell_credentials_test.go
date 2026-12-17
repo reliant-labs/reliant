@@ -85,6 +85,26 @@ func TestShellTool_SendsTheRunsCPUWeight(t *testing.T) {
 	}
 }
 
+// The run's CPU tier (server-built, rctx.CPUTier) reaches the daemon the same
+// way; a call whose run has none sends none.
+func TestShellTool_SendsTheRunsCPUTier(t *testing.T) {
+	for _, bg := range []bool{false, true} {
+		d := &requestRecordingDaemon{}
+		tc := &rctx.ToolContext{Context: context.Background(), ChatID: "chat-1", Project: &rctx.Project{ID: "p", Checkout: "/work/p"}, Daemon: d, CPUTier: "pr"}
+		if _, err := (&shellTool{}).Execute(tc, ShellParams{Command: "ls", RunInBackground: bg}); err != nil {
+			t.Fatal(err)
+		}
+		if len(d.reqs) != 1 || d.reqs[0].CPUTier != "pr" {
+			t.Fatalf("background=%v: requests %+v, want one with cpu tier pr", bg, d.reqs)
+		}
+	}
+	d, _ := runShellParams(t, ShellParams{Command: "ls"})
+	raw, _ := json.Marshal(d.reqs[0])
+	if strings.Contains(string(raw), `"cpu_tier"`) {
+		t.Fatalf("a call whose run has no tier sent one: %s", raw)
+	}
+}
+
 func TestShellTool_DefaultSendsNoCredentialsSetting(t *testing.T) {
 	d, _ := runShellParams(t, ShellParams{Command: "ls", Env: map[string]string{"A": "b"}})
 	// The caller's env, plus the chat the command runs for (ChatIDEnv) and

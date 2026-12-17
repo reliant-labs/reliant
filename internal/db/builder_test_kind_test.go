@@ -91,7 +91,7 @@ func TestListRuns_BuilderTestsExcludedByDefaultAndIncludedWhenFiltered(t *testin
 	seedListRun(t, repo, listRunSeed{id: "test", workflow: "wf", status: Completed(), at: base.Add(4 * time.Minute), launch: core.TriggerEventKindBuilderTest})
 
 	list := func(kinds ...string) []string {
-		items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50, LaunchKinds: kinds})
+		items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50, LaunchKinds: kinds})
 		require.NoError(t, err)
 		return listRunIDs(items)
 	}

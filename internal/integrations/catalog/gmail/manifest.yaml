@@ -114,9 +114,11 @@ connection:
 #                                 trash_* and mark_*_spam, which are exposed.
 #
 # Attachments by reference: the tools that send or draft mail take each
-# attachment's chat attachment_id where Google takes the base64 content, and
-# the executor reads the bytes server-side (params.from_attachment), so file
-# contents never pass through the model. Reading is attachment.get below:
+# attachment as a chat attachment_id or as the path of a file on the chat's
+# machine where Google takes the base64 content, and the executor reads the
+# bytes itself (params.from_attachment: the attachment from the database, the
+# file through the chat's daemon), so file contents never pass through the
+# model. Reading is attachment.get below:
 # Google's server has no tool that downloads an attachment.
 #
 # Scopes: Google's server needs gmail.readonly, gmail.compose and
@@ -140,7 +142,7 @@ mcp:
     send_message:
       params: &attachment_params
         attachments[].content:
-          from_attachment: { param: attachment_id, filename: filename, mime_type: mimeType }
+          from_attachment: { param: attachment_id, path_param: path, filename: filename, mime_type: mimeType }
     create_draft:
       params: *attachment_params
     update_draft:
@@ -694,9 +696,11 @@ actions:
       gmail__get_message, part_id from Get email), or by attachment_id
       (attachments[].id, or Get email's attachment_id); prefer part_id, since
       Gmail changes attachment ids on every read. Returns the chat
-      attachment_id with the filename, mime_type and size. Pass that
-      attachment_id to read_attachment to read the file, to save_attachment
-      to write it to disk, or as attachments[].attachment_id of
+      attachment_id with the filename, mime_type and size. Give save_to to
+      also write the file to that path on the chat's machine (a new file: an
+      existing one is never replaced), with no save_attachment call needed.
+      Pass that attachment_id to read_attachment to read the file, to
+      save_attachment to write it to disk, or as attachments[].attachment_id of
       gmail__send_message, gmail__create_draft, gmail__update_draft,
       gmail__reply or gmail__forward to attach it to an email. Use it
       whenever the content of an attachment is needed: listing a message's
@@ -710,6 +714,8 @@ actions:
     executor: go:gmail.attachment_get
     tool:
       expose: true
+      # save_to writes to the user's disk: such a call asks for approval.
+      file_write_params: [save_to]
     params:
       type: object
       additionalProperties: false
@@ -748,6 +754,17 @@ actions:
           title: File name
           description: Save the file under this name instead of the attachment's own. Without it an attachment the message no longer names is saved as "attachment".
           examples: ["invoice-october.pdf"]
+        save_to:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          title: Save to
+          description: >-
+            Also write the file to this path on the chat's machine: absolute,
+            or relative to the chat's workspace. It must be a new file; an
+            existing one is never replaced. The chat attachment is stored
+            either way. Needs a chat with a machine connected.
+          examples: ["docs/invoices/invoice-october.pdf"]
         connection: *connection
     output:
       schema:
@@ -759,6 +776,7 @@ actions:
           size: { type: integer, description: The file's size in bytes. }
           message_id: { type: string, description: The Gmail message it came from. }
           part_id: { type: string, description: "The MIME part it came from; empty when only an attachment_id that no part carries any more named it." }
+          saved_to: { type: string, description: "The absolute path the file was written to, when save_to was given and the write succeeded." }
 
 triggers:
   - id: message.received

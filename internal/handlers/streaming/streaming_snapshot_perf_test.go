@@ -378,15 +378,19 @@ func explainSnapshotReads(t *testing.T, raw *sql.DB, chatID string) {
 		"siblings": `SELECT id FROM messages WHERE chat_id = $1 AND thread_id <> $1 AND seq >= 6000
 			AND thread_id NOT IN (SELECT id FROM threads WHERE chat_id = $1 AND origin = 'spawn') ORDER BY seq DESC LIMIT 200`,
 	} {
-		rows, err := raw.Query(`EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) `+strings.ReplaceAll(q, "?0", "$1"), chatID)
-		require.NoError(t, err, name)
-		var plan []string
-		for rows.Next() {
-			var line string
-			require.NoError(t, rows.Scan(&line))
-			plan = append(plan, line)
-		}
-		require.NoError(t, rows.Close())
+		plan := func() []string {
+			rows, err := raw.Query(`EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) `+strings.ReplaceAll(q, "?0", "$1"), chatID)
+			require.NoError(t, err, name)
+			defer rows.Close()
+			var plan []string
+			for rows.Next() {
+				var line string
+				require.NoError(t, rows.Scan(&line))
+				plan = append(plan, line)
+			}
+			require.NoError(t, rows.Err(), name)
+			return plan
+		}()
 		t.Logf("EXPLAIN %s:\n%s", name, strings.Join(plan, "\n"))
 	}
 }

@@ -27,8 +27,8 @@ func TestDecisionsRecordWhoDecided(t *testing.T) {
 			var mu sync.Mutex
 			var deciders []string
 			var updates []map[string]any
-			repo := personRepo()
-			repo.DecideApprovalFunc = func(_ context.Context, _ string, _ int32, _, _, _ *string, decidedBy string) error {
+			repo, writes := personRepo(), personWrites()
+			writes.DecideApprovalFunc = func(_ context.Context, _ string, _ int32, _, _, _ *string, decidedBy string) error {
 				mu.Lock()
 				defer mu.Unlock()
 				deciders = append(deciders, decidedBy)
@@ -44,7 +44,7 @@ func TestDecisionsRecordWhoDecided(t *testing.T) {
 			}
 			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{
 				Logger: slog.Default(), Config: &config.Config{},
-				Repo: repo, Approvals: personApprovals(), Chats: personChats(),
+				Repo: repo, ApprovalWrites: writes, Approvals: personApprovals(), Chats: personChats(),
 				Signals: &approval.MockSignaler{}, Connections: &approval.MockProposalConnections{},
 			}))
 

@@ -298,7 +298,7 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
 		resolved, skipped = nil, nil
 		for _, id := range ids {
-			approval, err := s.deps.Repo.GetApproval(txCtx, id)
+			approval, err := s.deps.ApprovalWrites.GetApproval(txCtx, id)
 			if err != nil {
 				return err
 			}
@@ -333,7 +333,7 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			if d.engine != nil {
 				decidedBy = ""
 			}
-			if err := s.deps.Repo.DecideApproval(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata, decidedBy); err != nil {
+			if err := s.deps.ApprovalWrites.DecideApproval(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata, decidedBy); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
 			}
 			// Approving a capability-grant card is what makes the grant,

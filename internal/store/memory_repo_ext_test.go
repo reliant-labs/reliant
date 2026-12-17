@@ -401,6 +401,7 @@ func TestMemoryRepoExtTakesAReadScope(t *testing.T) {
 			if !found {
 				missing = append(missing, fn.Name.Name)
 			}
+
 		}
 	}
 	sort.Strings(missing)

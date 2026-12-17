@@ -32,6 +32,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
+	"github.com/reliant-labs/reliant/internal/testdocker"
 )
 
 // minioImage is forge's pinned MinIO (pkg/blobstore/s3_integration_test.go).
@@ -62,9 +63,10 @@ func startMinIO(t *testing.T) string {
 	}
 	name := fmt.Sprintf("reliant-gtm-minio-%d", time.Now().UnixNano())
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
-	if out, err := exec.Command("docker", "run", "-d", "--name", name, "-p", "127.0.0.1::9000",
-		"-e", "MINIO_ROOT_USER="+minioUser, "-e", "MINIO_ROOT_PASSWORD="+minioSecret,
-		minioImage, "server", "/data").CombinedOutput(); err != nil {
+	args := append([]string{"run", "-d", "--name", name, "-p", "127.0.0.1::9000"}, testdocker.Labels("reliant-gtm-minio")...)
+	args = append(args, "-e", "MINIO_ROOT_USER="+minioUser, "-e", "MINIO_ROOT_PASSWORD="+minioSecret,
+		minioImage, "server", "/data")
+	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
 		t.Fatalf("docker run: %v\n%s", err, out)
 	}
 	out, err := exec.Command("docker", "port", name, "9000/tcp").Output()

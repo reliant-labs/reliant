@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -758,14 +759,18 @@ func (l *learner) learn(ctx context.Context, r ThreadResult) error {
 			break
 		}
 		key := fmt.Sprintf("%s:%s:%d", l.batchID, l.row.ThreadID, i)
-		done, err := l.applied(ctx, key)
+		before := *l.rep
+		err := l.s.deps.DB.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+			done, err := l.applied(ctx, key)
+			if err != nil || done {
+				return err
+			}
+			return l.decide(ctx, key, d)
+		})
 		if err != nil {
-			return err
+			*l.rep = before
 		}
-		if done {
-			continue
-		}
-		switch err := l.decide(ctx, key, d); {
+		switch {
 		case err == nil:
 		case errors.Is(err, errDropped), svcerr.IsInvalidArgument(err), svcerr.IsPermissionDenied(err),
 			svcerr.IsNotFound(err), errors.Is(err, store.ErrMemoryConflict):
@@ -823,7 +828,7 @@ func (l *learner) decide(ctx context.Context, key string, d CandidateDecision) e
 	case OpNoop:
 		return nil
 	case OpReinforce:
-		row, reinforced, err := store.ReinforceMemoryItem(ctx, l.s.deps.DB, l.owner, target.ID, src,
+		row, reinforced, err := store.ReinforceMemoryItem(ctx, l.s.deps.DB, l.scope, target.ID, src,
 			ConsolidationReinforceStep, l.s.now().Add(ConsolidationRenewal))
 		if err != nil {
 			return err
@@ -831,10 +836,10 @@ func (l *learner) decide(ctx context.Context, key string, d CandidateDecision) e
 		if reinforced {
 			l.rep.Reinforced++
 		}
-		return l.activate(ctx, l.owner, row, false)
+		return l.activate(ctx, l.scope, row, false)
 	case OpSupersede:
 		ns := deref(target.Namespace)
-		w, err := l.s.newWrite(ctx, l.owner, writeInput{
+		w, err := l.s.newWrite(ctx, l.scope, writeInput{
 			actor: l.actor, namespace: ns, kind: f.Kind, subject: subject, body: body, citations: f.Citations,
 			source: SourceConsolidation, untrusted: l.untrusted || target.UntrustedSource, keepScope: target,
 		})
@@ -842,7 +847,7 @@ func (l *learner) decide(ctx context.Context, key string, d CandidateDecision) e
 			return err
 		}
 		w.Source = src
-		if _, err := store.SupersedeMemoryItem(ctx, l.s.deps.DB, l.owner, target.ID, w, false); err != nil {
+		if _, err := store.SupersedeMemoryItem(ctx, l.s.deps.DB, l.scope, target.ID, w, false); err != nil {
 			return classify(err)
 		}
 		l.rep.Superseded++
@@ -865,6 +870,11 @@ func (l *learner) decide(ctx context.Context, key string, d CandidateDecision) e
 	row, deduped, err := store.InsertMemoryItem(ctx, l.s.deps.DB, l.all, w)
 	if err != nil {
 		return classify(err)
+	}
+	if deduped && l.untrusted && !row.UntrustedSource {
+		// Roll the decision back, including its source: external text must
+		// neither renew nor corroborate an existing trusted fact.
+		return errDropped
 	}
 	if deduped {
 		l.rep.Reinforced++
@@ -925,11 +935,7 @@ func (l *learner) resolveTarget(ctx context.Context, d CandidateDecision) (Decis
 	if d.TargetID == "" {
 		return OpAdd, nil, nil
 	}
-	scope := l.owner
-	if op == OpConflict || op == OpDuplicate {
-		scope = l.all
-	}
-	target, err := store.GetMemoryItemScoped(ctx, l.s.deps.DB, scope, d.TargetID)
+	target, err := store.GetMemoryItemScoped(ctx, l.s.deps.DB, l.scope, d.TargetID)
 	if svcerr.IsNotFound(err) {
 		// Not a fact this decision may act on (for a reinforce or supersede,
 		// maybe another person's that the chat reads): the sentence is new,
@@ -938,6 +944,12 @@ func (l *learner) resolveTarget(ctx context.Context, d CandidateDecision) (Decis
 	}
 	if err != nil {
 		return "", nil, err
+	}
+	if (op == OpReinforce || op == OpSupersede) && target.OwnerUserID != l.actor {
+		return OpAdd, nil, nil
+	}
+	if l.untrusted && (op == OpReinforce || op == OpSupersede) && !target.UntrustedSource {
+		return "", nil, errDropped
 	}
 	if target.Status != string(StatusActive) && target.Status != string(StatusCandidate) {
 		return OpAdd, nil, nil
@@ -952,7 +964,7 @@ func (l *learner) resolveTarget(ctx context.Context, d CandidateDecision) (Decis
 // owner's own quoted preference, or a fact two threads taught. scope is the
 // one row was written or found through.
 func (l *learner) activate(ctx context.Context, scope ReadScope, row *store.MemoryItem, quotedAdd bool) error {
-	if row.Status != string(StatusCandidate) || row.AuthorKind != string(AuthorConsolidator) || row.UntrustedSource ||
+	if l.untrusted || row.Status != string(StatusCandidate) || row.AuthorKind != string(AuthorConsolidator) || row.UntrustedSource ||
 		row.Scope == string(ScopeOrg) {
 		return nil
 	}

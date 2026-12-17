@@ -47,7 +47,7 @@ type recordingObservationWriter struct {
 	outcome db.NodeObservationWrite
 }
 
-func (w *recordingObservationWriter) RecordNodeObservation(_ context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error) {
+func (w *recordingObservationWriter) InsertNodeObservation(_ context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.panics {

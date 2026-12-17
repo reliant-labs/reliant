@@ -224,7 +224,7 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 		if existing, err := s.deps.Approvals.GetApprovalByEntityID(ctx, entity); err != nil || existing != nil {
 			return err
 		}
-		if err := s.deps.Cards.CreateApproval(ctx, card); err != nil {
+		if err := s.deps.ApprovalWrites.CreateApproval(ctx, card); err != nil {
 			return fmt.Errorf("create the secret request card: %w", err)
 		}
 		if in.ChatID == "" {
@@ -300,9 +300,13 @@ func (s *Service) FileRefusal(ctx context.Context, in RefusalInput) (*Filed, err
 	if chat == nil || chat.ProjectID == "" {
 		return nil, ErrNotRequestable
 	}
-	src, err := s.deps.Sources.GetRunWorkflowSource(ctx, in.RunID)
+	raw, err := s.deps.Sources.GetWorkflowSourceJSON(ctx, in.RunID)
 	if err != nil {
 		return nil, err
+	}
+	src, err := db.DecodeRunWorkflowSource(raw)
+	if err != nil {
+		return nil, fmt.Errorf("read the workflow source of run %s: %w", in.RunID, err)
 	}
 	if src == nil || src.Root.ClosureDigest == "" {
 		return nil, ErrNotRequestable

@@ -107,6 +107,12 @@ type ToolRequest struct {
 	// (RunCPUWeightContextKey), never in ToolInput. 0 for none.
 	CPUWeight int
 
+	// CPUTier is the CPU tier of the run the call belongs to
+	// (internal/cputier): the daemon starts the commands the call runs
+	// under the machine's cgroup for it. Server-built like CPUWeight
+	// (RunCPUTierContextKey). "" for none.
+	CPUTier string
+
 	// BoundParams names the parameters the run's configuration bound for
 	// this call (tools.ApplyBindings already merged their values into
 	// ToolInput and refused a model value that differs). Only execute_tools

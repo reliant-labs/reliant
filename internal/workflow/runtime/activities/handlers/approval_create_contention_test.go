@@ -80,7 +80,7 @@ func TestApprovalCreate_DoesNotWaitOnAWriterReferencingTheChat(t *testing.T) {
 	require.NoError(t, writer.Commit())
 
 	require.Len(t, f.events(t), 1, "the approval blocks the run: exactly one \"blocked\" event")
-	approval, err := f.h.Repo().GetApproval(context.Background(), out.ApprovalID)
+	approval, err := store.NewApprovalExtStore(f.h.Repo().ORM()).GetApproval(context.Background(), out.ApprovalID)
 	require.NoError(t, err)
 	require.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), approval.Status)
 }

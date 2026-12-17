@@ -14,7 +14,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ece1cc1dc115c2cdeb93db0c7da110e54daa55bb6702e6945399895081cdb688
+// forge:hash=a38209d9a8cfa9474bed70d405efa5806f13e7efa9567ef304f362f56f53b8e7
 
 // MockService is a test mock for the Service interface.
 //
@@ -25,8 +25,6 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	PrepareConsolidationFunc func(context.Context, PrepareConsolidationRequest) (*ConsolidationBatch, error)
-	ApplyConsolidationFunc   func(context.Context, ApplyConsolidationRequest) (*ConsolidationReport, error)
 	ListReviewCandidatesFunc func(context.Context, ReviewRequest) (*ReviewSet, error)
 	ResolveReviewFunc        func(context.Context, ResolveReviewRequest) (*ResolveReviewResult, error)
 	MarkReviewShownFunc      func(context.Context, string, Date) error
@@ -35,24 +33,6 @@ type MockService struct {
 	ListMemoriesFunc         func(context.Context, ListRequest) (*ListResult, error)
 	RememberFunc             func(context.Context, RememberRequest) (*Memory, error)
 	ReviseFunc               func(context.Context, ReviseRequest) (*Memory, error)
-}
-
-// PrepareConsolidation records the call and delegates to PrepareConsolidationFunc when set.
-func (m *MockService) PrepareConsolidation(ctx context.Context, req PrepareConsolidationRequest) (*ConsolidationBatch, error) {
-	m.Recorder.Record("PrepareConsolidation", ctx, req)
-	if m.PrepareConsolidationFunc != nil {
-		return m.PrepareConsolidationFunc(ctx, req)
-	}
-	return nil, contractkit.MockNotSet("MockService", "PrepareConsolidation")
-}
-
-// ApplyConsolidation records the call and delegates to ApplyConsolidationFunc when set.
-func (m *MockService) ApplyConsolidation(ctx context.Context, req ApplyConsolidationRequest) (*ConsolidationReport, error) {
-	m.Recorder.Record("ApplyConsolidation", ctx, req)
-	if m.ApplyConsolidationFunc != nil {
-		return m.ApplyConsolidationFunc(ctx, req)
-	}
-	return nil, contractkit.MockNotSet("MockService", "ApplyConsolidation")
 }
 
 // ListReviewCandidates records the call and delegates to ListReviewCandidatesFunc when set.
@@ -125,46 +105,6 @@ func (m *MockService) Revise(ctx context.Context, req ReviseRequest) (*Memory, e
 		return m.ReviseFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockService", "Revise")
-}
-
-// MockServicePrepareConsolidationCall is one recorded call of MockService.PrepareConsolidation, one
-// field per parameter.
-type MockServicePrepareConsolidationCall struct {
-	Ctx context.Context
-	Req PrepareConsolidationRequest
-}
-
-// PrepareConsolidationCalls returns every recorded PrepareConsolidation call, oldest first, with
-// its arguments typed. It reads the same log as Calls("PrepareConsolidation").
-func (m *MockService) PrepareConsolidationCalls() []MockServicePrepareConsolidationCall {
-	var out []MockServicePrepareConsolidationCall
-	for _, c := range m.Recorder.Calls("PrepareConsolidation") {
-		var r MockServicePrepareConsolidationCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Req, _ = c.Args[1].(PrepareConsolidationRequest)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockServiceApplyConsolidationCall is one recorded call of MockService.ApplyConsolidation, one
-// field per parameter.
-type MockServiceApplyConsolidationCall struct {
-	Ctx context.Context
-	Req ApplyConsolidationRequest
-}
-
-// ApplyConsolidationCalls returns every recorded ApplyConsolidation call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ApplyConsolidation").
-func (m *MockService) ApplyConsolidationCalls() []MockServiceApplyConsolidationCall {
-	var out []MockServiceApplyConsolidationCall
-	for _, c := range m.Recorder.Calls("ApplyConsolidation") {
-		var r MockServiceApplyConsolidationCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Req, _ = c.Args[1].(ApplyConsolidationRequest)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockServiceListReviewCandidatesCall is one recorded call of MockService.ListReviewCandidates, one

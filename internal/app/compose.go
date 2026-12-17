@@ -57,6 +57,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/agentruns"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	reliantconfig "github.com/reliant-labs/reliant/internal/config"
@@ -169,6 +170,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/vault"
+	"github.com/reliant-labs/reliant/internal/waits/ghread"
+	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
@@ -802,6 +805,23 @@ func (g *Graph) newRecordDueScanner() (recorddue.Service, error) {
 	})
 }
 
+func (g *Graph) newWaitReader() (*ghread.Reader, error) {
+	return NewWaitReader(WaitReaderDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Vault:           g.Vault(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Integrations:    g.IntegrationSettings(),
+		DB:              g.Database(),
+	})
+}
+
+func (g *Graph) newWaitScanner() (waitscanner.Service, error) {
+	return NewWaitScanner(WaitScannerDeps{
+		DB: g.Database(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
+		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
+	})
+}
+
 func (g *Graph) newMergeQueue() (*MergeQueue, error) {
 	return NewMergeQueue(MergeQueueDeps{
 		DB:     g.Database(),
@@ -1287,15 +1307,16 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		return nil, err
 	}
 	return approval.New(approval.Deps{
-		Logger:      g.Log,
-		Config:      g.Cfg,
-		Repo:        g.Database(),
-		Approvals:   store.NewApprovalExtStore(g.Database().ORM()),
-		Chats:       store.NewChatExtStore(g.Database().ORM()),
-		Signals:     g.PauseService(),
-		Connections: g.APIConnections().Service,
-		Grants:      capabilityGrants,
-		Deciders:    store.NewWorkflowExtStore(g.Database().ORM()),
+		Logger:         g.Log,
+		Config:         g.Cfg,
+		Repo:           g.Database(),
+		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
+		ApprovalWrites: g.Approvalwrite(),
+		Chats:          store.NewChatExtStore(g.Database().ORM()),
+		Signals:        g.PauseService(),
+		Connections:    g.APIConnections().Service,
+		Grants:         capabilityGrants,
+		Deciders:       store.NewWorkflowExtStore(g.Database().ORM()),
 		// An access request's card is decided as the connection's
 		// administrator, through the grants service.
 		ConnectionGrants: connectionGrantCards{grants},
@@ -1424,6 +1445,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
 		Plans:         plans,
+		// A run started for a wait's result acts as the run that waited.
+		Waits:       store.NewWaitExtStore(g.Database().ORM()),
+		PersonTurns: store.NewChatExtStore(g.Database().ORM()),
 	})
 }
 
@@ -1434,7 +1458,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 	return run.New(run.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		RunLists:  store.NewRunListExtStore(g.Database().ORM()),
 		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
@@ -1785,7 +1809,7 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 		Refetch:   g.chatUpdates(),
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Resolver:  questions.NewFromRepo(g.Database()), Questions: store.NewQuestionExtStore(g.Database().ORM()),
@@ -1798,16 +1822,17 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 // newSecretExec constructs the secret_exec handler (internal/handlers/secret_exec).
 func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 	return secret_exec.New(secret_exec.Deps{
-		Logger:    g.Log,
-		Config:    g.Cfg,
-		Repo:      g.Database(),
-		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
-		Chats:     store.NewChatExtStore(g.Database().ORM()),
-		Daemons:   store.NewDaemonExtStore(g.Database().ORM()),
-		Closer:    approvalclose.NewFromRepo(g.Database()),
-		Tickets:   store.NewSecretExecTicketExtStore(g.Database().ORM()),
-		Catalogs:  secretExecCatalogs(g.ServerProcessConfig.GetControlPlane()),
-		Resolver:  apiSecretExecResolver(g.Database(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
+		Logger:         g.Log,
+		Config:         g.Cfg,
+		Repo:           g.Database(),
+		ApprovalWrites: g.Approvalwrite(),
+		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
+		Chats:          store.NewChatExtStore(g.Database().ORM()),
+		Daemons:        store.NewDaemonExtStore(g.Database().ORM()),
+		Closer:         approvalclose.NewFromRepo(g.Database()),
+		Tickets:        store.NewSecretExecTicketExtStore(g.Database().ORM()),
+		Catalogs:       secretExecCatalogs(g.ServerProcessConfig.GetControlPlane()),
+		Resolver:       apiSecretExecResolver(g.Database(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
 	})
 }
 
@@ -2420,6 +2445,21 @@ func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 		return nil, err
 	}
 	return chatprlinks.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newApprovalwrite constructs the approval card writer (internal/approvalwrite):
+// the approval rows, and the chat activity each card changes.
+func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
+	svc, err := approvalwrite.New(approvalwrite.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
+		Activity:  db.ChatActivity(g.Database()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return approvalwrite.NewServiceWithForgeMiddleware(svc), nil
 }
 
 // newMessagewrite constructs the transactional message writer

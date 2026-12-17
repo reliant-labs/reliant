@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -79,7 +80,7 @@ func TestQuestionCreate_WaitsOutAConcurrentChatWriterInOneTransaction(t *testing
 		}, &out)
 	})
 
-	question, err := f.h.Repo().GetQuestionByID(context.Background(), out.QuestionID)
+	question, err := rowreads.Of(f.h.Repo()).GetQuestionByID(context.Background(), out.QuestionID)
 	require.NoError(t, err)
 	require.Equal(t, db.QuestionStatusPending, question.Status)
 }

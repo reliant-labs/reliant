@@ -242,7 +242,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 			CreatedAt:     time.Now(),
 		}
 
-		err = repo.CreateStepExecution(ctx, stepExec)
+		err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 		require.NoError(t, err)
 
 		// Retrieve and verify
@@ -270,7 +270,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 			CreatedAt:    time.Now(),
 		}
 
-		err = repo.CreateStepExecution(ctx, stepExec)
+		err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 		require.NoError(t, err)
 
 		// Retrieve and verify
@@ -297,7 +297,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 				LoopIteration: ptr.Of(int64(i)),
 				CreatedAt:     time.Now().Add(time.Duration(i) * time.Second),
 			}
-			err = repo.CreateStepExecution(ctx, stepExec)
+			err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 			require.NoError(t, err)
 		}
 
@@ -341,7 +341,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 			CreatedAt:     time.Now(),
 		}
 
-		err = repo.CreateStepExecution(ctx, stepExec)
+		err = store.InsertStepExecution(ctx, repo.ORM(), stepExec)
 		require.NoError(t, err)
 
 		retrieved, err := store.LoadStepExecution(ctx, repo.ORM(), stepExec.ID)

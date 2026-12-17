@@ -47,7 +47,7 @@ func TestContract(t *testing.T) {
 		{Name: "ApplyConsolidation without a database", WantErr: memory.ErrUnavailable,
 			Call: func() (any, error) {
 				return svc.ApplyConsolidation(ctx, memory.ApplyConsolidationRequest{ActorUserID: "ada"})
-			}},
+			}}, 
 	}
 	svc, err := memory.New(memory.Deps{})
 	if err != nil {

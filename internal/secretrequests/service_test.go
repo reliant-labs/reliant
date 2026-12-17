@@ -146,8 +146,13 @@ func (f *fake) LoadWorkflow(_ context.Context, id string) (*core.Workflow, error
 	return f.runs[id], nil
 }
 func (f *fake) GetChat(_ context.Context, id string) (*core.Chat, error) { return f.chats[id], nil }
-func (f *fake) GetRunWorkflowSource(_ context.Context, id string) (*db.RunWorkflowSource, error) {
-	return f.sources[id], nil
+func (f *fake) GetWorkflowSourceJSON(_ context.Context, id string) (*string, error) {
+	src := f.sources[id]
+	if src == nil {
+		return nil, nil
+	}
+	encoded, err := src.Encode()
+	return &encoded, err
 }
 func (f *fake) LoadWorkflowDraft(_ context.Context, id string) (*core.WorkflowDraft, error) {
 	return f.drafts[id], nil
@@ -171,7 +176,7 @@ func (f *fake) orgAdmin(_ context.Context, userID, orgID string) error {
 func newService(t *testing.T, f *fake) *Service {
 	t.Helper()
 	svc, err := New(Deps{
-		Minter: f, ControlPlane: f, Cards: f, Approvals: f, Tx: f, Runs: f, Chats: f, Sources: f, Drafts: f,
+		Minter: f, ControlPlane: f, Cards: f, ApprovalWrites: f, Approvals: f, Tx: f, Runs: f, Chats: f, Sources: f, Drafts: f,
 		OrgAdmin: f.orgAdmin, Now: func() time.Time { return now },
 	})
 	require.NoError(t, err)

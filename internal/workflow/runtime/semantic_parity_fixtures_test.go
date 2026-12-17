@@ -65,7 +65,6 @@ func TestSemanticParityFixtures(t *testing.T) {
 	}
 
 	for _, fixture := range fixtures {
-		fixture := fixture
 		t.Run(fixture.Name, func(t *testing.T) {
 			workflowDef, err := loadWorkflowForSemanticFixture(fixture)
 			validationErr := err
@@ -145,7 +144,6 @@ func TestSemanticParityFixtures(t *testing.T) {
 					}
 
 					for _, runtimeCheck := range fixture.Runtime.Checks {
-						runtimeCheck := runtimeCheck
 						t.Run(runtimeCheck.Type, func(t *testing.T) {
 							switch runtimeCheck.Type {
 							case "one_ring_nested_plan_inherits_model":

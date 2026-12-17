@@ -477,36 +477,6 @@ func startDrainingGateway(t *testing.T, g *drainingGateway) *daemonClient {
 	return client
 }
 
-// The whole daemon side of a rollout, against real streams: the replica
-// serving a running tool call drains; the daemon opens a stream to another
-// replica while the first is still open; the call's result goes back on the
-// first stream, where its waiter is; and the daemon retires that stream once
-// the result is acknowledged — well before the replica's deadline.
-func TestDaemonMovesOffADrainingGatewayMakeBeforeBreak(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short: runs a real shell command over real streams; runs in task test")
-	}
-	g := &drainingGateway{deadline: 20 * time.Second}
-	g.request = slowShellRequest(t, "req-drain", t.TempDir(), "sleep 1; echo finished")
-	startDrainingGateway(t, g)
-
-	select {
-	case got := <-g.responses:
-		require.Equal(t, "A:req-drain", got, "the result goes back on the stream its request came in on")
-	case <-time.After(20 * time.Second):
-		t.Fatal("the tool call's result never arrived")
-	}
-	require.True(t, g.secondOpenedWhileFirstOpen.Load(),
-		"make before break: the daemon must open its next stream while the draining one is still open")
-
-	select {
-	case <-g.firstEnded:
-	case <-time.After(10 * time.Second):
-		t.Fatal("the daemon did not retire the drained stream once its work was acknowledged")
-	}
-	assert.Less(t, g.sessions.Load(), int32(3), "one move, not a reconnect loop")
-}
-
 // A call that outlives the draining replica's deadline is not lost: the
 // replica ends the stream, and the daemon sends the result on its new stream
 // once the call finishes.

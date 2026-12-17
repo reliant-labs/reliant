@@ -65,6 +65,17 @@ func (d Drafts) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string)
 	return svc.GetWorkflowDraftBySlug(ctx, userID, slug)
 }
 
+// GetUsableWorkflowBySlug is userID's complete draft of slug, when the caller
+// may see it: nil when there is none, a WorkflowDraftNotRunnableError when it
+// is unfinished.
+func (d Drafts) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error) {
+	svc, err := d.service()
+	if err != nil {
+		return nil, err
+	}
+	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
+}
+
 // GetWorkflowDraftsBySlugs reads userID's drafts of slugs in one query
 // (launch.PrefetchWorkflowDrafts asserts a resolver's store for it).
 func (d Drafts) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*workflowdrafts.DraftsBySlug, error) {

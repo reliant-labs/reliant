@@ -483,14 +483,31 @@ type ChatSearchFilters struct {
 	UserID string
 	// ProjectID narrows the search to one project; empty searches all of the
 	// user's projects.
-	ProjectID   string
+	ProjectID string
+	// ProjectIDs narrows the search to several projects: with ProjectID, to
+	// their union (Projects); with neither it is not narrowed by project.
+	ProjectIDs  []string
 	SearchQuery string
 	// Org narrows the search to one organization; nil searches every chat
 	// UserID owns, in any org or none (every client before orgs).
-	Org    *OrgScope
-	State  *ChatState
-	Limit  int
-	Offset int
+	Org *OrgScope
+	// ProjectGroupID narrows the search to chats started on that project
+	// group (chats.project_group_id), whatever their primary project; empty
+	// does not narrow it.
+	ProjectGroupID string
+	State          *ChatState
+	Limit          int
+	Offset         int
+}
+
+// Projects is the set of projects the search is narrowed to: ProjectID and
+// ProjectIDs together, each once, in the order given. Empty narrows nothing.
+func (f ChatSearchFilters) Projects() []string {
+	var one *string
+	if f.ProjectID != "" {
+		one = &f.ProjectID
+	}
+	return projectUnion(one, f.ProjectIDs)
 }
 
 // ChatUpdate represents an update in the chat_updates table.

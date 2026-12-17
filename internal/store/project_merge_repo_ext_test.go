@@ -350,6 +350,7 @@ func TestMergeProjectsMovesEverythingOntoTheTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	for rows.Next() {
 		var s string
 		if err := rows.Scan(&s); err != nil {
@@ -357,7 +358,9 @@ func TestMergeProjectsMovesEverythingOntoTheTarget(t *testing.T) {
 		}
 		detached = append(detached, s)
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if strings.Join(detached, ",") != mergeTarget+" d-other" {
 		t.Errorf("detachments = %v, want only the source's from d-other, now the target's", detached)
 	}

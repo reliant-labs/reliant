@@ -61,11 +61,12 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 // write what it "learned" into them (MEMORY_DESIGN.md §11, memory poisoning).
 func trustedRun(req *serveraction.Request) error {
 	switch core.TriggerEventKind(req.Provenance.Trigger) {
-	case core.TriggerEventKindWebhook, core.TriggerEventKindIntegration:
+	case "manual", core.TriggerEventKindSchedule, core.TriggerEventKindChatStart:
+		return nil
+	default:
 		return serveraction.Errorf(serveraction.CodePermissionDenied,
-			"%s cannot run in a run a %s event started: memory consolidation runs in the owner's own runs", req.Name, req.Provenance.Trigger)
+			"%s requires a trusted root trigger, got %q", req.Name, req.Provenance.Trigger)
 	}
-	return nil
 }
 
 // decodeParams reads the node's checked `with:` into v.
