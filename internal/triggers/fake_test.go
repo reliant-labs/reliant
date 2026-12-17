@@ -125,6 +125,57 @@ func (r *fakeRepo) CreateTriggerEvent(_ context.Context, ev *core.TriggerEvent) 
 	return true, nil
 }
 
+// AdmitTriggerEvent is store.AdmitTriggerEvent over the in-memory rows, its
+// rules mirrored one for one (the store's own tests pin them against
+// Postgres, concurrency included).
+func (r *fakeRepo) AdmitTriggerEvent(_ context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	find := func(key string) *core.TriggerEvent {
+		for _, existing := range r.events {
+			if existing.Kind == ev.Kind && existing.DedupeKey == key {
+				return existing
+			}
+		}
+		return nil
+	}
+	row := *ev
+	rekey := func() {
+		if adm.DeliveryKey != "" {
+			row.DedupeKey = adm.DeliveryKey
+		}
+	}
+	switch {
+	case row.Outcome != core.TriggerEventPending:
+		rekey()
+	case adm.DeliveryKey != "" && adm.DeliveryKey != row.DedupeKey:
+		if first := find(row.DedupeKey); first != nil {
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.DeduplicatedDetail(first.ID)
+		}
+	}
+	if row.Outcome == core.TriggerEventPending && adm.MaxRuns > 0 && row.TriggerID != nil {
+		since, n := row.CreatedAt.Add(-adm.Window), 0
+		for _, existing := range r.events {
+			if existing.TriggerID != nil && *existing.TriggerID == *row.TriggerID && existing.CreatedAt.After(since) &&
+				(existing.Outcome == core.TriggerEventPending || existing.Outcome == core.TriggerEventLaunched) {
+				n++
+			}
+		}
+		if n >= adm.MaxRuns {
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.RateLimitedDetail(adm.MaxRuns, adm.Window)
+		}
+	}
+	if existing := find(row.DedupeKey); existing != nil {
+		copied := *existing
+		return &copied, false, nil
+	}
+	stored := row
+	r.events = append(r.events, &stored)
+	return &row, true, nil
+}
+
 func (r *fakeRepo) GetLatestTriggerEvent(_ context.Context, triggerID string, outcome *core.TriggerEventOutcome) (*core.TriggerEvent, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

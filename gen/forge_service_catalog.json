@@ -85613,6 +85613,16 @@
               "type_name": "google.protobuf.Value"
             }
           ],
+          "reliant.v1.TriggerRateLimit": [
+            {
+              "name": "runs",
+              "kind": "int32"
+            },
+            {
+              "name": "per",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ValidateWorkflowRequest": [
             {
               "name": "project_id",
@@ -86147,6 +86157,11 @@
               "kind": "string"
             },
             {
+              "name": "rate_limit",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerRateLimit"
+            },
+            {
               "name": "origin_filter",
               "kind": "string"
             },
@@ -86310,6 +86325,7 @@
           "reliant.v1.ToolResultMsg": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ToolsConfig": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ToolsInputConfig": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.TriggerRateLimit": "reliant/v1/trigger.proto",
           "reliant.v1.ValidateWorkflowRequest": "reliant/v1/workflow.proto",
           "reliant.v1.ValidateWorkflowResponse": "reliant/v1/workflow.proto",
           "reliant.v1.ValidationError": "reliant/v1/workflow.proto",

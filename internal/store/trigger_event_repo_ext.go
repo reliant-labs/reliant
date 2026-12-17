@@ -92,6 +92,110 @@ func InsertTriggerEventIfAbsent(ctx context.Context, db orm.Context, ev *core.Tr
 	return n > 0, nil
 }
 
+// AdmitTriggerEvent records an inbound event under its declaration's
+// admission rules (core.TriggerEventAdmission) and returns the row now
+// standing for it: ev as admitted when created, else the row already recorded
+// under its key (a redelivery). With no rules it is InsertTriggerEventIfAbsent.
+//
+// The rules read what other firings of the trigger recorded, so the read and
+// the insert are one transaction under the trigger's advisory lock
+// (admitTriggerEventLockKey): two replicas admitting the trigger's events at
+// once take turns, and each reads the rows the one before it committed, so
+// they cannot both see room under its rate limit or both miss the other's
+// dedupe key. A lock rather than SERIALIZABLE because the contended case is a
+// storm, many events for one trigger at once, where SERIALIZABLE would abort
+// all but one per round and run out of retries.
+func AdmitTriggerEvent(ctx context.Context, db orm.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error) {
+	if ev == nil {
+		return nil, false, fmt.Errorf("trigger event cannot be nil")
+	}
+	if !adm.Active() {
+		if created, err = InsertTriggerEventIfAbsent(ctx, db, ev); err != nil || created {
+			return ev, created, err
+		}
+		stored, err = GetTriggerEventByDedupe(ctx, db, ev.Kind, ev.DedupeKey)
+		return stored, false, err
+	}
+	err = db.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+		stored, created, err = admitTriggerEvent(tx, db, ev, adm)
+		return err
+	})
+	return stored, created, err
+}
+
+// admitTriggerEventLockKey is the advisory lock admissions of one trigger's
+// events take turns under.
+func admitTriggerEventLockKey(triggerID string) string { return "trigger-admission:" + triggerID }
+
+// admitTriggerEvent is AdmitTriggerEvent's body, run inside the caller's READ
+// COMMITTED transaction (RecordDeliveryTriggerEvent's too): after the lock,
+// every statement reads what the admissions before it committed. It works on
+// a copy of ev, so a caller's retry starts from the event as it arrived.
+func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	row := *ev
+	if row.CreatedAt.IsZero() {
+		row.CreatedAt = time.Now().UTC()
+	}
+	if adm.Active() && row.TriggerID != nil {
+		if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
+			admitTriggerEventLockKey(*row.TriggerID)).Exec(tx); err != nil {
+			return nil, false, fmt.Errorf("lock trigger admission: %w", err)
+		}
+	}
+	// rekey moves the row off the declared dedupe key, which only the event
+	// that runs may hold.
+	rekey := func() {
+		if adm.DeliveryKey != "" {
+			row.DedupeKey = adm.DeliveryKey
+		}
+	}
+	switch {
+	case row.Outcome != core.TriggerEventPending:
+		// Its filters already settled it: recorded with their verdict,
+		// never as the declared event.
+		rekey()
+	case adm.DeliveryKey != "" && adm.DeliveryKey != row.DedupeKey:
+		first, err := GetTriggerEventByDedupe(tx, db, row.Kind, row.DedupeKey)
+		switch {
+		case err == nil:
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.DeduplicatedDetail(first.ID)
+		case !errors.Is(err, core.ErrTriggerEventNotFound):
+			return nil, false, err
+		}
+	}
+	if row.Outcome == core.TriggerEventPending && adm.MaxRuns > 0 && row.TriggerID != nil {
+		n, err := countAdmittedTriggerEvents(tx, db, *row.TriggerID, row.CreatedAt.Add(-adm.Window))
+		if err != nil {
+			return nil, false, err
+		}
+		if n >= adm.MaxRuns {
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.RateLimitedDetail(adm.MaxRuns, adm.Window)
+		}
+	}
+	created, err := InsertTriggerEventIfAbsent(tx, db, &row)
+	if err != nil || created {
+		return &row, created, err
+	}
+	stored, err := GetTriggerEventByDedupe(tx, db, row.Kind, row.DedupeKey)
+	return stored, false, err
+}
+
+// countAdmittedTriggerEvents counts the trigger's firings that launched or are
+// about to (pending) created after since. Served by
+// idx_trigger_events_trigger_admitted.
+func countAdmittedTriggerEvents(ctx context.Context, db orm.Context, triggerID string, since time.Time) (int, error) {
+	var n int
+	err := db.Bun().NewRaw(`SELECT count(*) FROM trigger_events
+		WHERE trigger_id = ? AND outcome IN ('pending', 'launched') AND created_at > ?`,
+		triggerID, since).Scan(ctx, &n)
+	if err != nil {
+		return 0, fmt.Errorf("count admitted trigger events: %w", err)
+	}
+	return n, nil
+}
+
 // GetTriggerEventByDedupe returns the firing recorded for (kind, dedupeKey),
 // or core.ErrTriggerEventNotFound.
 func GetTriggerEventByDedupe(ctx context.Context, db orm.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {

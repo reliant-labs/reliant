@@ -30,6 +30,10 @@ func (s EventStores) SettlePendingTriggerEvent(ctx context.Context, id string, o
 	return s.events.SettlePendingTriggerEvent(ctx, id, outcome, detail, def)
 }
 
+func (s EventStores) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.events.AdmitTriggerEvent(ctx, ev, adm)
+}
+
 func (s EventStores) GetLatestTriggerEvent(ctx context.Context, triggerID string, outcome *core.TriggerEventOutcome) (*core.TriggerEvent, error) {
 	return s.events.GetLatestTriggerEvent(ctx, triggerID, outcome)
 }
@@ -57,8 +61,8 @@ func (s ReceiptStores) TriggerDeliveryEvent(ctx context.Context, id, triggerID, 
 	return s.deliveries.LoadDeliveryTriggerEvent(ctx, id, triggerID, userID)
 }
 
-func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
-	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event)
+func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event, adm)
 }
 
 // TriggerStores is the generated trigger store behind the whole-table reads

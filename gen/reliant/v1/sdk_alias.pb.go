@@ -461,6 +461,7 @@ type (
 	TriggerHealthStatus                      = sdk.TriggerHealthStatus
 	TriggerKind                              = sdk.TriggerKind
 	TriggerOverlapPolicy                     = sdk.TriggerOverlapPolicy
+	TriggerRateLimit                         = sdk.TriggerRateLimit
 	TriggerSender                            = sdk.TriggerSender
 	TriggerSetupIssue                        = sdk.TriggerSetupIssue
 	Trigger_Integration                      = sdk.Trigger_Integration
