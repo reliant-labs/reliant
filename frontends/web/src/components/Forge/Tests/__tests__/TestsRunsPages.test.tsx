@@ -94,7 +94,8 @@ describe("Tests › Runs: the full list", () => {
     expect(e2e).toHaveTextContent("e2e");
     expect(e2e).toHaveTextContent("CI");
     expect(e2e).toHaveTextContent("9f3c2a1");
-    expect(e2e).toHaveTextContent("main");
+    // A run on the default branch shows its sha alone: one line per row.
+    await waitFor(() => expect(within(e2e).queryByTestId(`tests-run-branch-${FIXTURE_RUN_IDS.e2e}`)).toBeNull());
     expect(e2e).toHaveTextContent("214 passed · 3 skipped");
     expect(e2e).toHaveTextContent("9m");
     expect(within(e2e).getByTestId(`tests-run-ci-${FIXTURE_RUN_IDS.e2e}`)).toHaveAttribute("href", "https://github.com/acme/shopfront/actions/runs/4411");
@@ -110,7 +111,7 @@ describe("Tests › Runs: the full list", () => {
 
     const failed = screen.getByTestId(`tests-run-row-${FIXTURE_RUN_IDS.branchUnit}`);
     expect(failed).toHaveTextContent("5 failed");
-    expect(failed).toHaveTextContent(FIXTURE_PR_BRANCH);
+    expect(within(failed).getByTestId(`tests-run-branch-${FIXTURE_RUN_IDS.branchUnit}`)).toHaveTextContent(FIXTURE_PR_BRANCH);
 
     expect(lastRunsRequest(api).filters).toEqual({});
   });
