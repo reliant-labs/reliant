@@ -42,7 +42,7 @@ func TestGetStoppedSpawnAgent(t *testing.T) {
 	}
 	spawnRun := func(rowID, thread, issuer, toolCallID, issuingThread string, status WorkflowStatus, createdAt time.Time, input string) {
 		t.Helper()
-		if err := repo.CreateWorkflow(ctx, &Workflow{
+		if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 			ID: rowID, ParentID: &issuer, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: thread, Status: status, CreatedAt: createdAt,
 		}); err != nil {

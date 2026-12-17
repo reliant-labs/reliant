@@ -55,7 +55,7 @@ func TestListSpawnChildren_CarriesWorkflowIDDistinctFromThreadForResumedSpawn(t 
 	for i, c := range calls {
 		at := now.Add(time.Duration(i) * time.Minute)
 		wfID, tcID := c.workflowID, c.toolCallID
-		require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+		require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 			ID: wfID, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: childThreadID, Status: Active(), CreatedAt: at,
 		}))

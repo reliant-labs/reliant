@@ -107,7 +107,7 @@ func TestWorkflowStatus_ChildWorkflowUpdatesExistingWorkflow(t *testing.T) {
 		Thread:       chatID,
 		Status:       db.Active(),
 	}
-	err := h.Repo().CreateWorkflow(ctx, parentWorkflow)
+	err := rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, parentWorkflow)
 	require.NoError(t, err)
 
 	// Pre-create child workflow with pending status (simulating parent's initChildWorkflow)
@@ -119,7 +119,7 @@ func TestWorkflowStatus_ChildWorkflowUpdatesExistingWorkflow(t *testing.T) {
 		Thread:       childWorkflowID,
 		Status:       db.Pending(),
 	}
-	err = h.Repo().CreateWorkflow(ctx, childWorkflow)
+	err = rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, childWorkflow)
 	require.NoError(t, err)
 
 	// Pre-create child thread (simulating parent's V2_CreateWorkflowWithThread)
@@ -183,7 +183,7 @@ func TestWorkflowStatus_ChildWorkflowCreatedOnMissing(t *testing.T) {
 		Thread:       chatID,
 		Status:       db.Active(),
 	}
-	err := h.Repo().CreateWorkflow(ctx, parentWorkflow)
+	err := rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, parentWorkflow)
 	require.NoError(t, err)
 
 	// Create activity - DO NOT pre-create the child workflow
@@ -243,7 +243,7 @@ func TestWorkflowStatus_CompletedUpdatesStatus(t *testing.T) {
 		Thread:       chatID,
 		Status:       db.Active(),
 	}
-	err := h.Repo().CreateWorkflow(ctx, workflow)
+	err := rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, workflow)
 	require.NoError(t, err)
 
 	// Create activity
@@ -287,7 +287,7 @@ func TestWorkflowStatus_FailedRecordsWhyOnTheRun(t *testing.T) {
 	chatID := uuid.New().String()
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "release-forge", Thread: chatID, Status: db.Active(),
 	}))
 	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
@@ -326,7 +326,7 @@ func TestWorkflowStatus_FailureOutcomeMarksTheDeclaringNode(t *testing.T) {
 	userID, projectID, chatID, workflowID := uuid.New().String(), uuid.New().String(), uuid.New().String(), uuid.New().String()
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{ID: workflowID, ChatID: chatID, WorkflowName: "pr-review", Thread: chatID, Status: db.Active()}))
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{ID: workflowID, ChatID: chatID, WorkflowName: "pr-review", Thread: chatID, Status: db.Active()}))
 	now := time.Now()
 	for i, row := range []*db.StepExecution{
 		{StepID: "call_llm-save", NodePath: ptr.Of("review.agent_loop.call_llm"), ActivityName: "SaveMessage",
@@ -378,7 +378,7 @@ func TestWorkflowStatus_ChildWorkflowAlreadyRunningNoOp(t *testing.T) {
 		Thread:       chatID,
 		Status:       db.Active(),
 	}
-	err := h.Repo().CreateWorkflow(ctx, parentWorkflow)
+	err := rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, parentWorkflow)
 	require.NoError(t, err)
 
 	// Pre-create child workflow with RUNNING status (already started)
@@ -390,7 +390,7 @@ func TestWorkflowStatus_ChildWorkflowAlreadyRunningNoOp(t *testing.T) {
 		Thread:       childWorkflowID,
 		Status:       db.Active(), // Already running
 	}
-	err = h.Repo().CreateWorkflow(ctx, childWorkflow)
+	err = rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, childWorkflow)
 	require.NoError(t, err)
 
 	// Pre-create child thread
@@ -455,7 +455,7 @@ func TestWorkflowStatus_PausedUpdatesStatus(t *testing.T) {
 		Thread:       chatID,
 		Status:       db.Active(),
 	}
-	err := h.Repo().CreateWorkflow(ctx, wf)
+	err := rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, wf)
 	require.NoError(t, err)
 
 	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
@@ -506,7 +506,7 @@ func TestWorkflowStatus_PausedThenRestarted(t *testing.T) {
 		Thread:       chatID,
 		Status:       db.Active(),
 	}
-	err := h.Repo().CreateWorkflow(ctx, wf)
+	err := rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, wf)
 	require.NoError(t, err)
 
 	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
@@ -569,14 +569,14 @@ func TestWorkflowStatus_NestedSelfPausePropagatesChatWide(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID:           rootWorkflowID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",
 		Thread:       chatID,
 		Status:       db.Active(),
 	}))
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID:           spawnWorkflowID,
 		ParentID:     &rootWorkflowID,
 		ChatID:       chatID,

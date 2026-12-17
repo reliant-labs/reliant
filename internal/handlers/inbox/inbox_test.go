@@ -556,7 +556,7 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 		}))
 		_, err := rowreads.Of(f.repo).CreateThread(otherCtx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 		require.NoError(t, err)
-		require.NoError(t, f.repo.CreateWorkflow(otherCtx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(otherCtx, &db.Workflow{
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
 		}))
 	}
@@ -662,7 +662,7 @@ func TestListInbox_ExcludesItemsWhoseProjectWasDeleted(t *testing.T) {
 		}))
 		_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 		require.NoError(t, err)
-		require.NoError(t, f.repo.CreateWorkflow(f.ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
 		}))
 	}
@@ -719,7 +719,7 @@ func TestListInbox_ProjectScopeAndOtherProjectsCount(t *testing.T) {
 	}))
 	_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: "c-there", ChatID: "c-there", CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, f.repo.CreateWorkflow(f.ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 		ID: "c-there", ChatID: "c-there", WorkflowName: wf, Thread: "c-there", Status: db.Active(), CreatedAt: now,
 	}))
 	f.approval(t, "a-there", "c-there", now)

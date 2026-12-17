@@ -52,7 +52,7 @@ func TestThreadResetUsesThreadBaselineNotRootPreset(t *testing.T) {
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childID, ChatID: fx.chatID, Thread: childID,
 		WorkflowName: "builtin://agent", Status: db.Active(), CreatedAt: now,
 	}))
