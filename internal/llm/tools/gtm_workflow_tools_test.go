@@ -205,6 +205,42 @@ func TestGTMWorkflowTools_TemplatePages(t *testing.T) {
 	assert.Contains(t, getGtmWorkflowTemplateDescription, "create_workflow gtm_template")
 }
 
+// A description as long as a template may have (and longer once
+// JSON-escaped) never starves the definition: it comes once, cut to fit,
+// and every part still makes progress.
+func TestGTMWorkflowTools_TemplatePagesLongDescription(t *testing.T) {
+	big := strings.Repeat("step: \"a line of the template\"\n", 3000)
+	description := strings.Repeat("\"<雪>\"", gtm.MaxShortTextLen/5)
+	m := &gtm.MockService{GetWorkflowTemplateFunc: func(context.Context, gtm.Actor, gtm.GetWorkflowTemplateInput) (gtm.WorkflowTemplate, error) {
+		return gtm.WorkflowTemplate{Key: "big", Definition: big, Available: true, DescriptionMD: description}, nil
+	}}
+	var got strings.Builder
+	line, column := 1, 1
+	for pages := 0; ; pages++ {
+		require.Less(t, pages, 40)
+		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d,"start_column":%d}`, line, column))
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize)
+		out := decodeGTM(t, resp)
+		if pages == 0 {
+			assert.True(t, strings.HasPrefix(description, out["description_md"].(string)))
+			assert.NotEmpty(t, out["description_md"])
+			assert.Equal(t, true, out["description_truncated"])
+		} else {
+			assert.NotContains(t, out, "description_md", "the description comes with the first part only")
+		}
+		part := out["definition"].(string)
+		require.NotEmpty(t, part, "every part makes progress")
+		got.WriteString(part)
+		next, ok := out["next_start_line"].(float64)
+		if !ok {
+			break
+		}
+		line, column = int(next), int(out["next_start_column"].(float64))
+	}
+	assert.Equal(t, big, got.String())
+}
+
 func TestGTMWorkflowTools_OversizedLine(t *testing.T) {
 	big := "prompt: " + strings.Repeat("\\\"\\\\\t<雪>", 18000) + "\nend: true\n"
 	require.LessOrEqual(t, len(big), gtm.MaxWorkflowTemplateBytes)

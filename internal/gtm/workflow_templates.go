@@ -3841,7 +3841,7 @@ const rebuildEmailsSchema = `        type: object
 var rebuildOutreachYAML = `name: gtm-rebuild-outreach
 title: GTM rebuild outreach
 requires:
-  tools: [git, node, npx, curl]
+  tools: [git, node, npx, curl, docker]
 description: Deploys a few researched prospects' public, permissively licensed repositories as they are with forge's no-account deploy, runs forge obs check, classifies the outcome, and drafts one email each ("I deployed your repo" with the claim link, or "I tried deploying your repo" with the fix); a failure of ours is skipped and noted. Saved in REVIEW; nothing is sent.
 inputs:
 ` + campaignInput + `  max_prospects:
@@ -4031,7 +4031,10 @@ nodes:
   # Dockerfile needs Docker with the sysbox-runc runtime. Its deploy runs
   # inside a disposable user-namespaced container with its own Docker engine:
   # even mixed-repository host scripts see no daemon files or host socket.
-  # A static Vite or Next.js app with no Dockerfile uses credentials: none.
+  # A static Vite or Next.js app with no Dockerfile is built in a plain
+  # container (no host socket, not privileged) that sees only the checkout:
+  # none of their scripts run on this machine. Each deploy keeps its claim in
+  # a forge home of its own beside the checkout, which inspect reads.
   - id: build
     type: loop
     parallel: true
@@ -4085,8 +4088,11 @@ nodes:
               cd "$d" || exit 1
               # Sysbox isolates the inner Docker engine with user namespaces.
               # Never fall back to privileged mode or mount the host socket.
-              # Only this untrusted checkout crosses the boundary, not HOME.
-              docker run --rm --runtime=sysbox-runc --mount "type=bind,src=$d,dst=/work" --workdir /work node:22-bookworm sh -ceu '
+              # Only this untrusted checkout crosses the boundary, not HOME,
+              # and an empty forge home of its own, which keeps the deploy's
+              # claim for inspect after the container is gone.
+              mkdir -p "$d.forge" || exit 1
+              docker run --rm --runtime=sysbox-runc --mount "type=bind,src=$d,dst=/work" --mount "type=bind,src=$d.forge,dst=/forge-home" -e FORGE_HOME=/forge-home --workdir /work node:22-bookworm sh -ceu '
                 apt-get update -qq && apt-get install -y -qq docker.io >/dev/null
                 dockerd >/tmp/dockerd.log 2>&1 &
                 ready=0
@@ -4105,11 +4111,17 @@ nodes:
           condition: "nodes.kind.kind == 'static'"
           timeout: 30m
           args:
-            credentials: none
+            credentials: inherit
             command: |
               d="$HOME/.cache/gtm-rebuild/{{ iter.item.slug }}"
               cd "$d" || exit 1
-              env -u FORGE_CREDENTIAL_HELPER npx -y @reliantlabs/forge@latest env deploy prod --claimable --yes >"$d.deploy.log" 2>&1
+              # Their build scripts run in a container, never on this machine:
+              # it sees only the checkout and its own empty forge home (no
+              # host socket, not privileged). Without Docker it fails here,
+              # before any of their code runs.
+              mkdir -p "$d.forge" || exit 1
+              docker run --rm --mount "type=bind,src=$d,dst=/work" --mount "type=bind,src=$d.forge,dst=/forge-home" -e FORGE_HOME=/forge-home --workdir /work node:22-bookworm \
+                npx -y @reliantlabs/forge@latest env deploy prod --claimable --yes >"$d.deploy.log" 2>&1
               rc=$?
               tail -c 12000 "$d.deploy.log"
               exit $rc
@@ -4126,6 +4138,8 @@ nodes:
             command: |
               d="$HOME/.cache/gtm-rebuild/{{ iter.item.slug }}"
               cd "$d" || exit 1
+              # The claim the deploy's container left in its forge home.
+              export FORGE_HOME="$d.forge"
               env -u FORGE_CREDENTIAL_HELPER npx -y @reliantlabs/forge@latest env status prod --claimable --json >"$d.status.json" 2>"$d.status.err"
               url=$(node -e 'try{const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).claim||{};process.stdout.write(c.published===true&&/^https:\/\/[!-~]+$/.test(c.url||"")?c.url:"")}catch(e){}' "$d.status.json")
               : >"$d.probes"; : >"$d.obs.json"; : >"$d.obs.err"; echo -1 >"$d.obs.rc"
@@ -4160,7 +4174,7 @@ nodes:
             credentials: none
             command: |
               d="$HOME/.cache/gtm-rebuild/{{ iter.item.slug }}"
-              rm -rf "$d" "$d".deploy.log "$d".status.json "$d".status.err "$d".probes "$d".obs.json "$d".obs.err "$d".obs.rc
+              rm -rf "$d" "$d.forge" "$d".deploy.log "$d".status.json "$d".status.err "$d".probes "$d".obs.json "$d".obs.err "$d".obs.rc
               echo "removed (exit {{ nodes.clone.exit_code }})"
       edges:
         - from: clone

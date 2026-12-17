@@ -149,9 +149,23 @@ func gtmDefinitionWindow(def string, start, column, budget int) (window string, 
 	return
 }
 
+// gtmJSONPrefix is the longest prefix of s, cut at a rune boundary, whose
+// JSON encoding fits budget, and whether it is shorter than s.
+func gtmJSONPrefix(s string, budget int) (string, bool) {
+	size := 2
+	for i, r := range s {
+		b, _ := json.Marshal(string(r))
+		if size+len(b)-2 > budget {
+			return s[:i], true
+		}
+		size += len(b) - 2
+	}
+	return s, false
+}
+
 const getGtmWorkflowTemplateDescription = "Read one of the org's GTM workflow templates by key (prospect-finder, drafter, reply-watcher, follow-up-sender, crm-sync, blog-publisher, founder-reminders, fundraising-research, fundraising-review, growth-review, investor-finder, investor-update, teardown-outreach, rebuild-outreach, event-finder, event-calendar, video-shotlist, or one the org added), or list them with no key. " +
 	"A template is workflow YAML to tailor for one campaign: create the workflow from it with create_workflow gtm_template (its key; never copy a long definition by hand), then with edit_workflow set inputs.campaign_id's default to the campaign's id (the reply-watcher has none: one per mailbox covers every campaign) and adjust the schedule and the TAILOR lines (ask the person for what only they know), then call link_gtm_workflow with the new workflow's id. " +
-	"A long definition arrives in parts: definition_lines says which lines this result holds, and next_start_line plus next_start_column give the start_line and 1-based byte start_column that continue losslessly (including within a long line). " +
+	"A long definition arrives in parts: definition_lines says which lines this result holds, and next_start_line plus next_start_column give the start_line and 1-based byte start_column that continue losslessly (including within a long line); description_md comes with the first part only (description_truncated true when it was cut to fit). " +
 	"run_on says where the workflow must run: needs_mcp means a machine, because MCP servers (Apollo, a CRM) are not reachable from a no-machine run, and needs_machine means a machine too (for example one with the site repository checked out). " +
 	"available false means a tool it names (missing_tools) is not part of Reliant here yet: do not create the workflow; tell the person it is not usable yet. " +
 	"Never enable the workflow and never call an activation tool: tell the person to review it in the workflow builder and enable it from the automation dialog, on the machine or pool run_on names, in a GTM project they own (they create one if they have none; it needs no repo)."
@@ -190,13 +204,21 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		ID   string `json:"id"`
 		Name string `json:"name,omitempty"`
 	}
-	descriptionJSON, _ := json.Marshal(t.DescriptionMD)
+	// The description comes with the first part only, and at most half the
+	// budget of it, so every part has room to make progress on the definition.
+	var description string
+	var descriptionCut bool
+	if p.StartLine <= 1 && p.StartColumn <= 1 {
+		description, descriptionCut = gtmJSONPrefix(t.DescriptionMD, gtmTemplateDefinitionBudget/2)
+	}
+	descriptionJSON, _ := json.Marshal(description)
 	window, first, last, total, nextLine, nextColumn := gtmDefinitionWindow(t.Definition, p.StartLine, p.StartColumn, gtmTemplateDefinitionBudget-len(descriptionJSON)-len(t.MissingTools)*64)
 	out := struct {
 		Key                string   `json:"key"`
 		Name               string   `json:"name"`
 		Purpose            string   `json:"purpose"`
-		DescriptionMD      string   `json:"description_md"`
+		DescriptionMD      string   `json:"description_md,omitempty"`
+		DescriptionCut     bool     `json:"description_truncated,omitempty"`
 		Definition         string   `json:"definition"`
 		DefinitionLines    string   `json:"definition_lines,omitempty"`
 		NextStartLine      int      `json:"next_start_line,omitempty"`
@@ -210,8 +232,8 @@ func getGtmWorkflowTemplate(ctx context.Context, svc GTMWorkflowService, actor g
 		RunOn              string   `json:"run_on"`
 		Revision           int32    `json:"revision"`
 	}{
-		Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), DescriptionMD: t.DescriptionMD,
-		Definition: window, NeedsMCP: t.NeedsMCP, NeedsMachine: t.NeedsMachine, Available: t.Available, MissingTools: t.MissingTools,
+		Key: t.Key, Name: t.Name, Purpose: gtmShort(gtmWorkflowPurpose, string(t.Purpose)), DescriptionMD: description,
+		DescriptionCut: descriptionCut, Definition: window, NeedsMCP: t.NeedsMCP, NeedsMachine: t.NeedsMachine, Available: t.Available, MissingTools: t.MissingTools,
 		RunOn: gtmWorkflowRunOn(t), Revision: t.Revision,
 	}
 	if !t.Available {

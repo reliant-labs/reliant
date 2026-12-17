@@ -102,14 +102,22 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	require.Len(t, runs, 5, "clone, two deploys, inspect, clean")
 	creds := func(id string) string { return runs[id]["args"].(map[string]any)["credentials"].(string) }
 	cmd := func(id string) string { return runs[id]["args"].(map[string]any)["command"].(string) }
-	for _, id := range []string{"clone", "deploy_static", "inspect", "clean"} {
+	for _, id := range []string{"clone", "inspect", "clean"} {
 		assert.Equal(t, "none", creds(id), id)
 	}
-	assert.Equal(t, "inherit", creds("deploy_image"), "docker builds need the container engine")
+	for _, id := range []string{"deploy_image", "deploy_static"} {
+		assert.Equal(t, "inherit", creds(id), "%s: the container engine; their code runs only in the container", id)
+		assert.NotContains(t, cmd(id), "--privileged", id)
+		assert.NotContains(t, cmd(id), "/var/run/docker.sock", id)
+		assert.Contains(t, cmd(id), `--mount "type=bind,src=$d.forge,dst=/forge-home" -e FORGE_HOME=/forge-home`, "%s: the claim outlives the container", id)
+	}
+	assert.Regexp(t, `docker run --rm --mount "type=bind,src=\$d,dst=/work" [^\n]*node:22-bookworm \\\s+npx -y @reliantlabs/forge@latest env deploy prod --claimable`, cmd("deploy_static"),
+		"a static build runs in a container, never on the machine")
+	assert.Contains(t, cmd("inspect"), `export FORGE_HOME="$d.forge"`, "inspect reads the claim the deploy left")
+	assert.Contains(t, cmd("clean"), `"$d.forge"`)
 	assert.Contains(t, cmd("deploy_image"), `docker run --rm --runtime=sysbox-runc --mount "type=bind,src=$d,dst=/work"`)
 	assert.NotContains(t, cmd("deploy_image"), "--privileged")
 	assert.NotContains(t, cmd("deploy_image"), "/var/run/docker.sock")
-	assert.Contains(t, cmd("deploy_static"), "npx -y @reliantlabs/forge@latest env deploy prod --claimable")
 	assert.Contains(t, cmd("clone"), "-name '.env*' ! -name '*.example'", "committed env files are deleted before anything runs")
 	assert.Contains(t, cmd("clone"), "origin '{{ iter.item.sha }}'", "the pinned commit")
 	assert.Contains(t, cmd("inspect"), "obs check prod")
