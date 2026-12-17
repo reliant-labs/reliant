@@ -45,7 +45,7 @@ func TestWithRepoReadsAMachine(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
-	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "d1", UserID: "u1"}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "d1", UserID: "u1"}))
 
 	got, err := WithRepo(repo).GetDaemon(ctx, "d1")
 	require.NoError(t, err)
@@ -76,11 +76,7 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
 		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat",
 		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
-		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID",
-		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
-		"UpsertDaemonAttachment", "ListDaemonLocalModels", "SetDaemonStorageState", "GetDaemonStorageState", "ListDaemonStorageState",
-		"DaemonLastSeenAt", "DeleteStaleDaemonAttachments", "IsDaemonAttached", "ClaimOfflineDaemon", "IsDaemonIDAttached",
-		"ListAllDaemonAttachments", "ListFreshDaemonAttachmentsForUser", "ListAttachedDaemonIDsForUser"} {
+		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}

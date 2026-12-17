@@ -3981,8 +3981,8 @@ func (x *DeleteChatResponse) GetPermanentlyDeleted() bool {
 // (RunService.ListRuns query).
 type SearchChatsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The project to search. Empty searches every project the caller owns; each
-	// result carries its project_id.
+	// The project to search. Empty (and no project_ids) searches every project
+	// the caller owns; each result carries its project_id.
 	ProjectId string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
 	Query     string `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"` // Search query
 	Limit     *int32 `protobuf:"varint,3,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
@@ -3990,9 +3990,23 @@ type SearchChatsRequest struct {
 	// live member of (PERMISSION_DENIED otherwise). Chats created before orgs
 	// are searched with the caller's default org. Unset searches every chat
 	// the caller owns, in any org, as before this field existed.
-	OrgId         *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OrgId *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// Search several projects at once, as ListChatsRequest.project_ids lists
+	// them: the projects searched are the union of project_id and project_ids,
+	// and with both empty every project is searched, as before this field
+	// existed. Still only the caller's chats. At most 200 ids, none of them
+	// empty (INVALID_ARGUMENT otherwise).
+	ProjectIds []string `protobuf:"bytes,5,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
+	// Search only the chats started on this project group
+	// (Chat.project_group_id), with ListChatsRequest.project_group_id's
+	// semantics: by the group the chat records, whatever its primary project
+	// (Chat.project_id); still only the caller's chats, still narrowed by
+	// org_id; a group id the caller cannot see finds nothing of anyone
+	// else's. It cannot be combined with project_id or project_ids
+	// (INVALID_ARGUMENT). An empty id is the same as unset.
+	ProjectGroupId *string `protobuf:"bytes,6,opt,name=project_group_id,json=projectGroupId,proto3,oneof" json:"project_group_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SearchChatsRequest) Reset() {
@@ -4049,6 +4063,20 @@ func (x *SearchChatsRequest) GetLimit() int32 {
 func (x *SearchChatsRequest) GetOrgId() string {
 	if x != nil && x.OrgId != nil {
 		return *x.OrgId
+	}
+	return ""
+}
+
+func (x *SearchChatsRequest) GetProjectIds() []string {
+	if x != nil {
+		return x.ProjectIds
+	}
+	return nil
+}
+
+func (x *SearchChatsRequest) GetProjectGroupId() string {
+	if x != nil && x.ProjectGroupId != nil {
+		return *x.ProjectGroupId
 	}
 	return ""
 }
@@ -9029,15 +9057,19 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x12DeleteChatResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12/\n" +
-	"\x13permanently_deleted\x18\x03 \x01(\bR\x12permanentlyDeleted\"\x95\x01\n" +
+	"\x13permanently_deleted\x18\x03 \x01(\bR\x12permanentlyDeleted\"\x8b\x02\n" +
 	"\x12SearchChatsRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x19\n" +
 	"\x05limit\x18\x03 \x01(\x05H\x00R\x05limit\x88\x01\x01\x12\x1a\n" +
-	"\x06org_id\x18\x04 \x01(\tH\x01R\x05orgId\x88\x01\x01B\b\n" +
+	"\x06org_id\x18\x04 \x01(\tH\x01R\x05orgId\x88\x01\x01\x120\n" +
+	"\vproject_ids\x18\x05 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10\xc8\x01\"\x04r\x02\x10\x01R\n" +
+	"projectIds\x12-\n" +
+	"\x10project_group_id\x18\x06 \x01(\tH\x02R\x0eprojectGroupId\x88\x01\x01B\b\n" +
 	"\x06_limitB\t\n" +
-	"\a_org_id\"S\n" +
+	"\a_org_idB\x13\n" +
+	"\x11_project_group_id\"S\n" +
 	"\x13SearchChatsResponse\x12&\n" +
 	"\x05chats\x18\x01 \x03(\v2\x10.reliant.v1.ChatR\x05chats\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\"\xa4\x01\n" +

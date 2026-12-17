@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -44,16 +43,16 @@ func TestMachineHealth_IsScopedToTheCallersOwnDaemons(t *testing.T) {
 		},
 	}
 	for _, m := range []machine{alice, bob} {
-		require.NoError(t, rowreads.Of(database).UpsertDaemon(ctx, &db.Daemon{
+		require.NoError(t, database.UpsertDaemon(ctx, &db.Daemon{
 			ID: m.daemon, UserID: m.user, DaemonType: &managed,
 		}))
-		require.NoError(t, rowreads.Of(database).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+		require.NoError(t, database.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 			DaemonID: m.daemon, UserID: m.user, Source: db.DaemonAttachmentSourceInbound,
 		}))
 		require.NoError(t, store.SetDaemonAttachmentHealth(ctx, database.ORM(), m.daemon, m.health))
 	}
 
-	router := NewNATSDaemonRouter(nil, WithDatabase(rowreads.Of(database)))
+	router := NewNATSDaemonRouter(nil, WithDatabase(database))
 	sameHealth := func(t *testing.T, want, got db.MachineHealth) {
 		t.Helper()
 		require.Equal(t, want.State, got.State)

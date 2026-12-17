@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package rowreads
+package db
 
 import (
 	"context"
@@ -10,28 +10,14 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// seedLifecycleDaemon registers a managed machine of userID's, as its
-// connect does.
-func seedLifecycleDaemon(t *testing.T, repo *db.Repo, id, userID string) {
-	t.Helper()
-	hostname := "lifecycle-host"
-	daemonType := "managed"
-	if err := Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
-		ID: id, UserID: userID, Hostname: &hostname, DaemonType: &daemonType,
-	}); err != nil {
-		t.Fatalf("seed daemon: %v", err)
-	}
-}
-
 // defaultDaemonIDs returns the user's daemons that carry is_default, read
 // back through ListDaemonsByUserID — the read default resolution uses.
-func defaultDaemonIDs(t *testing.T, repo *db.Repo, userID string) []string {
+func defaultDaemonIDs(t *testing.T, repo *Repo, userID string) []string {
 	t.Helper()
-	daemons, err := Of(repo).ListDaemonsByUserID(context.Background(), userID)
+	daemons, err := repo.ListDaemonsByUserID(context.Background(), userID)
 	if err != nil {
 		t.Fatalf("ListDaemonsByUserID: %v", err)
 	}
@@ -51,7 +37,7 @@ func defaultDaemonIDs(t *testing.T, repo *db.Repo, userID string) []string {
 func TestSetDefaultDaemon_OnePerUserOwnedOnlyAndClearedWithTheMachine(t *testing.T) {
 	t.Parallel()
 
-	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
 	ctx := context.Background()
 
@@ -66,17 +52,17 @@ func TestSetDefaultDaemon_OnePerUserOwnedOnlyAndClearedWithTheMachine(t *testing
 		t.Fatalf("a new machine is nobody's default; got %v", got)
 	}
 
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "default-a"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "default-a"); err != nil {
 		t.Fatalf("SetDefaultDaemon a: %v", err)
 	}
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "default-b"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "default-b"); err != nil {
 		t.Fatalf("SetDefaultDaemon b: %v", err)
 	}
 	if got := defaultDaemonIDs(t, repo, userID); len(got) != 1 || got[0] != "default-b" {
 		t.Fatalf("default = %v, want [default-b]", got)
 	}
 
-	err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "default-theirs")
+	err := repo.SetDefaultDaemon(ctx, userID, "default-theirs")
 	if !svcerr.IsNotFound(err) {
 		t.Fatalf("another user's machine: err = %v, want NotFound", err)
 	}
@@ -93,14 +79,14 @@ func TestSetDefaultDaemon_OnePerUserOwnedOnlyAndClearedWithTheMachine(t *testing
 		t.Fatalf("re-registration reset the default: %v", got)
 	}
 
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, ""); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, ""); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if got := defaultDaemonIDs(t, repo, userID); len(got) != 0 {
 		t.Fatalf("cleared default still set: %v", got)
 	}
 
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "default-a"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "default-a"); err != nil {
 		t.Fatalf("SetDefaultDaemon a again: %v", err)
 	}
 	if _, _, err := daemonmirrortest.New(t, repo).RemoveDaemon(ctx, "default-a"); err != nil {
@@ -118,7 +104,7 @@ func TestSetDefaultDaemon_OnePerUserOwnedOnlyAndClearedWithTheMachine(t *testing
 func TestSetDefaultDaemon_ClearForgetsTheRememberedDefault(t *testing.T) {
 	t.Parallel()
 
-	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
 	ctx := context.Background()
 
@@ -143,14 +129,14 @@ func TestSetDefaultDaemon_ClearForgetsTheRememberedDefault(t *testing.T) {
 		return n > 0
 	}
 
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "remembered-b"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "remembered-b"); err != nil {
 		t.Fatalf("SetDefaultDaemon b: %v", err)
 	}
 	if !remembered(userID) {
 		t.Fatal("setting a default forgot the remembered one")
 	}
 
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, ""); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, ""); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if remembered(userID) {
@@ -166,7 +152,7 @@ func TestSetDefaultDaemon_ClearForgetsTheRememberedDefault(t *testing.T) {
 
 // recreate deletes a machine's row and registers it again under the same id,
 // as the registry snapshot and the machine's next connect do.
-func recreate(t *testing.T, repo *db.Repo, id, userID string) {
+func recreate(t *testing.T, repo *Repo, id, userID string) {
 	t.Helper()
 	if _, _, err := daemonmirrortest.New(t, repo).RemoveDaemon(context.Background(), id); err != nil {
 		t.Fatalf("RemoveDaemon(%s): %v", id, err)
@@ -180,7 +166,7 @@ func recreate(t *testing.T, repo *db.Repo, id, userID string) {
 func TestDefaultDaemon_SurvivesTheRegistryRecreatingItsRow(t *testing.T) {
 	t.Parallel()
 
-	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
 	ctx := context.Background()
 
@@ -191,7 +177,7 @@ func TestDefaultDaemon_SurvivesTheRegistryRecreatingItsRow(t *testing.T) {
 	})
 	seedLifecycleDaemon(t, repo, "recreated-a", userID)
 	seedLifecycleDaemon(t, repo, "recreated-b", userID)
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "recreated-a"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "recreated-a"); err != nil {
 		t.Fatalf("SetDefaultDaemon: %v", err)
 	}
 
@@ -270,7 +256,7 @@ func rememberedDefault(t *testing.T, rawDB *sql.DB, userID string) string {
 func TestDefaultDaemon_PreviousReleaseWritesStayInStep(t *testing.T) {
 	t.Parallel()
 
-	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	defer cleanup()
 	ctx := context.Background()
 
@@ -281,7 +267,7 @@ func TestDefaultDaemon_PreviousReleaseWritesStayInStep(t *testing.T) {
 	})
 	seedLifecycleDaemon(t, repo, "mixed-a", userID)
 	seedLifecycleDaemon(t, repo, "mixed-b", userID)
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "mixed-a"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "mixed-a"); err != nil {
 		t.Fatalf("SetDefaultDaemon a: %v", err)
 	}
 	if got := rememberedDefault(t, rawDB, userID); got != "mixed-a" {
@@ -314,7 +300,7 @@ func TestDefaultDaemon_PreviousReleaseWritesStayInStep(t *testing.T) {
 
 	// Cleared by the previous release while a's row is gone (R2.B1): no
 	// is_default write reaches it, and the release still forgets it.
-	if err := WithRepo(repo).SetDefaultDaemon(ctx, userID, "mixed-a"); err != nil {
+	if err := repo.SetDefaultDaemon(ctx, userID, "mixed-a"); err != nil {
 		t.Fatalf("SetDefaultDaemon a again: %v", err)
 	}
 	if _, _, err := daemonmirrortest.New(t, repo).RemoveDaemon(ctx, "mixed-a"); err != nil {

@@ -310,7 +310,7 @@ func (r *restartRig) awaitAttached(t *testing.T, want string) string {
 	var id string
 	require.Eventually(t, func() bool {
 		ctx := context.Background()
-		daemons, err := rowreads.Of(r.repo).ListDaemonsByUserID(ctx, r.userID)
+		daemons, err := r.repo.ListDaemonsByUserID(ctx, r.userID)
 		if err != nil {
 			return false
 		}
@@ -318,7 +318,7 @@ func (r *restartRig) awaitAttached(t *testing.T, want string) string {
 			if want != "" && d.ID != want {
 				continue
 			}
-			if attached, err := rowreads.Of(r.repo).IsDaemonIDAttached(ctx, d.ID, time.Minute); err == nil && attached {
+			if attached, err := r.repo.IsDaemonIDAttached(ctx, d.ID, time.Minute); err == nil && attached {
 				id = d.ID
 				return true
 			}
@@ -349,7 +349,7 @@ type restartWorker struct {
 func (r *restartRig) startWorker(t *testing.T, queue string) *restartWorker {
 	t.Helper()
 	nc := r.connectNATS(t)
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(r.repo)))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(r.repo))
 	// The worker's executor as internal/app's NewRemoteExecutor builds it.
 	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo, Planning: planningtest.New(t, r.repo)})
 	executor := toolexec.NewRemoteExecutor(router)
