@@ -129,9 +129,9 @@ vi.mock("../blend/overviewProbes", async () => {
 
 const reads = vi.hoisted(() => ({ strip: [] as (ObsScope | null)[] }));
 vi.mock("../../Observability/Home/HealthStrip", () => ({
-  HealthStrip: ({ scope }: { scope: ObsScope | null }) => {
+  HealthStrip: ({ scope, beside }: { scope: ObsScope | null; beside?: React.ReactNode }) => {
     reads.strip.push(scope);
-    return <div data-testid="health-strip" />;
+    return <div data-testid="health-strip">{beside}</div>;
   },
 }));
 vi.mock("@/hooks/observability-queries", () => ({
@@ -263,6 +263,8 @@ describe("the blended Overview", () => {
     renderAt("/forge/p/shop");
     await screen.findByTestId("overview-requests-by-app");
     expect(reads.strip.at(-1)).toEqual({ orgId: "org-1", projectIds: ["blog", "shop"], envIds: ["blog-prod", "shop-prod"], filters: [] });
+    // Beside the strip's chart, not a band of its own under it.
+    expect(screen.getByTestId("health-strip")).toContainElement(screen.getByTestId("overview-by-app"));
     const rows = within(screen.getByTestId("overview-requests-by-app")).getAllByTestId(/^overview-requests-/);
     expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["overview-requests-blog", "overview-requests-shop"]);
     const shop = screen.getByTestId("overview-requests-shop");

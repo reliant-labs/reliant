@@ -15,9 +15,10 @@
  *                   release, age); under `all` each app's long-lived ones.
  *                   From the scope's org-wide read: no request of its own.
  *   requests        the one-app strip over the group (ONE read:
- *                   QueryScope.project_ids + every shown environment), then
- *                   "By app", a compact per-app breakdown (one panel read per
- *                   app: the backend has no by-project group key yet).
+ *                   QueryScope.project_ids + every shown environment), and
+ *                   beside its chart "By app", a compact per-app breakdown
+ *                   (one panel read per app: the backend has no by-project
+ *                   group key yet).
  *   needs attention ONE list across the apps, worst first (crash, failing
  *                   gate, alert: overviewCompose), each row with its own
  *                   app's actions: Ask Reliant about that app, Roll back
@@ -234,13 +235,18 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
         <>
           <BlendedDeploys deploys={deploys} solo={solo} hrefOf={(app, run) => appHref(app, { kind: "releases" }, { env: run.env, deploy: run.id })} />
           <BlendedEnvStrip scope={scope} solo={solo} hrefOf={(app, env) => appHref(app, { kind: "overview" }, { env })} />
-          <div className="space-y-6">
-            {/* The requests over the group: its links (the alerts) stay in the group. */}
-            <GroupLinks>
-              <HealthStrip scope={redScope} range={scope.range} environments={environments} envId={null} alertsHref={groupHref({ kind: "obs-view", view: "alerts" })} />
-            </GroupLinks>
-            {!solo && <RequestsByApp shown={scope.shown} signals={signals.results} alerts={alerts.data ?? []} hrefOf={(app) => appHref(app, { kind: "overview" })} />}
-          </div>
+          {/* The requests over the group: its links (the alerts) stay in the group. By app sits beside the
+              chart, over the rail (each tag opens its app alone: its own dropSearch wins); one app shown, the chart takes the row. */}
+          <GroupLinks>
+            <HealthStrip
+              scope={redScope}
+              range={scope.range}
+              environments={environments}
+              envId={null}
+              alertsHref={groupHref({ kind: "obs-view", view: "alerts" })}
+              beside={solo ? undefined : <RequestsByApp shown={scope.shown} signals={signals.results} alerts={alerts.data ?? []} hrefOf={(app) => appHref(app, { kind: "overview" })} />}
+            />
+          </GroupLinks>
           <OverviewGrid
             railLabel="Releases and tests"
             attention={
@@ -488,13 +494,14 @@ const ENV_NAME = "min-w-0 shrink-0 truncate text-ui font-medium text-ink";
 /**
  * Each app's health in the chosen environment, a cell of one line per app
  * (its tag, release, age and verdict), the cells a grid that fills the width
- * (`auto-fill`: packed from the left, more per row on a wider screen). Under `all`, each app's column
+ * (`auto-fit`, like the KPI strip under it: the cells share the band's
+ * width, never three packed left of an empty half; more per row as apps grow). Under `all`, each app's column
  * lists its environments in the console's order under its tag. One app
  * shown: a cell per environment, under its name.
  */
 function BlendedEnvStrip({ scope, solo, hrefOf }: { scope: BlendScope; solo: boolean; hrefOf: (app: SeveralApp, env: string) => string }) {
   const all = scope.env === ENV_ALL;
-  const grid = "grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-6 border-b border-border pb-2";
+  const grid = "grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-x-6 border-b border-border pb-2";
   if (solo) {
     const app = scope.shown[0];
     return (
@@ -575,34 +582,36 @@ function RequestsByApp({
     ) : (
       figure(result)
     );
-  // Compact (about 48rem): the figures sit side by side, right-aligned, so a
-  // row reads across; a full-width table spread them 300px apart.
-  const num = "w-28 px-3 text-right tabular-nums";
+  // Compact, in the rail's width beside the chart: the figures side by side,
+  // right-aligned, each app's on one line.
+  const num = "pl-3 text-right tabular-nums";
   return (
     <section className="min-w-0 space-y-2" aria-labelledby="overview-by-app-heading" data-testid="overview-by-app">
       <h2 id="overview-by-app-heading" className="text-section text-ink">
         By app
       </h2>
-      <table className="w-full max-w-[48rem] text-ui" aria-label="Requests by app" data-testid="overview-requests-by-app">
+      <table className="w-full text-ui" aria-label="Requests by app" data-testid="overview-requests-by-app">
         <thead>
           <tr className="h-[var(--table-head-h)] border-b border-border text-left text-meta text-ink-muted">
-            <th className="pr-3 font-normal">App</th>
+            <th className="w-full font-normal">App</th>
             <th className={cn(num, "font-normal")}>Requests</th>
-            <th className={cn(num, "font-normal")}>Error rate</th>
+            <th className={cn(num, "font-normal")}>Errors</th>
             <th className={cn(num, "font-normal")}>p95</th>
-            <th className={cn(num, "pr-0 font-normal")}>Alerts firing</th>
+            <th className={cn(num, "font-normal")} title="Alerts firing">
+              Alerts
+            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map(({ app, result, firing }) => (
             <tr key={app.key} className="h-[var(--table-row-h)] border-b border-border-subtle" data-testid={`overview-requests-${app.app}`}>
-              <td className="pr-3">
-                <AppTag app={app} href={hrefOf(app)} />
+              <td className="max-w-0">
+                <AppTag app={app} href={hrefOf(app)} className="max-w-full" />
               </td>
               <td className={cn(num, "text-ink")}>{cell(result, (r) => formatCount(r.requests ?? 0))}</td>
               <td className={cn(num, "text-ink")}>{cell(result, (r) => (r.requests ? formatPercent((r.errors ?? 0) / r.requests) : "—"))}</td>
-              <td className={cn(num, "text-ink")}>{cell(result, (r) => (r.p95 === null ? "—" : formatDuration(r.p95)))}</td>
-              <td className={cn(num, "pr-0", firing > 0 ? "font-medium text-warning-ink" : "text-ink")}>{firing}</td>
+              <td className={cn(num, "whitespace-nowrap text-ink")}>{cell(result, (r) => (r.p95 === null ? "—" : formatDuration(r.p95)))}</td>
+              <td className={cn(num, firing > 0 ? "font-medium text-warning-ink" : "text-ink")}>{firing}</td>
             </tr>
           ))}
         </tbody>

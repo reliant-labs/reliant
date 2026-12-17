@@ -891,16 +891,19 @@ const GRID_COLUMN = "flex min-w-0 flex-col gap-6 [&>*:last-child]:flex-1";
  *                         (owner, 2026-12-17). Measured on the content, not
  *                         the window: the console's sidebar takes its share.
  *
- * Every column ends on one line: the grid stretches its cells to the row and
+ * The columns end on one line: the grid stretches its cells to the row and
  * the last card of each grows to fill its cell, so no rail ends above (or
- * below) the main column.
+ * below) the main column. The one exception is Needs attention in three
+ * columns: a short list ends where its rows do rather than stretch its card
+ * round a blank block (Services and the rail still meet the row's end).
  */
 export function OverviewGrid({ attention, services, rail, railLabel }: { attention: ReactNode; services: ReactNode; rail: ReactNode; railLabel: string }) {
   return (
     <div className="@container" data-testid="overview-grid">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-12">
         <div className={cn(GRID_COLUMN, "xl:col-span-8 @min-[1760px]:col-span-9 @min-[1760px]:grid @min-[1760px]:grid-cols-9")} data-testid="overview-main">
-          {attention ? <div className={cn(GRID_COLUMN, "@min-[1760px]:col-span-5")}>{attention}</div> : null}
+          {/* Three columns: Needs attention ends where its rows do, never a card stretched round a blank block. */}
+          {attention ? <div className={cn(GRID_COLUMN, "@min-[1760px]:col-span-5 @min-[1760px]:self-start")}>{attention}</div> : null}
           <div className={cn(GRID_COLUMN, attention ? "@min-[1760px]:col-span-4" : "@min-[1760px]:col-span-9")} data-testid="overview-services-column">
             {services}
           </div>
