@@ -140,6 +140,12 @@ function renderCopies(authority: "admin" | "member" = "admin", handlers: MockHan
 }
 
 beforeEach(() => {
+  // Every reading of React's scheduler clock is 50ms on, so it yields after
+  // each task, as on a loaded host: a commit's effects then run in a later
+  // task than the commit. The step-up code field once cleared itself in such
+  // an effect and wiped the code typed in between (control-plane#5339).
+  let t = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (t += 50));
   vi.spyOn(Date, "now").mockReturnValue(NOW);
   extendCalls.length = 0;
   discardCalls.length = 0;

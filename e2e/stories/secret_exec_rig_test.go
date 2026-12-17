@@ -466,7 +466,7 @@ func newSecretRig(t *testing.T) *secretRig {
 	require.NoError(t, bridge.Start())
 	t.Cleanup(func() { _ = bridge.Close() })
 	rig.gateway = serveRigGateway(t, rig.tokens, toolsSvc)
-	rig.router = toolexec.NewNATSDaemonRouter(rig.nc, toolexec.WithDatabase(rowreads.Of(repo)))
+	rig.router = toolexec.NewNATSDaemonRouter(rig.nc, toolexec.WithDatabase(repo))
 
 	// The control plane and the worker's client of it.
 	ticketStore := store.NewSecretExecTicketExtStore(repo.ORM())
@@ -540,7 +540,7 @@ func (r *secretRig) startDaemon(h *Harness) {
 		}
 	})
 	require.Eventually(t, func() bool {
-		ds, err := rowreads.Of(h.Stack.Repo).ListDaemonsByUserID(context.Background(), h.UserID)
+		ds, err := h.Stack.Repo.ListDaemonsByUserID(context.Background(), h.UserID)
 		if err != nil {
 			return false
 		}
@@ -548,7 +548,7 @@ func (r *secretRig) startDaemon(h *Harness) {
 			if d.ID == "" || d.Capabilities == nil {
 				continue
 			}
-			if attached, err := rowreads.Of(h.Stack.Repo).IsDaemonIDAttached(context.Background(), d.ID, time.Minute); err == nil && attached && gitpublish.HasCapability(d.Capabilities, secretexec.Capability) {
+			if attached, err := h.Stack.Repo.IsDaemonIDAttached(context.Background(), d.ID, time.Minute); err == nil && attached && gitpublish.HasCapability(d.Capabilities, secretexec.Capability) {
 				r.daemonID = d.ID
 				return true
 			}

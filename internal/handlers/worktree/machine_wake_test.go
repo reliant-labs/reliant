@@ -189,7 +189,7 @@ func newAsleepFixture(t *testing.T, asleep ...string) *asleepFixture {
 	router := newAsleepRouter(asleep...)
 	auth.SetUserJWT(pf.userID, "user-jwt")
 	t.Cleanup(func() { auth.SetUserJWT(pf.userID, "") })
-	require.NoError(t, rowreads.Of(pf.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: asleepMachineB, UserID: pf.userID}))
+	require.NoError(t, pf.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: asleepMachineB, UserID: pf.userID}))
 	return &asleepFixture{
 		placementFixture: pf,
 		router:           router,
@@ -332,7 +332,7 @@ func TestCreateWorktree_NoMachineChatWithRequestedMachine_NeverWakes(t *testing.
 // user.
 func TestFileSystemProxy_AnotherUsersMachine_NeverWakes(t *testing.T) {
 	f := newAsleepFixture(t, "daemon-foreign")
-	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: "daemon-foreign", UserID: uuid.NewString()}))
+	require.NoError(t, f.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: "daemon-foreign", UserID: uuid.NewString()}))
 	wt := f.worktree(t, "daemon-foreign")
 
 	err := f.getTree(&wt.ID, nil)
