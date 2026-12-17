@@ -119,6 +119,18 @@ func TestMain(m *testing.M) {
 	credsandbox.DispatchForTest()
 	setupQuietLogging()
 
+	// The stories run real commands as a daemon does, and a daemon keeps
+	// state under the home (its credentialed scratch above all): this binary
+	// gets a home of its own, so it can never move or write the machine's
+	// daemon's. On cicd the stories' bash tools, run after story 16's daemon
+	// had stopped, moved the host daemon's ~/.reliant/cred-scratch aside
+	// twelve times in one release gate (reliant bug b23fdd37).
+	restoreHome, err := isolateHome()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "e2e/stories: %v\n", err)
+		os.Exit(1)
+	}
+
 	// The stories always run: their database is internal/db's test database,
 	// which needs no configuration. (They used to skip without DATABASE_URL,
 	// and CI reported green for months while running 1 of 11 stories — which
@@ -141,7 +153,25 @@ func TestMain(m *testing.M) {
 	if temporalDev.server != nil {
 		_ = temporalDev.server.Stop()
 	}
+	restoreHome()
 	os.Exit(code)
+}
+
+// isolateHome points HOME at a directory of this run's, and returns what
+// removes it. The user cache directory stays the machine's (XDG_CACHE_HOME):
+// the embedded Postgres binaries are cached there (forge pgtest).
+func isolateHome() (restore func(), err error) {
+	if _, set := os.LookupEnv("XDG_CACHE_HOME"); !set {
+		if cache, err := os.UserCacheDir(); err == nil {
+			os.Setenv("XDG_CACHE_HOME", cache)
+		}
+	}
+	home, err := os.MkdirTemp("", "e2e-stories-home-*")
+	if err != nil {
+		return nil, fmt.Errorf("making the stories' home: %w", err)
+	}
+	os.Setenv("HOME", home)
+	return func() { _ = os.RemoveAll(home) }, nil
 }
 
 // startTemporalDevServer boots an ephemeral (in-memory) Temporal dev server
