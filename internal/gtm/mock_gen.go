@@ -5823,7 +5823,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=5f854f7d8c8636002887aed5ae4d505f514f9138f19c73ed06ee6ea23a70ceaa
+// forge:hash=0721edde2d0d2b8fcde623d7bf5175efd7d3d7f14174b503141f9d327d42aa59
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5916,6 +5916,7 @@ type MockStore struct {
 	UpdateAdSpecFunc                  func(context.Context, *store.GtmAdSpec, int32) error
 	InsertAdActionFunc                func(context.Context, *store.GtmAdAction) error
 	FinishAdActionFunc                func(context.Context, string, string, string, string, time.Time) error
+	FirstAdActivationFunc             func(context.Context, string, string) (*time.Time, error)
 	UpsertAdResultsFunc               func(context.Context, []*store.GtmAdResult) error
 	AdSpendTotalsFunc                 func(context.Context, string, []string, time.Time, time.Time) (map[string]AdSpend, error)
 	AdDailySpendFunc                  func(context.Context, string, string, time.Time, time.Time) ([]*store.GtmAdResult, error)
@@ -6819,6 +6820,15 @@ func (m *MockStore) FinishAdAction(ctx context.Context, orgID string, id string,
 		return m.FinishAdActionFunc(ctx, orgID, id, result, errText, at)
 	}
 	return contractkit.MockNotSet("MockStore", "FinishAdAction")
+}
+
+// FirstAdActivation records the call and delegates to FirstAdActivationFunc when set.
+func (m *MockStore) FirstAdActivation(ctx context.Context, orgID string, adID string) (*time.Time, error) {
+	m.Recorder.Record("FirstAdActivation", ctx, orgID, adID)
+	if m.FirstAdActivationFunc != nil {
+		return m.FirstAdActivationFunc(ctx, orgID, adID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "FirstAdActivation")
 }
 
 // UpsertAdResults records the call and delegates to UpsertAdResultsFunc when set.
@@ -10177,6 +10187,28 @@ func (m *MockStore) FinishAdActionCalls() []MockStoreFinishAdActionCall {
 		r.Result, _ = c.Args[3].(string)
 		r.ErrText, _ = c.Args[4].(string)
 		r.At, _ = c.Args[5].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreFirstAdActivationCall is one recorded call of MockStore.FirstAdActivation, one
+// field per parameter.
+type MockStoreFirstAdActivationCall struct {
+	Ctx   context.Context
+	OrgID string
+	AdID  string
+}
+
+// FirstAdActivationCalls returns every recorded FirstAdActivation call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FirstAdActivation").
+func (m *MockStore) FirstAdActivationCalls() []MockStoreFirstAdActivationCall {
+	var out []MockStoreFirstAdActivationCall
+	for _, c := range m.Recorder.Calls("FirstAdActivation") {
+		var r MockStoreFirstAdActivationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.AdID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

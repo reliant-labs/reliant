@@ -257,7 +257,9 @@ func (s *service) addAdSpend(ctx context.Context, orgID, campaignID string, from
 	out.Caveat += AdSpendCaveat
 	bySource := map[string]int64{}
 	var signups int64
-	withheld := false
+	// Hidden groups and a cut list leave signups out of the rows: no cost
+	// per signup on an incomplete count.
+	withheld := out.HiddenGroups > 0 || out.Truncated
 	for i := range out.Rows {
 		r := &out.Rows[i]
 		signups += r.Signups

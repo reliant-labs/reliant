@@ -422,6 +422,80 @@ func TestReadBack(t *testing.T) {
 	}
 }
 
+// The end date Activate checks is the platform's, read back in each
+// platform's form; one Reliant cannot read is not had.
+func TestReadBackEndDate(t *testing.T) {
+	end := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		p    Platform
+		id   string
+		camp map[string]any
+		want bool
+	}{
+		{"google date time", GoogleAds, "555", map[string]any{"campaign.id": "555", "campaign.end_date_time": "2026-11-20 23:59:59"}, true},
+		{"google nested date", GoogleAds, "555", map[string]any{"campaign": map[string]any{"id": "555", "end_date": "2026-11-20"}}, true},
+		{"openai end instant: midnight after the last day", OpenAIAds, "c1", map[string]any{"id": "c1", "end_time": float64(end.AddDate(0, 0, 1).Unix())}, true},
+		{"linkedin run schedule millis", LinkedInAds, "7", map[string]any{"id": 7, "runSchedule": map[string]any{"end": float64(end.Add(12 * time.Hour).UnixMilli())}}, true},
+		{"none", GoogleAds, "555", map[string]any{"campaign.id": "555"}, false},
+		{"unreadable", GoogleAds, "555", map[string]any{"campaign.id": "555", "campaign.end_date": "soon"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			o := ReadBack(c.p, c.id, "USD", Result{Data: []any{c.camp}})
+			if !o.Found || o.HasEnd != c.want || (c.want && !o.EndsOn.Equal(end)) {
+				t.Fatalf("%+v", o)
+			}
+		})
+	}
+	if _, args := ReadBackCall(GoogleAds, "1", "555"); !strings.Contains(args["query"].(string), "campaign.end_date_time") {
+		t.Fatal("the Google read-back must ask for the end date")
+	}
+}
+
+// Activate holds a campaign to the caps by what the platform reports, never
+// by the draft: a daily budget raised on the platform, or an end date
+// removed or moved, is refused.
+func TestActivationBound(t *testing.T) {
+	daily := func(minor int64, end *time.Time) Observed {
+		o := Observed{Found: true, Paused: true, HasDaily: true, DailyMinor: minor}
+		if end != nil {
+			o.EndsOn, o.HasEnd = *end, true
+		}
+		return o
+	}
+	var never time.Time
+	cases := []struct {
+		name             string
+		p                Platform
+		obs              Observed
+		first            time.Time
+		spent            int64
+		blocked, message string
+	}{
+		{"daily within the cap to its end", GoogleAds, daily(100, day(4)), never, 0, "", ""},
+		{"daily raised on the platform", GoogleAds, daily(500, day(4)), never, 0, "x", "more than the 500"},
+		{"end date removed on the platform", GoogleAds, daily(100, nil), never, 0, "x", "did not include an end date"},
+		{"end date moved later on the platform", LinkedInAds, daily(100, day(30)), never, 0, "x", "31 days"},
+		{"synced spend leaves less", OpenAIAds, daily(100, day(4)), never, 200, "x", "the 300 the lifetime cap leaves"},
+		{"a restart counts the days since the first start", GoogleAds, daily(100, day(4)), *day(-3), 0, "x", "first start"},
+		{"a restart within the cap since the first start", GoogleAds, daily(50, day(4)), *day(-3), 0, "", ""},
+		{"already ended", GoogleAds, daily(100, day(-1)), never, 0, "x", "ended on"},
+		{"daily on a platform with no end date", MetaAds, daily(100, day(4)), never, 0, "x", "enforces no end date"},
+		{"lifetime only within the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 500}, never, 0, "", ""},
+		{"lifetime only above the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 501}, never, 0, "x", "one day"},
+		{"daily and lifetime", OpenAIAds, Observed{HasDaily: true, DailyMinor: 500, HasLifetime: true, LifetimeMinor: 500}, never, 0, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ActivationBound(c.p, c.obs, today, c.first, 500, 500, c.spent)
+			if (got != "") != (c.blocked != "") || !strings.Contains(got, c.message) {
+				t.Fatalf("got %q", got)
+			}
+		})
+	}
+}
+
 func TestResultsCall(t *testing.T) {
 	from, to := today, today.AddDate(0, 0, 6)
 	_, g := ResultsCall(GoogleAds, "1", "555", from, to)

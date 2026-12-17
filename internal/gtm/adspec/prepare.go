@@ -91,6 +91,50 @@ func SpendBoundBlock(p Platform, dailyMinor, lifetimeMinor int64, hasEndDate boo
 	return ""
 }
 
+// ActivationBound says why a paused campaign, as its read-back obs shows
+// it, may not be started today, or "" when the platform itself holds it to
+// the caps: a lifetime budget (within the lifetime cap: the caller's
+// check), or a daily budget times the days the platform could run it to the
+// end date it reports; and a lifetime-only budget within the daily cap. It
+// reads the platform's own budget and end date, never the draft's, so a
+// budget raised or an end date removed or moved on the platform is caught.
+//
+// The days are counted twice, and both must fit: from today, within what
+// the lifetime cap leaves after spentMinor (the synced spend); and from
+// firstActive (the day a person first started it; zero when never), within
+// the whole lifetime cap, so a restart is bounded even when no results were
+// synced.
+func ActivationBound(p Platform, obs Observed, today, firstActive time.Time, dailyCapMinor, lifetimeCapMinor, spentMinor int64) string {
+	switch {
+	case !obs.HasDaily && obs.HasLifetime && obs.LifetimeMinor > dailyCapMinor:
+		return fmt.Sprintf("its lifetime-only budget of %d is above the daily cap %d, and all of it could be spent in one day", obs.LifetimeMinor, dailyCapMinor)
+	case !obs.HasDaily || obs.HasLifetime:
+		return ""
+	case !EnforcesEndDate(p):
+		return "it has a daily budget and no lifetime budget, and " + p.DisplayName() + " enforces no end date Reliant can check, so nothing on the platform holds it to the lifetime cap"
+	case !obs.HasEnd:
+		return p.DisplayName() + "'s answer did not include an end date Reliant could read, so nothing it reported holds the daily budget to the lifetime cap"
+	}
+	today = dateOf(today)
+	if obs.EndsOn.Before(today) {
+		return "it ended on " + obs.EndsOn.Format(dateLayout) + " on " + p.DisplayName()
+	}
+	fits := func(from time.Time, allowance int64) (int64, bool) {
+		days := int64(obs.EndsOn.Sub(dateOf(from))/(24*time.Hour)) + 1
+		return days, obs.DailyMinor <= allowance/days && obs.DailyMinor*days <= allowance
+	}
+	left := max(lifetimeCapMinor-spentMinor, 0)
+	if days, ok := fits(today, left); !ok {
+		return fmt.Sprintf("its daily budget of %d for the %d days to its end on %s is more than the %d the lifetime cap leaves", obs.DailyMinor, days, obs.EndsOn.Format(dateLayout), left)
+	}
+	if !firstActive.IsZero() && dateOf(firstActive).Before(today) {
+		if days, ok := fits(firstActive, lifetimeCapMinor); !ok {
+			return fmt.Sprintf("its daily budget of %d over the %d days from its first start on %s to its end on %s is more than the lifetime cap %d", obs.DailyMinor, days, dateOf(firstActive).Format(dateLayout), obs.EndsOn.Format(dateLayout), lifetimeCapMinor)
+		}
+	}
+	return ""
+}
+
 // Prepare validates d at today (a date) and returns what is stored and
 // sent. Every refusal is an *Error naming the field.
 //

@@ -161,6 +161,10 @@ type Observed struct {
 	// Prepare (round up).
 	DailyMinor, LifetimeMinor int64
 	HasDaily, HasLifetime     bool
+	// EndsOn is the last day the platform runs the campaign, as its
+	// read-back reports it (HasEnd false: none, or none Reliant can read).
+	EndsOn time.Time
+	HasEnd bool
 }
 
 // readSpec names where a platform's read-back keeps each value.
@@ -169,20 +173,27 @@ type readSpec struct {
 	statusKeys  []string
 	daily, life []string
 	unit        string // "micros", "minor", "major"
+	// end is where the campaign's end is kept, for the platforms that
+	// enforce one (EnforcesEndDate): a date, a date and time, or unix
+	// seconds or milliseconds of the end instant.
+	end []string
 }
 
 var readSpecs = map[Platform]readSpec{
 	GoogleAds: {idKeys: []string{"campaign.id"}, statusKeys: []string{"campaign.status"},
-		daily: []string{"campaign_budget.amount_micros"}, unit: "micros"},
+		daily: []string{"campaign_budget.amount_micros"}, unit: "micros",
+		end: []string{"campaign.end_date_time", "campaign.end_date", "campaign.endDateTime", "campaign.endDate"}},
 	MetaAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"status", "configured_status"},
 		daily: []string{"daily_budget"}, life: []string{"lifetime_budget"}, unit: "minor"},
 	OpenAIAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"status"},
 		daily: []string{"daily_spend_limit_micros", "budget.daily_spend_limit_micros"},
-		life:  []string{"lifetime_spend_limit_micros", "budget.lifetime_spend_limit_micros"}, unit: "micros"},
+		life:  []string{"lifetime_spend_limit_micros", "budget.lifetime_spend_limit_micros"}, unit: "micros",
+		end: []string{"end_time", "schedule.end_time"}},
 	XAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"entity_status"},
 		daily: []string{"daily_budget_amount_local_micro"}, life: []string{"total_budget_amount_local_micro"}, unit: "micros"},
 	LinkedInAds: {idKeys: []string{"id", "campaign_id", "urn"}, statusKeys: []string{"status"},
-		daily: []string{"daily_budget.amount", "daily_budget", "dailyBudget.amount"}, unit: "major"},
+		daily: []string{"daily_budget.amount", "daily_budget", "dailyBudget.amount"}, unit: "major",
+		end: []string{"run_schedule.end", "runSchedule.end", "end_date"}},
 	// Reddit's `status` is the effective status; configured_status is what was set.
 	RedditAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"configured_status", "status"},
 		daily: []string{"daily_budget_micro"}, life: []string{"lifetime_budget_micro"}, unit: "micros"},
@@ -229,7 +240,34 @@ func ReadBack(p Platform, campaignID, currency string, r Result) Observed {
 	if n, ok := readAmount(camp, rs.life, rs.unit, exp); ok {
 		o.LifetimeMinor, o.HasLifetime = n, true
 	}
+	if raw, found := lookupAny(camp, rs.end...); found {
+		o.EndsOn, o.HasEnd = readEndDay(raw)
+	}
 	return o
+}
+
+// readEndDay reads a campaign's end as its last day: a "YYYY-MM-DD" date,
+// one followed by a time (the day it names), or unix seconds or
+// milliseconds of the end instant (an end at exactly midnight ends the
+// day before, as prepareUnixArgs sends it).
+func readEndDay(raw any) (time.Time, bool) {
+	if s, ok := raw.(string); ok && len(s) >= len(dateLayout) && strings.Count(s[:len(dateLayout)], "-") == 2 {
+		t, err := time.Parse(dateLayout, s[:len(dateLayout)])
+		return t, err == nil
+	}
+	s, ok := numString(raw)
+	if !ok {
+		return time.Time{}, false
+	}
+	n, err := strictInt(s)
+	if err != nil || n <= 0 {
+		return time.Time{}, false
+	}
+	at := time.Unix(n, 0).UTC()
+	if n > 100_000_000_000 { // milliseconds
+		at = time.UnixMilli(n).UTC()
+	}
+	return dateOf(at.Add(-time.Nanosecond)), true
 }
 
 func readAmount(m map[string]any, keys []string, unit string, exp int) (int64, bool) {

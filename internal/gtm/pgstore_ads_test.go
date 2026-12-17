@@ -67,6 +67,20 @@ func TestPGStoreAds(t *testing.T) {
 	assert.Equal(t, "gtm_ad_results_ad_same_org_fkey", orm.ConstraintName(err))
 	action := &store.GtmAdAction{ID: "cross-action", OrgID: orgB, AdID: ad.ID, Kind: string(AdPressActivate), Calls: []byte(`[]`), ArgsHash: "hash", DecidedBy: "person", DecidedAt: at}
 	require.Error(t, st.InsertAdAction(ctx, action))
+	first, err := st.FirstAdActivation(ctx, orgA, ad.ID)
+	require.NoError(t, err)
+	assert.Nil(t, first, "never activated")
+	for i, kind := range []AdPressKind{AdPressCreatePaused, AdPressActivate, AdPressActivate} {
+		require.NoError(t, st.InsertAdAction(ctx, &store.GtmAdAction{ID: fmt.Sprintf("action-%d", i), OrgID: orgA, AdID: ad.ID, Kind: string(kind),
+			Calls: []byte(`[]`), ArgsHash: "hash", DecidedBy: "person", DecidedAt: at.AddDate(0, 0, i)}))
+	}
+	first, err = st.FirstAdActivation(ctx, orgA, ad.ID)
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	assert.True(t, first.Equal(at.AddDate(0, 0, 1)), "the first Activate, not a create or a later one: %v", first)
+	first, err = st.FirstAdActivation(ctx, orgB, ad.ID)
+	require.NoError(t, err)
+	assert.Nil(t, first, "another org's view")
 	caps := &store.GtmAdCap{OrgID: orgA, Currency: "USD", MaxDailyMinor: 100, MaxLifetimeMinor: 1000, UpdatedBy: "person", UpdatedAt: at}
 	require.NoError(t, st.PutAdCaps(ctx, caps))
 	caps.MaxDailyMinor = 200

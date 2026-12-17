@@ -107,6 +107,14 @@ func (p pgStore) FinishAdAction(ctx context.Context, orgID, id, result, errText 
 	return execUpdated(res, err, "finish gtm ad action")
 }
 
+func (p pgStore) FirstAdActivation(ctx context.Context, orgID, adID string) (*time.Time, error) {
+	var at *time.Time
+	err := p.db.Bun().NewSelect().TableExpr("gtm_ad_actions").ColumnExpr("min(decided_at)").
+		Where("org_id = ? AND ad_id = ? AND kind = ?", orgID, adID, string(AdPressActivate)).
+		Scan(ctx, &at)
+	return at, err
+}
+
 func (p pgStore) UpsertAdResults(ctx context.Context, rows []*store.GtmAdResult) error {
 	for _, r := range rows {
 		if _, err := p.db.Exec(ctx, `INSERT INTO gtm_ad_results

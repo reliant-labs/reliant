@@ -784,20 +784,6 @@ func overCaps(obs adspec.Observed, row *store.GtmAdSpec) bool {
 	return (obs.HasDaily && obs.DailyMinor > row.DailyCapMinor) || (obs.HasLifetime && obs.LifetimeMinor > row.LifetimeCapMinor)
 }
 
-// observedSpendBound is adspec.SpendBoundBlock on a read-back's budgets:
-// the caps must be limits the platform enforces, not only the results
-// sync's pause, before a campaign starts spending.
-func observedSpendBound(p adspec.Platform, obs adspec.Observed, row *store.GtmAdSpec) string {
-	var daily, lifetime int64
-	if obs.HasDaily {
-		daily = obs.DailyMinor
-	}
-	if obs.HasLifetime {
-		lifetime = obs.LifetimeMinor
-	}
-	return adspec.SpendBoundBlock(p, daily, lifetime, row.EndsOn != nil, row.DailyCapMinor)
-}
-
 // readBack reads the campaign back; errText says why it could not.
 func (s *service) readBack(ctx context.Context, actor Actor, row *store.GtmAdSpec, campaignID string) (adspec.Observed, string, string) {
 	p, _ := AdPlatform(row.Platform).Spec()
@@ -858,8 +844,17 @@ func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) 
 		return Ad{}, adRefused(name + "'s answer did not include the campaign's budget, so Reliant could not check it against the caps; it was not started.")
 	case overCaps(obs, current):
 		return Ad{}, adRefused(name + " reports a budget above the ad's caps, so it was not started: fix the budget in " + name + ".")
-	case observedSpendBound(p, obs, current) != "":
-		return Ad{}, adRefused(name + "'s campaign was not started: " + observedSpendBound(p, obs, current) + ".")
+	}
+	firstActive, err := s.store.FirstAdActivation(ctx, actor.OrgID, current.ID)
+	if err != nil {
+		return Ad{}, err
+	}
+	var since time.Time
+	if firstActive != nil {
+		since = *firstActive
+	}
+	if reason := adspec.ActivationBound(p, obs, s.today(), since, current.DailyCapMinor, current.LifetimeCapMinor, spend[current.ID].SpendMinor); reason != "" {
+		return Ad{}, adRefused(name + "'s campaign was not started: " + reason + ".")
 	}
 	row, press, actionID, err := s.beginPress(ctx, actor, in, AdPressActivate, AdUpdating,
 		func(ctx context.Context, row *store.GtmAdSpec, _ *store.GtmItem, _ *AdPress) error {

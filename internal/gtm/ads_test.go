@@ -339,6 +339,179 @@ func TestAdActivationPlatformLimitations(t *testing.T) {
 	}
 }
 
+// A daily-budget campaign is started only when what the platform reports
+// (its daily budget and its end date, never the draft's) holds it to the
+// lifetime cap, counted from today and from its first start.
+func TestAdActivationPlatformBound(t *testing.T) {
+	const (
+		googleRead   = "cogny/google_ads_execute_gaql@1"
+		googleStatus = "cogny/google_ads_update_campaign_status@1"
+	)
+	// googleAd is a paused Google ad (caps 5000/day, 30000 in all) whose
+	// platform campaign reads back with budget (minor units a day; 3000, so
+	// its 10 days fill the lifetime cap) and end (its last day).
+	googleAd := func(t *testing.T) (*fixture, *fakeAdCalls, Ad, *int64, *string) {
+		f, calls, _ := adsFixture(t)
+		setCaps(t, f)
+		it := adItem(t, f, ItemReview)
+		ad, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
+		require.NoError(t, err)
+		ad, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+		require.NoError(t, err)
+		row := f.store.ads().specs[ad.ID]
+		row.Platform, row.AccountID, row.LifetimeCapMinor = string(AdPlatformGoogleAds), "1234567890", 30000
+		end := f.now.AddDate(0, 0, 9)
+		row.EndsOn = &end
+		budget, endsOn, status := int64(3000), end.Format(time.DateOnly), "PAUSED"
+		calls.answers[googleRead] = func(AdCallInput) (AdCallResult, error) {
+			camp := map[string]any{"campaign.id": "c-1", "campaign.status": status, "campaign_budget.amount_micros": fmt.Sprint(budget * 10_000)}
+			if endsOn != "" {
+				camp["campaign.end_date_time"] = endsOn + " 23:59:59"
+			}
+			return AdCallResult{Data: []any{camp}}, nil
+		}
+		calls.answers[googleStatus] = func(in AdCallInput) (AdCallResult, error) {
+			status, _ = in.Args["status"].(string)
+			return AdCallResult{Text: `{"success":true}`}, nil
+		}
+		listed, err := f.svc.ListAds(ctx(), person, ListAdsInput{ItemID: &it.ID})
+		require.NoError(t, err)
+		return f, calls, listed.Ads[0], &budget, &endsOn
+	}
+	activate := func(f *fixture, ad Ad) (Ad, error) {
+		listed, err := f.svc.ListAds(ctx(), person, ListAdsInput{ItemID: &ad.ItemID})
+		if err != nil {
+			return Ad{}, err
+		}
+		return f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: listed.Ads[0].NextPress.Hash})
+	}
+	refused := func(t *testing.T, calls *fakeAdCalls, err error, want string) {
+		t.Helper()
+		var r *AdRefusedError
+		require.ErrorAs(t, err, &r)
+		assert.Contains(t, r.Reason, want)
+		assert.Empty(t, calls.called(googleStatus), "nothing was started")
+	}
+
+	t.Run("within the cap to the platform's end date: started", func(t *testing.T) {
+		f, _, ad, _, _ := googleAd(t)
+		ad, err := activate(f, ad)
+		require.NoError(t, err)
+		assert.Equal(t, AdActive, ad.Status)
+	})
+	t.Run("a daily budget raised on the platform, within the daily cap", func(t *testing.T) {
+		f, calls, ad, budget, _ := googleAd(t)
+		*budget = 4000 // 10 days × 4000 > 30000
+		_, err := activate(f, ad)
+		refused(t, calls, err, "the lifetime cap leaves")
+	})
+	t.Run("an end date moved later on the platform", func(t *testing.T) {
+		f, calls, ad, _, endsOn := googleAd(t)
+		*endsOn = f.now.AddDate(0, 0, 10).Format(time.DateOnly) // 11 days × 3000 > 30000
+		_, err := activate(f, ad)
+		refused(t, calls, err, "11 days")
+	})
+	t.Run("an end date removed on the platform", func(t *testing.T) {
+		f, calls, ad, _, endsOn := googleAd(t)
+		*endsOn = ""
+		_, err := activate(f, ad)
+		refused(t, calls, err, "end date")
+	})
+	t.Run("a restart counts every day since the first start", func(t *testing.T) {
+		f, calls, ad, budget, _ := googleAd(t)
+		ad, err := activate(f, ad)
+		require.NoError(t, err)
+		ad, err = f.svc.PauseAd(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+		require.NoError(t, err)
+		// Three days later, with no results synced: 7 days left × 4000 fits
+		// the lifetime cap, but 10 days since the first start do not.
+		f.now = f.now.AddDate(0, 0, 3)
+		*budget = 4000
+		started := len(calls.called(googleStatus))
+		_, err = activate(f, ad)
+		var r *AdRefusedError
+		require.ErrorAs(t, err, &r)
+		assert.Contains(t, r.Reason, "first start")
+		assert.Len(t, calls.called(googleStatus), started, "nothing was started")
+	})
+}
+
+// A campaign's results carry its ads' synced spend: per ad, once per item
+// row, per channel and in total, with a cost per signup only over a
+// complete, single-currency signup count.
+func TestAddAdSpend(t *testing.T) {
+	type setup struct {
+		currencies []string // one ad per entry, spending 1000 each
+		rows       []AttributionRow
+		hidden     int
+		truncated  bool
+	}
+	run := func(t *testing.T, in setup) CampaignAttribution {
+		t.Helper()
+		f, _, _ := adsFixture(t)
+		camp, err := f.svc.CreateCampaign(ctx(), person, CreateCampaignInput{Name: "Launch"})
+		require.NoError(t, err)
+		day := f.now.AddDate(0, 0, -1)
+		var items []string
+		for i, cur := range in.currencies {
+			it, err := f.svc.CreateItem(ctx(), agent, CreateItemInput{Format: FormatAd, Title: "Launch ad", BodyMD: "Try it", Status: ItemReview, CampaignID: camp.ID})
+			require.NoError(t, err)
+			items = append(items, it.ID)
+			d := metaDraft(it.ID)
+			d.Currency = cur
+			ad, err := f.svc.SaveAdDraft(ctx(), agent, d)
+			require.NoError(t, err)
+			require.NoError(t, f.store.UpsertAdResults(ctx(), []*store.GtmAdResult{{OrgID: orgA, AdID: ad.ID, Day: day,
+				SpendMinor: 1000, Currency: cur, Impressions: int64(100 * (i + 1)), Clicks: 10, FetchedAt: f.now}}))
+		}
+		out := CampaignAttribution{HiddenGroups: in.hidden, Truncated: in.truncated, Channels: []AttributionChannel{{UTMSource: "meta"}, {UTMSource: "x"}}}
+		for _, r := range in.rows {
+			if r.ItemID != "" {
+				r.ItemID = items[0]
+			}
+			out.Rows = append(out.Rows, r)
+		}
+		require.NoError(t, f.svc.(*service).addAdSpend(ctx(), orgA, camp.ID, day, f.now, &out))
+		return out
+	}
+	rows := []AttributionRow{{ItemID: "ad", UTMSource: "meta", Signups: 2}, {ItemID: "ad", UTMSource: "x", Signups: 1}, {UTMSource: "x", Signups: 1}}
+
+	t.Run("totals, one allocation per item, per channel, and the cost per signup", func(t *testing.T) {
+		out := run(t, setup{currencies: []string{"USD", "USD"}, rows: rows})
+		require.Len(t, out.AdSpend, 2)
+		assert.Equal(t, int64(2000), out.SpendMinor)
+		assert.Equal(t, "USD", out.SpendCurrency)
+		assert.Equal(t, int64(1000), out.Rows[0].SpendMinor, "the item's spend on its first row")
+		assert.Zero(t, out.Rows[1].SpendMinor, "never twice for the same item")
+		assert.Equal(t, int64(1000), out.Channels[0].SpendMinor)
+		assert.Zero(t, out.Channels[1].SpendMinor)
+		assert.Equal(t, int64(500), out.CostPerSignupMinor, "2000 over 4 signups")
+		assert.Contains(t, out.Caveat, AdSpendCaveat)
+	})
+	t.Run("rounds the cost per signup up", func(t *testing.T) {
+		out := run(t, setup{currencies: []string{"USD"}, rows: []AttributionRow{{UTMSource: "meta", Signups: 3}}})
+		assert.Equal(t, int64(334), out.CostPerSignupMinor)
+	})
+	t.Run("more than one currency: no total and no cost per signup", func(t *testing.T) {
+		out := run(t, setup{currencies: []string{"USD", "EUR"}, rows: rows})
+		assert.Len(t, out.AdSpend, 2)
+		assert.Zero(t, out.SpendMinor)
+		assert.Zero(t, out.CostPerSignupMinor)
+	})
+	for name, in := range map[string]setup{
+		"a row's signups withheld": {rows: []AttributionRow{{UTMSource: "meta", Signups: 2}, {UTMSource: "x", SignupsHidden: true}}},
+		"whole groups hidden":      {rows: rows, hidden: 1},
+		"the rows cut at the cap":  {rows: rows, truncated: true},
+	} {
+		t.Run(name+": no cost per signup on an incomplete count", func(t *testing.T) {
+			in.currencies = []string{"USD"}
+			out := run(t, in)
+			assert.Equal(t, int64(1000), out.SpendMinor)
+			assert.Zero(t, out.CostPerSignupMinor)
+		})
+	}
+}
+
 func TestSyncAdResults(t *testing.T) {
 	t.Run("stores the days and runs the armed pause once at the lifetime cap", func(t *testing.T) {
 		f, calls, status := adsFixture(t)
