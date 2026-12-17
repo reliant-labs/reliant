@@ -55,7 +55,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge agent skill`](#reliant-forge-agent-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge agent skill list`](#reliant-forge-agent-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge agent skill load`](#reliant-forge-agent-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`reliant forge agent skill search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`reliant forge agent skill search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 | [`reliant forge api`](#reliant-forge-api) | Inspect and exercise Connect RPC endpoints over plain HTTP+JSON |
 | [`reliant forge api curl`](#reliant-forge-api-curl) | Print a copy-pasteable curl command for a Connect RPC method |
 | [`reliant forge app`](#reliant-forge-app) | Stop, tear down or delete a HOSTED app: every environment the control plane runs for this project |
@@ -462,6 +462,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs traces`](#reliant-forge-obs-traces) | Find traces: the slowest, the failing, by route |
 | [`reliant forge obs traffic`](#reliant-forge-obs-traffic) | Edge traffic of a hosted static site: pages, statuses, bots and AI agents |
 | [`reliant forge obs users`](#reliant-forge-obs-users) | Users of the app: active, new and returning, from its product events |
+| [`reliant forge obs vitals`](#reliant-forge-obs-vitals) | Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded |
 | [`reliant forge obs workloads`](#reliant-forge-obs-workloads) | Restarts, crash loops, last termination reasons and failing jobs, per workload |
 | [`reliant forge package`](#reliant-forge-package) | Manage internal packages |
 | [`reliant forge package new`](#reliant-forge-package-new) | Create a new internal package with contract interface (same as 'forge scaffold package', the spelling the skills use) |
@@ -573,7 +574,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge skill`](#reliant-forge-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge skill list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge skill load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 | [`reliant forge slot`](#reliant-forge-slot) | Queue heavy work behind host-wide slots: at most N heavy jobs at once on this machine |
 | [`reliant forge slot pressure`](#reliant-forge-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`reliant forge slot run`](#reliant-forge-slot-run) | Run a command holding a host slot, waiting while every slot is held |
@@ -1919,7 +1920,7 @@ reliant forge agent skill [flags]
 |---------|-------------|
 | [`list`](#reliant-forge-agent-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`load`](#reliant-forge-agent-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 
 **Flags:**
 
@@ -1947,8 +1948,8 @@ that declare 'applies: any' come first, as APPLIES TO YOUR REPO: the ones that
 work there as it is, led by 'adopt'.
 
 'forge skill search <keyword>' is usually faster than reading either view —
-it scores paths, descriptions and BODIES, so it finds skills whose title
-never mentions your term.
+it scores paths, keywords, descriptions and BODIES, so it finds skills whose
+title never mentions your term.
 
 One-time migration playbooks (relevance: migration — the skills under
 migrations/) are hidden by default; they only matter while crossing a
@@ -1994,7 +1995,7 @@ reliant forge agent skill load <name> [flags]
 
 #### reliant forge agent skill search
 
-Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1)
+Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1)
 
 ```
 reliant forge agent skill search <query> [flags]
@@ -11578,7 +11579,9 @@ apiVersion and env name, the env schema (`forge project schema env`), the
 lowering a KCL render would apply, and the entity model the document becomes;
 for a KCL env, the evaluation of deploy/kcl/<env>/main.k. Then the render's
 own refusals, and for an env with hosted workloads the control plane's
-admission rules, checked here. An env declared both ways is reported.
+admission rules, checked here. An env forge.yaml names under its legacy
+`envs:` shorthand is checked too: its name, its `monitoring:` block, and that
+nothing else declares it. An env declared in two places is reported.
 
 No forge.yaml is needed: an observe-only repo (forge project new --kind
 observe) is found by its deploy/envs/. With no argument every declared env is
@@ -14181,6 +14184,7 @@ reliant forge lint [paths...] [flags]
 | `--secrets` | `bool` | - | Judge the platform secrets model per env, with file:line: no ClusterSecretStore/ClusterExternalSecret/PushSecret, ExternalSecret policy (Orphan or Merge, Retain, namespaced store, explicit keys), every Secret a workload reads is produced by exactly one declaration that lists the key, an immutable store name is pinned at 1, an out_of_band_reason that explains, no reasonless OpenBao wildcard read, and (warning) an OpenBao escrowed inside its own cluster. FAILS the build on an error; every message names its escape |
 | `--seo` | `bool` | - | For each Next.js or Vite frontend an env publishes as a static site (forge.OnHosted / OnBucket / OnFirebase), run site insights' raw-HTML SEO rules (pkg/siteaudit) over its built public_dir, or, when it is not built, over the head its source declares (index.html, or the Next.js root layout's metadata). FAILS on error findings (a missing title, a canonical to another host, noindex where the site should be indexed; warn-first until the next minor); WARNS on the rest, each with its fix. Every other frontend gets an explicit "not applicable" line. The full audit (robots.txt, sitemaps, broken links, rendered DOM, accessibility) is forge site audit |
 | `--show-suppressed` | `bool` | - | List every suppression the project declares, with file:line, what it covers and the stated reason: forge.yaml lint.rules (off/warn) and contracts.exclude, //forge:exclude-contract markers, forge:lint-disable* and nolint directives, and the migration and optional-dep pragmas. Read-only: runs no linter and exits 0; combines with --json and --scope |
+| `--skip` | `stringSlice` | `[]` | Do not run `LANE` in this run (repeatable or comma-separated; the lane names --allow-skip and forge.yaml lint.lanes take, e.g. --skip golangci-lint or --skip frontend). A skipped gating lane is named in the verdict as skipped; an unknown lane is an error. For a gate that runs that lane elsewhere (a nightly whole-module golangci-lint, the frontends' own job). A lane named on the command line still runs |
 | `--skip-frontends` | `bool` | - | Skip the whole frontend lane (eslint/stylelint + TypeScript typecheck + static-export) for a backend-only gate that needs no Node toolchain |
 | `--slow-tests` | `bool` | - | Fail on a Go test that does slow work without being marked slow — execs go/forge/kcl/node/npm/git/docker/…, drives containers, or dials an external host, with no testkit.Slow(t, why) or testing.Short() guard on its path — so it runs in the blocking -short tier, and a file its child process reads is invisible to the test cache; and a test that execs a child process without testkit.Inputs, testkit.DeclareInputs or testkit.Uncached (forge-test-cache-unsound) |
 | `--static-export` | `bool` | - | For each Next.js frontend that must build to a static export (forge.yaml output: static, or bound to forge.OnHosted / OnBucket / OnFirebase in any env), report with file:line what the export cannot serve. FAILS on what next build refuses (a dynamic route without generateStaticParams, server actions, next/headers, next/image without images.unoptimized, a build that is not an export); WARNS on what it silently drops (middleware, non-GET route handlers, ungated rewrites/redirects/headers, a bucket-bound export without trailingSlash). For each Vite frontend bound to a static runtime, FAILS when vite build's outDir is not the env's public_dir or base does not match its base_path, and WARNS on a relative base with a path-based client router. Every other frontend gets an explicit "not applicable" line |
@@ -16760,6 +16764,7 @@ reliant forge obs [flags]
 | [`traces`](#reliant-forge-obs-traces) | Find traces: the slowest, the failing, by route |
 | [`traffic`](#reliant-forge-obs-traffic) | Edge traffic of a hosted static site: pages, statuses, bots and AI agents |
 | [`users`](#reliant-forge-obs-users) | Users of the app: active, new and returning, from its product events |
+| [`vitals`](#reliant-forge-obs-vitals) | Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded |
 | [`workloads`](#reliant-forge-obs-workloads) | Restarts, crash loops, last termination reasons and failing jobs, per workload |
 
 **Flags:**
@@ -17260,7 +17265,9 @@ stops at the neighbouring promotion; the after window also stops at now.
 
 Exit status:
   0  PASS (also INCONCLUSIVE with --allow-inconclusive)
-  1  FAIL: we looked, and the release made things worse
+  1  FAIL: we looked, and the release made things worse; or, for a
+     release too quiet to judge, the env provably does not serve it
+     (serving.state not_serving, finding release_not_served)
   2  INCONCLUSIVE, or we could not look (control plane unreachable, auth
      refused, telemetry off). Both mean "not proven good"; a gate must not
      read either as a pass. The document's reason_code says why it is
@@ -17268,7 +17275,17 @@ Exit status:
      few requests to judge — final for that promotion, since a later check
      reads the same window; for an env that is always quiet, lower
      min_requests in its release_health (or --threshold min_requests=N) or
-     widen --window. window_open (no --wait): check again, or use --wait.
+     widen --window. A window that can never be judged is not waited
+     for: when every service's before window is below min_requests (a new
+     or quiet site), no after window can compare it, so the check returns
+     at once with unjudgeable: true and the reason the closed window would
+     give (thin_baseline, or no_request_telemetry), --wait or not. For a
+     release too quiet to judge (those two and low_traffic) the check then
+     verifies the env serves it (serving: each pinned workload serving its
+     digest, each hosted static site's release marker and root answering
+     through its CDN); serving.state serving means live and verified, but
+     still exit 2 — traffic did not prove it good. window_open (no --wait):
+     check again, or use --wait.
      window_not_live: the release went live (its deploy gates) after the
      after window ended; suggested[] names the --window that covers it. A
      current control plane starts the after window when the release went
@@ -17452,12 +17469,24 @@ JSON schema forge.obs.check/v1. --fields takes dotted paths of:
   scope.env
   scope.env_id
   scope.from
+  scope.source
   scope.to
   services
   services.after
   services.before
   services.service
   services.version_share
+  serving
+  serving.detail
+  serving.release
+  serving.state
+  serving.targets
+  serving.targets.check
+  serving.targets.detail
+  serving.targets.name
+  serving.targets.served
+  serving.targets.state
+  serving.targets.url
   standing_critical_alerts
   statements
   statements.params.*
@@ -17475,6 +17504,7 @@ JSON schema forge.obs.check/v1. --fields takes dotted paths of:
   thresholds.name
   thresholds.source
   thresholds.value
+  unjudgeable
   verdict
   version_share
   waited
@@ -17501,7 +17531,7 @@ reliant forge obs check [env] [flags]
 |------|------|---------|-------------|
 | `--allow-inconclusive` | `bool` | - | exit 0 on INCONCLUSIVE instead of 2 |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--backend` | `string` | - | local | cloud | prometheus (default: from the env's declaration) |
 | `--build` | `string` | - | with --client: the build to judge (app.build, else service.version; default: the newest seen) |
 | `--client` | `string` | - | judge a build of this mobile app (its forge.ClientApp name) by its adoption, instead of a promotion |
 | `--early-pass` | `duration` | `0s` | with --wait: PASS before the after window finishes, once at least this much of it is observed with the new version serving all traffic, enough requests, and nothing found (no finding of any policy, issue, alert or restart); 0 waits for the whole window |
@@ -17512,7 +17542,7 @@ reliant forge obs check [env] [flags]
 | `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
 | `--promotion` | `string` | - | judge this promotion id |
 | `--release` | `string` | - | judge the promotion of this release version (default: the env's current one) |
-| `--since` | `string` | - | local env only: when the release started, as a duration ago (20m) or an RFC 3339 time (default: the start of the last env up) |
+| `--since` | `string` | - | a local env, or one read from its own Prometheus (observability.read): when the release started, as a duration ago (20m) or an RFC 3339 time (default: the start of the last env up, or the env's promotion) |
 | `--threshold` | `stringArray` | `[]` | override one threshold for this call, name=value (repeatable) |
 | `--timeout` | `duration` | `30m0s` | with --wait: give up (exit 8) after this long |
 | `--wait` | `bool` | - | poll until the after window has finished |
@@ -22130,6 +22160,142 @@ reliant forge obs users [env] [flags]
 | `--print-sql` | `bool` | - | alias of --explain |
 | `--seen-total` | `bool` | - | also count every user still retained (reads the whole retention) |
 | `--series` | `int` | `0` | also count each UTC day of the last N days (0-90) |
+| `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
+| `--since` | `duration` | `168h0m0s` | how far back to read (ignored with --from) |
+| `--to` | `string` | - | range end, RFC 3339 (default now) |
+| `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
+
+---
+
+#### reliant forge obs vitals
+
+Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded
+
+Read how fast the env's web frontends are for the people using them: the p75
+of each Core Web Vital, measured on every real page view by the browser SDK
+forge scaffolds (its webvitals spans), per frontend and per route or release.
+This is field data, the number the Core Web Vitals program grades, not a lab
+run: no Lighthouse or PageSpeed needed. [env] defaults to dev; --since
+defaults to 7d (at most 30d).
+
+  cli forge obs vitals prod
+  cli forge obs vitals prod --by release --since 30d
+  cli forge obs vitals prod --service shop-web --json
+
+Each p75 is graded as the web-vitals library rates a value: good at or below
+the first bound, poor above the second, needs-improvement between them.
+
+  LCP   largest contentful paint      2500 / 4000 ms
+  INP   interaction to next paint      200 /  500 ms
+  CLS   cumulative layout shift        0.1 / 0.25
+  FCP   first contentful paint        1800 / 3000 ms
+  TTFB  time to first byte             800 / 1800 ms
+
+The totals are per frontend (service.name, otel_gen.ts's SERVICE_NAME). --by
+route (the default) lists each frontend's pages, the most measured first, by
+path with no query string; --by release lists its builds (service.version),
+ordered by their most recent measurement in the range, not deployment time.
+An older build still open in a browser can appear first; --limit can exclude a
+newer deployment. Use env releases for deployment chronology when comparing builds.
+--service narrows to one frontend. A metric with no measurement has no p75 and
+no grade ("-"): INP needs an interaction, and LCP and CLS report when the page
+is hidden. Say how many samples a p75 rests on; a handful is not a verdict.
+
+On a hosted env the read runs as a sql panel on the control plane, which a
+credential bound to one environment may not run.
+
+JSON schema forge.obs.vitals/v1. --fields takes dotted paths of:
+  by
+  query_mode
+  rows
+  rows.cls
+  rows.cls.grade
+  rows.cls.p75
+  rows.cls.samples
+  rows.fcp
+  rows.fcp.grade
+  rows.fcp.p75
+  rows.fcp.samples
+  rows.inp
+  rows.inp.grade
+  rows.inp.p75
+  rows.inp.samples
+  rows.key
+  rows.lcp
+  rows.lcp.grade
+  rows.lcp.p75
+  rows.lcp.samples
+  rows.service
+  rows.ttfb
+  rows.ttfb.grade
+  rows.ttfb.p75
+  rows.ttfb.samples
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.instance
+  scope.instance.id
+  scope.instance.label
+  scope.instance.user
+  scope.services
+  scope.to
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+  thresholds
+  thresholds.good
+  thresholds.metric
+  thresholds.poor
+  thresholds.unit
+  totals
+  totals.cls
+  totals.cls.grade
+  totals.cls.p75
+  totals.cls.samples
+  totals.fcp
+  totals.fcp.grade
+  totals.fcp.p75
+  totals.fcp.samples
+  totals.inp
+  totals.inp.grade
+  totals.inp.p75
+  totals.inp.samples
+  totals.lcp
+  totals.lcp.grade
+  totals.lcp.p75
+  totals.lcp.samples
+  totals.service
+  totals.ttfb
+  totals.ttfb.grade
+  totals.ttfb.p75
+  totals.ttfb.samples
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs vitals [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-instances` | `bool` | - | read every dev instance of the env, not only this checkout's |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--by` | `string` | `route` | group the table by route or release |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it (a starting point for obs query --sql) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--filter` | `stringArray` | `[]` | attribute predicate key=value or key!=value (repeatable): an allowlisted key, or any attribute as span.attr.<k> (traces), log.attr.<k> (logs) or resource.attr.<k> |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--instance` | `string` | - | read this dev `instance` of a hosted-dev env: its id (scope.instance.id, the control plane's) or its label (alice/fix-login, or the branch alone) as forge env up recorded it on this machine (default: this checkout's) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--limit` | `int` | `20` | most items to return |
+| `--print-sql` | `bool` | - | alias of --explain |
 | `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
 | `--since` | `duration` | `168h0m0s` | how far back to read (ignored with --from) |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
@@ -27198,7 +27364,7 @@ not Lighthouse itself.
 
 It does not score speed. How fast the site is for its real users (Core Web
 Vitals: LCP, INP and CLS p75 per page) is in the env's telemetry already:
-forge skill load observability/site-speed.
+forge obs vitals <env> (forge skill load observability/site-speed).
 
 What it audits:
 
@@ -27259,7 +27425,7 @@ reliant forge skill [flags]
 |---------|-------------|
 | [`list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 
 **Flags:**
 
@@ -27287,8 +27453,8 @@ that declare 'applies: any' come first, as APPLIES TO YOUR REPO: the ones that
 work there as it is, led by 'adopt'.
 
 'forge skill search <keyword>' is usually faster than reading either view —
-it scores paths, descriptions and BODIES, so it finds skills whose title
-never mentions your term.
+it scores paths, keywords, descriptions and BODIES, so it finds skills whose
+title never mentions your term.
 
 One-time migration playbooks (relevance: migration — the skills under
 migrations/) are hidden by default; they only matter while crossing a
@@ -27334,7 +27500,7 @@ reliant forge skill load <name> [flags]
 
 #### reliant forge skill search
 
-Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1)
+Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1)
 
 ```
 reliant forge skill search <query> [flags]
@@ -27901,6 +28067,11 @@ A lane whose runner writes a report file instead (JUnit XML, Vitest JSON)
 names it with --results: stdout then passes through untouched and the file is
 copied, scrubbed, into the lane directory after the command exits.
 
+A lane with no test results (a linter, go vet, a build, tsc) passes
+--format none: stdout passes through untouched, nothing is parsed, no results
+file is stored, and capture.json records "format": "none", "results": "none".
+Its verdict is its exit status; quarantine never applies to it.
+
 The command sees FORGE_TEST_RUN (the run), FORGE_TEST_LANE and
 FORGE_TEST_LANE_DIR (where its coverage goes: a -coverprofile, a GOCOVERDIR, a
 Vitest reportsDirectory), and the lane directory exists before it starts.
@@ -27916,7 +28087,10 @@ run with -count=1 in a second `go test` after the rest (same flags; a
 capture cannot split by package runs whole with -count=1, and one that sets
 its own -count runs as given.
 After it exits, <lane>/capture.json (forge.test.lane/v1) records the command,
-its start, end and exit status, the results and the coverage files found.
+its start, end and exit status, the results, the coverage files found, and
+"resources": the CPU time (user and system) and peak RSS of the command and
+every descendant it waited for (not a daemon it left running, nor a
+container it started; no peak RSS on Windows).
 
 Nothing about the record changes the exit status. An unwritable run, a full
 disk or a bad --lane is a warning on stderr; the command runs regardless.
@@ -27960,7 +28134,7 @@ reliant forge test capture (--run <dir> --lane <name> [--results <file>] | --no-
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--format` | `string` | - | Format of --results: go-json, junit or vitest (default: detected) |
+| `--format` | `string` | - | Format of --results: go-json, junit or vitest (default: detected); none: a lane with no test results (lint, vet, build), its stdout passed through |
 | `--lane` | `string` | - | Lane name: letters, digits, '-' and '_' (e.g. unit, integration, web) |
 | `--no-record` | `bool` | - | Run and print the command, record nothing (the inner loop: task test:short) |
 | `--quarantine` | `string` | `on` | on: a failure that was only quarantined tests' (ci/quarantine/go/) exits 0; off: the command's status, always (also FORGE_TEST_QUARANTINE=off) |
