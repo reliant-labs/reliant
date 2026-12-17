@@ -652,6 +652,7 @@
         "InternalControlPlane",
         "LedgerRetention",
         "MachineController",
+        "Memory",
         "MergeQueue",
         "Messagewrite",
         "NATSConn",
@@ -87321,6 +87322,10 @@
             {
               "name": "no_control_plane",
               "kind": "bool"
+            },
+            {
+              "name": "exclude_ambient_memory",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -96007,9 +96012,7 @@
       "field": "Lifecycle",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.Lifecycle",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -97592,9 +97595,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/package_commands.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -100765,6 +100766,19 @@
     },
     {
       "consumer": "WorkerToolsFactory",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
       "field": "SecretExecResolver",
       "interface": "github.com/reliant-labs/reliant/internal/secretexec.Resolver",
       "methods": [],
@@ -101397,9 +101411,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

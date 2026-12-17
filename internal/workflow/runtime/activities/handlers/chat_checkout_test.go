@@ -49,7 +49,7 @@ func newChatCheckoutFixture(t *testing.T) *chatCheckoutFixture {
 func (f *chatCheckoutFixture) machine(t *testing.T, id, checkout string) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, f.h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
 	if checkout != "" {
 		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, checkout, nil))
 	}

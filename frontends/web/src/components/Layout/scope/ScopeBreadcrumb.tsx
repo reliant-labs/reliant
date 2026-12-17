@@ -35,9 +35,9 @@ import type { ConsoleScopeBarProps } from "../../Forge/Console/consoleScopeBar";
 import { consolePath, type ConsolePage } from "../../Forge/Console/paths";
 import { appDisplayName } from "../../Forge/Sample/sampleApp";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
-import { ProjectMark } from "../ProjectMark";
+import { ProjectMark, ProjectMarkScope } from "../ProjectMark";
 import { navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
-import { rowForRef, scopeProjectsOf, sectionsAppOf } from "../sidebar/shellProject";
+import { rowForRef, scopeProjectsOf, sectionsAppOf, useScopeMarkPeers } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
 import { GroupMark, TagMark, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
@@ -113,8 +113,10 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
   // A workload's own crumbs ("Overview › api") are the levels already.
   const pageCrumbs = page.kind === "workload" || page.kind === "service" ? [] : crumbs;
   const actions = useScopeActions(pathname);
+  // The scope's projects, so a project's mark here is the one the nav draws (ProjectMark.tsx).
+  const markPeers = useScopeMarkPeers();
 
-  return (
+  const bar = (
     <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5" data-testid="scope-breadcrumb">
       {levels.map((level, i) => (
         <React.Fragment key={`${level.kind}:${i}`}>
@@ -140,6 +142,7 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
       ))}
     </nav>
   );
+  return <ProjectMarkScope projects={markPeers}>{bar}</ProjectMarkScope>;
 }
 
 type Actions = ReturnType<typeof useScopeActions>;
@@ -189,7 +192,7 @@ function LevelSegment({ level, pathname, actions }: { level: ScopeLevel; pathnam
     case "project": {
       const row = rowForRef(full, { kind: "app", name: level.app });
       const name = row?.name ?? appDisplayName(level.app);
-      const mark = <ProjectMark name={name} className="size-4" />;
+      const mark = <ProjectMark name={name} id={row?.key} className="size-4" />;
       if (!level.current) {
         return (
           <button
@@ -499,7 +502,7 @@ function ZoomRow({
         onClick={onOpen}
         className={cn(OPTION, "h-9 pr-1", (active || expanded) && "bg-foreground/5")}
       >
-        <ProjectMark name={row.name} className="size-5 text-meta" />
+        <ProjectMark name={row.name} id={row.key} className="size-5 text-meta" />
         <span className={cn("min-w-0 flex-1 truncate text-foreground", (selected || expanded) && "font-medium")}>{row.name}</span>
         {count !== undefined ? (
           <span className="shrink-0 text-meta text-muted-foreground">

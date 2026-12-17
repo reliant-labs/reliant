@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/service_account/v1/service_account.proto.
  */
 export const file_services_service_account_v1_service_account: GenFile = /*@__PURE__*/
-  fileDesc("CjFzZXJ2aWNlcy9zZXJ2aWNlX2FjY291bnQvdjEvc2VydmljZV9hY2NvdW50LnByb3RvEg9jb250cm9scGxhbmUudjEiywEKDlNlcnZpY2VBY2NvdW50EgoKAmlkGAEgASgJEg4KBm9yZ19pZBgCIAEoCRIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEhoKEmNyZWF0ZWRfYnlfdXNlcl9pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWxldGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLfAgoRU2VydmljZUFjY291bnRLZXkSCgoCaWQYASABKAkSGgoSc2VydmljZV9hY2NvdW50X2lkGAIgASgJEg4KBm9yZ19pZBgDIAEoCRIMCgRuYW1lGAQgASgJEhYKDmRpc3BsYXlfcHJlZml4GAUgASgJEg4KBnNjb3BlcxgGIAMoCRIaChJjcmVhdGVkX2J5X3VzZXJfaWQYByABKAkSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF91c2VkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXZva2VkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJgChtDcmVhdGVTZXJ2aWNlQWNjb3VudFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRITCgZvcmdfaWQYAyABKAlIAIgBAUIJCgdfb3JnX2lkIlgKHENyZWF0ZVNlcnZpY2VBY2NvdW50UmVzcG9uc2USOAoPc2VydmljZV9hY2NvdW50GAEgASgLMh8uY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50IlUKGkxpc3RTZXJ2aWNlQWNjb3VudHNSZXF1ZXN0EhcKD2luY2x1ZGVfZGVsZXRlZBgBIAEoCBITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkInIKG0xpc3RTZXJ2aWNlQWNjb3VudHNSZXNwb25zZRI5ChBzZXJ2aWNlX2FjY291bnRzGAEgAygLMh8uY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50EhgKEGdyYW50YWJsZV9zY29wZXMYAiADKAkiSQobRGVsZXRlU2VydmljZUFjY291bnRSZXF1ZXN0EgoKAmlkGAEgASgJEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiHgocRGVsZXRlU2VydmljZUFjY291bnRSZXNwb25zZSKqAQoeQ3JlYXRlU2VydmljZUFjY291bnRLZXlSZXF1ZXN0EhoKEnNlcnZpY2VfYWNjb3VudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnNjb3BlcxgDIAMoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgZvcmdfaWQYBSABKAlIAIgBAUIJCgdfb3JnX2lkImcKH0NyZWF0ZVNlcnZpY2VBY2NvdW50S2V5UmVzcG9uc2USLwoDa2V5GAEgASgLMiIuY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50S2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIpABCh1MaXN0U2VydmljZUFjY291bnRLZXlzUmVxdWVzdBIfChJzZXJ2aWNlX2FjY291bnRfaWQYASABKAlIAIgBARIXCg9pbmNsdWRlX3Jldm9rZWQYAiABKAgSEwoGb3JnX2lkGAMgASgJSAGIAQFCFQoTX3NlcnZpY2VfYWNjb3VudF9pZEIJCgdfb3JnX2lkIlIKHkxpc3RTZXJ2aWNlQWNjb3VudEtleXNSZXNwb25zZRIwCgRrZXlzGAEgAygLMiIuY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50S2V5IkwKHlJldm9rZVNlcnZpY2VBY2NvdW50S2V5UmVxdWVzdBIKCgJpZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIiEKH1Jldm9rZVNlcnZpY2VBY2NvdW50S2V5UmVzcG9uc2UiTAoeUm90YXRlU2VydmljZUFjY291bnRLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiZwofUm90YXRlU2VydmljZUFjY291bnRLZXlSZXNwb25zZRIvCgNrZXkYASABKAsyIi5jb250cm9scGxhbmUudjEuU2VydmljZUFjY291bnRLZXkSEwoGc2VjcmV0GAIgASgJQgOAAQEy0woKFVNlcnZpY2VBY2NvdW50U2VydmljZRLUAQoUQ3JlYXRlU2VydmljZUFjY291bnQSLC5jb250cm9scGxhbmUudjEuQ3JlYXRlU2VydmljZUFjY291bnRSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkNyZWF0ZVNlcnZpY2VBY2NvdW50UmVzcG9uc2UiX6K7GFsIATpXCgZjcmVhdGUSTQoPc2VydmljZV9hY2NvdW50EhtyZXNwb25zZS5zZXJ2aWNlX2FjY291bnQuaWQaHXJlc3BvbnNlLnNlcnZpY2VfYWNjb3VudC5uYW1lEn0KE0xpc3RTZXJ2aWNlQWNjb3VudHMSKy5jb250cm9scGxhbmUudjEuTGlzdFNlcnZpY2VBY2NvdW50c1JlcXVlc3QaLC5jb250cm9scGxhbmUudjEuTGlzdFNlcnZpY2VBY2NvdW50c1Jlc3BvbnNlIguQAgGiuxgECAEYARKeAQoURGVsZXRlU2VydmljZUFjY291bnQSLC5jb250cm9scGxhbmUudjEuRGVsZXRlU2VydmljZUFjY291bnRSZXF1ZXN0Gi0uY29udHJvbHBsYW5lLnYxLkRlbGV0ZVNlcnZpY2VBY2NvdW50UmVzcG9uc2UiKaK7GCUIARgBOh8KBmRlbGV0ZRIVCg9zZXJ2aWNlX2FjY291bnQSAmlkEskBChdDcmVhdGVTZXJ2aWNlQWNjb3VudEtleRIvLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTZXJ2aWNlQWNjb3VudEtleVJlcXVlc3QaMC5jb250cm9scGxhbmUudjEuQ3JlYXRlU2VydmljZUFjY291bnRLZXlSZXNwb25zZSJLorsYRwgBOkMKBmNyZWF0ZRI5ChNzZXJ2aWNlX2FjY291bnRfa2V5Eg9yZXNwb25zZS5rZXkuaWQaEXJlc3BvbnNlLmtleS5uYW1lEoYBChZMaXN0U2VydmljZUFjY291bnRLZXlzEi4uY29udHJvbHBsYW5lLnYxLkxpc3RTZXJ2aWNlQWNjb3VudEtleXNSZXF1ZXN0Gi8uY29udHJvbHBsYW5lLnYxLkxpc3RTZXJ2aWNlQWNjb3VudEtleXNSZXNwb25zZSILkAIBorsYBAgBGAESqwEKF1Jldm9rZVNlcnZpY2VBY2NvdW50S2V5Ei8uY29udHJvbHBsYW5lLnYxLlJldm9rZVNlcnZpY2VBY2NvdW50S2V5UmVxdWVzdBowLmNvbnRyb2xwbGFuZS52MS5SZXZva2VTZXJ2aWNlQWNjb3VudEtleVJlc3BvbnNlIi2iuxgpCAEYATojCgZyZXZva2USGQoTc2VydmljZV9hY2NvdW50X2tleRICaWQSyQEKF1JvdGF0ZVNlcnZpY2VBY2NvdW50S2V5Ei8uY29udHJvbHBsYW5lLnYxLlJvdGF0ZVNlcnZpY2VBY2NvdW50S2V5UmVxdWVzdBowLmNvbnRyb2xwbGFuZS52MS5Sb3RhdGVTZXJ2aWNlQWNjb3VudEtleVJlc3BvbnNlIkuiuxhHCAE6QwoGcm90YXRlEjkKE3NlcnZpY2VfYWNjb3VudF9rZXkSD3Jlc3BvbnNlLmtleS5pZBoRcmVzcG9uc2Uua2V5Lm5hbWUadIK1GHAKFVNlcnZpY2VBY2NvdW50U2VydmljZRIFMS4wLjAaUEFuIG9yZydzIHNlcnZpY2UgYWNjb3VudHMgKGFwcCBwcmluY2lwYWxzIGZvciB0aGUgUmVsaWFudCBFbmdpbmUpIGFuZCB0aGVpciBrZXlzQuQBChNjb20uY29udHJvbHBsYW5lLnYxQhNTZXJ2aWNlQWNjb3VudFByb3RvUAFaW2dpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9zZXJ2aWNlX2FjY291bnQvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("CjFzZXJ2aWNlcy9zZXJ2aWNlX2FjY291bnQvdjEvc2VydmljZV9hY2NvdW50LnByb3RvEg9jb250cm9scGxhbmUudjEiywEKDlNlcnZpY2VBY2NvdW50EgoKAmlkGAEgASgJEg4KBm9yZ19pZBgCIAEoCRIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEhoKEmNyZWF0ZWRfYnlfdXNlcl9pZBgFIAEoCRIuCgpjcmVhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWxldGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLfAgoRU2VydmljZUFjY291bnRLZXkSCgoCaWQYASABKAkSGgoSc2VydmljZV9hY2NvdW50X2lkGAIgASgJEg4KBm9yZ19pZBgDIAEoCRIMCgRuYW1lGAQgASgJEhYKDmRpc3BsYXlfcHJlZml4GAUgASgJEg4KBnNjb3BlcxgGIAMoCRIaChJjcmVhdGVkX2J5X3VzZXJfaWQYByABKAkSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKZXhwaXJlc19hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF91c2VkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXZva2VkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJgChtDcmVhdGVTZXJ2aWNlQWNjb3VudFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRITCgZvcmdfaWQYAyABKAlIAIgBAUIJCgdfb3JnX2lkIlgKHENyZWF0ZVNlcnZpY2VBY2NvdW50UmVzcG9uc2USOAoPc2VydmljZV9hY2NvdW50GAEgASgLMh8uY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50IlUKGkxpc3RTZXJ2aWNlQWNjb3VudHNSZXF1ZXN0EhcKD2luY2x1ZGVfZGVsZXRlZBgBIAEoCBITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkInIKG0xpc3RTZXJ2aWNlQWNjb3VudHNSZXNwb25zZRI5ChBzZXJ2aWNlX2FjY291bnRzGAEgAygLMh8uY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50EhgKEGdyYW50YWJsZV9zY29wZXMYAiADKAkiSQobRGVsZXRlU2VydmljZUFjY291bnRSZXF1ZXN0EgoKAmlkGAEgASgJEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiHgocRGVsZXRlU2VydmljZUFjY291bnRSZXNwb25zZSKqAQoeQ3JlYXRlU2VydmljZUFjY291bnRLZXlSZXF1ZXN0EhoKEnNlcnZpY2VfYWNjb3VudF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnNjb3BlcxgDIAMoCRIuCgpleHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgZvcmdfaWQYBSABKAlIAIgBAUIJCgdfb3JnX2lkImcKH0NyZWF0ZVNlcnZpY2VBY2NvdW50S2V5UmVzcG9uc2USLwoDa2V5GAEgASgLMiIuY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50S2V5EhMKBnNlY3JldBgCIAEoCUIDgAEBIpABCh1MaXN0U2VydmljZUFjY291bnRLZXlzUmVxdWVzdBIfChJzZXJ2aWNlX2FjY291bnRfaWQYASABKAlIAIgBARIXCg9pbmNsdWRlX3Jldm9rZWQYAiABKAgSEwoGb3JnX2lkGAMgASgJSAGIAQFCFQoTX3NlcnZpY2VfYWNjb3VudF9pZEIJCgdfb3JnX2lkIlIKHkxpc3RTZXJ2aWNlQWNjb3VudEtleXNSZXNwb25zZRIwCgRrZXlzGAEgAygLMiIuY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50S2V5IkwKHlJldm9rZVNlcnZpY2VBY2NvdW50S2V5UmVxdWVzdBIKCgJpZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIiEKH1Jldm9rZVNlcnZpY2VBY2NvdW50S2V5UmVzcG9uc2UiTAoeUm90YXRlU2VydmljZUFjY291bnRLZXlSZXF1ZXN0EgoKAmlkGAEgASgJEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiZwofUm90YXRlU2VydmljZUFjY291bnRLZXlSZXNwb25zZRIvCgNrZXkYASABKAsyIi5jb250cm9scGxhbmUudjEuU2VydmljZUFjY291bnRLZXkSEwoGc2VjcmV0GAIgASgJQgOAAQEikwEKGFNlcnZpY2VBY2NvdW50R2l0SHViUmVwbxIXCg9pbnN0YWxsYXRpb25faWQYASABKAMSEgoKcmVwb3NpdG9yeRgCIAEoCRIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAimwEKI1NldFNlcnZpY2VBY2NvdW50R2l0SHViUmVwb3NSZXF1ZXN0EhoKEnNlcnZpY2VfYWNjb3VudF9pZBgBIAEoCRI4CgVyZXBvcxgCIAMoCzIpLmNvbnRyb2xwbGFuZS52MS5TZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG8SEwoGb3JnX2lkGAMgASgJSACIAQFCCQoHX29yZ19pZCJgCiRTZXRTZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG9zUmVzcG9uc2USOAoFcmVwb3MYASADKAsyKS5jb250cm9scGxhbmUudjEuU2VydmljZUFjY291bnRHaXRIdWJSZXBvImIKJExpc3RTZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG9zUmVxdWVzdBIaChJzZXJ2aWNlX2FjY291bnRfaWQYASABKAkSEwoGb3JnX2lkGAIgASgJSACIAQFCCQoHX29yZ19pZCJhCiVMaXN0U2VydmljZUFjY291bnRHaXRIdWJSZXBvc1Jlc3BvbnNlEjgKBXJlcG9zGAEgAygLMikuY29udHJvbHBsYW5lLnYxLlNlcnZpY2VBY2NvdW50R2l0SHViUmVwbzLEDQoVU2VydmljZUFjY291bnRTZXJ2aWNlEtQBChRDcmVhdGVTZXJ2aWNlQWNjb3VudBIsLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTZXJ2aWNlQWNjb3VudFJlcXVlc3QaLS5jb250cm9scGxhbmUudjEuQ3JlYXRlU2VydmljZUFjY291bnRSZXNwb25zZSJforsYWwgBOlcKBmNyZWF0ZRJNCg9zZXJ2aWNlX2FjY291bnQSG3Jlc3BvbnNlLnNlcnZpY2VfYWNjb3VudC5pZBodcmVzcG9uc2Uuc2VydmljZV9hY2NvdW50Lm5hbWUSfQoTTGlzdFNlcnZpY2VBY2NvdW50cxIrLmNvbnRyb2xwbGFuZS52MS5MaXN0U2VydmljZUFjY291bnRzUmVxdWVzdBosLmNvbnRyb2xwbGFuZS52MS5MaXN0U2VydmljZUFjY291bnRzUmVzcG9uc2UiC5ACAaK7GAQIARgBEp4BChREZWxldGVTZXJ2aWNlQWNjb3VudBIsLmNvbnRyb2xwbGFuZS52MS5EZWxldGVTZXJ2aWNlQWNjb3VudFJlcXVlc3QaLS5jb250cm9scGxhbmUudjEuRGVsZXRlU2VydmljZUFjY291bnRSZXNwb25zZSIporsYJQgBGAE6HwoGZGVsZXRlEhUKD3NlcnZpY2VfYWNjb3VudBICaWQSyQEKF0NyZWF0ZVNlcnZpY2VBY2NvdW50S2V5Ei8uY29udHJvbHBsYW5lLnYxLkNyZWF0ZVNlcnZpY2VBY2NvdW50S2V5UmVxdWVzdBowLmNvbnRyb2xwbGFuZS52MS5DcmVhdGVTZXJ2aWNlQWNjb3VudEtleVJlc3BvbnNlIkuiuxhHCAE6QwoGY3JlYXRlEjkKE3NlcnZpY2VfYWNjb3VudF9rZXkSD3Jlc3BvbnNlLmtleS5pZBoRcmVzcG9uc2Uua2V5Lm5hbWUShgEKFkxpc3RTZXJ2aWNlQWNjb3VudEtleXMSLi5jb250cm9scGxhbmUudjEuTGlzdFNlcnZpY2VBY2NvdW50S2V5c1JlcXVlc3QaLy5jb250cm9scGxhbmUudjEuTGlzdFNlcnZpY2VBY2NvdW50S2V5c1Jlc3BvbnNlIguQAgGiuxgECAEYARKrAQoXUmV2b2tlU2VydmljZUFjY291bnRLZXkSLy5jb250cm9scGxhbmUudjEuUmV2b2tlU2VydmljZUFjY291bnRLZXlSZXF1ZXN0GjAuY29udHJvbHBsYW5lLnYxLlJldm9rZVNlcnZpY2VBY2NvdW50S2V5UmVzcG9uc2UiLaK7GCkIARgBOiMKBnJldm9rZRIZChNzZXJ2aWNlX2FjY291bnRfa2V5EgJpZBLJAQoXUm90YXRlU2VydmljZUFjY291bnRLZXkSLy5jb250cm9scGxhbmUudjEuUm90YXRlU2VydmljZUFjY291bnRLZXlSZXF1ZXN0GjAuY29udHJvbHBsYW5lLnYxLlJvdGF0ZVNlcnZpY2VBY2NvdW50S2V5UmVzcG9uc2UiS6K7GEcIATpDCgZyb3RhdGUSOQoTc2VydmljZV9hY2NvdW50X2tleRIPcmVzcG9uc2Uua2V5LmlkGhFyZXNwb25zZS5rZXkubmFtZRLQAQocU2V0U2VydmljZUFjY291bnRHaXRIdWJSZXBvcxI0LmNvbnRyb2xwbGFuZS52MS5TZXRTZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG9zUmVxdWVzdBo1LmNvbnRyb2xwbGFuZS52MS5TZXRTZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG9zUmVzcG9uc2UiQ6K7GD8IARgBOjkKEHNldF9naXRodWJfcmVwb3MSJQoPc2VydmljZV9hY2NvdW50EhJzZXJ2aWNlX2FjY291bnRfaWQSmwEKHUxpc3RTZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG9zEjUuY29udHJvbHBsYW5lLnYxLkxpc3RTZXJ2aWNlQWNjb3VudEdpdEh1YlJlcG9zUmVxdWVzdBo2LmNvbnRyb2xwbGFuZS52MS5MaXN0U2VydmljZUFjY291bnRHaXRIdWJSZXBvc1Jlc3BvbnNlIguQAgGiuxgECAEYARp0grUYcAoVU2VydmljZUFjY291bnRTZXJ2aWNlEgUxLjAuMBpQQW4gb3JnJ3Mgc2VydmljZSBhY2NvdW50cyAoYXBwIHByaW5jaXBhbHMgZm9yIHRoZSBSZWxpYW50IEVuZ2luZSkgYW5kIHRoZWlyIGtleXNC5AEKE2NvbS5jb250cm9scGxhbmUudjFCE1NlcnZpY2VBY2NvdW50UHJvdG9QAVpbZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL3NlcnZpY2VfYWNjb3VudC92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * ServiceAccount is one service account of an org.
@@ -501,6 +501,147 @@ export const RotateServiceAccountKeyResponseSchema: GenMessage<RotateServiceAcco
   messageDesc(file_services_service_account_v1_service_account, 15);
 
 /**
+ * ServiceAccountGitHubRepo is one GitHub repository a service account may
+ * write to as its org's GitHub App.
+ *
+ * @generated from message controlplane.v1.ServiceAccountGitHubRepo
+ */
+export type ServiceAccountGitHubRepo = Message<"controlplane.v1.ServiceAccountGitHubRepo"> & {
+  /**
+   * installation_id is the org's linked GitHub App installation that covers
+   * the repository.
+   *
+   * @generated from field: int64 installation_id = 1;
+   */
+  installationId: bigint;
+
+  /**
+   * repository is "owner/name", lowercased.
+   *
+   * @generated from field: string repository = 2;
+   */
+  repository: string;
+
+  /**
+   * created_by_user_id is the person who listed it (output only); empty once
+   * their account is deleted.
+   *
+   * @generated from field: string created_by_user_id = 3;
+   */
+  createdByUserId: string;
+
+  /**
+   * created_at is when it was listed (output only).
+   *
+   * @generated from field: google.protobuf.Timestamp created_at = 4;
+   */
+  createdAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.ServiceAccountGitHubRepo.
+ * Use `create(ServiceAccountGitHubRepoSchema)` to create a new message.
+ */
+export const ServiceAccountGitHubRepoSchema: GenMessage<ServiceAccountGitHubRepo> = /*@__PURE__*/
+  messageDesc(file_services_service_account_v1_service_account, 16);
+
+/**
+ * @generated from message controlplane.v1.SetServiceAccountGitHubReposRequest
+ */
+export type SetServiceAccountGitHubReposRequest = Message<"controlplane.v1.SetServiceAccountGitHubReposRequest"> & {
+  /**
+   * @generated from field: string service_account_id = 1;
+   */
+  serviceAccountId: string;
+
+  /**
+   * repos replaces the account's list; empty removes every entry. Only
+   * installation_id and repository are read.
+   *
+   * @generated from field: repeated controlplane.v1.ServiceAccountGitHubRepo repos = 2;
+   */
+  repos: ServiceAccountGitHubRepo[];
+
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 3;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.SetServiceAccountGitHubReposRequest.
+ * Use `create(SetServiceAccountGitHubReposRequestSchema)` to create a new message.
+ */
+export const SetServiceAccountGitHubReposRequestSchema: GenMessage<SetServiceAccountGitHubReposRequest> = /*@__PURE__*/
+  messageDesc(file_services_service_account_v1_service_account, 17);
+
+/**
+ * @generated from message controlplane.v1.SetServiceAccountGitHubReposResponse
+ */
+export type SetServiceAccountGitHubReposResponse = Message<"controlplane.v1.SetServiceAccountGitHubReposResponse"> & {
+  /**
+   * repos is the account's new list, by repository.
+   *
+   * @generated from field: repeated controlplane.v1.ServiceAccountGitHubRepo repos = 1;
+   */
+  repos: ServiceAccountGitHubRepo[];
+};
+
+/**
+ * Describes the message controlplane.v1.SetServiceAccountGitHubReposResponse.
+ * Use `create(SetServiceAccountGitHubReposResponseSchema)` to create a new message.
+ */
+export const SetServiceAccountGitHubReposResponseSchema: GenMessage<SetServiceAccountGitHubReposResponse> = /*@__PURE__*/
+  messageDesc(file_services_service_account_v1_service_account, 18);
+
+/**
+ * @generated from message controlplane.v1.ListServiceAccountGitHubReposRequest
+ */
+export type ListServiceAccountGitHubReposRequest = Message<"controlplane.v1.ListServiceAccountGitHubReposRequest"> & {
+  /**
+   * @generated from field: string service_account_id = 1;
+   */
+  serviceAccountId: string;
+
+  /**
+   * The org this request acts in (docs/orgs.md). Unset: the caller's default
+   * org. A person must be a member of it; a machine credential may name only
+   * its own org.
+   *
+   * @generated from field: optional string org_id = 2;
+   */
+  orgId?: string | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.ListServiceAccountGitHubReposRequest.
+ * Use `create(ListServiceAccountGitHubReposRequestSchema)` to create a new message.
+ */
+export const ListServiceAccountGitHubReposRequestSchema: GenMessage<ListServiceAccountGitHubReposRequest> = /*@__PURE__*/
+  messageDesc(file_services_service_account_v1_service_account, 19);
+
+/**
+ * @generated from message controlplane.v1.ListServiceAccountGitHubReposResponse
+ */
+export type ListServiceAccountGitHubReposResponse = Message<"controlplane.v1.ListServiceAccountGitHubReposResponse"> & {
+  /**
+   * @generated from field: repeated controlplane.v1.ServiceAccountGitHubRepo repos = 1;
+   */
+  repos: ServiceAccountGitHubRepo[];
+};
+
+/**
+ * Describes the message controlplane.v1.ListServiceAccountGitHubReposResponse.
+ * Use `create(ListServiceAccountGitHubReposResponseSchema)` to create a new message.
+ */
+export const ListServiceAccountGitHubReposResponseSchema: GenMessage<ListServiceAccountGitHubReposResponse> = /*@__PURE__*/
+  messageDesc(file_services_service_account_v1_service_account, 20);
+
+/**
  * === ServiceAccountService ===
  *
  * An org's SERVICE ACCOUNTS and their keys: the principals apps built on the
@@ -634,6 +775,42 @@ export const ServiceAccountService: GenService<{
     methodKind: "unary";
     input: typeof RotateServiceAccountKeyRequestSchema;
     output: typeof RotateServiceAccountKeyResponseSchema;
+  },
+  /**
+   * SetServiceAccountGitHubRepos replaces the GitHub repositories a live
+   * service account may write to as its org's GitHub App (owner decision,
+   * 2026-12-15). A person's automation writes as the App only where that
+   * person can push; a service account has no GitHub account, so it writes
+   * only to the repositories listed here, through the org's own linked
+   * installation, and with at most pull requests and issues at write and
+   * contents at read. An empty list (the default) allows none.
+   *
+   * Each entry names the org's linked installation that covers the
+   * repository and the repository as "owner/name" (stored lowercased); at
+   * most 100 entries. InvalidArgument for an installation not linked to the
+   * org or a malformed name. Unlinking an installation removes its entries.
+   *
+   * forge:custom — replaces one account's list, not the CRUD of a table.
+   *
+   * @generated from rpc controlplane.v1.ServiceAccountService.SetServiceAccountGitHubRepos
+   */
+  setServiceAccountGitHubRepos: {
+    methodKind: "unary";
+    input: typeof SetServiceAccountGitHubReposRequestSchema;
+    output: typeof SetServiceAccountGitHubReposResponseSchema;
+  },
+  /**
+   * ListServiceAccountGitHubRepos lists the GitHub repositories a service
+   * account may write to as its org's GitHub App, by name.
+   *
+   * forge:custom — reads one account's list, not the CRUD of a table.
+   *
+   * @generated from rpc controlplane.v1.ServiceAccountService.ListServiceAccountGitHubRepos
+   */
+  listServiceAccountGitHubRepos: {
+    methodKind: "unary";
+    input: typeof ListServiceAccountGitHubReposRequestSchema;
+    output: typeof ListServiceAccountGitHubReposResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_service_account_v1_service_account, 0);
