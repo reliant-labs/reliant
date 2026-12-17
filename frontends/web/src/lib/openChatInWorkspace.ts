@@ -131,3 +131,30 @@ export async function openChatInWorkspace(
     useChatNavigationStore.getState().navigateToChat(chat.id);
   }
 }
+
+/**
+ * Follow the open chat into the workspace it was bound to while open: a group
+ * chat whose primary project got its branch workspace mid-run (the server
+ * announces it as a CHAT_CONFIG_CHANGED carrying `worktree_id`). The worktree
+ * context switches with it, so the file tree and the workspace views are the
+ * chat's own, and the chat stays open, recorded as that workspace's active
+ * chat. A user's open since (another chat, another project) wins: nothing
+ * moves then. Resolves once the context is current, or when nothing moves.
+ */
+export async function followOpenChatWorkspace(chatId: string, worktreeId: string): Promise<void> {
+  const projectId = useProjectStore.getState().currentProject?.id;
+  if (!projectId || useWorktreeStore.getState().currentWorktreeId === worktreeId) return;
+  const yieldToOpen = observeWorkspaceOpen();
+  const isCurrent = () =>
+    yieldToOpen() &&
+    useChatStore.getState().activeChatId === chatId &&
+    useProjectStore.getState().currentProject?.id === projectId;
+  if (!isCurrent()) return;
+  const worktree = await resolveWorktree(worktreeId);
+  if (!worktree || !isCurrent()) return;
+  // Another project's workspace is not this context's to show.
+  if (worktree.project_id && worktree.project_id !== projectId) return;
+  await useWorktreeStore.getState().switchWorktreeContext(projectId, worktree, { isCurrent });
+  if (!isCurrent()) return;
+  useChatStore.getState().persistActiveChat(chatId);
+}

@@ -76631,6 +76631,11 @@
             {
               "name": "source",
               "kind": "string"
+            },
+            {
+              "name": "keywords",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.IndexedWorkflow": [
