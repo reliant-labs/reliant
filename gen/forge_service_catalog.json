@@ -151,6 +151,7 @@
         "Wait",
         "Webhookout",
         "Workflow",
+        "WorkflowCatalogpin",
         "WorkflowReconciler",
         "Workflowcatalog",
         "Workflowdrafts",
@@ -693,6 +694,7 @@
         "WorkerRun",
         "WorkerToolsFactory",
         "WorkerTrigger",
+        "WorkflowCatalogpin",
         "WorkflowCheckSyncer",
         "WorkflowEventRelay",
         "Workflowdrafts",
@@ -93322,6 +93324,51 @@
       "implementation_candidates": []
     },
     {
+      "id": "WorkflowCatalogpin",
+      "name": "WorkflowCatalogpin",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "source": {
+        "path": "internal/workflow/catalogpin/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflow/catalogpin.MockService",
+          "source": {
+            "path": "internal/workflow/catalogpin/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Repo",
+          "source": {
+            "path": "internal/workflow/catalogpin/repo.go",
+            "symbol": "Repo"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflow/catalogpin.forgeMiddlewareService",
+          "source": {
+            "path": "internal/workflow/catalogpin/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflow/catalogpin.service",
+          "source": {
+            "path": "internal/workflow/catalogpin/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "WorkflowCheckSyncer",
       "name": "WorkflowCheckSyncer",
       "kind": "provider",
@@ -93706,7 +93753,8 @@
       "providers": [
         "Database",
         "InternalControlPlane",
-        "TokenAuthority"
+        "TokenAuthority",
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -94152,7 +94200,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -95608,7 +95657,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -95621,7 +95671,8 @@
       "providers": [
         "Database",
         "InternalControlPlane",
-        "TokenAuthority"
+        "TokenAuthority",
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -97139,6 +97190,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "RecordDueScanner",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Repo",
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
@@ -97348,6 +97412,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -98116,6 +98193,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
       "methods": [],
@@ -98754,7 +98844,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -98778,7 +98869,8 @@
       "providers": [
         "Database",
         "InternalControlPlane",
-        "TokenAuthority"
+        "TokenAuthority",
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -98841,6 +98933,19 @@
     },
     {
       "consumer": "TriggerDeliveryRelay",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerDeliveryRelay",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
       "methods": [],
@@ -98854,6 +98959,19 @@
     },
     {
       "consumer": "TriggerInbound",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerInbound",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -98862,6 +98980,19 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerReconciler",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -99107,6 +99238,19 @@
     },
     {
       "consumer": "WorkerChat",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerChat",
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
@@ -99261,6 +99405,19 @@
     },
     {
       "consumer": "WorkerToolsFactory",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
       "field": "ChangeController",
       "interface": "github.com/reliant-labs/reliant/internal/llm/tools.ChangeController",
       "methods": [],
@@ -99369,6 +99526,19 @@
       ],
       "providers": [
         "CredentialsAutomationtokens"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerTrigger",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },
@@ -99533,6 +99703,30 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowCatalogpin",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.DB",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "CatalogPins",
+      "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
+      "methods": [],
+      "candidates": [
+        "WorkflowCatalogpin"
+      ],
+      "providers": [
+        "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
     },

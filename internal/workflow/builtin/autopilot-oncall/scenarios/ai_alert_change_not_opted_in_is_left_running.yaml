@@ -1,0 +1,39 @@
+name: ai_alert_change_not_opted_in_is_left_running
+description: >-
+  The breakdown pins the regression on arm v4, but its change is not opted in to Autopilot stopping it (the
+  default): stop_change_arm refuses, nothing is stopped, and the run does not claim a stop.
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIToolErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1", "tool": "search"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.ai_evidence
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"calls\", \"type\": \"String\"}, {\"name\": \"value\", \"type\": \"String\"}, {\"name\": \"run\", \"type\": \"String\"}], \"rows\": [[\"support-system-prompt\", \"v3\", \"240\", \"0\", \"r_7\"], [\"support-system-prompt\", \"v4\", \"160\", \"0.3375\", \"r_7\"]]}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"trace_id\", \"type\": \"String\"}, {\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"score\", \"type\": \"String\"}], \"rows\": [[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"support-system-prompt\", \"v3\", \"1\"], [\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"support-system-prompt\", \"v4\", \"1\"], [\"cccccccccccccccccccccccccccccccc\", \"support-system-prompt\", \"v4\", \"1\"]]}\n\n@@ai-section-end@@\n"}
+  - node: file.ai_transcripts
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.trace/v1\", \"transcript\": {\"content\": \"capture_off\", \"note\": \"n\", \"steps\": [{\"kind\": \"model\", \"label\": \"chat claude-sonnet-5\", \"failed\": true, \"error_type\": \"invalid_request\"}]}}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.trace/v1\", \"transcript\": {\"content\": \"capture_off\", \"note\": \"n\", \"steps\": [{\"kind\": \"model\", \"label\": \"chat claude-sonnet-5\", \"failed\": true, \"error_type\": \"invalid_request\"}]}}\n\n@@ai-section-end@@\n"}
+  - node: file.arm_stop
+    output: {"is_error": false, "content": "not opted in", "data": {"status": "refused", "why": "not_opted_in", "detail": "Change support-system-prompt is not opted in to Autopilot stopping it (autopilot_may_stop is off, the default), so it was left running.", "change_key": "support-system-prompt", "variant": "v4"}}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["file.arm_stop", "file.agent", "file.publish"]
+  node_outputs: {"file.ai_query": {"ok": true}, "file.ai_brief": {"content": "capture_off"}}
+  messages: {"file.done": {"content_not_contains": ["stopped change"]}}

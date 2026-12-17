@@ -23,7 +23,7 @@ import (
 // never (north-star AW-18).
 func TestFireOfATriggerWithNoWorkflowLaunchesTheDefault(t *testing.T) {
 	f := newFireFixture(t, func(tr *core.Trigger, _ *core.ScheduleConfig) { tr.Workflow = "" })
-	f.firer.WithWorkflows(LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
+	f.firer.WithWorkflows(pinnedWorkflows(t, f.repo))
 
 	req := f.fireAt(3)
 	out, err := f.firer.Fire(context.Background(), req)
@@ -38,7 +38,7 @@ func TestFireOfATriggerWithNoWorkflowLaunchesTheDefault(t *testing.T) {
 // out with no trace.
 func TestFireOfATriggerWhoseWorkflowIsMissingIsRecorded(t *testing.T) {
 	f := newFireFixture(t, func(tr *core.Trigger, _ *core.ScheduleConfig) { tr.Workflow = "no-such-workflow" })
-	f.firer.WithWorkflows(LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
+	f.firer.WithWorkflows(pinnedWorkflows(t, f.repo))
 
 	req := f.fireAt(4)
 	_, _ = f.firer.Fire(context.Background(), req)
@@ -53,7 +53,7 @@ func TestFireOfATriggerWhoseWorkflowIsMissingIsRecorded(t *testing.T) {
 // the launcher, so the two cannot disagree.
 func TestFireOfATriggerWithNoWorkflowUsesTheOwnersDefault(t *testing.T) {
 	f := newFireFixture(t, func(tr *core.Trigger, _ *core.ScheduleConfig) { tr.Workflow = "" })
-	f.firer.WithWorkflows(LaunchWorkflows{Repo: rowreads.WithRepo(f.repo)})
+	f.firer.WithWorkflows(pinnedWorkflows(t, f.repo))
 	ctx := context.Background()
 	require.NoError(t, rowreads.Of(f.repo).CreateSetting(ctx, &db.Setting{
 		ID: uuid.NewString(), UserID: f.trigger.UserID, Key: "config.default_workflow",

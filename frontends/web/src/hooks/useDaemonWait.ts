@@ -26,6 +26,7 @@ import {
 } from "@/gen/reliant/v1/daemon_registry_pb";
 import { daemonListQuery } from "./daemon-registry-queries";
 import { capabilities } from "@/services/controlPlane/capabilities";
+import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { resumeDaemon } from "@/services/controlPlane/daemon";
 import { isAlreadyResumedError } from "@/lib/daemon-resume";
 import {
@@ -67,6 +68,19 @@ export const DAEMON_WAIT_STATUS_POLL_MS = 15_000;
 export const DAEMON_WAIT_SLOW_RETRY_MS = 5_000;
 
 /**
+ * Whether waiting on `d` is waiting on infrastructure (a cloud machine coming
+ * up) rather than on a person (`reliant daemon start`). A self-hosted machine
+ * is the second even on a deployment that also has cloud machines: telling
+ * its owner it "should still connect on its own" sends them to wait for
+ * something nothing is doing. A machine of unknown kind keeps the
+ * deployment's answer.
+ */
+function waitIsCloud(d: Daemon | null): boolean {
+  if (!capabilities.cloudDaemons) return false;
+  return !d?.daemonType || isCloudDaemon(d.daemonType);
+}
+
+/**
  * When the current wait on the machine began — ONE clock for every surface.
  *
  * The escalation is about how long the user has been waiting on the machine,
@@ -105,6 +119,16 @@ export interface UseDaemonWaitOptions {
    * cadence while waiting, and by `retryNow`.
    */
   onRetry?: () => void;
+  /**
+   * The machine this surface is waiting on, when it knows: the terminal's
+   * server names the machine it sent the terminal to. The copy then narrates
+   * that machine, not a guess from the account's list. Guessing went wrong
+   * with two machines (prod 2026-12-16): a chat pinned to a laptop's old,
+   * offline identity was narrated by the list's first machine as a cloud cold
+   * start ("This is longer than usual… it should still connect on its own"),
+   * while the laptop sat connected under its new identity.
+   */
+  daemonId?: string;
 }
 
 export interface UseDaemonWaitResult {
@@ -129,6 +153,7 @@ export interface UseDaemonWaitResult {
 export function useDaemonWait({
   waiting,
   onRetry,
+  daemonId,
 }: UseDaemonWaitOptions): UseDaemonWaitResult {
   const [elapsedMs, setElapsedMs] = useState(0);
 
@@ -181,14 +206,17 @@ export function useDaemonWait({
   // "suspended". A machine being woken for this user wins — the server named
   // it as the one a request needed; then one reporting an in-flight startup
   // phase; then one the backend has said something about; then anything.
+  // A surface that knows its machine (`daemonId`) skips the guess.
   const pickDaemon = useCallback(
     (list: readonly Daemon[]): Daemon | null =>
-      list.find(isWaking) ??
-      list.find((d) => STARTUP_PHASES.has(d.lifecyclePhase)) ??
-      list.find((d) => d.lastStatusMessage?.trim()) ??
-      list[0] ??
-      null,
-    [isWaking],
+      daemonId
+        ? (list.find((d) => d.daemonId === daemonId) ?? null)
+        : (list.find(isWaking) ??
+          list.find((d) => STARTUP_PHASES.has(d.lifecyclePhase)) ??
+          list.find((d) => d.lastStatusMessage?.trim()) ??
+          list[0] ??
+          null),
+    [isWaking, daemonId],
   );
 
   // The machine's real status, from the shared push-invalidated list. Read
@@ -212,7 +240,7 @@ export function useDaemonWait({
       const next = classifyDaemonWait({
         daemon: d,
         elapsedMs: 0,
-        isCloud: capabilities.cloudDaemons,
+        isCloud: waitIsCloud(d),
         wakeStartedAt: d ? waking.get(d.daemonId) : undefined,
         registryUnreachable: query.state.status === "error" || query.state.fetchFailureCount > 0,
       });
@@ -243,7 +271,7 @@ export function useDaemonWait({
     return classifyDaemonWait({
       daemon,
       elapsedMs,
-      isCloud: capabilities.cloudDaemons,
+      isCloud: waitIsCloud(daemon),
       wakeStartedAt: daemon ? waking.get(daemon.daemonId) : undefined,
       registryUnreachable,
       noMachine,

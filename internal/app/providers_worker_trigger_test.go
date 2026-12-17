@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/vault"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -34,6 +35,7 @@ func TestWorkerTriggerIsBuiltWithTheTriggerOwner(t *testing.T) {
 	require.NoError(t, err)
 
 	wt, err := NewWorkerTrigger(WorkerTriggerDeps{
+		CatalogPins:  catalogpintest.New(t, repo),
 		Logger:       slog.New(slog.DiscardHandler),
 		Config:       &config.Config{},
 		DB:           repo,
@@ -65,6 +67,7 @@ func TestWorkerTriggerOnAHostedControlPlaneIsBuiltWithAutomationKeys(t *testing.
 	require.NoError(t, err)
 
 	wt, err := NewWorkerTrigger(WorkerTriggerDeps{
+		CatalogPins:    catalogpintest.New(t, repo),
 		Logger:         slog.New(slog.DiscardHandler),
 		Config:         &config.Config{},
 		DB:             repo,

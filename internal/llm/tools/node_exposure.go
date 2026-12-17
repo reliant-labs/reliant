@@ -132,6 +132,12 @@ var nodeExposedTools = []NodeExposure{
 	// ads-results workflow. It reads with the platforms' read tools, and
 	// changes nothing but the one pause a person's Activate pre-approved.
 	{Tool: ToolSyncGtmAdResults, OutputType: reflect.TypeOf(SyncGtmAdResultsOutput{})},
+	// stop_change_arm: "an AI alert pins a regression on one prompt arm, so
+	// stop that change" is autopilot-oncall's arm_stop step (forge
+	// llm-agent-observability §12, decision 14). It only stops, and only a
+	// change whose people opted in to Autopilot stopping it; the attribution
+	// is the graph's, from the telemetry, never a model's choice.
+	{Tool: ToolStopChangeArm, OutputType: reflect.TypeOf(StopChangeArmOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

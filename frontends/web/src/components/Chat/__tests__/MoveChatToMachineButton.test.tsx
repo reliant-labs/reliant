@@ -19,9 +19,12 @@ import type { DaemonWaitState as WaitState } from "@/lib/daemon-wait";
 type Machine = { daemonId: string; hostname: string; name?: string; status: DaemonStatus; daemonType?: string };
 type Install = { project_id: string; daemon_id: string; install_state: ProjectInstallState };
 
+type Workspace = { id: string; is_main: boolean; daemon_id?: string };
+
 const state = vi.hoisted(() => ({
   daemons: [] as Machine[],
   installs: [] as Install[],
+  workspaces: [] as Workspace[],
 }));
 const store = vi.hoisted(() => ({ connectChatToMachine: vi.fn(async () => ({})) }));
 
@@ -30,6 +33,9 @@ vi.mock("@/hooks/useOnboardingQueries", () => ({
 }));
 vi.mock("@/hooks/project-queries", () => ({
   useProjectDaemonInstalls: () => ({ data: state.installs }),
+}));
+vi.mock("@/hooks/worktree-queries", () => ({
+  useWorktreeById: (id: string | undefined) => state.workspaces.find((w) => w.id === id),
 }));
 vi.mock("@/store/chatStore", () => ({
   useChatStore: Object.assign(vi.fn(), { getState: () => store }),
@@ -64,6 +70,10 @@ beforeEach(() => {
   store.connectChatToMachine.mockClear();
   state.daemons = [OLD, NEW];
   state.installs = [installed(OLD.daemonId), installed(NEW.daemonId)];
+  state.workspaces = [
+    { id: "main-worktree", is_main: true },
+    { id: "branch-worktree", is_main: false, daemon_id: OLD.daemonId },
+  ];
 });
 
 function renderOverlay(onRetry = vi.fn()) {
@@ -90,6 +100,19 @@ describe("MoveChatToMachineButton in the terminal's waiting overlay", () => {
 
     await waitFor(() => expect(store.connectChatToMachine).toHaveBeenCalledWith("chat-1", NEW.daemonId));
     await waitFor(() => expect(onRetry).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers the move for a chat on the project's main checkout (prod 2026-12-16)", () => {
+    // A main-checkout chat carries the main worktree's id; the terminal passes
+    // it too. Refusing every worktree id hid the button from exactly the chat
+    // it was built for.
+    render(<MoveChatToMachineButton chatId="chat-1" projectId="proj-blank" worktreeId="main-worktree" fromDaemonId={OLD.daemonId} />);
+    expect(screen.getByRole("button", { name: "Move this chat to Seans-MacBook-Pro-2.local" })).toBeTruthy();
+  });
+
+  it("offers nothing until the chat's workspace is read", () => {
+    render(<MoveChatToMachineButton chatId="chat-1" projectId="proj-blank" worktreeId="unread-worktree" fromDaemonId={OLD.daemonId} />);
+    expect(screen.queryByTestId("move-chat-to-machine")).toBeNull();
   });
 
   it("offers no move for a branch workspace even when another machine has the project", () => {
