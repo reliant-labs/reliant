@@ -39,6 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	reliantgrpc "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
@@ -154,6 +155,12 @@ func newRestartRig(t *testing.T) *restartRig {
 	// The daemon never touches the developer's ~/.reliant.
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// The daemon runtime records its data directory for the whole process and
+	// never clears it; restored after the daemon stops, so no later test in
+	// this binary runs credentialed commands as a daemon whose data directory
+	// is gone, under the real home (reliant bug b23fdd37).
+	prevDataDir := daemonpolicy.DaemonDataDir()
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	rig := &restartRig{
 		repo:     db.NewTestRepo(t),

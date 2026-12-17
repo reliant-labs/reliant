@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
@@ -69,7 +70,7 @@ nodes:
     ref: gate-draft
 `, db.WorkflowDraftStatusComplete)
 
-	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	t.Run("a complete workflow loads", func(t *testing.T) {
 		out, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "gate-complete"})
@@ -135,7 +136,7 @@ func TestLoadWorkflowActivity_BuilderTestRootMayBeADraft(t *testing.T) {
 	save("bt-leaf", leaf("bt-leaf"), db.WorkflowDraftStatusDraft)
 	save("bt-parent", "name: bt-parent\nentry: [child]\nnodes:\n  - id: child\n    type: workflow\n    ref: bt-leaf\n", db.WorkflowDraftStatusDraft)
 
-	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	t.Run("builder test root loads as a draft", func(t *testing.T) {
 		chatID := newChat("bt-leaf", core.TriggerEventKindBuilderTest)

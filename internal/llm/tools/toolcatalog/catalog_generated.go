@@ -2572,6 +2572,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"stop_change_arm": {
+		Bindable: map[string]struct{}{
+			"change_key":  {},
+			"environment": {},
+			"reason":      {},
+			"run":         {},
+			"variant":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"twilio__message_get": {
 		Bindable: map[string]struct{}{
 			"connection": {},

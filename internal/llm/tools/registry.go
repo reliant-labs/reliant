@@ -764,6 +764,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// stop_change_arm only stops, and only a change opted in to Autopilot
+		// stopping it (change_arm_stop.go): autopilot-oncall's arm_stop node.
+		{ToolStopChangeArm, (*ToolsFactory).StopChangeArm, nil, PlacementServer, false},
 		// The hosted secrets the user may use, by name, never by value,
 		// through the control plane's ListUsableSecrets as the user
 		// (list_secrets.go). Loaded on demand; orchestrator tier; offered

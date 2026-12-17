@@ -352,7 +352,7 @@ func (m *MockOwners) AdoptTriggerCalls() []MockOwnersAdoptTriggerCall {
 var _ Owners = (*MockOwners)(nil)
 
 // forge:section MockRepository
-// forge:hash=01fd0d0ab8bfaeb6593fe22eea258a8f5ce38a72e7ee78e3596d150d33d9a85a
+// forge:hash=975a27cc40d8880c0845076deee3d013d8edbbd70de67a07519cd82ef749a364
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -380,6 +380,7 @@ type MockRepository struct {
 	GetProjectMachineWorkflowsJSONFunc func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc   func(context.Context, string, string) (*string, bool, error)
 	WorkflowSourceDiagnosticFunc       func(context.Context, string, string, string) (string, error)
+	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetDaemonFunc                      func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc   func(context.Context, string) ([]*core.ProjectDaemon, error)
 }
@@ -535,6 +536,15 @@ func (m *MockRepository) WorkflowSourceDiagnostic(ctx context.Context, projectID
 		return m.WorkflowSourceDiagnosticFunc(ctx, projectID, daemonID, ref)
 	}
 	return "", contractkit.MockNotSet("MockRepository", "WorkflowSourceDiagnostic")
+}
+
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockRepository) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockRepository", "GetPinnedProjectCatalog")
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -924,6 +934,26 @@ func (m *MockRepository) WorkflowSourceDiagnosticCalls() []MockRepositoryWorkflo
 		r.ProjectID, _ = c.Args[1].(string)
 		r.DaemonID, _ = c.Args[2].(string)
 		r.Ref, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetPinnedProjectCatalogCall is one recorded call of MockRepository.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockRepositoryGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockRepository) GetPinnedProjectCatalogCalls() []MockRepositoryGetPinnedProjectCatalogCall {
+	var out []MockRepositoryGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockRepositoryGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

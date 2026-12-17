@@ -5,8 +5,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // endRun reports the chat's launch run ended failed with errText.
@@ -24,7 +23,7 @@ func (f *streakFixture) endRun(chatID, errText string) {
 		Error: errText, LaunchRun: true,
 	}
 	var out WorkflowStatusOutput
-	require.NoError(f.t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, in, &out))
+	require.NoError(f.t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(f.t, f.h.Repo()))).Execute, in, &out))
 }
 
 func (f *streakFixture) trigger() *core.Trigger {
