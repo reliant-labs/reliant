@@ -16,21 +16,23 @@ import (
 type Repository interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 
-	// GetApproval joins RunTx's transaction, so the pending check and status
-	// update are serialized together even when Approvals uses another pool.
-	GetApproval(ctx context.Context, id string) (*db.Approval, error)
-
 	CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error
-
-	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error
-	// DecideApproval resolves an approval as UpdateApprovalStatus does and
-	// records decidedBy, the person who approved or denied it.
-	DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error
 
 	ListMessages(ctx context.Context, chatID string, opts db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocks(ctx context.Context, messageID string) ([]*db.MessageContentBlock, error)
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
 	CreateContentBlock(ctx context.Context, block *db.MessageContentBlock) error
+}
+
+// ApprovalWriter resolves an approval and announces the chat activity it
+// changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
+	// GetApproval joins RunTx's transaction, so the pending check and status
+	// update are serialized together even when Approvals uses another pool.
+	GetApproval(ctx context.Context, id string) (*db.Approval, error)
+	// DecideApproval resolves an approval and records decidedBy, the person
+	// who approved or denied it.
+	DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error
 }
 
 // Approvals reads the approvals the handlers decide on and lists a chat's

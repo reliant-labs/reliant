@@ -128,6 +128,22 @@ var nodeExposedTools = []NodeExposure{
 	// Publish to blog on (their approval of the exact text, D6), and
 	// otherwise reads.
 	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
+	// The GTM work ledger and prospect keys (gtm_work_tools.go): "claim the
+	// prospects I picked, skipping the ones another run holds or that
+	// failed too often" and "close them however the run ended" are the
+	// first and finally steps of a high-touch workflow (teardown-outreach),
+	// and "drop the people we already hold" is a finder's step before it
+	// spends. No model decides any of it: the service picks by the ledger
+	// and the contacts' unique source keys, and returns ids only.
+	{Tool: ToolClaimGtmWork, OutputType: reflect.TypeOf(ClaimGtmWorkOutput{})},
+	{Tool: ToolFinishGtmWork, OutputType: reflect.TypeOf(FinishGtmWorkOutput{})},
+	{Tool: ToolFilterNewGtmProspects, OutputType: reflect.TypeOf(FilterNewGtmProspectsOutput{})},
+	// stop_change_arm: "an AI alert pins a regression on one prompt arm, so
+	// stop that change" is autopilot-oncall's arm_stop step (forge
+	// llm-agent-observability §12, decision 14). It only stops, and only a
+	// change whose people opted in to Autopilot stopping it; the attribution
+	// is the graph's, from the telemetry, never a model's choice.
+	{Tool: ToolStopChangeArm, OutputType: reflect.TypeOf(StopChangeArmOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

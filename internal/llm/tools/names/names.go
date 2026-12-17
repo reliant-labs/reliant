@@ -161,6 +161,9 @@ const (
 	ToolManageChange = "manage_change"
 	// An experiment run's results (a ClickHouse read per call).
 	ToolChangeResults = "change_results"
+	// Stop a change whose arm an AI alert attributes a regression to, only
+	// when the change opted in to Autopilot stopping it (node-exposed).
+	ToolStopChangeArm = "stop_change_arm"
 
 	// GTM (internal/gtm): an org's strategies, campaigns, calendar
 	// items, channels, positioning and claims, as an agent. Feature-gated:
@@ -255,6 +258,12 @@ const (
 	// The hosted blog publisher's step: publish due held posts, republish
 	// a stale blog, list posts awaiting a press (node-exposed).
 	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
+	// The GTM work ledger and prospect keys: a run claims and closes its
+	// subjects, and a finder drops the people the org holds (node-exposed;
+	// node_exposure.go).
+	ToolClaimGtmWork          = "claim_gtm_work"
+	ToolFinishGtmWork         = "finish_gtm_work"
+	ToolFilterNewGtmProspects = "filter_new_gtm_prospects"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -264,7 +273,7 @@ var AllToolNames = []string{
 	ToolWaitForMachine, ToolListMachines, ToolManageMachine, ToolManageMachinePool,
 	ToolProposeConnection, ToolRequestCredential,
 	ToolRunWithSecrets,
-	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults,
+	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults, ToolStopChangeArm,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
@@ -282,6 +291,7 @@ var AllToolNames = []string{
 	ToolCreateGtmShareLink,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
+	ToolClaimGtmWork, ToolFinishGtmWork, ToolFilterNewGtmProspects,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -387,10 +397,10 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolFilterNewGtmSignals, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
+	ToolAckGtmCrmSync, ToolClaimGtmWork, ToolFilterNewGtmProspects, ToolFilterNewGtmSignals, ToolFinishGtmWork, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
 	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvents, ToolSaveGtmSignals,
-	ToolSendToRun,
+	ToolSendToRun, ToolStopChangeArm,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

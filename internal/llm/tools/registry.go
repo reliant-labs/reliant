@@ -764,6 +764,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetChange, (*ToolsFactory).GetChange, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolManageChange, (*ToolsFactory).ManageChange, nil, PlacementServer, false},
 		{ToolChangeResults, (*ToolsFactory).ChangeResults, []ToolTag{TagReadOnly}, PlacementServer, false},
+		// stop_change_arm only stops, and only a change opted in to Autopilot
+		// stopping it (change_arm_stop.go): autopilot-oncall's arm_stop node.
+		{ToolStopChangeArm, (*ToolsFactory).StopChangeArm, nil, PlacementServer, false},
 		// The hosted secrets the user may use, by name, never by value,
 		// through the control plane's ListUsableSecrets as the user
 		// (list_secrets.go). Loaded on demand; orchestrator tier; offered
@@ -834,6 +837,11 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolListGtmSignals, (*ToolsFactory).ListGtmSignals, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmSignalMonitor, (*ToolsFactory).SaveGtmSignalMonitor, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolMarkGtmSignalsDigested, (*ToolsFactory).MarkGtmSignalsDigested, []ToolTag{TagGTM}, PlacementServer, false},
+		// The work ledger and prospect keys (gtm_work_tools.go): a run
+		// claims and closes its subjects; unblocking is a person's.
+		{ToolClaimGtmWork, (*ToolsFactory).ClaimGtmWork, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolFinishGtmWork, (*ToolsFactory).FinishGtmWork, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolFilterNewGtmProspects, (*ToolsFactory).FilterNewGtmProspects, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		// Events (gtm_event_tools.go): an agent records SUGGESTED events and
 		// people met; every status past that is a person's.
 		{ToolListGtmEvents, (*ToolsFactory).ListGtmEvents, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},

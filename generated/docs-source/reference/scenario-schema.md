@@ -88,6 +88,7 @@ expect:
 | `trigger` | TriggerFiring | No | Trigger starts the run the way one of the workflow's declared triggers |
 | `start_at` | string | No | StartAt begins execution at a specific node instead of the entry point. Optional. |
 | `state` | map[string]object | No | State pre-populates node outputs before execution. Optional. |
+| `previous` | object | No | Previous is what the activation's previous run saved, for a workflow |
 
 ---
 
@@ -236,6 +237,7 @@ expect:
 | `messages` | object | No | Messages asserts on the messages the run saved to the thread, keyed by |
 | `on_failure` | OnFailureExpectation | No | OnFailure asserts on the workflow's `on_failure` handler: whether it ran |
 | `finally` | FinallyExpectation | No | Finally asserts on the workflow's `finally` handler: whether it ran and |
+| `carry` | object | No | Carry asserts on what the run saved with the workflow's carry: each |
 
 ---
 

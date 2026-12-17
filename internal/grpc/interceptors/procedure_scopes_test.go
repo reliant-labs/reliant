@@ -89,6 +89,10 @@ var runTriggerRows = []scopeRow{
 	{reliantv1connect.TriggerServiceListReplayEventsProcedure, ""},
 	{reliantv1connect.TriggerServicePreviewReplayProcedure, ""},
 	{reliantv1connect.TriggerServiceDraftAutomationProcedure, ""},
+	// The activation carry: a person reads and resets it with the full API;
+	// a narrow token reaches neither.
+	{reliantv1connect.TriggerServiceGetActivationCarryProcedure, ""},
+	{reliantv1connect.TriggerServiceResetActivationCarryProcedure, ""},
 }
 
 // inboxRows is the inbox slice. The approval decisions need approvals:decide,

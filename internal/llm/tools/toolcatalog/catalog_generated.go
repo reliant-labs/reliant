@@ -139,6 +139,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"claim_gtm_work": {
+		Bindable: map[string]struct{}{
+			"lease_minutes": {},
+			"max":           {},
+			"max_attempts":  {},
+			"subject_ids":   {},
+			"subject_kind":  {},
+			"workflow_key":  {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"code_context": {
 		Bindable: map[string]struct{}{
 			"depth":          {},
@@ -338,6 +349,13 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"filter_new_gtm_prospects": {
+		Bindable: map[string]struct{}{
+			"refs":   {},
+			"source": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"filter_new_gtm_signals": {
 		Bindable: map[string]struct{}{
 			"external_ids": {},
@@ -354,6 +372,15 @@ var generatedToolParams = map[string]ToolParams{
 			"replace_text": {},
 			"repo":         {},
 			"use_regex":    {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"finish_gtm_work": {
+		Bindable: map[string]struct{}{
+			"max_attempts": {},
+			"results":      {},
+			"subject_kind": {},
+			"workflow_key": {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -2185,6 +2212,7 @@ var generatedToolParams = map[string]ToolParams{
 			"follow_up_of_item_id": {},
 			"format":               {},
 			"id":                   {},
+			"idempotency_key":      {},
 			"in_thread":            {},
 			"publish_pr_url":       {},
 			"scheduled_at":         {},
@@ -2545,6 +2573,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"stop_change_arm": {
+		Bindable: map[string]struct{}{
+			"change_key":  {},
+			"environment": {},
+			"reason":      {},
+			"run":         {},
+			"variant":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"twilio__message_get": {
 		Bindable: map[string]struct{}{
 			"connection": {},
@@ -2747,8 +2785,11 @@ var generatedFeatureGated = map[string]string{
 	"ack_gtm_crm_sync":             "gtm",
 	"attach_gtm_asset":             "gtm",
 	"check_gtm_claims":             "gtm",
+	"claim_gtm_work":               "gtm",
 	"create_gtm_share_link":        "gtm",
+	"filter_new_gtm_prospects":     "gtm",
 	"filter_new_gtm_signals":       "gtm",
+	"finish_gtm_work":              "gtm",
 	"get_gtm_campaign_brief":       "gtm",
 	"get_gtm_drafting_brief":       "gtm",
 	"get_gtm_event_finder_config":  "gtm",

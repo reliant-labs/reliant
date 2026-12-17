@@ -55,6 +55,10 @@ type frontmatter struct {
 	Compatibility string                 `yaml:"compatibility,omitempty"`
 	Metadata      map[string]interface{} `yaml:"metadata,omitempty"`
 	AllowedTools  string                 `yaml:"allowed-tools,omitempty"`
+	// Keywords are the phrases a reader types for the skill that its path
+	// and description do not say; skill search scores them (forge's
+	// `keywords:`, the same field in the same shape).
+	Keywords keywordList `yaml:"keywords,omitempty"`
 
 	// Claude-compatible fields
 	ArgumentHint           string `yaml:"argument-hint,omitempty"`
@@ -70,6 +74,7 @@ var allowedSkillFrontmatterFields = map[string]struct{}{
 	"compatibility": {},
 	"metadata":      {},
 	"allowed-tools": {},
+	"keywords":      {},
 
 	// Claude-compatible fields
 	"argument-hint":            {},
@@ -152,6 +157,7 @@ func parseSkillMarkdown(path string, scope skillscore.Scope, data []byte, includ
 		Compatibility:          strings.TrimSpace(fm.Compatibility),
 		Metadata:               metadata,
 		AllowedTools:           parseAllowedToolsList(fm.AllowedTools),
+		Keywords:               []string(fm.Keywords),
 		Body:                   skillBody,
 		Path:                   path,
 		Scope:                  scope,

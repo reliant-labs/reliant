@@ -14,13 +14,18 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
 
-// Repository is the slice of *db.Repo that raises a card: the approval row,
-// its chat feed update and the chat's unread mark, in one transaction.
+// Repository is the slice of *db.Repo that raises a card beside its approval
+// row: the chat feed update and the chat's unread mark, in one transaction.
 type Repository interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
-	CreateApproval(ctx context.Context, approval *db.Approval) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType pb.ChatUpdateType, entityID string, data string) error
+}
+
+// ApprovalWriter records a card's approval row and announces the chat
+// activity it changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
+	CreateApproval(ctx context.Context, approval *db.Approval) error
 }
 
 // Approvals reads a card. store.ApprovalExtStore satisfies it.

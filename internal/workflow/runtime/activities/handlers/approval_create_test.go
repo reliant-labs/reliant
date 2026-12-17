@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -173,7 +174,7 @@ func TestApprovalCreateActivity_Idempotency(t *testing.T) {
 	// The first call to ExecuteActivity with a fresh env gets activityID "0".
 	entityID := "default-test-workflow-id:0"
 	existingApprovalID := uuid.New().String()
-	err := h.Repo().CreateApproval(ctx, &db.Approval{
+	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 existingApprovalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
@@ -322,7 +323,7 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 	entityID := "default-test-workflow-id:0"
 	existingApprovalID := uuid.New().String()
 	actionTaken := "deploy"
-	err := h.Repo().CreateApproval(ctx, &db.Approval{
+	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 existingApprovalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
@@ -335,7 +336,7 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 	require.NoError(t, err)
 
 	// Resolve the approval
-	err = h.Repo().UpdateApprovalStatus(ctx, existingApprovalID,
+	err = approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).UpdateApprovalStatus(ctx, existingApprovalID,
 		int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED),
 		nil, &actionTaken, nil)
 	require.NoError(t, err)
