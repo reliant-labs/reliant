@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers
+test: TestCallLLM_DeadlineExceededFailsRatherThanCompleting
+issue: https://github.com/reliant-labs/reliant/issues/4684
+reason: failed, then passed on the same tree
+signature: e8d1a9b756ef4b47
+quarantined_at: 2026-12-17T03:03:52Z
+expires_at: 2026-12-19T03:03:52Z
+commit: 3c3e9c8a4919443a9cb03325d5d5d3ee348b5ade
+run: tests-run-12290
