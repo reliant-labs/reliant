@@ -1,0 +1,489 @@
+# yours: printed by `forge obs digest --workflow`; edit it as you like.
+#
+# obs-digest: forge's health digest of one environment, filed on GitHub every
+# morning, where your coding agent and your team already look.
+#
+#   1. `reliant forge obs digest <env> --json` on this project's machine reads
+#      the env's issues, alerts, workloads, telemetry and the release check.
+#   2. One GitHub issue per env, titled "Health digest: <env>", holds the
+#      markdown report (`--format md`), replaced every run. Point an agent at
+#      it ("read the Health digest issue before you start"), or have it run
+#      `reliant forge obs digest <env>` itself for a report that is never stale.
+#   3. Every obs issue first seen or regressed in the range gets ONE GitHub
+#      issue, titled "obs <env> <issue id>: <title>". The workflow finds its own
+#      by that title among the open issues labelled with the label input, so a
+#      rerun files nothing twice; closing the GitHub issue and seeing the obs
+#      issue regress files a new one. At most 10 per run.
+#   4. A regressed env ends the run as failed, which puts it in your Reliant
+#      Inbox; a healthy one archives itself.
+#
+# publish: pr keeps the report as a FILE in the repository instead of the
+# digest issue (step 2): each run writes health_path (default ops/HEALTH.md)
+# as one new commit on the branch forge-obs/health-<env>, and keeps one pull
+# request open from it. The commit goes on top of the branch's current head
+# (on the default branch when there is no health branch yet), so every commit
+# already there, this workflow's or a person's, stays; the branch is never
+# replaced or force-pushed. It never pushes the default branch: the push goes
+# through Reliant's git publish, which refuses it (and protected and release
+# branches). A branch that moved while the run read it refuses the push and
+# the run ends failed; the next run builds on the new head. Merge the pull
+# request when you want the file on the default branch, then delete the
+# branch: the next run cuts it fresh and opens a new one. Step 3 runs in both
+# modes.
+#
+# The digest runs with this machine's forge sign-in (`reliant forge login`, or
+# the Reliant session the machine already has): a person's, or a token with
+# obs:read. GitHub writes are the activation's (the Reliant bot by default).
+#
+# Enable it on this project's machine (Workflows -> Library -> obs-digest ->
+# Enable, pick the repository and the env). `forge skill load
+# observability/digest` has the details.
+name: obs-digest
+title: Health digest
+description: >-
+  Every morning, runs forge obs digest for one environment on this project's machine, keeps one
+  GitHub issue per environment holding the report, and opens one GitHub issue for each obs issue
+  first seen or regressed since the run before. Printed by forge obs digest --workflow; yours to edit.
+automation_only: true
+concurrency:
+  max_running: 1
+requires:
+  tools: [reliant]
+  integrations: [github]
+inputs:
+  repository:
+    type: github.repository
+    required: true
+    description: The repository the digest and the issues are filed in.
+  env:
+    type: string
+    default: prod
+    description: The forge environment to report on.
+  since:
+    type: string
+    default: 24h
+    description: How far back each digest reads (a number and m, h or d). Match it to the schedule.
+  label:
+    type: string
+    default: forge-obs
+    description: The label on every issue this workflow files; it finds its own by it.
+  publish:
+    type: string
+    default: issue
+    description: >-
+      Where the report goes. issue keeps one GitHub issue per env holding it; pr writes it to health_path
+      on the branch forge-obs/health-<env> and keeps one pull request open from it (the default branch is
+      never pushed). The project must be a checkout of repository for pr.
+  health_path:
+    type: string
+    default: ops/HEALTH.md
+    description: With publish pr, the repository path of the report file (a relative .md path).
+triggers:
+  - name: daily
+    description: Every day at 07:00 UTC.
+    schedule:
+      cron: ["0 7 * * *"]
+      timezone: UTC
+    prompt: File the forge health digest on GitHub.
+entry: [facts]
+nodes:
+  # Every value a shell or a GitHub search sees is checked here first, against a
+  # pattern that cannot hold a quote, a $, a backtick or a newline.
+  - id: facts
+    type: compute
+    outputs:
+      valid: >-
+        {{ inputs.env.matches('^[a-z0-9][a-z0-9-]{0,62}$')
+        && inputs.since.matches('^[1-9][0-9]{0,3}[mhd]$')
+        && inputs.label.matches('^[A-Za-z0-9][A-Za-z0-9:._-]{0,49}$')
+        && inputs.repository.matches('^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$')
+        && inputs.publish in ['issue', 'pr']
+        && inputs.health_path.matches('^[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*[.]md$')
+        && !inputs.health_path.startsWith('.git/') }}
+      owner: "{{ inputs.repository.split('/')[0] }}"
+      repo: "{{ inputs.repository.split('/')[1] }}"
+      digest_title: "Health digest: {{ inputs.env }}"
+      health_branch: "forge-obs/health-{{ inputs.env }}"
+  - id: invalid
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: >-
+        Refused: env must be a forge env name, since a number and m, h or d, label a plain label name,
+        repository owner/name, publish issue or pr, and health_path a relative .md path.
+  # Exit 0 healthy, 1 regressed, 2 not enough signal: each prints the document.
+  - id: digest
+    type: run
+    timeout: 10m
+    args:
+      command: reliant forge obs digest '{{ inputs.env }}' --since '{{ inputs.since }}' --json
+  - id: report
+    type: run
+    timeout: 10m
+    args:
+      command: reliant forge obs digest '{{ inputs.env }}' --since '{{ inputs.since }}' --format md
+  - id: parse
+    type: compute
+    outputs:
+      ok: >-
+        {{ nodes.digest.exit_code in [0, 1, 2] && nodes.report.exit_code in [0, 1, 2]
+        && json.decode(nodes.digest.stdout).?schema.orValue('') == 'forge.obs.digest/v1' }}
+      health: "{{ json.decode(nodes.digest.stdout).?health.orValue('') }}"
+      reasons: "{{ json.decode(nodes.digest.stdout).?reasons.orValue([]) }}"
+      # The obs issues to file: new and regressed, each once.
+      issues: >-
+        {{ cel.bind(d, json.decode(nodes.digest.stdout).orValue({}),
+        d.?new_issues.orValue([]).map(i, {'kind': 'new', 'issue': i})
+        + d.?regressed_issues.orValue([]).map(i, {'kind': 'regressed', 'issue': i})) }}
+      error: >-
+        {{ 'forge obs digest exited ' + string(nodes.digest.exit_code) + ': '
+        + nodes.digest.stderr.substring(math.greatest(0, size(nodes.digest.stderr) - 1500)) }}
+  - id: broken
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: "{{ nodes.parse.error }}"
+  # The issues this workflow filed that are still open: the digest issue and one
+  # per obs issue, found by title. GitHub search indexes new issues within a
+  # minute or so, so a run a day never misses its own.
+  - id: find
+    type: action
+    uses: github/issue.search@1
+    with:
+      q: "repo:{{ inputs.repository }} is:issue is:open label:{{ inputs.label }}"
+      per_page: 100
+      sort: updated
+  - id: unsearchable
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: >-
+        Could not search {{ inputs.repository }} for the issues this workflow filed, so it filed none
+        (filing blind would file them twice): {{ nodes.find.error_code }} {{ nodes.find.content }}
+  - id: plan
+    type: compute
+    outputs:
+      digest_number: >-
+        {{ cel.bind(hits, nodes.find.data.?items.orValue([]).filter(i, i.title == nodes.facts.digest_title),
+        size(hits) > 0 ? hits[0].number : 0) }}
+      to_file: >-
+        {{ cel.bind(open, nodes.find.data.?items.orValue([]).map(i, i.title),
+        cel.bind(todo, nodes.parse.issues.filter(x,
+          !open.exists(t, t.startsWith('obs ' + inputs.env + ' ' + string(x.issue.id) + ':'))),
+        todo.slice(0, math.least(size(todo), 10)).map(x, {
+          'title': 'obs ' + inputs.env + ' ' + string(x.issue.id) + ': ' + untrustedText(string(x.issue.?title.orValue('')), 120),
+          'body': 'An obs issue ' + (x.kind == 'new' ? 'first seen' : 'regressed') + ' in **' + inputs.env + '**.\n\n'
+            + '- Issue: `' + string(x.issue.id) + '`\n'
+            + '- Service: ' + untrustedText(string(x.issue.?service.orValue('-')), 80) + '\n'
+            + '- Events: ' + string(x.issue.?events.orValue(0)) + '\n'
+            + '- First seen: ' + string(x.issue.?first_seen.orValue('-')) + ' in ' + untrustedText(string(x.issue.?first_version.orValue('-')), 80) + '\n'
+            + '- Last seen: ' + string(x.issue.?last_seen.orValue('-')) + ' in ' + untrustedText(string(x.issue.?last_version.orValue('-')), 80) + '\n'
+            + '- Culprit: ' + untrustedText(string(x.issue.?culprit.orValue('-')), 200) + '\n\n'
+            + 'Investigate: `reliant forge obs issue ' + string(x.issue.id) + ' ' + inputs.env + '`\n\n'
+            + 'Filed by the obs-digest workflow (`forge obs digest --workflow`). Close this issue once it is fixed;'
+            + ' if the obs issue regresses, a new one is filed.'}))) }}
+      body: "{{ nodes.report.stdout.substring(0, math.least(size(nodes.report.stdout), 60000)) }}"
+  - id: count
+    type: compute
+    outputs:
+      filing: "{{ size(nodes.plan.to_file) }}"
+  - id: file_issues
+    type: loop
+    parallel: true
+    items: "{{ nodes.plan.to_file }}"
+    on_failure: continue
+    propagate_outcome: true
+    inline:
+      entry: [create]
+      nodes:
+        - id: create
+          type: action
+          uses: github/issue.create@1
+          with:
+            owner: '{{ inputs.repository.split("/")[0] }}'
+            repo: '{{ inputs.repository.split("/")[1] }}'
+            title: "{{ iter.item.title }}"
+            body: "{{ iter.item.body }}"
+            labels: ["{{ inputs.label }}"]
+        - id: create_failed
+          type: save_message
+          condition: nodes.create.is_error == true
+          outcome: failure
+          args:
+            role: assistant
+            content: "Could not file {{ iter.item.title }}."
+      edges:
+        - from: create
+          default: create_failed
+  - id: update_digest
+    type: action
+    condition: nodes.plan.digest_number > 0
+    uses: github/issue.update@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+      issue_number: "{{ nodes.plan.digest_number }}"
+      body: "{{ nodes.plan.body }}"
+  - id: create_digest
+    type: action
+    condition: nodes.plan.digest_number == 0
+    uses: github/issue.create@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+      title: "{{ nodes.facts.digest_title }}"
+      body: "{{ nodes.plan.body }}"
+      labels: ["{{ inputs.label }}"]
+  # publish: pr. The report as a file, committed on top of the health branch
+  # (or of the default branch, before there is one), with one pull request
+  # open from it.
+  - id: repo_info
+    type: action
+    uses: github/repo.get@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+  - id: wt
+    type: create_worktree
+    args:
+      name: "forge-obs-health-{{ inputs.env }}-{{ workflow.id.substring(0, 8) }}"
+      base_branch: "{{ nodes.repo_info.data.default_branch }}"
+      force: true
+  # The checkout of the repository in the worktree: a subdirectory named for
+  # it, or the worktree itself.
+  # lint:allow requires-undeclared-tool — git only reads a checkout's origin: without it no checkout matches and the run ends failed at not_filed, saying so
+  - id: wdir
+    type: run
+    timeout: 2m
+    args:
+      command: |
+        for d in "{{ nodes.wt.path }}/{{ nodes.facts.repo }}" "{{ nodes.wt.path }}"; do
+          if [ -e "$d/.git" ]; then
+            u=$(git -C "$d" remote get-url origin 2>/dev/null | sed -e 's/\.git$//' | tr 'A-Z' 'a-z')
+            case "$u" in *github.com[:/]{{ inputs.repository.lowerAscii() }}) printf '%s' "$d"; exit 0 ;; esac
+          fi
+        done
+        exit 1
+      credentials: none
+  - id: health_branch
+    type: action
+    uses: github/branch.get@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+      branch: "{{ nodes.facts.health_branch }}"
+  # The commit the existing health branch is at, as GitHub reports it: the
+  # one this run's commit goes on top of. Only a full object name reaches the
+  # shell below.
+  - id: health_head
+    type: compute
+    outputs:
+      sha: >-
+        {{ cel.bind(s, string(nodes.health_branch.data.?sha.orValue('')),
+        s.matches('^[0-9a-f]{40}([0-9a-f]{24})?$') ? s : '') }}
+  # The worktree moved onto that commit, so the push below is a fast-forward
+  # that keeps every commit already on the branch, whoever made it and
+  # whatever its message says. The branch is fetched with this machine's git
+  # access, as the worktree's own checkout was, into this worktree's
+  # FETCH_HEAD only (no shared ref or tag of the checkout moves); the push is
+  # not made here. If the branch is no longer at that commit, nothing is
+  # written.
+  # lint:allow requires-undeclared-tool — git fetches the health branch into the worktree: without it the run ends failed at not_filed, saying so
+  - id: health_base
+    type: run
+    timeout: 5m
+    args:
+      command: |
+        cd '{{ nodes.wdir.stdout }}' || exit 3
+        head='{{ nodes.health_head.sha }}'
+        [ -n "$head" ] || exit 4
+        git fetch -q --no-tags --refmap= origin 'refs/heads/{{ nodes.facts.health_branch }}' || exit 5
+        [ "$(git rev-parse --verify -q 'FETCH_HEAD^{commit}')" = "$head" ] || exit 6
+        git reset -q --keep "$head" || exit 7
+  # The digest again, written straight to the file: report's text never passes
+  # through a shell. Every value here passed facts' patterns.
+  - id: write_health
+    type: run
+    timeout: 10m
+    args:
+      command: |
+        cd '{{ nodes.wdir.stdout }}' || exit 3
+        mkdir -p "$(dirname '{{ inputs.health_path }}')" || exit 3
+        reliant forge obs digest '{{ inputs.env }}' --since '{{ inputs.since }}' --format md > '{{ inputs.health_path }}'
+        s=$?; [ "$s" -le 2 ] || exit "$s"
+  # One new commit, pushed without force: git refuses it if the branch holds a
+  # commit this worktree does not (one pushed during the run). A new branch is
+  # a plain push. Never the default branch.
+  - id: publish_health
+    type: git_publish
+    args:
+      worktree: "{{ nodes.wdir.stdout }}"
+      repo: "{{ inputs.repository }}"
+      branch: "{{ nodes.facts.health_branch }}"
+      allow: ["forge-obs/*"]
+      message: |
+        docs(health): {{ inputs.env }} is {{ nodes.parse.health }}
+
+        forge obs digest {{ inputs.env }} --since {{ inputs.since }}, written to {{ inputs.health_path }}.
+  - id: health_pr_open
+    type: action
+    uses: github/issue.search@1
+    with:
+      q: "repo:{{ inputs.repository }} is:pr is:open head:{{ nodes.facts.health_branch }}"
+      per_page: 5
+  - id: health_pr
+    type: action
+    condition: "!nodes.health_pr_open.is_error && size(nodes.health_pr_open.data.?items.orValue([])) == 0"
+    uses: github/pr.create@1
+    with:
+      owner: "{{ nodes.facts.owner }}"
+      repo: "{{ nodes.facts.repo }}"
+      head: "{{ nodes.facts.health_branch }}"
+      base: "{{ nodes.repo_info.data.default_branch }}"
+      title: "docs(health): the {{ inputs.env }} health digest"
+      body: |
+        `{{ inputs.health_path }}`: `forge obs digest {{ inputs.env }}`, rewritten by the obs-digest workflow on every run. This pull request stays open and follows the newest report: each run adds one commit on top of the branch and never replaces it, so a commit you push here stays. Merge it whenever you want the file on {{ nodes.repo_info.data.default_branch }}, then delete the branch, and the next run opens a new one.
+
+        Filed by the obs-digest workflow (`forge obs digest --workflow`, input `publish: pr`).
+  - id: route
+    type: compute
+    outputs:
+      regressed: "{{ nodes.parse.health == 'regressed' }}"
+      # What publish: pr could not do, in the order it stopped.
+      health_problem: >-
+        {{ inputs.publish != 'pr' ? ''
+        : nodes.?repo_info.is_error.orValue(true) ? 'could not read the repository'
+        : nodes.?wdir.exit_code.orValue(1) != 0 ? 'this project is not a checkout of ' + inputs.repository
+        : nodes.?health_branch.is_error.orValue(true) ? 'could not read the branch ' + nodes.facts.health_branch
+        : nodes.?health_base.exit_code.orValue(0) != 0 ? 'could not build on ' + nodes.facts.health_branch
+          + (nodes.?health_base.exit_code.orValue(0) == 6 ? ': it moved while this run read it' : ' at its head (exit ' + string(nodes.?health_base.exit_code.orValue(0)) + ')')
+          + ', so nothing was written or pushed'
+        : nodes.?write_health.exit_code.orValue(1) != 0 ? 'could not write ' + inputs.health_path
+        : nodes.?publish_health.refused.orValue(true) ? 'the push of ' + nodes.facts.health_branch + ' was refused: ' + nodes.?publish_health.refusal.orValue('')
+        : nodes.?health_pr_open.is_error.orValue(false) ? 'could not search for the open pull request'
+        : nodes.?health_pr.is_error.orValue(false) ? 'could not open the pull request'
+        : '' }}
+      # A GitHub write that failed: the digest issue or the health pull
+      # request, or an obs issue's.
+      unfiled: >-
+        {{ nodes.file_issues._failed
+        + (nodes.?update_digest.is_error.orValue(false) ? 1 : 0)
+        + (nodes.?create_digest.is_error.orValue(false) ? 1 : 0)
+        + (inputs.publish == 'pr' && (nodes.?repo_info.is_error.orValue(true) || nodes.?wdir.exit_code.orValue(1) != 0
+           || nodes.?health_branch.is_error.orValue(true) || nodes.?health_base.exit_code.orValue(0) != 0
+           || nodes.?write_health.exit_code.orValue(1) != 0 || nodes.?publish_health.refused.orValue(true) || nodes.?health_pr_open.is_error.orValue(false)
+           || nodes.?health_pr.is_error.orValue(false)) ? 1 : 0) }}
+  - id: not_filed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: >-
+        {{ inputs.env }}: {{ nodes.parse.health }}, but {{ nodes.route.unfiled }} GitHub write(s) failed
+        {{ nodes.route.health_problem != '' ? '(the health file: ' + nodes.route.health_problem + ')' : '(see the run\'s steps)' }};
+        the next run files what is missing.
+  - id: regressed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: "{{ inputs.env }} regressed: {{ nodes.parse.reasons.join('; ') }}. {{ inputs.publish == 'pr' ? inputs.health_path + ' on ' + nodes.facts.health_branch : 'The Health digest: ' + inputs.env + ' issue' }} has the report."
+  - id: done
+    type: save_message
+    args:
+      role: assistant
+      content: "{{ inputs.env }}: {{ nodes.parse.health }}{{ size(nodes.parse.reasons) > 0 ? ' (' + nodes.parse.reasons.join('; ') + ')' : '' }}. Filed {{ nodes.count.filing }} new issue(s)."
+edges:
+  - from: facts
+    cases:
+      - condition: nodes.facts.valid == true
+        to: [digest]
+    default: invalid
+  - from: digest
+    default: report
+  - from: report
+    default: parse
+  - from: parse
+    cases:
+      - condition: nodes.parse.ok == true
+        to: [find]
+    default: broken
+  - from: find
+    cases:
+      - condition: nodes.find.is_error == true
+        to: [unsearchable]
+    default: plan
+  - from: plan
+    default: count
+  - from: count
+    default: file_issues
+  - from: file_issues
+    cases:
+      - condition: inputs.publish == 'pr'
+        to: [repo_info]
+    default: update_digest
+  - from: update_digest
+    default: create_digest
+  - from: create_digest
+    default: route
+  - from: repo_info
+    cases:
+      - condition: nodes.repo_info.is_error == true
+        to: [route]
+    default: wt
+  - from: wt
+    default: wdir
+  - from: wdir
+    cases:
+      - condition: nodes.wdir.exit_code == 0 && nodes.wdir.stdout != ''
+        to: [health_branch]
+    default: route
+  - from: health_branch
+    cases:
+      - condition: nodes.health_branch.is_error == true
+        to: [route]
+      - condition: nodes.health_branch.data.?exists.orValue(false) == true
+        to: [health_head]
+    default: write_health
+  - from: health_head
+    default: health_base
+  - from: health_base
+    cases:
+      - condition: nodes.health_base.exit_code == 0
+        to: [write_health]
+    default: route
+  - from: write_health
+    cases:
+      - condition: nodes.write_health.exit_code == 0
+        to: [publish_health]
+    default: route
+  - from: publish_health
+    cases:
+      - condition: nodes.publish_health.refused != true
+        to: [health_pr_open]
+    default: route
+  - from: health_pr_open
+    default: health_pr
+  - from: health_pr
+    default: route
+  - from: route
+    cases:
+      - condition: nodes.route.unfiled > 0
+        to: [not_filed]
+      - condition: nodes.route.regressed == true
+        to: [regressed]
+    default: done
+# Every failure above already ends the run in your Reliant Inbox; this says
+# where it stopped when a step itself fails (forge missing on the machine, a
+# GitHub outage).
+on_failure:
+  sequence:
+    - id: note
+      type: save_message
+      args:
+        role: assistant
+        display_style: warning
+        content: "The health digest of {{ inputs.env }} stopped at {{ failure.node_id }}: {{ failure.error }}"
