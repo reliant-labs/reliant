@@ -131,7 +131,7 @@ func TestDeclaredTriggerActivationsFireEndToEnd(t *testing.T) {
 	}))
 	createMainWorktree(t, repo, projectID, now)
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: "triage", Slug: "triage", Definition: activatedWorkflowYAML,
 		Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,

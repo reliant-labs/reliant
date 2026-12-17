@@ -28,9 +28,6 @@ const (
 	// readPersonal: the user's own settings, credentials, usage and
 	// preferences; they belong to no org.
 	readPersonal = "personal: belongs to no org"
-	// readOrgless: machines and their state, and trigger firings, which
-	// belong to no org (authz decides them owner-only).
-	readOrgless = "orgless: machines, their disks and firings"
 )
 
 // userScopedReads classifies every exported *Repo read in internal/db that
@@ -88,16 +85,14 @@ var userScopedReads = map[string]string{
 	// ListVisibilityOverrides left for internal/rowreads (visibility.go) the
 	// same way (TestVisibilityOverridesAreTheirOwnersOnly).
 
-	// The registration resolver authorizes each match with CanWriteMachine
-	// and additionally restricts adoption to the credential's org.
-	"ListDaemonsByMachineFingerprint": readCallersFilter,
-
-	"IsDaemonAttached":                  readOrgless,
-	"ListAttachedDaemonIDsForUser":      readOrgless,
-	"ListDaemonLocalModels":             readOrgless,
-	"ListDaemonStorageState":            readOrgless,
-	"ListDaemonsByUserID":               readOrgless,
-	"ListFreshDaemonAttachmentsForUser": readOrgless,
+	// The machine-registry reads (ListDaemonsByMachineFingerprint, which the
+	// registration resolver authorizes match by match with CanWriteMachine
+	// and restricts adoption to the credential's org,
+	// and the orgless IsDaemonAttached, ListAttachedDaemonIDsForUser,
+	// ListDaemonLocalModels, ListDaemonStorageState, ListDaemonsByUserID and
+	// ListFreshDaemonAttachmentsForUser) left the facade for internal/rowreads
+	// (daemons.go): still keyed by the caller's own user id, and owner-scoped
+	// there (TestDaemonRegistryReadsAreTheirOwnersOnly).
 }
 
 var (

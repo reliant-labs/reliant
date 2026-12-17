@@ -191,7 +191,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 		}))
 		createMainWorktree(t, repo, projectID, now)
 		daemonID := uuid.NewString()
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 		conn := connectGmail(userID, email)
 		created, err := svc.CreateTrigger(context.WithValue(ctx, auth.UserIDContextKey, userID),
 			connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: &reliantv1.TriggerDefinition{
@@ -317,7 +317,7 @@ func TestGmailPollsIntoLaunchedRunsEndToEnd(t *testing.T) {
 		Firings:       extstore.NewTriggerEventExtStore(repo.ORM()),
 		Notices:       extstore.NewTriggerExtStore(repo.ORM()),
 		Registrations: extstore.NewTriggerRegistrationExtStore(repo.ORM()),
-		Storage:       worktreesweep.NewStores(repo, extstore.NewWorktreeExtStore(repo.ORM())),
+		Storage:       worktreesweep.NewStores(rowreads.WithRepo(repo), extstore.NewWorktreeExtStore(repo.ORM())),
 		Recoveries:    extstore.NewWorktreeRecoveryExtStore(repo.ORM()),
 		Marks:         extstore.NewWorktreeExtStore(repo.ORM()),
 	})

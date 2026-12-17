@@ -127,7 +127,7 @@ func newFixture(t *testing.T) *fixture {
 	projectID, chatID, daemonID := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "c", ProjectID: projectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: owner}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: owner}))
 
 	tickets := store.NewSecretExecTicketExtStore(repo.ORM())
 	resolver, err := secretexec.New(secretexec.Deps{

@@ -102,7 +102,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * *"}, Timezone: "UTC"})
 	require.NoError(t, err)
 	trigger := &core.Trigger{
