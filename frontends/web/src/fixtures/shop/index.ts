@@ -42,6 +42,7 @@ import type { ObservabilityApi } from "@/services/controlPlane/observability/Obs
 
 import { createFixtureTransport, defineFixturePack, type CreateFixtureTransportOptions, type FixturePack } from "../transport";
 import { aiAssistantHandlers } from "./handlers/aiAssistant";
+import { annotationQueueHandlers } from "./handlers/annotationQueues";
 import { changesHandlers } from "./handlers/changes";
 import { configScenarioHandlers } from "./handlers/config";
 import { consoleScenarioHandlers } from "./handlers/console";
@@ -107,7 +108,7 @@ export function shopScenario(fixtures?: ObservabilityApi, { scope = DEMO_SCOPE, 
   // first (handlers/scope.ts), defaults included, which is why the pack composes its own
   // defaults rather than declaring them as the pack's `defaults`.
   // The id prefix is the outermost layer: a request loses it before the scope check reads it, and an answer gains it last.
-  const handlers = withSpeedInsights({ ...defaultHandlers(), ...consoleScenarioHandlers(scope), ...configScenarioHandlers(), ...inventoryScenarioHandlers(), ...storageScenarioHandlers(), ...organizationScenarioHandlers(undefined, scope), ...observabilityHandlers(story), ...siteAuditScenarioHandlers(scope), ...staticSiteScenarioHandlers(scope), ...securityHandlers(undefined, scope), ...testsHandlers(undefined, scope), ...mlHandlers(undefined, scope), ...coverageSourceHandlers(scope), ...changesHandlers(undefined, scope), ...aiAssistantHandlers({ clock: demoNow }) });
+  const handlers = withSpeedInsights({ ...defaultHandlers(), ...consoleScenarioHandlers(scope), ...configScenarioHandlers(), ...inventoryScenarioHandlers(), ...storageScenarioHandlers(), ...organizationScenarioHandlers(undefined, scope), ...observabilityHandlers(story), ...siteAuditScenarioHandlers(scope), ...staticSiteScenarioHandlers(scope), ...securityHandlers(undefined, scope), ...testsHandlers(undefined, scope), ...mlHandlers(undefined, scope), ...coverageSourceHandlers(scope), ...changesHandlers(undefined, scope), ...aiAssistantHandlers({ clock: demoNow }), ...annotationQueueHandlers({ clock: demoNow }) });
   // ScoresService scopes by the same org, project and environment fields as the console's services.
   // So does GenAIContentService (GetGenAIContent's QueryScope).
   const scoped = withMessageRequests(scopedToDemo(handlers, [...DEMO_DEFAULT_SERVICES, ScoresService, GenAIContentService], scope));

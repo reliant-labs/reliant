@@ -144,6 +144,12 @@ func unmarshalWorkflow(node *yaml.Node) (*reliantv1.Workflow, error) {
 		case "check":
 			wf.Check, err = unmarshalWorkflowCheck(val)
 
+		case "carry":
+			wf.Carry, err = unmarshalCarryMap(val)
+
+		case "carry_version":
+			err = val.Decode(&wf.CarryVersion)
+
 		case "observe":
 			wf.Observe, err = unmarshalNodeObserve(val)
 
@@ -261,6 +267,26 @@ func unmarshalOutputMap(node *yaml.Node) (map[string]string, error) {
 		result[key] = val
 	}
 	return result, nil
+}
+
+// unmarshalCarryMap reads `carry:`, a map of keys to templates: a value
+// that is not a string (a number, a bool) is its YAML text, as an output's.
+func unmarshalCarryMap(node *yaml.Node) (map[string]string, error) {
+	if node.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("carry: expected a mapping of keys to templates")
+	}
+	out := make(map[string]string, len(node.Content)/2)
+	for i := 0; i < len(node.Content); i += 2 {
+		key, val := node.Content[i].Value, node.Content[i+1]
+		if val.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("carry %q: expected a template string", key)
+		}
+		if _, dup := out[key]; dup {
+			return nil, fmt.Errorf("carry %q is declared twice", key)
+		}
+		out[key] = val.Value
+	}
+	return out, nil
 }
 
 func unmarshalEdgeList(node *yaml.Node) ([]*reliantv1.Edge, error) {
@@ -538,6 +564,17 @@ func marshalWorkflow(wf *reliantv1.Workflow) (*yaml.Node, error) {
 			outputsNode.Content = append(outputsNode.Content, scalarNode(k, ""), scalarNode(wf.Outputs[k], ""))
 		}
 		m.Content = append(m.Content, scalarNode("outputs", ""), outputsNode)
+	}
+	// carry — what a run remembers for the activation's next run.
+	if len(wf.Carry) > 0 {
+		carryNode := &yaml.Node{Kind: yaml.MappingNode}
+		for _, k := range sortedKeys(wf.Carry) {
+			carryNode.Content = append(carryNode.Content, scalarNode(k, ""), scalarNode(wf.Carry[k], ""))
+		}
+		m.Content = append(m.Content, scalarNode("carry", ""), carryNode)
+	}
+	if wf.CarryVersion != "" {
+		m.Content = append(m.Content, scalarNode("carry_version", ""), scalarNode(wf.CarryVersion, "!!str"))
 	}
 
 	// daemon

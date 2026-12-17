@@ -220,7 +220,9 @@ func TestDaemonStatusReportsTheLastStall(t *testing.T) {
 	out, err := runDaemonStatus(t, dataDir)
 
 	require.NoError(t, err)
-	require.Contains(t, out, "Stalls:   7 since this daemon started; the last, 10m0s ago, for 3m50s (memory)")
+	// The age is read from the wall clock when status runs, a second or more
+	// after the stall was recorded on a loaded machine.
+	require.Regexp(t, `Stalls:   7 since this daemon started; the last, 10m[0-9]+s ago, for 3m50s \(memory\)`, out)
 	require.Contains(t, out, "frozen for 3m50s by a machine out of memory")
 }
 
