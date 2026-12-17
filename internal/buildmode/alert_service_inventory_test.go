@@ -170,6 +170,12 @@ func TestEveryServedServiceHasItsAlertInventoryPart(t *testing.T) {
 		}
 	}
 
+	// Pin WaitService explicitly so removing both its catalog entry and alert
+	// part cannot make the generic inventory check pass vacuously.
+	if p, ok := parts["alert-service-wait_gen.json"]; !ok || p.Alert.RPCService != "reliant.v1.WaitService" || !served["reliant.v1.WaitService"] {
+		t.Errorf("Wait alert missing or not bound to served reliant.v1.WaitService: %+v", p)
+	}
+
 	// The service this inventory part was added for, named explicitly so the
 	// check cannot pass vacuously if the catalog stops listing it.
 	if p, ok := parts["alert-service-worktree_reclaim_gen.json"]; !ok || p.Alert.RPCService != "reliant.v1.WorktreeReclaimService" {
