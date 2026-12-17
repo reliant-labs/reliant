@@ -1,9 +1,9 @@
--- forge:backward-compatible — validates existing rows against the widened CHECK 20261216211304 added NOT VALID; every row held the tighter 64 KiB bound, and nothing is written.
+-- forge:backward-compatible — validates existing rows against the widened CHECK 20261217023416 added NOT VALID; every row held the tighter 64 KiB bound, and nothing is written.
 
 -- Migration: gtm_workflow_templates_definition_256k_validate
--- Created: 2026-12-16T21:13:04Z
+-- Created: 2026-12-17T02:34:17Z
 --
--- 20261216211304_gtm_workflow_templates_definition_256k re-added
+-- 20261217023416_gtm_workflow_templates_definition_256k re-added
 -- gtm_workflow_templates_definition_len NOT VALID (definition at most 256
 -- KiB). Validate it here, in its own transaction: VALIDATE CONSTRAINT holds
 -- SHARE UPDATE EXCLUSIVE, which does not block template reads or writes while
