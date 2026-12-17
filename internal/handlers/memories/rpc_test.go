@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -13,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/memory"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // noChats answers every chat as missing: these tests name no chat, or
@@ -23,9 +25,14 @@ func (noChats) GetChatRow(context.Context, string) (*core.ChatRow, error) {
 	return nil, core.ErrChatNotFound
 }
 
+func mockDeps(t *testing.T, mock *memory.MockService) memories.Deps {
+	t.Helper()
+	return memories.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Memory: mock, Chats: noChats{}}
+}
+
 func withMock(t *testing.T, mock *memory.MockService) *memories.Service {
 	t.Helper()
-	return memories.NewTestMemories(t, memories.WithMemoriesDeps(memories.Deps{Memory: mock, Chats: noChats{}}))
+	return memories.NewTestMemories(t, memories.WithMemoriesDeps(mockDeps(t, mock)))
 }
 
 // asPerson is a request from someone signed in to the app; asSoftware, from
@@ -201,7 +208,7 @@ func TestWireValidation(t *testing.T) {
 	t.Parallel()
 	mock := &memory.MockService{}
 	_, client := memories.NewTestMemoriesServer(t, memories.WithRequestValidation(),
-		memories.WithMemoriesDeps(memories.Deps{Memory: mock, Chats: noChats{}}))
+		memories.WithMemoriesDeps(mockDeps(t, mock)))
 	ctx := context.Background()
 
 	_, err := client.Remember(ctx, connect.NewRequest(&pb.RememberMemoryRequest{Body: "no subject",

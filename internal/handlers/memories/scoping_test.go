@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -14,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // newWorld is viewertest's shared project and chat (an owner, a viewer of
@@ -27,7 +29,7 @@ func newWorld(t *testing.T) (*viewertest.Fixture, *memories.Service) {
 	mem, err := memory.New(memory.Deps{DB: repo.ORM()})
 	require.NoError(t, err)
 	svc := memories.NewTestMemories(t, memories.WithMemoriesDeps(memories.Deps{
-		Memory: mem, Chats: store.NewChatExtStore(repo.ORM()),
+		Logger: testkit.Logger(t), Config: config.Defaults(), Memory: mem, Chats: store.NewChatExtStore(repo.ORM()),
 	}))
 	return f, svc
 }
