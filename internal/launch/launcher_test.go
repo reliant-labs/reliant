@@ -151,7 +151,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "launch-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     launchTestUserID,
 		Name:       "Launch Project",
@@ -492,7 +492,7 @@ func TestLaunchValidationKinds(t *testing.T) {
 	t.Run("a project with no main worktree is a failed precondition", func(t *testing.T) {
 		now := time.Now().UTC()
 		barrenProjectID := "launch-barren-" + uuid.NewString()
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         barrenProjectID,
 			UserID:     launchTestUserID,
 			Name:       "No Worktree",

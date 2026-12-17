@@ -151,7 +151,7 @@ func installProject(t testing.TB, repo *db.Repo, projectID, userID, path string,
 		if d, err := store.GetDaemon(ctx, repo.ORM(), id); err != nil || d == nil {
 			require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 		}
-		require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, id, path, nil))
+		require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, id, path, nil))
 	}
 }
 
@@ -172,7 +172,7 @@ func newUninstalledPlacementFixture(t *testing.T) *placementFixture {
 	f.ctx = context.WithValue(context.Background(), auth.UserIDContextKey, f.userID)
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: f.projectID, UserID: f.userID, Name: "Placement Project", Path: f.projectPath,
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -338,8 +338,8 @@ func TestCreateWorktree_UnpinnedChatIsPlacedOnTheMachineWithTheProject(t *testin
 	f := newUninstalledPlacementFixture(t)
 	f.svc.deps.Router = &placingRouter{f.router}
 	require.NoError(t, f.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: "daemon-vm", UserID: f.userID}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(context.Background(), f.projectID, "daemon-vm", "/work/project", nil))
-	installed, err := f.repo.MarkProjectDaemonInstalledInScope(context.Background(), f.projectID, "daemon-vm", nil)
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(context.Background(), f.projectID, "daemon-vm", "/work/project", nil))
+	installed, err := rowreads.Of(f.repo).MarkProjectDaemonInstalledInScope(context.Background(), f.projectID, "daemon-vm", nil)
 	require.NoError(t, err)
 	require.True(t, installed)
 	chatID := f.chat(t, f.userID, "", "")

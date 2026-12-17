@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -38,7 +39,7 @@ func TestChatCollections_LeaveOutARemovedMembersOrgChats(t *testing.T) {
 	ctx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, "alice"), resolver)
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) // a fixture, not the wall clock
 	projectID := "member-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "alice", Name: "p", Path: "/p/member",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -123,7 +124,7 @@ func TestListChats_MainWorkspacesFollowTheProjectsAuthz(t *testing.T) {
 	ids := map[string]string{}
 	for id, orgID := range projects {
 		ids[id[:strings.LastIndex(id, "-")]] = id
-		require.NoError(t, repo.CreateProject(authz.WithMembership(bg, authz.NoOrgs{}), &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(authz.WithMembership(bg, authz.NoOrgs{}), &db.Project{
 			ID: id, UserID: "alice", OrgID: orgID, Name: id, Path: "/p/" + id, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		require.NoError(t, repo.CreateWorktree(bg, &db.Worktree{

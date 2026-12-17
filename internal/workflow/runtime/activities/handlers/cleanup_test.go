@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -36,7 +37,7 @@ func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path st
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
 		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
 	}
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
 }
 
 // createTestChat creates a test project and chat
@@ -53,7 +54,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	chatID := uuid.New().String()
 
 	// Create project first (required for foreign key)
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "Test Project",
 		Path:       "/tmp/test",

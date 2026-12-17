@@ -47,7 +47,7 @@ func TestProjectQueries(t *testing.T) {
 		RemoteURL: strp("https://github.com/acme/newer.git"), IsForge: true, ForgeProjectName: strp("newer"),
 		CreatedAt: base, UpdatedAt: base, LastActive: base.Add(time.Minute),
 	}
-	if err := env.Repo.CreateProject(ctx, newer); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), newer); err != nil {
 		t.Fatalf("Repo.CreateProject: %v", err)
 	}
 	got, err := store.GetProject(ctx, env.ORM, "proj-newer")
@@ -115,7 +115,7 @@ func TestProjectQueries(t *testing.T) {
 	if err != nil || len(page) != 1 || page[0].ID != "proj-older" {
 		t.Fatalf("ListProjects(page 2) = %v, %v", page, err)
 	}
-	twins, err := env.Repo.ListProjects(ctx, core.ProjectFilters{UserID: "user-a"})
+	twins, err := store.ListProjects(ctx, env.Repo.ORM(), core.ProjectFilters{UserID: "user-a"})
 	if err != nil || len(twins) != 2 || twins[0].ID != list[0].ID {
 		t.Fatalf("Repo.ListProjects = %v, %v", twins, err)
 	}
@@ -143,7 +143,7 @@ func TestProjectQueries(t *testing.T) {
 	if wrote, err := store.SetProjectForgeName(ctx, env.ORM, "proj-older", "user-a", "forge-older"); err != nil || wrote {
 		t.Fatalf("SetProjectForgeName(again) = %v, %v; want false", wrote, err)
 	}
-	if wrote, err := env.Repo.SetProjectForgeName(ctx, "proj-older", "user-a", "forge-older"); err != nil || wrote {
+	if wrote, err := store.SetProjectForgeName(ctx, env.Repo.ORM(), "proj-older", "user-a", "forge-older"); err != nil || wrote {
 		t.Fatalf("Repo.SetProjectForgeName(again) = %v, %v; want false", wrote, err)
 	}
 
@@ -233,7 +233,7 @@ func TestProjectDaemonQueries(t *testing.T) {
 	if err := store.RecordProjectDaemonQueued(ctx, env.ORM, p, "d1", "/will/be", strp("main"), "req-1"); err != nil {
 		t.Fatalf("RecordProjectDaemonQueued: %v", err)
 	}
-	rows, err := env.Repo.ListProjectDaemonsForProject(ctx, p)
+	rows, err := store.ListProjectDaemonsForProject(ctx, env.Repo.ORM(), p)
 	if err != nil || len(rows) != 1 || rows[0].InstallState != core.ProjectInstallInstalling || rows[0].InstallRequestID != "req-1" || *rows[0].DefaultBranch != "main" {
 		t.Fatalf("Repo.ListProjectDaemonsForProject = %+v, %v", rows, err)
 	}
@@ -263,7 +263,7 @@ func TestProjectDaemonQueries(t *testing.T) {
 	}
 
 	// Written by the Repository, settled through the store by request and by announcement.
-	if err := env.Repo.UpsertQueuedProjectDaemon(ctx, p, "d2", "/srv/d2", nil, "req-2", nil); err != nil {
+	if err := store.UpsertQueuedProjectDaemon(ctx, env.Repo.ORM(), p, "d2", "/srv/d2", nil, "req-2", nil); err != nil {
 		t.Fatalf("Repo.UpsertQueuedProjectDaemon: %v", err)
 	}
 	if err := store.ResolveQueuedProjectDaemon(ctx, env.ORM, "req-2", ""); err != nil {
@@ -272,7 +272,7 @@ func TestProjectDaemonQueries(t *testing.T) {
 	if pd, _ := store.GetProjectDaemonByPK(ctx, env.ORM, p, "d2"); pd.InstallState != core.ProjectInstallInstalled {
 		t.Fatalf("after resolve = %+v", pd)
 	}
-	if err := env.Repo.UpsertQueuedProjectDaemon(ctx, p, "d3", "/srv/d3", nil, "req-3", nil); err != nil {
+	if err := store.UpsertQueuedProjectDaemon(ctx, env.Repo.ORM(), p, "d3", "/srv/d3", nil, "req-3", nil); err != nil {
 		t.Fatalf("Repo.UpsertQueuedProjectDaemon: %v", err)
 	}
 	if err := store.MarkProjectDaemonInstalled(ctx, env.ORM, p, "d3"); err != nil {

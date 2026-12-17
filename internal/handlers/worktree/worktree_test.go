@@ -197,7 +197,7 @@ func TestCreateWorktreeUsesExtendedDaemonTimeout(t *testing.T) {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 	projectPath := t.TempDir()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -250,7 +250,7 @@ func TestCreateWorktreePersistsOwningDaemon(t *testing.T) {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 	projectPath := t.TempDir()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -299,7 +299,7 @@ func setupTestWorktreeServiceForRevert(t *testing.T) (*Service, string, string) 
 	repoDir, _ := setupTestGitRepoWithRemote(t, "main")
 	now := time.Now().UTC()
 
-	err := repo.CreateProject(context.Background(), &db.Project{
+	err := rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:            projectID,
 		UserID:        userID,
 		Name:          "Test Project",

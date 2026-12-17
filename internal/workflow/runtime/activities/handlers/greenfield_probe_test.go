@@ -93,7 +93,7 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 
 	userID := "greenfield-user"
 	projectID := "greenfield-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Greenfield", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

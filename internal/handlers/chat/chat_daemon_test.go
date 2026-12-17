@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -32,7 +33,7 @@ func TestSetChatDaemon_SetAndClear(t *testing.T) {
 	projectID := "test-project-daemon-" + uuid.NewString()
 	now := time.Now().UTC()
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Daemon Test Project",
@@ -141,7 +142,7 @@ func TestSetChatDaemon_WrongOwner(t *testing.T) {
 
 	// Create project and chat owned by "user-a"
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "user-a")
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "user-a",
 		Name:       "Owner Test",

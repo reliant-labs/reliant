@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -61,7 +62,7 @@ func orgChatFixture(t *testing.T, repo *db.Repo, org string) (context.Context, s
 		orgID = &org
 	}
 	projectID := "floor-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "Floor", OrgID: orgID,
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "Floor", OrgID: orgID,
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := uuid.NewString()
 	workflowName := "builtin://agent"

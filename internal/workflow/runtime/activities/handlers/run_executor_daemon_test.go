@@ -34,7 +34,7 @@ func TestResolveRunExecutorContext_PinsWorktreeDaemon(t *testing.T) {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -91,7 +91,7 @@ func TestResolveRunExecutorContext_NoWorktreeNoDaemonSelector(t *testing.T) {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -130,7 +130,7 @@ func TestResolveRunExecutorContext_WorktreeWithoutDaemon(t *testing.T) {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -186,13 +186,13 @@ func TestExecuteRunStep_ASessionPinFollowsTheChatsMove(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	installTestCheckout(t, repo, projectID, userID, "/srv/checkouts/p")
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "cicd", UserID: userID}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
 	chatID := uuid.New().String()
 	moved := testMachine
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
@@ -244,7 +244,7 @@ func TestExecuteRunStep_AStaleSessionPinRunsOnTheWorkspaceOwner(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

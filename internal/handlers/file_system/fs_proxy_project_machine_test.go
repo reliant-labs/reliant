@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // placingRouter is a router whose default resolution names def — project
@@ -142,7 +143,7 @@ func TestFileSystemProxy_ChatlessRequestForAProjectTheCallerMayNotUseIsNotFound(
 			setup := authz.WithMembership(context.Background(), authz.NoOrgs{})
 			projectID := "fs-proxy-" + uuid.NewString()
 			remote := "https://github.com/secret-org/secret-repo"
-			require.NoError(t, repo.CreateProject(setup, &db.Project{
+			require.NoError(t, rowreads.Of(repo).CreateProject(setup, &db.Project{
 				ID: projectID, Name: "secret-project", Path: t.TempDir(), UserID: tc.owner, OrgID: tc.orgID, RemoteURL: &remote,
 			}))
 			require.NoError(t, repo.UpsertDaemon(setup, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))

@@ -81,7 +81,7 @@ func newDiscoverTestFixture(t *testing.T, relPaths ...string) *discoverFixture {
 		userID: uuid.NewString(), projectID: uuid.NewString()}
 	f.ctx = context.WithValue(context.Background(), auth.UserIDContextKey, f.userID)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: f.projectID, UserID: f.userID, Name: "My Project", Path: "/proj",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

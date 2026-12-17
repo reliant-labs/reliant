@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -41,10 +42,10 @@ func newGroupStartEnv(t *testing.T) *groupStartEnv {
 	e.svc.deps.ProjectGroups = store.NewProjectGroupExtStore(o)
 	e.svc.deps.GroupMembers = projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
 	g := &groupStartEnv{startDaemonEnv: e, machine: e.daemon(t, "test-user")}
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, e.projectID, g.machine, "/work/primary", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.projectID, g.machine, "/work/primary", nil))
 	install := func() string {
 		id, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-		require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, id, g.machine, "/work/"+id, nil))
+		require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, id, g.machine, "/work/"+id, nil))
 		return id
 	}
 	g.a, g.b, g.c = install(), install(), install()

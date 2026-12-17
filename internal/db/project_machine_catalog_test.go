@@ -41,7 +41,7 @@ func newTwoMachineProject(t *testing.T) *twoMachineProject {
 		// diagnostic names a machine by name, else hostname.
 		require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "test-user", Hostname: testStringPtr(name)}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: p.projectID, UserID: "test-user", Name: "labs", Path: "/home/workspace/projects/reliant-labs-" + p.projectID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

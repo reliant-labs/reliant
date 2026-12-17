@@ -135,7 +135,7 @@ func TestSlackEventsLaunchRunsEndToEnd(t *testing.T) {
 		userID := uuid.NewString()
 		projectID := uuid.NewString()
 		now := time.Now().UTC()
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID: projectID, UserID: userID, Name: "Slack E2E " + team, Path: t.TempDir(),
 			IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

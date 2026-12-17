@@ -106,7 +106,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		Name:   "Test Project",
 		Path:   "/tmp/test-project",
 	}
-	err := repo.CreateProject(ctx, project)
+	err := rowreads.Of(repo).CreateProject(ctx, project)
 	require.NoError(t, err)
 
 	chat := &db.Chat{
@@ -614,7 +614,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 		Name:   "Test Project",
 		Path:   "/tmp/test-project",
 	}
-	err := repo.CreateProject(ctx, project)
+	err := rowreads.Of(repo).CreateProject(ctx, project)
 	require.NoError(t, err)
 
 	chat := &db.Chat{

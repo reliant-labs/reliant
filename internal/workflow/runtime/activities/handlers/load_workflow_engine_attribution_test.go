@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 	app := "svc-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	endUser := "eu-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: app, Name: "app", Path: "engine-app://" + app, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	_, err := repo.ORM().Bun().NewRaw(`INSERT INTO engine_end_users (id, org_id, external_id) VALUES (?0, 'org-1', 'cust-1')`, endUser).Exec(ctx)

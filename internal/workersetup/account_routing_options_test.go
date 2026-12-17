@@ -70,7 +70,7 @@ func TestAccountRouting_RealWiring_RoutedDriverOptionsMatchTheDefaultPath(t *tes
 
 	runTurn := func(routed bool) llm.DriverOptions {
 		projectID, chatID := "project-"+uuid.NewString(), "chat-"+uuid.NewString()
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
 		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))
 		_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 		require.NoError(t, err)

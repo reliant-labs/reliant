@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -192,7 +193,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create test project
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "test-project",
 		Path:      "/tmp/test",

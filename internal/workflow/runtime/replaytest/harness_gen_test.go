@@ -258,7 +258,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
 	now := time.Now().UTC()
-	require.NoError(t, s.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(s.Repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "replayfix-" + t.Name(),
 		Path:       projectPath,

@@ -54,8 +54,8 @@ func TestUnpinnedChatStaysOnTheMachineThatHasTheProjectWhenALaptopConnects(t *te
 	e := newStartDaemonEnv(t)
 	vm := e.daemon(t, "test-user")
 	laptop := e.daemon(t, "test-user")
-	require.NoError(t, e.repo.UpsertProjectDaemon(context.Background(), e.projectID, vm, "/work/project", nil))
-	installed, err := e.repo.MarkProjectDaemonInstalledInScope(context.Background(), e.projectID, vm, nil)
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(context.Background(), e.projectID, vm, "/work/project", nil))
+	installed, err := rowreads.Of(e.repo).MarkProjectDaemonInstalledInScope(context.Background(), e.projectID, vm, nil)
 	require.NoError(t, err)
 	require.True(t, installed)
 
@@ -94,8 +94,8 @@ func TestSendMessageToALegacyUnpinnedChatPinsItToTheMachineWithTheProject(t *tes
 	for _, id := range []string{vm, laptop} {
 		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "test-user"}))
 	}
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, chat.ProjectID, vm, "/work/project", nil))
-	installed, err := repo.MarkProjectDaemonInstalledInScope(ctx, chat.ProjectID, vm, nil)
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, chat.ProjectID, vm, "/work/project", nil))
+	installed, err := rowreads.Of(repo).MarkProjectDaemonInstalledInScope(ctx, chat.ProjectID, vm, nil)
 	require.NoError(t, err)
 	require.True(t, installed)
 

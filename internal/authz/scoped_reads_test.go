@@ -52,7 +52,6 @@ var userScopedReads = map[string]string{
 	"ListChats":                readCallersFilter,
 	"SearchChats":              readCallersFilter,
 	"ListMainWorktreesForUser": readCallersFilter,
-	"ListProjects":             readCallersFilter,
 	"ListRuns":                 readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
@@ -71,10 +70,11 @@ var userScopedReads = map[string]string{
 	"ListUnlaunchedTriggerEvents": readCallersFilter,
 	// The inbox passes each incident through authz.Visible (itemReads.incident:
 	// its chat and its project) before showing it.
-	"ListAttentionIncidents":       readCallersFilter,
-	"GetUserUpdatesSince":          readCallersFilter,
-	"GetProjectByPathAndUser":      readCallersFilter,
-	"GetProjectByRemoteURLAndUser": readCallersFilter,
+	"ListAttentionIncidents": readCallersFilter,
+	"GetUserUpdatesSince":    readCallersFilter,
+	// ListProjects, GetProjectByPathAndUser and GetProjectByRemoteURLAndUser
+	// left the facade for internal/rowreads (projects.go): still owner-scoped
+	// there, and every caller still decides each row through authz.
 
 	// GetPresetBySlugAndProject and ListPresetsByTag left the facade for
 	// internal/rowreads (presets.go): still keyed by a project the caller

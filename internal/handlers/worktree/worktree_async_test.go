@@ -97,7 +97,7 @@ func seedWorktreeProject(t *testing.T, repo *db.Repo, userID string) string {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 	projectPath := t.TempDir()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",

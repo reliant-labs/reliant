@@ -128,7 +128,7 @@ func setupMCPServiceToggleTest(t *testing.T) (context.Context, *Service, *fakeMC
 
 	projectID := "test-project-mcp-toggle-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "MCP Toggle Test",
@@ -271,7 +271,7 @@ func TestMCPService_ListServers_PrefersStoredConfigSnapshotOverFilesystem(t *tes
 
 	projectID := "test-project-stored-mcp-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Stored MCP Test",
@@ -492,7 +492,7 @@ func TestMCPService_SetServerEnabled_GlobalScopePropagatesStoredSnapshotAcrossPr
 		{ID: projectA, UserID: "test-user", Name: "A", Path: projectPathA, IsGitRepo: false, CreatedAt: now, UpdatedAt: now, LastActive: now},
 		{ID: projectB, UserID: "test-user", Name: "B", Path: projectPathB, IsGitRepo: false, CreatedAt: now, UpdatedAt: now, LastActive: now},
 	} {
-		require.NoError(t, repo.CreateProject(ctx, project))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 		installOnTestDaemon(t, repo, project.ID, project.Path)
 	}
 
@@ -972,5 +972,5 @@ func installOnTestDaemon(t *testing.T, repo *db.Repo, projectID, path string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mcpTestDaemon, UserID: "test-user", CreatedAt: now, UpdatedAt: now}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, mcpTestDaemon, path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, mcpTestDaemon, path, nil))
 }

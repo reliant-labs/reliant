@@ -170,7 +170,7 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 		toolexec.WithControlPlaneCredentials(automationcred.New(automationcred.Deps{Keys: tokens})))
 
 	projectID, chatID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
 		CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	chat := &db.Chat{ID: chatID, UserID: userID, Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}

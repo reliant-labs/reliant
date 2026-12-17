@@ -45,7 +45,7 @@ func TestReconcileProjectDaemonsUpsertsOnlyExistingPaths(t *testing.T) {
 		Path: "/tmp/absent-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 
 	for _, p := range []*db.Project{present1, present2, absent} {
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 	}
 
 	backfillRemote := "https://github.com/acme/present1.git"
@@ -63,17 +63,17 @@ func TestReconcileProjectDaemonsUpsertsOnlyExistingPaths(t *testing.T) {
 	reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
 
 	// present1 + present2 have rows; absent does not.
-	rows1, err := repo.ListProjectDaemonsForProject(ctx, present1.ID)
+	rows1, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, present1.ID)
 	require.NoError(t, err)
 	require.Len(t, rows1, 1)
 	require.Equal(t, daemonID, rows1[0].DaemonID)
 	require.Equal(t, present1.Path, rows1[0].Path)
 
-	rows2, err := repo.ListProjectDaemonsForProject(ctx, present2.ID)
+	rows2, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, present2.ID)
 	require.NoError(t, err)
 	require.Len(t, rows2, 1)
 
-	rowsAbsent, err := repo.ListProjectDaemonsForProject(ctx, absent.ID)
+	rowsAbsent, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, absent.ID)
 	require.NoError(t, err)
 	require.Empty(t, rowsAbsent)
 
@@ -112,7 +112,7 @@ func TestReconcileProjectDaemonsSkipsRemoteBackfillOnCollision(t *testing.T) {
 		Path: "/tmp/candidate-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 
 	for _, p := range []*db.Project{owner, candidate} {
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 	}
 
 	check := func(_ context.Context, path string) (projectPathState, error) {
@@ -125,7 +125,7 @@ func TestReconcileProjectDaemonsSkipsRemoteBackfillOnCollision(t *testing.T) {
 	reconcileProjectDaemons(ctx, reconcileStore{rowreads.WithRepo(repo), store.NewProjectDaemonDetachmentExtStore(repo.ORM()), store.NewProjectExtStore(repo.ORM()), store.NewProjectDaemonExtStore(repo.ORM())}, daemonID, userID, nil, "", check)
 
 	// candidate got its project_daemons row despite the remote collision.
-	rows, err := repo.ListProjectDaemonsForProject(ctx, candidate.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, candidate.ID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 
@@ -152,12 +152,12 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	project := func(name string) *db.Project {
 		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
 			Path: "/home/workspace/projects/" + name + "-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 		return p
 	}
 	movedClone, landing, fresh := project("moved"), project("landing"), project("fresh")
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, movedClone.ID, daemonID, "/srv/clones/moved", nil))
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, landing.ID, daemonID, landing.Path, nil, "clone:"+landing.ID, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, movedClone.ID, daemonID, "/srv/clones/moved", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, landing.ID, daemonID, landing.Path, nil, "clone:"+landing.ID, nil))
 
 	everythingExists := func(context.Context, string) (projectPathState, error) {
 		return projectPathState{Exists: true}, nil
@@ -167,7 +167,7 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	require.Equal(t, []string{fresh.Path}, added, "only the checkout the machine had no row for is new")
 
 	rowOf := func(p *db.Project) *core.ProjectDaemon {
-		rows, err := repo.ListProjectDaemonsForProject(ctx, p.ID)
+		rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.ID)
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
 		return rows[0]
@@ -193,15 +193,15 @@ func TestReconcileHandsACheckoutAnEarlierRestoreFailedBackToTheRestore(t *testin
 	project := func(name string) *db.Project {
 		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
 			Path: "/home/workspace/projects/" + name + "-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 		return p
 	}
 	refused, usersOwn := project("growth"), project("own")
-	recorded, err := repo.RecordFailedProjectDaemonRestoreInScope(ctx, refused.ID, daemonID, refused.Path, nil,
+	recorded, err := rowreads.Of(repo).RecordFailedProjectDaemonRestoreInScope(ctx, refused.ID, daemonID, refused.Path, nil,
 		restoreFailurePrefix+"clone https://github.com/acme/growth.git into "+refused.Path+": workspace recovery finalization in progress; retry this operation", nil)
 	require.NoError(t, err)
 	require.True(t, recorded)
-	recorded, err = repo.RecordFailedProjectDaemonRestoreInScope(ctx, usersOwn.ID, daemonID, usersOwn.Path, nil, "clone failed: authentication failed", nil)
+	recorded, err = rowreads.Of(repo).RecordFailedProjectDaemonRestoreInScope(ctx, usersOwn.ID, daemonID, usersOwn.Path, nil, "clone failed: authentication failed", nil)
 	require.NoError(t, err)
 	require.True(t, recorded)
 
@@ -217,7 +217,7 @@ func TestReconcileHandsACheckoutAnEarlierRestoreFailedBackToTheRestore(t *testin
 	require.Empty(t, checked, "neither failed row is overwritten from a path check")
 
 	for _, p := range []*db.Project{refused, usersOwn} {
-		rows, err := repo.ListProjectDaemonsForProject(ctx, p.ID)
+		rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.ID)
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
 		require.Equal(t, core.ProjectInstallFailed, rows[0].InstallState, "the reconcile itself writes neither row")
@@ -243,14 +243,14 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 	project := func(name string) *db.Project {
 		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
 			Path: "/home/workspace/projects/" + name + "-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 		return p
 	}
 	landed, lost, requeued, recent := project("landed"), project("lost"), project("requeued"), project("recent")
 	// Each clone targets its own path on the machine, not the creation path.
 	clonePath := func(p *db.Project) string { return "/srv/clones/" + p.ID }
 	for _, p := range []*db.Project{landed, lost, requeued, recent} {
-		require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, daemonID, clonePath(p), nil, "clone:"+p.ID, nil))
+		require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, p.ID, daemonID, clonePath(p), nil, "clone:"+p.ID, nil))
 	}
 	// Queued two hours ago to a machine that was connected then, so the
 	// clone could start at once.
@@ -262,7 +262,7 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 	age(lost)
 	age(requeued)
 	// A re-clone of a row queued long ago is a new clone: queued now.
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, requeued.ID, daemonID, clonePath(requeued), nil, "clone-again:"+requeued.ID, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, requeued.ID, daemonID, clonePath(requeued), nil, "clone-again:"+requeued.ID, nil))
 
 	var checked []string
 	onDisk := func(_ context.Context, path string) (projectPathState, error) {
@@ -275,7 +275,7 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 	require.NotContains(t, checked, landed.Path, "a clone is judged at its own path, never the creation path")
 
 	rowOf := func(p *db.Project) *core.ProjectDaemon {
-		rows, err := repo.ListProjectDaemonsForProject(ctx, p.ID)
+		rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.ID)
 		require.NoError(t, err)
 		require.Len(t, rows, 1)
 		return rows[0]
@@ -312,7 +312,7 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	now := time.Now().UTC()
 	p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "queued",
 		Path: "/home/workspace/projects/queued-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, p))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 	clonePath := "/srv/clones/" + p.ID
 	rowOn := func(daemonID string) *core.ProjectDaemon {
 		rows, err := store.ListProjectDaemonsForDaemon(ctx, repo.ORM(), daemonID)
@@ -322,13 +322,13 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	}
 
 	// Queued to the connected machine: it can start now.
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, awake, clonePath, nil, "clone:awake", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, p.ID, awake, clonePath, nil, "clone:awake", nil))
 	require.NotNil(t, rowOn(awake).CloneStartedAt, "a clone queued to a connected machine can start at once")
 
 	// Queued two hours ago to the sleeping machine: it has not started. This
 	// is also the state the clone_started_at migration leaves a clone that was
 	// already in flight (it does not backfill), so the steps below cover it.
-	require.NoError(t, repo.UpsertQueuedProjectDaemon(ctx, p.ID, asleep, clonePath, nil, "clone:asleep", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertQueuedProjectDaemon(ctx, p.ID, asleep, clonePath, nil, "clone:asleep", nil))
 	require.Nil(t, rowOn(asleep).CloneStartedAt, "a clone queued to a sleeping machine waits for it")
 	_, err := repo.ORM().Bun().NewRaw(`UPDATE project_daemons SET cloned_at = NOW() - interval '2 hours' WHERE daemon_id = ?`, asleep).Exec(ctx)
 	require.NoError(t, err)
@@ -385,9 +385,9 @@ func TestReconcileWatchesTheCheckoutsItRecords(t *testing.T) {
 	known := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "known", Path: "/tmp/known-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	fresh := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "fresh", Path: "/tmp/fresh-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	for _, p := range []*db.Project{known, fresh} {
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 	}
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, known.ID, daemonID, known.Path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, known.ID, daemonID, known.Path, nil))
 
 	svc := newTestService(rowreads.WithRepo(repo))
 	conn := &daemonConnection{userID: userID, daemonID: daemonID, sendCh: make(chan *reliantv1.ServerMessage, 32), done: make(chan struct{})}

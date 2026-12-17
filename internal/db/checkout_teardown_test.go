@@ -1,6 +1,8 @@
 package db
 
 import (
+	"github.com/reliant-labs/reliant/internal/store"
+
 	"context"
 	"errors"
 	"testing"
@@ -93,7 +95,7 @@ func TestSettleCheckoutTeardown_ADoneRemoveDropsTheCheckoutRowOnce(t *testing.T)
 	_, err = f.repo.SettleCheckoutTeardown(ctx, op.ID, CheckoutTeardownDone, "")
 	require.NoError(t, err)
 
-	rows, err := f.repo.ListProjectDaemonsForProject(ctx, f.pid)
+	rows, err := store.ListProjectDaemonsForProject(ctx, f.repo.ORM(), f.pid)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, f.elsewhere, rows[0].DaemonID)
@@ -116,7 +118,7 @@ func TestSettleCheckoutTeardown_AnUnfinishedRemoveKeepsTheRow(t *testing.T) {
 			require.NoError(t, err)
 			_, err = f.repo.SettleCheckoutTeardown(ctx, op.ID, state, "")
 			require.NoError(t, err)
-			rows, err := f.repo.ListProjectDaemonsForProject(ctx, f.pid)
+			rows, err := store.ListProjectDaemonsForProject(ctx, f.repo.ORM(), f.pid)
 			require.NoError(t, err)
 			assert.Len(t, rows, 2)
 		})

@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinepreflight"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
 
@@ -38,7 +39,7 @@ func TestMachinePreflightActivity(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	defer repo.Close()
 	projectID := "p-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, Name: "P", Path: "/tmp/p", UserID: "u", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, Name: "P", Path: "/tmp/p", UserID: "u", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	chatID := uuid.NewString()
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u", Title: "c", ProjectID: projectID, State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 

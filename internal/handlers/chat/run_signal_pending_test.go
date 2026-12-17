@@ -37,7 +37,7 @@ func TestSignalRunOnPendingRunIsNotDelivered(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	projectID := "signal-pending-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Signal Pending", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -64,7 +64,7 @@ func TestSignalRunOnPendingRunIsNotDelivered(t *testing.T) {
 	runs, err := run.New(run.Deps{
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      repo,
+		Repo:      rowreads.WithRepo(repo),
 		RunLists:  store.NewRunListExtStore(repo.ORM()),
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		ChatRows:  store.NewChatExtStore(repo.ORM()),

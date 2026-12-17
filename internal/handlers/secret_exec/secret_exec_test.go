@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
@@ -123,7 +124,7 @@ func newFixture(t *testing.T) *fixture {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, chatID, daemonID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "c", ProjectID: projectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: owner}))
 

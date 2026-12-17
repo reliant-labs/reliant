@@ -175,7 +175,7 @@ func TestGitHubTriggersFireEndToEnd(t *testing.T) {
 	}
 	setup := func(userID string) owner {
 		o := owner{id: userID, project: uuid.NewString(), daemon: uuid.NewString()}
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID: o.project, UserID: userID, Name: "GitHub E2E", Path: t.TempDir(),
 			IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/stretchr/testify/assert"
@@ -59,7 +60,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 		ref: stepsecrets.Ref{Environment: "trader/staging", Name: "TRADER_KEY"},
 	}
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: e.projectID, UserID: e.userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: e.now, UpdatedAt: e.now, LastActive: e.now,
 	}))

@@ -140,7 +140,7 @@ func TestListChats_NilProjectMeansEveryProject(t *testing.T) {
 	for _, project := range []string{"project-a", "project-b"} {
 		id := uuid.NewString()
 		now := time.Now()
-		require.NoError(t, repo.CreateProject(ctx, &Project{
+		require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 			ID: project, Name: project, Path: "/tmp/" + project, UserID: "list-user",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

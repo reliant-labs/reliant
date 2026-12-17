@@ -95,7 +95,7 @@ func TestTriggerFiresEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Trigger E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -258,7 +258,7 @@ func TestCronTriggerFiresEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Cron E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -347,7 +347,7 @@ func TestManualFireEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Manual E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

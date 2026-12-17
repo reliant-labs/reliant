@@ -58,7 +58,7 @@ func TestMachinePoolQueries(t *testing.T) {
 		t.Fatalf("re-put = %+v, %v; want the same id, updated", again, err)
 	}
 
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
+	if err := store.AttachProjectDaemon(ctx, env.Repo.ORM(), storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -197,7 +197,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	if a := memberA(); a.Phase != "connected" || !a.Installed || a.Verified {
 		t.Fatalf("a after a new connection = %+v, want installed but not verified", a)
 	}
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
+	if err := store.AttachProjectDaemon(ctx, env.Repo.ORM(), storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
 		t.Fatal(err)
 	}
 	if a := memberA(); !a.Verified {

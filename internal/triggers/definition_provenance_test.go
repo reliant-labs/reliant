@@ -61,7 +61,7 @@ func newProvenanceProject(t *testing.T) *provenanceProject {
 	p := &provenanceProject{repo: repo, pins: catalogpintest.Repo(t, repo), ctx: ctx, userID: uuid.NewString(), daemonID: uuid.NewString()}
 	p.projectID = "p-" + p.userID
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: p.projectID, UserID: p.userID, Name: "proj", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	host := "cicd"

@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
@@ -204,7 +205,7 @@ func (h *IdempotencyTestHelper) CreateTestProjectWithPath(ctx context.Context, p
 		Name:   "Test Project",
 		Path:   projectPath,
 	}
-	err := h.repo.CreateProject(ctx, project)
+	err := rowreads.Of(h.repo).CreateProject(ctx, project)
 	require.NoError(h.t, err)
 	installTestCheckout(h.t, h.repo, projectID, userID, projectPath)
 	return project

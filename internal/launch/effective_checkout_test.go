@@ -34,9 +34,9 @@ func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 
 	const cloud, cloudPath = "cloud-box", "/home/workspace/projects/greenfield"
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "laptop", UserID: chat.UserID}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, "laptop", project.Path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, project.ID, "laptop", project.Path, nil))
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: chat.UserID}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, cloud, cloudPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, project.ID, cloud, cloudPath, nil))
 	pinned := cloud
 	chat.ActiveDaemonID = &pinned
 

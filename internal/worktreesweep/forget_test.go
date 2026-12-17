@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -57,7 +58,7 @@ func TestForget_AWorkspaceNoConnectedMachineHasIsForgottenOnceAllHaveAnswered(t 
 	first, second := "d-"+uuid.NewString(), "d-"+uuid.NewString()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: "/home/u/proj", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	for _, id := range []string{first, second} {
 		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
@@ -137,7 +138,7 @@ func TestForget_RefusesARowAMachineClaimed(t *testing.T) {
 	daemon := "d-" + uuid.NewString()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: "/home/u/proj", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: userID}))
 	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 	wtID := uuid.NewString()

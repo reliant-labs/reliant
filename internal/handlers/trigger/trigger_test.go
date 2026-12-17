@@ -144,7 +144,7 @@ func setupTriggerTest(t *testing.T) *triggerTestEnv {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -808,7 +808,7 @@ func TestCreateTriggerRequiresTheProjectInstalledOnTheDaemon(t *testing.T) {
 	// Once the project is installed on one daemon, a different daemon is refused.
 	installedOn := uuid.NewString()
 	require.NoError(t, env.repo.UpsertDaemon(ctx, &db.Daemon{ID: installedOn, UserID: env.userID}))
-	require.NoError(t, env.repo.UpsertProjectDaemon(ctx, env.projectID, installedOn, "/work/project", nil))
+	require.NoError(t, rowreads.Of(env.repo).UpsertProjectDaemon(ctx, env.projectID, installedOn, "/work/project", nil))
 
 	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{
 		Trigger: env.definition(func(d *reliantv1.TriggerDefinition) { d.Name = "elsewhere" }),

@@ -336,7 +336,7 @@ func TestPresetProjectScope(t *testing.T) {
 
 	// Create a project for project-scoped tests
 	now := time.Now().UTC()
-	err := repo.CreateProject(ctx, &Project{
+	err := store.InsertProject(ctx, repo.ORM(), &Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",

@@ -77,7 +77,7 @@ func (e *adoptEnv) project(t *testing.T, userID string, org *string) string {
 	t.Helper()
 	id := uuid.NewString()
 	now := adoptClock
-	require.NoError(t, e.repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(context.Background(), &db.Project{
 		ID: id, UserID: userID, OrgID: org, Name: "p-" + id[:6], Path: t.TempDir(), IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
