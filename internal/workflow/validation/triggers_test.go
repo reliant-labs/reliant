@@ -370,6 +370,8 @@ func TestTriggerDedupeKeyValidation(t *testing.T) {
 	}
 
 	assert.Empty(t, findings("  - name: am\n    webhook: {}\n    dedupe_key: \"{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}\"\n    dedupe_window: 4h\n"))
+	assert.Empty(t, findings("  - name: issue\n    integration: {integration: github, events: [issues.opened]}\n    dedupe_key: \"{{ trigger.payload.data.issue.id }}\"\n    dedupe_window: 24h\n"),
+		"an integration trigger may name its event too")
 
 	bad := map[string]string{
 		"  - name: am\n    webhook: {}\n    dedupe_key: constant\n":                                        "no {{ }} expression",
@@ -377,10 +379,45 @@ func TestTriggerDedupeKeyValidation(t *testing.T) {
 		"  - name: am\n    webhook: {}\n    dedupe_key: \"{{ inputs.x }}\"\n":                              "undeclared reference",
 		"  - name: am\n    webhook: {}\n    dedupe_key: \"{{ trigger.kind }}\"\n    dedupe_window: 99h\n":  "outside",
 		"  - name: am\n    webhook: {}\n    dedupe_window: 1h\n":                                           "needs a dedupe_key",
-		"  - name: nightly\n    schedule: {cron: \"0 9 * * *\"}\n    dedupe_key: \"{{ trigger.kind }}\"\n": "webhook triggers only",
+		"  - name: nightly\n    schedule: {cron: \"0 9 * * *\"}\n    dedupe_key: \"{{ trigger.kind }}\"\n": "webhook and integration triggers only",
+		"  - name: done\n    workflow_event: {}\n    dedupe_key: \"{{ trigger.kind }}\"\n":                 "webhook and integration triggers only",
 	}
 	for src, want := range bad {
 		got := strings.Join(findings(src), "\n")
+		assert.Contains(t, got, want, src)
+		assert.Contains(t, got, "triggers[0](", "reported at the trigger's path: %s", src)
+	}
+}
+
+func TestTriggerRateLimitValidation(t *testing.T) {
+	const head = "name: rl\nentry: [a]\nnodes:\n  - id: a\n    type: save_message\n    args: {role: assistant, content: x}\ntriggers:\n"
+	findings := func(trigger string) string {
+		wf, err := wfyaml.ParseWorkflow([]byte(head + trigger))
+		require.NoError(t, err)
+		return strings.Join(messages(StaticAnalysisWithOptions(wf, &ValidationOptions{}).Errors()), "\n")
+	}
+	const hook = "  - name: hook\n    webhook: {}\n"
+
+	for _, ok := range []string{
+		hook + "    rate_limit: {runs: 6, per: 1h}\n",
+		hook + "    rate_limit: {runs: 1, per: 1m}\n",
+		hook + "    rate_limit: {runs: 1000, per: 168h}\n",
+		"  - name: issue\n    integration: {integration: github, events: [issues.opened]}\n    rate_limit: {runs: 4, per: 24h}\n",
+		"  - name: done\n    workflow_event: {}\n    rate_limit: {runs: 2, per: 30m}\n",
+	} {
+		assert.Empty(t, findings(ok), ok)
+	}
+
+	for src, want := range map[string]string{
+		hook + "    rate_limit: {runs: 0, per: 1h}\n":                                                  "runs is 0",
+		hook + "    rate_limit: {runs: 1001, per: 1h}\n":                                               "runs is 1001",
+		hook + "    rate_limit: {runs: 6}\n":                                                           "per is required",
+		hook + "    rate_limit: {runs: 6, per: daily}\n":                                               "not a duration",
+		hook + "    rate_limit: {runs: 6, per: 10s}\n":                                                 "outside",
+		hook + "    rate_limit: {runs: 6, per: 200h}\n":                                                "outside",
+		"  - name: nightly\n    schedule: {cron: \"0 9 * * *\"}\n    rate_limit: {runs: 1, per: 1h}\n": "no burst of events to limit",
+	} {
+		got := findings(src)
 		assert.Contains(t, got, want, src)
 		assert.Contains(t, got, "triggers[0](", "reported at the trigger's path: %s", src)
 	}

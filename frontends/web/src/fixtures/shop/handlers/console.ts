@@ -40,14 +40,14 @@ import {
   DeployVerdict,
   DomainSource,
 } from "@/gen/controlplane/controlplane/v1/deploy_pb";
-import { ActivityService, type ActivityEventSchema } from "@/gen/controlplane/services/activity/v1/activity_pb";
+import { ActivityService } from "@/gen/controlplane/services/activity/v1/activity_pb";
 import { DeployChangeKind, DeployCommitComparisonState, DeployObjectComparisonState, DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { DomainService } from "@/gen/controlplane/services/domain/v1/domain_pb";
 import { SecretAuthorKind, SecretStoreService } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 
-import { wireActivityEvent } from "./activity";
+import { activityFiltersOf, wireActivityEvent } from "./activity";
 import { completed } from "./defaults";
-import { shopActivity } from "../model/activity";
+import { activityMatches, shopActivity } from "../model/activity";
 import { DEMO_ENVS, DEMO_PROJECT, DEMO_SCOPE, demoEnvId, inProject, type DemoEnvId, type PackScope } from "./scope";
 import { mockService, type MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 import {
@@ -448,11 +448,6 @@ function domain(d: (typeof DEMO_DOMAINS)[number]) {
   };
 }
 
-/** The activity feed on the wire: the same events the observability views read (model/activity.ts). */
-function activity(app: string): MessageInitShape<typeof ActivityEventSchema>[] {
-  return shopActivity(demoNow(), app).map(wireActivityEvent);
-}
-
 // ── Deploys ─────────────────────────────────────────────────────────────────
 
 const DEPLOY_PHASES = ["start", "preflight", "build", "plan", "promote", "rollout"] as const;
@@ -818,17 +813,10 @@ export function consoleScenarioHandlers({ app }: PackScope = DEMO_SCOPE): MockHa
         listActivity: (req) => {
           const scope = req.scope;
           if (!forProject(scope?.projectId) || scope?.envIds.some((id) => !envIdOf(id))) return { events: [] };
-          const envs = scope?.envIds.length ? new Set(scope.envIds) : null;
-          // An issue's history and a target's feed narrow by what they name (activityApi.ts listActivity).
-          return {
-            events: activity(app).filter(
-              (e) =>
-                (!envs || (e.env && envs.has(String(e.env.id)))) &&
-                (!req.targetKind || e.target?.kind === req.targetKind) &&
-                (!req.targetId || e.target?.id === req.targetId) &&
-                (!req.verb || e.verb === req.verb),
-            ),
-          };
+          // An issue's history, a target's feed and the Activity page's filters narrow by what they name (activityApi.ts activityRequest).
+          const filters = { ...activityFiltersOf(req), envIds: scope?.envIds };
+          const now = demoNow();
+          return { events: shopActivity(now, app).filter((e) => activityMatches(e, filters, now)).map(wireActivityEvent) };
         },
       }),
     ),

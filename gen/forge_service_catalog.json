@@ -70,6 +70,7 @@
         "Inbox",
         "InputOptions",
         "IntegrationSettings",
+        "IntegrationsWriteledger",
         "InternalControlPlane",
         "LLMUsageRetention",
         "Llmusage",
@@ -160,7 +161,8 @@
         "Worktree",
         "WorktreeReclaim",
         "WorktreeSweep",
-        "WorktreeSweeper"
+        "WorktreeSweeper",
+        "WriteLedgerStore"
       ],
       "serves": [
         {
@@ -26203,6 +26205,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ActivateAd",
+          "name": "ActivateAd",
+          "input": "reliant.v1.ActivateAdRequest",
+          "output": "reliant.v1.ActivateAdResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ActivateShareLink",
           "name": "ActivateShareLink",
           "input": "reliant.v1.ActivateShareLinkRequest",
@@ -26277,6 +26289,16 @@
           "name": "ConfirmAssetUpload",
           "input": "reliant.v1.ConfirmAssetUploadRequest",
           "output": "reliant.v1.ConfirmAssetUploadResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/CreateAdPaused",
+          "name": "CreateAdPaused",
+          "input": "reliant.v1.CreateAdPausedRequest",
+          "output": "reliant.v1.CreateAdPausedResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -26723,6 +26745,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListAds",
+          "name": "ListAds",
+          "input": "reliant.v1.ListAdsRequest",
+          "output": "reliant.v1.ListAdsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListAngles",
           "name": "ListAngles",
           "input": "reliant.v1.ListAnglesRequest",
@@ -27003,6 +27035,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/PauseAd",
+          "name": "PauseAd",
+          "input": "reliant.v1.PauseAdRequest",
+          "output": "reliant.v1.PauseAdResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/PublishItemToBlog",
           "name": "PublishItemToBlog",
           "input": "reliant.v1.PublishItemToBlogRequest",
@@ -27113,10 +27155,30 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/SaveAdDraft",
+          "name": "SaveAdDraft",
+          "input": "reliant.v1.SaveAdDraftRequest",
+          "output": "reliant.v1.SaveAdDraftResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/SaveGtmBlog",
           "name": "SaveGtmBlog",
           "input": "reliant.v1.SaveGtmBlogRequest",
           "output": "reliant.v1.SaveGtmBlogResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.GtmService/SetAdCaps",
+          "name": "SetAdCaps",
+          "input": "reliant.v1.SetAdCapsRequest",
+          "output": "reliant.v1.SetAdCapsResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -30530,6 +30592,149 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "UnpublishItemFromBlog takes a post off the org's hosted blog (or cancels\na held one): its publication becomes WITHDRAWN, a published item goes\nback to APPROVED with no published_url, and the site is published again\nwithout it. FailedPrecondition when the post is not on the blog. A\nperson's act only; an agent is PermissionDenied."
+          },
+          {
+            "Name": "ListAds",
+            "InputType": "ListAdsRequest",
+            "OutputType": "ListAdsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListAdsRequest",
+            "OutputTypeFQ": "reliant.v1.ListAdsResponse",
+            "InputProtoFile": "reliant/v1/gtm_ads.proto",
+            "OutputProtoFile": "reliant/v1/gtm_ads.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListAds lists the org's ads (newest first), each with the press it waits\nfor, and the org's ad caps."
+          },
+          {
+            "Name": "SaveAdDraft",
+            "InputType": "SaveAdDraftRequest",
+            "OutputType": "SaveAdDraftResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SaveAdDraftRequest",
+            "OutputTypeFQ": "reliant.v1.SaveAdDraftResponse",
+            "InputProtoFile": "reliant/v1/gtm_ads.proto",
+            "OutputProtoFile": "reliant/v1/gtm_ads.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "save_ad_draft",
+              "TargetKind": "gtm_item",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SaveAdDraft drafts an AD item's platform spec, or edits a DRAFT (or a\nFAILED one without a campaign). The item is an AD item, DRAFT or REVIEW;\nthe create call's tool is the platform's create_campaign, its status\nfield is set to paused, and its budget must be within the caps (and the\ncaps within the org's) after each platform's unit is converted. An agent\nor a person; nothing is called."
+          },
+          {
+            "Name": "CreateAdPaused",
+            "InputType": "CreateAdPausedRequest",
+            "OutputType": "CreateAdPausedResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateAdPausedRequest",
+            "OutputTypeFQ": "reliant.v1.CreateAdPausedResponse",
+            "InputProtoFile": "reliant/v1/gtm_ads.proto",
+            "OutputProtoFile": "reliant/v1/gtm_ads.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create_ad_paused",
+              "TargetKind": "gtm_ad",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateAdPaused is a person's press creating the ad's platform campaign,\npaused, exactly as its card shows (expected_hash). It approves the AD\nitem's content too. The caps are checked again first; the campaign is\nthen read back, and an ad whose campaign is not paused and within its\ncaps is FAILED. A person's act only; an agent is PermissionDenied."
+          },
+          {
+            "Name": "ActivateAd",
+            "InputType": "ActivateAdRequest",
+            "OutputType": "ActivateAdResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ActivateAdRequest",
+            "OutputTypeFQ": "reliant.v1.ActivateAdResponse",
+            "InputProtoFile": "reliant/v1/gtm_ads.proto",
+            "OutputProtoFile": "reliant/v1/gtm_ads.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "activate_ad",
+              "TargetKind": "gtm_ad",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ActivateAd is an org owner or admin's press starting a PAUSED ad's\ncampaign, after a read-back shows it paused, within its caps and within\nits dates. It pre-approves one pause of the campaign when its synced\nspend reaches the lifetime cap (the card says so). A person's act only."
+          },
+          {
+            "Name": "PauseAd",
+            "InputType": "PauseAdRequest",
+            "OutputType": "PauseAdResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.PauseAdRequest",
+            "OutputTypeFQ": "reliant.v1.PauseAdResponse",
+            "InputProtoFile": "reliant/v1/gtm_ads.proto",
+            "OutputProtoFile": "reliant/v1/gtm_ads.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "pause_ad",
+              "TargetKind": "gtm_ad",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "PauseAd is a person's press pausing an ad's campaign. A person's act\nonly."
+          },
+          {
+            "Name": "SetAdCaps",
+            "InputType": "SetAdCapsRequest",
+            "OutputType": "SetAdCapsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetAdCapsRequest",
+            "OutputTypeFQ": "reliant.v1.SetAdCapsResponse",
+            "InputProtoFile": "reliant/v1/gtm_ads.proto",
+            "OutputProtoFile": "reliant/v1/gtm_ads.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_ad_caps",
+              "TargetKind": "gtm_ad_caps",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetAdCaps sets the org's ad caps (no ad's budget may cap above them);\nboth 0 turns ads off. An org owner or admin's act only."
           }
         ],
         "ProtoFile": "reliant/v1/gtm.proto",
@@ -30578,6 +30783,31 @@
               "Name": "already_settled",
               "ProtoType": "bool",
               "IsOptional": false
+            }
+          ],
+          "ActivateAdRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_hash",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ActivateAdResponse": [
+            {
+              "Name": "ad",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAd"
             }
           ],
           "ActivateShareLinkRequest": [
@@ -30784,6 +31014,31 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmAsset"
+            }
+          ],
+          "CreateAdPausedRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_hash",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CreateAdPausedResponse": [
+            {
+              "Name": "ad",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAd"
             }
           ],
           "CreateAngleRequest": [
@@ -31720,6 +31975,27 @@
               "Name": "not_tagged",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "spend_minor",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "spend_currency",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "cost_per_signup_minor",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "ad_spend",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAttributionAdSpend"
             }
           ],
           "GetCampaignDefaultAngleRequest": [
@@ -32305,6 +32581,37 @@
               "Name": "next_page_token",
               "ProtoType": "string",
               "IsOptional": false
+            }
+          ],
+          "ListAdsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "campaign_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListAdsResponse": [
+            {
+              "Name": "ads",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAd"
+            },
+            {
+              "Name": "caps",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAdCaps"
             }
           ],
           "ListAnglesRequest": [
@@ -33327,6 +33634,31 @@
               "MessageType": "reliant.v1.GtmItem"
             }
           ],
+          "PauseAdRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_hash",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PauseAdResponse": [
+            {
+              "Name": "ad",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAd"
+            }
+          ],
           "PublishItemToBlogRequest": [
             {
               "Name": "org_id",
@@ -33624,6 +33956,86 @@
               "MessageType": "reliant.v1.GtmShareLink"
             }
           ],
+          "SaveAdDraftRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "item_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "platform",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "account_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "create_arguments_json",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "budget_arguments_json",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "currency",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "daily_cap_minor",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "lifetime_cap_minor",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "starts_on",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "ends_on",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "final_url",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SaveAdDraftResponse": [
+            {
+              "Name": "ad",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAd"
+            }
+          ],
           "SaveGtmBlogRequest": [
             {
               "Name": "org_id",
@@ -33662,6 +34074,36 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmBlog"
+            }
+          ],
+          "SetAdCapsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "currency",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "max_daily_minor",
+              "ProtoType": "int64",
+              "IsOptional": false
+            },
+            {
+              "Name": "max_lifetime_minor",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "SetAdCapsResponse": [
+            {
+              "Name": "caps",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmAdCaps"
             }
           ],
           "SetAutoRulesPausedRequest": [
@@ -35703,6 +36145,36 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ActivateAdRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_hash",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ActivateAdResponse": [
+            {
+              "name": "ad",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAd"
+            }
+          ],
           "reliant.v1.ActivateShareLinkRequest": [
             {
               "name": "org_id",
@@ -35944,6 +36416,36 @@
               "name": "asset",
               "kind": "message",
               "type_name": "reliant.v1.GtmAsset"
+            }
+          ],
+          "reliant.v1.CreateAdPausedRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_hash",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.CreateAdPausedResponse": [
+            {
+              "name": "ad",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAd"
             }
           ],
           "reliant.v1.CreateAngleRequest": [
@@ -36996,6 +37498,24 @@
             {
               "name": "not_tagged",
               "kind": "bool"
+            },
+            {
+              "name": "spend_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "spend_currency",
+              "kind": "string"
+            },
+            {
+              "name": "cost_per_signup_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "ad_spend",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAttributionAdSpend",
+              "repeated": true
             }
           ],
           "reliant.v1.GetCampaignDefaultAngleRequest": [
@@ -37566,6 +38086,218 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GtmAd": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "platform",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAdPlatform"
+            },
+            {
+              "name": "account_id",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "create",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdCall"
+            },
+            {
+              "name": "budget",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdCall"
+            },
+            {
+              "name": "currency",
+              "kind": "string"
+            },
+            {
+              "name": "daily_cap_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "lifetime_cap_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "starts_on",
+              "kind": "string"
+            },
+            {
+              "name": "ends_on",
+              "kind": "string"
+            },
+            {
+              "name": "final_url",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAdStatus"
+            },
+            {
+              "name": "platform_campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "revision",
+              "kind": "int32"
+            },
+            {
+              "name": "next_press",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdPress"
+            },
+            {
+              "name": "auto_pause_armed",
+              "kind": "bool"
+            },
+            {
+              "name": "spend",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdSpend"
+            },
+            {
+              "name": "last_error",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "activated_by",
+              "kind": "string"
+            },
+            {
+              "name": "activated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmAdCall": [
+            {
+              "name": "action",
+              "kind": "string"
+            },
+            {
+              "name": "tool",
+              "kind": "string"
+            },
+            {
+              "name": "arguments_json",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmAdCaps": [
+            {
+              "name": "currency",
+              "kind": "string"
+            },
+            {
+              "name": "max_daily_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "max_lifetime_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.GtmAdPress": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAdPressKind"
+            },
+            {
+              "name": "calls",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdCall",
+              "repeated": true
+            },
+            {
+              "name": "hash",
+              "kind": "string"
+            },
+            {
+              "name": "needs_admin",
+              "kind": "bool"
+            },
+            {
+              "name": "note",
+              "kind": "string"
+            },
+            {
+              "name": "blocked_reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmAdSpend": [
+            {
+              "name": "spend_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "impressions",
+              "kind": "int64"
+            },
+            {
+              "name": "clicks",
+              "kind": "int64"
+            },
+            {
+              "name": "platform_conversions",
+              "kind": "double"
+            },
+            {
+              "name": "first_day",
+              "kind": "string"
+            },
+            {
+              "name": "last_day",
+              "kind": "string"
+            },
+            {
+              "name": "fetched_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmAngle": [
             {
               "name": "id",
@@ -37708,6 +38440,37 @@
               "type_name": "reliant.v1.GtmAssetStatus"
             }
           ],
+          "reliant.v1.GtmAttributionAdSpend": [
+            {
+              "name": "item_id",
+              "kind": "string"
+            },
+            {
+              "name": "item_title",
+              "kind": "string"
+            },
+            {
+              "name": "platform",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAdPlatform"
+            },
+            {
+              "name": "spend_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "currency",
+              "kind": "string"
+            },
+            {
+              "name": "impressions",
+              "kind": "int64"
+            },
+            {
+              "name": "clicks",
+              "kind": "int64"
+            }
+          ],
           "reliant.v1.GtmAttributionChannel": [
             {
               "name": "utm_source",
@@ -37728,6 +38491,10 @@
             {
               "name": "partial",
               "kind": "bool"
+            },
+            {
+              "name": "spend_minor",
+              "kind": "int64"
             }
           ],
           "reliant.v1.GtmAttributionRow": [
@@ -37779,6 +38546,14 @@
             {
               "name": "signups_hidden",
               "kind": "bool"
+            },
+            {
+              "name": "spend_minor",
+              "kind": "int64"
+            },
+            {
+              "name": "currency",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmAutoAction": [
@@ -41529,6 +42304,38 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ListAdsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "campaign_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListAdsResponse": [
+            {
+              "name": "ads",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAd",
+              "repeated": true
+            },
+            {
+              "name": "caps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdCaps"
+            }
+          ],
           "reliant.v1.ListAnglesRequest": [
             {
               "name": "org_id",
@@ -42684,6 +43491,36 @@
               "type_name": "reliant.v1.GtmItem"
             }
           ],
+          "reliant.v1.PauseAdRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_hash",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.PauseAdResponse": [
+            {
+              "name": "ad",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAd"
+            }
+          ],
           "reliant.v1.PublishItemToBlogRequest": [
             {
               "name": "org_id",
@@ -43040,6 +43877,107 @@
               "type_name": "reliant.v1.GtmShareLink"
             }
           ],
+          "reliant.v1.SaveAdDraftRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "item_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "platform",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmAdPlatform"
+            },
+            {
+              "name": "account_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              }
+            },
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "create_arguments_json",
+              "kind": "string",
+              "validate": {
+                "min_len": 2,
+                "max_len": 32768
+              }
+            },
+            {
+              "name": "budget_arguments_json",
+              "kind": "string",
+              "validate": {
+                "max_len": 4096
+              }
+            },
+            {
+              "name": "currency",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            {
+              "name": "daily_cap_minor",
+              "kind": "int64",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "lifetime_cap_minor",
+              "kind": "int64",
+              "validate": {
+                "gt": "0"
+              }
+            },
+            {
+              "name": "starts_on",
+              "kind": "string"
+            },
+            {
+              "name": "ends_on",
+              "kind": "string"
+            },
+            {
+              "name": "final_url",
+              "kind": "string",
+              "validate": {
+                "max_len": 2048
+              }
+            }
+          ],
+          "reliant.v1.SaveAdDraftResponse": [
+            {
+              "name": "ad",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAd"
+            }
+          ],
           "reliant.v1.SaveGtmBlogRequest": [
             {
               "name": "org_id",
@@ -43090,6 +44028,43 @@
               "name": "blog",
               "kind": "message",
               "type_name": "reliant.v1.GtmBlog"
+            }
+          ],
+          "reliant.v1.SetAdCapsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "currency",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[A-Z]{3}$"
+              }
+            },
+            {
+              "name": "max_daily_minor",
+              "kind": "int64",
+              "validate": {
+                "gte": "0"
+              }
+            },
+            {
+              "name": "max_lifetime_minor",
+              "kind": "int64",
+              "validate": {
+                "gte": "0"
+              }
+            }
+          ],
+          "reliant.v1.SetAdCapsResponse": [
+            {
+              "name": "caps",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmAdCaps"
             }
           ],
           "reliant.v1.SetAutoRulesPausedRequest": [
@@ -45474,6 +46449,8 @@
         "SchemaFiles": {
           "reliant.v1.AckCrmSyncRequest": "reliant/v1/gtm_crm.proto",
           "reliant.v1.AckCrmSyncResponse": "reliant/v1/gtm_crm.proto",
+          "reliant.v1.ActivateAdRequest": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.ActivateAdResponse": "reliant/v1/gtm_ads.proto",
           "reliant.v1.ActivateShareLinkRequest": "reliant/v1/gtm_share.proto",
           "reliant.v1.ActivateShareLinkResponse": "reliant/v1/gtm_share.proto",
           "reliant.v1.AddCampaignStepRequest": "reliant/v1/gtm_steps.proto",
@@ -45490,6 +46467,8 @@
           "reliant.v1.CheckClaimsResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ConfirmAssetUploadRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ConfirmAssetUploadResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.CreateAdPausedRequest": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.CreateAdPausedResponse": "reliant/v1/gtm_ads.proto",
           "reliant.v1.CreateAngleRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.CreateAngleResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.CreateAssetUploadRequest": "reliant/v1/gtm.proto",
@@ -45573,9 +46552,15 @@
           "reliant.v1.GetWorkflowTemplateRequest": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GetWorkflowTemplateResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GtmAccount": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.GtmAd": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.GtmAdCall": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.GtmAdCaps": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.GtmAdPress": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.GtmAdSpend": "reliant/v1/gtm_ads.proto",
           "reliant.v1.GtmAngle": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAngleProof": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmAsset": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmAttributionAdSpend": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAttributionChannel": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAttributionRow": "reliant/v1/gtm.proto",
           "reliant.v1.GtmAutoAction": "reliant/v1/gtm.proto",
@@ -45658,6 +46643,8 @@
           "reliant.v1.LinkCampaignWorkflowResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListAccountsRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ListAccountsResponse": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ListAdsRequest": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.ListAdsResponse": "reliant/v1/gtm_ads.proto",
           "reliant.v1.ListAnglesRequest": "reliant/v1/gtm_voice.proto",
           "reliant.v1.ListAnglesResponse": "reliant/v1/gtm_voice.proto",
           "reliant.v1.ListAssetsRequest": "reliant/v1/gtm.proto",
@@ -45714,6 +46701,8 @@
           "reliant.v1.ListWorkflowTemplatesResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.MarkItemEmailSentRequest": "reliant/v1/gtm.proto",
           "reliant.v1.MarkItemEmailSentResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.PauseAdRequest": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.PauseAdResponse": "reliant/v1/gtm_ads.proto",
           "reliant.v1.PublishItemToBlogRequest": "reliant/v1/gtm.proto",
           "reliant.v1.PublishItemToBlogResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RecordItemPublicationRequest": "reliant/v1/gtm.proto",
@@ -45736,8 +46725,12 @@
           "reliant.v1.RetryCrmSyncResponse": "reliant/v1/gtm_crm.proto",
           "reliant.v1.RevokeShareLinkRequest": "reliant/v1/gtm_share.proto",
           "reliant.v1.RevokeShareLinkResponse": "reliant/v1/gtm_share.proto",
+          "reliant.v1.SaveAdDraftRequest": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.SaveAdDraftResponse": "reliant/v1/gtm_ads.proto",
           "reliant.v1.SaveGtmBlogRequest": "reliant/v1/gtm_blog.proto",
           "reliant.v1.SaveGtmBlogResponse": "reliant/v1/gtm_blog.proto",
+          "reliant.v1.SetAdCapsRequest": "reliant/v1/gtm_ads.proto",
+          "reliant.v1.SetAdCapsResponse": "reliant/v1/gtm_ads.proto",
           "reliant.v1.SetAutoRulesPausedRequest": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoRulesPausedResponse": "reliant/v1/gtm.proto",
           "reliant.v1.SetAutoSendCapsRequest": "reliant/v1/gtm.proto",
@@ -45816,6 +46809,31 @@
             "GTM_ACTOR_KIND_UNSPECIFIED",
             "GTM_ACTOR_KIND_PERSON",
             "GTM_ACTOR_KIND_AGENT"
+          ],
+          "reliant.v1.GtmAdPlatform": [
+            "GTM_AD_PLATFORM_UNSPECIFIED",
+            "GTM_AD_PLATFORM_GOOGLE_ADS",
+            "GTM_AD_PLATFORM_META_ADS",
+            "GTM_AD_PLATFORM_OPENAI_ADS",
+            "GTM_AD_PLATFORM_X_ADS",
+            "GTM_AD_PLATFORM_LINKEDIN_ADS",
+            "GTM_AD_PLATFORM_REDDIT_ADS"
+          ],
+          "reliant.v1.GtmAdPressKind": [
+            "GTM_AD_PRESS_KIND_UNSPECIFIED",
+            "GTM_AD_PRESS_KIND_CREATE_PAUSED",
+            "GTM_AD_PRESS_KIND_ACTIVATE",
+            "GTM_AD_PRESS_KIND_PAUSE"
+          ],
+          "reliant.v1.GtmAdStatus": [
+            "GTM_AD_STATUS_UNSPECIFIED",
+            "GTM_AD_STATUS_DRAFT",
+            "GTM_AD_STATUS_CREATING",
+            "GTM_AD_STATUS_PAUSED",
+            "GTM_AD_STATUS_UPDATING",
+            "GTM_AD_STATUS_ACTIVE",
+            "GTM_AD_STATUS_ENDED",
+            "GTM_AD_STATUS_FAILED"
           ],
           "reliant.v1.GtmAngleSource": [
             "GTM_ANGLE_SOURCE_UNSPECIFIED",
@@ -46289,6 +47307,31 @@
             1,
             2
           ],
+          "reliant.v1.GtmAdPlatform": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "reliant.v1.GtmAdPressKind": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.GtmAdStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
           "reliant.v1.GtmAngleSource": [
             0,
             1,
@@ -46759,6 +47802,18 @@
           "reliant.v1.GtmActorKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmActorKind"
+          },
+          "reliant.v1.GtmAdPlatform": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmAdPlatform"
+          },
+          "reliant.v1.GtmAdPressKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmAdPressKind"
+          },
+          "reliant.v1.GtmAdStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmAdStatus"
           },
           "reliant.v1.GtmAngleSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -87392,6 +88447,16 @@
               "type_name": "google.protobuf.Value"
             }
           ],
+          "reliant.v1.TriggerRateLimit": [
+            {
+              "name": "runs",
+              "kind": "int32"
+            },
+            {
+              "name": "per",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ValidateWorkflowRequest": [
             {
               "name": "project_id",
@@ -87930,6 +88995,11 @@
               "kind": "string"
             },
             {
+              "name": "rate_limit",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerRateLimit"
+            },
+            {
               "name": "origin_filter",
               "kind": "string"
             },
@@ -88093,6 +89163,7 @@
           "reliant.v1.ToolResultMsg": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ToolsConfig": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ToolsInputConfig": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.TriggerRateLimit": "reliant/v1/trigger.proto",
           "reliant.v1.ValidateWorkflowRequest": "reliant/v1/workflow.proto",
           "reliant.v1.ValidateWorkflowResponse": "reliant/v1/workflow.proto",
           "reliant.v1.ValidationError": "reliant/v1/workflow.proto",
@@ -96612,6 +97683,19 @@
       ],
       "providers": [
         "Workflowdrafts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GtmDomain",
+      "field": "WriteLedger",
+      "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
+      "methods": [],
+      "candidates": [
+        "IntegrationsWriteledger"
+      ],
+      "providers": [
+        "IntegrationsWriteledger"
       ],
       "resolution": "composition_expression"
     },
