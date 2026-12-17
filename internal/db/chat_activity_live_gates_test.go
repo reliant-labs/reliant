@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -101,7 +102,7 @@ func (c *liveGateChat) approve(id, thread string) {
 	if thread != "" {
 		threadID = &thread
 	}
-	if err := c.repo.CreateApproval(context.Background(), &Approval{
+	if err := approvalwrite.NewFromRepo(c.repo, ChatActivity(c.repo)).CreateApproval(context.Background(), &Approval{
 		ID: id, ChatID: c.chatID, ApprovalType: 1, EntityID: id,
 		Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "approve " + id,
 		CreatedAt: time.Now(), ThreadID: threadID,

@@ -91,7 +91,7 @@ func TestInboundTriggersFireEndToEnd(t *testing.T) {
 	}))
 	createMainWorktree(t, repo, projectID, now)
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	authCtx := context.WithValue(ctx, auth.UserIDContextKey, userID)
 
 	base := func(name string) *reliantv1.TriggerDefinition {

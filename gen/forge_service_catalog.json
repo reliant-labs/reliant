@@ -19,6 +19,7 @@
         "APIToolsFactory",
         "Account",
         "Approval",
+        "Approvalwrite",
         "Attachment",
         "AutomationTakeover",
         "Background",
@@ -12269,6 +12270,16 @@
               "Name": "org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "SearchChatsResponse": [
@@ -14294,6 +14305,16 @@
             },
             {
               "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "project_group_id",
               "kind": "string",
               "optional": true
             }
@@ -89769,6 +89790,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Approvalwrite",
+      "name": "Approvalwrite",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/approvalwrite.Service",
+      "source": {
+        "path": "internal/approvalwrite/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/approvalwrite.MockService",
+          "source": {
+            "path": "internal/approvalwrite/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/approvalwrite.forgeMiddlewareService",
+          "source": {
+            "path": "internal/approvalwrite/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/approvalwrite.service",
+          "source": {
+            "path": "internal/approvalwrite/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Attachment",
       "name": "Attachment",
       "kind": "component",
@@ -92981,12 +93039,23 @@
     },
     {
       "consumer": "Approval",
+      "field": "ApprovalWrites",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.ApprovalWriter",
+      "methods": [],
+      "candidates": [
+        "Approvalwrite"
+      ],
+      "providers": [
+        "Approvalwrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Approvals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Approvals",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93080,6 +93149,28 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approvalwrite",
+      "field": "Activity",
+      "interface": "github.com/reliant-labs/reliant/internal/approvalwrite.Activity",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approvalwrite",
+      "field": "Approvals",
+      "interface": "github.com/reliant-labs/reliant/internal/approvalwrite.Approvals",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -94101,9 +94192,7 @@
       "field": "Lifecycle",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.Lifecycle",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -95664,9 +95753,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/package_commands.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96943,11 +97030,24 @@
     },
     {
       "consumer": "SecretExec",
+      "field": "ApprovalWrites",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.ApprovalWriter",
+      "methods": [],
+      "candidates": [
+        "Approvalwrite"
+      ],
+      "providers": [
+        "Approvalwrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
       "field": "Approvals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Approvals",
       "methods": [],
       "candidates": [
-        "Database"
+        "Approvalwrite"
       ],
       "providers": [
         "Database"
@@ -99436,9 +99536,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

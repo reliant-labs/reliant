@@ -46,13 +46,14 @@ vi.mock("@tanstack/react-router", () => ({
 
 const LISTED = {
   chats: [
-    { id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
+    { id: "c1", projectId: "proj-1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
     { id: "c2", title: "Add search screen", updatedAt: "2024-01-02T00:00:00Z" },
   ],
   mainWorktrees: [],
 };
 vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({ data: LISTED }),
+  useGroupChatList: () => ({ data: undefined }),
 }));
 
 const { MobileChatSearchTab } = await import("../MobileChatSearchTab");
@@ -89,7 +90,7 @@ describe("MobileChatSearchTab", () => {
 
   it("calls the server-side search for a non-empty query, asking for only the hits it shows", async () => {
     search.mockResolvedValue([
-      { id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
+      { id: "c1", projectId: "proj-1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
     ]);
     renderTab("login");
     await waitFor(() => expect(search).toHaveBeenCalledWith("proj-1", "login", 15));
@@ -109,7 +110,7 @@ describe("MobileChatSearchTab", () => {
   });
 
   it("does not call server hits title matches", async () => {
-    search.mockResolvedValue([{ id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" }]);
+    search.mockResolvedValue([{ id: "c1", projectId: "proj-1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" }]);
     renderTab("login");
     expect(await screen.findByText("Fix login bug")).toBeInTheDocument();
     expect(screen.queryByText(/title matches only/i)).not.toBeInTheDocument();

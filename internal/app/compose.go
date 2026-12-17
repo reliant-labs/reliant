@@ -57,6 +57,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/agentruns"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	reliantconfig "github.com/reliant-labs/reliant/internal/config"
@@ -412,7 +413,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
 		TagPrefs:           rowreads.WithRepo(g.Database()),
-		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:        local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
@@ -1284,15 +1285,16 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		return nil, err
 	}
 	return approval.New(approval.Deps{
-		Logger:      g.Log,
-		Config:      g.Cfg,
-		Repo:        g.Database(),
-		Approvals:   store.NewApprovalExtStore(g.Database().ORM()),
-		Chats:       store.NewChatExtStore(g.Database().ORM()),
-		Signals:     g.PauseService(),
-		Connections: g.APIConnections().Service,
-		Grants:      capabilityGrants,
-		Deciders:    store.NewWorkflowExtStore(g.Database().ORM()),
+		Logger:         g.Log,
+		Config:         g.Cfg,
+		Repo:           g.Database(),
+		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
+		ApprovalWrites: g.Approvalwrite(),
+		Chats:          store.NewChatExtStore(g.Database().ORM()),
+		Signals:        g.PauseService(),
+		Connections:    g.APIConnections().Service,
+		Grants:         capabilityGrants,
+		Deciders:       store.NewWorkflowExtStore(g.Database().ORM()),
 		// An access request's card is decided as the connection's
 		// administrator, through the grants service.
 		ConnectionGrants: connectionGrantCards{grants},
@@ -1413,7 +1415,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Temporal:          g.TemporalClient().Client,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Orgs:              g.OrgResolver(),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
@@ -1584,7 +1586,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
 		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),
-		Storage:       worktreesweep.NewStores(g.Database(), store.NewWorktreeExtStore(g.Database().ORM())),
+		Storage:       worktreesweep.NewStores(rowreads.WithRepo(g.Database()), store.NewWorktreeExtStore(g.Database().ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
 		// The caller's live orgs, asked of the control plane as the caller;
@@ -1657,7 +1659,7 @@ func (g *Graph) newPackageCommands() (*package_commands.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
-		Repo:      g.Database(),
+		Repo:      rowreads.Of(g.Database()),
 		Favorites: store.NewCommandFavoriteExtStore(g.Database().ORM()),
 		Placement: daemonplacement.NewRecords(g.Database().ORM()),
 	})
@@ -1795,16 +1797,17 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 // newSecretExec constructs the secret_exec handler (internal/handlers/secret_exec).
 func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 	return secret_exec.New(secret_exec.Deps{
-		Logger:    g.Log,
-		Config:    g.Cfg,
-		Repo:      g.Database(),
-		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
-		Chats:     store.NewChatExtStore(g.Database().ORM()),
-		Daemons:   store.NewDaemonExtStore(g.Database().ORM()),
-		Closer:    approvalclose.NewFromRepo(g.Database()),
-		Tickets:   store.NewSecretExecTicketExtStore(g.Database().ORM()),
-		Catalogs:  secretExecCatalogs(g.ServerProcessConfig.GetControlPlane()),
-		Resolver:  apiSecretExecResolver(g.Database(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
+		Logger:         g.Log,
+		Config:         g.Cfg,
+		Repo:           g.Database(),
+		ApprovalWrites: g.Approvalwrite(),
+		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
+		Chats:          store.NewChatExtStore(g.Database().ORM()),
+		Daemons:        store.NewDaemonExtStore(g.Database().ORM()),
+		Closer:         approvalclose.NewFromRepo(g.Database()),
+		Tickets:        store.NewSecretExecTicketExtStore(g.Database().ORM()),
+		Catalogs:       secretExecCatalogs(g.ServerProcessConfig.GetControlPlane()),
+		Resolver:       apiSecretExecResolver(g.Database(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
 	})
 }
 
@@ -2004,7 +2007,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 	return worktree_reclaim.New(worktree_reclaim.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.Of(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
@@ -2133,7 +2136,7 @@ func (g *Graph) newDaemonmirror() (daemonmirror.Service, error) {
 		Config:    g.Cfg,
 		Daemons:   daemonmirror.NewStores(o),
 		Tx:        g.Database(),
-		Lifecycle: g.Database(),
+		Lifecycle: rowreads.Of(g.Database()),
 		Updates:   g.Database(),
 	})
 	if err != nil {
@@ -2417,6 +2420,21 @@ func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 		return nil, err
 	}
 	return chatprlinks.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newApprovalwrite constructs the approval card writer (internal/approvalwrite):
+// the approval rows, and the chat activity each card changes.
+func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
+	svc, err := approvalwrite.New(approvalwrite.Deps{
+		Logger:    g.Log,
+		Config:    g.Cfg,
+		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
+		Activity:  db.ChatActivity(g.Database()),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return approvalwrite.NewServiceWithForgeMiddleware(svc), nil
 }
 
 // newMessagewrite constructs the transactional message writer

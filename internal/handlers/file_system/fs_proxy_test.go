@@ -361,7 +361,7 @@ func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, s
 		UserID: fsProxyTestUser,
 	}))
 	for _, machine := range machines {
-		require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{ID: machine, UserID: fsProxyTestUser}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: machine, UserID: fsProxyTestUser}))
 		require.NoError(t, repo.UpsertProjectDaemon(context.Background(), projectID, machine, base, nil))
 	}
 	return repo, projectID, base
