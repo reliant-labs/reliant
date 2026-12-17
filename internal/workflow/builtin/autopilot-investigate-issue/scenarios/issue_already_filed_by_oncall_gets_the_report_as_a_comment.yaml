@@ -25,7 +25,7 @@ expect:
   outcome: completed
   completed: [posted, gh, done]
   skipped: [filed, approve]
-  not_reached: [fix, fix_by_hand, ended_failed]
+  not_reached: [fix, ended_failed]
   node_outputs:
     gh: {number: 9, url: "https://github.com/acme/shop/issues/9"}
   outputs:

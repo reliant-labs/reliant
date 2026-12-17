@@ -43,7 +43,7 @@ expect:
   outcome: completed
   completed: [check, gather, agent, report_message, filed, platform_comment, done]
   skipped: [approve]
-  not_reached: [fix, fix_by_hand, invalid]
+  not_reached: [fix, invalid]
   node_outputs:
     check: {valid: true, key: "0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e"}
     report: {title: "[error] addItem reads the cart before it loads"}

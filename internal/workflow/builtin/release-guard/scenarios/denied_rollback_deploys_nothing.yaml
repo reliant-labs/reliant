@@ -1,6 +1,6 @@
 name: denied_rollback_deploys_nothing
 description: The person denied the rollback; nothing is deployed.
-inputs: {"event_project": "shop", "env": "prod", "release": "v1.4.0"}
+inputs: {"unattended": true, "event_project": "shop", "env": "prod", "release": "v1.4.0"}
 events:
   - node: gather
     black_box: true

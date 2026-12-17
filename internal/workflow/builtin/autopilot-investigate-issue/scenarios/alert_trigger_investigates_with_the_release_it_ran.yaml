@@ -2,6 +2,7 @@ name: alert_trigger_investigates_with_the_release_it_ran
 description: >-
   A critical alert fires in prod of the followed project. The trigger maps it to the alert and the release the env
   ran; the alert is keyed by its id, the release and its blast radius are read (no issue), and the report is filed.
+  The automation's owner approves the fix from their Inbox and a draft pull request opens.
 trigger:
   name: platform-alert
   payload:
@@ -26,12 +27,19 @@ events:
     output: {"is_error": false, "data": {"total_count": 0, "items": []}}
   - node: filed
     output: {"is_error": false, "data": {"number": 40}}
+  - node: approve
+    output: {"status": "approved", "approval_id": "a1", "action_taken": "approved"}
+  - node: fix
+    black_box: true
+    output: {"result": "opened", "pr_url": "https://github.com/acme/shop/pull/41"}
 expect:
   outcome: completed
-  completed: [gather, agent, filed, fix_by_hand, done]
+  completed: [gather, agent, filed, approve, fix, fix_opened, done]
   skipped: [platform_comment]
   node_outputs:
     check: {kind: alert, valid: true, key: 7d3c9a1b2e4f6a8c, what: "alert `7d3c9a1b2e4f6a8c`"}
     report: {title: "[alert] v1.4.0 drops the retry on the payments call"}
   outputs:
     github_issue: "https://github.com/acme/shop/issues/40"
+    result: fix_opened
+    pr_url: "https://github.com/acme/shop/pull/41"

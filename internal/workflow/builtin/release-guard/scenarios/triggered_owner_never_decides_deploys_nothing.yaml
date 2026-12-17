@@ -1,8 +1,9 @@
-name: failed_verdict_proposes_a_rollback_nobody_can_approve_unattended
+name: triggered_owner_never_decides_deploys_nothing
 description: >-
   v1.4.0 failed its health verdict in prod. The trigger maps the verdict; the release and its blast radius are read;
-  the investigator recommends a rollback; forge plans deploying v1.3.9 (written nowhere). An automation started the
-  run, so nobody can approve: nothing is deployed, and the report carries the exact command for that plan.
+  the investigator recommends a rollback; forge plans deploying v1.3.9 (written nowhere). The approval waits for the
+  automation's owner, who does not decide within 4h: nothing is deployed, and the report carries the exact command
+  for that plan.
 trigger:
   name: health-verdict-failed
   payload:
@@ -18,12 +19,13 @@ events:
   - node: agent
     black_box: true
     output: {"completed": true, "response": {"summary": "v1.4.0 doubles checkout latency", "regression": "The N+1 in ListCart from abc1234.", "suspect_commit": {"sha": "abc1234def5678", "subject": "feat(cart): per-item price lookup"}, "evidence": "e", "evidence_links": ["https://github.com/acme/shop/pull/42"], "recommendation": "rollback", "reason": "No migration in the release; going back is safe.", "confidence": "high"}}
+  - node: approve
+    output: {"status": "timeout", "approval_id": "a1", "action_taken": ""}
   - node: plan
     output: {"exit_code": 0, "stdout": "{\"env\": \"prod\", \"kind\": \"promote\", \"dry_run\": true, \"applied\": false, \"changed\": true, \"direction\": \"behind\", \"direction_detail\": \"v1.3.9 is 1 release behind v1.4.0: this moves prod BACKWARDS.\", \"deploy_plan\": {\"digest\": \"sha256:9f86d081884c7d65\"}}"}
 expect:
   outcome: completed
-  completed: [check, gather, agent, report, plan, proposal, report_message, not_rolled_back]
-  reached: [approve]
+  completed: [check, gather, agent, report, plan, proposal, report_message, approve, not_rolled_back]
   not_reached: [rollback, rolled_back, done]
   node_outputs:
     report: {recommendation: rollback}
@@ -35,4 +37,4 @@ expect:
     report_message:
       content_contains: ["reliant forge env deploy prod v1.3.9 --approve sha256:9f86d081884c7d65", "migrations of `v1.4.0` stay applied", "https://github.com/acme/shop/pull/42"]
     not_rolled_back:
-      content_contains: ["nobody could approve"]
+      content_contains: ["nobody decided within 4 hours", "still rolls back exactly the plan"]

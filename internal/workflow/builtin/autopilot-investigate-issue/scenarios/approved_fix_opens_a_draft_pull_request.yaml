@@ -1,8 +1,9 @@
 name: approved_fix_opens_a_draft_pull_request
 description: >-
-  A person ran the investigation on an issue (Run now), read the report, and approved a fix. The issue worker drafts it
+  The trigger started the run (unattended); the fix approval waited for the automation's owner, who read the report in
+  their Inbox and approved. The issue worker drafts it
   on the GitHub issue the report was filed as, and a DRAFT pull request opens.
-inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01", "release": "v1.4.0"}
+inputs: {"unattended": true, "event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01", "release": "v1.4.0"}
 events:
   - node: gather
     black_box: true
@@ -29,7 +30,7 @@ events:
 expect:
   outcome: completed
   completed: [approve, fix, fix_opened, done]
-  not_reached: [fix_by_hand, fix_declined, fix_failed]
+  not_reached: [fix_declined, fix_failed]
   node_outputs:
     check: {key: ISS-7f3a01}
   outputs:

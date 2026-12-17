@@ -13,11 +13,12 @@ description: |
   labelled agent:triage, keyed by the platform issue (an issue Autopilot on-call already filed for the same error
   gets the report as a comment instead of a second issue), and the platform issue gets a comment pointing at it.
 
-  A fix is never written without a person. In a run you start (Run now), when the report says a code change can fix
-  it, you are asked whether to draft one: approved, the issue worker drafts it in a fresh autopilot/ branch, runs the
-  repository's fast gate, and opens a DRAFT pull request that closes the GitHub issue. In a run an automation
-  started nobody can approve, so the report says how to ask for the fix: label the GitHub issue agent:ready, or Run
-  now on the issue. Never merges.
+  A fix is never written without a person. When the report says a code change can fix it, the person is asked
+  whether to draft one: in a run the trigger started, the automation's owner, in their Inbox; in a run you start
+  (Run now), you. Approved within 24 hours, the issue worker drafts it in a fresh autopilot/ branch, runs the
+  repository's fast gate, and opens a DRAFT pull request that closes the GitHub issue. Denied, or no decision within
+  24 hours, drafts nothing; labelling the GitHub issue agent:ready later still has the issue worker take it. Never
+  merges.
 
   Error text, stack frames and alert labels are written by whoever could reach the app (an error message in a
   browser is forgeable by any visitor), so they reach the agent only as quoted, escaped data, never as
@@ -528,14 +529,16 @@ nodes:
         cd '{{ nodes.gather.dir }}' || exit 3
         reliant forge obs issue comment '{{ inputs.issue_id }}' "$(printf '%s' '{{ base64.encode(bytes('Autopilot investigated this issue: ' + untrustedText(string(nodes.report.r.summary), 200) + (nodes.gh.url != '' ? ' Report: ' + nodes.gh.url : ' The report is in Reliant run ' + nodes.check.run8 + '.'))) }}' | base64 -d)" '{{ inputs.env }}'
 
-  # A fix only with a person's yes, and only where it can land: a GitHub issue the issue worker can close. A run an
-  # automation started has nobody to ask, so the approval resolves `unattended` there and the report says how to ask.
+  # A fix only with a person's yes, and only where it can land: a GitHub issue the issue worker can close. In a run an
+  # automation started the approval goes to the automation's owner (their Inbox, and the run's blocked event) and
+  # waits for them; no decision within 24h is not approved, and drafts nothing.
   - id: approve
     type: approval
     condition: "inputs.offer_fix == true && nodes.report.finished == true && nodes.report.r.fixable == true && nodes.gh.number > 0"
     args:
       title: "Draft a fix pull request for {{ nodes.where.repo }}#{{ string(nodes.gh.number) }}? {{ untrustedText(string(nodes.report.r.summary), 120) }}"
       timeout: 24h
+      when_unattended: wait
 
   # The issue worker, on the GitHub issue the report is filed as: a fresh autopilot/issue-<n> branch, a restricted
   # agent, the repository's fast gate, git_publish, and a DRAFT pull request that closes the issue.
@@ -567,21 +570,15 @@ nodes:
         The fix was approved but no pull request was opened ({{ nodes.fix.result }}): {{ nodes.gh.url }} says what is
         missing.
 
-  - id: fix_by_hand
-    type: save_message
-    args:
-      role: assistant
-      content: >-
-        The report says a code change can fix this. An automation started this run, so nobody could approve a fix
-        here: label {{ nodes.gh.url }} `agent:ready` to have the issue worker draft one, or Run now this workflow on
-        {{ nodes.check.what }} and approve the fix there.
-
+  # Not approved: denied, or nobody decided within the approval's timeout. Skipped when no fix was offered.
   - id: fix_declined
     type: save_message
+    condition: "nodes.?approve.?status.orValue('') != ''"
     args:
       role: assistant
       content: >-
-        No fix was drafted: the approval was {{ nodes.?approve.?status.orValue('') }}{{ cel.bind(r, string(nodes.approve.?denial_reason.orValue('')), r != '' ? ' (' + untrustedText(r, 300) + ')' : '') }}.
+        No fix was drafted: {{ nodes.?approve.?status.orValue('') == 'timeout' ? 'nobody decided within 24 hours' : 'the approval was ' + nodes.?approve.?status.orValue('') }}{{ cel.bind(r, string(nodes.?approve.?denial_reason.orValue('')), r != '' ? ' (' + untrustedText(r, 300) + ')' : '') }}.
+        Label {{ nodes.gh.url }} `agent:ready` to have the issue worker draft one later.
 
   # lint:allow edge-no-default — a filing that worked is the successful end: done is the last step then, and only a problem routes on to ended_failed
   - id: done
@@ -645,15 +642,8 @@ edges:
       - to: [fix]
         condition: "nodes.?approve.?status.orValue('') == 'approved'"
         label: approved
-      - to: [fix_by_hand]
-        condition: "nodes.?approve.?status.orValue('') == 'unattended'"
-        label: unattended
-      - to: [fix_declined]
-        condition: "nodes.?approve.?status.orValue('') != ''"
-        label: declined
-      - to: [done]
-        condition: "true"
-        label: no_fix_offered
+    # Denied, timed out, or no fix offered (the approval was skipped).
+    default: [fix_declined]
   - from: fix
     cases:
       - to: [fix_opened]
@@ -663,8 +653,6 @@ edges:
         condition: "true"
         label: not_opened
   - from: fix_opened
-    default: done
-  - from: fix_by_hand
     default: done
   - from: fix_declined
     default: done

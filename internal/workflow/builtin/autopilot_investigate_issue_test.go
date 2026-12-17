@@ -215,6 +215,38 @@ func TestReleaseGuard_RollsBackOnlyTheApprovedPlan(t *testing.T) {
 	assert.Contains(t, plan, "--plan --json", "the proposal is computed by a plan that writes nothing")
 }
 
+// A run the trigger started is unattended. Its human gates still wait for a
+// person, the automation's owner (when_unattended: wait), for a bounded time,
+// instead of resolving at once with nobody asked; anything but approved takes
+// the default edge, which acts on nothing.
+func TestPlatformEventBuiltins_GatesWaitForTheOwnerWhenUnattended(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ file, timeout, onApproved, otherwise string }{
+		{"autopilot-investigate-issue.yaml", "24h", "fix", "fix_declined"},
+		{"release-guard.yaml", "4h", "rollback", "not_rolled_back"},
+	} {
+		doc := loadWorkflowYAML(t, tc.file)
+		args := mapAt(t, nodeByID(t, doc, "approve"), "args")
+		assert.Equal(t, "wait", args["when_unattended"], tc.file)
+		assert.Equal(t, tc.timeout, args["timeout"], tc.file)
+		var found bool
+		for _, raw := range doc["edges"].([]any) {
+			e := raw.(map[string]any)
+			if e["from"] != "approve" {
+				continue
+			}
+			found = true
+			cases := e["cases"].([]any)
+			require.Len(t, cases, 1, "%s: one case, approved", tc.file)
+			c := cases[0].(map[string]any)
+			assert.Equal(t, []any{tc.onApproved}, c["to"], tc.file)
+			assert.Contains(t, c["condition"], "== 'approved'", tc.file)
+			assert.Equal(t, []any{tc.otherwise}, e["default"], "%s: denied or timed out acts on nothing", tc.file)
+		}
+		assert.True(t, found, tc.file)
+	}
+}
+
 // The investigators are read-only: no edit tools, a shell with no credentials.
 func TestPlatformEventInvestigators_AreReadOnlyWithoutCredentials(t *testing.T) {
 	t.Parallel()

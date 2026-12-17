@@ -2,7 +2,7 @@ name: approved_fix_without_a_pull_request_fails
 description: >-
   The fix was approved but the issue worker punted (or its gate failed): no pull request, and the run ends failed,
   pointing at the GitHub issue that says what is missing.
-inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
+inputs: {"unattended": true, "event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
 events:
   - node: gather
     black_box: true

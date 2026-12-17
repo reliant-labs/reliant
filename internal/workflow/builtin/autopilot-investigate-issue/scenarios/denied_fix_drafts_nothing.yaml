@@ -1,7 +1,7 @@
 name: denied_fix_drafts_nothing
 description: >-
   The person read the report and denied the fix: nothing is drafted, and the run ends with the report filed.
-inputs: {"event": "issue.spiking", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
+inputs: {"unattended": true, "event": "issue.spiking", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
 events:
   - node: gather
     black_box: true
@@ -25,7 +25,7 @@ events:
 expect:
   outcome: completed
   completed: [fix_declined, done]
-  not_reached: [fix, fix_by_hand]
+  not_reached: [fix]
   messages:
     fix_declined:
-      content_contains: ["the approval was denied"]
+      content_contains: ["the approval was denied", "agent:ready"]

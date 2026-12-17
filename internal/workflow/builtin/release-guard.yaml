@@ -12,10 +12,11 @@ description: |
   the plan of deploying the previous release (`reliant forge env deploy <env> <previous> --plan --json`, which writes
   nothing): its direction, what changes, and the plan digest.
 
-  The report, with the exact rollback command, is the run's output. A rollback needs a person: in a run you start
-  (Run now) you are asked, and an approval deploys exactly the plan you saw (`--approve <digest>`: a plan that changed
-  since is refused). In a run an automation started nobody can approve, so the report says how. Rolling back is
-  never an undo: the newer release's migrations stay applied, which the plan says.
+  The report, with the exact rollback command, is the run's output. A rollback needs a person: in a run the trigger
+  started, the automation's owner is asked in their Inbox; in a run you start (Run now), you. An approval within 4
+  hours deploys exactly the plan they saw (`--approve <digest>`: a plan that changed since is refused). Denied, or no
+  decision within 4 hours, deploys nothing; the command in the report still rolls back that plan by hand. Rolling
+  back is never an undo: the newer release's migrations stay applied, which the plan says.
 
   The verdict's findings can quote error text, which anyone who can reach the app can write, so they reach the agent
   only as quoted, escaped data.
@@ -351,8 +352,8 @@ nodes:
 
         {{ nodes.report.body }}{{ nodes.proposal.section }}{{ nodes.links_section.text }}
 
-  # A person decides. A run an automation started has nobody to ask: the approval resolves `unattended` there and the
-  # report above already carries the command.
+  # A person decides. In a run an automation started the approval goes to the automation's owner (their Inbox, and
+  # the run's blocked event) and waits for them; no decision within 4h is not approved, and deploys nothing.
   - id: approve
     type: approval
     condition: "nodes.proposal.ok == true"
@@ -361,6 +362,7 @@ nodes:
         Roll {{ inputs.env }} back from {{ inputs.release }} to {{ nodes.gather.previous_release }}? Deploys exactly plan
         {{ nodes.proposal.digest }} ({{ nodes.proposal.direction }}); the newer release's migrations stay applied.
       timeout: 4h
+      when_unattended: wait
 
   # Exactly the approved plan: forge refuses (plan_stale) when the env or the release moved since. Every value passed
   # check, or came from forge's own plan and matched the digest pattern.
@@ -396,9 +398,9 @@ nodes:
     args:
       role: assistant
       content: >-
-        {{ nodes.?approve.?status.orValue('') == 'unattended'
-           ? 'Not rolled back: an automation started this run, so nobody could approve it here. The command in the report rolls back exactly the plan shown; or Run now this workflow on release ' + inputs.release + ' in ' + inputs.env + ' and approve it there.'
-           : 'Not rolled back: the approval was ' + nodes.?approve.?status.orValue('') + cel.bind(r, string(nodes.?approve.?denial_reason.orValue('')), r != '' ? ' (' + untrustedText(r, 300) + ')' : '') + '.' }}
+        {{ (nodes.?approve.?status.orValue('') == 'timeout' ? 'Not rolled back: nobody decided within 4 hours.'
+            : 'Not rolled back: the approval was ' + nodes.?approve.?status.orValue('') + cel.bind(r, string(nodes.?approve.?denial_reason.orValue('')), r != '' ? ' (' + untrustedText(r, 300) + ')' : '') + '.')
+           + ' The command in the report still rolls back exactly the plan shown, while ' + inputs.env + ' has not moved since.' }}
 
   - id: done
     type: save_message
@@ -448,9 +450,8 @@ edges:
       - to: [rollback]
         condition: "nodes.?approve.?status.orValue('') == 'approved'"
         label: approved
-      - to: [not_rolled_back]
-        condition: "true"
-        label: not_approved
+    # Denied, or nobody decided within the timeout.
+    default: [not_rolled_back]
   - from: rollback
     cases:
       - to: [rolled_back]

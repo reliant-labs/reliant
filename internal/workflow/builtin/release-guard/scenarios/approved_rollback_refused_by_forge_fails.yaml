@@ -2,7 +2,7 @@ name: approved_rollback_refused_by_forge_fails
 description: >-
   The rollback was approved, but prod moved since the plan (forge refuses the stale plan, exit 3): nothing is
   deployed and the run ends failed with forge's reason.
-inputs: {"event_project": "shop", "env": "prod", "release": "v1.4.0"}
+inputs: {"unattended": true, "event_project": "shop", "env": "prod", "release": "v1.4.0"}
 events:
   - node: gather
     black_box: true
