@@ -63,6 +63,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/netguard"
@@ -686,6 +687,9 @@ type WorkerToolsFactoryDeps struct {
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// Memory is the memory store recall, remember and revise_memory act
+	// on, as an agent for the chat's owner.
+	Memory memory.Service
 	// ControlPlane is where request_credential files its request; nil
 	// when self-hosted, and the tool says secret requests are unavailable.
 	ControlPlane *configv1.ControlPlaneConfig
@@ -833,6 +837,11 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// The memory tools execute here, for the chat's owner; remember
+		// reads the thread's tool calls to tell whether outside text may
+		// have reached it.
+		Memory:            d.Memory,
+		MemoryToolHistory: store.NewToolCallExtStore(repo.ORM()),
 		// request_credential files a control-plane credential request as the
 		// chat's owner; an owner or admin of the org decides it, as a person.
 		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),

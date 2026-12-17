@@ -16,15 +16,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/messagewrite"
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
@@ -239,7 +238,7 @@ func TestUserMessageRoundTrip_AfterCompaction(t *testing.T) {
 	}
 
 	// Create the new context window with compaction summary
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:                         compactionCWID,
 		ThreadID:                   thread,
 		Sequence:                   1,
@@ -611,7 +610,7 @@ func TestUserMessageRoundTrip_MultipleContextWindows(t *testing.T) {
 	// Create a new context window at seq 1 (simulating compaction)
 	compactionCWID := fmt.Sprintf("%s:%s:%d", chatID, thread, 1)
 	summaryMsgID := "summary-msg"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:                         compactionCWID,
 		ThreadID:                   thread,
 		Sequence:                   1,

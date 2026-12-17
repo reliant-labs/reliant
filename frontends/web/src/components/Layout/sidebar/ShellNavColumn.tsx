@@ -23,7 +23,8 @@ import type { NavigateOptions, NavSlots } from "./NavRenderer";
 import { ShellScopeHeaderRow } from "./ProjectSwitcher";
 import { ScopeNavSection } from "../scope/ScopeNavSection";
 import { ShellNavBody } from "./ShellNavBody";
-import type { ShellProject } from "./shellProject";
+import { useScopeMarkPeers, type ShellProject } from "./shellProject";
+import { ProjectMarkScope } from "../ProjectMark";
 
 export interface ShellNavColumnProps {
   /** The nav to draw (navConfig/types.ts): the app's `hybridNav`, or a host's own. */
@@ -87,7 +88,9 @@ export function ShellNavColumn({
   ref,
   children,
 }: ShellNavColumnProps) {
-  return (
+  // The scope's projects: every mark in the nav reads them (ProjectMark.tsx), as the page's do.
+  const markPeers = useScopeMarkPeers();
+  const column = (
     <div
       ref={ref}
       // The space under the host's own rows (AppShell's macOS title strip), not
@@ -126,4 +129,5 @@ export function ShellNavColumn({
       {children}
     </div>
   );
+  return <ProjectMarkScope projects={markPeers}>{column}</ProjectMarkScope>;
 }

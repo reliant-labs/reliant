@@ -6,10 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/messagewrite"
-	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	commonpb "go.temporal.io/api/common/v1"
@@ -28,7 +24,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -121,7 +120,7 @@ func setupAbsorbFixture(t *testing.T, repo *db.Repo, userID string, status db.Wo
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: rootThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)

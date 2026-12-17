@@ -9,7 +9,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -121,7 +120,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: w.chatID, ProjectID: projectID, UserID: w.member, OrgID: &w.org}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: w.chatID, ChatID: w.chatID})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})
 	require.NoError(t, err)
 	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
 	require.NoError(t, err)

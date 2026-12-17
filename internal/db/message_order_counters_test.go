@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Every message and context-window number comes from message_order_counters
@@ -92,7 +93,7 @@ func assertUniqueAndMonotonic(t *testing.T, got [][]int64, floor int64) {
 func createCounterTestWindow(t *testing.T, repo *Repo, chatID string, windowSequence int) string {
 	t.Helper()
 	cwID := fmt.Sprintf("%s:%s:%d", chatID, chatID, windowSequence)
-	_, err := repo.CreateContextWindow(context.Background(), &ContextWindow{ID: cwID, ThreadID: chatID, Sequence: windowSequence, CreatedAt: time.Now().UTC()})
+	_, err := store.InsertContextWindow(context.Background(), repo.ORM(), &ContextWindow{ID: cwID, ThreadID: chatID, Sequence: windowSequence, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	return cwID
 }
@@ -173,11 +174,11 @@ func TestAllocateContextWindowSequence_ConcurrentWritersGetUniqueIncreasingNumbe
 	createCounterTestWindow(t, repo, chatID, forkedAt)
 
 	got := allocateConcurrently(t, repo, func(ctx context.Context) (int64, error) {
-		n, err := repo.AllocateContextWindowSequence(ctx, chatID)
+		n, err := store.AllocateContextWindowSequence(ctx, repo.ORM(), chatID)
 		return int64(n), err
 	})
 	assertUniqueAndMonotonic(t, got, forkedAt+1)
 
-	_, err := repo.AllocateContextWindowSequence(context.Background(), "thread-without-a-window")
+	_, err := store.AllocateContextWindowSequence(context.Background(), repo.ORM(), "thread-without-a-window")
 	require.Error(t, err, "a thread with no window has no sequence to follow")
 }

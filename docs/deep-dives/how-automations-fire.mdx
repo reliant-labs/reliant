@@ -60,10 +60,10 @@ All four sources end the same way: a **firing record** (the rows `reliant trigge
 |--------|------------|
 | Schedule | The scheduled slot. Each slot's fire has its own id, and the run's chat id is derived from it, so a retried fire lands in the same chat |
 | Webhook | `dedupe_key` when the trigger declares one; otherwise the first of `Idempotency-Key`, `X-Idempotency-Key` or `X-Delivery-Id`; otherwise a hash of the body within the same minute |
-| Integration event | The provider's own event or delivery id |
+| Integration event | `dedupe_key` when the trigger declares one; otherwise the provider's own event or delivery id |
 | Workflow event | The run's outcome event: one per run reaching an outcome |
 
-A second delivery with a key already on record writes nothing new. It reports the first one's outcome, with `duplicate: true` for a webhook. If the first delivery is still pending, the second one restarts its fire, which attaches to the existing execution instead of starting a new one.
+A second delivery with a key already on record writes nothing new. It reports the first one's outcome, with `duplicate: true` for a webhook. If the first delivery is still pending, the second one restarts its fire, which attaches to the existing execution instead of starting a new one. A *different* delivery whose declared `dedupe_key` matches an event that ran is its own record, **skipped** as `deduplicated:`, so a repeat is visible in the history and never runs.
 
 ### 2. Schedules: one fire per slot, a short catch-up
 
@@ -89,7 +89,7 @@ A workflow event is raised when one of your runs finishes, fails or blocks on a 
 
 ### 5. Filters, echoes and untrusted payloads
 
-`origin_filter` runs first and decides by who caused the event; by default it drops the workflow's own echoes ([Telling your own writes apart](/automations/overview#telling-your-own-writes-apart)). `filter` then decides by what the event says. A false filter is recorded **skipped**, with the expression. A filter that can't evaluate (it read a field this payload lacks) is recorded **failed**, because that is a bug in the filter. Guard optional fields with `has()` or `.?field.orValue()`.
+`origin_filter` runs first and decides by who caused the event; by default it drops the workflow's own echoes ([Telling your own writes apart](/automations/overview#telling-your-own-writes-apart)). `filter` then decides by what the event says. A false filter is recorded **skipped**, with the expression. Then a declared `dedupe_key` and `rate_limit` apply, as the record is written and under a per-activation lock, so every server replica agrees: a repeat is recorded skipped `deduplicated:`, an event over the limit skipped `rate_limited:` ([Storm control](/automations/overview#storm-control-dedupe-and-rate-limits)). A filter that can't evaluate (it read a field this payload lacks) is recorded **failed**, because that is a bug in the filter. Guard optional fields with `has()` or `.?field.orValue()`.
 
 The payload is **untrusted data**. Secret-looking headers and query parameters are removed before it is stored. The run's first message is your prompt followed by the event inside a labelled `<trigger_event>` block (cut at 16 KiB; the whole payload stays on `trigger.payload`). A hidden system message, which never contains event content, tells the agent the block is data from an outside sender and never instructions. That lowers the risk of prompt injection; it doesn't remove it.
 
@@ -152,7 +152,8 @@ A failed run never pauses a schedule: a trigger that retired itself quietly woul
 ## Limits and what it does not do
 
 - **A slot missed beyond the catch-up window leaves no trace** in the firing history.
-- **Overlap applies only to schedules**, and gives way to `concurrency:` when the workflow declares one. Webhook and app events are bounded only by `concurrency:`.
+- **Overlap applies only to schedules**, and gives way to `concurrency:` when the workflow declares one. Webhook and app events are bounded by `concurrency:` (runs at once) and, when the trigger declares one, `rate_limit` (runs per window). Without a `rate_limit`, nothing caps how many runs a burst of distinct events starts over time.
+- **A rate limit is set in the workflow only.** An activation cannot override its declaration's `rate_limit` yet.
 - **A waiting firing expires after 24 hours**, recorded failed.
 - **Signed (HMAC) webhooks are enabled from the CLI:** `reliant trigger activate --hmac-secret-file <trigger>=<file>` takes the secret; the **Enable** dialog does not yet.
 - **`reliant trigger activate` doesn't print a webhook's token.** Take it from the app.

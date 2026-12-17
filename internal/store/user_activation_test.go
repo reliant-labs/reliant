@@ -45,7 +45,7 @@ func TestClaimUserActivation(t *testing.T) {
 			if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: th.id, ChatID: id, Origin: th.origin, CreatedAt: t0}); err != nil {
 				t.Fatalf("thread %s: %v", th.id, err)
 			}
-			if _, err := env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: th.id + ":cw", ThreadID: th.id, CreatedAt: t0}); err != nil {
+			if _, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: th.id + ":cw", ThreadID: th.id, CreatedAt: t0}); err != nil {
 				t.Fatalf("context window %s: %v", th.id, err)
 			}
 		}

@@ -78,6 +78,19 @@ describe("scopeOptions", () => {
     expect(long.map((option) => option.name)).toEqual(["prod", "qa", "scratch"]);
     expect(long.find((option) => option.name === "scratch")?.ephemeral).toBe(true);
   });
+
+  it("follows the release pipeline the control plane sends (pipeline_after), the rest by name", () => {
+    const after = (name: string, pipelineAfter: string[]) => env(name, { live: { id: `id-${name}`, name, kind: "persistent", pipelineAfter } as LiveEnv });
+    const { long } = scopeOptions([after("prod", ["staging"]), env("demo"), after("staging", ["dev"]), after("dev", [])]);
+    expect(long.map((option) => option.name)).toEqual(["dev", "staging", "prod", "demo"]);
+  });
+
+  it("stays alphabetical against a control plane that sends no pipeline (older server)", () => {
+    // An older server never sets the field: toLiveEnv reads it as [] and the roster entries carry none.
+    const { long } = scopeOptions([env("staging"), env("prod"), env("dev"), env("canary")]);
+    expect(long.map((option) => option.name)).toEqual(["canary", "dev", "prod", "staging"]);
+    expect(long.every((option) => option.after === undefined)).toBe(true);
+  });
 });
 
 describe("envsInScope", () => {
