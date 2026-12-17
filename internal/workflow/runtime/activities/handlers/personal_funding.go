@@ -814,7 +814,6 @@ func (r *AccountRouting) personalAlternative(ctx context.Context, uc usageLimitC
 					continue
 				}
 			}
-			a := a
 			return &a
 		}
 	}

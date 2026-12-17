@@ -330,7 +330,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 			}
 		}
 	}
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: cfg.Database, Workflows: workflows})
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(cfg.Database), Workflows: workflows})
 	if cfg.StopNudges != nil {
 		registry.SetStopNudges(cfg.StopNudges)
 	}

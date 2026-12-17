@@ -4776,6 +4776,198 @@ func (m *MockAgentMessages) ListQueuedAgentMessagesForThreadCalls() []MockAgentM
 // Compile-time check.
 var _ AgentMessages = (*MockAgentMessages)(nil)
 
+// forge:section MockWaitDeliveries
+// forge:hash=f4913715cc1a5a2007e639e67bf54a13b44646aee8962dfd6aadf7bf2e13a473
+
+// MockWaitDeliveries is a test mock for the WaitDeliveries interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockWaitDeliveries.<Method>Func not set" error.
+type MockWaitDeliveries struct {
+	contractkit.Recorder
+	GetWaitFunc           func(context.Context, string) (*core.Wait, error)
+	GetWaitByToolCallFunc func(context.Context, string, string) (*core.Wait, error)
+	MarkWaitDeliveredFunc func(context.Context, string, string) (bool, error)
+	CancelChatWaitsFunc   func(context.Context, string, string, string) (int64, error)
+}
+
+// GetWait records the call and delegates to GetWaitFunc when set.
+func (m *MockWaitDeliveries) GetWait(ctx context.Context, id string) (*core.Wait, error) {
+	m.Recorder.Record("GetWait", ctx, id)
+	if m.GetWaitFunc != nil {
+		return m.GetWaitFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockWaitDeliveries", "GetWait")
+}
+
+// GetWaitByToolCall records the call and delegates to GetWaitByToolCallFunc when set.
+func (m *MockWaitDeliveries) GetWaitByToolCall(ctx context.Context, chatID string, toolCallID string) (*core.Wait, error) {
+	m.Recorder.Record("GetWaitByToolCall", ctx, chatID, toolCallID)
+	if m.GetWaitByToolCallFunc != nil {
+		return m.GetWaitByToolCallFunc(ctx, chatID, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockWaitDeliveries", "GetWaitByToolCall")
+}
+
+// MarkWaitDelivered records the call and delegates to MarkWaitDeliveredFunc when set.
+func (m *MockWaitDeliveries) MarkWaitDelivered(ctx context.Context, id string, messageID string) (bool, error) {
+	m.Recorder.Record("MarkWaitDelivered", ctx, id, messageID)
+	if m.MarkWaitDeliveredFunc != nil {
+		return m.MarkWaitDeliveredFunc(ctx, id, messageID)
+	}
+	return false, contractkit.MockNotSet("MockWaitDeliveries", "MarkWaitDelivered")
+}
+
+// CancelChatWaits records the call and delegates to CancelChatWaitsFunc when set.
+func (m *MockWaitDeliveries) CancelChatWaits(ctx context.Context, chatID string, by string, reason string) (int64, error) {
+	m.Recorder.Record("CancelChatWaits", ctx, chatID, by, reason)
+	if m.CancelChatWaitsFunc != nil {
+		return m.CancelChatWaitsFunc(ctx, chatID, by, reason)
+	}
+	return 0, contractkit.MockNotSet("MockWaitDeliveries", "CancelChatWaits")
+}
+
+// MockWaitDeliveriesGetWaitCall is one recorded call of MockWaitDeliveries.GetWait, one
+// field per parameter.
+type MockWaitDeliveriesGetWaitCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetWaitCalls returns every recorded GetWait call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWait").
+func (m *MockWaitDeliveries) GetWaitCalls() []MockWaitDeliveriesGetWaitCall {
+	var out []MockWaitDeliveriesGetWaitCall
+	for _, c := range m.Recorder.Calls("GetWait") {
+		var r MockWaitDeliveriesGetWaitCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWaitDeliveriesGetWaitByToolCallCall is one recorded call of MockWaitDeliveries.GetWaitByToolCall, one
+// field per parameter.
+type MockWaitDeliveriesGetWaitByToolCallCall struct {
+	Ctx        context.Context
+	ChatID     string
+	ToolCallID string
+}
+
+// GetWaitByToolCallCalls returns every recorded GetWaitByToolCall call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWaitByToolCall").
+func (m *MockWaitDeliveries) GetWaitByToolCallCalls() []MockWaitDeliveriesGetWaitByToolCallCall {
+	var out []MockWaitDeliveriesGetWaitByToolCallCall
+	for _, c := range m.Recorder.Calls("GetWaitByToolCall") {
+		var r MockWaitDeliveriesGetWaitByToolCallCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ToolCallID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWaitDeliveriesMarkWaitDeliveredCall is one recorded call of MockWaitDeliveries.MarkWaitDelivered, one
+// field per parameter.
+type MockWaitDeliveriesMarkWaitDeliveredCall struct {
+	Ctx       context.Context
+	ID        string
+	MessageID string
+}
+
+// MarkWaitDeliveredCalls returns every recorded MarkWaitDelivered call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkWaitDelivered").
+func (m *MockWaitDeliveries) MarkWaitDeliveredCalls() []MockWaitDeliveriesMarkWaitDeliveredCall {
+	var out []MockWaitDeliveriesMarkWaitDeliveredCall
+	for _, c := range m.Recorder.Calls("MarkWaitDelivered") {
+		var r MockWaitDeliveriesMarkWaitDeliveredCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.MessageID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWaitDeliveriesCancelChatWaitsCall is one recorded call of MockWaitDeliveries.CancelChatWaits, one
+// field per parameter.
+type MockWaitDeliveriesCancelChatWaitsCall struct {
+	Ctx    context.Context
+	ChatID string
+	By     string
+	Reason string
+}
+
+// CancelChatWaitsCalls returns every recorded CancelChatWaits call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CancelChatWaits").
+func (m *MockWaitDeliveries) CancelChatWaitsCalls() []MockWaitDeliveriesCancelChatWaitsCall {
+	var out []MockWaitDeliveriesCancelChatWaitsCall
+	for _, c := range m.Recorder.Calls("CancelChatWaits") {
+		var r MockWaitDeliveriesCancelChatWaitsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.By, _ = c.Args[2].(string)
+		r.Reason, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ WaitDeliveries = (*MockWaitDeliveries)(nil)
+
+// forge:section MockPersonTurns
+// forge:hash=e787b24b6b89c9254e61934c6b471c17e17d47e0d9146b635c4be218c58ae802
+
+// MockPersonTurns is a test mock for the PersonTurns interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPersonTurns.<Method>Func not set" error.
+type MockPersonTurns struct {
+	contractkit.Recorder
+	ChatPersonTurnAtFunc func(context.Context, string) (*time.Time, error)
+}
+
+// ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
+func (m *MockPersonTurns) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	m.Recorder.Record("ChatPersonTurnAt", ctx, chatID)
+	if m.ChatPersonTurnAtFunc != nil {
+		return m.ChatPersonTurnAtFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPersonTurns", "ChatPersonTurnAt")
+}
+
+// MockPersonTurnsChatPersonTurnAtCall is one recorded call of MockPersonTurns.ChatPersonTurnAt, one
+// field per parameter.
+type MockPersonTurnsChatPersonTurnAtCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatPersonTurnAtCalls returns every recorded ChatPersonTurnAt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatPersonTurnAt").
+func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTurnAtCall {
+	var out []MockPersonTurnsChatPersonTurnAtCall
+	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
+		var r MockPersonTurnsChatPersonTurnAtCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ PersonTurns = (*MockPersonTurns)(nil)
+
 // forge:section MockChatRows
 // forge:hash=24345372ec837acc00b54f3f005fa0bdd373eac32e6bf0ecf99dfc3c3f04c1b6
 

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,7 +21,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
-	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
 const (
@@ -132,11 +130,6 @@ type Repo struct {
 	// ladder instead of sleeping through it: an exhausted retry budget is
 	// ~2.5s of sleep. Per Repo, so parallel tests cannot see each other's.
 	retrySleep func(time.Duration)
-
-	// drafts is the workflow-draft package over this Repo, built on first use.
-	draftsOnce sync.Once
-	drafts     workflowdrafts.Service
-	draftsErr  error
 }
 
 // backoffBeforeRetry sleeps calculateBackoff(attempt) before RunTx retries.

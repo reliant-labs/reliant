@@ -28,6 +28,10 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		// The record_due due scan is a loop like the relay; a record it
 		// has not fired stays due for another worker's scan.
 		"record_due_scanner",
+		// The waits' due scan is a loop like record_due's: a claim it leaves
+		// rolls back, and a result it has not delivered stays resolved, for
+		// another worker's scan.
+		"wait_scanner",
 		// The merge queue and the pipeline.yaml refresh are loops like the
 		// relay (nil while pipeline.enabled is off): a batch or a read left
 		// unfinished is taken up by the next worker.
@@ -67,7 +71,7 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 			require.True(t, n.Run, "the Temporal worker polls")
 			require.True(t, n.Drain, "the Temporal worker drains: that is what releases activities")
 			require.True(t, n.Ready, "the Temporal worker gates readiness")
-		case "workflow_event_relay", "trigger_delivery_relay", "org_policy_watcher", "account_usage_poller", "write_ledger_prune", "ledger_retention", "run_retention", "project_purge":
+		case "workflow_event_relay", "trigger_delivery_relay", "wait_scanner", "org_policy_watcher", "account_usage_poller", "write_ledger_prune", "ledger_retention", "run_retention", "project_purge":
 			require.True(t, n.Run, "%s runs", n.Name)
 		case "account_recorder":
 			require.True(t, n.Close, "the recorder flushes on close")
