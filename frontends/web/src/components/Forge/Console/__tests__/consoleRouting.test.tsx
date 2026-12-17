@@ -171,14 +171,29 @@ vi.mock("@/hooks/dashboard-queries", () => ({
   }),
 }));
 
-// The projects the shell shows (severalProjects.tsx useSeveralApps): null is one
-// project; a test sets several. The blended Overview is a probe here, covered on
-// its own (Workloads/__tests__/BlendedOverview.test.tsx).
-const several = vi.hoisted(() => ({ value: null as null | { mode: "many" | "all"; apps: { key: string; name: string; app: string }[] } }));
-vi.mock("../severalProjects", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../severalProjects")>()),
-  useSeveralApps: () => several.value,
-}));
+// The projects the shell shows (severalProjects.tsx useSeveralScope): null is one
+// project; a test sets several, and the real oneAppOf resolves them with the URL's
+// `?only=`. The blended Overview is a probe here, covered on its own
+// (Workloads/__tests__/BlendedOverview.test.tsx).
+const several = vi.hoisted(() => ({ value: null as null | { mode: "many" | "all"; apps: { key: string; name: string; app: string; deployed?: boolean }[] } }));
+vi.mock("../severalProjects", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../severalProjects")>();
+  const { useSearch } = await import("@tanstack/react-router");
+  const useSeveralScope = () => {
+    const search = useSearch({ strict: false }) as { only?: string };
+    if (!several.value) return null;
+    const only = several.value.apps.some((candidate) => candidate.app === search.only) ? search.only : undefined;
+    return { ...several.value, one: real.oneAppOf(several.value.apps, only), only };
+  };
+  return {
+    ...real,
+    useSeveralScope,
+    useSeveralApps: () => {
+      const scope = useSeveralScope();
+      return scope && !scope.one ? several.value : null;
+    },
+  };
+});
 vi.mock("../../Workloads/blend/BlendedOverview", () => ({
   BlendedOverviewPage: ({ page, apps, mode }: { page: { kind: string }; apps: { app: string }[]; mode: string }) => (
     <div data-testid="aggregate-probe" data-page={page.kind} data-apps={apps.map((app) => app.app).join(",")} data-mode={mode} />
@@ -741,6 +756,35 @@ describe("several projects in the shell: a page's aggregate", () => {
     expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "overview");
     expect(screen.queryByTestId("aggregate-host")).toBeNull();
     expect(screen.queryByTestId("aggregate-probe")).toBeNull();
+  });
+
+  it("opens the app's own page when the group's only deployed app is another, keeping the scope", async () => {
+    several.value = { mode: "many", apps: [{ key: "project-a", name: "Alpha", app: "alpha", deployed: false }, { key: "project-b", name: "Beta", app: "barkshop", deployed: true }] };
+    const router = renderAt("/forge/p/alpha/releases?env=prod&group=g1");
+    await landsOn(router, "/forge/p/barkshop/releases", { env: "prod", group: "g1" });
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "releases");
+    expect(screen.queryByTestId("aggregate-host")).toBeNull();
+    // Not narrowed by `?only=`: nothing to show all of.
+    expect(screen.queryByTestId("show-all-apps")).toBeNull();
+  });
+
+  it("leaves a page about one object where it is", async () => {
+    several.value = { mode: "many", apps: [{ key: "project-a", name: "Alpha", app: "alpha", deployed: false }, { key: "project-b", name: "Beta", app: "barkshop", deployed: true }] };
+    const router = renderAt("/forge/p/alpha/releases/v1?env=prod&group=g1");
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "release");
+    expect(router.state.location.pathname).toBe("/forge/p/alpha/releases/v1");
+  });
+
+  it("narrows to one app's own page with ?only=, and Show all clears it", async () => {
+    const user = userEvent.setup();
+    several.value = SEVERAL;
+    const router = renderAt("/forge/p/alpha?env=prod&only=barkshop");
+    await landsOn(router, "/forge/p/barkshop", { env: "prod", only: "barkshop" });
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", "overview");
+    expect(screen.queryByTestId("aggregate-probe")).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Show all 2 apps" }));
+    await landsOn(router, "/forge/p/barkshop", { env: "prod" });
+    expect(await screen.findByTestId("aggregate-probe")).toHaveAttribute("data-apps", "alpha,barkshop");
   });
 
   it("leaves a page with no aggregate page to its own way", async () => {

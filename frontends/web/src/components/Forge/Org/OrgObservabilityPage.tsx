@@ -31,7 +31,7 @@ import { isChunkLoadError, staleChunkModule } from "@/lib/lazyRoute";
 
 import { carriedOrgSearch, OBS_NAV_LABELS, orgPageOf, orgPath, withSearch, type OrgPage } from "../Console/paths";
 import { ENV_ALL } from "../Console/envScope";
-import { useSeveralApps } from "../Console/severalProjects";
+import { useShellSeveralApps } from "../Console/severalProjects";
 import { orgEnvName, orgPlaceOf } from "../Observability/obsPlace";
 import type { ObsNavigate, ObsSearch } from "../Observability/obsSearch";
 import { CloudNotice } from "../SourceNotices";
@@ -67,8 +67,9 @@ export function OrgObservabilityPage() {
   const orgEnvs = useOrgEnvironments();
   const data = orgEnvs.data;
   // Several projects chosen in the shell (not All): their apps, the page's whole place, which
-  // the panel's own app filter narrows further (Console/severalProjects.tsx).
-  const several = useSeveralApps();
+  // the panel's own app filter narrows further (Console/severalProjects.tsx). A group of one
+  // deployed app is still the group here: the scope as it is, not the console's one app.
+  const several = useShellSeveralApps();
   const chosenKey = several?.mode === "many" ? several.apps.map((candidate) => candidate.app).join("\n") : null;
   const { environments, apps } = useMemo(() => {
     const envs = data?.envs ?? [];
