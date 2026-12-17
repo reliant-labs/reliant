@@ -648,6 +648,9 @@ func (s *service) callAd(ctx context.Context, actor Actor, row *store.GtmAdSpec,
 	case err != nil:
 		s.log.WarnContext(ctx, "gtm: an ad call's outcome is unknown", "ad_id", row.ID, "action", c.Action, "error", err)
 		return res, adOutcome{kind: outcomeUnknown, msg: "the platform did not answer"}
+	case res.IsError && res.Uncertain:
+		s.log.WarnContext(ctx, "gtm: an ad call's outcome is unknown", "ad_id", row.ID, "action", c.Action, "error", clip(res.Text, 200))
+		return res, adOutcome{kind: outcomeUnknown, msg: "the platform did not answer"}
 	case res.IsError:
 		return res, adOutcome{kind: outcomeRefused, msg: clip(strings.TrimSpace(res.Text), 500)}
 	}

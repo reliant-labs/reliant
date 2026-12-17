@@ -223,6 +223,23 @@ func TestAdPresses(t *testing.T) {
 		assert.Empty(t, calls.called(metaStatus), "nothing was started")
 	})
 
+	t.Run("an answer that does not say whether the campaign was made is not a refusal", func(t *testing.T) {
+		f, calls, _ := adsFixture(t)
+		setCaps(t, f)
+		calls.answers[metaCreate] = func(AdCallInput) (AdCallResult, error) {
+			return AdCallResult{IsError: true, Uncertain: true, Text: "Meta failed (HTTP 502)"}, nil
+		}
+		it := adItem(t, f, ItemReview)
+		ad, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
+		require.NoError(t, err)
+		_, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+		var refused *AdRefusedError
+		require.ErrorAs(t, err, &refused)
+		row := f.store.ads().specs[ad.ID]
+		assert.Equal(t, string(AdFailed), row.Status, "never back to a draft another press creates again unwarned")
+		assert.Contains(t, row.LastError, "may or may not exist")
+	})
+
 	t.Run("a platform refusal leaves the ad a draft", func(t *testing.T) {
 		f, calls, _ := adsFixture(t)
 		setCaps(t, f)

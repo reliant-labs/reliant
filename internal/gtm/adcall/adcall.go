@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/gtm"
@@ -98,7 +99,10 @@ func (c *Calls) Call(ctx context.Context, actor gtm.Actor, in gtm.AdCallInput) (
 	if res == nil {
 		return gtm.AdCallResult{}, errors.New("adcall: no result")
 	}
-	out := gtm.AdCallResult{IsError: res.IsError, Text: res.Content}
+	// A retryable error but a rate limit (which says the call was not
+	// served) may have reached the platform: a 5xx, a timeout, a dropped
+	// connection.
+	out := gtm.AdCallResult{IsError: res.IsError, Uncertain: res.IsError && res.Retryable && res.StatusCode != http.StatusTooManyRequests, Text: res.Content}
 	if res.Data != nil {
 		out.Data = res.Data
 	}

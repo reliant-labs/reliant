@@ -234,6 +234,10 @@ type AdCallResult struct {
 	// IsError: the tool answered with an error (nothing changed, as far as
 	// the platform said).
 	IsError bool
+	// Uncertain: an error that does not say whether the call was made (a
+	// timeout, a dropped connection, an HTTP 5xx): its outcome is unknown,
+	// never a refusal, so nothing is retried as if it had not happened.
+	Uncertain bool
 	// Text is the tool's text; Data its structured content, when any.
 	Text string
 	Data any
