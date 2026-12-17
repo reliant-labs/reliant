@@ -1,0 +1,54 @@
+### failures: none of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/13e68767b53d.20261217T122612Z/lint.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-13e68767b53d.20261217T124840Z/lint.log names a failing test (its last bytes follow)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/13e68767b53d.20261217T122612Z/lint.log: its last bytes
+release-gate: 13e68767b feat(gtm): rebuild-outreach, event-calendar and investor-finder templates; event finder di
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/lint/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-13e68767b53d.20261217T124840Z (queued 0s for a heavy slot)
+release-gate: [12:48:40Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [12:48:40Z] lint ...
+release-gate: lint FAIL (rc 1; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-13e68767b53d.20261217T124840Z/lint.log) in 887s
+release-gate: lint: lint took 14m46s: golangci-lint 11m13s, contract linter 51s, forge convention lint 42s, db-grants lint 19s, closed-sets lint 11s, graph lint 7s, pdb-blocks-drain lint 7s, flux-safe lint 6s
+
+### release-gate: 13e68767b FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| lint | FAIL | 887 |
+
+wall: 887s after 0s queued for a heavy slot; forge v1.36.0
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/13e68767b53dcf80c4b0b6c3335a8c23ab810f23.part-lint.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-13e68767b53d.20261217T124840Z/lint.log: its last bytes
+⏳ lint: golangci-lint — still running (15s elapsed)
+⏳ lint: golangci-lint — still running (1m0s elapsed)
+⏳ lint: golangci-lint — still running (1m45s elapsed)
+⏳ lint: golangci-lint — still running (2m30s elapsed)
+⏳ lint: golangci-lint — still running (3m15s elapsed)
+⏳ lint: golangci-lint — still running (4m0s elapsed)
+⏳ lint: golangci-lint — still running (4m45s elapsed)
+⏳ lint: golangci-lint — still running (5m30s elapsed)
+⏳ lint: golangci-lint — still running (6m15s elapsed)
+⏳ lint: golangci-lint — still running (7m0s elapsed)
+⏳ lint: golangci-lint — still running (7m45s elapsed)
+⏳ lint: golangci-lint — still running (8m31s elapsed)
+⏳ lint: golangci-lint — still running (9m16s elapsed)
+⏳ lint: golangci-lint — still running (10m1s elapsed)
+⏳ lint: golangci-lint — still running (10m46s elapsed)
+❌ golangci-lint — 3 errors
+   ✗ internal/db/core/wait.go:113:7 [durationcheck] Multiplication of durations: `days * 24 * time.Hour` (durationcheck)
+   	d -= days * 24 * time.Hour
+   	     ^
+   ✗ internal/db/core/wait.go:115:7 [durationcheck] Multiplication of durations: `hours * time.Hour` (durationcheck)
+   	d -= hours * time.Hour
+   	     ^
+   ✗ internal/db/core/wait.go:117:18 [durationcheck] Multiplication of durations: `minutes * time.Minute` (durationcheck)
+   	seconds := (d - minutes*time.Minute) / time.Second
+   	                ^
+   3 issues:
+   * durationcheck: 3
+⏳ lint: contract linter — still running (15s elapsed)
+⏳ lint: forge convention lint — still running (15s elapsed)
+⏳ lint: db-grants lint — still running (15s elapsed)
+⏱  lint took 14m46s: golangci-lint 11m13s, contract linter 51s, forge convention lint 42s, db-grants lint 19s, closed-sets lint 11s, graph lint 7s, pdb-blocks-drain lint 7s, flux-safe lint 6s
+Error: forge lint: 1 gating linter(s) failed: golangci-lint; 229 advisory findings not shown (--quiet: blocking-index-build ×124, blocking-primary-key-build ×64, forgeconv-deps-surface ×17, and 6 more; run without --quiet to see them). Fix: address the findings above under each ❌ lane; re-run 'forge lint' to confirm.
+
