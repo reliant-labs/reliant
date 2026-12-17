@@ -26,6 +26,14 @@ import (
 // what read_attachment, save_attachment and the MCP send tools' attachments
 // take (their from_attachment params turn it back into content).
 //
+// With save_to, the file is also written to that path on the chat's machine
+// (CallSite.Files, through its daemon), as generate_image's save_to does: the
+// chat attachment is stored either way, so its id still works with the tools
+// above, and a path that cannot be written is reported beside it rather than
+// failing the download. The path is never an existing file: nothing is
+// replaced. The agent tool asks for approval for such a call
+// (tool.file_write_params).
+//
 // A part is found by part_id first: Gmail regenerates a part's attachmentId
 // on every fetch of the message, so an attachment_id from an earlier read
 // (get_message, message.get) may match no part of this one. Such an id still
@@ -60,11 +68,16 @@ func attachmentGet(ctx context.Context, call httpaction.ExecutorCall) (*httpacti
 	if partID == "" && attID == "" {
 		return nil, fmt.Errorf("invalid params: give part_id or attachment_id, from Get email's attachments")
 	}
+	saveTo := str(call.Params["save_to"])
 	store := call.Site.Attachments
 	if store == nil {
 		// Checked before Gmail is called: there is nowhere to keep the bytes.
 		return &httpaction.Result{IsError: true, Content: "Download attachment saves the file as a chat attachment, so it " +
 			"runs only in a chat, and this call is not in one. Nothing was downloaded."}, nil
+	}
+	if saveTo != "" && call.Site.Files == nil {
+		return &httpaction.Result{IsError: true, Content: "save_to writes the file on this chat's machine, and this call has " +
+			"none connected. Nothing was downloaded; call again without save_to to keep it as a chat attachment."}, nil
 	}
 	c, err := newAPI(call.Manifest.GetConnection().GetBaseUrl(), call.Runner.Client(), call.Credential)
 	if err != nil {
@@ -141,17 +154,33 @@ func attachmentGet(ctx context.Context, call httpaction.ExecutorCall) (*httpacti
 	if err != nil {
 		return nil, fmt.Errorf("gmail: saving %s as a chat attachment: %w", file.Filename, err)
 	}
-	return &httpaction.Result{
-		StatusCode: 200,
-		Data: map[string]any{
-			"attachment_id": id, "filename": file.Filename, "mime_type": file.MimeType, "size": len(file.Content),
-			"message_id": msgID, "part_id": outPartID,
-		},
-		Content: fmt.Sprintf("Saved %s (%s, %d bytes) from Gmail message %s as chat attachment %s. Pass attachment_id %q "+
-			"to read_attachment to read it, to save_attachment to write it to a file, or as attachments[].attachment_id "+
-			"of gmail__send_message, gmail__create_draft, gmail__reply or gmail__forward to send it.",
-			file.Filename, file.MimeType, len(file.Content), msgID, id, id),
-	}, nil
+	out := map[string]any{
+		"attachment_id": id, "filename": file.Filename, "mime_type": file.MimeType, "size": len(file.Content),
+		"message_id": msgID, "part_id": outPartID,
+	}
+	content := fmt.Sprintf("Saved %s (%s, %d bytes) from Gmail message %s as chat attachment %s. Pass attachment_id %q "+
+		"to read_attachment to read it, to save_attachment to write it to a file, or as attachments[].attachment_id "+
+		"of gmail__send_message, gmail__create_draft, gmail__reply or gmail__forward to send it.",
+		file.Filename, file.MimeType, len(file.Content), msgID, id, id)
+	if saveTo != "" {
+		content += saveToFile(ctx, call.Site.Files, saveTo, &file, out)
+	}
+	return &httpaction.Result{StatusCode: 200, Data: out, Content: content}, nil
+}
+
+// saveToFile writes the downloaded file to path through files and says how
+// that went, for the end of attachment.get's message; on success data gets
+// saved_to, the path it resolved to. A failure is reported, not returned:
+// the chat attachment is already stored, and its id is the way to retry
+// (save_attachment).
+func saveToFile(ctx context.Context, files httpaction.Files, path string, file *httpaction.AttachmentFile, data map[string]any) string {
+	savedTo, err := files.Create(ctx, path, file.Content)
+	if err != nil {
+		return fmt.Sprintf("\n\nWARNING: it was NOT written to %s: %v. The chat attachment above has it; "+
+			"save_attachment writes it to another path.", path, err)
+	}
+	data["saved_to"] = savedTo
+	return fmt.Sprintf(" Also wrote it to %s.", savedTo)
 }
 
 // findPart is the first part of the tree, depth-first, that match accepts.

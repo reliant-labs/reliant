@@ -82,8 +82,9 @@ func TestGmailManifestAddsTheMcpTools(t *testing.T) {
 }
 
 // Every Gmail MCP tool that carries attachments takes a chat attachment_id
-// in each item where Google takes base64 content, so the model never handles
-// file bytes; filename and mimeType stay optional overrides.
+// or a file path in each item where Google takes base64 content, so the
+// model never handles file bytes; filename and mimeType stay optional
+// overrides.
 func TestGmailMcpAttachmentsAreByReference(t *testing.T) {
 	m := builtinManifest(t, "gmail")
 	for _, tool := range []string{"send_message", "create_draft", "update_draft", "reply", "forward"} {
@@ -97,9 +98,10 @@ func TestGmailMcpAttachmentsAreByReference(t *testing.T) {
 			itemProps, _ := items["properties"].(map[string]any)
 			assert.NotContains(t, itemProps, "content", "the model never sends base64 bytes")
 			assert.Contains(t, itemProps, manifest.McpAttachmentDefaultParam)
+			assert.Contains(t, itemProps, "path", "a file on the chat's machine, in place of an attachment id")
 			assert.Contains(t, itemProps, "filename")
 			assert.Contains(t, itemProps, "mimeType")
-			assert.Equal(t, []any{manifest.McpAttachmentDefaultParam}, items["required"])
+			assert.NotContains(t, items, "required", "one of attachment_id and path, so neither alone")
 
 			snap, ok := manifest.McpSnapshotTool(m, tool)
 			require.True(t, ok)
