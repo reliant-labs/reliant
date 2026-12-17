@@ -301,7 +301,7 @@ export function NewChatScopeChip({
                     className={cn(ROW, "h-8", on && "bg-foreground/5")}
                   >
                     <RadioDot on={on} />
-                    <ProjectMark name={project.name} />
+                    <ProjectMark name={project.name} id={project.id} />
                     <span className="min-w-0 flex-1 truncate">{project.name}</span>
                     <LabelText label={label} testId={`scope-project-label-${project.id}`} />
                   </button>

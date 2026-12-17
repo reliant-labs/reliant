@@ -199,10 +199,15 @@ export function blendTagged(scope: Pick<BlendScope, "shown">): boolean {
   return scope.shown.length > 1;
 }
 
-/** A blended page's facts: "5 apps in prod", "One app in all environments". */
-export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { needsDeploy?: boolean }): string {
+/**
+ * A blended page's facts: "5 apps in prod", "One app in all environments",
+ * and "3 of 4 apps in prod" when the scope has apps the page leaves out (the
+ * notes say which and why).
+ */
+export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { all?: readonly unknown[]; needsDeploy?: boolean }): string {
   const count = scope.shown.length;
-  const apps = scope.only ? "One app" : `${count} ${count === 1 ? "app" : "apps"}`;
+  const total = scope.all?.length ?? count;
+  const apps = scope.only ? "One app" : total > count ? `${count} of ${total} apps` : `${count} ${count === 1 ? "app" : "apps"}`;
   // A page the environment does not narrow (Tests) names no environment.
   if (scope.needsDeploy === false) return apps;
   return `${apps} in ${scope.env === ENV_ALL ? "all environments" : scope.env}`;

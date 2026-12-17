@@ -491,3 +491,21 @@ export function useShellSeveral(): { mode: "many" | "all" | null; rows: ProjectC
   }, [mode, catalog, filterKey]);
   return { mode, rows };
 }
+
+/**
+ * The name of the lens the nav on screen publishes (usePublishShellScope): a
+ * group's name, or its tags; null with no lens, or a group not known (yet).
+ * What a page across several calls the scope (ConsoleFrame's breadcrumb).
+ */
+export function useShellLensName(): string | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  const lensId = lens ? lensKey(lens) : "";
+  return useMemo(
+    () => (lens ? resolveLens(lens, groups, scopeProjectsOf(catalog)).name : null),
+    // The lens object is rebuilt on each publish; its key is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lensId, groups, catalog],
+  );
+}

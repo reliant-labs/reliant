@@ -189,7 +189,7 @@ function LevelSegment({ level, pathname, actions }: { level: ScopeLevel; pathnam
     case "project": {
       const row = rowForRef(full, { kind: "app", name: level.app });
       const name = row?.name ?? appDisplayName(level.app);
-      const mark = <ProjectMark name={name} className="size-4" />;
+      const mark = <ProjectMark name={name} id={row?.key} className="size-4" />;
       if (!level.current) {
         return (
           <button
@@ -499,7 +499,7 @@ function ZoomRow({
         onClick={onOpen}
         className={cn(OPTION, "h-9 pr-1", (active || expanded) && "bg-foreground/5")}
       >
-        <ProjectMark name={row.name} className="size-5 text-meta" />
+        <ProjectMark name={row.name} id={row.key} className="size-5 text-meta" />
         <span className={cn("min-w-0 flex-1 truncate text-foreground", (selected || expanded) && "font-medium")}>{row.name}</span>
         {count !== undefined ? (
           <span className="shrink-0 text-meta text-muted-foreground">

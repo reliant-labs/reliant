@@ -21,7 +21,7 @@ import type { ProjectCatalogRow } from "@/services/projects/catalog";
 
 import { consolePageOf, consolePath } from "../../Forge/Console/paths";
 import { isSampleApp } from "../../Forge/Sample/sampleApp";
-import { ProjectMark } from "../ProjectMark";
+import { ProjectMark, ProjectMarkScope } from "../ProjectMark";
 import { SIDEBAR_HEADING_HOVER_ACTION, SidebarHeading, SidebarRow } from "../sidebar/primitives";
 import { scopeProjectsOf, sectionsAppOf, type ShellProject } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
@@ -69,9 +69,11 @@ export function ScopeNavSection({ shell, pathname, onNavigate }: { shell: ShellP
           In {resolved.name ?? "this group"}
         </SidebarHeading>
         <div className="space-y-0.5 px-2">
-          {rows.map((row) => (
-            <ScopeProjectRow key={row.project.id} row={row} current={row.project.id === zoomed} onOpen={() => actions.zoomInto(row)} />
-          ))}
+          <ProjectMarkScope projects={rows}>
+            {rows.map((row) => (
+              <ScopeProjectRow key={row.project.id} row={row} current={row.project.id === zoomed} onOpen={() => actions.zoomInto(row)} />
+            ))}
+          </ProjectMarkScope>
         </div>
       </section>
     );
@@ -87,7 +89,7 @@ function ScopeProjectRow({ row, current, onOpen }: { row: ProjectCatalogRow; cur
   const worst = services?.find((s) => s.health !== "healthy" && HEALTH_DOT[s.health])?.health ?? (services?.length ? "healthy" : undefined);
   return (
     <SidebarRow
-      icon={<ProjectMark name={row.name} className="size-4" />}
+      icon={<ProjectMark name={row.name} id={row.key} className="size-4" />}
       label={row.name}
       onClick={onOpen}
       current={current}
