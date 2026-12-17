@@ -22,6 +22,7 @@ import (
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/servergateway"
@@ -455,4 +456,15 @@ type FlowHealthDeps struct {
 // surface.
 func NewFlowHealth(d FlowHealthDeps) (*FlowHealth, error) {
 	return &FlowHealth{Handler: servergateway.FlowHealthHandler(d.DB, d.ToolsDaemon)}, nil
+}
+
+// daemonTraceRelay is where the gateway forwards the spans daemons relay over
+// their streams: this process's own collector, through the
+// forwarder observability.Init configured. Nil (an untyped nil, so the
+// service sees none) when it has none.
+func daemonTraceRelay() tools_daemon.TraceRelay {
+	if fwd := observability.TraceForwarder(); fwd != nil {
+		return fwd
+	}
+	return nil
 }

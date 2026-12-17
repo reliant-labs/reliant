@@ -280,6 +280,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
+		TraceRelay:      daemonTraceRelay(),
 	})
 }
 

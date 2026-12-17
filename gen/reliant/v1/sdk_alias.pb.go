@@ -99,9 +99,11 @@ type (
 	DaemonMessage_TerminalOutput             = sdk.DaemonMessage_TerminalOutput
 	DaemonMessage_TerminalSessionEvent       = sdk.DaemonMessage_TerminalSessionEvent
 	DaemonMessage_ToolResponse               = sdk.DaemonMessage_ToolResponse
+	DaemonMessage_TraceSpans                 = sdk.DaemonMessage_TraceSpans
 	DaemonProcessStats                       = sdk.DaemonProcessStats
 	DaemonRegister                           = sdk.DaemonRegister
 	DaemonResourceStats                      = sdk.DaemonResourceStats
+	DaemonTraceSpans                         = sdk.DaemonTraceSpans
 	DaemonUpgradeState                       = sdk.DaemonUpgradeState
 	DaemonUpgradeStatus                      = sdk.DaemonUpgradeStatus
 	DeleteChatRequest                        = sdk.DeleteChatRequest
