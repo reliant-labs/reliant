@@ -65,7 +65,7 @@ func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.Repo, *
 
 	repo := db.NewTestRepo(t)
 	mockClient := &mockTemporalSignalClient{}
-	pauseService := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())})
+	pauseService := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
 	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
 	return service, repo, mockClient
 }
@@ -100,7 +100,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	})
 	require.NoError(t, err)
 
-	err = repo.CreateWorkflow(context.Background(), &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(context.Background(), &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: "test-workflow",
@@ -301,7 +301,7 @@ func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.R
 			service, repo, mockClient := setupTestApprovalServiceWithMockClient(t)
 			f := dbtest.SeedToolCall(t, ctx, repo, `{"channel":"#general","text":"Ship it"}`)
 			workflowID := uuid.NewString()
-			require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{ID: workflowID, ChatID: f.ChatID, WorkflowName: "agent", Thread: f.ThreadID, Status: db.Active()}))
+			require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{ID: workflowID, ChatID: f.ChatID, WorkflowName: "agent", Thread: f.ThreadID, Status: db.Active()}))
 
 			retired := create(t, repo, f.ChatID, workflowID)
 			before, err := rowreads.Of(repo).ListMessages(ctx, f.ChatID, db.MessageListOptions{})
