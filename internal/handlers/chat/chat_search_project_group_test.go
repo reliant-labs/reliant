@@ -15,8 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // Search finds a group chat where the list files it (project groups, owner
@@ -30,7 +30,7 @@ func TestSearchChats_ProjectGroup(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
-	svc := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM())}}
 
 	base := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
 	p1, _ := newInvariantTestProject(t, ctx, repo, true)

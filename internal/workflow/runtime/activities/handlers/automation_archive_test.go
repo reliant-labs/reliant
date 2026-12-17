@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -34,7 +33,7 @@ func (f *streakFixture) archiveState(chatID, status, outcome string, launchRun b
 		Outcome: outcome, LaunchRun: launchRun,
 	}
 	var out WorkflowStatusOutput
-	require.NoError(f.t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, in, &out))
+	require.NoError(f.t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(f.t, f.h.Repo()))).Execute, in, &out))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), chatID)
 	require.NoError(f.t, err)
 	return chat.State

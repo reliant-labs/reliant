@@ -24,6 +24,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -67,6 +68,8 @@ func TestModelEndpointE2E(t *testing.T) {
 
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	prevDataDir := daemonpolicy.DaemonDataDir() // the daemon runtime sets it for the process
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	repo, cleanupDB := db.SetupTestDB(t)
 	t.Cleanup(cleanupDB)

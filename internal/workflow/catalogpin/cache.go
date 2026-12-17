@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package catalogpin
 
 import (
 	"container/list"
@@ -7,12 +7,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
 
-// pinnedCatalogCacheBytes bounds the pinned catalogs one Repo keeps in
+// pinnedCatalogCacheBytes bounds the pinned catalogs the service keeps in
 // memory. A machine's catalog runs to hundreds of KB, so this holds the
 // catalogs of a few hundred distinct pins: every run and fire active in a
 // process at once, many times over.
@@ -47,7 +49,7 @@ type pinnedCatalogCache struct {
 
 type pinnedCatalogEntry struct {
 	pin     string
-	catalog *PinnedCatalog
+	catalog *db.PinnedCatalog
 	size    int64
 	// touched is when last_used_at was last set, by this process, at or
 	// after.
@@ -60,7 +62,7 @@ func newPinnedCatalogCache(maxBytes int64, touchEvery time.Duration) *pinnedCata
 
 // get is pin's cached catalog and whether its last_used_at is due a bump at
 // now.
-func (c *pinnedCatalogCache) get(pin string, now time.Time) (catalog *PinnedCatalog, touchDue, ok bool) {
+func (c *pinnedCatalogCache) get(pin string, now time.Time) (catalog *db.PinnedCatalog, touchDue, ok bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	el, ok := c.entries[pin]
@@ -74,7 +76,7 @@ func (c *pinnedCatalogCache) get(pin string, now time.Time) (catalog *PinnedCata
 
 // add keeps catalog as pin's, its last_used_at set at touched. A catalog
 // larger than the whole cache is not kept.
-func (c *pinnedCatalogCache) add(pin string, catalog *PinnedCatalog, touched time.Time) {
+func (c *pinnedCatalogCache) add(pin string, catalog *db.PinnedCatalog, touched time.Time) {
 	size := pinnedCatalogSize(catalog)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -123,7 +125,7 @@ func (c *pinnedCatalogCache) removeElement(el *list.Element) {
 
 // pinnedCatalogSize is roughly the memory a decoded catalog holds: its JSON,
 // and each account workflow's definition.
-func pinnedCatalogSize(c *PinnedCatalog) int64 {
+func pinnedCatalogSize(c *db.PinnedCatalog) int64 {
 	size := int64(256)
 	if c.Workflows != nil {
 		size += int64(len(*c.Workflows))
@@ -144,17 +146,9 @@ func pinnedCatalogSize(c *PinnedCatalog) int64 {
 // cached struct, so a caller that sets a field cannot change another's. Its
 // strings, map and slice are shared and read-only, as every reader treats
 // them.
-func sharedPinnedCatalog(c *PinnedCatalog) *PinnedCatalog {
+func sharedPinnedCatalog(c *db.PinnedCatalog) *db.PinnedCatalog {
 	out := *c
 	return &out
-}
-
-// pinnedCatalogs is r's pinned catalog cache, built on first use.
-func (r *Repo) pinnedCatalogs() *pinnedCatalogCache {
-	r.pinnedOnce.Do(func() {
-		r.pinned = newPinnedCatalogCache(pinnedCatalogCacheBytes, pinnedCatalogTouchEvery)
-	})
-	return r.pinned
 }
 
 var (
@@ -167,6 +161,8 @@ var (
 func countPinnedRead(ctx context.Context, result string) {
 	pinnedReadsOnce.Do(func() {
 		var err error
+		// The meter keeps the scope it had in internal/db, so the series
+		// dashboards read does not change.
 		pinnedReadsCtr, err = otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/db").
 			Int64Counter("reliant.workflow_catalog.pinned_reads",
 				metric.WithUnit("{read}"),
