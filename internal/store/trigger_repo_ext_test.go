@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -48,7 +49,7 @@ func TestTriggerQueries(t *testing.T) {
 	ctx := context.Background()
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	host := "build-box"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: "daemon-trg", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-trg", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 		t.Fatalf("UpsertDaemon: %v", err)
 	}
 

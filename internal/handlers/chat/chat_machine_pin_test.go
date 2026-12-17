@@ -92,7 +92,7 @@ func TestSendMessageToALegacyUnpinnedChatPinsItToTheMachineWithTheProject(t *tes
 
 	vm, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{vm, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "test-user"}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "test-user"}))
 	}
 	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, chat.ProjectID, vm, "/work/project", nil))
 	installed, err := rowreads.Of(repo).MarkProjectDaemonInstalledInScope(ctx, chat.ProjectID, vm, nil)

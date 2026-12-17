@@ -971,6 +971,6 @@ func installOnTestDaemon(t *testing.T, repo *db.Repo, projectID, path string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mcpTestDaemon, UserID: "test-user", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mcpTestDaemon, UserID: "test-user", CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, mcpTestDaemon, path, nil))
 }

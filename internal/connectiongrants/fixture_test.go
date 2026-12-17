@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
@@ -66,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm),
+		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(orm),
 		Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)

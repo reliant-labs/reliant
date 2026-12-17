@@ -31,8 +31,8 @@ func TestProjectDaemonsDropOrphans(t *testing.T) {
 	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{ID: projectID, Name: "my-project", Path: "/p", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	live, foreign := "live-"+user, "foreign-"+user
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: live, UserID: user}))
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: foreign, UserID: "someone-else"}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: live, UserID: user}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: foreign, UserID: "someone-else"}))
 	removed := "removed-" + user // a machine replaced before removal released its rows
 	for _, id := range []string{live, foreign, removed} {
 		require.NoError(t, store.AttachProjectDaemon(ctx, repo.ORM(), projectID, id, "/p", nil))
@@ -64,7 +64,7 @@ func TestRemoveDaemonDeletesItsProjectInstalls(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	old, replacement := "old-"+user, "new-"+user
 	for _, id := range []string{old, replacement} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: user}))
+		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id, UserID: user}))
 		require.NoError(t, store.AttachProjectDaemon(ctx, repo.ORM(), projectID, id, "/p", nil))
 	}
 

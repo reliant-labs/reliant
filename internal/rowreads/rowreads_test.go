@@ -45,7 +45,7 @@ func TestWithRepoReadsAMachine(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "d1", UserID: "u1"}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "d1", UserID: "u1"}))
 
 	got, err := WithRepo(repo).GetDaemon(ctx, "d1")
 	require.NoError(t, err)
@@ -79,7 +79,11 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"ListProjects", "UpdateProject", "SetProjectForgeName", "TouchProject", "DeleteProject", "EnsureGeneralChatProject",
 		"UpsertProjectDaemon", "RecordObservedProjectDaemonInScope", "UpsertQueuedProjectDaemon", "MarkProjectDaemonInstalledInScope",
 		"FailProjectDaemonInstallInScope", "SettleProjectDaemonFromNestedReposInScope", "RecordFailedProjectDaemonRestoreInScope",
-		"ListProjectDaemonsForProject", "ListProjectDaemonsForProjects", "DeleteProjectDaemon"} {
+		"ListProjectDaemonsForProject", "ListProjectDaemonsForProjects", "DeleteProjectDaemon",
+		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
+		"UpsertDaemonAttachment", "ListDaemonLocalModels", "SetDaemonStorageState", "GetDaemonStorageState", "ListDaemonStorageState",
+		"DaemonLastSeenAt", "DeleteStaleDaemonAttachments", "IsDaemonAttached", "ClaimOfflineDaemon", "IsDaemonIDAttached",
+		"ListAllDaemonAttachments", "ListFreshDaemonAttachmentsForUser", "ListAttachedDaemonIDsForUser"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}

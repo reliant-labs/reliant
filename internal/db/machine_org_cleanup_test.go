@@ -39,7 +39,7 @@ func newCleanupFixture(t *testing.T) (*cleanupFixture, func(query string, args .
 		project: uuid.NewString(), machine: "m-" + uuid.NewString(), path: "/home/workspace/projects/p-" + uuid.NewString()}
 	at := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	acme := "acme"
-	require.NoError(t, repo.UpsertDaemon(f.ctx, &Daemon{ID: f.machine, UserID: f.user}))
+	require.NoError(t, upsertDaemon(f.ctx, repo, &Daemon{ID: f.machine, UserID: f.user}))
 	require.NoError(t, store.InsertProject(f.ctx, repo.ORM(), &Project{ID: f.project, UserID: f.user, Name: "p", Path: f.path, OrgID: &acme,
 		CreatedAt: at, UpdatedAt: at, LastActive: at}))
 	require.NoError(t, store.AttachProjectDaemon(f.ctx, repo.ORM(), f.project, f.machine, f.path, nil))

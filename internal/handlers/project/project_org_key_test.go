@@ -47,7 +47,7 @@ func newOrgsFixture(t *testing.T) *machinesFixture {
 	resolver := orgs.New(twoOrgs{userID: f.userID})
 	f.ctx = authz.WithMembership(f.ctx, resolver)
 	globex := "globex"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.cloud, UserID: f.userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.cloud, UserID: f.userID, OrgID: &globex}))
 	f.svc = NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Router: f.disk, Orgs: resolver})))
 	t.Cleanup(f.svc.WaitForCheckoutFacts)
 	return f
@@ -164,7 +164,7 @@ func TestAttachProjectToDaemon_AnotherOrgsMachine_Refused(t *testing.T) {
 func TestCreateProject_DefaultMachineOfAnotherOrg_RefusedBeforeAnyCommand(t *testing.T) {
 	f := newOrgsFixture(t)
 	globex := "globex"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.laptop, UserID: f.userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.laptop, UserID: f.userID, OrgID: &globex}))
 	path := "/home/workspace/projects/z-" + uuid.NewString()
 
 	_, err := f.create(t, path, "acme", nil)

@@ -66,7 +66,7 @@ func newOrgMachinesFixture(t *testing.T) *orgMachinesFixture {
 		},
 	}
 	globex := "globex"
-	require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID, OrgID: &globex}))
 	f.acme = f.newProject(t, "acme")
 	f.globex = f.newProject(t, "globex")
 	return f
@@ -129,7 +129,7 @@ func TestReconcile_MachineOfOneOrgNeverRecordsAnotherOrgsProject(t *testing.T) {
 func TestReconcile_MachineWithNoKnownOrgHoldsOnlyTheDefaultOrg(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	unknown := "unknown-machine-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.globex.ID, unknown, f.path, nil)) // an old cross-org record
 
 	_, _, err := reconcileProjectDaemons(f.ctx, reconcileStore{rowreads.WithRepo(f.repo), store.NewProjectDaemonDetachmentExtStore(f.repo.ORM()), store.NewProjectExtStore(f.repo.ORM()), store.NewProjectDaemonExtStore(f.repo.ORM())}, unknown, f.userID, f.scope(t, ""), "", f.everythingHere)
@@ -147,7 +147,7 @@ func TestReconcile_MachineWithNoKnownOrgHoldsOnlyTheDefaultOrg(t *testing.T) {
 func TestReconcile_DetachesAnotherOrgsCheckoutIdempotentlyAndRecordsIt(t *testing.T) {
 	f := newOrgMachinesFixture(t)
 	acmeMachine := "acme-machine-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: acmeMachine, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: acmeMachine, UserID: f.userID}))
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.acme.ID, acmeMachine, f.path, nil))
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.acme.ID, f.globexMachine, f.path, nil))
 
@@ -278,12 +278,12 @@ func TestMachineOrgAtConnect(t *testing.T) {
 	assert.False(t, unresolved)
 
 	// A registration naming no org keeps the recorded one.
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.globexMachine, UserID: f.userID}))
 	org, _ = at(f.globexMachine, MachineOrg{})
 	assert.Equal(t, "globex", org)
 
 	unknown := "unknown-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: unknown, UserID: f.userID}))
 	org, unresolved = at(unknown, MachineOrg{})
 	assert.Equal(t, "", org)
 	assert.False(t, unresolved)

@@ -44,7 +44,7 @@ func newForgeFactsFixture(t *testing.T) *forgeFactsFixture {
 	f := &forgeFactsFixture{repo: repo, svc: svc}
 	userID := "forge-facts-" + uuid.NewString()
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	f.project = &db.Project{
 		ID: uuid.NewString(), UserID: userID, Name: "shop", Path: "/tmp/forge-facts-" + uuid.NewString(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,

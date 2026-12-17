@@ -118,10 +118,10 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.UpsertDaemon(userCtx, &db.Daemon{ID: daemonID, UserID: userID, Hostname: ptr("laptop")}); err != nil {
+	if err := rowreads.Of(repo).UpsertDaemon(userCtx, &db.Daemon{ID: daemonID, UserID: userID, Hostname: ptr("laptop")}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.UpsertDaemonAttachment(userCtx, &db.DaemonAttachment{DaemonID: daemonID, UserID: userID, Source: db.DaemonAttachmentSourceInbound}); err != nil {
+	if err := rowreads.Of(repo).UpsertDaemonAttachment(userCtx, &db.DaemonAttachment{DaemonID: daemonID, UserID: userID, Source: db.DaemonAttachmentSourceInbound}); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := diskwatch.Encode(diskwatch.Stamp(&reliantv1.DiskReport{
@@ -131,7 +131,7 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SetDaemonStorageState(userCtx, daemonID, stored); err != nil {
+	if err := rowreads.Of(repo).SetDaemonStorageState(userCtx, daemonID, stored); err != nil {
 		t.Fatal(err)
 	}
 
@@ -147,7 +147,7 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 		Firings:       store.NewTriggerEventExtStore(repo.ORM()),
 		Notices:       store.NewTriggerExtStore(repo.ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
-		Storage:       worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())),
+		Storage:       worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(repo.ORM()),
 		Marks:         store.NewWorktreeExtStore(repo.ORM()),
 	})
@@ -217,7 +217,7 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	})
 
 	// The person approves it in the Inbox.
-	decider, err := worktree_reclaim.New(worktree_reclaim.Deps{Logger: logger, Config: config.Defaults(), Repo: repo, Chats: store.NewChatExtStore(repo.ORM()), Daemons: store.NewDaemonExtStore(repo.ORM()), Sender: daemonOnTheWire{daemonID: daemonID}})
+	decider, err := worktree_reclaim.New(worktree_reclaim.Deps{Logger: logger, Config: config.Defaults(), Repo: rowreads.Of(repo), Chats: store.NewChatExtStore(repo.ORM()), Daemons: store.NewDaemonExtStore(repo.ORM()), Sender: daemonOnTheWire{daemonID: daemonID}})
 	if err != nil {
 		t.Fatal(err)
 	}

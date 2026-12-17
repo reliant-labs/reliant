@@ -44,7 +44,7 @@ func newRemoteJoinFixture(t *testing.T) *remoteJoinFixture {
 		cloudPath:  "/home/workspace/projects/props",
 	}
 	for _, id := range []string{f.laptop, f.cloud} {
-		require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
 	}
 	f.svc = newTestService(rowreads.WithRepo(repo))
 	return f
@@ -176,7 +176,7 @@ func TestDiscovery_AnotherUsersRepositoryIsNeverJoined(t *testing.T) {
 
 	otherUser := "other-user-" + uuid.NewString()
 	otherMachine := "their-machine-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: otherMachine, UserID: otherUser}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: otherMachine, UserID: otherUser}))
 	mine := f.discover(t, otherUser, otherMachine, f.cloudPath, "https://github.com/acme/props")
 	assert.NotEqual(t, theirs.ID, mine.ID)
 	assert.Equal(t, otherUser, mine.UserID)

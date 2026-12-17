@@ -97,7 +97,7 @@ func setupWorkspaceRecoveryFixture(t *testing.T) *workspaceRecoveryFixture {
 	require.NoError(t, err)
 	// The owner holds the project's checkout too: a workspace is rebuilt
 	// from its owner's repos.
-	require.NoError(t, h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: "daemon-owner", UserID: userID}))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-owner", UserID: userID}))
 	require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, projectID, "daemon-owner", projectPath, nil))
 
 	return &workspaceRecoveryFixture{h: h, chatID: chatID, projectPath: projectPath, workspace: workspace, worktreeID: wt.ID}

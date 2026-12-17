@@ -135,7 +135,7 @@ func (f *activityPlacementFixture) installOn(t *testing.T, daemonID, path string
 	t.Helper()
 	ctx := context.Background()
 	if d, err := store.GetDaemon(ctx, f.repo.ORM(), daemonID); err != nil || d == nil {
-		require.NoError(t, f.repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	}
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
 }

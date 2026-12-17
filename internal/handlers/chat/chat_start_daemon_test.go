@@ -92,7 +92,7 @@ func newStartDaemonEnv(t *testing.T) *startDaemonEnv {
 func (e *startDaemonEnv) daemon(t *testing.T, userID string) string {
 	t.Helper()
 	id := uuid.NewString()
-	require.NoError(t, e.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
+	require.NoError(t, rowreads.Of(e.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
 	return id
 }
 

@@ -29,7 +29,7 @@ func newCheckoutFixture(t *testing.T) checkoutFixture {
 	f := checkoutFixture{repo: repo, pid: project.ID, here: "d-here", elsewhere: "d-elsewhere"}
 	for _, id := range []string{f.here, f.elsewhere} {
 		// A detach records a detachment, which names a real machine.
-		require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: project.UserID}))
+		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id, UserID: project.UserID}))
 		require.NoError(t, store.AttachProjectDaemon(ctx, repo.ORM(), f.pid, id, "/clone", nil))
 	}
 	return f
