@@ -21,6 +21,9 @@ type Definition struct {
 	// project root scope; non-empty means a nested repo (e.g. "api"). Together
 	// with SkillPath it forms the skill's identity (see Key).
 	Source string
+	// Keywords are the frontmatter `keywords:` search phrases (skill search
+	// scores them like path words); nil when the skill declares none.
+	Keywords []string
 
 	// Claude-compatible fields
 	ArgumentHint           string

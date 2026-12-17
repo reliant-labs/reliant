@@ -1,0 +1,122 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"unicode/utf8"
+)
+
+// Throwaway: writes reliant's skill-search parity fixture from forge's own scorer.
+func TestZZGenReliantParityFixture(t *testing.T) {
+	out := os.Getenv("RELIANT_PARITY_OUT")
+	if out == "" {
+		t.Skip("RELIANT_PARITY_OUT unset")
+	}
+	corpus := []string{
+		"observability/site-speed", "deploy/static-site/seo", "observability/product-analytics",
+		"observability/query/issues", "observability/query", "observability/profiles", "observability/uptime",
+		"observability/heartbeats", "testing/flakes", "testing/code-coverage", "vuln", "api/rate-limit",
+		"deploy/email", "secrets",
+		"ci/gate/uploads", "adopt/mobile-app", "migrations/v1.0.0/connect-errors", "observability/destination/exports",
+		"debug/frontend-logs", "debug/telemetry", "deploy/static-site", "deploy/hosting/cron",
+		"migrations/v1.12.0/tests-capture", "ci/test-report", "migrations/v1.11.0/sbom-vulnerabilities",
+		"ci/extending", "db/generated-orm", "auth/authorization", "deploy/external-secrets",
+	}
+	queries := []string{
+		"speed insights", "slow page loads", "google ranking", "who uses my app", "error tracking",
+		"grouped errors", "sentry", "logs", "tail logs", "pprof", "is my site down", "cron monitoring",
+		"flaky tests", "codecov", "sbom", "rate limiting", "send email", "secret management",
+		"upgrade flaky tests", "flaky tests v1.12.0", "tests-capture", "how do I", "the",
+	}
+	all, err := listForgeShippedSkills()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]skillMeta{}
+	for _, s := range all {
+		byPath[s.Path] = s
+	}
+	type entry struct {
+		Path        string   `json:"path"`
+		Name        string   `json:"name"`
+		Description string   `json:"description"`
+		Keywords    []string `json:"keywords,omitempty"`
+		Migration   bool     `json:"migration,omitempty"`
+		Body        string   `json:"body"`
+	}
+	type hit struct {
+		Path  string `json:"path"`
+		Score int    `json:"score"`
+	}
+	// Each corpus skill is copied, its SKILL.md cut to bodyCap bytes, into a
+	// throwaway project's .forge/skills, so forge's scorer reads exactly the
+	// bytes the fixture carries.
+	const bodyCap = 3000
+	root := t.TempDir()
+	for _, p := range corpus {
+		s, ok := byPath[p]
+		if !ok {
+			t.Fatalf("no skill %s", p)
+		}
+		body, err := s.Body()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(body) > bodyCap {
+			body = body[:bodyCap]
+			for !utf8.Valid(body) {
+				body = body[:len(body)-1]
+			}
+		}
+		dir := filepath.Join(root, ".forge", "skills", p)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", t.TempDir())
+	listed, err := listSkillsAt(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj := map[string]skillMeta{}
+	for _, s := range listed {
+		if s.Scope == SkillScopeProject {
+			proj[s.Path] = s
+		}
+	}
+	var skills []skillMeta
+	var entries []entry
+	total := 0
+	for _, p := range corpus {
+		s, ok := proj[p]
+		if !ok {
+			t.Fatalf("project copy of %s not listed", p)
+		}
+		s.Relevance = byPath[p].Relevance // the shipped note's directory-derived relevance
+		body, err := s.Body()
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += len(body)
+		skills = append(skills, s)
+		entries = append(entries, entry{Path: s.Path, Name: s.Name, Description: s.Description, Keywords: s.Keywords, Migration: s.Relevance == SkillRelevanceMigration, Body: string(body)})
+	}
+	golden := map[string][]hit{}
+	for _, q := range queries {
+		hits := []hit{}
+		for _, r := range searchSkillsIn(skills, q) {
+			hits = append(hits, hit{r.Skill.Path, r.Score})
+		}
+		golden[q] = hits
+	}
+	t.Logf("corpus bodies: %d bytes", total)
+	b, _ := json.MarshalIndent(map[string]any{"corpus": entries, "golden": golden}, "", "  ")
+	if err := os.WriteFile(out, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

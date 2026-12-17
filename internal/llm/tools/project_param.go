@@ -122,6 +122,40 @@ func WorktreeTakesProject(name string) bool {
 	return name == ToolWorktree
 }
 
+// WithSpawnProjectParam is the spawn tool of a group chat's turn, offered
+// `project` beside `worktree`: which of the chat's projects (accepted) the
+// worktree is in. Like every `project`, it is the worker's, not a tool's:
+// spawn is workflow-native (a SchemaOnlyTool), and the workflow reads it from
+// the call's input. Any other tool, a spawn that is not a SchemaOnlyTool (a
+// test's), and a chat with one project are returned as they are.
+func WithSpawnProjectParam(tool Tool, accepted []string) Tool {
+	spawn, ok := tool.(*SchemaOnlyTool)
+	if !ok || spawn.name != ToolSpawn || len(accepted) < 2 || spawn.schemaMap == nil {
+		return tool
+	}
+	props, ok := spawn.schemaMap["properties"].(map[string]any)
+	if !ok {
+		return tool
+	}
+	nextProps := make(map[string]any, len(props)+1)
+	for k, v := range props {
+		nextProps[k] = v
+	}
+	nextProps[ProjectParam] = map[string]any{
+		"type": "string",
+		"enum": append([]string(nil), accepted...),
+		"description": "Group chats only, with `worktree`: the project the worktree is in (the system prompt lists them). " +
+			"Omitted, the worktree is looked up in every one of this chat's projects, the primary first, and a name more than one of them has is refused with the choices; " +
+			"`worktree` as `project/name` picks one too. The sub-agent then works in that project's worktree.",
+	}
+	next := make(map[string]any, len(spawn.schemaMap))
+	for k, v := range spawn.schemaMap {
+		next[k] = v
+	}
+	next["properties"] = nextProps
+	return &SchemaOnlyTool{name: spawn.name, description: spawn.description, schemaMap: next}
+}
+
 // GroupProjectParam is how a group chat's turn offers `project`.
 type GroupProjectParam struct {
 	// Accepted is every value `project` takes, the primary's first.
@@ -136,6 +170,10 @@ type GroupProjectParam struct {
 	// Branches: the chat works on branches, so an edit (EditsFiles) names
 	// the project whose branch it changes.
 	Branches bool
+	// Home, with EveryCall, is the project whose workspace the turn works
+	// in when it is not the primary: an agent spawned into a worktree of
+	// another of the chat's projects. "" is the primary (Accepted[0]).
+	Home string
 }
 
 // WithGroupProjectParam is WithProjectParam for a group chat: `project` is
@@ -233,6 +271,9 @@ func (t projectParamTool) description() (string, bool) {
 	case g == nil:
 		return fmt.Sprintf("Multi-project chats only. Which of this chat's projects the call runs in (the system prompt lists them). "+
 			"Omit it for the primary project, %s. The call runs in that project's main checkout, and `repo` names a repo inside it.", t.primary), false
+	case g.EveryCall && g.Home != "" && g.Home != t.accepted[0]:
+		return which + " Required on every call: you work in a workspace of the project " + g.Home + ", so a call without it could only run there. " +
+			g.Home + "'s calls run in that workspace, another project's in this chat's branch workspace of it (else its main checkout), and `repo` names a repo inside the project.", true
 	case g.EveryCall:
 		return which + " Required on every call: this chat works in a branch workspace of its primary project, " + t.accepted[0] + ", so a call without it could only run there. " +
 			"The primary's calls run in that workspace, another project's in this chat's branch workspace of it (else its main checkout), and `repo` names a repo inside the project.", true

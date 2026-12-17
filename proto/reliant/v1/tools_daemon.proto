@@ -1185,6 +1185,10 @@ message IndexedSkill {
   // the project root scope; otherwise it's the repo's relative path
   // (e.g. "api", "web"). Used to disambiguate same-named skills across repos.
   string source = 16;
+  // keywords are the frontmatter `keywords:` search phrases (forge's, and a
+  // reliant skill's own): the skill tool's search scores them like path
+  // words. Empty from a daemon older than the field.
+  repeated string keywords = 17;
 }
 
 // ProjectDiscovery reports projects discovered by the daemon.
