@@ -142,15 +142,17 @@ type Options struct {
 	// pastes that terminal shows us what the browser actually did.
 	Logger *slog.Logger
 
-	// runFlow runs one OAuth callback flow; nil means oauthcallback.Run.
-	// Unexported: production always lets the provider decide the callback
-	// port. Tests substitute a flow bound to a free port, so they do not
-	// contend for the real Codex port with every other test binary.
+	// runFlow runs one OAuth callback flow; nil means
+	// oauthcallback.RunWithHooks. Unexported: production always lets the
+	// provider decide the callback port. Tests substitute a flow bound to a
+	// free port, so they do not contend for the real Codex port with every
+	// other test binary.
 	runFlow flowRunner
 }
 
-// flowRunner runs one OAuth callback flow to completion or cancellation.
-type flowRunner func(ctx context.Context, authorizeURLTemplate string) (*oauthcallback.Result, error)
+// flowRunner runs one OAuth callback flow to completion or cancellation. The
+// zero Hooks is the fetch transport's flow (the helper opens the browser).
+type flowRunner func(ctx context.Context, authorizeURLTemplate string, hooks oauthcallback.Hooks) (*oauthcallback.Result, error)
 
 // Server is a running helper. Use Start to create one.
 type Server struct {
@@ -290,7 +292,7 @@ func Start(opts Options) (*Server, error) {
 		log:         opts.Logger,
 	}
 	if s.runFlow == nil {
-		s.runFlow = oauthcallback.Run
+		s.runFlow = oauthcallback.RunWithHooks
 	}
 
 	// 127.0.0.1, never 0.0.0.0: this surface starts browsers and hands back
@@ -476,6 +478,12 @@ func (s *Server) handler() http.Handler {
 		s.track(func() { s.handleOAuthStart(w, r) })
 	})
 
+	// The same flow for a browser that cannot fetch this helper at all
+	// (Safari): it NAVIGATES here instead. See handleOAuthAuthorize.
+	mux.HandleFunc("GET /oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
+		s.track(func() { s.handleOAuthAuthorize(w, r) })
+	})
+
 	return mux
 }
 
@@ -523,13 +531,13 @@ func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) {
 		started := time.Now()
 		s.logger().InfoContext(r.Context(), "OAuth flow started", "flow", flowID, "provider", provider)
 
-		result, err := s.runFlow(flowCtx, req.AuthorizeURLTemplate)
+		result, err := s.runFlow(flowCtx, req.AuthorizeURLTemplate, oauthcallback.Hooks{})
 		// Read the cause BEFORE our own cancel below overwrites "still
 		// running" with a plain Canceled.
 		outcome := flowOutcome(err, context.Cause(flowCtx))
 		releaseFlow()
 		cancelFlow(nil)
-		s.logFlowFinished(r.Context(), flowID, provider, outcome, time.Since(started))
+		s.logFlowFinished(r.Context(), flowID, provider, outcome, time.Since(started), "browser_waiting", r.Context().Err() == nil)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -559,6 +567,8 @@ func flowOutcome(err, cause error) string {
 		return flowSuperseded
 	case errors.Is(cause, errHelperShutdown):
 		return flowShutdown
+	case errors.Is(cause, errFlowTimedOut):
+		return flowTimeout
 	case errors.Is(err, context.DeadlineExceeded):
 		return flowTimeout
 	case errors.Is(err, context.Canceled):
@@ -573,18 +583,19 @@ func flowOutcome(err, cause error) string {
 // code, state, result or raw error: callback errors can contain provider-supplied
 // text, including credentials.
 //
-// browser_waiting says whether the page that asked is still connected. false
+// extra carries the transport's own attribute. For POST /oauth/start it is
+// browser_waiting: whether the page that asked is still connected. false
 // means the answer goes nowhere (the tab was closed or navigated away), which
 // is the difference between "the sign-in failed" and "nobody was there to
-// receive it".
-func (s *Server) logFlowFinished(ctx context.Context, flowID uint64, provider, outcome string, took time.Duration) {
-	attrs := []any{
+// receive it". A navigated flow has no waiting request: the browser carried
+// the answer itself, so it says transport=navigation instead.
+func (s *Server) logFlowFinished(ctx context.Context, flowID uint64, provider, outcome string, took time.Duration, extra ...any) {
+	attrs := append([]any{
 		"flow", flowID,
 		"provider", provider,
 		"outcome", outcome,
 		"duration_ms", took.Milliseconds(),
-		"browser_waiting", ctx.Err() == nil,
-	}
+	}, extra...)
 	switch outcome {
 	case flowOK, flowSuperseded, flowShutdown, flowCancelled:
 		s.logger().InfoContext(ctx, "OAuth flow finished", attrs...)
@@ -610,6 +621,8 @@ func providerOf(authorizeURLTemplate string) string {
 		return "claude"
 	case strings.Contains(host, "auth.openai.com"):
 		return "codex"
+	case host == "accounts.google.com":
+		return "antigravity"
 	default:
 		return "other"
 	}

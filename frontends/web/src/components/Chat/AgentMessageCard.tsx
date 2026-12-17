@@ -6,6 +6,7 @@ import { agentMessageSubject } from "../../lib/agentMessageSubject";
 import { cn } from "../../lib/utils";
 import { useOpenRun } from "../runs/useOpenRun";
 import { MarkdownRenderer } from "./MarkdownRenderer";
+import { WaitResultNotice } from "./WaitResultNotice";
 
 /**
  * True for a message another agent wrote (spawn_send and the other mailbox
@@ -55,8 +56,23 @@ interface AgentMessageCardProps {
  */
 export const AgentMessageCard = memo(function AgentMessageCard({
   message,
+  chatId,
   onSelectThread,
 }: AgentMessageCardProps) {
+  // A wait's result is the server's, not an agent's: a notice of its own.
+  if (isWaitResultMessage(message)) return <WaitResultNotice message={message} chatId={chatId} />;
+  return <AgentMailCard message={message} onSelectThread={onSelectThread} />;
+});
+
+/**
+ * True for a wait's result (wait_for): the server writes it into the waiting
+ * thread's own mailbox, so it carries a sender, but no agent wrote it.
+ */
+export function isWaitResultMessage(message: Pick<Message, "sender">): boolean {
+  return message.sender?.kind === AgentMessageKind.WAIT_RESULT;
+}
+
+function AgentMailCard({ message, onSelectThread }: Omit<AgentMessageCardProps, "chatId">) {
   const sender = message.sender;
   const body = useMemo(() => textOf(message), [message]);
   const subject = useMemo(() => agentMessageSubject(sender?.subject, body), [sender?.subject, body]);
@@ -118,4 +134,4 @@ export const AgentMessageCard = memo(function AgentMessageCard({
       </div>
     </div>
   );
-});
+}

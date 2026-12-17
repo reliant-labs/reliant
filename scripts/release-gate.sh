@@ -76,12 +76,12 @@
 #   lint         forge lint --no-fix --skip-frontends, UNSCOPED: golangci
 #                over the module, buf lint, every whole-project lane; then the
 #                static-export and seo lanes by name. The frontends' eslint
-#                and typecheck lanes ran `npm run lint` and `npm run
-#                typecheck`, which webbuild and typecheck already run. Its
-#                lane timings go into the step's `timings`
+#                and typecheck lanes are covered by webbuild's lint and
+#                production renderer build. Its lane timings go into the
+#                step's `timings`
 #   build        go build ./...
-#   webbuild     task build:web:verify (lint, production renderer, artifact verification)
-#   typecheck    frontends/web's `npm run typecheck` (tsgo -b, tests included)
+#   webbuild     task build:web:verify (lint; production renderer, whose `tsc -b`
+#                is the web type-check, tests included; artifact verification)
 #   vet          the model-serialization vettool over ./... (scripts/vet.sh
 #                --model-only): go vet's own analyzers are golangci's govet,
 #                which lint runs over the module
@@ -116,7 +116,7 @@
 #
 # Parts (run --part; CI runs each as its own job, so the gate's wall time is
 # the slowest part, not the sum: ~70 min serial on one runner, 2026-10-30):
-#   static       npm generate docs build webbuild typecheck vet
+#   static       npm generate docs build webbuild vet
 #   lint         npm lint
 #   go           npm test-go     (sharded: --shard I/N; packages balanced on
 #                                 RG_GO_TIMINGS_FROM's record, else
@@ -126,7 +126,7 @@
 # ~220s) run side by side instead of one after another:
 #   generate     npm generate docs
 #   webbuild     npm webbuild
-#   compile      npm build typecheck vet
+#   compile      npm build vet
 # A record needs every step, not a fixed set of parts: static, or generate +
 # webbuild + compile (the RC train's rl-gate.sh runs the four above).
 # npm is in every part: each is a fresh runner that needs node_modules.
@@ -146,17 +146,17 @@
 #   FORGE_BIN          a prebuilt forge (must be the pin; check-forge-generate.sh refuses otherwise)
 set -uo pipefail
 
-STEPS=(npm generate docs lint build webbuild typecheck vet test-go test-web test-electron integration e2e coverage)
+STEPS=(npm generate docs lint build webbuild vet test-go test-web test-electron integration e2e coverage)
 PARTS=(static lint go web)
 declare -A PART_STEPS=(
-  [static]="npm generate docs build webbuild typecheck vet"
+  [static]="npm generate docs build webbuild vet"
   [lint]="npm lint"
   [go]="npm test-go"
   [web]="npm test-web test-electron integration e2e"
   # static, split three ways for CI (header).
   [generate]="npm generate docs"
   [webbuild]="npm webbuild"
-  [compile]="npm build typecheck vet"
+  [compile]="npm build vet"
 )
 # The hotfix gate's steps (release-gate.sh hotfix).
 HOTFIX_STEPS=(npm merge test-go)
@@ -774,7 +774,6 @@ run_step() {
     lint) "$forge_sh" lint --quiet --no-fix --skip-frontends && "$forge_sh" lint --quiet --no-fix --static-export --seo ;;
     build) go build ./... ;;
     webbuild) task build:web:verify ;;
-    typecheck) npm --prefix frontends/web run --silent typecheck ;;
     vet) bash scripts/vet.sh --model-only ./... ;;
     merge)
       # The merge gate against the hotfix's base, every dependent of a change included.

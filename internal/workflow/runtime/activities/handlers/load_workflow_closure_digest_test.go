@@ -15,8 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
@@ -72,8 +72,8 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
-	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	start := func(ref, pin string) (*LoadWorkflowOutput, *db.RunWorkflowSource) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})
@@ -195,7 +195,7 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	create("kid", child)
 	create("sync", parent)
 
-	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	digestOf := func() string {
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "sync", Root: true})
 		require.NoError(t, err)
@@ -262,7 +262,7 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	start := func(ref, pin string) (string, string) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})

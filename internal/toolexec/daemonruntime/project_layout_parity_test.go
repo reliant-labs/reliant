@@ -26,6 +26,10 @@ import (
 
 type storedRecord struct{ record *db.ProjectConfigRecord }
 
+func (storedRecord) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
+	return nil, false, workflowsource.ErrNoPinnedCatalogs
+}
+
 func (s storedRecord) GetProjectWorkflowsJSON(context.Context, string) (*string, error) {
 	return s.record.ProjectWorkflowsJSON, nil
 }

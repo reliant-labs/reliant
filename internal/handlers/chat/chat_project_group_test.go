@@ -17,9 +17,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/ptr"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // groupStartEnv is newStartDaemonEnv with the project group deps wired, three
@@ -186,7 +186,7 @@ func TestStartChatOnGroupNeverWorksInASharedProject(t *testing.T) {
 	f := viewertest.New(t, repo)
 	o := repo.ORM()
 	svc := &Service{deps: Deps{
-		Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+		Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 		ProjectGroups: store.NewProjectGroupExtStore(o),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
 	}}

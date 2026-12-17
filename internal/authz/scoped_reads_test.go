@@ -93,6 +93,10 @@ var userScopedReads = map[string]string{
 	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
 	"ListVisibilityOverrides": readPersonal,
 
+	// The registration resolver authorizes each match with CanWriteMachine
+	// and additionally restricts adoption to the credential's org.
+	"ListDaemonsByMachineFingerprint": readCallersFilter,
+
 	"IsDaemonAttached":                  readOrgless,
 	"ListAttachedDaemonIDsForUser":      readOrgless,
 	"ListDaemonLocalModels":             readOrgless,

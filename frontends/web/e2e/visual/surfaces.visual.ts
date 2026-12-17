@@ -1157,6 +1157,15 @@ const SURFACES: Surface[] = [
     ready: (page) => page.getByText("This control plane doesn't store test runs yet").first(),
     harness: { overlays: ['tests-unimplemented'] },
   },
+  {
+    // Tests › Cost: lanes and tests by their share of CI time, and the costly ones that caught
+    // nothing (src/fixtures/shop/overlays/testsCost.ts; shop's story ranks no CI cost).
+    name: 'shell-tests-cost',
+    path: '/forge/p/shop/tests/cost',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('tests-cost-lanes'),
+    harness: { overlays: ['tests-cost'] },
+  },
 ]
 
 /**

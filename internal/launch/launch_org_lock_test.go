@@ -7,9 +7,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/stretchr/testify/require"
-
-	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A launch takes its owner's org lock shared: one owner's launches only need
@@ -18,7 +17,7 @@ import (
 // the same owner ahead of it (a burst of that owner's trigger fires).
 func TestLaunchDoesNotQueueBehindTheOwnersOtherLaunch(t *testing.T) {
 	repo, _, projectID, _ := launchFixture(t)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	params := mockModelParams(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -62,7 +61,7 @@ func TestLaunchDoesNotQueueBehindTheOwnersOtherLaunch(t *testing.T) {
 // backfill, a project move) and never writes across one.
 func TestLaunchWaitsForTheOrgLocksExclusiveHolder(t *testing.T) {
 	repo, _, projectID, _ := launchFixture(t)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	params := mockModelParams(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

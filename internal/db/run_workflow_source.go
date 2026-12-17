@@ -52,7 +52,7 @@ type RunWorkflowSource struct {
 	Kind RunSourceKind `json:"kind"`
 	// CatalogPin names the catalog snapshot every load of the run resolves
 	// its project workflows and presets against (workflow_catalog_snapshots;
-	// db.Repo.PinProjectCatalog). Empty for RunSourceNone.
+	// catalogpin.Service.PinProjectCatalog). Empty for RunSourceNone.
 	CatalogPin string `json:"catalog_pin,omitempty"`
 	// DaemonID is the machine whose files the catalog holds
 	// (RunSourceMachine only).

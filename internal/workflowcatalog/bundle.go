@@ -521,6 +521,10 @@ func (r *candidateResolver) GetProjectMachinePresetsJSON(context.Context, string
 	return nil, false, nil
 }
 
+func (r *candidateResolver) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
+	return nil, false, nil
+}
+
 func (r *candidateResolver) WorkflowSourceDiagnostic(context.Context, string, string, string) (string, error) {
 	return "", nil
 }
