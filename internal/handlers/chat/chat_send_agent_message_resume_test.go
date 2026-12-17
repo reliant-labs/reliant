@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -190,7 +191,7 @@ func TestSendAgentMessage_StoppedSubAgentOfAStoppedParentSaysToResumeTheParentFi
 	stopSubAgent(t, repo, ctx, fx, db.ThreadStatusFailed, db.Failed())
 	now := time.Now().UTC()
 	grandchild := uuid.NewString()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: grandchild, ChatID: fx.chatID, ParentThreadID: &fx.childThreadID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusFailed, CreatedAt: now, WorkflowID: &grandchild,
 	})

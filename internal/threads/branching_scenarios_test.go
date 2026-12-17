@@ -67,7 +67,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 	})
 	require.NoError(e.t, err)
 
-	_, err = e.repo.CreateThread(e.ctx, &db.Thread{
+	_, err = rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -212,7 +212,7 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	require.NoError(e.t, err)
 
 	// Create child thread pointing to parent
-	_, err = e.repo.CreateThread(e.ctx, &db.Thread{
+	_, err = rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{
 		ID:              childThreadID,
 		ChatID:          childChatID,
 		ParentThreadID:  &parentThreadID,

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -114,7 +115,7 @@ func setupAbsorbFixture(t *testing.T, repo *db.Repo, userID string, status db.Wo
 		State: db.ChatStateIdle, WorkflowID: &rootThreadID, WorkflowName: &workflowName,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: rootThreadID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})

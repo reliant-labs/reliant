@@ -9,6 +9,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +24,7 @@ func TestRetryDiscardsFailedAttemptNotification(t *testing.T) {
 	now := time.Now().UTC()
 	chatID := "messagewrite-retry-test"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "test-user", ProjectID: "test-project", CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	var notifications, attempts int
 	repo.SetUpdateNotifiers(nil, func(string, int64, db.ChatUpdate) { notifications++ })

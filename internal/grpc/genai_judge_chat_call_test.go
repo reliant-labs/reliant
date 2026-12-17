@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -145,7 +146,7 @@ func newJudgeFixture(t *testing.T) *judgeFixture {
 			ID: c.id, Title: c.id, ProjectID: storetest.SeedProjectID, UserID: "bob", OrgID: &org,
 			CreatedAt: f.base, UpdatedAt: f.base, LastActive: f.base,
 		}))
-		_, err := f.env.Repo.CreateThread(ctx, &core.Thread{ID: c.id + "-main", ChatID: c.id, Origin: core.ThreadOriginMain, CreatedAt: f.base})
+		_, err := rowreads.Of(f.env.Repo).CreateThread(ctx, &core.Thread{ID: c.id + "-main", ChatID: c.id, Origin: core.ThreadOriginMain, CreatedAt: f.base})
 		require.NoError(t, err)
 		_, err = f.env.Repo.CreateContextWindow(ctx, &core.ContextWindow{ID: c.id + "-cw", ThreadID: c.id + "-main", CreatedAt: f.base})
 		require.NoError(t, err)

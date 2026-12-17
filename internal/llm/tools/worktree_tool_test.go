@@ -684,7 +684,7 @@ func (f *worktreeToolFixture) bindSubAgent(t *testing.T, wt *db.Worktree, runs .
 	threadID = uuid.NewString()
 	parent := f.chatID
 	at := time.Now().Add(-time.Hour)
-	_, err := f.repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: f.chatID, ParentThreadID: &parent, WorktreeID: &wt.ID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: at,
 	})

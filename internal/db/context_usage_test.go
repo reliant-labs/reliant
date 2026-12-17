@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // TestGetContextUsage_AgreesWithTheGeneralWalk pins GetContextUsage's one-read
@@ -37,7 +38,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		ID: chatID, Title: "usage", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: parent, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: parent, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = repo.CreateContextWindow(ctx, &ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
 	require.NoError(t, err)
@@ -55,7 +56,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		require.NoError(t, repo.CreateMessage(ctx, msg))
 	}
 
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: child, ChatID: chatID, ParentThreadID: &parent,
 		ForkAtMessageID: messageIDAtOrdinal(t, ctx, repo, parentCW, 3), CreatedAt: now,
 	})

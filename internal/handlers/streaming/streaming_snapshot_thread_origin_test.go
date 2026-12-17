@@ -50,10 +50,10 @@ func TestChatSnapshot_ThreadUpdateCarriesOriginFromThreadsTable(t *testing.T) {
 		ID: chatID, Title: "spawns", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	spawnTitle := "Fix blank pause screen"
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Title: &spawnTitle, Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -119,9 +119,9 @@ func TestChatSnapshot_ThreadUpdateUsesThreadsTableLifecycle(t *testing.T) {
 		ID: chatID, Title: "completed spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		WorkflowID: &spawnWorkflowID, Title: &threadTitle,
 		Origin: db.ThreadOriginSpawn, CreatedAt: now,
@@ -181,9 +181,9 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredOrigin(t *testing.T) {
 		ID: chatID, Title: "forks", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Origin: db.ThreadOriginNode, CreatedAt: now,
 	})

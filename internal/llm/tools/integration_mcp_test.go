@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/mcp/serverclient/mcptest"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -147,7 +148,7 @@ func (e *googleE2E) newRun() string {
 	now := time.Now().UTC()
 	id := uuid.NewString()
 	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{ID: id, Title: "t", ProjectID: "test-project", UserID: e.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := e.userID
 	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "builtin://agent", Thread: id, Status: db.Active(), CreatedAt: now, OwnerUserID: &owner}))

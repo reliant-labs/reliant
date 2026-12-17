@@ -15,7 +15,7 @@ import (
 func insertTestThreadForWorkflow(t *testing.T, repo *Repo, id, chatID, workflowID string, status ThreadStatus) {
 	t.Helper()
 	wfID := workflowID
-	if _, err := repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{
 		ID:         id,
 		ChatID:     chatID,
 		WorkflowID: &wfID,
@@ -155,7 +155,7 @@ func TestCascadeTerminalStatusToThreadSubtree_FailClosed(t *testing.T) {
 
 	alreadyDoneID := "th-fc-already-done"
 	completedAt := time.Now()
-	if _, err := repo.CreateThread(ctx, &Thread{
+	if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: alreadyDoneID, ChatID: chatID, WorkflowID: &rootID,
 		CreatedAt: time.Now(), Status: ThreadStatusFailed, CompletedAt: &completedAt,
 	}); err != nil {

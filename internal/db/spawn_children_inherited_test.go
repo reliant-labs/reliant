@@ -38,7 +38,7 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 	f.t.Helper()
 	thread.CreatedAt = f.now
 	thread.Status = ThreadStatusRunning
-	_, err := f.repo.CreateThread(f.ctx, thread)
+	_, err := store.InsertThread(f.ctx, f.repo.ORM(), thread)
 	require.NoError(f.t, err)
 	_, err = f.repo.CreateContextWindow(f.ctx, &ContextWindow{
 		ID: thread.ChatID + ":" + thread.ID + ":0", ThreadID: thread.ID, CreatedAt: f.now,

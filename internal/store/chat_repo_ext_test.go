@@ -278,7 +278,7 @@ func TestChatListAndSearch(t *testing.T) {
 	}
 
 	// Search matches the title, or the text of a message in the chat.
-	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-l-1", ChatID: "l-1", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, &core.Thread{ID: "thread-l-1", ChatID: "l-1", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 	if _, err := env.Repo.SaveMessageToThread(ctx, "l-1", "thread-l-1", 1, "a NEEDLE? no: a needle in a message", nil, nil, nil); err != nil {
@@ -363,7 +363,7 @@ func TestSearchChatsIgnoresCaseAndMatchesLiterally(t *testing.T) {
 			t.Fatalf("InsertChat(%s): %v", id, err)
 		}
 	}
-	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-s", ChatID: "s-message", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, &core.Thread{ID: "thread-s", ChatID: "s-message", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 	if _, err := env.Repo.SaveMessageToThread(ctx, "s-message", "thread-s", 1, "Fixed the 100% CPU bug in Make_File", nil, nil, nil); err != nil {

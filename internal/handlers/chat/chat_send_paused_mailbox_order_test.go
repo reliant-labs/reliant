@@ -184,7 +184,7 @@ func TestSendMessage_PausedSendIgnoresOtherThreadsMailbox(t *testing.T) {
 	service, _ := newPausedSendService(repo, succeedingPauseController{})
 
 	otherThread := uuid.NewString()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: otherThread, ChatID: fx.chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: time.Now().UTC(),
 	})

@@ -22,7 +22,7 @@ func TestMessageWriteCommitRollbackAndIdempotency(t *testing.T) {
 	now := time.Now().UTC()
 	chatID := "messagewrite-transaction-test"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "test-user", ProjectID: "test-project", CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	var notifications int
 	repo.SetUpdateNotifiers(nil, func(string, int64, db.ChatUpdate) { notifications++ })

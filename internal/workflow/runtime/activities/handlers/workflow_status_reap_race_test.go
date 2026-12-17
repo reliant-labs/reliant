@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -196,7 +197,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 				WorkflowName: "builtin://agent", Thread: childWorkflowID,
 				Status: db.Active(), CreatedAt: time.Now(),
 			}))
-			_, err := h.Repo().CreateThread(ctx, &db.Thread{
+			_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 				ID: childWorkflowID, ChatID: chatID, WorkflowID: &childWorkflowID,
 				ParentThreadID: &parentID, CreatedAt: time.Now(), Status: db.ThreadStatusRunning,
 			})

@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
@@ -159,7 +160,7 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 	require.NoError(h.t, err)
 
 	// Create default thread with ID = chatID (standard pattern)
-	_, err = h.repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.repo).CreateThread(ctx, &db.Thread{
 		ID:     chatID,
 		ChatID: chatID,
 	})
@@ -174,7 +175,7 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 	require.NoError(h.t, err)
 
 	// Create legacy "0" thread for backward compatibility with tests using Thread: "0"
-	_, err = h.repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.repo).CreateThread(ctx, &db.Thread{
 		ID:     "0",
 		ChatID: chatID,
 	})
@@ -264,7 +265,7 @@ func (h *IdempotencyTestHelper) CreateTestThreadAndContextWindow(ctx context.Con
 		ID:     threadID,
 		ChatID: chatID,
 	}
-	_, _ = h.repo.CreateThread(ctx, thread) // Ignore error - thread may already exist
+	_, _ = rowreads.Of(h.repo).CreateThread(ctx, thread) // Ignore error - thread may already exist
 
 	// Create context window (may already exist)
 	contextWindowID := chatID + ":" + threadID + ":0"
@@ -336,6 +337,6 @@ func (h *IdempotencyTestHelper) CreateTestThread(ctx context.Context, chatID, th
 		ID:     threadID,
 		ChatID: chatID,
 	}
-	_, err := h.repo.CreateThread(ctx, thread)
+	_, err := rowreads.Of(h.repo).CreateThread(ctx, thread)
 	require.NoError(h.t, err)
 }

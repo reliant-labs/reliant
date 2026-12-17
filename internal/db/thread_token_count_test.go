@@ -13,8 +13,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/stretchr/testify/require"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // messageIDAtOrdinal resolves the message with the given ordinal in the given
@@ -63,7 +65,7 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread with no messages
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -110,7 +112,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -173,7 +175,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -280,7 +282,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -368,7 +370,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        parentThread,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -403,7 +405,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	}
 
 	// Create child thread forked at ordinal 3
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:              childThread,
 		ChatID:          chatID,
 		ParentThreadID:  &parentThread,
@@ -457,7 +459,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	require.NoError(t, err)
 
 	// Thread A (root)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadA,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -491,7 +493,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	}
 
 	// Thread B (forked from A at ordinal 2)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:              threadB,
 		ChatID:          chatID,
 		ParentThreadID:  &threadA,
@@ -527,7 +529,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	}
 
 	// Thread C (forked from B at ordinal 4)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:              threadC,
 		ChatID:          chatID,
 		ParentThreadID:  &threadB,
@@ -590,7 +592,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        parentThread,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -667,7 +669,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create child thread forked at ordinal 3 (user message)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:              childThread,
 		ChatID:          chatID,
 		ParentThreadID:  &parentThread,
@@ -715,7 +717,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread that references itself as parent (invalid but testing guard)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:             threadID,
 		ChatID:         chatID,
 		ParentThreadID: &threadID, // Self-reference!
@@ -786,7 +788,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -883,7 +885,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        parentThread,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -946,7 +948,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	}
 
 	// Create child thread forked at ordinal 5 (in post-compaction context)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:              childThread,
 		ChatID:          chatID,
 		ParentThreadID:  &parentThread,
@@ -1012,7 +1014,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread in parent conversation
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        parentThread,
 		ChatID:    parentChatID,
 		CreatedAt: time.Now(),
@@ -1046,7 +1048,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	}
 
 	// Create child thread in DIFFERENT conversation, forked from parent
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:              childThread,
 		ChatID:          childChatID, // Different conversation
 		ParentThreadID:  &parentThread,
@@ -1126,7 +1128,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -1188,7 +1190,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),

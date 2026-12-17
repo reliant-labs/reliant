@@ -554,7 +554,7 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 			ID: id, Title: id, ProjectID: otherProject, UserID: otherUser, WorkflowName: &wf, WorkflowID: &wid,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		_, err := f.repo.CreateThread(otherCtx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+		_, err := rowreads.Of(f.repo).CreateThread(otherCtx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 		require.NoError(t, err)
 		require.NoError(t, f.repo.CreateWorkflow(otherCtx, &db.Workflow{
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
@@ -660,7 +660,7 @@ func TestListInbox_ExcludesItemsWhoseProjectWasDeleted(t *testing.T) {
 			ID: id, Title: id, ProjectID: gone, UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+		_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 		require.NoError(t, err)
 		require.NoError(t, f.repo.CreateWorkflow(f.ctx, &db.Workflow{
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
@@ -717,7 +717,7 @@ func TestListInbox_ProjectScopeAndOtherProjectsCount(t *testing.T) {
 		ID: "c-there", Title: "there", ProjectID: second, UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: "c-there", ChatID: "c-there", CreatedAt: now})
+	_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: "c-there", ChatID: "c-there", CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, f.repo.CreateWorkflow(f.ctx, &db.Workflow{
 		ID: "c-there", ChatID: "c-there", WorkflowName: wf, Thread: "c-there", Status: db.Active(), CreatedAt: now,

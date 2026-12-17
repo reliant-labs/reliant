@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -122,7 +123,7 @@ func TestWorkflowStatus_ChildWorkflowUpdatesExistingWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	// Pre-create child thread (simulating parent's V2_CreateWorkflowWithThread)
-	_, err = h.Repo().CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID:         childWorkflowID,
 		ChatID:     chatID,
 		Title:      ptr.Of("Sub-Agent Task"),
@@ -393,7 +394,7 @@ func TestWorkflowStatus_ChildWorkflowAlreadyRunningNoOp(t *testing.T) {
 	require.NoError(t, err)
 
 	// Pre-create child thread
-	_, err = h.Repo().CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID:         childWorkflowID,
 		ChatID:     chatID,
 		WorkflowID: &childWorkflowID,

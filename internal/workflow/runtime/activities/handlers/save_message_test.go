@@ -816,7 +816,7 @@ func TestSaveMessageOrdinalSequencing(t *testing.T) {
 
 	// Create thread "0.0" for the independent ordinals subtest
 	parentThread := "0"
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID:             "0.0",
 		ChatID:         chatID,
 		ParentThreadID: &parentThread,

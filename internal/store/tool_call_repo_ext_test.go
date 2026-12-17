@@ -273,7 +273,7 @@ func spawnTree(t *testing.T, f *msgFixture) {
 	}
 	thread := func(id string, origin core.ThreadOrigin, status core.ThreadStatus) {
 		t.Helper()
-		if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: f.chat, Origin: origin, Status: status, CreatedAt: t0, Title: sp("title " + id)}); err != nil {
+		if _, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: id, ChatID: f.chat, Origin: origin, Status: status, CreatedAt: t0, Title: sp("title " + id)}); err != nil {
 			t.Fatalf("thread %s: %v", id, err)
 		}
 	}

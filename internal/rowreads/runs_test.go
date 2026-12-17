@@ -24,7 +24,7 @@ func seedRun(t *testing.T, repo *db.Repo, id, user string) {
 		ID: id, ProjectID: "p-" + id, UserID: user, WorkflowID: &id, WorkflowName: &name,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, store.InsertWorkflowIfAbsent(ctx, repo.ORM(), &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: name, Thread: id, Status: db.Active(), CreatedAt: now,

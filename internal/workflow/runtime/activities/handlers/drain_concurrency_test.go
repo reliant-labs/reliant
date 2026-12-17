@@ -99,7 +99,7 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 	threadIDs := make([]string, threadsInChat)
 	for i := range threadIDs {
 		threadIDs[i] = uuid.New().String()
-		_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: threadIDs[i], ChatID: chatID})
+		_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: threadIDs[i], ChatID: chatID})
 		require.NoError(t, err)
 		_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{
 			ID:       chatID + ":" + threadIDs[i] + ":0",

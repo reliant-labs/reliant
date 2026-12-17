@@ -672,7 +672,7 @@ func (r *Repo) getMaxContextSequenceInThread(ctx context.Context, threadID strin
 
 	// No local context_windows yet - check if this is a forked thread via Thread record
 	// If so, inherit the parent's context_sequence at the fork point
-	threadRecord, _, err := r.GetThreadWithParent(ctx, threadID)
+	threadRecord, _, err := store.GetThreadWithParent(ctx, r.ORM(), threadID)
 	if err != nil {
 		logging.DebugContext(ctx, "[GetMaxContextSequenceInThread] Error getting thread, defaulting to 0",
 			"threadID", threadID,
@@ -1729,7 +1729,7 @@ func (r *Repo) threadTokenCount(ctx context.Context, thread string, maxSeq *int6
 	}
 
 	// Get the Thread record to find chat_id and fork metadata
-	threadRecord, _, err := r.GetThreadWithParent(ctx, thread)
+	threadRecord, _, err := store.GetThreadWithParent(ctx, r.ORM(), thread)
 	if err != nil {
 		// Thread not found - try querying messages directly using thread as both chat_id and thread
 		// This handles legacy data where Thread records may not exist
@@ -1895,7 +1895,7 @@ func (r *Repo) resolveThreadCompactionThreshold(ctx context.Context, thread stri
 	}
 
 	// No local token-bearing message — follow fork inheritance like GetThreadTokenCount.
-	threadRecord, _, err := r.GetThreadWithParent(ctx, thread)
+	threadRecord, _, err := store.GetThreadWithParent(ctx, r.ORM(), thread)
 	if err != nil || threadRecord.ParentThreadID == nil || threadRecord.ForkAtMessageID == nil {
 		return models.UnknownModelCompactionFloor
 	}
@@ -2266,51 +2266,6 @@ func (r *Repo) DeleteWorkflowCheckpoint(ctx context.Context, workflowID string) 
 
 // ==================== Threads ====================
 // First-class entity for thread hierarchy and fork relationships
-
-// CreateThread inserts the thread. Thread.Origin (main/spawn/fork/node) is a
-// stored column, not re-derived
-// at read time from a workflow row's spawned_by_node_id sentinel -- see
-// core.ThreadOrigin and 20260729000000_add_origin_to_threads.sql.
-func (r *Repo) CreateThread(ctx context.Context, thread *Thread) (*Thread, error) {
-	if thread == nil {
-		return nil, fmt.Errorf("thread cannot be nil")
-	}
-	if thread.ID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	if thread.ChatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.InsertThread(ctx, r.ORM(), thread)
-}
-
-func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.GetRootThread(ctx, r.ORM(), chatID)
-}
-
-func (r *Repo) GetThreadWithParent(ctx context.Context, id string) (*Thread, *string, error) {
-	if id == "" {
-		return nil, nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetThreadWithParent(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListThreadsByConversation(ctx context.Context, chatID string) ([]*Thread, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.ListThreadsByConversation(ctx, r.ORM(), chatID)
-}
-
-func (r *Repo) UpdateThreadWorkflow(ctx context.Context, threadID, workflowID string) (*Thread, error) {
-	if threadID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.UpdateThreadWorkflow(ctx, r.ORM(), threadID, workflowID)
-}
 
 func (r *Repo) UpdateThreadStatus(ctx context.Context, threadID string, status ThreadStatus, completedAt *time.Time) (*Thread, error) {
 	if threadID == "" {

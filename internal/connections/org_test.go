@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -76,7 +77,7 @@ func (e *env) newRunInOrg(userID, orgID string) string {
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: userID, OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
 	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{

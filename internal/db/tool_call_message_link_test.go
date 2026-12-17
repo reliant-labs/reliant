@@ -31,7 +31,7 @@ func seedToolCallBlock(t *testing.T, repo *Repo, ctx context.Context, toolCallID
 		ID: chatID, Title: "link", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = repo.CreateContextWindow(ctx, &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)

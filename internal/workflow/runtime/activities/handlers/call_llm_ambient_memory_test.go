@@ -261,7 +261,7 @@ func TestCallLLM_ExcludeAmbientMemoryDurableRecovery(t *testing.T) {
 	// parent, even before that child's first successful provider call.
 	parentID := chat.ID
 	childID := uuid.NewString()
-	_, err = h.Repo().CreateThread(ctx, &db.Thread{ID: childID, ChatID: chat.ID, ParentThreadID: &parentID, Status: db.ThreadStatusFailed})
+	_, err = rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childID, ChatID: chat.ID, ParentThreadID: &parentID, Status: db.ThreadStatusFailed})
 	require.NoError(t, err)
 	_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: chat.ID + ":" + childID + ":0", ThreadID: childID, Sequence: 0})
 	require.NoError(t, err)
@@ -320,14 +320,14 @@ func TestCallLLM_ExcludeAmbientMemoryIncompleteLineageNoProviderRequest(t *testi
 			switch kind {
 			case "missing grandparent":
 				id := uuid.NewString()
-				_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: id, ChatID: chat.ID, ParentThreadID: &parent})
+				_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: id, ChatID: chat.ID, ParentThreadID: &parent})
 				require.NoError(t, err)
 				parent = id
 			case "self cycle":
 				parent = chat.ID
 			case "two node cycle":
 				id := uuid.NewString()
-				_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: id, ChatID: chat.ID, ParentThreadID: &chat.ID})
+				_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: id, ChatID: chat.ID, ParentThreadID: &chat.ID})
 				require.NoError(t, err)
 				parent = id
 			case "depth limit":
@@ -340,7 +340,7 @@ func TestCallLLM_ExcludeAmbientMemoryIncompleteLineageNoProviderRequest(t *testi
 						p := parent
 						link = &p
 					}
-					_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: id, ChatID: chat.ID, ParentThreadID: link})
+					_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: id, ChatID: chat.ID, ParentThreadID: link})
 					require.NoError(t, err)
 					parent = id
 				}

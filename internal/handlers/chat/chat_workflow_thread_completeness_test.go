@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -75,7 +76,7 @@ func seedChatForThreadTree(t *testing.T, repo *db.Repo, ctx context.Context, use
 // seedThread inserts a thread row, discarding the echoed row the repo returns.
 func seedThread(t *testing.T, repo *db.Repo, ctx context.Context, thread *db.Thread) {
 	t.Helper()
-	_, err := repo.CreateThread(ctx, thread)
+	_, err := rowreads.Of(repo).CreateThread(ctx, thread)
 	require.NoError(t, err)
 }
 

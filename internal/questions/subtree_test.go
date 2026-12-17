@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -67,7 +68,7 @@ func (c *questionTree) thread(id string, parent *string) {
 	if parent != nil {
 		th.Origin, th.Status = db.ThreadOriginSpawn, db.ThreadStatusRunning
 	}
-	_, err := c.repo.CreateThread(ctx, th)
+	_, err := rowreads.Of(c.repo).CreateThread(ctx, th)
 	require.NoError(c.t, err)
 	var parentRun *string
 	if parent != nil {
