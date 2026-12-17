@@ -5297,7 +5297,6 @@ func executeToolsWithSpawnSupport(
 		} else if len(spawnConfigs) > 1 {
 			resultCh := workflow.NewChannel(gCtx)
 			for _, cfg := range spawnConfigs {
-				cfg := cfg // Capture loop variable
 				workflow.Go(gCtx, func(spawnCtx workflow.Context) {
 					result := dispatchSpawnBackground(spawnCtx, cfg, rtx.ProjectPath, rtx.ChatID, rtx.WorkflowID, rtx.Thread, workflowInputs, childTracker, makeThreadPauseCtrl, threadInterruptFactory)
 					resultCh.Send(spawnCtx, result)

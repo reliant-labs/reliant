@@ -324,12 +324,13 @@ func TestUsageMeter_RequestsInOneActivityAreDistinctAndNeverCollideWithChatTurns
 	var ids []string
 	rows, err := h.DB().Query(`SELECT id FROM llm_call_usage ORDER BY id`)
 	require.NoError(t, err)
+	defer rows.Close()
 	for rows.Next() {
 		var id string
 		require.NoError(t, rows.Scan(&id))
 		ids = append(ids, id)
 	}
-	rows.Close()
+	require.NoError(t, rows.Err())
 	require.Len(t, ids, 3, "two compaction requests and one title request: %v", ids)
 	seen := map[string]bool{}
 	for _, id := range ids {

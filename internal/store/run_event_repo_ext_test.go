@@ -169,6 +169,9 @@ func TestRunEventLifecycle(t *testing.T) {
 		}
 		left = append(left, id)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if want := []string{"bare", ids[2], ids[3]}; fmt.Sprint(left) != fmt.Sprint(want) {
 		t.Fatalf("rows left after pruning = %v, want %v", left, want)
 	}

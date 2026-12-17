@@ -19,9 +19,16 @@ linters:
   
   # Enable additional industry-standard linters
   enable:
-    - gosec        # Security-focused linter
-    - revive       # Extensible linter, golint replacement
-    - forbidigo    # Typed-config guardrail (forge.yaml config.enforce_typed_access: error)
+    - gosec         # Security-focused linter
+    - revive        # Extensible linter, golint replacement
+    - forbidigo     # Typed-config guardrail (forge.yaml config.enforce_typed_access: error)
+    - nilnesserr    # Returning a nil error after checking a different, non-nil one
+    - durationcheck # Multiplying two time.Durations (almost always a unit bug)
+    - wastedassign  # Assignments whose value is overwritten or never read
+    - sqlclosecheck # sql.Rows/Stmt closed by defer, so an early return cannot leak a connection
+    - rowserrcheck  # rows.Err() checked after iterating, so a mid-scan failure is not read as "no more rows"
+    - copyloopvar   # Per-iteration loop-variable copies that Go 1.22+ makes redundant
+    - misspell      # Common English misspellings in comments, strings and identifiers
   
   # Exclusions for paths
   exclusions:
@@ -205,6 +212,14 @@ linters:
         - os.Setenv
         - (*os.Process).Kill
     
+    misspell:
+      # Words of this codebase, not typos: "signins" is the sign-ins
+      # dashboard's shipped id (users/signins-by-method), and "strat" is the
+      # GTM code's abbreviation of strategy (strat-1 ids, strat variables).
+      ignore-rules:
+        - signins
+        - strat
+
     revive:
       rules:
         # Disable overly pedantic rules

@@ -69,7 +69,6 @@ func RefusedToday(today connect.Code) []connect.Code {
 func RunIsolation(t *testing.T, f *Fixture, svc any, cases []IsolationCase) {
 	t.Helper()
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.Name, func(t *testing.T) {
 			if len(tc.Want) == 0 {
 				t.Fatalf("viewertest: case %q lists no accepted code", tc.Name)
