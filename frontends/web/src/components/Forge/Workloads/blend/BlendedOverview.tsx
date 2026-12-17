@@ -29,6 +29,11 @@
  *
  * Never "select one project": an app is narrowed with the filter, and each
  * tag opens that app's own page.
+ *
+ * ONE APP SHOWN (the filter, or the only app deployed in the environment):
+ * the page is that app's Overview, so it names no app on each item. No tags,
+ * no one-row "Requests by app", the environment's own name on its cell; the
+ * header already says which app it is.
  */
 
 import { useMemo, type ReactNode } from "react";
@@ -124,6 +129,10 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
   const orgId = org.orgId ?? null;
   const all = scope.env === ENV_ALL;
   const where = all ? "all environments" : scope.env;
+  // One app shown: its items need no tag (the module comment). The same rule as
+  // the other blended pages' blendTagged (Console/blend/blendScope.tsx): tags
+  // only when more than one app is shown.
+  const solo = scope.shown.length <= 1;
   // The console's app: where a link to the blended page of another kind goes (the shell keeps the group).
   const focus = params.project ?? scope.shown[0]?.app ?? apps[0]?.app ?? "";
 
@@ -203,14 +212,14 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
         )
       ) : (
         <>
-          <BlendedDeploys deploys={deploys} hrefOf={(app, run) => appHref(app, { kind: "releases" }, { env: run.env, deploy: run.id })} />
-          <BlendedEnvStrip scope={scope} hrefOf={(app, env) => appHref(app, { kind: "overview" }, { env })} />
+          <BlendedDeploys deploys={deploys} solo={solo} hrefOf={(app, run) => appHref(app, { kind: "releases" }, { env: run.env, deploy: run.id })} />
+          <BlendedEnvStrip scope={scope} solo={solo} hrefOf={(app, env) => appHref(app, { kind: "overview" }, { env })} />
           <div className="space-y-4">
             {/* The requests over the group: its links (the alerts) stay in the group. */}
             <GroupLinks>
               <HealthStrip scope={redScope} range={scope.range} environments={environments} envId={null} alertsHref={groupHref({ kind: "obs-view", view: "alerts" })} />
             </GroupLinks>
-            <RequestsByApp shown={scope.shown} signals={signals.results} alerts={alerts.data ?? []} hrefOf={(app) => appHref(app, { kind: "overview" })} />
+            {!solo && <RequestsByApp shown={scope.shown} signals={signals.results} alerts={alerts.data ?? []} hrefOf={(app) => appHref(app, { kind: "overview" })} />}
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-6">
@@ -247,7 +256,7 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
                                 releaseHref={releaseHref}
                                 rollback={result.rollback}
                                 rollbackColumn
-                                tag={<AppTag app={app} href={appHref(app, { kind: "overview" })} />}
+                                tag={solo ? undefined : <AppTag app={app} href={appHref(app, { kind: "overview" })} />}
                                 forgeProject={app.app}
                                 envChoices={result.envs.map((env) => env.name)}
                                 testKey={`${app.app}-${item.key}`}
@@ -261,23 +270,25 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
                   {scope.shown.map((app) => (
                     // Each app's Tests rows, under its tag; nothing at all where it has none.
                     <div key={app.key} className="hidden has-[ul]:block" data-testid={`overview-attention-tests-${app.app}`}>
-                      <div className="pt-4">
-                        <AppTag app={app} href={testsPath(app.app)} />
-                      </div>
+                      {!solo && (
+                        <div className="pt-4">
+                          <AppTag app={app} href={testsPath(app.app)} />
+                        </div>
+                      )}
                       <TestsAttentionRows project={app.app} />
                     </div>
                   ))}
                 </Section>
               </LandingCard>
               <LandingCard testId="overview-card-services">
-                <BlendedServices shown={scope.shown} signals={signals.results} allHref={groupHref({ kind: "services" })} hrefOf={appHref} />
+                <BlendedServices shown={scope.shown} solo={solo} signals={signals.results} allHref={groupHref({ kind: "services" })} hrefOf={appHref} />
               </LandingCard>
             </div>
             <aside className="min-w-0 space-y-6" aria-label="Releases and tests" data-testid="overview-rail">
               <LandingCard testId="overview-card-releases">
-                <RecentReleasesAcross shown={scope.shown} names={names} allHref={groupHref({ kind: "releases" })} hrefOf={appHref} />
+                <RecentReleasesAcross shown={scope.shown} solo={solo} names={names} allHref={groupHref({ kind: "releases" })} hrefOf={appHref} />
               </LandingCard>
-              <TestsByApp shown={scope.shown} names={names} allHref={groupHref({ kind: "tests" })} />
+              <TestsByApp shown={scope.shown} solo={solo} names={names} allHref={groupHref({ kind: "tests" })} />
             </aside>
           </div>
         </>
@@ -305,7 +316,7 @@ function failedDeploySubject(run: DeployRun): AskSubject {
 }
 
 /** Every app's deploys in flight or failed (DeployRunsBanner's rows), each tagged; nothing at all when there is none. */
-function BlendedDeploys({ deploys, hrefOf }: { deploys: Tagged<DeployRun>[]; hrefOf: (app: SeveralApp, run: DeployRun) => string }) {
+function BlendedDeploys({ deploys, solo, hrefOf }: { deploys: Tagged<DeployRun>[]; solo: boolean; hrefOf: (app: SeveralApp, run: DeployRun) => string }) {
   if (deploys.length === 0) return null;
   return (
     <ul className="space-y-2" aria-label="Deploys in progress or failed" data-testid="overview-deploys">
@@ -320,7 +331,7 @@ function BlendedDeploys({ deploys, hrefOf }: { deploys: Tagged<DeployRun>[]; hre
           )}
         >
           <Status tone={DEPLOY_RUN_TONE[run.state]} label={DEPLOY_RUN_LABEL[run.state]} size="sm" busy={deployRunBusy(run.state)} />
-          <AppTag app={app} href={consolePath(app.app, { kind: "overview" })} />
+          {!solo && <AppTag app={app} href={consolePath(app.app, { kind: "overview" })} />}
           <span className="min-w-0 flex-1 truncate text-ink">
             {deployHeadline(run, shortVersion)}
             {run.error && run.state !== "running" && <span className="text-ink-muted"> — {run.error}</span>}
@@ -358,9 +369,30 @@ function appEnvCell(env: AppEnv): StripCell {
  * One cell per app, like the one-app strip with apps for cells: the chosen
  * environment's verdict, release and age; under `all`, each app's long-lived
  * environments stacked in its column. Each opens that app's Overview there.
+ * One app shown: the one-app strip, a cell per environment under its name.
  */
-function BlendedEnvStrip({ scope, hrefOf }: { scope: BlendScope; hrefOf: (app: SeveralApp, env: string) => string }) {
+function BlendedEnvStrip({ scope, solo, hrefOf }: { scope: BlendScope; solo: boolean; hrefOf: (app: SeveralApp, env: string) => string }) {
   const all = scope.env === ENV_ALL;
+  if (solo) {
+    const app = scope.shown[0];
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-8 border-b border-border" data-testid="overview-env-strip">
+        {app.envs.map((env) => (
+          <EnvCell
+            key={env.id}
+            cell={appEnvCell(env)}
+            selected={false}
+            loading={env.loading}
+            failed={env.unread}
+            busy={verdictBusy(env.verdict)}
+            href={hrefOf(app, env.name)}
+            title={`Open ${app.name}'s Overview in ${env.name}`}
+            testId={all ? `overview-env-${app.app}-${env.name}` : `overview-env-${app.app}`}
+          />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-8 border-b border-border" data-testid="overview-env-strip">
       {scope.shown.map((app) =>
@@ -469,11 +501,13 @@ function RequestsByApp({
 /** The newest releases across the apps, one read, each tagged and saying where it is live in its app. */
 function RecentReleasesAcross({
   shown,
+  solo,
   names,
   allHref,
   hrefOf,
 }: {
   shown: readonly BlendedApp[];
+  solo: boolean;
   names: readonly string[];
   allHref: string;
   hrefOf: (app: SeveralApp, target: ConsoleTarget) => string;
@@ -504,7 +538,7 @@ function RecentReleasesAcross({
                 release={release}
                 live={live}
                 href={hrefOf(app, { kind: "release", version: release.version })}
-                tag={<AppTag app={app} href={hrefOf(app, { kind: "releases" })} />}
+                tag={solo ? undefined : <AppTag app={app} href={hrefOf(app, { kind: "releases" })} />}
                 testId={`overview-release-${app.app}-${release.version}`}
               />
             );
@@ -521,8 +555,8 @@ const testsHidden = (error: unknown) => {
   return kind === "not-configured" || kind === "denied";
 };
 
-/** One compact row per app: its default branch's coverage and pass rate, from ONE GetTestPortfolio read. */
-function TestsByApp({ shown, names, allHref }: { shown: readonly BlendedApp[]; names: readonly string[]; allHref: string }) {
+/** One compact row per app: its default branch's coverage and pass rate, from ONE GetTestPortfolio read. One app shown: the row without its tag. */
+function TestsByApp({ shown, solo, names, allHref }: { shown: readonly BlendedApp[]; solo: boolean; names: readonly string[]; allHref: string }) {
   const portfolio = useTestPortfolio(names.length > 0 ? names : null);
   if (portfolio.error && testsHidden(portfolio.error)) return null;
   const rows = new Map((portfolio.data?.projects ?? []).map((row) => [row.project, row]));
@@ -543,13 +577,13 @@ function TestsByApp({ shown, names, allHref }: { shown: readonly BlendedApp[]; n
               const row = rows.get(app.app);
               const coverage = headlineCoverage(row?.latest ?? null);
               return (
-                <li key={app.key} className="flex min-w-0 items-center gap-3 py-2 text-meta" data-testid={`overview-tests-${app.app}`}>
-                  <AppTag app={app} href={testsPath(app.app)} />
+                <li key={app.key} className={cn("flex min-w-0 items-center gap-3 py-2 text-meta", solo && "gap-6")} data-testid={`overview-tests-${app.app}`}>
+                  {!solo && <AppTag app={app} href={testsPath(app.app)} />}
                   {!row?.hasRuns ? (
-                    <span className="ml-auto text-ink-muted">No test runs yet</span>
+                    <span className={cn("text-ink-muted", !solo && "ml-auto")}>No test runs yet</span>
                   ) : (
                     <>
-                      <span className="ml-auto text-ink-muted">
+                      <span className={cn("text-ink-muted", !solo && "ml-auto")}>
                         coverage{" "}
                         <span className="text-ui font-medium tabular-nums text-ink" title={row.branch ? `on ${row.branch}` : undefined}>
                           {coverage ? formatCoverage(coverage.percent) : "—"}
@@ -576,11 +610,13 @@ function TestsByApp({ shown, names, allHref }: { shown: readonly BlendedApp[]; n
 /** Every app's services strip (OverviewServicesStrip's chips): a row per app under its tag, then All services (the blended Services page). */
 function BlendedServices({
   shown,
+  solo,
   signals,
   allHref,
   hrefOf,
 }: {
   shown: readonly BlendedApp[];
+  solo: boolean;
   signals: ReadonlyMap<string, AppSignals>;
   allHref: string;
   hrefOf: (app: SeveralApp, target: ConsoleTarget, extra?: Record<string, unknown>) => string;
@@ -606,20 +642,19 @@ function BlendedServices({
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </GroupLink>
       </div>
-      <ul className="space-y-3">
+      {/* An app's chips under its tag (none when it is the only app), wrapping across the card's whole width. */}
+      <ul className="space-y-4">
         {shown.map((app) => {
           const result = signals.get(app.app);
           return (
-            <li key={app.key} className="flex min-w-0 items-start gap-3" data-testid={`overview-services-${app.app}`}>
-              <span className="pt-1.5">
-                <AppTag app={app} href={hrefOf(app, { kind: "services" })} />
-              </span>
+            <li key={app.key} className="min-w-0 space-y-2" data-testid={`overview-services-${app.app}`}>
+              {!solo && <AppTag app={app} href={hrefOf(app, { kind: "services" })} />}
               {!result || result.servicesLoading ? (
-                <div className="h-9 flex-1 animate-pulse rounded-lg bg-ink/5 motion-reduce:animate-none" aria-label={`Loading ${app.name}'s services`} />
+                <div className="h-9 animate-pulse rounded-lg bg-ink/5 motion-reduce:animate-none" aria-label={`Loading ${app.name}'s services`} />
               ) : result.services.length === 0 ? (
-                <p className="pt-2 text-ui text-ink-muted">Nothing has reported yet.</p>
+                <p className="text-ui text-ink-muted">Nothing has reported yet.</p>
               ) : (
-                <ul className="flex min-w-0 flex-1 flex-wrap gap-2">
+                <ul className="flex min-w-0 flex-wrap gap-2">
                   {result.services.map((row) => (
                     <li key={row.key}>
                       <ServiceChip
