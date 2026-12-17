@@ -107,6 +107,32 @@ func TestChangeControllerSendsTheRevisionAndScope(t *testing.T) {
 	require.Equal(t, "shop", envs.asked[len(envs.asked)-1].GetProject(), "the chat's forge project scopes the environment names")
 }
 
+// Autopilot's arm stop (stop_change_arm) reads the change's opt-in and sends
+// why it stopped; a control plane that predates either is read as not opted in.
+func TestChangeControllerCarriesTheAutopilotOptInAndTheStopReason(t *testing.T) {
+	optedIn := strings.Replace(protoChange, `"approvalRequired":true`, `"approvalRequired":true,"autopilotMayStop":true`, 1)
+	srv, got := changesServer(t, func(method string, _ map[string]any, w http.ResponseWriter) {
+		if method == "GetChange" {
+			_, _ = io.WriteString(w, optedIn)
+			return
+		}
+		_, _ = io.WriteString(w, protoChange)
+	})
+	c := testChangeController(srv, &fakeChangeEnvs{})
+
+	read, _, err := c.GetChange(context.Background(), "owner", "chg-1", 0)
+	require.NoError(t, err)
+	require.True(t, read.AutopilotMayStop)
+	stopped, err := c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "stop", ChangeID: "chg-1", ExpectedRevision: 9, Reason: "  AIErrorRateHigh: arm treatment  "})
+	require.NoError(t, err)
+	require.False(t, stopped.AutopilotMayStop, "a change without the field is not opted in")
+	_, err = c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "update_draft", ChangeID: "chg-1", ExpectedRevision: 9, Reason: "ignored"})
+	require.NoError(t, err)
+
+	require.Equal(t, map[string]any{"_method": changesServicePath + "StopChange", "changeId": "chg-1", "expectedRevision": "9", "reason": "AIErrorRateHigh: arm treatment"}, (*got)[1])
+	require.NotContains(t, (*got)[2], "reason", "only a stop records a reason")
+}
+
 func TestChangeControllerMapsRefusals(t *testing.T) {
 	srv, _ := changesServer(t, func(method string, _ map[string]any, w http.ResponseWriter) {
 		w.Header().Set("Content-Type", "application/json")
