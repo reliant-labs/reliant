@@ -78,7 +78,9 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"EnsureMainWorktree", "CreateWorktree", "GetLiveWorktreeByName", "ListWorktreesByBranch", "ListFailedWorktreesForDaemon",
 		"ListWorktrees", "ListWorktreesByIDs", "ListMainWorktreesForUser", "UpdateWorktree", "UpdateWorktreeCleanupMetadata",
 		"MergeWorktreeCleanupMetadata", "AdoptWorktreeDaemon", "ArchiveWorktree", "UnarchiveWorktree", "GetLiveChatIDForWorktree",
-		"ListWorktreeIDsWithRunningChat", "GetLiveBoundThreadRunForWorktree", "BeginCheckoutTeardown", "SettleCheckoutTeardown"} {
+		"ListWorktreeIDsWithRunningChat", "GetLiveBoundThreadRunForWorktree", "BeginCheckoutTeardown", "SettleCheckoutTeardown",
+		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
+		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}

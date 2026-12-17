@@ -323,10 +323,10 @@ func TestVisibilityAndFavoriteQueries(t *testing.T) {
 	if v, err := store.GetVisibilityOverride(ctx, env.ORM, "u", wf, "s1"); err != nil || v == nil || !*v {
 		t.Fatalf("GetVisibilityOverride = %v, %v; want true", v, err)
 	}
-	if err := env.Repo.SetVisibilityOverride(ctx, "u", int32(wf), "s0", false); err != nil {
+	if err := rowreads.Of(env.Repo).SetVisibilityOverride(ctx, "u", int32(wf), "s0", false); err != nil {
 		t.Fatalf("Repo.SetVisibilityOverride: %v", err)
 	}
-	if err := env.Repo.SetVisibilityOverride(ctx, "u", int32(reliantv1.HiddenItemType_HIDDEN_ITEM_TYPE_PRESET), "s0", true); err != nil {
+	if err := rowreads.Of(env.Repo).SetVisibilityOverride(ctx, "u", int32(reliantv1.HiddenItemType_HIDDEN_ITEM_TYPE_PRESET), "s0", true); err != nil {
 		t.Fatalf("Repo.SetVisibilityOverride(preset): %v", err)
 	}
 	m, err := store.ListVisibilityOverrides(ctx, env.ORM, "u", wf)

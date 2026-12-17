@@ -50,7 +50,7 @@ import { LIST_MAX_PROJECTS, useCoverage, useFlakyTestsAcross, useTestPortfolio, 
 import { testsErrorKind } from "@/services/controlPlane/tests/errors";
 import type { CoverageNode, CoverageTree, PortfolioCoverage, PortfolioProject, PortfolioTotals, TestDetail, TestFlake, TestPortfolio, TestRun } from "@/services/controlPlane/tests/types";
 
-import { AppTag, BlendHeader, GroupLink, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../../Console/blend";
+import { AppTag, BlendHeader, blendTagged, GroupLink, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../../Console/blend";
 import { consolePath, flakyTestPath, testRunPath, testsPath, withSearch, type ConsolePage } from "../../Console/paths";
 import type { SeveralApp } from "../../Console/severalProjects";
 import { formatAgo, formatWhen } from "../../Observability/format";
@@ -346,8 +346,20 @@ function useFlakeDetails(flakes: readonly TestFlake[]): ReadonlyMap<string, Test
 
 const flakeKey = (flake: TestFlake) => `${flake.project}/${flake.test.id}`;
 
-/** The flaky rows across apps, each tagged with its app and opening the test in it. */
-function FlakyRows({ rows, details, apps, now }: { rows: readonly TestFlake[]; details: ReadonlyMap<string, TestDetail>; apps: ReadonlyMap<string, SeveralApp>; now: number }) {
+/** The flaky rows across apps, each opening the test in its app; `tagged`: each tagged with its app (blendTagged). */
+function FlakyRows({
+  rows,
+  details,
+  apps,
+  tagged,
+  now,
+}: {
+  rows: readonly TestFlake[];
+  details: ReadonlyMap<string, TestDetail>;
+  apps: ReadonlyMap<string, SeveralApp>;
+  tagged: boolean;
+  now: number;
+}) {
   const topRate = Math.max(...rows.map((flake) => flake.score), 0);
   const tag = tagOf(apps);
   return (
@@ -361,7 +373,7 @@ function FlakyRows({ rows, details, apps, now }: { rows: readonly TestFlake[]; d
           href={flakyTestPath(flake.project, flake.test.id)}
           now={now}
           project={flake.project}
-          tag={tag(flake.project)}
+          tag={tagged ? tag(flake.project) : undefined}
         />
       ))}
     </ul>
@@ -408,30 +420,34 @@ function OverviewBody({ data, scope, shown }: { data: TestPortfolio; scope: Blen
   const groupPath = useGroupPath(scope);
   // The answer's moment: relative times are measured from it, so they do not move as the page re-renders.
   const now = useMemo(() => (data ? Date.now() : 0), [data]);
+  const tagged = blendTagged(scope);
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <BlendedHeadline totals={data.totals} rows={rows} apps={apps} groupPath={groupPath} now={now} />
+        <BlendedHeadline totals={data.totals} rows={rows} apps={apps} tagged={tagged} groupPath={groupPath} now={now} />
         <NoRunsLine apps={noRuns} />
         <NotIncludedLine apps={notIncluded} />
       </div>
       {withRuns.length > 0 && (
         <>
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Tests per app" data-testid="tests-blended-cards">
-            {withRuns.map((candidate) => (
-              <AppScopeProvider key={candidate.key} app={candidate.app}>
-                <OverviewTestsCard
-                  project={candidate.app}
-                  heading={<AppTag app={candidate} />}
-                  frame={(card) => (
-                    <Card className="min-w-0" data-testid={`tests-blended-card-${candidate.app}`}>
-                      {card}
-                    </Card>
-                  )}
-                />
-              </AppScopeProvider>
-            ))}
-          </section>
+          {/* A card per app only across several: one app's card would repeat the headline above. */}
+          {tagged && (
+            <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Tests per app" data-testid="tests-blended-cards">
+              {withRuns.map((candidate) => (
+                <AppScopeProvider key={candidate.key} app={candidate.app}>
+                  <OverviewTestsCard
+                    project={candidate.app}
+                    heading={<AppTag app={candidate} />}
+                    frame={(card) => (
+                      <Card className="min-w-0" data-testid={`tests-blended-card-${candidate.app}`}>
+                        {card}
+                      </Card>
+                    )}
+                  />
+                </AppScopeProvider>
+              ))}
+            </section>
+          )}
           <LatestRuns shown={shown} scope={scope} apps={apps} groupPath={groupPath} />
           <LatestFlakes shown={shown} scope={scope} apps={apps} groupPath={groupPath} />
         </>
@@ -462,12 +478,14 @@ function BlendedHeadline({
   totals,
   rows,
   apps,
+  tagged,
   groupPath,
   now,
 }: {
   totals: PortfolioTotals;
   rows: ReadonlyMap<string, PortfolioProject>;
   apps: ReadonlyMap<string, SeveralApp>;
+  tagged: boolean;
   groupPath: (page: ConsolePage) => string;
   now: number;
 }) {
@@ -533,7 +551,7 @@ function BlendedHeadline({
           {run && verdict ? (
             <>
               <p className="flex flex-wrap items-center gap-1.5">
-                {runApp && <AppTag app={runApp} />}
+                {tagged && runApp && <AppTag app={runApp} />}
                 <Status tone={verdict.tone} label={verdict.words} size="sm" />
               </p>
               <p>
@@ -577,7 +595,7 @@ function LatestRuns({ shown, scope, apps, groupPath }: { shown: readonly string[
               rows={rows.slice(0, OVERVIEW_RUNS)}
               envName={NO_ENV_NAMES}
               runHref={(run) => testRunPath(run.project, run.runId)}
-              tag={(run) => tagOf(apps)(run.project)}
+              tag={blendTagged(scope) ? (run) => tagOf(apps)(run.project) : undefined}
               ariaLabel="Latest test runs across apps"
               now={now}
               hasMore={false}
@@ -615,7 +633,7 @@ function LatestFlakes({ shown, scope, apps, groupPath }: { shown: readonly strin
         ) : (
           <Card padding="none" className="overflow-hidden" data-testid="tests-blended-flaky-list">
             <FlakyListHead />
-            <FlakyRows rows={rows} details={details} apps={apps} now={list.dataUpdatedAt} />
+            <FlakyRows rows={rows} details={details} apps={apps} tagged={blendTagged(scope)} now={list.dataUpdatedAt} />
           </Card>
         )}
       </ListState>
@@ -685,7 +703,7 @@ function CoverageBody({ data, scope }: { data: TestPortfolio; scope: BlendScope 
         <NoRunsLine apps={unreported} what="No coverage report yet" />
         <NotIncludedLine apps={notIncluded} />
       </div>
-      {reported.length > 0 && <LowestCovered apps={reported} />}
+      {reported.length > 0 && <LowestCovered apps={reported} tagged={blendTagged(scope)} />}
     </div>
   );
 }
@@ -699,8 +717,11 @@ function useRootCoverage(app: SeveralApp): { tree: CoverageTree | undefined; err
 
 type CoverageRow = { app: SeveralApp; node: CoverageNode; percent: number } & Record<string, unknown>;
 
-/** The lowest-covered packages and files across the apps (each app's own listing: no read takes several), each opening its app's tree there. */
-function LowestCovered({ apps }: { apps: readonly ReportApp[] }) {
+/**
+ * The lowest-covered packages and files across the apps (each app's own listing: no read takes several), each opening its app's tree there;
+ * `tagged`: an App column first (blendTagged).
+ */
+function LowestCovered({ apps, tagged }: { apps: readonly ReportApp[]; tagged: boolean }) {
   const fan = useFanOut(apps, useRootCoverage, { page: { kind: "tests-coverage" } });
   const failed = apps.filter((candidate) => !!fan.results.get(candidate.app)?.error && !fan.results.get(candidate.app)?.tree);
   const ranked = useMemo(() => {
@@ -714,7 +735,7 @@ function LowestCovered({ apps }: { apps: readonly ReportApp[] }) {
   }, [apps, fan.results]);
   const loading = apps.some((candidate) => fan.results.get(candidate.app)?.loading !== false);
   const columns: DataTableColumn<CoverageRow>[] = [
-    { key: "app", header: "App", render: (_, { app }) => <AppTag app={app} /> },
+    ...(tagged ? [{ key: "app", header: "App", render: (_: unknown, { app }: CoverageRow) => <AppTag app={app} /> } satisfies DataTableColumn<CoverageRow>] : []),
     {
       key: "name",
       header: "Package or file",
@@ -821,7 +842,7 @@ export function TestsBlendedRunsPage(props: BlendedPageProps) {
                   rows={rows}
                   envName={NO_ENV_NAMES}
                   runHref={(run) => testRunPath(run.project, run.runId)}
-                  tag={(run) => tagOf(apps)(run.project)}
+                  tag={blendTagged(scope) ? (run) => tagOf(apps)(run.project) : undefined}
                   ariaLabel="Recorded test runs across apps"
                   now={list.dataUpdatedAt}
                   hasMore={!!list.hasNextPage}
@@ -900,7 +921,7 @@ export function TestsBlendedFlakyPage(props: BlendedPageProps) {
           ) : (
             <Card padding="none" className="overflow-hidden" data-testid="tests-flaky-blended-list">
               <FlakyListHead />
-              <FlakyRows rows={rows} details={details} apps={apps} now={now} />
+              <FlakyRows rows={rows} details={details} apps={apps} tagged={blendTagged(scope)} now={now} />
               <MoreButton
                 hasMore={!!list.hasNextPage}
                 loading={list.isFetchingNextPage}

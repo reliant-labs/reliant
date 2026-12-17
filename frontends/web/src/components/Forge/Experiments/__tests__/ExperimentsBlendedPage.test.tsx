@@ -78,8 +78,9 @@ describe("ExperimentsBlendedPage", () => {
   it("narrows to one app with ?only=", async () => {
     renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments?only=blog");
     const table = await screen.findByRole("table", { name: "Changes" });
-    expect(within(table).getByTestId("change-row-blog-dark-mode")).toBeInTheDocument();
-    expect(within(table).queryByTestId("app-tag-shop")).toBeNull();
+    // One app shown: its rows carry no App column (the header names the app).
+    expect(within(table).getByTestId("change-row-dark-mode")).toBeInTheDocument();
+    expect(within(table).queryByTestId(/^app-tag-/)).toBeNull();
   });
 
   it("says a server that ignored the apps may miss changes, never that there are none", async () => {
