@@ -21,12 +21,12 @@ func TestDaemonAttachmentBuildLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	const userID, daemonID = "build-user", "build-daemon"
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: daemonID, UserID: userID}))
 	t.Cleanup(func() { _, _ = rawDB.Exec(`DELETE FROM daemon_attachment WHERE user_id = $1`, userID) })
 
 	read := func() DaemonBuild {
 		t.Helper()
-		fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+		fresh, err := listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 		require.NoError(t, err)
 		require.Len(t, fresh, 1)
 		return fresh[0].Build
@@ -34,13 +34,13 @@ func TestDaemonAttachmentBuildLifecycle(t *testing.T) {
 
 	first := DaemonBuild{Version: "1.8.3-dev+b675d224", Commit: "b675d22417c3", CommitTimeUnix: 1792800000, ForgeVersion: "v0.1.47"}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	require.NoError(t, upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound, AttachedAt: now, Build: first,
 	}))
 	require.Equal(t, first, read())
 
 	// The all-attachments list serves it too (a different read path).
-	all, err := repo.ListAllDaemonAttachments(ctx)
+	all, err := listAllDaemonAttachments(ctx, repo)
 	require.NoError(t, err)
 	var found bool
 	for _, a := range all {
@@ -62,12 +62,12 @@ func TestDaemonAttachmentBuildLifecycle(t *testing.T) {
 
 	// A new session replaces it, and one that reports nothing clears it.
 	second := DaemonBuild{Version: "1.8.4", Commit: "c0ffee", CommitTimeUnix: 1792900000, ForgeVersion: "v0.1.48"}
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	require.NoError(t, upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound, AttachedAt: now.Add(time.Minute), Build: second,
 	}))
 	require.Equal(t, second, read())
 
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+	require.NoError(t, upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 		DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound, AttachedAt: now.Add(2 * time.Minute),
 	}))
 	require.Equal(t, DaemonBuild{}, read())
@@ -94,13 +94,13 @@ func TestDaemonAttachmentWithoutBuildColumnsReadsAsUnknown(t *testing.T) {
 	ctx := context.Background()
 
 	const userID, daemonID = "legacy-build-user", "legacy-build-daemon"
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: daemonID, UserID: userID}))
 	t.Cleanup(func() { _, _ = rawDB.Exec(`DELETE FROM daemon_attachment WHERE user_id = $1`, userID) })
 
 	_, err := rawDB.Exec(`INSERT INTO daemon_attachment (daemon_id, user_id, source) VALUES ($1, $2, 'inbound')`, daemonID, userID)
 	require.NoError(t, err)
 
-	fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+	fresh, err := listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 	require.NoError(t, err)
 	require.Len(t, fresh, 1)
 	require.Equal(t, DaemonBuild{}, fresh[0].Build)
