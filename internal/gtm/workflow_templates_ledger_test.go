@@ -104,6 +104,25 @@ func TestTeardownOutreachWorkLedger(t *testing.T) {
 	assert.Equal(t, "done", closed[0].(map[string]any)["outcome"], "saved with its evidence")
 	assert.Equal(t, map[string]any{"subject_id": "C3", "outcome": "failed", "retry_after_days": int64(0), "error": "its email was not saved with its evidence"}, closed[1])
 	assert.Equal(t, "done", closed[2].(map[string]any)["outcome"], "no email to save")
+
+	// A finding but no email: FAILED with no rest when the drafting did
+	// not finish, DONE when the drafter skipped it on purpose.
+	v, err := wfcel.EvaluateTemplate(results, &wfcel.NodeResolutionContext{
+		Inputs: map[string]any{"retry_after_days": 60, wfcel.RunInputKey: map[string]any{"status": "completed"},
+			wfcel.FailureInputKey: map[string]any{"node_id": "", "node_path": "", "error": "", "error_code": "", "attempt": 1}},
+		Nodes: map[string]any{
+			"targets":  map[string]any{"targets": []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C3"}}},
+			"findings": map[string]any{"targets": []any{}},
+			"split":    map[string]any{"ready": []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C3"}}},
+			"select":   map[string]any{"emails": []any{}, "skipped": []any{map[string]any{"contact_id": "C3", "reason": "thin"}}},
+			"final":    map[string]any{"passed": []any{}},
+		},
+	})
+	require.NoError(t, err)
+	undrafted := v.([]any)
+	assert.Equal(t, "failed", undrafted[0].(map[string]any)["outcome"])
+	assert.Equal(t, int64(0), undrafted[0].(map[string]any)["retry_after_days"])
+	assert.Equal(t, "done", undrafted[1].(map[string]any)["outcome"])
 	tdSeed, _ := seedNodes(t, "teardown-outreach")
 	td := tdSeed.Definition
 	assert.Contains(t, td, "attach its evidence anyway.")
@@ -166,7 +185,7 @@ func TestSaveThenLinkIsIdempotent(t *testing.T) {
 	seed, _ := seedNodes(t, "fundraising-review")
 	assert.Contains(t, seed.Definition, `idempotency_key "fundraising-deadline:"`)
 	_, td := seedNodes(t, "teardown-outreach")
-	assert.Contains(t, td["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"], "'idempotency_key': 'teardown-outreach:' + p.contact_id")
+	assert.Contains(t, td["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"], "'idempotency_key': 'teardown-outreach:' + p.contact_id + ':' + workflow.id")
 }
 
 // Rebuild outreach claims its candidates in the work ledger, at most
@@ -237,9 +256,21 @@ func TestRebuildOutreachWorkLedger(t *testing.T) {
 	failed := eval("failed", nil)
 	assert.Equal(t, map[string]any{"subject_id": "C1", "outcome": "failed", "retry_after_days": int64(0), "error": "the run failed at build"}, failed[0])
 
+	// A completed run whose drafting did not finish: a ready prospect with
+	// no email is FAILED with no rest, unless the drafter skipped it.
+	undrafted := eval("completed", map[string]any{
+		"findings": findings,
+		"split":    map[string]any{"ready": []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C4"}}},
+		"select":   map[string]any{"emails": []any{}, "skipped": []any{map[string]any{"contact_id": "C4", "reason": "too thin"}}},
+		"final":    map[string]any{"passed": []any{}},
+	})
+	assert.Equal(t, map[string]any{"subject_id": "C1", "outcome": "failed", "retry_after_days": int64(0),
+		"error": "it was ready but no email passed (the drafting did not finish, or its email failed the checks)"}, undrafted[0])
+	assert.Equal(t, "done", undrafted[3].(map[string]any)["outcome"], "skipped on purpose")
+
 	_, nodes = seedNodes(t, "rebuild-outreach")
 	save := nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
-	assert.Contains(t, save, "'idempotency_key': 'rebuild-outreach:' + p.contact_id")
+	assert.Contains(t, save, "'idempotency_key': 'rebuild-outreach:' + p.contact_id + ':' + workflow.id", "the run's identity, never the date: a retry after midnight finds its save")
 	assert.Contains(t, save, "attach its evidence anyway")
 }
 

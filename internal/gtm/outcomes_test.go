@@ -81,8 +81,8 @@ func TestDraftingBriefOutcomes(t *testing.T) {
 	st.items["dr"] = &store.GtmItem{ID: "dr", OrgID: orgA, CampaignID: &cid, ContactID: &ct, Format: string(FormatEmail), Title: "Draft",
 		Status: string(ItemReview), CreatedAt: now, UpdatedAt: now}
 	st.feedback = append(st.feedback,
-		&store.GtmDraftFeedback{ID: "f1", OrgID: orgA, ItemID: "it01", CampaignID: &cid, Kind: string(FeedbackReject), Reason: "Too long, lead with the finding."},
-		&store.GtmDraftFeedback{ID: "f2", OrgID: orgA, ItemID: "it01", CampaignID: &cid, Kind: string(FeedbackEdit)})
+		&store.GtmDraftFeedback{ID: "f1", OrgID: orgA, ItemID: "it01", CampaignID: &cid, Kind: string(FeedbackReject), Reason: "Too long, lead with the finding.", CreatedAt: now},
+		&store.GtmDraftFeedback{ID: "f2", OrgID: orgA, ItemID: "it01", CampaignID: &cid, Kind: string(FeedbackEdit), CreatedAt: now})
 
 	b, err := svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: camp.ID})
 	require.NoError(t, err)
@@ -122,4 +122,35 @@ func TestDraftingBriefOutcomes(t *testing.T) {
 	require.NotNil(t, cb.Brief.Outcomes)
 	assert.Empty(t, cb.Brief.Outcomes.Channels)
 	assert.NotEqual(t, channelsElsewhere, cb.Brief.Outcomes.ChannelsNote)
+}
+
+// Reasons from contacts and from draft feedback are merged newest first
+// before the cap: a fresh rejection is never pushed out by old status
+// reasons.
+func TestOutcomeReasonsMergeNewestFirst(t *testing.T) {
+	ctx := context.Background()
+	st := newFakeStore()
+	svc := New(Deps{Store: st, Gate: allowGate(orgA)})
+	strategy, err := svc.CreateStrategy(ctx, person, CreateStrategyInput{Name: "Grow"})
+	require.NoError(t, err)
+	camp, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "Live", StrategyID: strategy.ID, Status: CampaignActive})
+	require.NoError(t, err)
+	old := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	for i := range maxOutcomeReasons + 3 {
+		contact, id := fmt.Sprintf("c%02d", i), fmt.Sprintf("it%02d", i)
+		st.items[id] = &store.GtmItem{ID: id, OrgID: orgA, CampaignID: &camp.ID, ContactID: &contact, Format: string(FormatColdOutreach),
+			Title: "A: none / finding-first", Status: string(ItemSent), CreatedAt: old, UpdatedAt: old}
+		st.pr().links[linkKey(orgA, camp.ID, contact)] = &store.GtmCampaignContact{OrgID: orgA, CampaignID: camp.ID, ContactID: contact,
+			Status: string(ProspectNotAFit), StatusReason: fmt.Sprintf("old reason %02d", i), StatusChangedByKind: string(ActorKindNamePerson),
+			StatusChangedAt: old.Add(time.Duration(i) * time.Minute)}
+	}
+	st.feedback = append(st.feedback, &store.GtmDraftFeedback{ID: "f1", OrgID: orgA, ItemID: "it00", CampaignID: &camp.ID,
+		Kind: string(FeedbackReject), Reason: "Fresh: lead with the finding.", CreatedAt: old.Add(30 * 24 * time.Hour)})
+
+	b, err := svc.GetDraftingBrief(ctx, agent, GetDraftingBriefInput{CampaignID: camp.ID})
+	require.NoError(t, err)
+	require.Len(t, b.Outcomes.Reasons, maxOutcomeReasons)
+	assert.Equal(t, OutcomeReason{Source: "feedback", Text: "Fresh: lead with the finding."}, b.Outcomes.Reasons[0], "the newest, whatever its source")
+	assert.Equal(t, fmt.Sprintf("old reason %02d", maxOutcomeReasons+2), b.Outcomes.Reasons[1].Text)
+	assert.Equal(t, "old reason 04", b.Outcomes.Reasons[maxOutcomeReasons-1].Text, "the oldest are the ones cut")
 }

@@ -153,7 +153,7 @@ func TestPGStoreFeedback(t *testing.T) {
 		require.NoError(t, err)
 		campA, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "A's", StrategyID: stratA.ID})
 		require.NoError(t, err)
-		base := time.Now().UTC().Add(-time.Hour)
+		base := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 		for i, r := range []struct {
 			reason   string
 			campaign *string

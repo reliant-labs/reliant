@@ -207,7 +207,7 @@ func (s *service) briefOutcomes(ctx context.Context, orgID, campaignID string) (
 		for _, cc := range ccs {
 			status[[2]string{cid, cc.ContactID}] = &campaignContactOutcome{
 				status: ProspectStatus(cc.Status), reason: cc.StatusReason, byPerson: ActorKindName(cc.StatusChangedByKind) == ActorKindNamePerson,
-				at: cc.StatusChangedAt.UnixNano(),
+				at: cc.StatusChangedAt,
 			}
 		}
 	}
@@ -270,20 +270,36 @@ func (s *service) briefOutcomes(ctx context.Context, orgID, campaignID string) (
 		return a.Key < b.Key
 	})
 
-	sort.SliceStable(reasons, func(i, j int) bool { return reasons[i].at > reasons[j].at })
+	// The contacts' reasons and the feedback's, merged newest first (ties
+	// by source, then text), then capped: a fresh correction is never
+	// pushed out by an old status reason.
+	type dated struct {
+		at     time.Time
+		reason OutcomeReason
+	}
+	var all []dated
 	for _, r := range reasons {
-		out.Reasons = append(out.Reasons, OutcomeReason{Source: outcomeSource(r.status), Text: outcomeReasonText(r.reason)})
+		all = append(all, dated{r.at, OutcomeReason{Source: outcomeSource(r.status), Text: outcomeReasonText(r.reason)}})
 	}
 	fb, err := s.store.ListDraftFeedbackReasons(ctx, orgID, campaignID, maxOutcomeReasons)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range fb {
-		out.Reasons = append(out.Reasons, OutcomeReason{Source: "feedback", Text: outcomeReasonText(r.Reason)})
+		all = append(all, dated{r.CreatedAt, OutcomeReason{Source: "feedback", Text: outcomeReasonText(r.Reason)}})
 	}
-	out.Reasons = slices.DeleteFunc(out.Reasons, func(r OutcomeReason) bool { return r.Text == "" })
-	if len(out.Reasons) > maxOutcomeReasons {
-		out.Reasons = out.Reasons[:maxOutcomeReasons]
+	all = slices.DeleteFunc(all, func(d dated) bool { return d.reason.Text == "" })
+	slices.SortStableFunc(all, func(a, b dated) int {
+		if c := b.at.Compare(a.at); c != 0 {
+			return c
+		}
+		if c := strings.Compare(a.reason.Source, b.reason.Source); c != 0 {
+			return c
+		}
+		return strings.Compare(a.reason.Text, b.reason.Text)
+	})
+	for _, d := range all[:min(len(all), maxOutcomeReasons)] {
+		out.Reasons = append(out.Reasons, d.reason)
 	}
 	out.ChannelsNote = channelsElsewhere
 	return out, nil
@@ -294,7 +310,7 @@ type campaignContactOutcome struct {
 	status   ProspectStatus
 	reason   string
 	byPerson bool
-	at       int64
+	at       time.Time
 }
 
 func outcomeSource(st ProspectStatus) string {
