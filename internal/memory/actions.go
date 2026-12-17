@@ -102,7 +102,8 @@ func actionError(err error) error {
 	if !errors.As(svcerr.Wrap(err), &ce) {
 		return err
 	}
-	code, retryable := "", false
+	var code string
+	var retryable bool
 	switch ce.Code() {
 	case connect.CodeInvalidArgument:
 		code = serveraction.CodeInvalidArgument

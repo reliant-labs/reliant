@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -945,7 +946,7 @@ func (l *learner) resolveTarget(ctx context.Context, d CandidateDecision) (Decis
 	if err != nil {
 		return "", nil, err
 	}
-	if (op == OpReinforce || op == OpSupersede) && target.OwnerUserID != l.actor {
+	if (op == OpReinforce || op == OpSupersede) && !authz.CanAccessPersonal(ctx, l.actor, target.OwnerUserID) {
 		return OpAdd, nil, nil
 	}
 	if l.untrusted && (op == OpReinforce || op == OpSupersede) && !target.UntrustedSource {
