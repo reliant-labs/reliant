@@ -94335,7 +94335,9 @@
       "field": "Lifecycle",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.Lifecycle",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -95883,7 +95885,9 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/package_commands.Repository",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -99666,7 +99670,9 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Repository",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
