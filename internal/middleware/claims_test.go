@@ -7,7 +7,7 @@ import (
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
 
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 // The generated handler test harness authenticates through
