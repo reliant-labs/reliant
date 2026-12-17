@@ -12,7 +12,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -34,7 +33,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	}
 	for _, id := range []string{"rp-a", "rp-b", "rp-c"} {
 		host := id
-		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+		if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", id, err)
 		}
 		if ok, err := store.SetDaemonLabels(ctx, env.ORM, storetest.SeedUserID, id, labels[id]); err != nil || !ok {
@@ -210,7 +209,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	// and another user's machine carrying the pool's labels is never a
 	// member of it.
 	const otherUser, otherHost = "rp-other-user", "rp-x"
-	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: otherHost, UserID: otherUser, Hostname: new(string)}); err != nil {
+	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: otherHost, UserID: otherUser, Hostname: new(string)}); err != nil {
 		t.Fatalf("UpsertDaemon %s: %v", otherHost, err)
 	}
 	if ok, err := store.SetDaemonLabels(ctx, env.ORM, otherUser, otherHost, map[string]string{"pool": "gate"}); err != nil || !ok {

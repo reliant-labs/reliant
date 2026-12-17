@@ -58,7 +58,7 @@ func TestDiscoveryThatLosesTheCreateRace_RecordsItsCheckoutAndStoresTheSnapshot(
 	userID := "race-user-" + uuid.NewString()
 	loser, winner := "machine-loser-"+uuid.NewString(), "machine-winner-"+uuid.NewString()
 	for _, id := range []string{loser, winner} {
-		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
 	path := "/home/workspace/projects/race-" + uuid.NewString()
 

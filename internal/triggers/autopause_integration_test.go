@@ -53,7 +53,7 @@ func newOrgFireFixture(t *testing.T, projectOrg, triggerOrg *string) *fireFixtur
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	trigger := testTrigger(t, func(tr *core.Trigger, _ *core.ScheduleConfig) {
 		tr.UserID, tr.ProjectID, tr.DaemonID, tr.OrgID = userID, projectID, daemonID, triggerOrg
