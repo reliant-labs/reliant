@@ -796,7 +796,7 @@ var (
 type Scope struct {
 	UserID, ProjectID, DaemonID string
 	ProjectFirst                bool
-	// CatalogPin resolves against a catalog snapshot (db.Repo.PinProjectCatalog)
+	// CatalogPin resolves against a catalog snapshot (catalogpin.Service.PinProjectCatalog)
 	// instead of the live one: the catalog a trigger's firing was decided
 	// against, so its admission reads exactly what it recorded and runs.
 	CatalogPin string

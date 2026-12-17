@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -111,7 +112,7 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 
 	retries := db.RecordRetryBackoffs(h.Repo())
 	store := &coordinatedDrainStore{
-		DrainAgentMessagesStore: rowreads.WithRepo(h.Repo()),
+		DrainAgentMessagesStore: catalogpintest.Repo(t, h.Repo()),
 		MailboxQueue:            dbstore.NewAgentMessageExtStore(h.Repo().ORM()),
 		serializable:            serializable,
 		arrived:                 make(chan struct{}, threadsInChat),

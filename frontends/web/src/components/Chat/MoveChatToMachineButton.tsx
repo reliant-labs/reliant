@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useProjectDaemonInstalls } from "@/hooks/project-queries";
+import { useWorktreeById } from "@/hooks/worktree-queries";
 import { chatMoveTarget, installedDaemonIds } from "@/lib/chatMachine";
 import { machineDisplayName } from "@/lib/machineName";
 import { useChatStore } from "@/store/chatStore";
@@ -31,6 +32,7 @@ import { cn } from "@/lib/utils";
 interface MoveChatToMachineButtonProps {
   chatId: string;
   projectId: string | undefined;
+  /** The chat's workspace; a branch workspace moves only to the machine that owns it. */
   worktreeId?: string;
   /** The offline machine the chat is on. */
   fromDaemonId: string | undefined;
@@ -53,8 +55,18 @@ export function MoveChatToMachineButton({
   const from = daemons?.find((d) => d.daemonId === fromDaemonId);
   const fromOffline = from?.status === DaemonStatus.DISCONNECTED || from?.status === DaemonStatus.FAILED;
   const installs = useProjectDaemonInstalls(fromOffline && !!projectId);
+  // The workspace decides where the chat may go: anywhere the project is for
+  // the main checkout, only its owner for a branch workspace (chatMoveTarget).
+  // Nothing is offered until its row is read.
+  const workspace = useWorktreeById(fromOffline ? worktreeId : undefined);
   const [moving, setMoving] = useState(false);
-  const target = chatMoveTarget(daemons ?? [], fromDaemonId, installedDaemonIds(installs.data ?? [], projectId), worktreeId);
+  if (worktreeId && !workspace) return null;
+  const target = chatMoveTarget(
+    daemons ?? [],
+    fromDaemonId,
+    installedDaemonIds(installs.data ?? [], projectId),
+    workspace && !workspace.is_main ? workspace.daemon_id : undefined,
+  );
   if (!target) return null;
   const name = machineDisplayName(target);
 

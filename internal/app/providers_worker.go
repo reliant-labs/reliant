@@ -102,6 +102,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
@@ -365,8 +366,10 @@ func NewRunLifecycle(d RunLifecycleDeps) (*runs.Service, error) {
 type RunLauncherDeps struct {
 	Projects projectaccess.Service
 	DB       *db.Repo
-	Temporal *TemporalClient
-	Runs     *runs.Service
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Temporal    *TemporalClient
+	Runs        *runs.Service
 	// Router places a run's chat on a machine before it starts, so a trigger
 	// or scheduled run is pinned like an interactive one.
 	Router *WorkerDaemonRouter
@@ -377,7 +380,7 @@ type RunLauncherDeps struct {
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
-		Store:          rowreads.WithRepo(d.DB),
+		Store:          catalogpin.WithRepo(d.DB, d.CatalogPins),
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
@@ -400,13 +403,15 @@ type WorkerChat struct{ *chat.Service }
 
 // WorkerChatDeps is the chat service's wiring on the worker.
 type WorkerChatDeps struct {
-	Logger   *slog.Logger
-	Config   *config.Config
-	DB       *db.Repo
-	Backoff  providerbackoff.Service
-	Temporal *TemporalClient
-	Pause    *v2workflow.PauseService
-	Router   *WorkerDaemonRouter
+	Logger *slog.Logger
+	Config *config.Config
+	DB     *db.Repo
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Backoff     providerbackoff.Service
+	Temporal    *TemporalClient
+	Pause       *v2workflow.PauseService
+	Router      *WorkerDaemonRouter
 	// Projects reads a project the chat's owner may write (projectaccess).
 	Projects projectaccess.Service
 	// Updates writes the chat's refetch signals and publishes them to the hubs.
@@ -427,7 +432,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 	svc, err := chat.New(chat.Deps{
 		Logger:           d.Logger,
 		Config:           d.Config,
-		Repo:             rowreads.WithRepo(d.DB),
+		Repo:             catalogpin.WithRepo(d.DB, d.CatalogPins),
 		Writer:           d.Writer,
 		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),
@@ -527,14 +532,16 @@ type WorkerTrigger struct{ *trigger.Service }
 // unattended fire wakes its machine with.
 type WorkerTriggerDeps struct {
 	ConnectionVault connectionvault.Service
-	Logger          *slog.Logger
-	Config          *config.Config
-	DB              *db.Repo
-	Temporal        *TemporalClient
-	Vault           vault.Service
-	Pollers         *webhook.Registry
-	Integrations    *IntegrationSettings
-	ControlPlane    *configv1.ControlPlaneConfig
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins  catalogpin.Service
+	Logger       *slog.Logger
+	Config       *config.Config
+	DB           *db.Repo
+	Temporal     *TemporalClient
+	Vault        vault.Service
+	Pollers      *webhook.Registry
+	Integrations *IntegrationSettings
+	ControlPlane *configv1.ControlPlaneConfig
 	// AutomationKeys holds each daemon's delegated automation token;
 	// trigger.New requires it whenever ControlPlane is set (hosted).
 	AutomationKeys automationtokens.Service
@@ -588,7 +595,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Gate:             d.Gate,
 		Logger:           d.Logger,
 		Config:           d.Config,
-		Repo:             rowreads.WithRepo(repo),
+		Repo:             catalogpin.WithRepo(repo, d.CatalogPins),
 		Chats:            store.NewChatExtStore(repo.ORM()),
 		Firings:          store.NewTriggerEventExtStore(repo.ORM()),
 		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
@@ -605,7 +612,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Sealer:         d.Vault,
 		Catalog:        d.Pollers,
 		Intake: triggers.NewIntake(triggers.NewStores(repo), temporalClient, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
+			WithWorkflows(launchWorkflows(repo, d.CatalogPins)).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 	})
@@ -624,6 +631,8 @@ type WorkerToolsFactory struct{ *tools.ToolsFactory }
 type WorkerToolsFactoryDeps struct {
 	ConnectionVault connectionvault.Service
 	DB              *db.Repo
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
 	// Updates writes the plan, task and worktree refetches the tools announce.
 	Updates       chatupdates.Service
 	Backoff       providerbackoff.Service
@@ -815,7 +824,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		GTMEmail: gtmEmail,
 		// request_credential files a control-plane credential request as the
 		// chat's owner; an owner or admin of the org decides it, as a person.
-		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.ControlPlane, routerControlPlane(d.Router))),
+		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 	})}, nil
 }
 
@@ -905,6 +914,8 @@ func (a *AccountRecorder) Close(context.Context) error {
 // TemporalWorkerDeps is everything the worker's workflows and activities
 // reach.
 type TemporalWorkerDeps struct {
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
 	// Checks is the record-only workflowcheck the fire and run activities
 	// report to; the WorkflowCheckSyncer writes GitHub.
 	Checks          *RecordOnlyChecks
@@ -1227,6 +1238,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		return nil, fmt.Errorf("webhook deliveries: %w", err)
 	}
 	worker, _, err := workersetup.NewWorker(&workersetup.Config{
+		CatalogPins:            d.CatalogPins,
 		OrgMoves:               d.OrgMoves,
 		StopNudges:             nudges,
 		AccountLimits:          d.Recorder.Recorder,
@@ -1256,7 +1268,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		SecretResolver:         secretResolver,
 		// A step refused a secret because its workflow is not on the access
 		// list files a request the org's owners and admins decide.
-		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.ControlPlane, routerControlPlane(d.Router))),
+		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
 		FeatureGate:         d.Gate,
@@ -1320,11 +1332,13 @@ func NewWebhookRelay(d WebhookRelayDeps) (*webhookdelivery.Relay, error) {
 
 type TriggerDeliveryRelayDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
-	Temporal        *TemporalClient
-	Integrations    *IntegrationSettings
-	Membership      *orgs.Resolver
-	Policies        *orgpolicy.Resolver
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins  catalogpin.Service
+	DB           *db.Repo
+	Temporal     *TemporalClient
+	Integrations *IntegrationSettings
+	Membership   *orgs.Resolver
+	Policies     *orgpolicy.Resolver
 	// Pipeline is the pipeline.enabled switch: on, the PR-record projector
 	// also projects the PR pipeline's enrolled repositories (prrecords
 	// Deps.Pipeline). Off, it is exactly the records projector.
@@ -1347,7 +1361,7 @@ type TriggerDeliveryRelay struct {
 func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay, error) {
 	repo := d.DB
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
+		WithWorkflows(launchWorkflows(repo, d.CatalogPins)).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug))
 	var membership authz.Membership
@@ -1374,8 +1388,10 @@ func (r *TriggerDeliveryRelay) Run(ctx context.Context) error {
 
 // RecordDueScannerDeps is what the record_due due scan needs.
 type RecordDueScannerDeps struct {
-	DB       *db.Repo
-	Temporal *TemporalClient
+	DB *db.Repo
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Temporal    *TemporalClient
 	// Pipeline is the pipeline.enabled switch: off, there is no scanner.
 	Pipeline   *configv1.PipelineConfig
 	Membership *orgs.Resolver
@@ -1394,7 +1410,7 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 	}
 	repo := d.DB
 	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
+		WithWorkflows(launchWorkflows(repo, d.CatalogPins)).
 		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())})
 	var membership authz.Membership = authz.NoOrgs{}
 	if d.Membership != nil {

@@ -22,6 +22,9 @@ type fakeChanges struct {
 	ops        []ChangeOp
 	creates    []ChangeCreate
 	applyErr   error
+	// onApply, when set, runs after an op is recorded: a person's edit
+	// racing the caller.
+	onApply func(*fakeChanges)
 }
 
 func newFakeChanges() *fakeChanges {
@@ -48,6 +51,9 @@ func (f *fakeChanges) CreateChange(_ context.Context, _ string, _ string, in Cha
 }
 func (f *fakeChanges) ApplyChange(_ context.Context, _ string, op ChangeOp) (ChangeSummary, error) {
 	f.ops = append(f.ops, op)
+	if f.onApply != nil {
+		f.onApply(f)
+	}
 	if f.applyErr != nil {
 		return ChangeSummary{}, f.applyErr
 	}

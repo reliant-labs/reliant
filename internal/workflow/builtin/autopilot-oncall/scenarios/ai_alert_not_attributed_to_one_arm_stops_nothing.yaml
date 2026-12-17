@@ -1,0 +1,39 @@
+name: ai_alert_not_attributed_to_one_arm_stops_nothing
+description: >-
+  An AILatencyRegressed warning where both arms of the change are equally slow: no single arm is the outlier, so
+  nothing is attributed and stop_change_arm never runs. The transcripts are still read (content captured, the
+  owner holds the grant) and the investigation goes on.
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AILatencyRegressed", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.ai_evidence
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"calls\", \"type\": \"String\"}, {\"name\": \"value\", \"type\": \"String\"}], \"rows\": [[\"support-system-prompt\", \"v3\", \"240\", \"2900\"], [\"support-system-prompt\", \"v4\", \"160\", \"3100\"]]}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"trace_id\", \"type\": \"String\"}, {\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"score\", \"type\": \"String\"}], \"rows\": [[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"support-system-prompt\", \"v3\", \"9000\"]]}\n\n@@ai-section-end@@\n"}
+  - node: file.ai_transcripts
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.trace/v1\", \"transcript\": {\"content\": \"captured\", \"note\": \"n\", \"steps\": [{\"kind\": \"model\", \"label\": \"chat claude-sonnet-5\", \"failed\": true, \"error_type\": \"invalid_request\"}]}}\n\n@@ai-section-end@@\n"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["file.ai_transcripts", "file.ai_section", "file.agent", "file.publish"]
+  not_reached: ["file.arm_stop"]
+  node_outputs: {"file.ai_pick": {"attributed": false, "trace_ids": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}, "file.ai_brief": {"content": "captured"}}
+  messages: {"file.done": {"content_not_contains": ["stopped change"]}}

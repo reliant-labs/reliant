@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // branchMachine is the group chat's machine, answering the folder's ensures
@@ -378,7 +379,7 @@ func TestChatProjectsNote_DescribesTheChatsBranches(t *testing.T) {
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: "/srv/app"}}, {main: projectcheckout.Target{Path: "/srv/api"}}}
 	folder := &groupFolder{path: "/home/u/.reliant/group-workspaces/c", names: []string{"app", "api"}, ready: []bool{true, true}}
 	f, _ := groupChat(t)
-	act := &CallLLMActivity{repo: rowreads.WithRepo(f.h.Repo())}
+	act := &CallLLMActivity{repo: catalogpintest.Repo(t, f.h.Repo())}
 
 	note := act.chatProjectsNote(context.Background(), projects, checkouts, folder, groupInFolder, true)
 	assert.Contains(t, note, "This chat works on branches, one per project, made on demand")
