@@ -315,9 +315,24 @@ type SessionSummary struct {
 	// re-binds the same build serves the same bytes. Empty when no release
 	// carries the build: a frontend built outside the release (a bucket or
 	// Firebase site, a desktop app) has none.
-	Release       string `protobuf:"bytes,19,opt,name=release,proto3" json:"release,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Release string `protobuf:"bytes,19,opt,name=release,proto3" json:"release,omitempty"`
+	// The recording's own span: the timestamps of the first and last replay
+	// event stored for the session. Unset when nothing was recorded. A recording
+	// often starts well after the session did (the recorder starts on a sampled
+	// page load) and is shorter than it, so this, not started_at..ended_at, is
+	// the replay's length and where it sits in the session.
+	ReplayStartedAt *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=replay_started_at,json=replayStartedAt,proto3" json:"replay_started_at,omitempty"`
+	ReplayEndedAt   *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=replay_ended_at,json=replayEndedAt,proto3" json:"replay_ended_at,omitempty"`
+	// Whether the stored replay holds a complete full snapshot (every chunk of an
+	// rrweb FullSnapshot event), so GetSessionReplay serves something a player
+	// can draw. has_replay without replay_playable is a recording whose every
+	// full snapshot lost a chunk (the tab closed mid-upload): there is nothing to
+	// play. Set by every server that knows it; for a session stored before the
+	// platform recorded event types it equals has_replay. A client reading a
+	// server that predates the field (unset) falls back to has_replay.
+	ReplayPlayable *bool `protobuf:"varint,22,opt,name=replay_playable,json=replayPlayable,proto3,oneof" json:"replay_playable,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SessionSummary) Reset() {
@@ -483,6 +498,27 @@ func (x *SessionSummary) GetRelease() string {
 	return ""
 }
 
+func (x *SessionSummary) GetReplayStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReplayStartedAt
+	}
+	return nil
+}
+
+func (x *SessionSummary) GetReplayEndedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ReplayEndedAt
+	}
+	return nil
+}
+
+func (x *SessionSummary) GetReplayPlayable() bool {
+	if x != nil && x.ReplayPlayable != nil {
+		return *x.ReplayPlayable
+	}
+	return false
+}
+
 type ListSessionsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Scope *RumScope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -506,8 +542,15 @@ type ListSessionsRequest struct {
 	DeviceType *string `protobuf:"bytes,10,opt,name=device_type,json=deviceType,proto3,oneof" json:"device_type,omitempty"`
 	// Only sessions of this frontend build (SessionSummary.service_version).
 	FrontendVersion *string `protobuf:"bytes,11,opt,name=frontend_version,json=frontendVersion,proto3,oneof" json:"frontend_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Only sessions whose replay can be played (SessionSummary.replay_playable):
+	// has_replay, minus the recordings whose every full snapshot lost a chunk.
+	ReplayPlayable bool `protobuf:"varint,12,opt,name=replay_playable,json=replayPlayable,proto3" json:"replay_playable,omitempty"`
+	// Leave out sessions whose client the platform typed a bot
+	// (ClientContext.device_type "bot"): a crawler rendering the page is no
+	// visitor. A session stored before the platform recorded clients is kept.
+	ExcludeBots   bool `protobuf:"varint,13,opt,name=exclude_bots,json=excludeBots,proto3" json:"exclude_bots,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListSessionsRequest) Reset() {
@@ -615,6 +658,20 @@ func (x *ListSessionsRequest) GetFrontendVersion() string {
 		return *x.FrontendVersion
 	}
 	return ""
+}
+
+func (x *ListSessionsRequest) GetReplayPlayable() bool {
+	if x != nil {
+		return x.ReplayPlayable
+	}
+	return false
+}
+
+func (x *ListSessionsRequest) GetExcludeBots() bool {
+	if x != nil {
+		return x.ExcludeBots
+	}
+	return false
 }
 
 type ListSessionsResponse struct {
@@ -1370,7 +1427,7 @@ const file_services_rum_v1_rum_proto_rawDesc = "" +
 	" \x03(\tR\rinstanceUsers\x12\x1f\n" +
 	"\vproject_ids\x18\v \x03(\tR\n" +
 	"projectIdsB\r\n" +
-	"\v_project_idJ\x04\b\x02\x10\x03J\x04\b\a\x10\bR\x06env_idR\afilters\"\x87\x05\n" +
+	"\v_project_idJ\x04\b\x02\x10\x03J\x04\b\a\x10\bR\x06env_idR\afilters\"\xd5\x06\n" +
 	"\x0eSessionSummary\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +
@@ -1396,7 +1453,11 @@ const file_services_rum_v1_rum_proto_rawDesc = "" +
 	"\x04city\x18\x10 \x01(\tR\x04city\x12%\n" +
 	"\x0eclient_address\x18\x11 \x01(\tR\rclientAddress\x126\n" +
 	"\x06client\x18\x12 \x01(\v2\x1e.controlplane.v1.ClientContextR\x06client\x12\x18\n" +
-	"\arelease\x18\x13 \x01(\tR\arelease\"\xbe\x03\n" +
+	"\arelease\x18\x13 \x01(\tR\arelease\x12F\n" +
+	"\x11replay_started_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\x0freplayStartedAt\x12B\n" +
+	"\x0freplay_ended_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\rreplayEndedAt\x12,\n" +
+	"\x0freplay_playable\x18\x16 \x01(\bH\x00R\x0ereplayPlayable\x88\x01\x01B\x12\n" +
+	"\x10_replay_playable\"\x8a\x04\n" +
 	"\x13ListSessionsRequest\x12/\n" +
 	"\x05scope\x18\x01 \x01(\v2\x19.controlplane.v1.RumScopeR\x05scope\x12\x1b\n" +
 	"\thas_error\x18\x02 \x01(\bR\bhasError\x12\x1d\n" +
@@ -1412,7 +1473,9 @@ const file_services_rum_v1_rum_proto_rawDesc = "" +
 	"\vdevice_type\x18\n" +
 	" \x01(\tH\x02R\n" +
 	"deviceType\x88\x01\x01\x12.\n" +
-	"\x10frontend_version\x18\v \x01(\tH\x03R\x0ffrontendVersion\x88\x01\x01B\n" +
+	"\x10frontend_version\x18\v \x01(\tH\x03R\x0ffrontendVersion\x88\x01\x01\x12'\n" +
+	"\x0freplay_playable\x18\f \x01(\bR\x0ereplayPlayable\x12!\n" +
+	"\fexclude_bots\x18\r \x01(\bR\vexcludeBotsB\n" +
 	"\n" +
 	"\b_browserB\x05\n" +
 	"\x03_osB\x0e\n" +
@@ -1542,36 +1605,38 @@ var file_services_rum_v1_rum_proto_depIdxs = []int32{
 	15, // 4: controlplane.v1.SessionSummary.started_at:type_name -> google.protobuf.Timestamp
 	15, // 5: controlplane.v1.SessionSummary.ended_at:type_name -> google.protobuf.Timestamp
 	17, // 6: controlplane.v1.SessionSummary.client:type_name -> controlplane.v1.ClientContext
-	2,  // 7: controlplane.v1.ListSessionsRequest.scope:type_name -> controlplane.v1.RumScope
-	3,  // 8: controlplane.v1.ListSessionsResponse.sessions:type_name -> controlplane.v1.SessionSummary
-	18, // 9: controlplane.v1.ListSessionsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	1,  // 10: controlplane.v1.ListSessionsResponse.effective_time_range:type_name -> controlplane.v1.RumTimeRange
-	2,  // 11: controlplane.v1.GetSessionRequest.scope:type_name -> controlplane.v1.RumScope
-	3,  // 12: controlplane.v1.GetSessionResponse.session:type_name -> controlplane.v1.SessionSummary
-	18, // 13: controlplane.v1.GetSessionResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	15, // 14: controlplane.v1.SessionTimelineEntry.time:type_name -> google.protobuf.Timestamp
-	0,  // 15: controlplane.v1.SessionTimelineEntry.kind:type_name -> controlplane.v1.SessionTimelineKind
-	14, // 16: controlplane.v1.SessionTimelineEntry.props:type_name -> controlplane.v1.SessionTimelineEntry.PropsEntry
-	2,  // 17: controlplane.v1.GetSessionTimelineRequest.scope:type_name -> controlplane.v1.RumScope
-	8,  // 18: controlplane.v1.GetSessionTimelineResponse.entries:type_name -> controlplane.v1.SessionTimelineEntry
-	18, // 19: controlplane.v1.GetSessionTimelineResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	2,  // 20: controlplane.v1.GetSessionReplayRequest.scope:type_name -> controlplane.v1.RumScope
-	15, // 21: controlplane.v1.ReplayEvent.time:type_name -> google.protobuf.Timestamp
-	12, // 22: controlplane.v1.GetSessionReplayResponse.events:type_name -> controlplane.v1.ReplayEvent
-	18, // 23: controlplane.v1.GetSessionReplayResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
-	4,  // 24: controlplane.v1.RumService.ListSessions:input_type -> controlplane.v1.ListSessionsRequest
-	6,  // 25: controlplane.v1.RumService.GetSession:input_type -> controlplane.v1.GetSessionRequest
-	9,  // 26: controlplane.v1.RumService.GetSessionTimeline:input_type -> controlplane.v1.GetSessionTimelineRequest
-	11, // 27: controlplane.v1.RumService.GetSessionReplay:input_type -> controlplane.v1.GetSessionReplayRequest
-	5,  // 28: controlplane.v1.RumService.ListSessions:output_type -> controlplane.v1.ListSessionsResponse
-	7,  // 29: controlplane.v1.RumService.GetSession:output_type -> controlplane.v1.GetSessionResponse
-	10, // 30: controlplane.v1.RumService.GetSessionTimeline:output_type -> controlplane.v1.GetSessionTimelineResponse
-	13, // 31: controlplane.v1.RumService.GetSessionReplay:output_type -> controlplane.v1.GetSessionReplayResponse
-	28, // [28:32] is the sub-list for method output_type
-	24, // [24:28] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	15, // 7: controlplane.v1.SessionSummary.replay_started_at:type_name -> google.protobuf.Timestamp
+	15, // 8: controlplane.v1.SessionSummary.replay_ended_at:type_name -> google.protobuf.Timestamp
+	2,  // 9: controlplane.v1.ListSessionsRequest.scope:type_name -> controlplane.v1.RumScope
+	3,  // 10: controlplane.v1.ListSessionsResponse.sessions:type_name -> controlplane.v1.SessionSummary
+	18, // 11: controlplane.v1.ListSessionsResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	1,  // 12: controlplane.v1.ListSessionsResponse.effective_time_range:type_name -> controlplane.v1.RumTimeRange
+	2,  // 13: controlplane.v1.GetSessionRequest.scope:type_name -> controlplane.v1.RumScope
+	3,  // 14: controlplane.v1.GetSessionResponse.session:type_name -> controlplane.v1.SessionSummary
+	18, // 15: controlplane.v1.GetSessionResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	15, // 16: controlplane.v1.SessionTimelineEntry.time:type_name -> google.protobuf.Timestamp
+	0,  // 17: controlplane.v1.SessionTimelineEntry.kind:type_name -> controlplane.v1.SessionTimelineKind
+	14, // 18: controlplane.v1.SessionTimelineEntry.props:type_name -> controlplane.v1.SessionTimelineEntry.PropsEntry
+	2,  // 19: controlplane.v1.GetSessionTimelineRequest.scope:type_name -> controlplane.v1.RumScope
+	8,  // 20: controlplane.v1.GetSessionTimelineResponse.entries:type_name -> controlplane.v1.SessionTimelineEntry
+	18, // 21: controlplane.v1.GetSessionTimelineResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	2,  // 22: controlplane.v1.GetSessionReplayRequest.scope:type_name -> controlplane.v1.RumScope
+	15, // 23: controlplane.v1.ReplayEvent.time:type_name -> google.protobuf.Timestamp
+	12, // 24: controlplane.v1.GetSessionReplayResponse.events:type_name -> controlplane.v1.ReplayEvent
+	18, // 25: controlplane.v1.GetSessionReplayResponse.instance_scope:type_name -> controlplane.v1.InstanceScope
+	4,  // 26: controlplane.v1.RumService.ListSessions:input_type -> controlplane.v1.ListSessionsRequest
+	6,  // 27: controlplane.v1.RumService.GetSession:input_type -> controlplane.v1.GetSessionRequest
+	9,  // 28: controlplane.v1.RumService.GetSessionTimeline:input_type -> controlplane.v1.GetSessionTimelineRequest
+	11, // 29: controlplane.v1.RumService.GetSessionReplay:input_type -> controlplane.v1.GetSessionReplayRequest
+	5,  // 30: controlplane.v1.RumService.ListSessions:output_type -> controlplane.v1.ListSessionsResponse
+	7,  // 31: controlplane.v1.RumService.GetSession:output_type -> controlplane.v1.GetSessionResponse
+	10, // 32: controlplane.v1.RumService.GetSessionTimeline:output_type -> controlplane.v1.GetSessionTimelineResponse
+	13, // 33: controlplane.v1.RumService.GetSessionReplay:output_type -> controlplane.v1.GetSessionReplayResponse
+	30, // [30:34] is the sub-list for method output_type
+	26, // [26:30] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_services_rum_v1_rum_proto_init() }
@@ -1580,6 +1645,7 @@ func file_services_rum_v1_rum_proto_init() {
 		return
 	}
 	file_services_rum_v1_rum_proto_msgTypes[1].OneofWrappers = []any{}
+	file_services_rum_v1_rum_proto_msgTypes[2].OneofWrappers = []any{}
 	file_services_rum_v1_rum_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
