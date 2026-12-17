@@ -20,7 +20,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
@@ -75,7 +74,7 @@ func markedFixtureSweeper(t *testing.T) (*inboxFixture, *unmarkSender, string, *
 	t.Helper()
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
+	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
 	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 	now := time.Now().UTC()
 	id := "wt-" + uuid.NewString()

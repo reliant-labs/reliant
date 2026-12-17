@@ -568,7 +568,7 @@ actions:
 			t.Errorf("%s must be refused", target)
 			continue
 		}
-		msg := ""
+		var msg string
 		if err != nil {
 			msg = err.Error()
 		} else {

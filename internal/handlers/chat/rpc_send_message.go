@@ -1150,6 +1150,13 @@ func (s *Service) SendMessage(
 	if jwt, ok := auth.GetUserJWT(userID); ok {
 		execContext.UserJWT = jwt
 	}
+	// A fresh run at graph entry, not a resume, is a person replying after
+	// the chat's previous run closed (completed or cancelled, or a run that
+	// ended before a queued message could wake it): workflow.continuation.
+	// It carries the original launch's trigger and inputs, so without this
+	// nothing in CEL tells it apart from the chat's first run. A message to
+	// a live run never gets here, and a resume re-enters at its checkpoint.
+	execContext.Continuation = resumeInput == nil
 
 	// Save messages BEFORE starting workflow for consistency: system messages,
 	// then the new user message. Anything still queued in this thread's

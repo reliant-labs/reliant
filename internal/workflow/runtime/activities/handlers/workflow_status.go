@@ -140,6 +140,9 @@ type WorkflowStatusActivity struct {
 	// pauser pauses a trigger whose run an org policy refused; nil pauses
 	// nothing (deps.TriggerPauser).
 	pauser TriggerPauser
+	// sources records the run's workflow source; nil records nothing
+	// (deps.Sources).
+	sources RunSourceStore
 	// trackerFor returns the product-event tracker for a user; analytics.ForUser
 	// outside tests.
 	trackerFor func(ctx context.Context, userID string) analytics.Tracker
@@ -162,6 +165,7 @@ func NewWorkflowStatusActivity(deps WorkflowStatusDeps) *WorkflowStatusActivity 
 		runEvents:       deps.RunEvents,
 		updates:         deps.Updates,
 		pauser:          deps.Pauser,
+		sources:         deps.Sources,
 		trackerFor:      analytics.ForUser,
 	}
 }
@@ -656,12 +660,11 @@ func (a *WorkflowStatusActivity) reviveThreadForNewRun(ctx context.Context, inpu
 // workflowSourceStaleError: retried, and when the retries run out the run
 // fails (workflow.go) rather than start.
 func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input WorkflowStatusInput) error {
-	recorder, ok := a.repo.(RunSourceRecorder)
-	if !ok {
+	if a.sources == nil {
 		return nil
 	}
 	src := *input.WorkflowSource
-	_, err := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src)
+	err := a.writeWorkflowSource(ctx, input.WorkflowID, src)
 	if err == nil {
 		return nil
 	}
@@ -673,7 +676,7 @@ func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input
 		return nil
 	}
 	src.Root.ClosureDigest = ""
-	if _, clearErr := recorder.RecordRunWorkflowSource(ctx, input.WorkflowID, src); clearErr != nil {
+	if clearErr := a.writeWorkflowSource(ctx, input.WorkflowID, src); clearErr != nil {
 		return &workflowSourceStaleError{cause: errors.Join(err, staleErr, clearErr)}
 	}
 	logging.WarnContext(ctx, "[WorkflowStatus] cleared the run's stale closure digest after its new workflow source could not be recorded",
@@ -681,22 +684,31 @@ func (a *WorkflowStatusActivity) recordWorkflowSource(ctx context.Context, input
 	return nil
 }
 
+// writeWorkflowSource stores src on the run's row; recording exactly what
+// the row holds is no change and no error.
+func (a *WorkflowStatusActivity) writeWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) error {
+	encoded, err := src.Encode()
+	if err != nil {
+		return fmt.Errorf("encode the workflow source of run %s: %w", workflowID, err)
+	}
+	_, err = a.sources.RecordWorkflowSource(ctx, workflowID, encoded)
+	return err
+}
+
 // recordedDigestWouldBeStale reports whether the closure digest on the run's
 // row is non-empty and not the one now computed (which may be empty). A run
 // with no row has none.
 func (a *WorkflowStatusActivity) recordedDigestWouldBeStale(ctx context.Context, workflowID, digest string) (bool, error) {
-	reader, ok := a.repo.(interface {
-		GetRunWorkflowSource(ctx context.Context, workflowID string) (*db.RunWorkflowSource, error)
-	})
-	if !ok {
-		return false, errors.New("the store cannot read the recorded source")
-	}
-	recorded, err := reader.GetRunWorkflowSource(ctx, workflowID)
+	raw, err := a.sources.GetWorkflowSourceJSON(ctx, workflowID)
 	if svcerr.IsNotFound(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
+	}
+	recorded, err := db.DecodeRunWorkflowSource(raw)
+	if err != nil {
+		return false, fmt.Errorf("read the workflow source of run %s: %w", workflowID, err)
 	}
 	return recorded != nil && recorded.Root.ClosureDigest != "" && recorded.Root.ClosureDigest != digest, nil
 }

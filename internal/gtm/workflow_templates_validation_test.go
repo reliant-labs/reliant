@@ -897,7 +897,7 @@ func TestTeardownTargets(t *testing.T) {
 		Inputs: map[string]any{"max_prospects": 2, "variant": "alternate"},
 		Nodes:  map[string]any{"pick": map[string]any{"completed": true, "response": map[string]any{"targets": pick}}},
 	}
-	got := teardownEval(t, output(nodes["targets"], "targets"), ctx).([]any)
+	got := teardownEval(t, output(nodes["picked"], "targets"), ctx).([]any)
 	require.Len(t, got, 2)
 	first := got[0].(map[string]any)
 	assert.Equal(t, "C0", first["contact_id"])
@@ -912,7 +912,7 @@ func TestTeardownTargets(t *testing.T) {
 	assert.Equal(t, "question-first", second["variant"])
 
 	ctx.Inputs["variant"] = "question-first"
-	got = teardownEval(t, output(nodes["targets"], "targets"), ctx).([]any)
+	got = teardownEval(t, output(nodes["picked"], "targets"), ctx).([]any)
 	assert.Equal(t, "question-first", got[0].(map[string]any)["variant"])
 }
 
@@ -1362,7 +1362,7 @@ func TestEventFinderTemplate(t *testing.T) {
 			t.Errorf("unexpected action %v", a["uses"])
 		}
 	}
-	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events"}, tools)
+	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events", "list_gtm_events", "notify"}, tools)
 	// The cron the design names: weekly, Monday 13:00 UTC.
 	assert.Contains(t, seed.Definition, `cron: ["0 13 * * 1"]`)
 	assert.Contains(t, seed.Definition, "never invent attendance")
@@ -1377,7 +1377,7 @@ func TestEventFollowUpTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "event-follow-up")
 	assert.False(t, seed.NeedsMachine)
 	assert.Equal(t, gtm.WorkflowEventFollowUp, seed.Purpose)
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (the drafter saved) is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 (the drafter saved) or v2 is refreshed")
 	assert.NotContains(t, seed.Definition, "campaign_id")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {

@@ -6,6 +6,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/accountlimits"
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
+	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
@@ -21,7 +22,7 @@ import (
 //     re-dispatches them to a live replica rather than waiting out their
 //     heartbeat timeout (workersetup.Worker). It is also the node whose
 //     Ready ("polling") holds the process's readiness until it polls.
-//  2. workflow_event_relay, trigger_delivery_relay, record_due_scanner, merge_queue,
+//  2. workflow_event_relay, trigger_delivery_relay, record_due_scanner, wait_scanner, merge_queue,
 //     pipeline_config_refresh, workflow_check_syncer, account_usage_poller,
 //     write_ledger_prune, ledger_retention, run_retention, project_purge: the background
 //     loops, which take no Temporal tasks; each ends with its context.
@@ -68,6 +69,10 @@ type Worker struct {
 	// RecordDue fires record_due triggers from the due scan; nil while
 	// pipeline.enabled is off.
 	RecordDue recorddue.Service
+	// Waits checks open waits (wait_for) and delivers the results of the
+	// decided ones into their chats (internal/waits/scanner), a background
+	// loop like Relay.
+	Waits waitscanner.Service
 	// MergeQueue drives the Reliant merge queue of every enrolled
 	// repository this worker leads (internal/mergequeue), its code
 	// operations as jobs on the gate pool's daemons; nil, and nothing runs,

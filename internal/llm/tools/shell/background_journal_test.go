@@ -132,7 +132,6 @@ func TestBackgroundJournal_Retention(t *testing.T) {
 	old := time.Now().Add(-journalRetention - time.Hour)
 	recent := time.Now().Add(-time.Hour)
 	for id, end := range map[string]time.Time{"old-0000": old, "recent-0000": recent} {
-		end := end
 		if err := journal.recordStart(&BackgroundProcess{ID: id, Status: "completed", StartTime: end.Add(-time.Minute), EndTime: &end}); err != nil {
 			t.Fatal(err)
 		}

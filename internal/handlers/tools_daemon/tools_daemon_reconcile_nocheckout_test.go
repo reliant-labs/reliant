@@ -25,7 +25,7 @@ func TestReconcileSkipsAProjectWithNoCheckout(t *testing.T) {
 	ctx := context.Background()
 	const userID = "reconcile-nocheckout-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
 	p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "GTM", Path: "/reliant/no-checkout/" + uuid.NewString(),
 		NoCheckout: true, CreatedAt: now, UpdatedAt: now, LastActive: now}

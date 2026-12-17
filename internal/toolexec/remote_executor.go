@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -440,6 +441,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 	if req.CPUWeight > 0 {
 		contextMap[RunCPUWeightContextKey] = req.CPUWeight
 	}
+	if req.CPUTier != "" {
+		contextMap[RunCPUTierContextKey] = req.CPUTier
+	}
 	// Server-built from the org's policy (refuseMCPByOrgPolicy,
 	// applyMachinePolicy), never from tool input; absent when no rule is
 	// enforced.
@@ -483,6 +487,22 @@ const BoundParamsContextKey = "bound_params"
 // Server-built; a daemon older than the key ignores it, and its commands keep
 // the default weight.
 const RunCPUWeightContextKey = "run_cpu_weight"
+
+// RunCPUTierContextKey is the context-map key carrying ToolRequest.CPUTier to
+// the executing tool (rctx.ToolContext.CPUTier), which hands it to the daemon
+// with each command it runs (daemon.RunCommandRequest.CPUTier). Server-built;
+// a daemon older than the key ignores it, and its commands run without tiers.
+const RunCPUTierContextKey = "run_cpu_tier"
+
+// cpuTierFromContext reads RunCPUTierContextKey back; "" when absent or not a
+// valid tier name.
+func cpuTierFromContext(contextMap map[string]interface{}) string {
+	tier, _ := contextMap[RunCPUTierContextKey].(string)
+	if cputier.ValidName(tier) != nil {
+		return ""
+	}
+	return tier
+}
 
 // cpuWeightFromContext reads RunCPUWeightContextKey back, in process (an int)
 // or over JSON (a float64); 0 when absent or not a positive whole number.

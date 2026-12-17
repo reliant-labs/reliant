@@ -2817,6 +2817,19 @@ message WorkflowPlacement {
   // own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
   // ignored.
   int32 cpu_weight = 2;
+  // Tier is the CPU tier every command this workflow's runs start on a
+  // machine runs in: release, gate, pr, automation, chat, or another name
+  // of lowercase letters, digits, '-' and '_' (internal/cputier). A machine
+  // that configures CPU tiers (daemon setting cpu_tiers) runs each tier's
+  // commands under one cgroup with the machine's weight for the tier, so a
+  // tier's share of a busy machine does not grow with how many commands it
+  // runs; cpu_weight then divides the tier's share among the run's
+  // commands and the tier's other commands. It is the root workflow's, like
+  // cpu_weight. Unset: "chat" for an interactive agent chat, "automation"
+  // for any other run. A tier the machine does not configure runs in its
+  // "default" tier; a machine without tiers, or a daemon older than the
+  // field, ignores it.
+  string tier = 3;
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted

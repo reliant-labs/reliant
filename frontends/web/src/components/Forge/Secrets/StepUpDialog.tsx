@@ -22,7 +22,7 @@
  * every change.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Loader2, Lock, Mail } from "lucide-react";
 
 import Modal from "@/components/forge-ui/modal";
@@ -55,12 +55,17 @@ export function StepUpPanel({ gate, env }: StepUpPanelProps) {
   const current = codeOf(state);
 
   // A new code (or a closed dialog) clears the field: the old code no longer
-  // works, and leaving it there invites a sixth attempt at a dead code.
+  // works, and leaving it there invites a sixth attempt at a dead code. It is
+  // cleared in the render that sees the change, not in an effect after it: an
+  // effect can run after the field is on screen, and wiped a code typed or
+  // autofilled in between (reliant-labs/control-plane#5339).
   const sentAt = current?.sentAt ?? null;
-  useEffect(() => setCode(""), [sentAt]);
-  useEffect(() => {
-    if (state.phase === "closed") setCode("");
-  }, [state.phase]);
+  const [codeFor, setCodeFor] = useState(sentAt);
+  if (codeFor !== sentAt) {
+    setCodeFor(sentAt);
+    setCode("");
+  }
+  if (state.phase === "closed" && code !== "") setCode("");
 
   const busy = state.phase === "sending" || state.phase === "verifying" || state.phase === "retrying";
 

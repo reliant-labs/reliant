@@ -105,7 +105,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, repo: repo, starter: &countingStarter{},
 		userID: "we-user-" + uuid.NewString(), projectID: "we-project-" + uuid.NewString(), daemonID: uuid.NewString()}
 	f.addUserProject(f.userID, f.projectID)
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: f.daemonID, UserID: f.userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: f.daemonID, UserID: f.userID}))
 
 	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: f.starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
 	f.dispatcher = NewDispatcher(rowreads.WithRepo(repo), struct {
@@ -135,7 +135,7 @@ func (f *fixture) addUserProject(userID, projectID string) {
 func (f *fixture) addWorkflow(userID, slug string) {
 	f.t.Helper()
 	// A miss is (nil, nil), not an error.
-	if existing, err := f.repo.GetUsableWorkflowBySlug(context.Background(), userID, slug); err == nil && existing != nil {
+	if existing, err := rowreads.DraftsOf(f.repo).GetUsableWorkflowBySlug(context.Background(), userID, slug); err == nil && existing != nil {
 		return
 	}
 	now := time.Now().UTC()
@@ -205,7 +205,7 @@ func (f *fixture) finish(chatID string, outcome core.RunEventOutcome) *core.RunE
 	}, time.Now().UTC())
 	require.NoError(f.t, err)
 	require.True(f.t, created, "the run event must be written (owner has a workflow_event trigger)")
-	evs, err := f.repo.ClaimRunEvents(ctx, time.Now().UTC(), time.Now().UTC().Add(time.Minute), 100)
+	evs, err := store.ClaimRunEvents(ctx, f.repo.ORM(), time.Now().UTC(), time.Now().UTC().Add(time.Minute), 100)
 	require.NoError(f.t, err)
 	for _, ev := range evs {
 		if ev.ChatID == chatID {
