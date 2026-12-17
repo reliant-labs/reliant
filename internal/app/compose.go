@@ -416,7 +416,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
 		TagPrefs:           rowreads.WithRepo(g.Database()),
-		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:        local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
@@ -674,6 +674,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		MachineController:  g.MachineController(),
 		WorkflowDrafts:     g.Workflowdrafts(),
 		GTM:                g.WorkerGtmDomain(),
+		Memory:             g.Memory(),
 		SecretLister:       g.SecretLister(),
 		SecretExecResolver: g.SecretExecResolver(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
@@ -1438,7 +1439,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Temporal:          g.TemporalClient().Client,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Orgs:              g.OrgResolver(),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
@@ -1612,7 +1613,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
 		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),
-		Storage:       worktreesweep.NewStores(g.Database(), store.NewWorktreeExtStore(g.Database().ORM())),
+		Storage:       worktreesweep.NewStores(rowreads.WithRepo(g.Database()), store.NewWorktreeExtStore(g.Database().ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
 		// The caller's live orgs, asked of the control plane as the caller;
@@ -1685,7 +1686,7 @@ func (g *Graph) newPackageCommands() (*package_commands.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
-		Repo:      g.Database(),
+		Repo:      rowreads.Of(g.Database()),
 		Favorites: store.NewCommandFavoriteExtStore(g.Database().ORM()),
 		Placement: daemonplacement.NewRecords(g.Database().ORM()),
 	})
@@ -2033,7 +2034,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 	return worktree_reclaim.New(worktree_reclaim.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.Of(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
@@ -2162,7 +2163,7 @@ func (g *Graph) newDaemonmirror() (daemonmirror.Service, error) {
 		Config:    g.Cfg,
 		Daemons:   daemonmirror.NewStores(o),
 		Tx:        g.Database(),
-		Lifecycle: g.Database(),
+		Lifecycle: rowreads.Of(g.Database()),
 		Updates:   g.Database(),
 	})
 	if err != nil {

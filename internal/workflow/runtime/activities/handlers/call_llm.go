@@ -1748,6 +1748,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			ResponseTool:     responseToolName,
 			Unattended:       rtx.Unattended,
 			NamedConnections: namedConnections(args),
+			// Latched above, before anything was assembled: the memory
+			// tools are the ambient memory's back door (D7).
+			ExcludeAmbientMemory: rtx.ExcludeAmbientMemory,
 		})
 		availableTools = toolsResult.Tools
 		caps = toolsResult.Capabilities
@@ -2814,6 +2817,9 @@ type toolRequest struct {
 	SpawnPresets     []string
 	ResponseTool     string
 	Unattended       bool // rtx.Unattended: nobody is attending the run
+	// ExcludeAmbientMemory is the thread's latched exclusion: the memory
+	// tools are withheld.
+	ExcludeAmbientMemory bool
 	// NamedConnections are the connections the node names for its
 	// integration tools (its `connections` argument): integration id to
 	// connection id. A named integration is offered only while that
@@ -3021,6 +3027,8 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		// A worker with no control plane (self-hosted) has no hosted
 		// secrets: list_secrets does not exist for its runs.
 		NoControlPlane: !a.toolsFactory.HasControlPlane(),
+		// A thread that excludes ambient memory gets no memory tools (D7).
+		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
 	})
 
 	logDebug("[CallLLM] Tool capabilities resolved",

@@ -386,7 +386,7 @@ func searchOrder(content string) []string {
 	return out
 }
 
-// Search ranks as `reliant forge skill search` does (skillscore.SearchSkills):
+// Search ranks as `reliant forge skill search` does (forgeskills.Search):
 // a skill's keywords answer a phrase its path and description never say, and
 // stop words decide nothing.
 func TestSkillTool_Search_ScoresKeywordsLikeForge(t *testing.T) {
