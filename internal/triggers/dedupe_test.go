@@ -4,7 +4,6 @@ package triggers
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 	"time"
 
@@ -97,10 +96,14 @@ func TestDedupeKey_RepeatDeliveriesOfOneAlertGroupAreOneRun(t *testing.T) {
 		intake.now = func() time.Time { return now }
 		again, err := intake.Accept(ctx, trig, alertDelivery(trig, 4*(i+1), "firing", group, extra), AcceptOptions{})
 		require.NoError(t, err)
-		assert.False(t, again.Duplicate, "delivery %q is a new delivery of the same event", extra)
-		assert.NotEqual(t, first.EventID, again.EventID, "recorded as its own row")
-		assert.Equal(t, core.TriggerEventSkipped, again.Outcome)
-		assert.Equal(t, core.DeduplicatedDetail(first.EventID), again.Detail)
+		assert.True(t, again.Duplicate, "the public webhook response preserves declared-key idempotency")
+		assert.Equal(t, first.EventID, again.EventID)
+		assert.Equal(t, first.Outcome, again.Outcome)
+		assert.Equal(t, first.Detail, again.Detail)
+		history := repo.eventsFor(trig.ID)
+		require.Len(t, history, i+2)
+		assert.Equal(t, core.TriggerEventSkipped, history[len(history)-1].Outcome)
+		assert.Equal(t, core.DeduplicatedDetail(first.EventID), history[len(history)-1].OutcomeDetail)
 	}
 	assert.Equal(t, 1, distinctFires(starter), "one run for three deliveries")
 	assert.Len(t, repo.eventsFor(trig.ID), 3, "every delivery is in the history")
@@ -137,8 +140,8 @@ func TestDedupeKey_TheWindowIsExplicitAndEndsAtItsBoundary(t *testing.T) {
 	intake.now = func() time.Time { return at(10, 29) }
 	dup, err := intake.Accept(ctx, trig, alertDelivery(trig, 28, "firing", group, "b"), AcceptOptions{})
 	require.NoError(t, err)
-	assert.Equal(t, core.TriggerEventSkipped, dup.Outcome, "10:29 is in the 10:00-10:30 window")
-	assert.True(t, strings.HasPrefix(dup.Detail, core.TriggerSkipDeduplicated+":"), dup.Detail)
+	assert.Equal(t, core.TriggerEventPending, dup.Outcome, "10:29 returns the original event in the 10:00-10:30 window")
+	assert.True(t, dup.Duplicate)
 
 	intake.now = func() time.Time { return at(10, 31) }
 	next, err := intake.Accept(ctx, trig, alertDelivery(trig, 30, "firing", group, "c"), AcceptOptions{})

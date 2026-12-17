@@ -142,6 +142,21 @@ func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent
 			return nil, false, fmt.Errorf("lock trigger admission: %w", err)
 		}
 	}
+	// Resolve delivery identity before any declaration or capacity decision.
+	// The fallback also covers receipts written before delivery_key existed.
+	if adm.DeliveryKey != "" {
+		var first TriggerEvent
+		err := db.Bun().NewSelect().Model(&first).
+			Where("kind = ?", row.Kind).
+			Where("(delivery_key = ? OR dedupe_key = ?)", adm.DeliveryKey, adm.DeliveryKey).Limit(1).Scan(tx)
+		switch {
+		case err == nil:
+			stored, err := triggerEventToCore(&first)
+			return stored, false, err
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, false, err
+		}
+	}
 	// rekey moves the row off the declared dedupe key, which only the event
 	// that runs may hold.
 	rekey := func() {
@@ -175,6 +190,9 @@ func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent
 		}
 	}
 	created, err := InsertTriggerEventIfAbsent(tx, db, &row)
+	if err == nil && created && adm.DeliveryKey != "" {
+		_, err = db.Bun().NewRaw(`UPDATE trigger_events SET delivery_key = ? WHERE id = ?`, adm.DeliveryKey, row.ID).Exec(tx)
+	}
 	if err != nil || created {
 		return &row, created, err
 	}

@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"github.com/google/uuid"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
@@ -29,7 +32,7 @@ type grantsHarness struct {
 func newGrantsHarness(t *testing.T, mode core.PipelineRepoMode) *grantsHarness {
 	t.Helper()
 	h := newHarness(t, mode)
-	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(h.env.ORM), Cards: pipelinestore.WithRepo(h.env.Repo)})
+	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(h.env.ORM), Cards: pipelinestore.WithRepo(h.env.Repo), ApprovalWrites: approvalwrite.NewFromRepo(h.env.Repo, db.ChatActivity(h.env.Repo))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +57,7 @@ func (g *grantsHarness) grant(caps ...core.PipelineCapability) {
 	m := string(meta)
 	card := &core.Approval{ID: uuid.NewString(), ChatID: g.f.ChatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "grant", Metadata: &m, CreatedAt: g.now}
-	if err := g.env.Repo.CreateApproval(g.ctx, card); err != nil {
+	if err := approvalwrite.NewFromRepo(g.env.Repo, db.ChatActivity(g.env.Repo)).CreateApproval(g.ctx, card); err != nil {
 		g.t.Fatal(err)
 	}
 	if _, err := g.grants.GrantApproved(g.ctx, g.f.UserID, card); err != nil {

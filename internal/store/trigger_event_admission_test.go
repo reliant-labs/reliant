@@ -33,6 +33,24 @@ func admissionEnv(t *testing.T, triggerIDs ...string) *storetest.Env {
 	return env
 }
 
+func TestTriggerEventsAdmittedIndex(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	var valid bool
+	var keys, predicate string
+	err := env.SQL.QueryRowContext(context.Background(), `SELECT i.indisvalid,
+		pg_get_indexdef(i.indexrelid, 1, true) || ',' || pg_get_indexdef(i.indexrelid, 2, true),
+		pg_get_expr(i.indpred, i.indrelid)
+		FROM pg_index i WHERE i.indexrelid = 'idx_trigger_events_trigger_admitted'::regclass
+		AND i.indrelid = 'trigger_events'::regclass AND i.indnkeyatts = 2 AND i.indnatts = 2`).Scan(&valid, &keys, &predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !valid || keys != "trigger_id,created_at" || predicate != "((outcome = ANY (ARRAY['pending'::text, 'launched'::text])) AND (trigger_id IS NOT NULL))" {
+		t.Fatalf("unexpected admitted index: valid=%v keys=%s predicate=%s", valid, keys, predicate)
+	}
+}
+
 // TestAdmitTriggerEventRules: each step admits one event against the rows the
 // steps before it recorded; the table is the rule set, in Postgres.
 func TestAdmitTriggerEventRules(t *testing.T) {
@@ -73,6 +91,7 @@ func TestAdmitTriggerEventRules(t *testing.T) {
 		}},
 		{name: "a declared key is one run; repeats skip under their delivery keys", steps: []step{
 			{id: "x1", key: "dk-x", min: 0, adm: core.TriggerEventAdmission{DeliveryKey: "d-x1"}, wantOutcome: core.TriggerEventPending, wantKey: "dk-x", created: true},
+			{id: "x1-replay", key: "dk-changed", min: 1, adm: core.TriggerEventAdmission{DeliveryKey: "d-x1"}, wantOutcome: core.TriggerEventPending, wantKey: "dk-x", wantID: "x1"},
 			{id: "x2", key: "dk-x", min: 1, adm: core.TriggerEventAdmission{DeliveryKey: "d-x2"}, wantOutcome: core.TriggerEventSkipped, wantKey: "d-x2", wantDetail: core.DeduplicatedDetail("x1"), created: true},
 			{id: "x3", key: "dk-x", min: 2, adm: core.TriggerEventAdmission{DeliveryKey: "d-x2"}, wantOutcome: core.TriggerEventSkipped, wantKey: "d-x2", created: false, wantID: "x2"},
 			{id: "y1", key: "dk-y", min: 3, adm: core.TriggerEventAdmission{DeliveryKey: "d-y1"}, wantOutcome: core.TriggerEventPending, wantKey: "dk-y", created: true},
@@ -80,6 +99,7 @@ func TestAdmitTriggerEventRules(t *testing.T) {
 		{name: "a rate-limited event does not claim its declared key", steps: []step{
 			{id: "r1", key: "dk-1", min: 0, adm: core.TriggerEventAdmission{DeliveryKey: "d-r1", MaxRuns: 1, Window: 10 * time.Minute}, wantOutcome: core.TriggerEventPending, wantKey: "dk-1", created: true},
 			{id: "r2", key: "dk-2", min: 1, adm: core.TriggerEventAdmission{DeliveryKey: "d-r2", MaxRuns: 1, Window: 10 * time.Minute}, wantOutcome: core.TriggerEventSkipped, wantKey: "d-r2", wantDetail: core.TriggerSkipRateLimited, created: true},
+			{id: "r2-replay", key: "dk-2", min: 11, adm: core.TriggerEventAdmission{DeliveryKey: "d-r2", MaxRuns: 1, Window: 10 * time.Minute}, wantOutcome: core.TriggerEventSkipped, wantKey: "d-r2", wantID: "r2", wantDetail: core.TriggerSkipRateLimited},
 			{id: "r3", key: "dk-2", min: 11, adm: core.TriggerEventAdmission{DeliveryKey: "d-r3", MaxRuns: 1, Window: 10 * time.Minute}, wantOutcome: core.TriggerEventPending, wantKey: "dk-2", created: true},
 		}},
 		{name: "no admission is the plain insert-if-absent", steps: []step{

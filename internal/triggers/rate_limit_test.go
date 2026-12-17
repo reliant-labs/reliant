@@ -161,6 +161,10 @@ func TestRateLimit_IntegrationDedupeThenLimit(t *testing.T) {
 
 	first := accept("d1", "101", "opened")
 	require.Equal(t, core.TriggerEventPending, first.Outcome, first.Detail)
+	replay := accept("d1", "101", "opened")
+	assert.Equal(t, first.EventID, replay.EventID)
+	assert.Equal(t, first.Outcome, replay.Outcome)
+	assert.True(t, replay.Duplicate)
 
 	for _, d := range []string{"d2", "d3"} {
 		repeat := accept(d, "101", "labeled")
@@ -182,6 +186,10 @@ func TestRateLimit_IntegrationDedupeThenLimit(t *testing.T) {
 	// Issue 103 was turned away by the limit, not run: once the window has
 	// room it runs, rather than being deduplicated against the skip.
 	now = now.Add(time.Hour)
+	rejectedReplay := accept("d6", "103", "opened")
+	assert.Equal(t, third.EventID, rejectedReplay.EventID)
+	assert.Equal(t, third.Outcome, rejectedReplay.Outcome)
+	assert.True(t, rejectedReplay.Duplicate)
 	later := accept("d7", "103", "edited")
 	assert.Equal(t, core.TriggerEventPending, later.Outcome, later.Detail)
 

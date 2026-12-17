@@ -339,6 +339,7 @@
                 "group": "Automate your repo",
                 "pages": [
                   "guides/workflows/review-pull-requests-with-ai",
+                  "guides/workflows/run-ci-and-review-on-your-machines",
                   "guides/workflows/github-issues-to-pull-requests",
                   "guides/workflows/production-alerts-to-github-issues",
                   "guides/workflows/production-error-to-fix",

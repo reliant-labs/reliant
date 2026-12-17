@@ -173,7 +173,7 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 			if err != nil {
 				return nil, err
 			}
-			return in.startRecordedEvent(ctx, trigger.ID, stored, true, opts.Manual), nil
+			return in.webhookResult(ctx, trigger, stored, true, opts.Manual)
 		}
 	}
 	occurredAt := ev.OccurredAt
@@ -280,7 +280,23 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		// delivery recorded nothing.
 		traceSettled(ctx, trigger, row, row.Outcome, row.OutcomeDetail, trace.WithTimestamp(began))
 	}
-	return in.startRecordedEvent(ctx, trigger.ID, row, !created, opts.Manual), nil
+	return in.webhookResult(ctx, trigger, row, !created, opts.Manual)
+}
+
+func (in *Intake) webhookResult(ctx context.Context, trigger *core.Trigger, row *core.TriggerEvent, duplicate, manual bool) (*AcceptResult, error) {
+	// Keep the public reply tied to the original event, even when a durable
+	// receipt bypasses declaration resolution or a replay crosses its window.
+	if row.Kind == core.TriggerEventKindWebhook && row.Outcome == core.TriggerEventSkipped {
+		if rest, ok := strings.CutPrefix(row.OutcomeDetail, core.TriggerSkipDeduplicated+": the dedupe_key names event "); ok {
+			id, _, _ := strings.Cut(rest, ",")
+			first, err := in.repo.TriggerDeliveryEvent(ctx, id, trigger.ID, trigger.UserID)
+			if err != nil {
+				return nil, fmt.Errorf("read original webhook event: %w", err)
+			}
+			row, duplicate = first, true
+		}
+	}
+	return in.startRecordedEvent(ctx, trigger.ID, row, duplicate, manual), nil
 }
 
 func (in *Intake) startRecordedEvent(ctx context.Context, triggerID string, row *core.TriggerEvent, duplicate, manual bool) *AcceptResult {

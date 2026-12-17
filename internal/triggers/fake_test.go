@@ -23,9 +23,10 @@ type fakeRepo struct {
 	unwiredReceipts
 	mu sync.Mutex
 
-	triggers map[string]*core.Trigger
-	events   []*core.TriggerEvent
-	statuses map[string]core.WorkflowStatus
+	triggers   map[string]*core.Trigger
+	deliveries map[string]*core.TriggerEvent
+	events     []*core.TriggerEvent
+	statuses   map[string]core.WorkflowStatus
 	// startFailed is the chats whose PENDING root carries a failed start.
 	startFailed map[string]bool
 
@@ -125,6 +126,18 @@ func (r *fakeRepo) CreateTriggerEvent(_ context.Context, ev *core.TriggerEvent) 
 	return true, nil
 }
 
+func (r *fakeRepo) TriggerDeliveryEvent(_ context.Context, id, triggerID, userID string) (*core.TriggerEvent, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ev := range r.events {
+		if ev.ID == id && ev.TriggerID != nil && *ev.TriggerID == triggerID && ev.UserID == userID {
+			copied := *ev
+			return &copied, nil
+		}
+	}
+	return nil, core.ErrTriggerEventNotFound
+}
+
 // AdmitTriggerEvent is store.AdmitTriggerEvent over the in-memory rows, its
 // rules mirrored one for one (the store's own tests pin them against
 // Postgres, concurrency included).
@@ -138,6 +151,17 @@ func (r *fakeRepo) AdmitTriggerEvent(_ context.Context, ev *core.TriggerEvent, a
 			}
 		}
 		return nil
+	}
+	delivery := string(ev.Kind) + ":" + adm.DeliveryKey
+	if adm.DeliveryKey != "" {
+		existing := r.deliveries[delivery]
+		if existing == nil {
+			existing = find(adm.DeliveryKey)
+		}
+		if existing != nil {
+			copied := *existing
+			return &copied, false, nil
+		}
 	}
 	row := *ev
 	rekey := func() {
@@ -172,6 +196,12 @@ func (r *fakeRepo) AdmitTriggerEvent(_ context.Context, ev *core.TriggerEvent, a
 		return &copied, false, nil
 	}
 	stored := row
+	if adm.DeliveryKey != "" {
+		if r.deliveries == nil {
+			r.deliveries = make(map[string]*core.TriggerEvent)
+		}
+		r.deliveries[delivery] = &stored
+	}
 	r.events = append(r.events, &stored)
 	return &row, true, nil
 }

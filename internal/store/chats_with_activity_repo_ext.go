@@ -46,6 +46,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -152,9 +153,11 @@ func whereProjectIn(column string, projects []string) orm.QueryOption {
 // leaving an automation's runs out before their messages are read; only the
 // page then joins the view for its computed columns.
 //
-// ?1 narrows it to one project ("" searches all of the user's), ?2 to one
-// state (NULL: any), and ?3/?4 to one org as listArchivedChatsSQL's ?1/?2 do.
-// ?6/?7 are LIMIT (NULL: no limit) and OFFSET.
+// ?1 narrows it to a set of projects (empty searches all of the user's), ?2
+// to one state (NULL: any), ?3/?4 to one org as listArchivedChatsSQL's ?1/?2
+// do, and ?8 to the chats started on one project group ("" any; a group chat
+// is searched by the group it records, whatever its primary project). ?6/?7
+// are LIMIT (NULL: no limit) and OFFSET.
 //
 // block_type 1 is CONTENT_BLOCK_TYPE_TEXT.
 var searchChatsSQL = `
@@ -167,7 +170,8 @@ FROM (
     WHERE k.user_id = ?0
       AND (k.origin IS NULL OR k.origin = 1 OR k.adopted_at IS NOT NULL)
       AND s.list_in_sidebar
-      AND (?1 = '' OR k.project_id = ?1)
+      AND (cardinality(?1::text[]) = 0 OR k.project_id = ANY(?1::text[]))
+      AND (?8 = '' OR k.project_group_id = ?8)
       AND (?2::integer IS NULL OR k.state = ?2::integer)
       AND (?3 = '' OR k.org_id = ?3 OR (?4 AND k.org_id IS NULL))
       AND NOT EXISTS (SELECT 1 FROM projects dp WHERE dp.id = k.project_id AND dp.delete_after IS NOT NULL)
@@ -190,9 +194,9 @@ ORDER BY hit.last_active DESC, hit.id DESC`
 
 // SearchChats lists a user's chats whose title, or any text block of any of
 // their messages, contains the query, ignoring case and taking %, _ and \ as
-// themselves; most recently active first. A non-empty ProjectID narrows it to
-// that project; empty searches all of the user's. A blank query matches
-// nothing.
+// themselves; most recently active first. ProjectID and ProjectIDs narrow it
+// to their projects (none: all of the user's), and ProjectGroupID to the
+// chats started on that group. A blank query matches nothing.
 //
 // It searches the chat list, so it applies the chat list's policy
 // (list_in_sidebar): an automation's runs are searched in Runs, not here.
@@ -215,8 +219,13 @@ func SearchChats(ctx context.Context, db orm.Context, f core.ChatSearchFilters) 
 	if f.Limit > 0 {
 		limit = &f.Limit
 	}
+	// Never a nil slice: an empty array searches every project, NULL none.
+	projects := f.Projects()
+	if projects == nil {
+		projects = []string{}
+	}
 	var rows []*ChatsWithActivity
-	if err := db.Bun().NewRaw(searchChatsSQL, f.UserID, f.ProjectID, state, orgID, unassigned, pattern, limit, max(f.Offset, 0)).Scan(ctx, &rows); err != nil {
+	if err := db.Bun().NewRaw(searchChatsSQL, f.UserID, pgdialect.Array(projects), state, orgID, unassigned, pattern, limit, max(f.Offset, 0), f.ProjectGroupID).Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("failed to search chats: %w", err)
 	}
 	return chatsFromView(rows), nil
