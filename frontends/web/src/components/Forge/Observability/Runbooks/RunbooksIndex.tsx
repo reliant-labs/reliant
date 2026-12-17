@@ -131,7 +131,7 @@ function AllPages({ scope, search, onSearch, hrefs, onNew }: RunbooksIndexProps)
         )
       }
     >
-      <FilterSearch value={search.q ?? ""} onChange={(q) => onSearch({ ...search, q: q || undefined })} placeholder="Search names and descriptions" testId="runbooks-search" />
+      <FilterSearch value={search.q ?? ""} onChange={(q) => onSearch({ ...search, q: q || undefined })} placeholder="Search names and descriptions" className="sm:min-w-72" testId="runbooks-search" />
       {RUNBOOK_KINDS.map((kind) => (
         <FilterChip key={kind} on={search.kind === kind} onClick={() => onSearch({ ...search, kind: search.kind === kind ? undefined : kind })} testId={`runbooks-kind-${kind}`}>
           {KIND_LABEL[kind]}

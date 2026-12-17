@@ -272,12 +272,13 @@ describe("Tests › Overview across apps", () => {
   it("narrows every read to the app the filter keeps", async () => {
     const { fixture, portfolio, runs } = blendFixture();
     renderBlended(fixture, TestsBlendedOverviewPage, { kind: "tests" }, "?only=blog");
-    await screen.findByTestId("tests-blended-card-blog");
+    await screen.findByTestId("tests-blended-headline");
     expect(portfolio.mock.calls.every(([req]) => req.projects.join() === "blog")).toBe(true);
     await waitFor(() => expect(runs).toHaveBeenCalled());
     expect(runs.mock.calls.every(([req]) => req.projects.join() === "blog")).toBe(true);
-    expect(screen.queryByTestId("tests-blended-card-shop")).toBeNull();
-    expect(screen.queryByTestId("app-tag-shop")).toBeNull();
+    // One app: the headline is its figures, so no card per app and no app tags repeat it.
+    expect(screen.queryByTestId("tests-blended-cards")).toBeNull();
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
     expect(screen.queryByTestId("tests-blended-no-runs")).toBeNull();
   });
 
@@ -407,7 +408,8 @@ describe("Tests › Flaky tests across apps", () => {
     renderBlended(fixture, TestsBlendedFlakyPage, { kind: "tests-flaky" }, "?state=quarantined&only=blog");
     const list = await screen.findByTestId("tests-flaky-blended-list");
     expect(within(list).getAllByTestId(/^tests-flake-row-/)).toHaveLength(1);
-    expect(within(list).getByTestId("app-tag-blog")).toBeInTheDocument();
+    // One app shown: its rows carry no app tag (the header names the app).
+    expect(within(list).queryByTestId(/^app-tag-/)).toBeNull();
     expect(flakes.mock.calls.some(([req]) => req.state === WireFlakeState.QUARANTINED && req.projects.join() === "blog")).toBe(true);
     expect(flakes.mock.calls.every(([req]) => req.projects.join() === "blog")).toBe(true);
   });
