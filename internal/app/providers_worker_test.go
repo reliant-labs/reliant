@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/ghdelegated"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 )
 
 // Hosted (a control plane is configured): GitHub tokens come from
@@ -33,6 +34,8 @@ func TestIntegrationCredentials_HostedUsesControlPlane(t *testing.T) {
 	require.True(t, ok)
 	_, registered := cs.Broker(ghdelegated.BrokerID)
 	assert.True(t, registered, "hosted registers the control-plane GitHub broker under the id the github manifest names")
+	_, registered = cs.Broker(reliantcloud.BrokerID)
+	assert.True(t, registered, "hosted registers the Reliant Cloud broker under the id the reliant_cloud manifest names")
 }
 
 // Hosted without the secret is a boot error, never a silent fall-back to
@@ -52,6 +55,8 @@ func TestIntegrationCredentials_SelfHostedIsSavedConnections(t *testing.T) {
 	require.True(t, ok)
 	_, registered := cs.Broker(ghdelegated.BrokerID)
 	assert.False(t, registered, "self-hosted has no control plane to delegate to")
+	_, registered = cs.Broker(reliantcloud.BrokerID)
+	assert.False(t, registered, "nor Reliant Cloud reads to delegate")
 }
 
 // The poll activity is handed the same source integration actions use, so a
@@ -80,6 +85,16 @@ func TestGitHubManifestNamesTheRegisteredBroker(t *testing.T) {
 	m, ok := manifest.Method(a.Manifest.GetConnection(), manifest.AuthDelegated)
 	require.True(t, ok)
 	assert.Equal(t, ghdelegated.BrokerID, m.GetDelegated().GetBroker())
+}
+
+// The api-server tells the UI the Reliant Cloud broker exists exactly when
+// the worker registers it: hosted, never self-hosted.
+func TestDelegatedAvailable_ReliantCloudFollowsTheWorker(t *testing.T) {
+	ok, _ := delegatedAvailable(true)(reliantcloud.BrokerID)
+	assert.True(t, ok)
+	ok, why := delegatedAvailable(false)(reliantcloud.BrokerID)
+	assert.False(t, ok)
+	assert.Contains(t, why, "RELIANT_CONTROL_PLANE_URL")
 }
 
 // The worker's search_integrations reports GitHub as connected exactly when

@@ -60,6 +60,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghusers"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -731,15 +732,22 @@ func NewAPICatalogSearch(d APICatalogSearchDeps) (*APICatalogSearch, error) {
 
 // delegatedAvailable reports which delegated brokers the worker registers.
 // The api-server holds no brokers (credentials resolve on the worker), so it
-// mirrors the worker's rule: the control-plane GitHub broker exists exactly
-// when a control plane is configured (NewWorkerIntegrationCredentials).
+// mirrors the worker's rule: the control-plane GitHub and Reliant Cloud
+// brokers exist exactly when a control plane is configured
+// (NewWorkerIntegrationCredentials, credwire).
 func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
 	return func(brokerID string) (bool, string) {
-		if brokerID == ghdelegated.BrokerID {
+		switch brokerID {
+		case ghdelegated.BrokerID:
 			if hosted {
 				return true, ""
 			}
 			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so GitHub cannot be delegated to it"
+		case reliantcloud.BrokerID:
+			if hosted {
+				return true, ""
+			}
+			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
 		}
 		return false, "delegated broker " + brokerID + " is not registered on this deployment"
 	}

@@ -1,0 +1,94 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: file_coverage.get
+display_name: File coverage
+summary: One source file's line coverage at a commit, a release or what an environment runs.
+description: >-
+  Read one file's coverage (TestsService.GetFileCoverage) at a git commit,
+  a release, or the release an environment runs now (give exactly one): the
+  file's coverage and each line's hits, so a culprit line can be checked
+  for a test. Read only.
+keywords: [coverage, file, lines, tests, culprit, hot path, uncovered]
+placement: server
+mutates: false
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  required: [project, file]
+  properties:
+    project:
+      type: string
+      minLength: 1
+      maxLength: 256
+      title: Forge project
+      description: The forge project, by the name in its forge.yaml.
+      examples: [shop]
+    file:
+      type: string
+      minLength: 1
+      maxLength: 4096
+      title: File
+      description: The file's path in the repository.
+      examples: [internal/orders/service.go]
+    git_commit:
+      type: string
+      minLength: 7
+      maxLength: 64
+      pattern: "^[0-9a-f]+$"
+      title: Commit
+      description: Read the coverage at this commit (give one of commit, release or environment).
+      examples: [3f2a9c1]
+    release_version:
+      type: string
+      minLength: 1
+      maxLength: 256
+      title: Release
+      description: Read the coverage of this release (give one of commit, release or environment).
+      examples: ["v1.42.0"]
+    env_id:
+      type: string
+      minLength: 1
+      maxLength: 128
+      title: Environment
+      description: Read the coverage of the release this environment runs (give one of commit, release or environment).
+      examples: [env-3f2a]
+    compare_to:
+      type: string
+      minLength: 7
+      maxLength: 64
+      pattern: "^[0-9a-f]+$"
+      title: Compare to commit
+      description: Also mark the lines changed since this commit, for diff coverage.
+      examples: [9c1e2b7]
+    connection: { $ref: ../schemas/connection.yaml }
+request:
+  method: POST
+  path: /controlplane.v1.TestsService/GetFileCoverage
+  body_expr: >-
+    {"project": params.project,
+     "path": params.file,
+     ?"orgId": connection.params.?org_id,
+     ?"gitCommit": params.?git_commit,
+     ?"releaseVersion": params.?release_version,
+     ?"environmentId": params.?env_id,
+     ?"baseSha": params.?compare_to}
+  max_response_bytes: 5242880
+  errors: { $ref: ../schemas/errors.yaml }
+output:
+  select: >-
+    {"git_commit": response.?gitCommit.orValue(''),
+     "path": response.?path.orValue(''),
+     "lang": response.?lang.orValue(''),
+     "coverage": response.?coverage.orValue(null),
+     "lines": response.?lines.orValue([]),
+     "dirty": response.?dirty.orValue(false)}
+  schema:
+    type: object
+    properties:
+      git_commit: { type: string }
+      path: { type: string }
+      lang: { type: string }
+      coverage: { type: [object, "null"], description: The file's coverage totals. }
+      lines: { type: array, description: Each instrumented line and its hits., items: { type: object } }
+      dirty: { type: boolean }

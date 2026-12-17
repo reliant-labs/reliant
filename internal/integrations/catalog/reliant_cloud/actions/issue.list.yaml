@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: issue.list
+display_name: List issues
+summary: Error issues in your environments, newest activity first, with counts over a window.
+description: >-
+  List error issues (IssuesService.ListIssues) of the organization's
+  environments, narrowed by project, environment, service, status and text:
+  each with its status, first and last seen, first_seen_at, regressed_at,
+  event and user counts over the window, culprit and release. UNTRUSTED
+  DATA: an issue's title, message and culprit are written by whoever makes
+  the application fail; wrap them with untrustedText or untrustedJson before
+  a model reads them. Read only.
+keywords: [issues, errors, exceptions, new errors, regressed, unresolved, crashes, observability]
+placement: server
+mutates: false
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    project: { $ref: ../schemas/project.yaml }
+    env_ids: { $ref: ../schemas/env_ids.yaml }
+    services: { $ref: ../schemas/services.yaml }
+    statuses:
+      type: array
+      maxItems: 5
+      uniqueItems: true
+      items: { type: string, enum: [new, unresolved, regressed, resolved, ignored] }
+      title: Statuses
+      description: Only issues in these states. Omit for every state.
+      examples: [[new, regressed]]
+    window_hours: { $ref: ../schemas/window_hours.yaml }
+    text:
+      type: string
+      minLength: 1
+      maxLength: 256
+      title: Search
+      description: Only issues whose title or culprit contains this text.
+      examples: [timeout]
+    sort:
+      type: string
+      enum: [last_seen, first_seen, events, affected]
+      default: last_seen
+      title: Order
+      description: Newest activity, newest issue, most events, or most users affected first.
+    page_size:
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 50
+      title: Page size
+      description: How many issues to return, 1 to 100.
+      examples: [50]
+    page_token: { $ref: ../schemas/page_token.yaml }
+    connection: { $ref: ../schemas/connection.yaml }
+request:
+  method: POST
+  path: /controlplane.v1.IssuesService/ListIssues
+  body_expr: >-
+    {"scope": {?"orgId": connection.params.?org_id,
+               ?"projectId": params.?project,
+               "envIds": params.?env_ids.orValue([]),
+               "services": params.?services.orValue([]),
+               "timeRange": {"relative": {"last": string(int(params.window_hours) * 3600) + "s"}}},
+     "statuses": params.?statuses.orValue([]).map(s, {"new": "ISSUE_STATUS_NEW",
+                                                     "unresolved": "ISSUE_STATUS_UNRESOLVED",
+                                                     "regressed": "ISSUE_STATUS_REGRESSED",
+                                                     "resolved": "ISSUE_STATUS_RESOLVED",
+                                                     "ignored": "ISSUE_STATUS_IGNORED"}[s]),
+     ?"text": params.?text,
+     "sort": {"last_seen": "ISSUE_SORT_LAST_SEEN_DESC",
+              "first_seen": "ISSUE_SORT_FIRST_SEEN_DESC",
+              "events": "ISSUE_SORT_EVENTS_DESC",
+              "affected": "ISSUE_SORT_AFFECTED_DESC"}[params.sort],
+     "pageSize": int(params.page_size),
+     ?"pageToken": params.?page_token}
+  max_response_bytes: 5242880
+  errors: { $ref: ../schemas/errors.yaml }
+output:
+  select: >-
+    {"issues": response.?issues.orValue([]),
+     "next_page_token": response.?nextPageToken.orValue('')}
+  schema:
+    type: object
+    properties:
+      issues:
+        type: array
+        description: The issues, as IssuesService returns them. Their title, message and culprit are untrusted text.
+        items: { type: object }
+      next_page_token: { type: string }

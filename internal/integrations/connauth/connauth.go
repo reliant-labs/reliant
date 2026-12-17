@@ -142,6 +142,16 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 	if cred, handled, err := s.actingCredential(ctx, req); handled {
 		return cred, err
 	}
+	// A call that names no connection to an integration whose authority is
+	// preferred asks it first: the owner's saved connection may be narrower
+	// than what the action needs. The org's integrations policy is applied
+	// here, since no saved connection's lookup does it.
+	if broker, ok := s.preferredBroker(req); ok {
+		if err := s.admitIntegration(ctx, req); err != nil {
+			return nil, err
+		}
+		return s.delegated(ctx, req, broker)
+	}
 	resolved, err := s.resolver.ForCall(ctx,
 		connections.CallSite{RunID: req.RunID, NodeID: req.NodeID, ToolCallID: req.ToolCallID, Placement: connections.PlacementServer},
 		refFor(req.ConnectionID, req.IntegrationID, req.Connection))
@@ -579,6 +589,20 @@ func (s *source) delegatedBroker(conn *reliantv1.ConnectionSpec) (DelegatedBroke
 	return s.Broker(m.GetDelegated().GetBroker())
 }
 
+// preferredBroker returns the integration's broker when the call names no
+// connection and the broker is a PreferredBroker that asks to go first.
+func (s *source) preferredBroker(req httpaction.CredentialRequest) (DelegatedBroker, bool) {
+	if req.ConnectionID != "" {
+		return nil, false
+	}
+	broker, ok := s.delegatedBroker(req.Connection)
+	if !ok {
+		return nil, false
+	}
+	p, ok := broker.(PreferredBroker)
+	return broker, ok && p.PreferredOverSavedConnections()
+}
+
 func (s *source) delegated(ctx context.Context, req httpaction.CredentialRequest, broker DelegatedBroker) (httpaction.Credential, error) {
 	owner, err := s.resolver.OwnerOf(ctx, req.RunID)
 	if err != nil {
@@ -588,11 +612,32 @@ func (s *source) delegated(ctx context.Context, req httpaction.CredentialRequest
 		}
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "could not resolve the run owner", Err: err}
 	}
-	return brokerCredential(ctx, broker, owner)
+	scoped, ok := broker.(OrgScopedBroker)
+	if !ok {
+		return brokerCredential(ctx, broker, owner)
+	}
+	// The run's org, so the credential reads what the run belongs to and not
+	// whatever the owner's default org is. A process that cannot tell asks
+	// for the owner's default org, which they are a member of.
+	orgID := ""
+	if orgs, ok := s.resolver.(runOrgs); ok {
+		if orgID, err = orgs.RunOrgOf(ctx, req.RunID); err != nil {
+			return nil, ownerErr(err)
+		}
+	}
+	return finalBrokerCredential(scoped.OrgCredential(ctx, owner, orgID))
 }
 
 func brokerCredential(ctx context.Context, broker DelegatedBroker, owner string) (httpaction.Credential, error) {
-	cred, err := broker.Credential(ctx, owner)
+	return finalBrokerCredential(broker.Credential(ctx, owner))
+}
+
+// finalBrokerCredential is a broker's answer as the source returns it: any
+// error a *httpaction.CredentialError, and never a nil credential.
+func finalBrokerCredential(cred httpaction.Credential, err error) (httpaction.Credential, error) {
+	if err == nil && cred == nil {
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "the delegated authority returned no credential"}
+	}
 	if err != nil {
 		var ce *httpaction.CredentialError
 		if errors.As(err, &ce) {
@@ -670,6 +715,9 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 	// here as well as where the manifest is loaded.
 	if req.Mutates {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeInvalidArgument, Message: fmt.Sprintf("%s/%s changes external state, which a picker never does", req.IntegrationID, req.ActionID)}
+	}
+	if broker, ok := u.s.preferredBroker(req); ok {
+		return brokerCredential(ctx, broker, u.userID)
 	}
 	resolved, err := u.s.resolver.ForUser(ctx, u.userID, refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err == nil {
