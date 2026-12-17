@@ -31,16 +31,16 @@ func TestRegistrationReservationCleanupKeepsNewerSession(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	id, user := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, machineRow(id, user, "laptop", fpLaptop)))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, machineRow(id, user, "laptop", fpLaptop)))
 	reservation := &machineReservation{}
-	got := resolveUnboundMachineID(ctx, repo, repo, unboundRegistration{userID: user, fingerprint: fpLaptop, reservation: reservation}, nil)
+	got := resolveUnboundMachineID(ctx, rowreads.WithRepo(repo), rowreads.WithRepo(repo), unboundRegistration{userID: user, fingerprint: fpLaptop, reservation: reservation}, nil)
 	require.Equal(t, id, got)
 	require.Equal(t, id, reservation.daemonID)
 	require.False(t, reservation.attachedAt.IsZero())
 	newer := reservation.attachedAt.Add(time.Second)
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: id, UserID: user, Source: db.DaemonAttachmentSourceInbound, AttachedAt: newer, LastStreamActivity: newer}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: id, UserID: user, Source: db.DaemonAttachmentSourceInbound, AttachedAt: newer, LastStreamActivity: newer}))
 	require.NoError(t, store.ReleaseDaemonAttachment(ctx, repo.ORM(), id, reservation.attachedAt))
-	attached, err := repo.IsDaemonIDAttached(ctx, id, 90*time.Second)
+	attached, err := rowreads.Of(repo).IsDaemonIDAttached(ctx, id, 90*time.Second)
 	require.NoError(t, err)
 	require.True(t, attached, "failed registration cleanup must not delete a newer session")
 }
@@ -53,7 +53,7 @@ func TestRegistrationFailureReleasesAdoptionReservation(t *testing.T) {
 				defer cleanup()
 				ctx := context.Background()
 				id, user := uuid.NewString(), uuid.NewString()
-				require.NoError(t, repo.UpsertDaemon(ctx, machineRow(id, user, "laptop", fingerprint)))
+				require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, machineRow(id, user, "laptop", fingerprint)))
 				wrapped := &failedRegistrationRepo{Repository: rowreads.WithRepo(repo)}
 				svc := newTestService(rowreads.WithRepo(repo))
 				svc.deps.Repo = wrapped
@@ -72,7 +72,7 @@ func TestRegistrationFailureReleasesAdoptionReservation(t *testing.T) {
 				stream := sendRegistration(t, svc, user, reg)
 				_, err := stream.Receive()
 				require.Error(t, err)
-				attached, err := repo.IsDaemonIDAttached(ctx, id, 90*time.Second)
+				attached, err := rowreads.Of(repo).IsDaemonIDAttached(ctx, id, 90*time.Second)
 				require.NoError(t, err)
 				require.False(t, attached, "a refused registration must not leave a lease")
 				wrapped.fail = false

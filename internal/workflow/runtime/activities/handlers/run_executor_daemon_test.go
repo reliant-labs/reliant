@@ -191,7 +191,7 @@ func TestExecuteRunStep_ASessionPinFollowsTheChatsMove(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	installTestCheckout(t, repo, projectID, userID, "/srv/checkouts/p")
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "cicd", UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "cicd", UserID: userID}))
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
 	chatID := uuid.New().String()
 	moved := testMachine
