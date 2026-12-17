@@ -1394,6 +1394,9 @@ type Store interface {
 	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
 	// the org does not hold is a *LinkError.
 	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
+	// ListDraftFeedbackReasons returns orgID's newest feedback rows that
+	// carry a reason, at most limit, in campaignID ("" for any).
+	ListDraftFeedbackReasons(ctx context.Context, orgID, campaignID string, limit int) ([]*store.GtmDraftFeedback, error)
 
 	// CreateCRMOutbox inserts an outbox row (its ID set by the caller).
 	CreateCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox) error

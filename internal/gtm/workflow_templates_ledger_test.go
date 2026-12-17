@@ -3,6 +3,8 @@
 package gtm_test
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 // finallyNodes is a seed's finally handler's nodes, by id.
@@ -158,10 +161,117 @@ func TestFundraisingResearchSkipsHeldOpportunities(t *testing.T) {
 func TestSaveThenLinkIsIdempotent(t *testing.T) {
 	_, nodes := seedNodes(t, "event-follow-up")
 	save := nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
-	assert.Contains(t, save, "'idempotency_key': 'event-follow-up:' + string(p.?event_id.orValue('')) + ':' + string(p.key)")
+	assert.Contains(t, save, "'idempotency_key': 'event-follow-up:' + string(p.?event_id.orValue('')) + ':' + (p.?format.orValue('') == 'EMAIL' ? string(p.?contact_id.orValue('')) : 'recap:' + string(p.?event_id.orValue('')))")
 	assert.Contains(t, save, "existing true")
 	seed, _ := seedNodes(t, "fundraising-review")
 	assert.Contains(t, seed.Definition, `idempotency_key "fundraising-deadline:"`)
 	_, td := seedNodes(t, "teardown-outreach")
 	assert.Contains(t, td["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"], "'idempotency_key': 'teardown-outreach:' + p.contact_id")
+}
+
+// Rebuild outreach claims its candidates in the work ledger, at most
+// max_prospects, so a run never re-picks a prospect another run holds, one
+// rested or one blocked; its finally closes each claim: DONE resting
+// retry_after_days when the workflow finished with it, FAILED resting
+// ours_retry_after_days when the deploy failed on our side (the third in a
+// row blocks it), and FAILED with no rest when the run did not finish or an
+// email was not saved with its evidence.
+func TestRebuildOutreachWorkLedger(t *testing.T) {
+	seed, nodes := seedNodes(t, "rebuild-outreach")
+	assert.Contains(t, seed.RequiredTools, "claim_gtm_work")
+	assert.Contains(t, seed.RequiredTools, "finish_gtm_work")
+	assert.NotContains(t, seed.Definition, `no "## Rebuild " section in their notes dated`, "the ledger, not a notes stamp, decides who was tried")
+	claim := nodes["claim"]
+	assert.Equal(t, "claim_gtm_work", claim["tool"])
+	params := claim["params"].(map[string]any)
+	assert.Equal(t, "rebuild-outreach", params["workflow_key"])
+	assert.Equal(t, "contact", params["subject_kind"])
+	assert.Equal(t, "{{ inputs.max_prospects }}", params["max"])
+	assert.Equal(t, 3, params["max_attempts"])
+
+	picked := []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C2"}, map[string]any{"contact_id": "C3"}}
+	ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{}, Nodes: map[string]any{
+		"picked": map[string]any{"targets": picked},
+		"claim": map[string]any{"is_error": false, "data": map[string]any{"claimed": []any{"C3"}, "skipped": []any{
+			map[string]any{"subject_id": "C1", "reason": "not_eligible"}, map[string]any{"subject_id": "C2", "reason": "over_max"}}}},
+	}}
+	assert.Equal(t, []any{picked[2]}, evalOut(t, nodes["targets"], "targets", ctx), "only what was claimed")
+	assert.Equal(t, []any{map[string]any{"subject_id": "C1", "reason": "not_eligible"}}, evalOut(t, nodes["targets"], "skipped", ctx), "over_max is not news")
+	ctx.Nodes["claim"] = map[string]any{"is_error": true, "content": "down"}
+	assert.Empty(t, evalOut(t, nodes["targets"], "targets", ctx), "a failed claim works on nobody")
+
+	finish := finallyNodes(t, "rebuild-outreach")["finish"]
+	require.NotNil(t, finish, "the finally closes the claims")
+	assert.Equal(t, "finish_gtm_work", finish["tool"])
+	results := finish["params"].(map[string]any)["results"].(string)
+	eval := func(status string, ns map[string]any) []any {
+		all := map[string]any{"targets": map[string]any{"targets": []any{
+			map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C2"}, map[string]any{"contact_id": "C3"}, map[string]any{"contact_id": "C4"}}}}
+		for k, v := range ns {
+			all[k] = v
+		}
+		v, err := wfcel.EvaluateTemplate(results, &wfcel.NodeResolutionContext{
+			Inputs: map[string]any{"retry_after_days": 90, "ours_retry_after_days": 7, wfcel.RunInputKey: map[string]any{"status": status},
+				wfcel.FailureInputKey: map[string]any{"node_id": "build", "node_path": "", "error": "", "error_code": "", "attempt": 1}},
+			Nodes: all,
+		})
+		require.NoError(t, err)
+		return v.([]any)
+	}
+	findings := map[string]any{"targets": []any{
+		map[string]any{"contact_id": "C1", "status": "ready", "outcome": "healthy"},
+		map[string]any{"contact_id": "C2", "status": "ours", "outcome": "scan_refused"},
+		map[string]any{"contact_id": "C3", "status": "none", "outcome": "nothing_to_deploy"},
+		map[string]any{"contact_id": "C4", "status": "ready", "outcome": "build_failed"},
+	}}
+	got := eval("completed", map[string]any{
+		"findings": findings,
+		"final":    map[string]any{"passed": []any{map[string]any{"contact_id": "C1"}, map[string]any{"contact_id": "C4"}}},
+		"save":     map[string]any{"completed": true, "response": map[string]any{"attached": []any{"C1"}}},
+	})
+	require.Len(t, got, 4)
+	assert.Equal(t, map[string]any{"subject_id": "C1", "outcome": "done", "retry_after_days": int64(90), "error": ""}, got[0], "emailed with its evidence")
+	assert.Equal(t, map[string]any{"subject_id": "C2", "outcome": "failed", "retry_after_days": int64(7), "error": "the deploy failed on our side (scan_refused)"}, got[1])
+	assert.Equal(t, "done", got[2].(map[string]any)["outcome"], "nothing to deploy rests the long window")
+	assert.Equal(t, map[string]any{"subject_id": "C4", "outcome": "failed", "retry_after_days": int64(0), "error": "its email was not saved with its evidence"}, got[3])
+	failed := eval("failed", nil)
+	assert.Equal(t, map[string]any{"subject_id": "C1", "outcome": "failed", "retry_after_days": int64(0), "error": "the run failed at build"}, failed[0])
+
+	_, nodes = seedNodes(t, "rebuild-outreach")
+	save := nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, save, "'idempotency_key': 'rebuild-outreach:' + p.contact_id")
+	assert.Contains(t, save, "attach its evidence anyway")
+}
+
+// The drafter keys every save: a cold email by the campaign and contact,
+// so neither a later run nor an overlapping one saves a second; any other
+// draft by the run and its key, so a retried save finds it. The investor
+// update keys each create by its month, and the deck writer by its run.
+func TestDraftingSavesAreKeyed(t *testing.T) {
+	_, nodes := seedNodes(t, "drafter")
+	save := nodes["save"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
+	assert.Contains(t, save, "idempotency_key")
+	assert.Contains(t, save, "existing true saved nothing")
+	drafts := save[strings.Index(save, "<drafts>")+len("<drafts>") : strings.Index(save, "</drafts>")]
+	eval := func(d map[string]any) string {
+		v, err := wfcel.EvaluateTemplate(drafts, &wfcel.NodeResolutionContext{
+			Inputs: map[string]any{"campaign_id": "CAMP"}, Workflow: &model.WorkflowContext{ID: "RUN1"},
+			Nodes: map[string]any{"final": map[string]any{"passed": []any{d}}},
+		})
+		require.NoError(t, err)
+		var out []map[string]any
+		require.NoError(t, json.Unmarshal([]byte(v.(string)), &out))
+		require.Len(t, out, 1)
+		return out[0]["idempotency_key"].(string)
+	}
+	assert.Equal(t, "drafter:CAMP:contact:C9", eval(map[string]any{"key": "email-c9", "format": "COLD_OUTREACH", "contact_id": " C9 "}))
+	assert.Equal(t, "drafter:CAMP:contact:C9", eval(map[string]any{"key": "another-key", "format": "COLD_OUTREACH", "contact_id": "C9"}), "a second run's key for the same contact is the same")
+	assert.Equal(t, "drafter:RUN1:step-2-c9", eval(map[string]any{"key": "step-2-c9", "format": "EMAIL", "contact_id": "C9"}), "a later step's email is the run's")
+	assert.Equal(t, "drafter:RUN1:linkedin-launch", eval(map[string]any{"key": "linkedin-launch", "format": "SHORT_POST"}))
+
+	iu, _ := seedNodes(t, "investor-update")
+	assert.Contains(t, iu.Definition, "'investor-update:' + inputs.campaign_id + ':' + nodes.period.from.substring(0, 7) + ':'")
+	assert.Contains(t, iu.Definition, "'idempotency_key': id + e.contact_id")
+	dw, _ := seedNodes(t, "deck-writer")
+	assert.Contains(t, dw.Definition, "idempotency_key deck-writer:' + workflow.id")
 }
