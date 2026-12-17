@@ -9,6 +9,7 @@ package controlplanev1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -1509,7 +1510,17 @@ type TestRunSummary struct {
 	// RecordTestRunRequest.event as uploaded: "main", "release", "pr" or
 	// "local". Empty for a run recorded without one (an older forge, or a
 	// server before this field). Asserted, never ci_event.
-	Event         string `protobuf:"bytes,28,opt,name=event,proto3" json:"event,omitempty"`
+	Event string `protobuf:"bytes,28,opt,name=event,proto3" json:"event,omitempty"`
+	// The lane command's resource use as uploaded. Unset when the run carried
+	// none (an older forge, or a platform without rusage).
+	Resources *TestRunResources `protobuf:"bytes,29,opt,name=resources,proto3" json:"resources,omitempty"`
+	// The host the lane ran on, as uploaded: a hostname, or forge's host hash.
+	// Empty when the run named none.
+	Host string `protobuf:"bytes,30,opt,name=host,proto3" json:"host,omitempty"`
+	// The lane records no test results (a lint, vet, build or generate lane):
+	// with no case recorded, its outcome is its exit code (0 PASSED, else
+	// FAILED), never UNDETERMINED for want of evidence.
+	NoTests       bool `protobuf:"varint,31,opt,name=no_tests,json=noTests,proto3" json:"no_tests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1740,6 +1751,91 @@ func (x *TestRunSummary) GetEvent() string {
 	return ""
 }
 
+func (x *TestRunSummary) GetResources() *TestRunResources {
+	if x != nil {
+		return x.Resources
+	}
+	return nil
+}
+
+func (x *TestRunSummary) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *TestRunSummary) GetNoTests() bool {
+	if x != nil {
+		return x.NoTests
+	}
+	return false
+}
+
+// TestRunResources is a lane command's resource use, from the waited
+// process's rusage: the command and every descendant it waited for. Not
+// counted: processes it orphaned, and docker containers.
+type TestRunResources struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	CpuUserMs   int64                  `protobuf:"varint,1,opt,name=cpu_user_ms,json=cpuUserMs,proto3" json:"cpu_user_ms,omitempty"`
+	CpuSystemMs int64                  `protobuf:"varint,2,opt,name=cpu_system_ms,json=cpuSystemMs,proto3" json:"cpu_system_ms,omitempty"`
+	// The largest resident set of the command or one descendant, in KiB.
+	MaxRssKb      int64 `protobuf:"varint,3,opt,name=max_rss_kb,json=maxRssKb,proto3" json:"max_rss_kb,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunResources) Reset() {
+	*x = TestRunResources{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunResources) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunResources) ProtoMessage() {}
+
+func (x *TestRunResources) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunResources.ProtoReflect.Descriptor instead.
+func (*TestRunResources) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *TestRunResources) GetCpuUserMs() int64 {
+	if x != nil {
+		return x.CpuUserMs
+	}
+	return 0
+}
+
+func (x *TestRunResources) GetCpuSystemMs() int64 {
+	if x != nil {
+		return x.CpuSystemMs
+	}
+	return 0
+}
+
+func (x *TestRunResources) GetMaxRssKb() int64 {
+	if x != nil {
+		return x.MaxRssKb
+	}
+	return 0
+}
+
 // TestReleaseMarker places a release on a coverage trend.
 type TestReleaseMarker struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
@@ -1752,7 +1848,7 @@ type TestReleaseMarker struct {
 
 func (x *TestReleaseMarker) Reset() {
 	*x = TestReleaseMarker{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[10]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1764,7 +1860,7 @@ func (x *TestReleaseMarker) String() string {
 func (*TestReleaseMarker) ProtoMessage() {}
 
 func (x *TestReleaseMarker) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[10]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1777,7 +1873,7 @@ func (x *TestReleaseMarker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestReleaseMarker.ProtoReflect.Descriptor instead.
 func (*TestReleaseMarker) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{10}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TestReleaseMarker) GetReleaseVersion() string {
@@ -1815,7 +1911,7 @@ type TestCoveragePoint struct {
 
 func (x *TestCoveragePoint) Reset() {
 	*x = TestCoveragePoint{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[11]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1827,7 +1923,7 @@ func (x *TestCoveragePoint) String() string {
 func (*TestCoveragePoint) ProtoMessage() {}
 
 func (x *TestCoveragePoint) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[11]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1840,7 +1936,7 @@ func (x *TestCoveragePoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestCoveragePoint.ProtoReflect.Descriptor instead.
 func (*TestCoveragePoint) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{11}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *TestCoveragePoint) GetGitCommit() string {
@@ -1887,7 +1983,7 @@ type TestPackageCoverage struct {
 
 func (x *TestPackageCoverage) Reset() {
 	*x = TestPackageCoverage{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[12]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1899,7 +1995,7 @@ func (x *TestPackageCoverage) String() string {
 func (*TestPackageCoverage) ProtoMessage() {}
 
 func (x *TestPackageCoverage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[12]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1912,7 +2008,7 @@ func (x *TestPackageCoverage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestPackageCoverage.ProtoReflect.Descriptor instead.
 func (*TestPackageCoverage) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{12}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *TestPackageCoverage) GetPath() string {
@@ -1968,7 +2064,7 @@ type TestQuarantine struct {
 
 func (x *TestQuarantine) Reset() {
 	*x = TestQuarantine{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[13]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1980,7 +2076,7 @@ func (x *TestQuarantine) String() string {
 func (*TestQuarantine) ProtoMessage() {}
 
 func (x *TestQuarantine) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[13]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1993,7 +2089,7 @@ func (x *TestQuarantine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestQuarantine.ProtoReflect.Descriptor instead.
 func (*TestQuarantine) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{13}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TestQuarantine) GetPath() string {
@@ -2070,7 +2166,7 @@ type TestFlake struct {
 
 func (x *TestFlake) Reset() {
 	*x = TestFlake{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[14]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2178,7 @@ func (x *TestFlake) String() string {
 func (*TestFlake) ProtoMessage() {}
 
 func (x *TestFlake) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[14]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2191,7 @@ func (x *TestFlake) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestFlake.ProtoReflect.Descriptor instead.
 func (*TestFlake) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{14}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *TestFlake) GetTest() *TestKey {
@@ -2202,7 +2298,7 @@ type TestFlakeEvent struct {
 
 func (x *TestFlakeEvent) Reset() {
 	*x = TestFlakeEvent{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[15]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2214,7 +2310,7 @@ func (x *TestFlakeEvent) String() string {
 func (*TestFlakeEvent) ProtoMessage() {}
 
 func (x *TestFlakeEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[15]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2227,7 +2323,7 @@ func (x *TestFlakeEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestFlakeEvent.ProtoReflect.Descriptor instead.
 func (*TestFlakeEvent) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{15}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TestFlakeEvent) GetSignal() TestFlakeSignal {
@@ -2296,7 +2392,7 @@ type TestUploadPart struct {
 
 func (x *TestUploadPart) Reset() {
 	*x = TestUploadPart{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[16]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2308,7 +2404,7 @@ func (x *TestUploadPart) String() string {
 func (*TestUploadPart) ProtoMessage() {}
 
 func (x *TestUploadPart) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[16]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2321,7 +2417,7 @@ func (x *TestUploadPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestUploadPart.ProtoReflect.Descriptor instead.
 func (*TestUploadPart) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{16}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TestUploadPart) GetData() []byte {
@@ -2402,14 +2498,25 @@ type RecordTestRunRequest struct {
 	// nothing checks it, whatever credential uploads the run. It never fills
 	// TestRunSummary.ci_event, which stays the verified GitHub OIDC claim. A
 	// server before this field ignores it.
-	Event         string `protobuf:"bytes,21,opt,name=event,proto3" json:"event,omitempty"`
+	Event string `protobuf:"bytes,21,opt,name=event,proto3" json:"event,omitempty"`
+	// The lane command's resource use (forge capture.json `resources`). Unset
+	// when it recorded none. A server before this field ignores it.
+	Resources *TestRunResources `protobuf:"bytes,22,opt,name=resources,proto3" json:"resources,omitempty"`
+	// The host the lane ran on: $FORGE_TEST_HOST when the uploader set it,
+	// else forge's host hash. A server before this field ignores it.
+	Host string `protobuf:"bytes,23,opt,name=host,proto3" json:"host,omitempty"`
+	// The lane records no test results (`forge test capture --format none`):
+	// results is then an empty document, and a run with no case is judged by
+	// exit_code. A server before this field ignores it, and calls such a run
+	// UNDETERMINED.
+	NoTests       bool `protobuf:"varint,24,opt,name=no_tests,json=noTests,proto3" json:"no_tests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RecordTestRunRequest) Reset() {
 	*x = RecordTestRunRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[17]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2421,7 +2528,7 @@ func (x *RecordTestRunRequest) String() string {
 func (*RecordTestRunRequest) ProtoMessage() {}
 
 func (x *RecordTestRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[17]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2434,7 +2541,7 @@ func (x *RecordTestRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordTestRunRequest.ProtoReflect.Descriptor instead.
 func (*RecordTestRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{17}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RecordTestRunRequest) GetProject() string {
@@ -2584,6 +2691,27 @@ func (x *RecordTestRunRequest) GetEvent() string {
 	return ""
 }
 
+func (x *RecordTestRunRequest) GetResources() *TestRunResources {
+	if x != nil {
+		return x.Resources
+	}
+	return nil
+}
+
+func (x *RecordTestRunRequest) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *RecordTestRunRequest) GetNoTests() bool {
+	if x != nil {
+		return x.NoTests
+	}
+	return false
+}
+
 type RecordTestRunResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	RunId string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -2605,7 +2733,7 @@ type RecordTestRunResponse struct {
 
 func (x *RecordTestRunResponse) Reset() {
 	*x = RecordTestRunResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[18]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2617,7 +2745,7 @@ func (x *RecordTestRunResponse) String() string {
 func (*RecordTestRunResponse) ProtoMessage() {}
 
 func (x *RecordTestRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[18]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2630,7 +2758,7 @@ func (x *RecordTestRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordTestRunResponse.ProtoReflect.Descriptor instead.
 func (*RecordTestRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{18}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RecordTestRunResponse) GetRunId() string {
@@ -2705,7 +2833,7 @@ type GetTestSummaryRequest struct {
 
 func (x *GetTestSummaryRequest) Reset() {
 	*x = GetTestSummaryRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[19]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2717,7 +2845,7 @@ func (x *GetTestSummaryRequest) String() string {
 func (*GetTestSummaryRequest) ProtoMessage() {}
 
 func (x *GetTestSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[19]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2730,7 +2858,7 @@ func (x *GetTestSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestSummaryRequest.ProtoReflect.Descriptor instead.
 func (*GetTestSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{19}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetTestSummaryRequest) GetProject() string {
@@ -2808,7 +2936,7 @@ type GetTestSummaryResponse struct {
 
 func (x *GetTestSummaryResponse) Reset() {
 	*x = GetTestSummaryResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[20]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2820,7 +2948,7 @@ func (x *GetTestSummaryResponse) String() string {
 func (*GetTestSummaryResponse) ProtoMessage() {}
 
 func (x *GetTestSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[20]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2833,7 +2961,7 @@ func (x *GetTestSummaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestSummaryResponse.ProtoReflect.Descriptor instead.
 func (*GetTestSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{20}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetTestSummaryResponse) GetBranch() string {
@@ -2945,7 +3073,7 @@ type TestHostHealth struct {
 
 func (x *TestHostHealth) Reset() {
 	*x = TestHostHealth{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[21]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2957,7 +3085,7 @@ func (x *TestHostHealth) String() string {
 func (*TestHostHealth) ProtoMessage() {}
 
 func (x *TestHostHealth) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[21]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2970,7 +3098,7 @@ func (x *TestHostHealth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestHostHealth.ProtoReflect.Descriptor instead.
 func (*TestHostHealth) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{21}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TestHostHealth) GetSignature() string {
@@ -3041,7 +3169,7 @@ type ListTestRunsRequest struct {
 
 func (x *ListTestRunsRequest) Reset() {
 	*x = ListTestRunsRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[22]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3053,7 +3181,7 @@ func (x *ListTestRunsRequest) String() string {
 func (*ListTestRunsRequest) ProtoMessage() {}
 
 func (x *ListTestRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[22]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3066,7 +3194,7 @@ func (x *ListTestRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTestRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListTestRunsRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{22}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListTestRunsRequest) GetProject() string {
@@ -3175,7 +3303,7 @@ type ListTestRunsResponse struct {
 
 func (x *ListTestRunsResponse) Reset() {
 	*x = ListTestRunsResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[23]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3187,7 +3315,7 @@ func (x *ListTestRunsResponse) String() string {
 func (*ListTestRunsResponse) ProtoMessage() {}
 
 func (x *ListTestRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[23]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3200,7 +3328,7 @@ func (x *ListTestRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTestRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListTestRunsResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{23}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListTestRunsResponse) GetRuns() []*TestRunSummary {
@@ -3239,7 +3367,7 @@ type GetTestRunRequest struct {
 
 func (x *GetTestRunRequest) Reset() {
 	*x = GetTestRunRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[24]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3251,7 +3379,7 @@ func (x *GetTestRunRequest) String() string {
 func (*GetTestRunRequest) ProtoMessage() {}
 
 func (x *GetTestRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[24]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3264,7 +3392,7 @@ func (x *GetTestRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestRunRequest.ProtoReflect.Descriptor instead.
 func (*GetTestRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{24}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetTestRunRequest) GetProject() string {
@@ -3312,7 +3440,7 @@ type TestFailure struct {
 
 func (x *TestFailure) Reset() {
 	*x = TestFailure{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[25]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3324,7 +3452,7 @@ func (x *TestFailure) String() string {
 func (*TestFailure) ProtoMessage() {}
 
 func (x *TestFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[25]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3337,7 +3465,7 @@ func (x *TestFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestFailure.ProtoReflect.Descriptor instead.
 func (*TestFailure) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{25}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TestFailure) GetTest() *TestKey {
@@ -3407,7 +3535,7 @@ type TestTiming struct {
 
 func (x *TestTiming) Reset() {
 	*x = TestTiming{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[26]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3419,7 +3547,7 @@ func (x *TestTiming) String() string {
 func (*TestTiming) ProtoMessage() {}
 
 func (x *TestTiming) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[26]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3432,7 +3560,7 @@ func (x *TestTiming) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestTiming.ProtoReflect.Descriptor instead.
 func (*TestTiming) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{26}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TestTiming) GetTest() *TestKey {
@@ -3468,7 +3596,7 @@ type GetTestRunResponse struct {
 
 func (x *GetTestRunResponse) Reset() {
 	*x = GetTestRunResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[27]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3480,7 +3608,7 @@ func (x *GetTestRunResponse) String() string {
 func (*GetTestRunResponse) ProtoMessage() {}
 
 func (x *GetTestRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[27]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3493,7 +3621,7 @@ func (x *GetTestRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestRunResponse.ProtoReflect.Descriptor instead.
 func (*GetTestRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{27}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetTestRunResponse) GetRun() *TestRunSummary {
@@ -3570,7 +3698,7 @@ type GetCoverageRequest struct {
 
 func (x *GetCoverageRequest) Reset() {
 	*x = GetCoverageRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[28]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3582,7 +3710,7 @@ func (x *GetCoverageRequest) String() string {
 func (*GetCoverageRequest) ProtoMessage() {}
 
 func (x *GetCoverageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[28]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3595,7 +3723,7 @@ func (x *GetCoverageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCoverageRequest.ProtoReflect.Descriptor instead.
 func (*GetCoverageRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{28}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetCoverageRequest) GetProject() string {
@@ -3730,7 +3858,7 @@ type TestCoverageNode struct {
 
 func (x *TestCoverageNode) Reset() {
 	*x = TestCoverageNode{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[29]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3742,7 +3870,7 @@ func (x *TestCoverageNode) String() string {
 func (*TestCoverageNode) ProtoMessage() {}
 
 func (x *TestCoverageNode) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[29]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3755,7 +3883,7 @@ func (x *TestCoverageNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestCoverageNode.ProtoReflect.Descriptor instead.
 func (*TestCoverageNode) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{29}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TestCoverageNode) GetPath() string {
@@ -3833,7 +3961,7 @@ type GetCoverageResponse struct {
 
 func (x *GetCoverageResponse) Reset() {
 	*x = GetCoverageResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[30]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3845,7 +3973,7 @@ func (x *GetCoverageResponse) String() string {
 func (*GetCoverageResponse) ProtoMessage() {}
 
 func (x *GetCoverageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[30]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3858,7 +3986,7 @@ func (x *GetCoverageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCoverageResponse.ProtoReflect.Descriptor instead.
 func (*GetCoverageResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{30}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetCoverageResponse) GetGitCommit() string {
@@ -3929,7 +4057,7 @@ type GetFileCoverageRequest struct {
 
 func (x *GetFileCoverageRequest) Reset() {
 	*x = GetFileCoverageRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[31]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3941,7 +4069,7 @@ func (x *GetFileCoverageRequest) String() string {
 func (*GetFileCoverageRequest) ProtoMessage() {}
 
 func (x *GetFileCoverageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[31]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3954,7 +4082,7 @@ func (x *GetFileCoverageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFileCoverageRequest.ProtoReflect.Descriptor instead.
 func (*GetFileCoverageRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{31}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetFileCoverageRequest) GetProject() string {
@@ -4060,7 +4188,7 @@ type TestLineCoverage struct {
 
 func (x *TestLineCoverage) Reset() {
 	*x = TestLineCoverage{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[32]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4072,7 +4200,7 @@ func (x *TestLineCoverage) String() string {
 func (*TestLineCoverage) ProtoMessage() {}
 
 func (x *TestLineCoverage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[32]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4085,7 +4213,7 @@ func (x *TestLineCoverage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestLineCoverage.ProtoReflect.Descriptor instead.
 func (*TestLineCoverage) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{32}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TestLineCoverage) GetLine() int32 {
@@ -4153,7 +4281,7 @@ type GetFileCoverageResponse struct {
 
 func (x *GetFileCoverageResponse) Reset() {
 	*x = GetFileCoverageResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[33]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4165,7 +4293,7 @@ func (x *GetFileCoverageResponse) String() string {
 func (*GetFileCoverageResponse) ProtoMessage() {}
 
 func (x *GetFileCoverageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[33]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4178,7 +4306,7 @@ func (x *GetFileCoverageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFileCoverageResponse.ProtoReflect.Descriptor instead.
 func (*GetFileCoverageResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{33}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetFileCoverageResponse) GetGitCommit() string {
@@ -4268,7 +4396,7 @@ type GetReleaseTestsRequest struct {
 
 func (x *GetReleaseTestsRequest) Reset() {
 	*x = GetReleaseTestsRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[34]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4280,7 +4408,7 @@ func (x *GetReleaseTestsRequest) String() string {
 func (*GetReleaseTestsRequest) ProtoMessage() {}
 
 func (x *GetReleaseTestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[34]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4293,7 +4421,7 @@ func (x *GetReleaseTestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReleaseTestsRequest.ProtoReflect.Descriptor instead.
 func (*GetReleaseTestsRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{34}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetReleaseTestsRequest) GetProject() string {
@@ -4342,7 +4470,7 @@ type GetReleaseTestsResponse struct {
 
 func (x *GetReleaseTestsResponse) Reset() {
 	*x = GetReleaseTestsResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[35]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4354,7 +4482,7 @@ func (x *GetReleaseTestsResponse) String() string {
 func (*GetReleaseTestsResponse) ProtoMessage() {}
 
 func (x *GetReleaseTestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[35]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4367,7 +4495,7 @@ func (x *GetReleaseTestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReleaseTestsResponse.ProtoReflect.Descriptor instead.
 func (*GetReleaseTestsResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{35}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetReleaseTestsResponse) GetReleaseId() string {
@@ -4474,7 +4602,7 @@ type ListFlakyTestsRequest struct {
 
 func (x *ListFlakyTestsRequest) Reset() {
 	*x = ListFlakyTestsRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[36]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4486,7 +4614,7 @@ func (x *ListFlakyTestsRequest) String() string {
 func (*ListFlakyTestsRequest) ProtoMessage() {}
 
 func (x *ListFlakyTestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[36]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4499,7 +4627,7 @@ func (x *ListFlakyTestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFlakyTestsRequest.ProtoReflect.Descriptor instead.
 func (*ListFlakyTestsRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{36}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListFlakyTestsRequest) GetProject() string {
@@ -4570,7 +4698,7 @@ type ListFlakyTestsResponse struct {
 
 func (x *ListFlakyTestsResponse) Reset() {
 	*x = ListFlakyTestsResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[37]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4582,7 +4710,7 @@ func (x *ListFlakyTestsResponse) String() string {
 func (*ListFlakyTestsResponse) ProtoMessage() {}
 
 func (x *ListFlakyTestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[37]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4595,7 +4723,7 @@ func (x *ListFlakyTestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFlakyTestsResponse.ProtoReflect.Descriptor instead.
 func (*ListFlakyTestsResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{37}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListFlakyTestsResponse) GetTests() []*TestFlake {
@@ -4628,7 +4756,7 @@ type GetTestRequest struct {
 
 func (x *GetTestRequest) Reset() {
 	*x = GetTestRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[38]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4640,7 +4768,7 @@ func (x *GetTestRequest) String() string {
 func (*GetTestRequest) ProtoMessage() {}
 
 func (x *GetTestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[38]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4653,7 +4781,7 @@ func (x *GetTestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestRequest.ProtoReflect.Descriptor instead.
 func (*GetTestRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{38}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *GetTestRequest) GetProject() string {
@@ -4695,7 +4823,7 @@ type TestOutcome struct {
 
 func (x *TestOutcome) Reset() {
 	*x = TestOutcome{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[39]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4707,7 +4835,7 @@ func (x *TestOutcome) String() string {
 func (*TestOutcome) ProtoMessage() {}
 
 func (x *TestOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[39]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4720,7 +4848,7 @@ func (x *TestOutcome) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestOutcome.ProtoReflect.Descriptor instead.
 func (*TestOutcome) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{39}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *TestOutcome) GetRunId() string {
@@ -4803,7 +4931,7 @@ type TestFailureSignature struct {
 
 func (x *TestFailureSignature) Reset() {
 	*x = TestFailureSignature{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[40]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4815,7 +4943,7 @@ func (x *TestFailureSignature) String() string {
 func (*TestFailureSignature) ProtoMessage() {}
 
 func (x *TestFailureSignature) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[40]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4828,7 +4956,7 @@ func (x *TestFailureSignature) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestFailureSignature.ProtoReflect.Descriptor instead.
 func (*TestFailureSignature) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{40}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *TestFailureSignature) GetSignature() string {
@@ -4889,7 +5017,7 @@ type GetTestResponse struct {
 
 func (x *GetTestResponse) Reset() {
 	*x = GetTestResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[41]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4901,7 +5029,7 @@ func (x *GetTestResponse) String() string {
 func (*GetTestResponse) ProtoMessage() {}
 
 func (x *GetTestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[41]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4914,7 +5042,7 @@ func (x *GetTestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestResponse.ProtoReflect.Descriptor instead.
 func (*GetTestResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{41}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetTestResponse) GetFlake() *TestFlake {
@@ -4962,7 +5090,7 @@ type HasCoverageBlobRequest struct {
 
 func (x *HasCoverageBlobRequest) Reset() {
 	*x = HasCoverageBlobRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[42]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4974,7 +5102,7 @@ func (x *HasCoverageBlobRequest) String() string {
 func (*HasCoverageBlobRequest) ProtoMessage() {}
 
 func (x *HasCoverageBlobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[42]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4987,7 +5115,7 @@ func (x *HasCoverageBlobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HasCoverageBlobRequest.ProtoReflect.Descriptor instead.
 func (*HasCoverageBlobRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{42}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *HasCoverageBlobRequest) GetProject() string {
@@ -5025,7 +5153,7 @@ type HasCoverageBlobResponse struct {
 
 func (x *HasCoverageBlobResponse) Reset() {
 	*x = HasCoverageBlobResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[43]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5037,7 +5165,7 @@ func (x *HasCoverageBlobResponse) String() string {
 func (*HasCoverageBlobResponse) ProtoMessage() {}
 
 func (x *HasCoverageBlobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[43]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5050,7 +5178,7 @@ func (x *HasCoverageBlobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HasCoverageBlobResponse.ProtoReflect.Descriptor instead.
 func (*HasCoverageBlobResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{43}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *HasCoverageBlobResponse) GetPresent() bool {
@@ -5083,7 +5211,7 @@ type GetTestPortfolioRequest struct {
 
 func (x *GetTestPortfolioRequest) Reset() {
 	*x = GetTestPortfolioRequest{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[44]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5095,7 +5223,7 @@ func (x *GetTestPortfolioRequest) String() string {
 func (*GetTestPortfolioRequest) ProtoMessage() {}
 
 func (x *GetTestPortfolioRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[44]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5108,7 +5236,7 @@ func (x *GetTestPortfolioRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestPortfolioRequest.ProtoReflect.Descriptor instead.
 func (*GetTestPortfolioRequest) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{44}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetTestPortfolioRequest) GetProjects() []string {
@@ -5141,7 +5269,7 @@ type GetTestPortfolioResponse struct {
 
 func (x *GetTestPortfolioResponse) Reset() {
 	*x = GetTestPortfolioResponse{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[45]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5153,7 +5281,7 @@ func (x *GetTestPortfolioResponse) String() string {
 func (*GetTestPortfolioResponse) ProtoMessage() {}
 
 func (x *GetTestPortfolioResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[45]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5166,7 +5294,7 @@ func (x *GetTestPortfolioResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTestPortfolioResponse.ProtoReflect.Descriptor instead.
 func (*GetTestPortfolioResponse) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{45}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetTestPortfolioResponse) GetProjects() []*TestPortfolioProject {
@@ -5227,7 +5355,7 @@ type TestPortfolioProject struct {
 
 func (x *TestPortfolioProject) Reset() {
 	*x = TestPortfolioProject{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[46]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5239,7 +5367,7 @@ func (x *TestPortfolioProject) String() string {
 func (*TestPortfolioProject) ProtoMessage() {}
 
 func (x *TestPortfolioProject) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[46]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5252,7 +5380,7 @@ func (x *TestPortfolioProject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestPortfolioProject.ProtoReflect.Descriptor instead.
 func (*TestPortfolioProject) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{46}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *TestPortfolioProject) GetProject() string {
@@ -5352,7 +5480,7 @@ type TestPortfolioCoverage struct {
 
 func (x *TestPortfolioCoverage) Reset() {
 	*x = TestPortfolioCoverage{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[47]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5364,7 +5492,7 @@ func (x *TestPortfolioCoverage) String() string {
 func (*TestPortfolioCoverage) ProtoMessage() {}
 
 func (x *TestPortfolioCoverage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[47]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5377,7 +5505,7 @@ func (x *TestPortfolioCoverage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestPortfolioCoverage.ProtoReflect.Descriptor instead.
 func (*TestPortfolioCoverage) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{47}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *TestPortfolioCoverage) GetLang() string {
@@ -5434,7 +5562,7 @@ type TestPortfolioTotals struct {
 
 func (x *TestPortfolioTotals) Reset() {
 	*x = TestPortfolioTotals{}
-	mi := &file_services_tests_v1_tests_proto_msgTypes[48]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5446,7 +5574,7 @@ func (x *TestPortfolioTotals) String() string {
 func (*TestPortfolioTotals) ProtoMessage() {}
 
 func (x *TestPortfolioTotals) ProtoReflect() protoreflect.Message {
-	mi := &file_services_tests_v1_tests_proto_msgTypes[48]
+	mi := &file_services_tests_v1_tests_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5459,7 +5587,7 @@ func (x *TestPortfolioTotals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestPortfolioTotals.ProtoReflect.Descriptor instead.
 func (*TestPortfolioTotals) Descriptor() ([]byte, []int) {
-	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{48}
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *TestPortfolioTotals) GetProjects() int32 {
@@ -5532,11 +5660,724 @@ func (x *TestPortfolioTotals) GetCoverage() []*TestPortfolioCoverage {
 	return nil
 }
 
+type GetTestCostRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The forge project. Exactly one of project and projects is set.
+	Project string `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// Several forge projects, each at most once, costed together: each row
+	// names its project, and cost_share is over all of them. A project the
+	// org does not have contributes no row.
+	Projects []string `protobuf:"bytes,2,rep,name=projects,proto3" json:"projects,omitempty"`
+	// How far back from now. Unset or zero: 30 days. At most 90 days.
+	Window *durationpb.Duration `protobuf:"bytes,3,opt,name=window,proto3" json:"window,omitempty"`
+	// Only this lane's runs and tests.
+	Lane *string `protobuf:"bytes,4,opt,name=lane,proto3,oneof" json:"lane,omitempty"`
+	// Only the runs whose uploader marked them with this event ("main",
+	// "release", "pr", "local"); empty: the runs recorded without one.
+	Event *string `protobuf:"bytes,5,opt,name=event,proto3,oneof" json:"event,omitempty"`
+	// Rows of lanes and of tests returned, each. Default 20, max 200.
+	Top int32 `protobuf:"varint,6,opt,name=top,proto3" json:"top,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,7,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTestCostRequest) Reset() {
+	*x = GetTestCostRequest{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTestCostRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTestCostRequest) ProtoMessage() {}
+
+func (x *GetTestCostRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTestCostRequest.ProtoReflect.Descriptor instead.
+func (*GetTestCostRequest) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *GetTestCostRequest) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *GetTestCostRequest) GetProjects() []string {
+	if x != nil {
+		return x.Projects
+	}
+	return nil
+}
+
+func (x *GetTestCostRequest) GetWindow() *durationpb.Duration {
+	if x != nil {
+		return x.Window
+	}
+	return nil
+}
+
+func (x *GetTestCostRequest) GetLane() string {
+	if x != nil && x.Lane != nil {
+		return *x.Lane
+	}
+	return ""
+}
+
+func (x *GetTestCostRequest) GetEvent() string {
+	if x != nil && x.Event != nil {
+		return *x.Event
+	}
+	return ""
+}
+
+func (x *GetTestCostRequest) GetTop() int32 {
+	if x != nil {
+		return x.Top
+	}
+	return 0
+}
+
+func (x *GetTestCostRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+// TestCostStat is a cost over the window's runs, in milliseconds: the sum,
+// and the median and 90th percentile of one run's.
+type TestCostStat struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TotalMs       int64                  `protobuf:"varint,1,opt,name=total_ms,json=totalMs,proto3" json:"total_ms,omitempty"`
+	MedianMs      int64                  `protobuf:"varint,2,opt,name=median_ms,json=medianMs,proto3" json:"median_ms,omitempty"`
+	P90Ms         int64                  `protobuf:"varint,3,opt,name=p90_ms,json=p90Ms,proto3" json:"p90_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestCostStat) Reset() {
+	*x = TestCostStat{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[51]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestCostStat) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestCostStat) ProtoMessage() {}
+
+func (x *TestCostStat) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[51]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestCostStat.ProtoReflect.Descriptor instead.
+func (*TestCostStat) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{51}
+}
+
+func (x *TestCostStat) GetTotalMs() int64 {
+	if x != nil {
+		return x.TotalMs
+	}
+	return 0
+}
+
+func (x *TestCostStat) GetMedianMs() int64 {
+	if x != nil {
+		return x.MedianMs
+	}
+	return 0
+}
+
+func (x *TestCostStat) GetP90Ms() int64 {
+	if x != nil {
+		return x.P90Ms
+	}
+	return 0
+}
+
+// TestLaneCost is one lane of one project under one event mark.
+type TestLaneCost struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Lane    string                 `protobuf:"bytes,2,opt,name=lane,proto3" json:"lane,omitempty"`
+	// The runs' event mark: "main", "release", "pr", "local", or "" for runs
+	// recorded without one.
+	Event string `protobuf:"bytes,3,opt,name=event,proto3" json:"event,omitempty"`
+	Runs  int64  `protobuf:"varint,4,opt,name=runs,proto3" json:"runs,omitempty"`
+	// runs over the window's days.
+	RunsPerDay float64 `protobuf:"fixed64,5,opt,name=runs_per_day,json=runsPerDay,proto3" json:"runs_per_day,omitempty"`
+	// finished_at minus started_at, over the runs that recorded both.
+	Wall *TestCostStat `protobuf:"bytes,6,opt,name=wall,proto3" json:"wall,omitempty"`
+	// cpu_user_ms + cpu_system_ms, over the cpu_runs that recorded resources.
+	// Unset when none did.
+	Cpu     *TestCostStat `protobuf:"bytes,7,opt,name=cpu,proto3" json:"cpu,omitempty"`
+	CpuRuns int64         `protobuf:"varint,8,opt,name=cpu_runs,json=cpuRuns,proto3" json:"cpu_runs,omitempty"`
+	// Runs whose outcome is FAILED.
+	FailedRuns int64 `protobuf:"varint,9,opt,name=failed_runs,json=failedRuns,proto3" json:"failed_runs,omitempty"`
+	// Runs that failed outside a PR check (event not "pr"), and not as a
+	// flake: a no_tests lane's red run, or a run with a failure whose verdict
+	// is REAL or unclassified (RACED and INCONCLUSIVE count too), not
+	// CONFIRMED, HOST or CORRELATED.
+	RealFailedRuns int64 `protobuf:"varint,10,opt,name=real_failed_runs,json=realFailedRuns,proto3" json:"real_failed_runs,omitempty"`
+	// Runs with failures, every one CONFIRMED, HOST or CORRELATED (a retry
+	// pass included): flaked, caught nothing.
+	FlakyRuns int64 `protobuf:"varint,11,opt,name=flaky_runs,json=flakyRuns,proto3" json:"flaky_runs,omitempty"`
+	// The newest run counted in real_failed_runs. Unset when none.
+	LastRealFailureAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=last_real_failure_at,json=lastRealFailureAt,proto3" json:"last_real_failure_at,omitempty"`
+	// The hosts the runs named, sorted, at most 20.
+	Hosts []string `protobuf:"bytes,13,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	// This row's cost over the window's total cost of the same basis: the
+	// sum of every "cpu" row's cpu.total_ms, or of every "wall" row's
+	// wall.total_ms. Rows of different bases are never summed together.
+	CostShare float64 `protobuf:"fixed64,14,opt,name=cost_share,json=costShare,proto3" json:"cost_share,omitempty"`
+	// "cpu" when every run of the row recorded resources (cost is
+	// cpu.total_ms), else "wall" (cost is wall.total_ms).
+	CostBasis string `protobuf:"bytes,15,opt,name=cost_basis,json=costBasis,proto3" json:"cost_basis,omitempty"`
+	// Expensive and never caught anything: the row is among the highest-cost
+	// rows of its basis that together make 80% of that basis's cost, AND
+	// real_failed_runs and pr_failed_runs are both 0.
+	Candidate bool `protobuf:"varint,16,opt,name=candidate,proto3" json:"candidate,omitempty"`
+	// Every run of the row was a no_tests lane (lint, vet, build, ...).
+	NoTests bool `protobuf:"varint,17,opt,name=no_tests,json=noTests,proto3" json:"no_tests,omitempty"`
+	// Red runs under event "pr" (a PR check): for a no_tests lane any red
+	// run; for a test lane a run with a failure whose verdict is not
+	// CONFIRMED, HOST or CORRELATED. A PR check catching a regression is
+	// value. PR runs name no branch or pull request yet
+	// (control-plane#5219), so a failure a later commit fixed and one the
+	// pull request resolved by changing the test both count.
+	PrFailedRuns  int64 `protobuf:"varint,18,opt,name=pr_failed_runs,json=prFailedRuns,proto3" json:"pr_failed_runs,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestLaneCost) Reset() {
+	*x = TestLaneCost{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestLaneCost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestLaneCost) ProtoMessage() {}
+
+func (x *TestLaneCost) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestLaneCost.ProtoReflect.Descriptor instead.
+func (*TestLaneCost) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *TestLaneCost) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *TestLaneCost) GetLane() string {
+	if x != nil {
+		return x.Lane
+	}
+	return ""
+}
+
+func (x *TestLaneCost) GetEvent() string {
+	if x != nil {
+		return x.Event
+	}
+	return ""
+}
+
+func (x *TestLaneCost) GetRuns() int64 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetRunsPerDay() float64 {
+	if x != nil {
+		return x.RunsPerDay
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetWall() *TestCostStat {
+	if x != nil {
+		return x.Wall
+	}
+	return nil
+}
+
+func (x *TestLaneCost) GetCpu() *TestCostStat {
+	if x != nil {
+		return x.Cpu
+	}
+	return nil
+}
+
+func (x *TestLaneCost) GetCpuRuns() int64 {
+	if x != nil {
+		return x.CpuRuns
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetFailedRuns() int64 {
+	if x != nil {
+		return x.FailedRuns
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetRealFailedRuns() int64 {
+	if x != nil {
+		return x.RealFailedRuns
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetFlakyRuns() int64 {
+	if x != nil {
+		return x.FlakyRuns
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetLastRealFailureAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastRealFailureAt
+	}
+	return nil
+}
+
+func (x *TestLaneCost) GetHosts() []string {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
+func (x *TestLaneCost) GetCostShare() float64 {
+	if x != nil {
+		return x.CostShare
+	}
+	return 0
+}
+
+func (x *TestLaneCost) GetCostBasis() string {
+	if x != nil {
+		return x.CostBasis
+	}
+	return ""
+}
+
+func (x *TestLaneCost) GetCandidate() bool {
+	if x != nil {
+		return x.Candidate
+	}
+	return false
+}
+
+func (x *TestLaneCost) GetNoTests() bool {
+	if x != nil {
+		return x.NoTests
+	}
+	return false
+}
+
+func (x *TestLaneCost) GetPrFailedRuns() int64 {
+	if x != nil {
+		return x.PrFailedRuns
+	}
+	return 0
+}
+
+// TestCaseCost is one test of one project: its root test case (a Go
+// top-level test, whose duration includes its subtests'), over the lanes it
+// ran in.
+type TestCaseCost struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Test    *TestKey               `protobuf:"bytes,1,opt,name=test,proto3" json:"test,omitempty"`
+	Project string                 `protobuf:"bytes,2,opt,name=project,proto3" json:"project,omitempty"`
+	// The lanes it ran in during the window, sorted.
+	Lanes []string `protobuf:"bytes,3,rep,name=lanes,proto3" json:"lanes,omitempty"`
+	// Runs it ran in for at least min_test_ms, or failed in.
+	Runs       int64   `protobuf:"varint,4,opt,name=runs,proto3" json:"runs,omitempty"`
+	RunsPerDay float64 `protobuf:"fixed64,5,opt,name=runs_per_day,json=runsPerDay,proto3" json:"runs_per_day,omitempty"`
+	// Its duration per run, wall time (TestCaseCost carries no CPU: a runner
+	// reports none per test). median_ms and p90_ms are estimated from
+	// power-of-two duration buckets (GetTestCostResponse.notes).
+	Duration *TestCostStat `protobuf:"bytes,6,opt,name=duration,proto3" json:"duration,omitempty"`
+	// Runs it failed in.
+	Failures int64 `protobuf:"varint,7,opt,name=failures,proto3" json:"failures,omitempty"`
+	// Runs it failed in outside a PR check (event not "pr"), and not as a
+	// flake: a failure whose verdict is REAL or unclassified (RACED and
+	// INCONCLUSIVE count too), not CONFIRMED, HOST or CORRELATED.
+	RealFailures int64 `protobuf:"varint,8,opt,name=real_failures,json=realFailures,proto3" json:"real_failures,omitempty"`
+	// Its flake state now (HEALTHY when it never flaked).
+	FlakeState TestFlakeState `protobuf:"varint,9,opt,name=flake_state,json=flakeState,proto3,enum=controlplane.v1.TestFlakeState" json:"flake_state,omitempty"`
+	// The newest run counted in real_failures. Unset when none.
+	LastRealFailureAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last_real_failure_at,json=lastRealFailureAt,proto3" json:"last_real_failure_at,omitempty"`
+	// duration.total_ms over the window's test total (TestCostTotals.test_ms).
+	CostShare float64 `protobuf:"fixed64,11,opt,name=cost_share,json=costShare,proto3" json:"cost_share,omitempty"`
+	// Among the highest-cost tests that together make 80% of test_ms, AND
+	// real_failures and pr_failures are both 0.
+	Candidate bool `protobuf:"varint,12,opt,name=candidate,proto3" json:"candidate,omitempty"`
+	// Runs under event "pr" (a PR check) it failed in, with a verdict that is
+	// not CONFIRMED, HOST or CORRELATED (a same-tree retry pass is CONFIRMED,
+	// so a retry does not count), while it was not quarantined. PR runs name
+	// no branch or pull request yet (control-plane#5219), so a failure a
+	// later commit fixed and one the pull request resolved by changing the
+	// test both count.
+	PrFailures    int64 `protobuf:"varint,13,opt,name=pr_failures,json=prFailures,proto3" json:"pr_failures,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestCaseCost) Reset() {
+	*x = TestCaseCost{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestCaseCost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestCaseCost) ProtoMessage() {}
+
+func (x *TestCaseCost) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestCaseCost.ProtoReflect.Descriptor instead.
+func (*TestCaseCost) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *TestCaseCost) GetTest() *TestKey {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
+func (x *TestCaseCost) GetProject() string {
+	if x != nil {
+		return x.Project
+	}
+	return ""
+}
+
+func (x *TestCaseCost) GetLanes() []string {
+	if x != nil {
+		return x.Lanes
+	}
+	return nil
+}
+
+func (x *TestCaseCost) GetRuns() int64 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+func (x *TestCaseCost) GetRunsPerDay() float64 {
+	if x != nil {
+		return x.RunsPerDay
+	}
+	return 0
+}
+
+func (x *TestCaseCost) GetDuration() *TestCostStat {
+	if x != nil {
+		return x.Duration
+	}
+	return nil
+}
+
+func (x *TestCaseCost) GetFailures() int64 {
+	if x != nil {
+		return x.Failures
+	}
+	return 0
+}
+
+func (x *TestCaseCost) GetRealFailures() int64 {
+	if x != nil {
+		return x.RealFailures
+	}
+	return 0
+}
+
+func (x *TestCaseCost) GetFlakeState() TestFlakeState {
+	if x != nil {
+		return x.FlakeState
+	}
+	return TestFlakeState_TEST_FLAKE_STATE_UNSPECIFIED
+}
+
+func (x *TestCaseCost) GetLastRealFailureAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastRealFailureAt
+	}
+	return nil
+}
+
+func (x *TestCaseCost) GetCostShare() float64 {
+	if x != nil {
+		return x.CostShare
+	}
+	return 0
+}
+
+func (x *TestCaseCost) GetCandidate() bool {
+	if x != nil {
+		return x.Candidate
+	}
+	return false
+}
+
+func (x *TestCaseCost) GetPrFailures() int64 {
+	if x != nil {
+		return x.PrFailures
+	}
+	return 0
+}
+
+// TestCostTotals sums the window's lanes and tests.
+type TestCostTotals struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Every lane row's runs.
+	Runs int64 `protobuf:"varint,1,opt,name=runs,proto3" json:"runs,omitempty"`
+	// Every lane row's wall.total_ms, and cpu.total_ms over cpu_runs.
+	WallMs  int64 `protobuf:"varint,2,opt,name=wall_ms,json=wallMs,proto3" json:"wall_ms,omitempty"`
+	CpuMs   int64 `protobuf:"varint,3,opt,name=cpu_ms,json=cpuMs,proto3" json:"cpu_ms,omitempty"`
+	CpuRuns int64 `protobuf:"varint,4,opt,name=cpu_runs,json=cpuRuns,proto3" json:"cpu_runs,omitempty"`
+	// Every test's duration.total_ms, every test counted (not only the
+	// returned top).
+	TestMs        int64 `protobuf:"varint,5,opt,name=test_ms,json=testMs,proto3" json:"test_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestCostTotals) Reset() {
+	*x = TestCostTotals{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestCostTotals) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestCostTotals) ProtoMessage() {}
+
+func (x *TestCostTotals) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestCostTotals.ProtoReflect.Descriptor instead.
+func (*TestCostTotals) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *TestCostTotals) GetRuns() int64 {
+	if x != nil {
+		return x.Runs
+	}
+	return 0
+}
+
+func (x *TestCostTotals) GetWallMs() int64 {
+	if x != nil {
+		return x.WallMs
+	}
+	return 0
+}
+
+func (x *TestCostTotals) GetCpuMs() int64 {
+	if x != nil {
+		return x.CpuMs
+	}
+	return 0
+}
+
+func (x *TestCostTotals) GetCpuRuns() int64 {
+	if x != nil {
+		return x.CpuRuns
+	}
+	return 0
+}
+
+func (x *TestCostTotals) GetTestMs() int64 {
+	if x != nil {
+		return x.TestMs
+	}
+	return 0
+}
+
+type GetTestCostResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The window's start.
+	Since *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=since,proto3" json:"since,omitempty"`
+	// Highest cost_share first, at most the request's top.
+	Lanes []*TestLaneCost `protobuf:"bytes,2,rep,name=lanes,proto3" json:"lanes,omitempty"`
+	// Highest duration.total_ms first, at most the request's top.
+	Tests  []*TestCaseCost `protobuf:"bytes,3,rep,name=tests,proto3" json:"tests,omitempty"`
+	Totals *TestCostTotals `protobuf:"bytes,4,opt,name=totals,proto3" json:"totals,omitempty"`
+	// A test case run is counted only when it took at least this long, or
+	// failed: the per-test rollup's bound.
+	MinTestMs int64 `protobuf:"varint,5,opt,name=min_test_ms,json=minTestMs,proto3" json:"min_test_ms,omitempty"`
+	// The answer's bounds and caveats, one sentence each: the cost bases,
+	// the per-test rollup's granularity and estimates, truncation, and known
+	// gaps (control-plane#5219 when PR runs are counted).
+	Notes         []string `protobuf:"bytes,6,rep,name=notes,proto3" json:"notes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetTestCostResponse) Reset() {
+	*x = GetTestCostResponse{}
+	mi := &file_services_tests_v1_tests_proto_msgTypes[55]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetTestCostResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetTestCostResponse) ProtoMessage() {}
+
+func (x *GetTestCostResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_tests_v1_tests_proto_msgTypes[55]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetTestCostResponse.ProtoReflect.Descriptor instead.
+func (*GetTestCostResponse) Descriptor() ([]byte, []int) {
+	return file_services_tests_v1_tests_proto_rawDescGZIP(), []int{55}
+}
+
+func (x *GetTestCostResponse) GetSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Since
+	}
+	return nil
+}
+
+func (x *GetTestCostResponse) GetLanes() []*TestLaneCost {
+	if x != nil {
+		return x.Lanes
+	}
+	return nil
+}
+
+func (x *GetTestCostResponse) GetTests() []*TestCaseCost {
+	if x != nil {
+		return x.Tests
+	}
+	return nil
+}
+
+func (x *GetTestCostResponse) GetTotals() *TestCostTotals {
+	if x != nil {
+		return x.Totals
+	}
+	return nil
+}
+
+func (x *GetTestCostResponse) GetMinTestMs() int64 {
+	if x != nil {
+		return x.MinTestMs
+	}
+	return 0
+}
+
+func (x *GetTestCostResponse) GetNotes() []string {
+	if x != nil {
+		return x.Notes
+	}
+	return nil
+}
+
 var File_services_tests_v1_tests_proto protoreflect.FileDescriptor
 
 const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\n" +
-	"\x1dservices/tests/v1/tests.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\x01\n" +
+	"\x1dservices/tests/v1/tests.proto\x12\x0fcontrolplane.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x83\x01\n" +
 	"\aTestKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04lang\x18\x02 \x01(\tR\x04lang\x12\x18\n" +
@@ -5604,7 +6445,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\bcoverage\x18\x06 \x01(\v2\x1d.controlplane.v1.TestCoverageR\bcoverage\x12#\n" +
 	"\rreport_digest\x18\a \x01(\tR\freportDigest\x129\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xea\b\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xda\t\n" +
 	"\x0eTestRunSummary\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x1d\n" +
@@ -5639,8 +6480,16 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x06ci_ref\x18\x19 \x01(\tR\x05ciRef\x12\x15\n" +
 	"\x06ci_sha\x18\x1a \x01(\tR\x05ciSha\x12\x19\n" +
 	"\bci_event\x18\x1b \x01(\tR\aciEvent\x12\x14\n" +
-	"\x05event\x18\x1c \x01(\tR\x05eventB\x13\n" +
-	"\x11_coverage_percent\"\x8e\x01\n" +
+	"\x05event\x18\x1c \x01(\tR\x05event\x12?\n" +
+	"\tresources\x18\x1d \x01(\v2!.controlplane.v1.TestRunResourcesR\tresources\x12\x12\n" +
+	"\x04host\x18\x1e \x01(\tR\x04host\x12\x19\n" +
+	"\bno_tests\x18\x1f \x01(\bR\anoTestsB\x13\n" +
+	"\x11_coverage_percent\"t\n" +
+	"\x10TestRunResources\x12\x1e\n" +
+	"\vcpu_user_ms\x18\x01 \x01(\x03R\tcpuUserMs\x12\"\n" +
+	"\rcpu_system_ms\x18\x02 \x01(\x03R\vcpuSystemMs\x12\x1c\n" +
+	"\n" +
+	"max_rss_kb\x18\x03 \x01(\x03R\bmaxRssKb\"\x8e\x01\n" +
 	"\x11TestReleaseMarker\x12'\n" +
 	"\x0frelease_version\x18\x01 \x01(\tR\x0ereleaseVersion\x12\x1d\n" +
 	"\n" +
@@ -5704,7 +6553,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x0eTestUploadPart\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12@\n" +
 	"\bencoding\x18\x02 \x01(\x0e2$.controlplane.v1.TestPayloadEncodingR\bencoding\x12\x16\n" +
-	"\x06format\x18\x03 \x01(\tR\x06format\"\xf2\x06\n" +
+	"\x06format\x18\x03 \x01(\tR\x06format\"\xe2\a\n" +
 	"\x14RecordTestRunRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1d\n" +
 	"\n" +
@@ -5730,7 +6579,10 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x06org_id\x18\x12 \x01(\tH\x01R\x05orgId\x88\x01\x01\x12C\n" +
 	"\fflake_policy\x18\x13 \x01(\v2 .controlplane.v1.TestFlakePolicyR\vflakePolicy\x12\x1b\n" +
 	"\tgo_module\x18\x14 \x01(\tR\bgoModule\x12\x14\n" +
-	"\x05event\x18\x15 \x01(\tR\x05eventB\x11\n" +
+	"\x05event\x18\x15 \x01(\tR\x05event\x12?\n" +
+	"\tresources\x18\x16 \x01(\v2!.controlplane.v1.TestRunResourcesR\tresources\x12\x12\n" +
+	"\x04host\x18\x17 \x01(\tR\x04host\x12\x19\n" +
+	"\bno_tests\x18\x18 \x01(\bR\anoTestsB\x11\n" +
 	"\x0f_environment_idB\t\n" +
 	"\a_org_id\"\x93\x02\n" +
 	"\x15RecordTestRunResponse\x12\x15\n" +
@@ -6028,7 +6880,79 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x11quarantined_count\x18\b \x01(\x05R\x10quarantinedCount\x12@\n" +
 	"\rlatest_totals\x18\t \x01(\v2\x1b.controlplane.v1.TestTotalsR\flatestTotals\x12B\n" +
 	"\bcoverage\x18\n" +
-	" \x03(\v2&.controlplane.v1.TestPortfolioCoverageR\bcoverage*\x80\x01\n" +
+	" \x03(\v2&.controlplane.v1.TestPortfolioCoverageR\bcoverage\"\xfd\x01\n" +
+	"\x12GetTestCostRequest\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
+	"\bprojects\x18\x02 \x03(\tR\bprojects\x121\n" +
+	"\x06window\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x06window\x12\x17\n" +
+	"\x04lane\x18\x04 \x01(\tH\x00R\x04lane\x88\x01\x01\x12\x19\n" +
+	"\x05event\x18\x05 \x01(\tH\x01R\x05event\x88\x01\x01\x12\x10\n" +
+	"\x03top\x18\x06 \x01(\x05R\x03top\x12\x1a\n" +
+	"\x06org_id\x18\a \x01(\tH\x02R\x05orgId\x88\x01\x01B\a\n" +
+	"\x05_laneB\b\n" +
+	"\x06_eventB\t\n" +
+	"\a_org_id\"]\n" +
+	"\fTestCostStat\x12\x19\n" +
+	"\btotal_ms\x18\x01 \x01(\x03R\atotalMs\x12\x1b\n" +
+	"\tmedian_ms\x18\x02 \x01(\x03R\bmedianMs\x12\x15\n" +
+	"\x06p90_ms\x18\x03 \x01(\x03R\x05p90Ms\"\xf1\x04\n" +
+	"\fTestLaneCost\x12\x18\n" +
+	"\aproject\x18\x01 \x01(\tR\aproject\x12\x12\n" +
+	"\x04lane\x18\x02 \x01(\tR\x04lane\x12\x14\n" +
+	"\x05event\x18\x03 \x01(\tR\x05event\x12\x12\n" +
+	"\x04runs\x18\x04 \x01(\x03R\x04runs\x12 \n" +
+	"\fruns_per_day\x18\x05 \x01(\x01R\n" +
+	"runsPerDay\x121\n" +
+	"\x04wall\x18\x06 \x01(\v2\x1d.controlplane.v1.TestCostStatR\x04wall\x12/\n" +
+	"\x03cpu\x18\a \x01(\v2\x1d.controlplane.v1.TestCostStatR\x03cpu\x12\x19\n" +
+	"\bcpu_runs\x18\b \x01(\x03R\acpuRuns\x12\x1f\n" +
+	"\vfailed_runs\x18\t \x01(\x03R\n" +
+	"failedRuns\x12(\n" +
+	"\x10real_failed_runs\x18\n" +
+	" \x01(\x03R\x0erealFailedRuns\x12\x1d\n" +
+	"\n" +
+	"flaky_runs\x18\v \x01(\x03R\tflakyRuns\x12K\n" +
+	"\x14last_real_failure_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x11lastRealFailureAt\x12\x14\n" +
+	"\x05hosts\x18\r \x03(\tR\x05hosts\x12\x1d\n" +
+	"\n" +
+	"cost_share\x18\x0e \x01(\x01R\tcostShare\x12\x1d\n" +
+	"\n" +
+	"cost_basis\x18\x0f \x01(\tR\tcostBasis\x12\x1c\n" +
+	"\tcandidate\x18\x10 \x01(\bR\tcandidate\x12\x19\n" +
+	"\bno_tests\x18\x11 \x01(\bR\anoTests\x12$\n" +
+	"\x0epr_failed_runs\x18\x12 \x01(\x03R\fprFailedRuns\"\x8b\x04\n" +
+	"\fTestCaseCost\x12,\n" +
+	"\x04test\x18\x01 \x01(\v2\x18.controlplane.v1.TestKeyR\x04test\x12\x18\n" +
+	"\aproject\x18\x02 \x01(\tR\aproject\x12\x14\n" +
+	"\x05lanes\x18\x03 \x03(\tR\x05lanes\x12\x12\n" +
+	"\x04runs\x18\x04 \x01(\x03R\x04runs\x12 \n" +
+	"\fruns_per_day\x18\x05 \x01(\x01R\n" +
+	"runsPerDay\x129\n" +
+	"\bduration\x18\x06 \x01(\v2\x1d.controlplane.v1.TestCostStatR\bduration\x12\x1a\n" +
+	"\bfailures\x18\a \x01(\x03R\bfailures\x12#\n" +
+	"\rreal_failures\x18\b \x01(\x03R\frealFailures\x12@\n" +
+	"\vflake_state\x18\t \x01(\x0e2\x1f.controlplane.v1.TestFlakeStateR\n" +
+	"flakeState\x12K\n" +
+	"\x14last_real_failure_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x11lastRealFailureAt\x12\x1d\n" +
+	"\n" +
+	"cost_share\x18\v \x01(\x01R\tcostShare\x12\x1c\n" +
+	"\tcandidate\x18\f \x01(\bR\tcandidate\x12\x1f\n" +
+	"\vpr_failures\x18\r \x01(\x03R\n" +
+	"prFailures\"\x88\x01\n" +
+	"\x0eTestCostTotals\x12\x12\n" +
+	"\x04runs\x18\x01 \x01(\x03R\x04runs\x12\x17\n" +
+	"\awall_ms\x18\x02 \x01(\x03R\x06wallMs\x12\x15\n" +
+	"\x06cpu_ms\x18\x03 \x01(\x03R\x05cpuMs\x12\x19\n" +
+	"\bcpu_runs\x18\x04 \x01(\x03R\acpuRuns\x12\x17\n" +
+	"\atest_ms\x18\x05 \x01(\x03R\x06testMs\"\xa0\x02\n" +
+	"\x13GetTestCostResponse\x120\n" +
+	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x123\n" +
+	"\x05lanes\x18\x02 \x03(\v2\x1d.controlplane.v1.TestLaneCostR\x05lanes\x123\n" +
+	"\x05tests\x18\x03 \x03(\v2\x1d.controlplane.v1.TestCaseCostR\x05tests\x127\n" +
+	"\x06totals\x18\x04 \x01(\v2\x1f.controlplane.v1.TestCostTotalsR\x06totals\x12\x1e\n" +
+	"\vmin_test_ms\x18\x05 \x01(\x03R\tminTestMs\x12\x14\n" +
+	"\x05notes\x18\x06 \x03(\tR\x05notes*\x80\x01\n" +
 	"\x13TestPayloadEncoding\x12%\n" +
 	"!TEST_PAYLOAD_ENCODING_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eTEST_PAYLOAD_ENCODING_IDENTITY\x10\x01\x12\x1e\n" +
@@ -6094,7 +7018,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"#TEST_COVERAGE_NODE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fTEST_COVERAGE_NODE_KIND_PACKAGE\x10\x01\x12%\n" +
 	"!TEST_COVERAGE_NODE_KIND_DIRECTORY\x10\x02\x12 \n" +
-	"\x1cTEST_COVERAGE_NODE_KIND_FILE\x10\x032\xdd\b\n" +
+	"\x1cTEST_COVERAGE_NODE_KIND_FILE\x10\x032\xbc\t\n" +
 	"\fTestsService\x12^\n" +
 	"\rRecordTestRun\x12%.controlplane.v1.RecordTestRunRequest\x1a&.controlplane.v1.RecordTestRunResponse\x12f\n" +
 	"\x0eGetTestSummary\x12&.controlplane.v1.GetTestSummaryRequest\x1a'.controlplane.v1.GetTestSummaryResponse\"\x03\x90\x02\x01\x12`\n" +
@@ -6107,7 +7031,8 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x0eListFlakyTests\x12&.controlplane.v1.ListFlakyTestsRequest\x1a'.controlplane.v1.ListFlakyTestsResponse\"\x03\x90\x02\x01\x12Q\n" +
 	"\aGetTest\x12\x1f.controlplane.v1.GetTestRequest\x1a .controlplane.v1.GetTestResponse\"\x03\x90\x02\x01\x12i\n" +
 	"\x0fHasCoverageBlob\x12'.controlplane.v1.HasCoverageBlobRequest\x1a(.controlplane.v1.HasCoverageBlobResponse\"\x03\x90\x02\x01\x12l\n" +
-	"\x10GetTestPortfolio\x12(.controlplane.v1.GetTestPortfolioRequest\x1a).controlplane.v1.GetTestPortfolioResponse\"\x03\x90\x02\x01B\xd1\x01\n" +
+	"\x10GetTestPortfolio\x12(.controlplane.v1.GetTestPortfolioRequest\x1a).controlplane.v1.GetTestPortfolioResponse\"\x03\x90\x02\x01\x12]\n" +
+	"\vGetTestCost\x12#.controlplane.v1.GetTestCostRequest\x1a$.controlplane.v1.GetTestCostResponse\"\x03\x90\x02\x01B\xd1\x01\n" +
 	"\x13com.controlplane.v1B\n" +
 	"TestsProtoP\x01ZQgithub.com/reliant-labs/reliant/gen/controlplane/services/tests/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
@@ -6124,7 +7049,7 @@ func file_services_tests_v1_tests_proto_rawDescGZIP() []byte {
 }
 
 var file_services_tests_v1_tests_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_services_tests_v1_tests_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_services_tests_v1_tests_proto_msgTypes = make([]protoimpl.MessageInfo, 62)
 var file_services_tests_v1_tests_proto_goTypes = []any{
 	(TestPayloadEncoding)(0),         // 0: controlplane.v1.TestPayloadEncoding
 	(TestRunSource)(0),               // 1: controlplane.v1.TestRunSource
@@ -6148,179 +7073,203 @@ var file_services_tests_v1_tests_proto_goTypes = []any{
 	(*TestCoverage)(nil),             // 19: controlplane.v1.TestCoverage
 	(*TestCommitReport)(nil),         // 20: controlplane.v1.TestCommitReport
 	(*TestRunSummary)(nil),           // 21: controlplane.v1.TestRunSummary
-	(*TestReleaseMarker)(nil),        // 22: controlplane.v1.TestReleaseMarker
-	(*TestCoveragePoint)(nil),        // 23: controlplane.v1.TestCoveragePoint
-	(*TestPackageCoverage)(nil),      // 24: controlplane.v1.TestPackageCoverage
-	(*TestQuarantine)(nil),           // 25: controlplane.v1.TestQuarantine
-	(*TestFlake)(nil),                // 26: controlplane.v1.TestFlake
-	(*TestFlakeEvent)(nil),           // 27: controlplane.v1.TestFlakeEvent
-	(*TestUploadPart)(nil),           // 28: controlplane.v1.TestUploadPart
-	(*RecordTestRunRequest)(nil),     // 29: controlplane.v1.RecordTestRunRequest
-	(*RecordTestRunResponse)(nil),    // 30: controlplane.v1.RecordTestRunResponse
-	(*GetTestSummaryRequest)(nil),    // 31: controlplane.v1.GetTestSummaryRequest
-	(*GetTestSummaryResponse)(nil),   // 32: controlplane.v1.GetTestSummaryResponse
-	(*TestHostHealth)(nil),           // 33: controlplane.v1.TestHostHealth
-	(*ListTestRunsRequest)(nil),      // 34: controlplane.v1.ListTestRunsRequest
-	(*ListTestRunsResponse)(nil),     // 35: controlplane.v1.ListTestRunsResponse
-	(*GetTestRunRequest)(nil),        // 36: controlplane.v1.GetTestRunRequest
-	(*TestFailure)(nil),              // 37: controlplane.v1.TestFailure
-	(*TestTiming)(nil),               // 38: controlplane.v1.TestTiming
-	(*GetTestRunResponse)(nil),       // 39: controlplane.v1.GetTestRunResponse
-	(*GetCoverageRequest)(nil),       // 40: controlplane.v1.GetCoverageRequest
-	(*TestCoverageNode)(nil),         // 41: controlplane.v1.TestCoverageNode
-	(*GetCoverageResponse)(nil),      // 42: controlplane.v1.GetCoverageResponse
-	(*GetFileCoverageRequest)(nil),   // 43: controlplane.v1.GetFileCoverageRequest
-	(*TestLineCoverage)(nil),         // 44: controlplane.v1.TestLineCoverage
-	(*GetFileCoverageResponse)(nil),  // 45: controlplane.v1.GetFileCoverageResponse
-	(*GetReleaseTestsRequest)(nil),   // 46: controlplane.v1.GetReleaseTestsRequest
-	(*GetReleaseTestsResponse)(nil),  // 47: controlplane.v1.GetReleaseTestsResponse
-	(*ListFlakyTestsRequest)(nil),    // 48: controlplane.v1.ListFlakyTestsRequest
-	(*ListFlakyTestsResponse)(nil),   // 49: controlplane.v1.ListFlakyTestsResponse
-	(*GetTestRequest)(nil),           // 50: controlplane.v1.GetTestRequest
-	(*TestOutcome)(nil),              // 51: controlplane.v1.TestOutcome
-	(*TestFailureSignature)(nil),     // 52: controlplane.v1.TestFailureSignature
-	(*GetTestResponse)(nil),          // 53: controlplane.v1.GetTestResponse
-	(*HasCoverageBlobRequest)(nil),   // 54: controlplane.v1.HasCoverageBlobRequest
-	(*HasCoverageBlobResponse)(nil),  // 55: controlplane.v1.HasCoverageBlobResponse
-	(*GetTestPortfolioRequest)(nil),  // 56: controlplane.v1.GetTestPortfolioRequest
-	(*GetTestPortfolioResponse)(nil), // 57: controlplane.v1.GetTestPortfolioResponse
-	(*TestPortfolioProject)(nil),     // 58: controlplane.v1.TestPortfolioProject
-	(*TestPortfolioCoverage)(nil),    // 59: controlplane.v1.TestPortfolioCoverage
-	(*TestPortfolioTotals)(nil),      // 60: controlplane.v1.TestPortfolioTotals
-	nil,                              // 61: controlplane.v1.TestLanguageCoverage.LanesEntry
-	nil,                              // 62: controlplane.v1.TestCoverage.LanesEntry
-	nil,                              // 63: controlplane.v1.TestCoveragePoint.LanesPercentEntry
-	nil,                              // 64: controlplane.v1.TestPackageCoverage.LanesEntry
-	nil,                              // 65: controlplane.v1.TestCoverageNode.LanesEntry
-	nil,                              // 66: controlplane.v1.TestLineCoverage.HitsEntry
-	(*timestamppb.Timestamp)(nil),    // 67: google.protobuf.Timestamp
+	(*TestRunResources)(nil),         // 22: controlplane.v1.TestRunResources
+	(*TestReleaseMarker)(nil),        // 23: controlplane.v1.TestReleaseMarker
+	(*TestCoveragePoint)(nil),        // 24: controlplane.v1.TestCoveragePoint
+	(*TestPackageCoverage)(nil),      // 25: controlplane.v1.TestPackageCoverage
+	(*TestQuarantine)(nil),           // 26: controlplane.v1.TestQuarantine
+	(*TestFlake)(nil),                // 27: controlplane.v1.TestFlake
+	(*TestFlakeEvent)(nil),           // 28: controlplane.v1.TestFlakeEvent
+	(*TestUploadPart)(nil),           // 29: controlplane.v1.TestUploadPart
+	(*RecordTestRunRequest)(nil),     // 30: controlplane.v1.RecordTestRunRequest
+	(*RecordTestRunResponse)(nil),    // 31: controlplane.v1.RecordTestRunResponse
+	(*GetTestSummaryRequest)(nil),    // 32: controlplane.v1.GetTestSummaryRequest
+	(*GetTestSummaryResponse)(nil),   // 33: controlplane.v1.GetTestSummaryResponse
+	(*TestHostHealth)(nil),           // 34: controlplane.v1.TestHostHealth
+	(*ListTestRunsRequest)(nil),      // 35: controlplane.v1.ListTestRunsRequest
+	(*ListTestRunsResponse)(nil),     // 36: controlplane.v1.ListTestRunsResponse
+	(*GetTestRunRequest)(nil),        // 37: controlplane.v1.GetTestRunRequest
+	(*TestFailure)(nil),              // 38: controlplane.v1.TestFailure
+	(*TestTiming)(nil),               // 39: controlplane.v1.TestTiming
+	(*GetTestRunResponse)(nil),       // 40: controlplane.v1.GetTestRunResponse
+	(*GetCoverageRequest)(nil),       // 41: controlplane.v1.GetCoverageRequest
+	(*TestCoverageNode)(nil),         // 42: controlplane.v1.TestCoverageNode
+	(*GetCoverageResponse)(nil),      // 43: controlplane.v1.GetCoverageResponse
+	(*GetFileCoverageRequest)(nil),   // 44: controlplane.v1.GetFileCoverageRequest
+	(*TestLineCoverage)(nil),         // 45: controlplane.v1.TestLineCoverage
+	(*GetFileCoverageResponse)(nil),  // 46: controlplane.v1.GetFileCoverageResponse
+	(*GetReleaseTestsRequest)(nil),   // 47: controlplane.v1.GetReleaseTestsRequest
+	(*GetReleaseTestsResponse)(nil),  // 48: controlplane.v1.GetReleaseTestsResponse
+	(*ListFlakyTestsRequest)(nil),    // 49: controlplane.v1.ListFlakyTestsRequest
+	(*ListFlakyTestsResponse)(nil),   // 50: controlplane.v1.ListFlakyTestsResponse
+	(*GetTestRequest)(nil),           // 51: controlplane.v1.GetTestRequest
+	(*TestOutcome)(nil),              // 52: controlplane.v1.TestOutcome
+	(*TestFailureSignature)(nil),     // 53: controlplane.v1.TestFailureSignature
+	(*GetTestResponse)(nil),          // 54: controlplane.v1.GetTestResponse
+	(*HasCoverageBlobRequest)(nil),   // 55: controlplane.v1.HasCoverageBlobRequest
+	(*HasCoverageBlobResponse)(nil),  // 56: controlplane.v1.HasCoverageBlobResponse
+	(*GetTestPortfolioRequest)(nil),  // 57: controlplane.v1.GetTestPortfolioRequest
+	(*GetTestPortfolioResponse)(nil), // 58: controlplane.v1.GetTestPortfolioResponse
+	(*TestPortfolioProject)(nil),     // 59: controlplane.v1.TestPortfolioProject
+	(*TestPortfolioCoverage)(nil),    // 60: controlplane.v1.TestPortfolioCoverage
+	(*TestPortfolioTotals)(nil),      // 61: controlplane.v1.TestPortfolioTotals
+	(*GetTestCostRequest)(nil),       // 62: controlplane.v1.GetTestCostRequest
+	(*TestCostStat)(nil),             // 63: controlplane.v1.TestCostStat
+	(*TestLaneCost)(nil),             // 64: controlplane.v1.TestLaneCost
+	(*TestCaseCost)(nil),             // 65: controlplane.v1.TestCaseCost
+	(*TestCostTotals)(nil),           // 66: controlplane.v1.TestCostTotals
+	(*GetTestCostResponse)(nil),      // 67: controlplane.v1.GetTestCostResponse
+	nil,                              // 68: controlplane.v1.TestLanguageCoverage.LanesEntry
+	nil,                              // 69: controlplane.v1.TestCoverage.LanesEntry
+	nil,                              // 70: controlplane.v1.TestCoveragePoint.LanesPercentEntry
+	nil,                              // 71: controlplane.v1.TestPackageCoverage.LanesEntry
+	nil,                              // 72: controlplane.v1.TestCoverageNode.LanesEntry
+	nil,                              // 73: controlplane.v1.TestLineCoverage.HitsEntry
+	(*timestamppb.Timestamp)(nil),    // 74: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),      // 75: google.protobuf.Duration
 }
 var file_services_tests_v1_tests_proto_depIdxs = []int32{
 	6,   // 0: controlplane.v1.TestFlakePolicy.quarantine:type_name -> controlplane.v1.TestQuarantineMode
 	16,  // 1: controlplane.v1.TestLanguageCoverage.combined:type_name -> controlplane.v1.TestStatementCoverage
-	61,  // 2: controlplane.v1.TestLanguageCoverage.lanes:type_name -> controlplane.v1.TestLanguageCoverage.LanesEntry
+	68,  // 2: controlplane.v1.TestLanguageCoverage.lanes:type_name -> controlplane.v1.TestLanguageCoverage.LanesEntry
 	16,  // 3: controlplane.v1.TestCoverage.combined:type_name -> controlplane.v1.TestStatementCoverage
-	62,  // 4: controlplane.v1.TestCoverage.lanes:type_name -> controlplane.v1.TestCoverage.LanesEntry
+	69,  // 4: controlplane.v1.TestCoverage.lanes:type_name -> controlplane.v1.TestCoverage.LanesEntry
 	16,  // 5: controlplane.v1.TestCoverage.only_e2e:type_name -> controlplane.v1.TestStatementCoverage
 	18,  // 6: controlplane.v1.TestCoverage.languages:type_name -> controlplane.v1.TestLanguageCoverage
 	17,  // 7: controlplane.v1.TestCoverage.diff:type_name -> controlplane.v1.TestDiffCoverage
 	13,  // 8: controlplane.v1.TestCommitReport.totals:type_name -> controlplane.v1.TestTotals
 	19,  // 9: controlplane.v1.TestCommitReport.coverage:type_name -> controlplane.v1.TestCoverage
-	67,  // 10: controlplane.v1.TestCommitReport.updated_at:type_name -> google.protobuf.Timestamp
+	74,  // 10: controlplane.v1.TestCommitReport.updated_at:type_name -> google.protobuf.Timestamp
 	1,   // 11: controlplane.v1.TestRunSummary.source:type_name -> controlplane.v1.TestRunSource
 	14,  // 12: controlplane.v1.TestRunSummary.ci:type_name -> controlplane.v1.TestRunCI
-	67,  // 13: controlplane.v1.TestRunSummary.started_at:type_name -> google.protobuf.Timestamp
-	67,  // 14: controlplane.v1.TestRunSummary.finished_at:type_name -> google.protobuf.Timestamp
+	74,  // 13: controlplane.v1.TestRunSummary.started_at:type_name -> google.protobuf.Timestamp
+	74,  // 14: controlplane.v1.TestRunSummary.finished_at:type_name -> google.protobuf.Timestamp
 	3,   // 15: controlplane.v1.TestRunSummary.outcome:type_name -> controlplane.v1.TestRunOutcome
 	4,   // 16: controlplane.v1.TestRunSummary.ingest_state:type_name -> controlplane.v1.TestRunIngestState
 	13,  // 17: controlplane.v1.TestRunSummary.totals:type_name -> controlplane.v1.TestTotals
-	67,  // 18: controlplane.v1.TestRunSummary.created_at:type_name -> google.protobuf.Timestamp
+	74,  // 18: controlplane.v1.TestRunSummary.created_at:type_name -> google.protobuf.Timestamp
 	2,   // 19: controlplane.v1.TestRunSummary.ci_provenance:type_name -> controlplane.v1.TestRunCIProvenance
-	67,  // 20: controlplane.v1.TestReleaseMarker.cut_at:type_name -> google.protobuf.Timestamp
-	67,  // 21: controlplane.v1.TestCoveragePoint.at:type_name -> google.protobuf.Timestamp
-	63,  // 22: controlplane.v1.TestCoveragePoint.lanes_percent:type_name -> controlplane.v1.TestCoveragePoint.LanesPercentEntry
-	16,  // 23: controlplane.v1.TestPackageCoverage.combined:type_name -> controlplane.v1.TestStatementCoverage
-	64,  // 24: controlplane.v1.TestPackageCoverage.lanes:type_name -> controlplane.v1.TestPackageCoverage.LanesEntry
-	67,  // 25: controlplane.v1.TestQuarantine.expires_at:type_name -> google.protobuf.Timestamp
-	12,  // 26: controlplane.v1.TestFlake.test:type_name -> controlplane.v1.TestKey
-	7,   // 27: controlplane.v1.TestFlake.state:type_name -> controlplane.v1.TestFlakeState
-	8,   // 28: controlplane.v1.TestFlake.signals:type_name -> controlplane.v1.TestFlakeSignal
-	67,  // 29: controlplane.v1.TestFlake.first_seen_at:type_name -> google.protobuf.Timestamp
-	67,  // 30: controlplane.v1.TestFlake.last_event_at:type_name -> google.protobuf.Timestamp
-	67,  // 31: controlplane.v1.TestFlake.quarantined_at:type_name -> google.protobuf.Timestamp
-	25,  // 32: controlplane.v1.TestFlake.quarantine:type_name -> controlplane.v1.TestQuarantine
-	8,   // 33: controlplane.v1.TestFlakeEvent.signal:type_name -> controlplane.v1.TestFlakeSignal
-	9,   // 34: controlplane.v1.TestFlakeEvent.verdict:type_name -> controlplane.v1.TestFlakeVerdict
-	67,  // 35: controlplane.v1.TestFlakeEvent.at:type_name -> google.protobuf.Timestamp
-	0,   // 36: controlplane.v1.TestUploadPart.encoding:type_name -> controlplane.v1.TestPayloadEncoding
-	1,   // 37: controlplane.v1.RecordTestRunRequest.source:type_name -> controlplane.v1.TestRunSource
-	14,  // 38: controlplane.v1.RecordTestRunRequest.ci:type_name -> controlplane.v1.TestRunCI
-	67,  // 39: controlplane.v1.RecordTestRunRequest.started_at:type_name -> google.protobuf.Timestamp
-	67,  // 40: controlplane.v1.RecordTestRunRequest.finished_at:type_name -> google.protobuf.Timestamp
-	28,  // 41: controlplane.v1.RecordTestRunRequest.results:type_name -> controlplane.v1.TestUploadPart
-	28,  // 42: controlplane.v1.RecordTestRunRequest.coverage:type_name -> controlplane.v1.TestUploadPart
-	28,  // 43: controlplane.v1.RecordTestRunRequest.diff:type_name -> controlplane.v1.TestUploadPart
-	15,  // 44: controlplane.v1.RecordTestRunRequest.flake_policy:type_name -> controlplane.v1.TestFlakePolicy
-	4,   // 45: controlplane.v1.RecordTestRunResponse.ingest_state:type_name -> controlplane.v1.TestRunIngestState
-	20,  // 46: controlplane.v1.GetTestSummaryResponse.latest:type_name -> controlplane.v1.TestCommitReport
-	23,  // 47: controlplane.v1.GetTestSummaryResponse.coverage_trend:type_name -> controlplane.v1.TestCoveragePoint
-	22,  // 48: controlplane.v1.GetTestSummaryResponse.release_markers:type_name -> controlplane.v1.TestReleaseMarker
-	21,  // 49: controlplane.v1.GetTestSummaryResponse.last_run:type_name -> controlplane.v1.TestRunSummary
-	24,  // 50: controlplane.v1.GetTestSummaryResponse.low_coverage_packages:type_name -> controlplane.v1.TestPackageCoverage
-	33,  // 51: controlplane.v1.GetTestSummaryResponse.host_health:type_name -> controlplane.v1.TestHostHealth
-	1,   // 52: controlplane.v1.ListTestRunsRequest.source:type_name -> controlplane.v1.TestRunSource
-	3,   // 53: controlplane.v1.ListTestRunsRequest.outcome:type_name -> controlplane.v1.TestRunOutcome
-	21,  // 54: controlplane.v1.ListTestRunsResponse.runs:type_name -> controlplane.v1.TestRunSummary
-	12,  // 55: controlplane.v1.TestFailure.test:type_name -> controlplane.v1.TestKey
-	9,   // 56: controlplane.v1.TestFailure.verdict:type_name -> controlplane.v1.TestFlakeVerdict
-	12,  // 57: controlplane.v1.TestTiming.test:type_name -> controlplane.v1.TestKey
-	21,  // 58: controlplane.v1.GetTestRunResponse.run:type_name -> controlplane.v1.TestRunSummary
-	37,  // 59: controlplane.v1.GetTestRunResponse.failures:type_name -> controlplane.v1.TestFailure
-	12,  // 60: controlplane.v1.GetTestRunResponse.retry_passes:type_name -> controlplane.v1.TestKey
-	38,  // 61: controlplane.v1.GetTestRunResponse.slowest:type_name -> controlplane.v1.TestTiming
-	11,  // 62: controlplane.v1.TestCoverageNode.kind:type_name -> controlplane.v1.TestCoverageNodeKind
-	16,  // 63: controlplane.v1.TestCoverageNode.combined:type_name -> controlplane.v1.TestStatementCoverage
-	65,  // 64: controlplane.v1.TestCoverageNode.lanes:type_name -> controlplane.v1.TestCoverageNode.LanesEntry
-	17,  // 65: controlplane.v1.TestCoverageNode.diff:type_name -> controlplane.v1.TestDiffCoverage
-	19,  // 66: controlplane.v1.GetCoverageResponse.coverage:type_name -> controlplane.v1.TestCoverage
-	41,  // 67: controlplane.v1.GetCoverageResponse.children:type_name -> controlplane.v1.TestCoverageNode
-	66,  // 68: controlplane.v1.TestLineCoverage.hits:type_name -> controlplane.v1.TestLineCoverage.HitsEntry
-	19,  // 69: controlplane.v1.GetFileCoverageResponse.coverage:type_name -> controlplane.v1.TestCoverage
-	44,  // 70: controlplane.v1.GetFileCoverageResponse.lines:type_name -> controlplane.v1.TestLineCoverage
-	10,  // 71: controlplane.v1.GetReleaseTestsResponse.status:type_name -> controlplane.v1.TestEvidenceStatus
-	20,  // 72: controlplane.v1.GetReleaseTestsResponse.report:type_name -> controlplane.v1.TestCommitReport
-	12,  // 73: controlplane.v1.GetReleaseTestsResponse.new_failures:type_name -> controlplane.v1.TestKey
-	26,  // 74: controlplane.v1.GetReleaseTestsResponse.new_flakes:type_name -> controlplane.v1.TestFlake
-	7,   // 75: controlplane.v1.ListFlakyTestsRequest.state:type_name -> controlplane.v1.TestFlakeState
-	26,  // 76: controlplane.v1.ListFlakyTestsResponse.tests:type_name -> controlplane.v1.TestFlake
-	5,   // 77: controlplane.v1.TestOutcome.status:type_name -> controlplane.v1.TestCaseStatus
-	67,  // 78: controlplane.v1.TestOutcome.at:type_name -> google.protobuf.Timestamp
-	9,   // 79: controlplane.v1.TestFailureSignature.verdict:type_name -> controlplane.v1.TestFlakeVerdict
-	67,  // 80: controlplane.v1.TestFailureSignature.first_seen_at:type_name -> google.protobuf.Timestamp
-	67,  // 81: controlplane.v1.TestFailureSignature.last_seen_at:type_name -> google.protobuf.Timestamp
-	26,  // 82: controlplane.v1.GetTestResponse.flake:type_name -> controlplane.v1.TestFlake
-	51,  // 83: controlplane.v1.GetTestResponse.outcomes:type_name -> controlplane.v1.TestOutcome
-	27,  // 84: controlplane.v1.GetTestResponse.events:type_name -> controlplane.v1.TestFlakeEvent
-	52,  // 85: controlplane.v1.GetTestResponse.signatures:type_name -> controlplane.v1.TestFailureSignature
-	58,  // 86: controlplane.v1.GetTestPortfolioResponse.projects:type_name -> controlplane.v1.TestPortfolioProject
-	60,  // 87: controlplane.v1.GetTestPortfolioResponse.totals:type_name -> controlplane.v1.TestPortfolioTotals
-	20,  // 88: controlplane.v1.TestPortfolioProject.latest:type_name -> controlplane.v1.TestCommitReport
-	59,  // 89: controlplane.v1.TestPortfolioProject.coverage:type_name -> controlplane.v1.TestPortfolioCoverage
-	21,  // 90: controlplane.v1.TestPortfolioProject.last_run:type_name -> controlplane.v1.TestRunSummary
-	16,  // 91: controlplane.v1.TestPortfolioCoverage.combined:type_name -> controlplane.v1.TestStatementCoverage
-	13,  // 92: controlplane.v1.TestPortfolioTotals.latest_totals:type_name -> controlplane.v1.TestTotals
-	59,  // 93: controlplane.v1.TestPortfolioTotals.coverage:type_name -> controlplane.v1.TestPortfolioCoverage
-	16,  // 94: controlplane.v1.TestLanguageCoverage.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
-	16,  // 95: controlplane.v1.TestCoverage.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
-	16,  // 96: controlplane.v1.TestPackageCoverage.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
-	16,  // 97: controlplane.v1.TestCoverageNode.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
-	29,  // 98: controlplane.v1.TestsService.RecordTestRun:input_type -> controlplane.v1.RecordTestRunRequest
-	31,  // 99: controlplane.v1.TestsService.GetTestSummary:input_type -> controlplane.v1.GetTestSummaryRequest
-	34,  // 100: controlplane.v1.TestsService.ListTestRuns:input_type -> controlplane.v1.ListTestRunsRequest
-	36,  // 101: controlplane.v1.TestsService.GetTestRun:input_type -> controlplane.v1.GetTestRunRequest
-	40,  // 102: controlplane.v1.TestsService.GetCoverage:input_type -> controlplane.v1.GetCoverageRequest
-	43,  // 103: controlplane.v1.TestsService.GetFileCoverage:input_type -> controlplane.v1.GetFileCoverageRequest
-	46,  // 104: controlplane.v1.TestsService.GetReleaseTests:input_type -> controlplane.v1.GetReleaseTestsRequest
-	48,  // 105: controlplane.v1.TestsService.ListFlakyTests:input_type -> controlplane.v1.ListFlakyTestsRequest
-	50,  // 106: controlplane.v1.TestsService.GetTest:input_type -> controlplane.v1.GetTestRequest
-	54,  // 107: controlplane.v1.TestsService.HasCoverageBlob:input_type -> controlplane.v1.HasCoverageBlobRequest
-	56,  // 108: controlplane.v1.TestsService.GetTestPortfolio:input_type -> controlplane.v1.GetTestPortfolioRequest
-	30,  // 109: controlplane.v1.TestsService.RecordTestRun:output_type -> controlplane.v1.RecordTestRunResponse
-	32,  // 110: controlplane.v1.TestsService.GetTestSummary:output_type -> controlplane.v1.GetTestSummaryResponse
-	35,  // 111: controlplane.v1.TestsService.ListTestRuns:output_type -> controlplane.v1.ListTestRunsResponse
-	39,  // 112: controlplane.v1.TestsService.GetTestRun:output_type -> controlplane.v1.GetTestRunResponse
-	42,  // 113: controlplane.v1.TestsService.GetCoverage:output_type -> controlplane.v1.GetCoverageResponse
-	45,  // 114: controlplane.v1.TestsService.GetFileCoverage:output_type -> controlplane.v1.GetFileCoverageResponse
-	47,  // 115: controlplane.v1.TestsService.GetReleaseTests:output_type -> controlplane.v1.GetReleaseTestsResponse
-	49,  // 116: controlplane.v1.TestsService.ListFlakyTests:output_type -> controlplane.v1.ListFlakyTestsResponse
-	53,  // 117: controlplane.v1.TestsService.GetTest:output_type -> controlplane.v1.GetTestResponse
-	55,  // 118: controlplane.v1.TestsService.HasCoverageBlob:output_type -> controlplane.v1.HasCoverageBlobResponse
-	57,  // 119: controlplane.v1.TestsService.GetTestPortfolio:output_type -> controlplane.v1.GetTestPortfolioResponse
-	109, // [109:120] is the sub-list for method output_type
-	98,  // [98:109] is the sub-list for method input_type
-	98,  // [98:98] is the sub-list for extension type_name
-	98,  // [98:98] is the sub-list for extension extendee
-	0,   // [0:98] is the sub-list for field type_name
+	22,  // 20: controlplane.v1.TestRunSummary.resources:type_name -> controlplane.v1.TestRunResources
+	74,  // 21: controlplane.v1.TestReleaseMarker.cut_at:type_name -> google.protobuf.Timestamp
+	74,  // 22: controlplane.v1.TestCoveragePoint.at:type_name -> google.protobuf.Timestamp
+	70,  // 23: controlplane.v1.TestCoveragePoint.lanes_percent:type_name -> controlplane.v1.TestCoveragePoint.LanesPercentEntry
+	16,  // 24: controlplane.v1.TestPackageCoverage.combined:type_name -> controlplane.v1.TestStatementCoverage
+	71,  // 25: controlplane.v1.TestPackageCoverage.lanes:type_name -> controlplane.v1.TestPackageCoverage.LanesEntry
+	74,  // 26: controlplane.v1.TestQuarantine.expires_at:type_name -> google.protobuf.Timestamp
+	12,  // 27: controlplane.v1.TestFlake.test:type_name -> controlplane.v1.TestKey
+	7,   // 28: controlplane.v1.TestFlake.state:type_name -> controlplane.v1.TestFlakeState
+	8,   // 29: controlplane.v1.TestFlake.signals:type_name -> controlplane.v1.TestFlakeSignal
+	74,  // 30: controlplane.v1.TestFlake.first_seen_at:type_name -> google.protobuf.Timestamp
+	74,  // 31: controlplane.v1.TestFlake.last_event_at:type_name -> google.protobuf.Timestamp
+	74,  // 32: controlplane.v1.TestFlake.quarantined_at:type_name -> google.protobuf.Timestamp
+	26,  // 33: controlplane.v1.TestFlake.quarantine:type_name -> controlplane.v1.TestQuarantine
+	8,   // 34: controlplane.v1.TestFlakeEvent.signal:type_name -> controlplane.v1.TestFlakeSignal
+	9,   // 35: controlplane.v1.TestFlakeEvent.verdict:type_name -> controlplane.v1.TestFlakeVerdict
+	74,  // 36: controlplane.v1.TestFlakeEvent.at:type_name -> google.protobuf.Timestamp
+	0,   // 37: controlplane.v1.TestUploadPart.encoding:type_name -> controlplane.v1.TestPayloadEncoding
+	1,   // 38: controlplane.v1.RecordTestRunRequest.source:type_name -> controlplane.v1.TestRunSource
+	14,  // 39: controlplane.v1.RecordTestRunRequest.ci:type_name -> controlplane.v1.TestRunCI
+	74,  // 40: controlplane.v1.RecordTestRunRequest.started_at:type_name -> google.protobuf.Timestamp
+	74,  // 41: controlplane.v1.RecordTestRunRequest.finished_at:type_name -> google.protobuf.Timestamp
+	29,  // 42: controlplane.v1.RecordTestRunRequest.results:type_name -> controlplane.v1.TestUploadPart
+	29,  // 43: controlplane.v1.RecordTestRunRequest.coverage:type_name -> controlplane.v1.TestUploadPart
+	29,  // 44: controlplane.v1.RecordTestRunRequest.diff:type_name -> controlplane.v1.TestUploadPart
+	15,  // 45: controlplane.v1.RecordTestRunRequest.flake_policy:type_name -> controlplane.v1.TestFlakePolicy
+	22,  // 46: controlplane.v1.RecordTestRunRequest.resources:type_name -> controlplane.v1.TestRunResources
+	4,   // 47: controlplane.v1.RecordTestRunResponse.ingest_state:type_name -> controlplane.v1.TestRunIngestState
+	20,  // 48: controlplane.v1.GetTestSummaryResponse.latest:type_name -> controlplane.v1.TestCommitReport
+	24,  // 49: controlplane.v1.GetTestSummaryResponse.coverage_trend:type_name -> controlplane.v1.TestCoveragePoint
+	23,  // 50: controlplane.v1.GetTestSummaryResponse.release_markers:type_name -> controlplane.v1.TestReleaseMarker
+	21,  // 51: controlplane.v1.GetTestSummaryResponse.last_run:type_name -> controlplane.v1.TestRunSummary
+	25,  // 52: controlplane.v1.GetTestSummaryResponse.low_coverage_packages:type_name -> controlplane.v1.TestPackageCoverage
+	34,  // 53: controlplane.v1.GetTestSummaryResponse.host_health:type_name -> controlplane.v1.TestHostHealth
+	1,   // 54: controlplane.v1.ListTestRunsRequest.source:type_name -> controlplane.v1.TestRunSource
+	3,   // 55: controlplane.v1.ListTestRunsRequest.outcome:type_name -> controlplane.v1.TestRunOutcome
+	21,  // 56: controlplane.v1.ListTestRunsResponse.runs:type_name -> controlplane.v1.TestRunSummary
+	12,  // 57: controlplane.v1.TestFailure.test:type_name -> controlplane.v1.TestKey
+	9,   // 58: controlplane.v1.TestFailure.verdict:type_name -> controlplane.v1.TestFlakeVerdict
+	12,  // 59: controlplane.v1.TestTiming.test:type_name -> controlplane.v1.TestKey
+	21,  // 60: controlplane.v1.GetTestRunResponse.run:type_name -> controlplane.v1.TestRunSummary
+	38,  // 61: controlplane.v1.GetTestRunResponse.failures:type_name -> controlplane.v1.TestFailure
+	12,  // 62: controlplane.v1.GetTestRunResponse.retry_passes:type_name -> controlplane.v1.TestKey
+	39,  // 63: controlplane.v1.GetTestRunResponse.slowest:type_name -> controlplane.v1.TestTiming
+	11,  // 64: controlplane.v1.TestCoverageNode.kind:type_name -> controlplane.v1.TestCoverageNodeKind
+	16,  // 65: controlplane.v1.TestCoverageNode.combined:type_name -> controlplane.v1.TestStatementCoverage
+	72,  // 66: controlplane.v1.TestCoverageNode.lanes:type_name -> controlplane.v1.TestCoverageNode.LanesEntry
+	17,  // 67: controlplane.v1.TestCoverageNode.diff:type_name -> controlplane.v1.TestDiffCoverage
+	19,  // 68: controlplane.v1.GetCoverageResponse.coverage:type_name -> controlplane.v1.TestCoverage
+	42,  // 69: controlplane.v1.GetCoverageResponse.children:type_name -> controlplane.v1.TestCoverageNode
+	73,  // 70: controlplane.v1.TestLineCoverage.hits:type_name -> controlplane.v1.TestLineCoverage.HitsEntry
+	19,  // 71: controlplane.v1.GetFileCoverageResponse.coverage:type_name -> controlplane.v1.TestCoverage
+	45,  // 72: controlplane.v1.GetFileCoverageResponse.lines:type_name -> controlplane.v1.TestLineCoverage
+	10,  // 73: controlplane.v1.GetReleaseTestsResponse.status:type_name -> controlplane.v1.TestEvidenceStatus
+	20,  // 74: controlplane.v1.GetReleaseTestsResponse.report:type_name -> controlplane.v1.TestCommitReport
+	12,  // 75: controlplane.v1.GetReleaseTestsResponse.new_failures:type_name -> controlplane.v1.TestKey
+	27,  // 76: controlplane.v1.GetReleaseTestsResponse.new_flakes:type_name -> controlplane.v1.TestFlake
+	7,   // 77: controlplane.v1.ListFlakyTestsRequest.state:type_name -> controlplane.v1.TestFlakeState
+	27,  // 78: controlplane.v1.ListFlakyTestsResponse.tests:type_name -> controlplane.v1.TestFlake
+	5,   // 79: controlplane.v1.TestOutcome.status:type_name -> controlplane.v1.TestCaseStatus
+	74,  // 80: controlplane.v1.TestOutcome.at:type_name -> google.protobuf.Timestamp
+	9,   // 81: controlplane.v1.TestFailureSignature.verdict:type_name -> controlplane.v1.TestFlakeVerdict
+	74,  // 82: controlplane.v1.TestFailureSignature.first_seen_at:type_name -> google.protobuf.Timestamp
+	74,  // 83: controlplane.v1.TestFailureSignature.last_seen_at:type_name -> google.protobuf.Timestamp
+	27,  // 84: controlplane.v1.GetTestResponse.flake:type_name -> controlplane.v1.TestFlake
+	52,  // 85: controlplane.v1.GetTestResponse.outcomes:type_name -> controlplane.v1.TestOutcome
+	28,  // 86: controlplane.v1.GetTestResponse.events:type_name -> controlplane.v1.TestFlakeEvent
+	53,  // 87: controlplane.v1.GetTestResponse.signatures:type_name -> controlplane.v1.TestFailureSignature
+	59,  // 88: controlplane.v1.GetTestPortfolioResponse.projects:type_name -> controlplane.v1.TestPortfolioProject
+	61,  // 89: controlplane.v1.GetTestPortfolioResponse.totals:type_name -> controlplane.v1.TestPortfolioTotals
+	20,  // 90: controlplane.v1.TestPortfolioProject.latest:type_name -> controlplane.v1.TestCommitReport
+	60,  // 91: controlplane.v1.TestPortfolioProject.coverage:type_name -> controlplane.v1.TestPortfolioCoverage
+	21,  // 92: controlplane.v1.TestPortfolioProject.last_run:type_name -> controlplane.v1.TestRunSummary
+	16,  // 93: controlplane.v1.TestPortfolioCoverage.combined:type_name -> controlplane.v1.TestStatementCoverage
+	13,  // 94: controlplane.v1.TestPortfolioTotals.latest_totals:type_name -> controlplane.v1.TestTotals
+	60,  // 95: controlplane.v1.TestPortfolioTotals.coverage:type_name -> controlplane.v1.TestPortfolioCoverage
+	75,  // 96: controlplane.v1.GetTestCostRequest.window:type_name -> google.protobuf.Duration
+	63,  // 97: controlplane.v1.TestLaneCost.wall:type_name -> controlplane.v1.TestCostStat
+	63,  // 98: controlplane.v1.TestLaneCost.cpu:type_name -> controlplane.v1.TestCostStat
+	74,  // 99: controlplane.v1.TestLaneCost.last_real_failure_at:type_name -> google.protobuf.Timestamp
+	12,  // 100: controlplane.v1.TestCaseCost.test:type_name -> controlplane.v1.TestKey
+	63,  // 101: controlplane.v1.TestCaseCost.duration:type_name -> controlplane.v1.TestCostStat
+	7,   // 102: controlplane.v1.TestCaseCost.flake_state:type_name -> controlplane.v1.TestFlakeState
+	74,  // 103: controlplane.v1.TestCaseCost.last_real_failure_at:type_name -> google.protobuf.Timestamp
+	74,  // 104: controlplane.v1.GetTestCostResponse.since:type_name -> google.protobuf.Timestamp
+	64,  // 105: controlplane.v1.GetTestCostResponse.lanes:type_name -> controlplane.v1.TestLaneCost
+	65,  // 106: controlplane.v1.GetTestCostResponse.tests:type_name -> controlplane.v1.TestCaseCost
+	66,  // 107: controlplane.v1.GetTestCostResponse.totals:type_name -> controlplane.v1.TestCostTotals
+	16,  // 108: controlplane.v1.TestLanguageCoverage.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
+	16,  // 109: controlplane.v1.TestCoverage.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
+	16,  // 110: controlplane.v1.TestPackageCoverage.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
+	16,  // 111: controlplane.v1.TestCoverageNode.LanesEntry.value:type_name -> controlplane.v1.TestStatementCoverage
+	30,  // 112: controlplane.v1.TestsService.RecordTestRun:input_type -> controlplane.v1.RecordTestRunRequest
+	32,  // 113: controlplane.v1.TestsService.GetTestSummary:input_type -> controlplane.v1.GetTestSummaryRequest
+	35,  // 114: controlplane.v1.TestsService.ListTestRuns:input_type -> controlplane.v1.ListTestRunsRequest
+	37,  // 115: controlplane.v1.TestsService.GetTestRun:input_type -> controlplane.v1.GetTestRunRequest
+	41,  // 116: controlplane.v1.TestsService.GetCoverage:input_type -> controlplane.v1.GetCoverageRequest
+	44,  // 117: controlplane.v1.TestsService.GetFileCoverage:input_type -> controlplane.v1.GetFileCoverageRequest
+	47,  // 118: controlplane.v1.TestsService.GetReleaseTests:input_type -> controlplane.v1.GetReleaseTestsRequest
+	49,  // 119: controlplane.v1.TestsService.ListFlakyTests:input_type -> controlplane.v1.ListFlakyTestsRequest
+	51,  // 120: controlplane.v1.TestsService.GetTest:input_type -> controlplane.v1.GetTestRequest
+	55,  // 121: controlplane.v1.TestsService.HasCoverageBlob:input_type -> controlplane.v1.HasCoverageBlobRequest
+	57,  // 122: controlplane.v1.TestsService.GetTestPortfolio:input_type -> controlplane.v1.GetTestPortfolioRequest
+	62,  // 123: controlplane.v1.TestsService.GetTestCost:input_type -> controlplane.v1.GetTestCostRequest
+	31,  // 124: controlplane.v1.TestsService.RecordTestRun:output_type -> controlplane.v1.RecordTestRunResponse
+	33,  // 125: controlplane.v1.TestsService.GetTestSummary:output_type -> controlplane.v1.GetTestSummaryResponse
+	36,  // 126: controlplane.v1.TestsService.ListTestRuns:output_type -> controlplane.v1.ListTestRunsResponse
+	40,  // 127: controlplane.v1.TestsService.GetTestRun:output_type -> controlplane.v1.GetTestRunResponse
+	43,  // 128: controlplane.v1.TestsService.GetCoverage:output_type -> controlplane.v1.GetCoverageResponse
+	46,  // 129: controlplane.v1.TestsService.GetFileCoverage:output_type -> controlplane.v1.GetFileCoverageResponse
+	48,  // 130: controlplane.v1.TestsService.GetReleaseTests:output_type -> controlplane.v1.GetReleaseTestsResponse
+	50,  // 131: controlplane.v1.TestsService.ListFlakyTests:output_type -> controlplane.v1.ListFlakyTestsResponse
+	54,  // 132: controlplane.v1.TestsService.GetTest:output_type -> controlplane.v1.GetTestResponse
+	56,  // 133: controlplane.v1.TestsService.HasCoverageBlob:output_type -> controlplane.v1.HasCoverageBlobResponse
+	58,  // 134: controlplane.v1.TestsService.GetTestPortfolio:output_type -> controlplane.v1.GetTestPortfolioResponse
+	67,  // 135: controlplane.v1.TestsService.GetTestCost:output_type -> controlplane.v1.GetTestCostResponse
+	124, // [124:136] is the sub-list for method output_type
+	112, // [112:124] is the sub-list for method input_type
+	112, // [112:112] is the sub-list for extension type_name
+	112, // [112:112] is the sub-list for extension extendee
+	0,   // [0:112] is the sub-list for field type_name
 }
 
 func init() { file_services_tests_v1_tests_proto_init() }
@@ -6330,35 +7279,36 @@ func file_services_tests_v1_tests_proto_init() {
 	}
 	file_services_tests_v1_tests_proto_msgTypes[7].OneofWrappers = []any{}
 	file_services_tests_v1_tests_proto_msgTypes[9].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[12].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[17].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[19].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[22].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[13].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[18].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[20].OneofWrappers = []any{}
 	file_services_tests_v1_tests_proto_msgTypes[23].OneofWrappers = []any{}
 	file_services_tests_v1_tests_proto_msgTypes[24].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[28].OneofWrappers = []any{
+	file_services_tests_v1_tests_proto_msgTypes[25].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[29].OneofWrappers = []any{
 		(*GetCoverageRequest_GitCommit)(nil),
 		(*GetCoverageRequest_ReleaseVersion)(nil),
 		(*GetCoverageRequest_EnvironmentId)(nil),
 	}
-	file_services_tests_v1_tests_proto_msgTypes[31].OneofWrappers = []any{
+	file_services_tests_v1_tests_proto_msgTypes[32].OneofWrappers = []any{
 		(*GetFileCoverageRequest_GitCommit)(nil),
 		(*GetFileCoverageRequest_ReleaseVersion)(nil),
 		(*GetFileCoverageRequest_EnvironmentId)(nil),
 	}
-	file_services_tests_v1_tests_proto_msgTypes[34].OneofWrappers = []any{}
 	file_services_tests_v1_tests_proto_msgTypes[35].OneofWrappers = []any{}
 	file_services_tests_v1_tests_proto_msgTypes[36].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[38].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[42].OneofWrappers = []any{}
-	file_services_tests_v1_tests_proto_msgTypes[44].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[37].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[39].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[43].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[45].OneofWrappers = []any{}
+	file_services_tests_v1_tests_proto_msgTypes[50].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_tests_v1_tests_proto_rawDesc), len(file_services_tests_v1_tests_proto_rawDesc)),
 			NumEnums:      12,
-			NumMessages:   55,
+			NumMessages:   62,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
