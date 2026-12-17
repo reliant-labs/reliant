@@ -158,8 +158,8 @@ type platformArm struct {
 }
 
 func (g *platformEmitter) run() error {
-	ev, ok := g.file.Messages().ByName(protoreflect.FullName(platformEvent).Name()).(protoreflect.MessageDescriptor)
-	if !ok || ev == nil || ev.FullName() != platformEvent {
+	ev := g.file.Messages().ByName(protoreflect.FullName(platformEvent).Name())
+	if ev == nil || ev.FullName() != platformEvent {
 		return fmt.Errorf("%s: no message %s", platformProtoFile, platformEvent)
 	}
 	oneof := ev.Oneofs().ByName(platformPayload)
