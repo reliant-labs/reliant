@@ -349,6 +349,25 @@ A **machine pool** is a named set of machines picked by label. A workflow that n
   </Step>
 </Steps>
 
+## Why CI and review share one workflow
+
+A dedicated review product such as CodeRabbit, Greptile, GitHub Copilot code review or Graphite's AI reviews runs next to your CI. It reads the pull request on its own infrastructure, posts its comments, and bills per review, per credit or per seat, while your CI runs separately and reports its own status. That works, and you can keep it: a ruleset can require `reliant/ci` and another tool's check at once. Putting the review into the build workflow changes four things.
+
+The review is conditional on the build. In the example, `review` runs only when `gate` exits 0, so a red build spends no model tokens, and a review never describes code that does not compile. The pull request gets one check, `reliant/ci`, whose conclusion comes from both results, instead of a CI status and a bot review you reconcile by hand. The merge step reads the same run: `arm` fires only on a clean verdict, and it is pinned to the head `prepare` built and the reviewer read, so there is no window in which a later push is merged on an earlier review. And the cost has one shape. Compute is your own machines, which carry no Reliant machine charge, or a [machine plan](/machines/cloud). The review is model usage on your own provider key, at the provider's prices with no markup. Reliant's pricing has no per-seat or per-review line on top, though the review is not free: it spends tokens on every pull request, capped by `max_turns`.
+
+The review here is narrower than the dedicated tools in several ways. The reviewer in the example reads through four read-only GitHub tools, so what it reads becomes part of the run's history and goes to your model provider ([Privacy and security](/help/privacy)); it is GitHub only; and neither it nor the built-in review has a pull request summary or walkthrough, a dedicated review command in an IDE or the CLI, or learning from earlier review feedback. You steer the example with its system prompt, and the built-in [PR review](/guides/workflows/review-pull-requests-with-ai) takes `review_guidance`. If you need those, use the dedicated tool and keep this workflow for the build and the merge.
+
+The dedicated tools price differently from each other, and from Reliant. These are their public prices, read from their own pages on 2026-12-17, and they change, so check the source before you plan around one.
+
+| Tool | How it charges | Source |
+|---|---|---|
+| CodeRabbit | Per review: one Carrot, $1, covers a review of up to 25 files on Essentials, and every re-review counts. Existing seat plans keep their price: Essentials $30 per developer a month, $24 billed annually | [CodeRabbit pricing](https://www.coderabbit.ai/pricing), [FAQ](https://www.coderabbit.ai/faq) |
+| Greptile | $1 per credit, shared across the organization with no seat fee: a base review is 1 credit and a plus review 3. The free Starter plan has one developer and 50 credits a month | [Greptile pricing](https://www.greptile.com/pricing) |
+| Graphite | Starter $20 and Team $40 per user a month, billed annually. Unlimited AI reviews are in Team | [Graphite pricing](https://graphite.com/pricing) |
+| GitHub Copilot code review | AI credits for the review, by model and tokens, plus GitHub Actions minutes for its context gathering | [GitHub Docs](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review) |
+
+As an example, a team that opens 200 pull requests a month, each of 25 files or fewer and reviewed twice, makes 400 reviews: about $400 a month on CodeRabbit's per-review price, with 5 developers or 50. The same team on 10 legacy Essentials seats pays $300. The Reliant review has no per-review or per-seat fee. It costs the tokens its turns use, so it can come out below or above $1 a review depending on the pull request's size and the model you pick. Open a finished run to see each model call's cost, run it on one quiet repository first, and compare that figure with the table.
+
 ## What it costs
 
 You pay for three things, and only one of them is the compute.
