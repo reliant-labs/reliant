@@ -72,7 +72,7 @@ func seedFixtureSpawn(t *testing.T, repo *db.Repo, ctx context.Context, chatID, 
 	})
 	require.NoError(t, err)
 	childWorkflowID := childThreadID
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, Status: db.Active(), CreatedAt: now,
 	}))

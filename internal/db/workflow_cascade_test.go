@@ -22,7 +22,7 @@ func insertTestWorkflowWithParent(t *testing.T, repo *Repo, id, chatID string, p
 		Status:       status,
 		CreatedAt:    time.Now(),
 	}
-	if err := repo.CreateWorkflow(context.Background(), wf); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(context.Background(), wf); err != nil {
 		t.Fatalf("insertTestWorkflowWithParent: %v", err)
 	}
 }

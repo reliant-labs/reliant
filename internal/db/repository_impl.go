@@ -217,7 +217,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 	// if no workflow row exists for this thread yet (the first message of a
 	// brand-new thread), the caller's value stands.
 	if workflowID != nil && *workflowID != "" && *workflowID != thread {
-		if wf, err := r.GetWorkflowByThread(ctx, chatID, thread); err == nil && wf != nil && wf.ID != "" {
+		if wf, err := store.FindWorkflowByThread(ctx, r.ORM(), chatID, thread); err == nil && wf != nil && wf.ID != "" {
 			owning := wf.ID
 			workflowID = &owning
 		}
@@ -1186,155 +1186,6 @@ var ErrDaemonOwnedByAnotherUser = svcerr.PermissionDenied("daemon is owned by an
 // daemon-bound credentials (Daemon.RequiresBoundToken).
 var ErrDaemonRequiresBoundToken = svcerr.PermissionDenied("daemon id is reserved for daemon-bound credentials")
 
-func (r *Repo) UpsertDaemon(ctx context.Context, daemon *Daemon) error {
-	if daemon == nil {
-		return fmt.Errorf("daemon cannot be nil")
-	}
-	if daemon.ID == "" {
-		return fmt.Errorf("daemon ID cannot be empty")
-	}
-	if daemon.UserID == "" {
-		return fmt.Errorf("daemon user ID cannot be empty")
-	}
-	now := time.Now().UTC()
-	createdAt := daemon.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = now
-	}
-	wrote, err := store.UpsertDaemonRegistration(ctx, r.ORM(), daemon, createdAt, now)
-	if err != nil {
-		return fmt.Errorf("failed to upsert daemon %s: %w", daemon.ID, err)
-	}
-	// The conflict branch only fires for the row's own owner, and for an
-	// unbound write only on a row not reserved for bound credentials, so
-	// either refusal writes nothing — in a single statement, with no
-	// read-then-write window. The read below only names which refusal it
-	// was; it decides nothing.
-	if !wrote {
-		if existing, getErr := store.GetDaemon(ctx, r.ORM(), daemon.ID); getErr == nil &&
-			existing.UserID == daemon.UserID && existing.RequiresBoundToken && !daemon.RequiresBoundToken {
-			return fmt.Errorf("%w: daemon %s", ErrDaemonRequiresBoundToken, daemon.ID)
-		}
-		return fmt.Errorf("%w: daemon %s", ErrDaemonOwnedByAnotherUser, daemon.ID)
-	}
-	return nil
-}
-
-// ApplyDaemonLifecycle mirrors one control-plane lifecycle event onto an
-// existing daemons row.
-//
-// The WHERE clause is the whole point: last_status_changed_at is compared, not
-// just written. Lifecycle events travel on plain NATS, which is newest-wins
-// with no redelivery and no ordering guarantee, so a delayed "provisioning"
-// can arrive after the "ready" that superseded it. Dropping it in SQL means
-// the guard holds across every replica and every retry, not only within one
-// consumer goroutine.
-func (r *Repo) ApplyDaemonLifecycle(ctx context.Context, lc DaemonLifecycleUpdate) (bool, error) {
-	if lc.DaemonID == "" {
-		return false, fmt.Errorf("daemon ID cannot be empty")
-	}
-	if lc.ChangedAt.IsZero() {
-		return false, fmt.Errorf("lifecycle changed_at cannot be zero")
-	}
-	applied, err := store.ApplyDaemonLifecycle(ctx, r.ORM(), lc)
-	if err != nil {
-		return false, fmt.Errorf("failed to apply daemon lifecycle for %s: %w", lc.DaemonID, err)
-	}
-	return applied, nil
-}
-
-// SetDefaultDaemon makes daemonID the user's default machine, replacing any
-// previous one; "" clears it. A machine the user does not own (or that does
-// not exist) is svcerr.NotFound, and nothing changes.
-func (r *Repo) SetDefaultDaemon(ctx context.Context, userID, daemonID string) error {
-	if userID == "" {
-		return fmt.Errorf("user ID cannot be empty")
-	}
-	// ReadCommitted: store.SetDefaultDaemon locks the user's rows first, and
-	// that lock is what makes the clear-then-set correct.
-	return r.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
-		owned, err := store.SetDefaultDaemon(txCtx, r.ORM(), userID, daemonID)
-		if err != nil {
-			return fmt.Errorf("failed to set default daemon for user %s: %w", userID, err)
-		}
-		if !owned {
-			return svcerr.NotFound("daemon")
-		}
-		return nil
-	})
-}
-
-func (r *Repo) ListDaemonsByUserID(ctx context.Context, userID string) ([]*Daemon, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	daemons, err := store.ListDaemonsByUserID(ctx, r.ORM(), userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list daemons for user %s: %w", userID, err)
-	}
-	return daemons, nil
-}
-
-// ListDaemonsByMachineFingerprint returns the user's daemons that last
-// registered with fingerprint (store.ListDaemonsByMachineFingerprint).
-func (r *Repo) ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*Daemon, error) {
-	if userID == "" || fingerprint == "" {
-		return nil, fmt.Errorf("user ID and fingerprint cannot be empty")
-	}
-	daemons, err := store.ListDaemonsByMachineFingerprint(ctx, r.ORM(), userID, fingerprint)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list daemons by machine fingerprint for user %s: %w", userID, err)
-	}
-	return daemons, nil
-}
-
-func (r *Repo) UpsertDaemonAttachment(ctx context.Context, att *DaemonAttachment) error {
-	if att == nil {
-		return fmt.Errorf("daemon attachment cannot be nil")
-	}
-	if att.DaemonID == "" {
-		return fmt.Errorf("daemon attachment requires daemon_id")
-	}
-	if att.UserID == "" {
-		return fmt.Errorf("daemon attachment requires user_id")
-	}
-	if att.Source == "" {
-		return fmt.Errorf("daemon attachment requires source")
-	}
-	now := time.Now().UTC()
-	if att.AttachedAt.IsZero() {
-		att.AttachedAt = now
-	}
-	if att.LastStreamActivity.IsZero() {
-		att.LastStreamActivity = now
-	}
-	wrote, err := store.UpsertDaemonAttachment(ctx, r.ORM(), att)
-	if err != nil {
-		return fmt.Errorf("upserting daemon attachment: %w", err)
-	}
-	// A different user's lease is only replaceable by the daemon row's owner
-	// (which heals a lease a past hijack left behind).
-	if !wrote {
-		return fmt.Errorf("%w: attachment for daemon %s", ErrDaemonOwnedByAnotherUser, att.DaemonID)
-	}
-	return nil
-}
-
-// ListDaemonLocalModels returns the stored local model inventory of every
-// daemon the user owns that has published one, keyed by daemon ID. Liveness is
-// NOT considered here; callers gate on the daemon being online before offering
-// a model for use.
-func (r *Repo) ListDaemonLocalModels(ctx context.Context, userID string) (map[string]string, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	inventories, err := store.ListDaemonLocalModels(ctx, r.ORM(), userID)
-	if err != nil {
-		return nil, fmt.Errorf("listing daemon local models for user %s: %w", userID, err)
-	}
-	return inventories, nil
-}
-
 // TryAdvisoryLock takes dblock's session-level lock on key from the session
 // pool (SessionPool).
 //
@@ -1353,138 +1204,6 @@ func (r *Repo) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, er
 // takes its connection from: DatabaseConfig.DirectURL's pool when the main pool
 // is transaction-pooled, the main pool otherwise.
 func (r *Repo) SessionPool() *sql.DB { return r.sessionPool() }
-
-// SetDaemonStorageState stores the daemon's last-reported disk state, replacing
-// the previous value.
-func (r *Repo) SetDaemonStorageState(ctx context.Context, daemonID string, stateJSON string) error {
-	if daemonID == "" {
-		return fmt.Errorf("daemon ID cannot be empty")
-	}
-	if err := store.SetDaemonStorageState(ctx, r.ORM(), daemonID, stateJSON); err != nil {
-		return fmt.Errorf("updating daemon storage state: %w", err)
-	}
-	return nil
-}
-
-// GetDaemonStorageState returns the daemon's stored disk state; "" when it has
-// none or there is no such daemon.
-func (r *Repo) GetDaemonStorageState(ctx context.Context, daemonID string) (string, error) {
-	if daemonID == "" {
-		return "", fmt.Errorf("daemon ID cannot be empty")
-	}
-	state, err := store.GetDaemonStorageState(ctx, r.ORM(), daemonID)
-	if err != nil {
-		return "", fmt.Errorf("reading daemon storage state: %w", err)
-	}
-	return state, nil
-}
-
-// ListDaemonStorageState returns the stored disk state of every daemon the user
-// owns that has reported one, keyed by daemon ID.
-func (r *Repo) ListDaemonStorageState(ctx context.Context, userID string) (map[string]string, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	states, err := store.ListDaemonStorageState(ctx, r.ORM(), userID)
-	if err != nil {
-		return nil, fmt.Errorf("listing daemon storage state for user %s: %w", userID, err)
-	}
-	return states, nil
-}
-
-// DaemonLastSeenAt reports the last time a gateway heard from the user's
-// daemon: its attachment lease's last_stream_activity while a lease exists,
-// else the last_seen_at its most recent released lease left behind. Zero when
-// neither exists, or the daemon is not the user's.
-//
-// A lease outlives its stream when the gateway holding it dies without a
-// teardown, so the lease is read whatever its age: a crashed gateway's lease
-// is the only record that its daemon was there a moment ago.
-func (r *Repo) DaemonLastSeenAt(ctx context.Context, userID, daemonID string) (time.Time, error) {
-	if userID == "" || daemonID == "" {
-		return time.Time{}, fmt.Errorf("daemon last-seen lookup requires user ID and daemon ID")
-	}
-	seen, err := store.DaemonLastSeenAt(ctx, r.ORM(), userID, daemonID)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("reading daemon last seen: %w", err)
-	}
-	return seen, nil
-}
-
-// DeleteStaleDaemonAttachments removes attachment rows whose reachability
-// lease (last_stream_activity) has not been renewed for olderThan, and
-// returns how many were deleted.
-//
-// This is the GC for a leak that is structural, not incidental:
-// ReleaseDaemonAttachment runs only on graceful teardown, so a gateway that
-// crashes, is rescheduled, or is redeployed strands every row it owned with
-// nothing left in the world that knows to clean it up. Dev's registry on
-// 2026-08-24 still carried 0c9cff04 (29 days stale) and 81dc53c1 (a workspace
-// pod deleted 51 days earlier); both had permanently pinned /flow-health at
-// 503. Nothing in the in-memory sweeper can fix this — it reaps connections
-// this PROCESS holds, and the orphans' processes are long gone.
-//
-// Safe across replicas without any coordination: a live stream renews its
-// lease on every inbound heartbeat (15s), so a row untouched for olderThan
-// cannot belong to a live stream on ANY gateway. The DELETE re-evaluates
-// last_stream_activity at execution time, so a concurrent reconnect (whose
-// upsert sets the lease to now) is never raced away.
-func (r *Repo) DeleteStaleDaemonAttachments(ctx context.Context, olderThan time.Duration) (int64, error) {
-	if olderThan <= 0 {
-		return 0, fmt.Errorf("stale threshold must be positive")
-	}
-	n, err := store.DeleteStaleDaemonAttachments(ctx, r.ORM(), time.Now().UTC().Add(-olderThan))
-	if err != nil {
-		return 0, fmt.Errorf("deleting stale daemon attachments: %w", err)
-	}
-	return n, nil
-}
-
-func (r *Repo) IsDaemonAttached(ctx context.Context, userID string, staleThreshold time.Duration) (bool, error) {
-	if userID == "" {
-		return false, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.IsUserDaemonAttached(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
-}
-
-// ClaimOfflineDaemon atomically reserves an offline machine for registration.
-func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, now time.Time, staleThreshold time.Duration) (bool, error) {
-	return store.ClaimOfflineDaemon(ctx, r.ORM(), daemonID, userID, credentialOrg, now, now.Add(-staleThreshold))
-}
-
-// IsDaemonIDAttached reports whether the daemon has a fresh attachment lease.
-func (r *Repo) IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error) {
-	if daemonID == "" {
-		return false, fmt.Errorf("daemon ID cannot be empty")
-	}
-	return store.IsDaemonIDAttached(ctx, r.ORM(), daemonID, time.Now().UTC().Add(-staleThreshold))
-}
-
-// ListAllDaemonAttachments returns every attachment row regardless of source.
-// Used by the gateway's /flow-health endpoint, which cross-checks the rows
-// against the streams it actually holds — the rows alone cannot say whether a
-// daemon is still expected to be there.
-func (r *Repo) ListAllDaemonAttachments(ctx context.Context) ([]*DaemonAttachment, error) {
-	return store.ListAllDaemonAttachments(ctx, r.ORM())
-}
-
-// ListFreshDaemonAttachmentsForUser returns the user's attachment rows whose
-// last_stream_activity is within the stale threshold — the full liveness
-// records (including memory telemetry) behind ListAttachedDaemonIDsForUser's
-// id-only view.
-func (r *Repo) ListFreshDaemonAttachmentsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]*DaemonAttachment, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.ListFreshDaemonAttachmentsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
-}
-
-func (r *Repo) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.ListAttachedDaemonIDsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
-}
 
 // EnsureMainWorktree gives the project its main worktree when it has none
 // (store.EnsureMainWorktree). Every path that creates a project calls it.
@@ -1869,43 +1588,6 @@ func (r *Repo) resolveThreadCompactionThreshold(ctx context.Context, thread stri
 
 // ==================== Workflows ====================
 
-func (r *Repo) CreateWorkflow(ctx context.Context, workflow *Workflow) error {
-	if workflow == nil {
-		return fmt.Errorf("workflow cannot be nil")
-	}
-
-	// READ COMMITTED: the write is one INSERT … ON CONFLICT DO NOTHING (the
-	// activity emit runs after commit), and its admission triggers are
-	// row-lock protocols that bump the chat's worktree rows. SERIALIZABLE
-	// failed every insert that waited on another run's admission in the same
-	// chat with SQLSTATE 40001 (threads.Service.CreateWorkflowWithThread).
-	return r.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
-		if err := store.InsertWorkflowIfAbsent(txCtx, r.ORM(), workflow); err != nil {
-			return err
-		}
-		if workflow.ChatID != "" {
-			return r.emitChatActivityIfChanged(txCtx, workflow.ChatID)
-		}
-		return nil
-	})
-}
-
-func (r *Repo) GetWorkflowByThread(ctx context.Context, chatID, thread string) (*Workflow, error) {
-	return store.FindWorkflowByThread(ctx, r.ORM(), chatID, thread)
-}
-
-func (r *Repo) ListWorkflowsByChat(ctx context.Context, chatID string) ([]*Workflow, error) {
-	return store.ListChatWorkflows(ctx, r.ORM(), chatID)
-}
-
-func (r *Repo) ListChildWorkflows(ctx context.Context, parentID string) ([]*Workflow, error) {
-	return store.ListChildWorkflows(ctx, r.ORM(), parentID)
-}
-
-func (r *Repo) ListRootWorkflows(ctx context.Context, chatID string) ([]*Workflow, error) {
-	return store.ListRootWorkflows(ctx, r.ORM(), chatID)
-}
-
 // workflowStatusWrite is the transaction a workflow status write runs in when
 // its caller has none. READ COMMITTED is enough: each write is ONE UPDATE of
 // one row by id — a CAS keeps its expected status in the UPDATE's own WHERE,
@@ -1940,66 +1622,6 @@ func (r *Repo) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newS
 	return swapped, err
 }
 
-// CancelStoppedSpawn records that a spawn was told to stop: its workflow row
-// moves from active or paused (an explicit stop overrides a pause) to
-// cancelled, and its descendants and the threads of its whole subtree end with
-// it, in ONE commit. It reports whether the row moved; a spawn that already
-// settled on its own is left as it ended.
-//
-// The thread half is what makes this one call rather than a bare CAS. The
-// spawn's own loop cancels its thread when it unwinds, seconds later; a row
-// written cancelled before that left a terminal workflow over a running
-// thread, which the reconciler's ReapOrphanedThreads repaired and paged on as
-// a missed cascade (prod, 2026-10-30..11-04: every reap was a stopped spawn,
-// its thread reaped 1-60s before the loop's own write).
-//
-// The subtree's still-queued mail is resolved in the same commit, for the
-// same reason: a stopped agent takes no further turn, so what it had not read
-// is undelivered as of the stop. Left queued under a cancelled thread, the
-// reconciler's orphaned-mailbox sweep found it and reported it at ERROR as a
-// broken loop invariant (reliant #2394: three spawn_send rows to a sub-agent
-// parked on a question, which its parent then stopped). It is the stop's
-// expected outcome, recorded by the rows themselves.
-func (r *Repo) CancelStoppedSpawn(ctx context.Context, workflowID string) (bool, error) {
-	if workflowID == "" {
-		return false, fmt.Errorf("workflow ID cannot be empty")
-	}
-	var swapped bool
-	err := r.RunTx(ctx, workflowStatusWrite, func(txCtx context.Context) error {
-		swapped = false
-		for _, from := range []WorkflowStatus{Active(), Paused()} {
-			ok, err := r.CompareAndSwapWorkflowStatus(txCtx, workflowID, Cancelled(), from)
-			if err != nil {
-				return err
-			}
-			if ok {
-				swapped = true
-				break
-			}
-		}
-		if !swapped {
-			return nil
-		}
-		if err := r.CascadeTerminalStatusToDescendants(txCtx, workflowID, StopReasonCancelled); err != nil {
-			return fmt.Errorf("cascade cancel to the descendants of spawn %s: %w", workflowID, err)
-		}
-		if err := r.CascadeTerminalStatusToThreadSubtree(txCtx, workflowID, StopReasonCancelled); err != nil {
-			return fmt.Errorf("cascade cancel to the threads of spawn %s: %w", workflowID, err)
-		}
-		resolved, err := store.MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree(txCtx, r.ORM(), workflowID)
-		if err != nil {
-			return fmt.Errorf("resolve the mailboxes of stopped spawn %s: %w", workflowID, err)
-		}
-		if resolved > 0 {
-			if wf, err := store.LoadWorkflow(txCtx, r.ORM(), workflowID); err == nil && wf != nil && wf.ChatID != "" {
-				r.announceAgentMailboxChanged(txCtx, wf.ChatID)
-			}
-		}
-		return nil
-	})
-	return swapped, err
-}
-
 // MarkWorkflowStartFailed records that a PENDING workflow's start attempt
 // failed (Workflow.StartFailedAt). No chat-activity emit: the row is still
 // PENDING, so whether the chat is busy has not changed.
@@ -2012,37 +1634,6 @@ func (r *Repo) MarkWorkflowStartFailed(ctx context.Context, id string) (bool, er
 // store.ClaimWorkflowStart).
 func (r *Repo) ClaimWorkflowStart(ctx context.Context, id string) (bool, error) {
 	return store.ClaimWorkflowStart(ctx, r.ORM(), id)
-}
-
-// AbandonFailedWorkflowStart moves a PENDING workflow whose start failed to
-// STOPPED/FAILED, reporting whether it did (see
-// store.AbandonFailedWorkflowStart). Inside a caller's transaction it joins
-// it, and the chat's activity is announced after that commits.
-func (r *Repo) AbandonFailedWorkflowStart(ctx context.Context, id string) (bool, error) {
-	var abandoned bool
-	err := r.RunTx(ctx, workflowStatusWrite, func(txCtx context.Context) error {
-		ok, err := store.AbandonFailedWorkflowStart(txCtx, r.ORM(), id)
-		abandoned = ok
-		if err != nil || !ok {
-			return err
-		}
-		wf, err := store.LoadWorkflow(txCtx, r.ORM(), id)
-		if err != nil {
-			return err
-		}
-		if wf.ChatID == "" {
-			return nil
-		}
-		return r.emitChatActivityIfChanged(txCtx, wf.ChatID)
-	})
-	return abandoned, err
-}
-
-// ListStrandedWorkflowStarts is the PENDING roots whose launch committed
-// before cutoff and whose start was never recorded as failed (see
-// store.ListStrandedWorkflowStarts).
-func (r *Repo) ListStrandedWorkflowStarts(ctx context.Context, cutoff time.Time, limit int) ([]*Workflow, error) {
-	return store.ListStrandedWorkflowStarts(ctx, r.ORM(), cutoff, limit)
 }
 
 func (r *Repo) UpdateWorkflowStatus(ctx context.Context, id string, status WorkflowStatus) error {
@@ -2153,24 +1744,6 @@ func (r *Repo) ReviveSubtreeLiveAt(ctx context.Context, rootWorkflowID string, a
 	return store.ReviveSubtreeLiveAt(ctx, r.ORM(), rootWorkflowID, at)
 }
 
-func (r *Repo) PauseRunningWorkflowsByChat(ctx context.Context, chatID string) error {
-	return r.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := store.PauseRunningWorkflowsByChat(txCtx, r.ORM(), chatID); err != nil {
-			return err
-		}
-		return r.emitChatActivityIfChanged(txCtx, chatID)
-	})
-}
-
-func (r *Repo) ResumeWorkflowsByChat(ctx context.Context, chatID string) error {
-	return r.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := store.ResumeWorkflowsByChat(txCtx, r.ORM(), chatID); err != nil {
-			return err
-		}
-		return r.emitChatActivityIfChanged(txCtx, chatID)
-	})
-}
-
 // ==================== Triggers ====================
 //
 // Every method here delegates to internal/store over r.ORM(), which joins the
@@ -2199,26 +1772,6 @@ func (r *Repo) LockUserOrgs(ctx context.Context, userID string, reads ...OrgRead
 // exclusive holder, but not another shared one.
 func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...OrgRead) error {
 	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
-}
-
-// ==================== Step Executions ====================
-
-func (r *Repo) ListWorkflowsByStatus(ctx context.Context, status WorkflowStatus) ([]*Workflow, error) {
-	return store.ListWorkflowsByStatus(ctx, r.ORM(), status)
-}
-
-// ==================== Workflow Checkpoints ====================
-// Position truth for resume-at-position: last top-level node entered (and
-// loop iteration for loop nodes) per workflow ID.
-
-// GetWorkflowCheckpoint returns the recorded position for a workflow ID, or
-// (nil, nil) when no checkpoint exists.
-func (r *Repo) GetWorkflowCheckpoint(ctx context.Context, workflowID string) (*WorkflowCheckpoint, error) {
-	return store.LoadWorkflowCheckpoint(ctx, r.ORM(), workflowID)
-}
-
-func (r *Repo) DeleteWorkflowCheckpoint(ctx context.Context, workflowID string) error {
-	return store.ClearWorkflowCheckpoint(ctx, r.ORM(), workflowID)
 }
 
 // ==================== Threads ====================

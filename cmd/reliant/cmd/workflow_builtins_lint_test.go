@@ -22,6 +22,7 @@ var lintCleanBuiltins = map[string]bool{
 	"autopilot-runbook-upkeep":  true,
 	"autopilot-security-review": true,
 	"build-workflow":            true,
+	"daily-brief":               true,
 	"fix-flaky-test":            true,
 	"forge-migrate":             true,
 	"forge-one-shot":            true,

@@ -62,6 +62,17 @@ var Matrix = map[string]Viewer{
 	// (dev-docs/design/agent-analytics.md §2.2, D4).
 	"reliant.v1.ChatTraceService/GetChatTrace": Answered,
 
+	// Memory read in a chat as its agent would: a viewer reads the shared
+	// chat's team memory, never anyone's personal facts (memory.ScopeFor is
+	// a registered viewer read site, MEMORY_DESIGN.md §3.2).
+	"reliant.v1.MemoryService/Recall":       Answered,
+	"reliant.v1.MemoryService/ListMemories": Answered,
+	// Writing memory from a chat is acting in it: its owner and reply
+	// members only.
+	"reliant.v1.MemoryService/Remember":      AsOutsider,
+	"reliant.v1.MemoryService/Revise":        AsOutsider,
+	"reliant.v1.MemoryService/ResolveReview": AsOutsider,
+
 	"reliant.v1.StreamingService/StreamChatUpdates": Stream,
 	"reliant.v1.StreamingService/StreamUserUpdates": Stream,
 

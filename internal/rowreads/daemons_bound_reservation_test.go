@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package rowreads
 
 import (
 	"context"
@@ -12,11 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func reserved(t *testing.T, repo *Repo, id string) bool {
+func reserved(t *testing.T, repo *db.Repo, id string) bool {
 	t.Helper()
 	d, err := store.GetDaemon(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)
@@ -28,47 +29,47 @@ func reserved(t *testing.T, repo *Repo, id string) bool {
 // still refreshes the row, and nothing clears the reservation.
 func TestUpsertDaemonReservationForBoundCredentials(t *testing.T) {
 	t.Parallel()
-	repo, cleanup := SetupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
 	id := uuid.NewString()
 	cloudHost, laptopHost := "cloud-pod", "laptop"
 
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A", Hostname: &cloudHost, RequiresBoundToken: true}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A", Hostname: &cloudHost, RequiresBoundToken: true}))
 	require.True(t, reserved(t, repo, id))
 
-	err := repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A", Hostname: &laptopHost})
-	require.True(t, errors.Is(err, ErrDaemonRequiresBoundToken), "unbound write on a reserved id: %v", err)
-	require.False(t, errors.Is(err, ErrDaemonOwnedByAnotherUser), "the caller owns the row; it is not foreign")
+	err := Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A", Hostname: &laptopHost})
+	require.True(t, errors.Is(err, db.ErrDaemonRequiresBoundToken), "unbound write on a reserved id: %v", err)
+	require.False(t, errors.Is(err, db.ErrDaemonOwnedByAnotherUser), "the caller owns the row; it is not foreign")
 	got, err := store.GetDaemon(ctx, repo.ORM(), id)
 	require.NoError(t, err)
 	require.Equal(t, cloudHost, *got.Hostname, "a refused write changes nothing")
 	require.True(t, got.RequiresBoundToken)
 
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A", Hostname: &cloudHost, RequiresBoundToken: true}),
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A", Hostname: &cloudHost, RequiresBoundToken: true}),
 		"the bound credential keeps working")
 
 	// Another user is still refused as foreign, reservation or not.
-	err = repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-B", RequiresBoundToken: true})
-	require.True(t, errors.Is(err, ErrDaemonOwnedByAnotherUser), "foreign write: %v", err)
+	err = Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-B", RequiresBoundToken: true})
+	require.True(t, errors.Is(err, db.ErrDaemonOwnedByAnotherUser), "foreign write: %v", err)
 }
 
 // Unreserved rows (laptops on login tokens) keep working exactly as before,
 // and a later bound write reserves them.
 func TestUpsertDaemonUnboundRowsStayUnreservedUntilABoundWrite(t *testing.T) {
 	t.Parallel()
-	repo, cleanup := SetupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
 	id := uuid.NewString()
 
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A"}))
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A"}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A"}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A"}))
 	require.False(t, reserved(t, repo, id))
 
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A", RequiresBoundToken: true}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A", RequiresBoundToken: true}))
 	require.True(t, reserved(t, repo, id))
-	require.True(t, errors.Is(repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A"}), ErrDaemonRequiresBoundToken))
+	require.True(t, errors.Is(Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A"}), db.ErrDaemonRequiresBoundToken))
 }
 
 // The control plane reports a lifecycle only for managed machines, so an
@@ -76,7 +77,7 @@ func TestUpsertDaemonUnboundRowsStayUnreservedUntilABoundWrite(t *testing.T) {
 // an identity event is reserved before its pod ever connects.
 func TestApplyDaemonLifecycleReservesTheID(t *testing.T) {
 	t.Parallel()
-	repo, cleanup := SetupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
 	id := uuid.NewString()
@@ -86,11 +87,11 @@ func TestApplyDaemonLifecycleReservesTheID(t *testing.T) {
 	require.True(t, wrote)
 	require.False(t, reserved(t, repo, id), "an identity alone is not the signal")
 
-	applied, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{DaemonID: id, Phase: "provisioning", ChangedAt: time.Now().UTC()})
+	applied, err := Of(repo).ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{DaemonID: id, Phase: "provisioning", ChangedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	require.True(t, applied)
 	require.True(t, reserved(t, repo, id))
-	require.True(t, errors.Is(repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "user-A"}), ErrDaemonRequiresBoundToken))
+	require.True(t, errors.Is(Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: "user-A"}), db.ErrDaemonRequiresBoundToken))
 }
 
 // The migration's backfill, re-run over the migrated test database (the file
@@ -101,20 +102,20 @@ func TestDaemonRequiresBoundTokenBackfill(t *testing.T) {
 	sqlBytes, err := os.ReadFile("../../db/migrations/20261101221709_daemon_requires_bound_token.up.sql")
 	require.NoError(t, err)
 
-	repo, raw, cleanup := SetupTestDBWithRawDB(t)
+	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	defer cleanup()
 	ctx := context.Background()
 	user := "u-" + uuid.NewString()
 	withPhase, dialedIn, selfReported, laptop := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
 	managed := "managed"
 	for _, id := range []string{withPhase, dialedIn, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: user}))
+		require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user}))
 	}
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: selfReported, UserID: user, DaemonType: &managed}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: selfReported, UserID: user, DaemonType: &managed}))
 	_, err = raw.ExecContext(ctx, `UPDATE daemons SET lifecycle_phase = 'ready' WHERE id = $1`, withPhase)
 	require.NoError(t, err)
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
-		DaemonID: dialedIn, UserID: user, Source: DaemonAttachmentSourceOutbound,
+	require.NoError(t, Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+		DaemonID: dialedIn, UserID: user, Source: db.DaemonAttachmentSourceOutbound,
 		AttachedAt: time.Now().UTC(), LastStreamActivity: time.Now().UTC(),
 	}))
 	_, err = raw.ExecContext(ctx, `UPDATE daemons SET requires_bound_token = false WHERE user_id = $1`, user)
