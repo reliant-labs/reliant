@@ -226,7 +226,7 @@ func TestEnsureOwnedProjectForPath_ResolvesOnlyTheMachinesOrg(t *testing.T) {
 
 	// A discovered project has its main worktree from birth: ListWorktrees,
 	// a read, no longer creates it.
-	mains, err := f.repo.ListWorktrees(f.ctx, db.WorktreeFilters{ProjectID: &got.ID, MainOnly: true})
+	mains, err := rowreads.Of(f.repo).ListWorktrees(f.ctx, db.WorktreeFilters{ProjectID: &got.ID, MainOnly: true})
 	require.NoError(t, err)
 	require.Len(t, mains, 1)
 	assert.Equal(t, f.path, mains[0].Path)

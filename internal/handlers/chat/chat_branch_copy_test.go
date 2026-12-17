@@ -49,7 +49,7 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 	src := branchCopySource{chatID: uuid.NewString(), worktreeID: "wt-" + uuid.NewString()}
 	src.threadID = src.chatID
 
-	require.NoError(t, env.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID: src.worktreeID, Name: src.worktreeID, Path: t.TempDir(), Branch: "main",
 		ProjectID: storetest.SeedProjectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

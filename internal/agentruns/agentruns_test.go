@@ -390,7 +390,7 @@ func TestStartRunThroughTheRealLauncherRecordsLineageAndIsIdempotent(t *testing.
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: owner, Name: "P", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main", ProjectID: projectID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

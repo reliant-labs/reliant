@@ -50,7 +50,7 @@ func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateWorktree(ctx, mainRow))
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, mainRow))
 	chat.WorktreeID = &mainRow.ID
 	assert.Equal(t, Checkout{Path: cloudPath}, launcher.GetEffectiveCheckout(ctx, chat))
 }

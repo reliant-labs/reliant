@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -34,7 +35,7 @@ func seedListChatsWorktree(t *testing.T, ctx context.Context, repo *db.Repo, pro
 		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		IsMain: isMain, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateWorktree(ctx, w))
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, w))
 	return w
 }
 
@@ -74,7 +75,7 @@ func TestListChats_CarriesEachChatsWorktreeSummary(t *testing.T) {
 			archived = w
 		}
 	}
-	require.NoError(t, repo.ArchiveWorktree(ctx, archived.ID))
+	require.NoError(t, rowreads.Of(repo).ArchiveWorktree(ctx, archived.ID))
 
 	onMain := seedListChatsChat(t, ctx, repo, projectID, &mainID, "on main")
 	noWorktree := seedListChatsChat(t, ctx, repo, projectID, nil, "no worktree")

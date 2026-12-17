@@ -59,7 +59,6 @@ func mockDeps(repo Repository) Deps {
 func realStorage(repo Repository) worktreesweep.Stores {
 	r := repo.(interface {
 		ORM() *orm.Client
-		UpdateWorktreeCleanupMetadata(context.Context, string, *core.CleanupMetadata) error
 		ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error)
 		TryAdvisoryLock(context.Context, int64) (func(), bool, error)
 		ListDaemonStorageState(context.Context, string) (map[string]string, error)

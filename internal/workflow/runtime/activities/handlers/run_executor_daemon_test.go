@@ -41,7 +41,7 @@ func TestResolveRunExecutorContext_PinsWorktreeDaemon(t *testing.T) {
 
 	daemonID := "daemon-owning-worktree"
 	worktreeID := uuid.New().String()
-	require.NoError(t, repo.CreateWorktree(ctx, &core.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &core.Worktree{
 		ID: worktreeID, Name: "feature", Path: "/home/u/.reliant/worktrees/feature",
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID,
 		DaemonID: &daemonID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -136,7 +136,7 @@ func TestResolveRunExecutorContext_WorktreeWithoutDaemon(t *testing.T) {
 	}))
 
 	worktreeID := uuid.New().String()
-	require.NoError(t, repo.CreateWorktree(ctx, &core.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &core.Worktree{
 		ID: worktreeID, Name: "legacy", Path: "/home/u/.reliant/worktrees/legacy",
 		Branch: "legacy", BaseBranch: "main", ProjectID: projectID,
 		DaemonID: nil, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -250,7 +250,7 @@ func TestExecuteRunStep_AStaleSessionPinRunsOnTheWorkspaceOwner(t *testing.T) {
 	}))
 	owner := "workspace-owner"
 	worktreeID := uuid.New().String()
-	require.NoError(t, repo.CreateWorktree(ctx, &core.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &core.Worktree{
 		ID: worktreeID, Name: "feature", Path: "/home/u/.reliant/worktrees/feature",
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID,
 		DaemonID: &owner, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,

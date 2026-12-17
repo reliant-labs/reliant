@@ -67,7 +67,7 @@ func TestGetStoppedSpawnAgent(t *testing.T) {
 	// A top-level agent that stopped on a usage limit, in its own worktree,
 	// already resumed by messages twice (slots 1 and 3; 2 never reported).
 	worktreeID := "wt-stopped-agent"
-	if err := repo.CreateWorktree(ctx, &Worktree{
+	if err := store.InsertWorktree(ctx, repo.ORM(), &Worktree{
 		ID: worktreeID, Name: "agent-wt", Path: "/worktrees/agent-wt", Branch: "agent", BaseBranch: "main",
 		ProjectID: "test-project", Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {

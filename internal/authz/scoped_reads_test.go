@@ -47,13 +47,12 @@ var userScopedReads = map[string]string{
 
 	// Deprecated chat read forwarders retain the store's owner scope; callers
 	// must decide each row's org visibility before showing or acting on it.
-	"GetChatWithUserCheck":     readCallersFilter,
-	"ListArchivedChats":        readCallersFilter,
-	"ListChats":                readCallersFilter,
-	"SearchChats":              readCallersFilter,
-	"ListMainWorktreesForUser": readCallersFilter,
-	"ListProjects":             readCallersFilter,
-	"ListRuns":                 readCallersFilter,
+	"GetChatWithUserCheck": readCallersFilter,
+	"ListArchivedChats":    readCallersFilter,
+	"ListChats":            readCallersFilter,
+	"SearchChats":          readCallersFilter,
+	"ListProjects":         readCallersFilter,
+	"ListRuns":             readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -80,7 +79,9 @@ var userScopedReads = map[string]string{
 	// internal/rowreads (presets.go): still keyed by a project the caller
 	// authorized first, and owner-scoped there (TestPresetRowsAreTheirOwnersOnly).
 	"ListUserPresetsByProject": readParentAuthorized,
-	"ListWorktrees":            readParentAuthorized,
+	// ListWorktrees (keyed by a project the caller authorized first) and
+	// ListMainWorktreesForUser (every caller decides the rows) left the facade
+	// for internal/rowreads (worktrees.go), unchanged.
 	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,
