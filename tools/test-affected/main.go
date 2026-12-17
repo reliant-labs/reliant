@@ -924,7 +924,10 @@ func (r *runner) rootGoStepsOf(pl *Plan) []step {
 		steps = append(steps, s)
 	}
 	if len(guards) > 0 {
-		steps = append(steps, one("go (tree guards)", captureLaneGo+"-guards", append(append(append([]string{}, base...), "-run", run), guards...)))
+		// A shard of lane short too, recorded in a run beside the gate's.
+		s := one("go (tree guards)", captureLaneGo, append(append(append([]string{}, base...), "-run", run), guards...))
+		s.env = r.siblingRunEnv("guards")
+		steps = append(steps, s)
 	}
 	return steps
 }
@@ -1009,10 +1012,18 @@ func budgetedStepName(pkg string, d time.Duration) string {
 // replaces the first), and a commit's runs merge by lane. With no gate's run
 // (testRun ""), each captured step begins a run of its own anyway: nil.
 func (r *runner) budgetedRunEnv(i int) []string {
+	return r.siblingRunEnv(fmt.Sprintf("budget-%d", i+1))
+}
+
+// siblingRunEnv is the environment of a step under -capture that records a
+// lane the gate's run already has (lane short: a budgeted package, the tree
+// guards): its run is the one beside the gate's, $FORGE_TEST_RUN-<tag>
+// (budgetedRunEnv). Nil without -capture or a gate's run.
+func (r *runner) siblingRunEnv(tag string) []string {
 	if !r.capture || r.testRun == "" {
 		return nil
 	}
-	return []string{fmt.Sprintf("FORGE_TEST_RUN=%s-budget-%d", r.testRun, i+1)}
+	return []string{"FORGE_TEST_RUN=" + r.testRun + "-" + tag}
 }
 
 func (r *runner) webSteps(pl *Plan) []step {

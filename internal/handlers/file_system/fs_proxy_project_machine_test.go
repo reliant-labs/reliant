@@ -52,7 +52,7 @@ func TestFileSystemProxy_ChatlessTreeIsReadOnAMachineThatHasIt(t *testing.T) {
 		t.Run(tc.desc, func(t *testing.T) {
 			repo, projectID, _ := seedFSProxyProjectOn(t, tc.installed...)
 			ctx := fsProxyContext()
-			require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
+			require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
 
 			router := &placingRouter{def: mac}
 			svc := newProxy(t, router, repo)
@@ -70,7 +70,7 @@ func TestFileSystemProxy_AChatPinnedToAMachineWithoutTheCheckoutIsRefused(t *tes
 	const mac = "46e3682b-33cd-4e88-aecb-52a3a919a354"
 	repo, projectID, _ := seedFSProxyProjectOn(t, "cicd")
 	ctx := fsProxyContext()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) // a fixture, not the wall clock
 	pinned := mac
 	chatID := uuid.NewString()
@@ -146,7 +146,7 @@ func TestFileSystemProxy_ChatlessRequestForAProjectTheCallerMayNotUseIsNotFound(
 			require.NoError(t, repo.CreateProject(setup, &db.Project{
 				ID: projectID, Name: "secret-project", Path: t.TempDir(), UserID: tc.owner, OrgID: tc.orgID, RemoteURL: &remote,
 			}))
-			require.NoError(t, repo.UpsertDaemon(setup, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
+			require.NoError(t, rowreads.Of(repo).UpsertDaemon(setup, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
 
 			router := &placingRouter{def: mac}
 			svc := newProxy(t, router, repo)

@@ -72,7 +72,7 @@ func orgChatFixture(t *testing.T, repo *db.Repo, org string) (context.Context, s
 	require.NoError(t, err)
 	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: uuid.NewString(), ThreadID: chatID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: workflowName,
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: workflowName,
 		Thread: chatID, Status: db.Active(), CreatedAt: now}))
 	return orgpolicy.WithResolver(ctx, orgpolicy.New(noAutoOrg{})), chatID
 }

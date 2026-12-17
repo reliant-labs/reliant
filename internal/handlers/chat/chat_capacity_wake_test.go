@@ -40,7 +40,7 @@ func seedChatRun(t *testing.T, repo *db.Repo, ctx context.Context, userID string
 		ID: chatID, UserID: userID, Title: "blocked", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: status, CreatedAt: now,
 	}))
@@ -67,7 +67,7 @@ func TestWakeUserChats_FansOutToTheUsersBlockedChats(t *testing.T) {
 	rootPaused := seedChatRun(t, repo, ctx, user, db.Paused())
 
 	agentStopped := seedChatRun(t, repo, ctx, user, db.Active())
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: agentStopped + "-agent", ParentID: &agentStopped, ChatID: agentStopped, WorkflowName: "builtin://agent",
 		Thread: agentStopped + "-agent", Status: db.Failed(), CreatedAt: now,
 	}))

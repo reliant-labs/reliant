@@ -34,7 +34,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	}
 	for _, id := range []string{"rp-a", "rp-b", "rp-c"} {
 		host := id
-		if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", id, err)
 		}
 		if ok, err := store.SetDaemonLabels(ctx, env.ORM, storetest.SeedUserID, id, labels[id]); err != nil || !ok {
@@ -57,7 +57,7 @@ func TestRunMachinePlacements(t *testing.T) {
 		if err := rowreads.Of(env.Repo).CreateChat(ctx, chat); err != nil {
 			t.Fatalf("CreateChat %s: %v", id, err)
 		}
-		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "gate", Thread: id, Status: status, CreatedAt: now}); err != nil {
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "gate", Thread: id, Status: status, CreatedAt: now}); err != nil {
 			t.Fatalf("CreateWorkflow %s: %v", id, err)
 		}
 	}
@@ -210,7 +210,7 @@ func TestRunMachinePlacements(t *testing.T) {
 	// and another user's machine carrying the pool's labels is never a
 	// member of it.
 	const otherUser, otherHost = "rp-other-user", "rp-x"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: otherHost, UserID: otherUser, Hostname: new(string)}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: otherHost, UserID: otherUser, Hostname: new(string)}); err != nil {
 		t.Fatalf("UpsertDaemon %s: %v", otherHost, err)
 	}
 	if ok, err := store.SetDaemonLabels(ctx, env.ORM, otherUser, otherHost, map[string]string{"pool": "gate"}); err != nil || !ok {

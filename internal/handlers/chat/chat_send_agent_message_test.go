@@ -84,11 +84,11 @@ func setupSendAgentMessageFixture(t *testing.T, repo *db.Repo, userID string) (c
 	// whether there is a next agent turn to deliver into, because a thread's
 	// own status never records "went idle" -- see the liveness comment in
 	// SendAgentMessage. Both start RUNNING, matching a live agent.
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: rootThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: rootThreadID, Status: db.Active(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, ParentID: &rootThreadID,
 		Status: db.Active(), CreatedAt: now,

@@ -45,7 +45,7 @@ func newDetachedFixture(t *testing.T) *detachedFixture {
 		localPath: "/Users/me/props-" + uuid.NewString(),
 	}
 	for _, id := range []string{f.cloud, f.laptop} {
-		require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
 	}
 	now := time.Now().UTC()
 	f.project = &db.Project{ID: uuid.NewString(), UserID: f.userID, Name: "props",

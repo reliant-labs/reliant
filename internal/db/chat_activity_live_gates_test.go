@@ -67,7 +67,7 @@ func (c *liveGateChat) spawn(id string, status WorkflowStatus) {
 func (c *liveGateChat) run(rowID, thread string, status WorkflowStatus, createdAt time.Time) {
 	c.t.Helper()
 	parent := c.chatID
-	if err := c.repo.CreateWorkflow(context.Background(), &Workflow{
+	if err := workflowWrites(c.repo).CreateWorkflow(context.Background(), &Workflow{
 		ID: rowID, ParentID: &parent, ChatID: c.chatID, WorkflowName: "builtin://agent",
 		Thread: thread, Status: status, CreatedAt: createdAt,
 	}); err != nil {

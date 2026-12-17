@@ -82,7 +82,7 @@ func (f *streakFixture) launch(kind core.TriggerEventKind, status db.WorkflowSta
 	require.NoError(f.t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
 	_, err := f.h.Repo().CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(f.t, err)
-	require.NoError(f.t, f.h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(f.t, rowreads.WorkflowsOf(f.h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: status,
 	}))
 	// chats_with_activity derives the run's display state through

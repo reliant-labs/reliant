@@ -638,7 +638,7 @@ func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) 
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThread, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThread, Status: db.Active(), CreatedAt: now,
 	}))

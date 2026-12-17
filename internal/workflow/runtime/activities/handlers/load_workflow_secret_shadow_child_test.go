@@ -59,7 +59,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 		userID: "user-" + uuid.NewString(), projectID: "project-" + uuid.NewString(), daemonID: uuid.NewString(),
 		ref: stepsecrets.Ref{Environment: "trader/staging", Name: "TRADER_KEY"},
 	}
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: e.projectID, UserID: e.userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: e.now, UpdatedAt: e.now, LastActive: e.now,

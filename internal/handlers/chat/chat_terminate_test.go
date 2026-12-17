@@ -113,7 +113,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 
 	newWorkflow := func(id string, parent *string, status db.WorkflowStatus) {
 		t.Helper()
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID:           id,
 			ParentID:     parent,
 			ChatID:       chatID,
@@ -163,7 +163,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 	require.Equal(t, []string{rootID}, temporal.terminated)
-	checkpoint, err := repo.GetWorkflowCheckpoint(ctx, rootID)
+	checkpoint, err := rowreads.WorkflowsOf(repo).GetWorkflowCheckpoint(ctx, rootID)
 	require.NoError(t, err)
 	require.Nil(t, checkpoint, "terminate must drop the resume checkpoint")
 

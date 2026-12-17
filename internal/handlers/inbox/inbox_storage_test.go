@@ -39,8 +39,8 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 	t.Helper()
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
-	require.NoError(t, f.repo.UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: daemonID, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: daemonID, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
 	// The machine holds the project's checkout, as it must to have created a
 	// worktree of it: the sweep holds a worktree whose owner has no checkout
 	// on record and never cleans it.
@@ -66,11 +66,11 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 // against the report stored before it, so pressure episodes carry forward.
 func putDiskReport(t *testing.T, f *inboxFixture, daemonID string, rep *reliantv1.DiskReport) {
 	t.Helper()
-	prev, err := f.repo.GetDaemonStorageState(f.ctx, daemonID)
+	prev, err := rowreads.Of(f.repo).GetDaemonStorageState(f.ctx, daemonID)
 	require.NoError(t, err)
 	stored, err := diskwatch.Encode(diskwatch.Stamp(rep, diskwatch.Decode(prev), time.Now()))
 	require.NoError(t, err)
-	require.NoError(t, f.repo.SetDaemonStorageState(f.ctx, daemonID, stored))
+	require.NoError(t, rowreads.Of(f.repo).SetDaemonStorageState(f.ctx, daemonID, stored))
 }
 
 // putCacheVolume reports the fixture machine's build-cache volume (40 GiB).
@@ -140,7 +140,7 @@ func TestListInbox_StorageItemAppearsInEveryProjectScope(t *testing.T) {
 func TestListInbox_NoStorageItemWhenDiskIsFineAndNothingHeld(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	putDiskReport(t, f, daemonID, &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
 		{Label: "home", TotalBytes: 1000 << 30, FreeBytes: 800 << 30},
 	}})
@@ -186,7 +186,7 @@ func TestStorageItem_DismissalHoldsWhileThePictureChurns(t *testing.T) {
 func TestStorageItem_ReturnsOnlyWhenTheDiskGetsWorse(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 
 	putCacheVolume(t, f, daemonID, 3<<30, true, 0)
 	low := f.storage(t)
@@ -246,7 +246,7 @@ func TestStorageItem_ANewPressureEpisodeIsANewItem(t *testing.T) {
 func TestStorageItem_KeptWorkspacesAloneAreToldOnce(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	f.holdWorktree(t, daemonID, "one", "dirty")
 	putCacheVolume(t, f, daemonID, 30<<30, false, 0)
 
@@ -269,7 +269,7 @@ func TestStorageItem_KeptWorkspacesAloneAreToldOnce(t *testing.T) {
 func TestStorageItem_OneItemPerMachineAcrossVolumes(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	putDiskReport(t, f, daemonID, &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
 		{Label: "home", TotalBytes: 100 << 30, FreeBytes: 5 << 30, Pressure: true},
 		{Label: "build caches & docker", TotalBytes: 40 << 30, FreeBytes: 1 << 30, Pressure: true},
@@ -452,7 +452,7 @@ func (s *Service) mustList(t *testing.T, f *inboxFixture) []*reliantv1.InboxItem
 func TestListInbox_ProcessLimitItemNamesTheTreesByAgent(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("cloud")}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("cloud")}))
 	now := time.Now().UTC()
 	wf, wid := "wf", "c-gate"
 	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{

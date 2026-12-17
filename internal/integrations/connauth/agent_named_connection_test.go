@@ -79,7 +79,7 @@ func (e *env) endUserRun(userID, orgID, endUserID string) string {
 	_, err = e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
-	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
+	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: db.Active(), CreatedAt: now, OwnerUserID: &owner, OrgID: &org, EndUserID: &eu}))
 	return chatID
 }

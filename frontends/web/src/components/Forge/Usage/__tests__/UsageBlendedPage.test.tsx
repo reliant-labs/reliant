@@ -80,7 +80,9 @@ describe("UsageBlendedPage", () => {
     const rows = within(drivers).getAllByRole("row").slice(1);
     expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["usage-driver-shop-prod-shop-api", "usage-driver-blog-prod-blog-api"]);
     expect(within(rows[1]!).getByTestId("app-tag-blog")).toBeInTheDocument();
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Draft");
+    // Its pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.getByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(reads.cost).not.toContain("draft");
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });

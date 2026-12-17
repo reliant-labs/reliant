@@ -24,7 +24,7 @@ func TestSetWorkflowOutcomeRoundTrips(t *testing.T) {
 		t.Fatalf("create chat: %v", err)
 	}
 	wf := &Workflow{ID: "wf-outcome", ChatID: chatID, WorkflowName: "builtin://forge-one-shot", Thread: "t-1", Status: Active(), CreatedAt: time.Now().UTC()}
-	if err := repo.CreateWorkflow(ctx, wf); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, wf); err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
 

@@ -58,7 +58,7 @@ func newChatMachineRecovery(t *testing.T) *chatMachineRecovery {
 	require.NoError(t, err)
 	t.Cleanup(nc.Close)
 	f.nc = nc
-	f.router = toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(h.Repo()))
+	f.router = toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(h.Repo())))
 	f.remote = toolexec.NewRemoteExecutor(f.router)
 	f.remote.SetServerExecutor(toolexec.NewLocalToolExecutor(nil))
 	return f
@@ -71,7 +71,7 @@ func (f *chatMachineRecovery) register(t *testing.T, id, user string, updated ti
 	// A managed machine connects with a daemon-bound credential: its id is
 	// reserved once the control plane's lifecycle is applied to it, and an
 	// unbound re-registration of it is refused (#2070).
-	require.NoError(t, f.h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user, DaemonType: &managed, RequiresBoundToken: true}))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user, DaemonType: &managed, RequiresBoundToken: true}))
 	_, err := f.h.sqlDB.ExecContext(ctx, `UPDATE daemons SET updated_at = $1 WHERE id = $2`, updated, id)
 	require.NoError(t, err)
 	// Each of the user's machines has its own installed checkout of the
@@ -80,7 +80,7 @@ func (f *chatMachineRecovery) register(t *testing.T, id, user string, updated ti
 		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, f.path, nil))
 	}
 	now := time.Now()
-	require.NoError(t, f.h.Repo().UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 		DaemonID: id, UserID: user, Source: db.DaemonAttachmentSourceInbound, AttachedAt: now, LastStreamActivity: now,
 	}))
 }
@@ -189,7 +189,7 @@ func TestRunStep_DurableMachineAcrossRegistrationOfflineAndReconnect(t *testing.
 	stopOriginal()
 	_, err = f.h.sqlDB.ExecContext(ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, f.original)
 	require.NoError(t, err)
-	_, err = f.h.Repo().ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{DaemonID: f.original, Phase: "suspended", ChangedAt: time.Now()})
+	_, err = rowreads.Of(f.h.Repo()).ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{DaemonID: f.original, Phase: "suspended", ChangedAt: time.Now()})
 	require.NoError(t, err)
 	// The step holds a command that never reached its machine (run_step.go's
 	// machineWait); a short budget ends that hold here instead of in 30m.
@@ -227,7 +227,7 @@ func TestRunStep_DurableMachineAcrossRegistrationOfflineAndReconnect(t *testing.
 
 	// A reconnecting original (not suspended) waits on its exact id. Trigger
 	// its return only after the router proves it is waiting for THAT daemon.
-	_, err = f.h.Repo().ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{DaemonID: f.original, Phase: "ready", ChangedAt: time.Now()})
+	_, err = rowreads.Of(f.h.Repo()).ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{DaemonID: f.original, Phase: "ready", ChangedAt: time.Now()})
 	require.NoError(t, err)
 	_, err = f.h.sqlDB.ExecContext(ctx, `UPDATE daemons SET last_seen_at = NOW() WHERE id = $1`, f.original)
 	require.NoError(t, err)

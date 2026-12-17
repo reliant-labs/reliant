@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // The fingerprint match decides which machine a daemon with no saved id is:
@@ -228,32 +229,32 @@ func TestResolveUnboundMachineIDAgainstTheRegistry(t *testing.T) {
 	userB := "fp-user-b-" + uuid.NewString()
 
 	laptop := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userA, Hostname: ptrStr("seans-mbp-2.lan"), MachineFingerprint: ptrStr(fpLaptop)}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userA, Hostname: ptrStr("seans-mbp-2.lan"), MachineFingerprint: ptrStr(fpLaptop)}))
 	// A later registration without the field keeps the stored fingerprint.
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userA, Hostname: ptrStr("seans-mbp-2.lan")}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userA, Hostname: ptrStr("seans-mbp-2.lan")}))
 	// Another user's machine with the very same fingerprint.
 	theirs := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: theirs, UserID: userB, Hostname: ptrStr("seans-mbp-2.lan"), MachineFingerprint: ptrStr(fpLaptop)}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: theirs, UserID: userB, Hostname: ptrStr("seans-mbp-2.lan"), MachineFingerprint: ptrStr(fpLaptop)}))
 
 	// Found by it after both writes, and only for its own owner.
-	rows, err := repo.ListDaemonsByMachineFingerprint(ctx, userA, fpLaptop)
+	rows, err := rowreads.Of(repo).ListDaemonsByMachineFingerprint(ctx, userA, fpLaptop)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, laptop, rows[0].ID)
 
 	reg := unboundRegistration{userID: userA, fingerprint: fpLaptop, hostname: "Seans-MacBook-Pro-2.local"}
-	require.Equal(t, laptop, resolveUnboundMachineID(ctx, repo, repo, reg, nil))
+	require.Equal(t, laptop, resolveUnboundMachineID(ctx, rowreads.WithRepo(repo), rowreads.WithRepo(repo), reg, nil))
 
 	// User B's daemon on the same machine finds its own row, never A's.
 	regB := unboundRegistration{userID: userB, fingerprint: fpLaptop, hostname: "Seans-MacBook-Pro-2.local"}
-	require.Equal(t, theirs, resolveUnboundMachineID(ctx, repo, repo, regB, nil))
+	require.Equal(t, theirs, resolveUnboundMachineID(ctx, rowreads.WithRepo(repo), rowreads.WithRepo(repo), regB, nil))
 
 	// Once the laptop holds a fresh lease (connected on some replica), a
 	// second daemon with the fingerprint gets a machine of its own.
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 		DaemonID: laptop, UserID: userA, Source: db.DaemonAttachmentSourceInbound,
 	}))
-	second := resolveUnboundMachineID(ctx, repo, repo, reg, nil)
+	second := resolveUnboundMachineID(ctx, rowreads.WithRepo(repo), rowreads.WithRepo(repo), reg, nil)
 	require.NotEqual(t, laptop, second)
 	require.NotEqual(t, theirs, second)
 }

@@ -51,7 +51,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID:           chatID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",

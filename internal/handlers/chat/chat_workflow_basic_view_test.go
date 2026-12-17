@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -188,7 +189,7 @@ func TestGetWorkflowExecutions_ThreadTreeHasNoPerWorkflowQueries(t *testing.T) {
 		Status:         db.ThreadStatusRunning,
 	})
 	rootID := chatID
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: forkWorkflowID, ChatID: chatID, ParentID: &rootID,
 		WorkflowName: "builtin://agent", Thread: forkThreadID,
 		Status: db.Active(), CreatedAt: time.Now().UTC(),

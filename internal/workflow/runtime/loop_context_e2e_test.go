@@ -220,7 +220,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create workflow
 	workflowID := chatID
-	err = repo.CreateWorkflow(ctx, &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: "test-workflow",

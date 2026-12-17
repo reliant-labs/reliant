@@ -124,7 +124,7 @@ func setupAbsorbFixture(t *testing.T, repo *db.Repo, userID string, status db.Wo
 		ID: uuid.NewString(), ThreadID: rootThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: rootThreadID, ChatID: chatID, WorkflowName: workflowName,
 		Thread: rootThreadID, Status: status, CreatedAt: now,
 	}))

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -191,7 +192,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 			// own thread must end with the run, in the same commit.
 			childWorkflowID := uuid.New().String()
 			parentID := chatID
-			require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+			require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 				ID: childWorkflowID, ParentID: &parentID, ChatID: chatID,
 				WorkflowName: "builtin://agent", Thread: childWorkflowID,
 				Status: db.Active(), CreatedAt: time.Now(),

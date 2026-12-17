@@ -176,7 +176,7 @@ func (f *fixture) run(user string) (chatID, runID string) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID, runID = uuid.NewString(), uuid.NewString()
 	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "chat", ProjectID: projectID, UserID: user, CreatedAt: now, UpdatedAt: now}))
-	require.NoError(f.t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "w", Thread: runID, Status: db.Active(), CreatedAt: now, OwnerUserID: &user}))
+	require.NoError(f.t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "w", Thread: runID, Status: db.Active(), CreatedAt: now, OwnerUserID: &user}))
 	return chatID, runID
 }
 

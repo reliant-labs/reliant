@@ -51,7 +51,7 @@ func seedQuestionChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 		WorkflowID: &chatID,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: db.Active(), CreatedAt: now,
 	}))
