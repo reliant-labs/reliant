@@ -15,6 +15,9 @@
  *                      page's environments (the one-app strip's panel, the
  *                      per-app breakdown under the group's strip), its deploys
  *                      in flight or failed, and its services strip's rows.
+ *   useAppTestsAttention  by app name: its Tests rows of "Needs attention"
+ *                      (the one-app Overview's TestsAttentionRows read), which
+ *                      the page collapses into one row per kind across apps.
  *
  * Each returns memoised values: the fan-out compares results field by field
  * and republishes on any new object.
@@ -43,6 +46,8 @@ import type { SeveralApp } from "../../Console/severalProjects";
 import { useAppLiveState } from "../../LiveState/useAppLiveState";
 import type { LiveStateModel } from "../../LiveState/liveStateModel";
 import { redPanel } from "../../Observability/Home/homeModel";
+import { useTestsAttention } from "../../Tests/surfaces/OverviewTests";
+import type { TestsAttentionItem } from "../../Tests/surfaces/surfacesModel";
 import type { OverviewRollback } from "../OverviewHome";
 import { keepsStaleResult } from "../tileState";
 import { useRollback, useStripEnvs } from "../WorkloadPages";
@@ -166,6 +171,19 @@ export function useAppSignals(app: SeveralApp): AppSignals {
     }),
     [requests, errors, p95, scope, red.isLoading, redFailed, deploys, live.rows, live.attention, servicesLoading]
   );
+}
+
+// ── Tests rows, by app name ─────────────────────────────────────────────────
+
+export interface AppTestsAttention {
+  /** Its default branch's Tests rows (surfacesModel testsAttentionItems); empty while unread, failed or not served. */
+  items: TestsAttentionItem[];
+}
+
+/** One app's Tests rows of "Needs attention" (the module comment). */
+export function useAppTestsAttention(app: SeveralApp): AppTestsAttention {
+  const { items } = useTestsAttention(app.app);
+  return useMemo(() => ({ items }), [items]);
 }
 
 // ── Recent releases, one read ───────────────────────────────────────────────
