@@ -59,6 +59,12 @@ const (
 	// TriggerServiceListTriggerEventsProcedure is the fully-qualified name of the TriggerService's
 	// ListTriggerEvents RPC.
 	TriggerServiceListTriggerEventsProcedure = "/reliant.v1.TriggerService/ListTriggerEvents"
+	// TriggerServiceGetActivationCarryProcedure is the fully-qualified name of the TriggerService's
+	// GetActivationCarry RPC.
+	TriggerServiceGetActivationCarryProcedure = "/reliant.v1.TriggerService/GetActivationCarry"
+	// TriggerServiceResetActivationCarryProcedure is the fully-qualified name of the TriggerService's
+	// ResetActivationCarry RPC.
+	TriggerServiceResetActivationCarryProcedure = "/reliant.v1.TriggerService/ResetActivationCarry"
 	// TriggerServiceGetLaunchEventProcedure is the fully-qualified name of the TriggerService's
 	// GetLaunchEvent RPC.
 	TriggerServiceGetLaunchEventProcedure = "/reliant.v1.TriggerService/GetLaunchEvent"
@@ -117,6 +123,16 @@ type TriggerServiceClient interface {
 	// keyset cursor. Each launched firing carries the state of the run it started.
 	// forge:custom — pages one owned trigger's firings by a keyset cursor, with each run's state
 	ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error)
+	// GetActivationCarry returns what an owned trigger's runs carry from one
+	// run to the next (Workflow.carry): the values its last run saved. A
+	// person's read: an agent is refused.
+	// forge:custom — person-only, owner-scoped read of the activation's carry row
+	GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error)
+	// ResetActivationCarry empties an owned trigger's carry at the revision
+	// read, so its next run starts with no `previous`. A person's act: an
+	// agent is refused. Recorded in the trigger's configuration history.
+	// forge:custom — person-only, compare-and-set on the carry's revision, audited in trigger_changes
+	ResetActivationCarry(context.Context, *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error)
 	// GetLaunchEvent returns the event that launched a chat: its kind, the
 	// scheduled slot and manual flag for a schedule, the parent chat for an
 	// agent start, and the start (workflow, presets, params) for all of them.
@@ -249,6 +265,19 @@ func NewTriggerServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getActivationCarry: connect.NewClient[v1.GetActivationCarryRequest, v1.GetActivationCarryResponse](
+			httpClient,
+			baseURL+TriggerServiceGetActivationCarryProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("GetActivationCarry")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		resetActivationCarry: connect.NewClient[v1.ResetActivationCarryRequest, v1.ResetActivationCarryResponse](
+			httpClient,
+			baseURL+TriggerServiceResetActivationCarryProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("ResetActivationCarry")),
+			connect.WithClientOptions(opts...),
+		),
 		getLaunchEvent: connect.NewClient[v1.GetLaunchEventRequest, v1.GetLaunchEventResponse](
 			httpClient,
 			baseURL+TriggerServiceGetLaunchEventProcedure,
@@ -314,6 +343,8 @@ type triggerServiceClient struct {
 	setTriggerEnabled     *connect.Client[v1.SetTriggerEnabledRequest, v1.SetTriggerEnabledResponse]
 	fireTrigger           *connect.Client[v1.FireTriggerRequest, v1.FireTriggerResponse]
 	listTriggerEvents     *connect.Client[v1.ListTriggerEventsRequest, v1.ListTriggerEventsResponse]
+	getActivationCarry    *connect.Client[v1.GetActivationCarryRequest, v1.GetActivationCarryResponse]
+	resetActivationCarry  *connect.Client[v1.ResetActivationCarryRequest, v1.ResetActivationCarryResponse]
 	getLaunchEvent        *connect.Client[v1.GetLaunchEventRequest, v1.GetLaunchEventResponse]
 	rotateWebhookToken    *connect.Client[v1.RotateWebhookTokenRequest, v1.RotateWebhookTokenResponse]
 	enableWorkflow        *connect.Client[v1.EnableWorkflowRequest, v1.EnableWorkflowResponse]
@@ -362,6 +393,16 @@ func (c *triggerServiceClient) FireTrigger(ctx context.Context, req *connect.Req
 // ListTriggerEvents calls reliant.v1.TriggerService.ListTriggerEvents.
 func (c *triggerServiceClient) ListTriggerEvents(ctx context.Context, req *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error) {
 	return c.listTriggerEvents.CallUnary(ctx, req)
+}
+
+// GetActivationCarry calls reliant.v1.TriggerService.GetActivationCarry.
+func (c *triggerServiceClient) GetActivationCarry(ctx context.Context, req *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error) {
+	return c.getActivationCarry.CallUnary(ctx, req)
+}
+
+// ResetActivationCarry calls reliant.v1.TriggerService.ResetActivationCarry.
+func (c *triggerServiceClient) ResetActivationCarry(ctx context.Context, req *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error) {
+	return c.resetActivationCarry.CallUnary(ctx, req)
 }
 
 // GetLaunchEvent calls reliant.v1.TriggerService.GetLaunchEvent.
@@ -436,6 +477,16 @@ type TriggerServiceHandler interface {
 	// keyset cursor. Each launched firing carries the state of the run it started.
 	// forge:custom — pages one owned trigger's firings by a keyset cursor, with each run's state
 	ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error)
+	// GetActivationCarry returns what an owned trigger's runs carry from one
+	// run to the next (Workflow.carry): the values its last run saved. A
+	// person's read: an agent is refused.
+	// forge:custom — person-only, owner-scoped read of the activation's carry row
+	GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error)
+	// ResetActivationCarry empties an owned trigger's carry at the revision
+	// read, so its next run starts with no `previous`. A person's act: an
+	// agent is refused. Recorded in the trigger's configuration history.
+	// forge:custom — person-only, compare-and-set on the carry's revision, audited in trigger_changes
+	ResetActivationCarry(context.Context, *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error)
 	// GetLaunchEvent returns the event that launched a chat: its kind, the
 	// scheduled slot and manual flag for a schedule, the parent chat for an
 	// agent start, and the start (workflow, presets, params) for all of them.
@@ -564,6 +615,19 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	triggerServiceGetActivationCarryHandler := connect.NewUnaryHandler(
+		TriggerServiceGetActivationCarryProcedure,
+		svc.GetActivationCarry,
+		connect.WithSchema(triggerServiceMethods.ByName("GetActivationCarry")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	triggerServiceResetActivationCarryHandler := connect.NewUnaryHandler(
+		TriggerServiceResetActivationCarryProcedure,
+		svc.ResetActivationCarry,
+		connect.WithSchema(triggerServiceMethods.ByName("ResetActivationCarry")),
+		connect.WithHandlerOptions(opts...),
+	)
 	triggerServiceGetLaunchEventHandler := connect.NewUnaryHandler(
 		TriggerServiceGetLaunchEventProcedure,
 		svc.GetLaunchEvent,
@@ -634,6 +698,10 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 			triggerServiceFireTriggerHandler.ServeHTTP(w, r)
 		case TriggerServiceListTriggerEventsProcedure:
 			triggerServiceListTriggerEventsHandler.ServeHTTP(w, r)
+		case TriggerServiceGetActivationCarryProcedure:
+			triggerServiceGetActivationCarryHandler.ServeHTTP(w, r)
+		case TriggerServiceResetActivationCarryProcedure:
+			triggerServiceResetActivationCarryHandler.ServeHTTP(w, r)
 		case TriggerServiceGetLaunchEventProcedure:
 			triggerServiceGetLaunchEventHandler.ServeHTTP(w, r)
 		case TriggerServiceRotateWebhookTokenProcedure:
@@ -689,6 +757,14 @@ func (UnimplementedTriggerServiceHandler) FireTrigger(context.Context, *connect.
 
 func (UnimplementedTriggerServiceHandler) ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.ListTriggerEvents is not implemented"))
+}
+
+func (UnimplementedTriggerServiceHandler) GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.GetActivationCarry is not implemented"))
+}
+
+func (UnimplementedTriggerServiceHandler) ResetActivationCarry(context.Context, *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.ResetActivationCarry is not implemented"))
 }
 
 func (UnimplementedTriggerServiceHandler) GetLaunchEvent(context.Context, *connect.Request[v1.GetLaunchEventRequest]) (*connect.Response[v1.GetLaunchEventResponse], error) {

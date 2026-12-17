@@ -43,6 +43,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/runlog"
 	"github.com/reliant-labs/reliant/internal/webhookout"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
+	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -409,7 +411,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
 		TagPrefs:           rowreads.WithRepo(g.Database()),
-		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:        local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
@@ -721,6 +723,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 	return NewTemporalWorker(TemporalWorkerDeps{
 		CatalogPins:        g.WorkflowCatalogpin(),
 		Checks:             g.RecordOnlyChecks(),
+		Carries:            g.Workflowcarry(),
 		ConnectionVault:    g.CredentialsConnectionvault(),
 		Updates:            g.chatUpdates(),
 		TransitionMessages: g.Messagewrite(),
@@ -1409,7 +1412,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Temporal:          g.TemporalClient().Client,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Orgs:              g.OrgResolver(),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
@@ -1433,6 +1436,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Chats:     g.Chat(),
+		CarryRuns: store.NewWorkflowCarryExtStore(g.Database().ORM()),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
 		// Read here, not in a provider, so the API root's config reach names
 		// them. Zero is runlimit's built-in default.
@@ -1471,7 +1475,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
 		Owners:         g.Triggerowner(),
 		Firings:        store.NewTriggerEventExtStore(g.Database().ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.Database().ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.Database().ORM()), Triggers: store.NewTriggerExtStore(g.Database().ORM()), FiringReads: store.NewTriggerEventExtStore(g.Database().ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.Database().ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.Database().ORM()), Carries: store.NewWorkflowCarryExtStore(g.Database().ORM()), Triggers: store.NewTriggerExtStore(g.Database().ORM()), FiringReads: store.NewTriggerEventExtStore(g.Database().ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(g.Database().ORM()),
 		Pools:          store.NewMachinePoolExtStore(g.Database().ORM()),
 		Syncer:         syncer,
@@ -1579,7 +1583,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
 		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),
-		Storage:       worktreesweep.NewStores(g.Database(), store.NewWorktreeExtStore(g.Database().ORM())),
+		Storage:       worktreesweep.NewStores(rowreads.WithRepo(g.Database()), store.NewWorktreeExtStore(g.Database().ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
 		// The caller's live orgs, asked of the control plane as the caller;
@@ -1652,7 +1656,7 @@ func (g *Graph) newPackageCommands() (*package_commands.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
-		Repo:      g.Database(),
+		Repo:      rowreads.Of(g.Database()),
 		Favorites: store.NewCommandFavoriteExtStore(g.Database().ORM()),
 		Placement: daemonplacement.NewRecords(g.Database().ORM()),
 	})
@@ -1999,7 +2003,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 	return worktree_reclaim.New(worktree_reclaim.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.Of(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
@@ -2128,7 +2132,7 @@ func (g *Graph) newDaemonmirror() (daemonmirror.Service, error) {
 		Config:    g.Cfg,
 		Daemons:   daemonmirror.NewStores(o),
 		Tx:        g.Database(),
-		Lifecycle: g.Database(),
+		Lifecycle: rowreads.Of(g.Database()),
 		Updates:   g.Database(),
 	})
 	if err != nil {
@@ -2817,6 +2821,20 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 		Config: g.Cfg,
 		Usage:  g.Engineusage(),
 	})
+}
+
+// newWorkflowcarry constructs the workflowcarry package (internal/workflowcarry).
+func (g *Graph) newWorkflowcarry() (workflowcarry.Service, error) {
+	return workflowcarry.NewServiceWithForgeMiddleware(workflowcarry.New(workflowcarry.Deps{
+		Store: g.WorkflowcarryPgcarry(),
+	})), nil
+}
+
+// newWorkflowcarryPgcarry constructs the workflowcarry/pgcarry package (internal/workflowcarry/pgcarry).
+func (g *Graph) newWorkflowcarryPgcarry() (pgcarry.Service, error) {
+	return pgcarry.NewServiceWithForgeMiddleware(pgcarry.New(pgcarry.Deps{
+		DB: g.ORM(),
+	})), nil
 }
 
 // newWait constructs the wait handler (internal/handlers/wait).

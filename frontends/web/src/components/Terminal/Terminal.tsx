@@ -1259,9 +1259,11 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
   // so a booting machine reads the same here as in the file tree and chat.
   // Retry is left to the existing DAEMON_OFFLINE_RETRY_DELAY timer and the
   // daemon-status subscription; passing no onRetry avoids a second reconnect
-  // loop racing the first.
+  // loop racing the first. The words are about the machine the server sent
+  // this terminal to, once it has said which.
   const daemonWait = useDaemonWait({
     waiting: connectionState === "waiting_for_daemon",
+    daemonId: reachedMachineId,
   });
 
   return (

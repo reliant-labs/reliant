@@ -26,7 +26,8 @@ import (
 var triggerReads = map[string]bool{
 	"GetTrigger": true, "ListTriggers": true, "ListTriggerEvents": true, "GetLaunchEvent": true,
 	"ResolveTriggerSenders": true, "ListReplayEvents": true, "PreviewReplay": true,
-	"DraftAutomation": true, // drafts a definition for review; stores nothing
+	"DraftAutomation":    true, // drafts a definition for review; stores nothing
+	"GetActivationCarry": true,
 }
 
 const scheduledWorkflowYAML = `name: nightly
@@ -87,6 +88,10 @@ func TestEveryTriggerMutationActsInItsOrg(t *testing.T) {
 		},
 		"SetTriggerEnabled": func(ctx context.Context) error {
 			_, err := env.svc.SetTriggerEnabled(ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: id, Enabled: false}))
+			return err
+		},
+		"ResetActivationCarry": func(ctx context.Context) error {
+			_, err := env.svc.ResetActivationCarry(ctx, connect.NewRequest(&reliantv1.ResetActivationCarryRequest{TriggerId: id}))
 			return err
 		},
 		"FireTrigger": func(ctx context.Context) error {

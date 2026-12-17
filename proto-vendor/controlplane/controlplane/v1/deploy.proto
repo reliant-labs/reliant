@@ -1438,8 +1438,9 @@ enum DeployRolloutPhase {
   // or failure: "we cannot see it" is not permission.
   DEPLOY_ROLLOUT_PHASE_UNKNOWN = 7;
   // The promotion was ACCEPTED and RECORDED and is waiting on a human action
-  // before anything applies it — today, billing (DeployRollout.holds says
-  // which and what to do). It proceeds on its own when the hold clears.
+  // before anything applies it — billing, or a credential's approval
+  // (DeployRollout.holds says which and what to do). It proceeds on its own
+  // when the hold clears.
   //
   // Not in flight: a newer promote supersedes a held one without
   // supersede_in_flight. Not a failure and not a timeout: nothing is wrong
@@ -1459,6 +1460,12 @@ enum DeployHoldKind {
   // hosted workload, a managed database, or static sites beyond the free
   // tier — and the organization has none.
   DEPLOY_HOLD_KIND_BILLING = 1;
+  // The release reads an access token the control plane mints only once an
+  // org owner or admin approves it, and none is in the store yet. The
+  // credential request was filed at promotion; reason names each secret and
+  // request id, and fix how to approve it. The deploy starts once the token is
+  // minted.
+  DEPLOY_HOLD_KIND_CREDENTIAL_APPROVAL = 2;
 }
 
 // DeployHold is one reason an ACCEPTED deploy has not started.

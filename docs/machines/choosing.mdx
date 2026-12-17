@@ -111,6 +111,8 @@ A run that has waited a long time moves up one priority level for every 15 minut
 A pool can also hold slots back for urgent work: with `reserved_slots: 2` and `reserved_min_priority: 10`, runs below priority 10 use at most `max_runs_per_member - 2` slots on each member, and the last 2 are kept for runs at priority 10 or above (`reliant machine pool put <name> --reserved 2 --reserved-min-priority 10`). `reliant machine pool ls` shows the reservation and the runs waiting, in order. A waiting run says where it is, for example `waiting for a machine in pool pipeline (3 runs ahead at priority ≥ 0; build-1: full (8/8 runs, 2 reserved for priority ≥ 10))`.
 
 <Note>
+[Run CI and review on your own machines](/guides/workflows/run-ci-and-review-on-your-machines) puts a pool to work on every pull request.
+
 Pinning a machine by name or id keeps working unchanged. [`reliant workflow lint`](/workflows/lint#daemon-machine-pin) warns about it, so a workflow that should survive a machine swap moves to a pool.
 </Note>
 

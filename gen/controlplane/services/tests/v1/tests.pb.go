@@ -1505,7 +1505,11 @@ type TestRunSummary struct {
 	// forge:read-only
 	CiSha string `protobuf:"bytes,26,opt,name=ci_sha,json=ciSha,proto3" json:"ci_sha,omitempty"`
 	// forge:read-only
-	CiEvent       string `protobuf:"bytes,27,opt,name=ci_event,json=ciEvent,proto3" json:"ci_event,omitempty"`
+	CiEvent string `protobuf:"bytes,27,opt,name=ci_event,json=ciEvent,proto3" json:"ci_event,omitempty"`
+	// RecordTestRunRequest.event as uploaded: "main", "release", "pr" or
+	// "local". Empty for a run recorded without one (an older forge, or a
+	// server before this field). Asserted, never ci_event.
+	Event         string `protobuf:"bytes,28,opt,name=event,proto3" json:"event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1725,6 +1729,13 @@ func (x *TestRunSummary) GetCiSha() string {
 func (x *TestRunSummary) GetCiEvent() string {
 	if x != nil {
 		return x.CiEvent
+	}
+	return ""
+}
+
+func (x *TestRunSummary) GetEvent() string {
+	if x != nil {
+		return x.Event
 	}
 	return ""
 }
@@ -2385,7 +2396,13 @@ type RecordTestRunRequest struct {
 	// flake issue's title and a quarantine entry's path name a package
 	// relative to it (forge internal/testflakes IssueTitle and EntryPath), so
 	// without it the sweep files nothing for the project's Go tests.
-	GoModule      string `protobuf:"bytes,20,opt,name=go_module,json=goModule,proto3" json:"go_module,omitempty"`
+	GoModule string `protobuf:"bytes,20,opt,name=go_module,json=goModule,proto3" json:"go_module,omitempty"`
+	// What kind of run the uploader says this is: "main", "release", "pr" or
+	// "local" (forge's --event / --tests-event mark); empty for none. ASSERTED:
+	// nothing checks it, whatever credential uploads the run. It never fills
+	// TestRunSummary.ci_event, which stays the verified GitHub OIDC claim. A
+	// server before this field ignores it.
+	Event         string `protobuf:"bytes,21,opt,name=event,proto3" json:"event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2556,6 +2573,13 @@ func (x *RecordTestRunRequest) GetFlakePolicy() *TestFlakePolicy {
 func (x *RecordTestRunRequest) GetGoModule() string {
 	if x != nil {
 		return x.GoModule
+	}
+	return ""
+}
+
+func (x *RecordTestRunRequest) GetEvent() string {
+	if x != nil {
+		return x.Event
 	}
 	return ""
 }
@@ -3006,7 +3030,11 @@ type ListTestRunsRequest struct {
 	// The org this request acts in (docs/orgs.md). Unset: the caller's default
 	// org. A person must be a member of it; a machine credential may name only
 	// its own org.
-	OrgId         *string `protobuf:"bytes,11,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	OrgId *string `protobuf:"bytes,11,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// The runs whose uploader marked them with this event (TestRunSummary.event:
+	// "main", "release", "pr" or "local"). Empty: the runs recorded without
+	// one. A server before this field ignores it and lists every run.
+	Event         *string `protobuf:"bytes,13,opt,name=event,proto3,oneof" json:"event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3121,6 +3149,13 @@ func (x *ListTestRunsRequest) GetPageToken() string {
 func (x *ListTestRunsRequest) GetOrgId() string {
 	if x != nil && x.OrgId != nil {
 		return *x.OrgId
+	}
+	return ""
+}
+
+func (x *ListTestRunsRequest) GetEvent() string {
+	if x != nil && x.Event != nil {
+		return *x.Event
 	}
 	return ""
 }
@@ -5569,7 +5604,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\bcoverage\x18\x06 \x01(\v2\x1d.controlplane.v1.TestCoverageR\bcoverage\x12#\n" +
 	"\rreport_digest\x18\a \x01(\tR\freportDigest\x129\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xd4\b\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xea\b\n" +
 	"\x0eTestRunSummary\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12\x1d\n" +
@@ -5603,7 +5638,8 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\rci_repository\x18\x18 \x01(\tR\fciRepository\x12\x15\n" +
 	"\x06ci_ref\x18\x19 \x01(\tR\x05ciRef\x12\x15\n" +
 	"\x06ci_sha\x18\x1a \x01(\tR\x05ciSha\x12\x19\n" +
-	"\bci_event\x18\x1b \x01(\tR\aciEventB\x13\n" +
+	"\bci_event\x18\x1b \x01(\tR\aciEvent\x12\x14\n" +
+	"\x05event\x18\x1c \x01(\tR\x05eventB\x13\n" +
 	"\x11_coverage_percent\"\x8e\x01\n" +
 	"\x11TestReleaseMarker\x12'\n" +
 	"\x0frelease_version\x18\x01 \x01(\tR\x0ereleaseVersion\x12\x1d\n" +
@@ -5668,7 +5704,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x0eTestUploadPart\x12\x12\n" +
 	"\x04data\x18\x01 \x01(\fR\x04data\x12@\n" +
 	"\bencoding\x18\x02 \x01(\x0e2$.controlplane.v1.TestPayloadEncodingR\bencoding\x12\x16\n" +
-	"\x06format\x18\x03 \x01(\tR\x06format\"\xdc\x06\n" +
+	"\x06format\x18\x03 \x01(\tR\x06format\"\xf2\x06\n" +
 	"\x14RecordTestRunRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1d\n" +
 	"\n" +
@@ -5693,7 +5729,8 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\x04diff\x18\x11 \x01(\v2\x1f.controlplane.v1.TestUploadPartR\x04diff\x12\x1a\n" +
 	"\x06org_id\x18\x12 \x01(\tH\x01R\x05orgId\x88\x01\x01\x12C\n" +
 	"\fflake_policy\x18\x13 \x01(\v2 .controlplane.v1.TestFlakePolicyR\vflakePolicy\x12\x1b\n" +
-	"\tgo_module\x18\x14 \x01(\tR\bgoModuleB\x11\n" +
+	"\tgo_module\x18\x14 \x01(\tR\bgoModule\x12\x14\n" +
+	"\x05event\x18\x15 \x01(\tR\x05eventB\x11\n" +
 	"\x0f_environment_idB\t\n" +
 	"\a_org_id\"\x93\x02\n" +
 	"\x15RecordTestRunResponse\x12\x15\n" +
@@ -5736,7 +5773,7 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\tsignature\x18\x01 \x01(\tR\tsignature\x12\x16\n" +
 	"\x06events\x18\x02 \x01(\x05R\x06events\x12\x12\n" +
 	"\x04runs\x18\x03 \x03(\tR\x04runs\x12\x14\n" +
-	"\x05tests\x18\x04 \x03(\tR\x05tests\"\xc0\x04\n" +
+	"\x05tests\x18\x04 \x03(\tR\x05tests\"\xe5\x04\n" +
 	"\x13ListTestRunsRequest\x12\x18\n" +
 	"\aproject\x18\x01 \x01(\tR\aproject\x12\x1a\n" +
 	"\bprojects\x18\f \x03(\tR\bprojects\x12\x1b\n" +
@@ -5752,7 +5789,8 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\n" +
 	" \x01(\tR\tpageToken\x12\x1a\n" +
-	"\x06org_id\x18\v \x01(\tH\aR\x05orgId\x88\x01\x01B\t\n" +
+	"\x06org_id\x18\v \x01(\tH\aR\x05orgId\x88\x01\x01\x12\x19\n" +
+	"\x05event\x18\r \x01(\tH\bR\x05event\x88\x01\x01B\t\n" +
 	"\a_branchB\r\n" +
 	"\v_git_commitB\x12\n" +
 	"\x10_release_versionB\x11\n" +
@@ -5761,7 +5799,8 @@ const file_services_tests_v1_tests_proto_rawDesc = "" +
 	"\a_sourceB\n" +
 	"\n" +
 	"\b_outcomeB\t\n" +
-	"\a_org_id\"\xa9\x01\n" +
+	"\a_org_idB\b\n" +
+	"\x06_event\"\xa9\x01\n" +
 	"\x14ListTestRunsResponse\x123\n" +
 	"\x04runs\x18\x01 \x03(\v2\x1f.controlplane.v1.TestRunSummaryR\x04runs\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
