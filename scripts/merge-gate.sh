@@ -99,8 +99,10 @@
 #              first, fail closed), only when a migration changed
 # Every phase is also a lane of one forge test run (forge test begin; the test
 # phase's lanes short and web-affected, every other phase a lane with no test
-# results under its own name), which a gate that began it uploads at the end
-# as a local run (upload_run), printing the run directory after the summary.
+# results under its own name, the pnpm-* installs as lane pnpm and plan-2 as
+# lane plan: phase_lane), which a gate that began it uploads at the end as a
+# local run with the runs beside it (upload_run), printing the run directory
+# after the summary.
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
 # generate and docs run FIRST, in place, and only then do build, test,
 # typecheck, golangci, lint and migsafety run, at the same time, on the regenerated tree:
@@ -278,8 +280,8 @@ gen_re='^gen/|^generated/|^docs/reference/[^/]*\.mdx$|^docs/changelog\.mdx$|^fro
 # lanes (scripts/test-capture.sh, via tools/test-affected run -capture): lane
 # short (the affected Go tests, with coverage) and lane web-affected (the
 # selected vitest files), and every other phase as a lane with no test
-# results named for the phase (record_phase), so each phase's duration and
-# CPU reach the control plane's test reporting. The record never changes a
+# results named for the phase (record_phase, phase_lane), so each phase's
+# duration and CPU reach the control plane's test reporting. The record never changes a
 # verdict, and FORGE_TESTS=off (or a forge that cannot begin a run) runs every
 # phase unrecorded; a pinned forge without `forge test capture --format none`
 # records only the test lanes. Begun here so the run carries this gate's diff
@@ -327,8 +329,9 @@ phase() {
   echo "$n $rc $((e - s)) $((s - t0))" >"$L/$n.row"
   return $rc
 }
-# record_phase <name> <cmd>...: <cmd> as lane <name> of the gate's run, a
-# lane with no test results (`forge test capture --format none`), which
+# record_phase <name> <cmd>...: <cmd> as lane $(phase_lane <name>) of the
+# run phase_run picks, a lane with no test results (`forge test capture
+# --format none`), which
 # passes the output through and exits with the command's status (128+n for a
 # signal: an OOM kill stays a 137). Not the test phase: its lanes record
 # themselves. The phase runs with the environment it has unrecorded, without
@@ -338,17 +341,45 @@ phase() {
 # read; one that reads a variable not exported here fails there as unbound
 # (set -u), never silently.
 record_phase() {
-  local n=$1; shift
+  local lane run
+  lane=$(phase_lane "$1"); run=$(phase_run "$1" "$lane"); shift
   if ! declare -F "$1" >/dev/null; then
-    "${forge[@]}" test capture --format none --run "$FORGE_TEST_RUN" --lane "$n" -- env -u FORGE_TEST_LANE -u FORGE_TEST_LANE_DIR "$@"
+    "${forge[@]}" test capture --format none --run "$run" --lane "$lane" -- env -u FORGE_TEST_LANE -u FORGE_TEST_LANE_DIR "$@"
     return
   fi
   (
     export -f snapshot judge gen_forge gen_docs build_check prewarm_tests
     export L root amend gen_re hooks_only hooks gen_procs gofull run_plan build_procs quarter
-    exec "${forge[@]}" test capture --format none --run "$FORGE_TEST_RUN" --lane "$n" -- \
+    exec "${forge[@]}" test capture --format none --run "$run" --lane "$lane" -- \
       bash -c 'set -uo pipefail; unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; forge=("$root/scripts/forge.sh"); "$@"' merge-gate-phase "$@"
   )
+}
+# phase_lane <phase>: the lane a phase records as. Lanes are stable, a fixed
+# set (tools/test-affected/gate_record_test.go): a commit's merged coverage
+# grows with its lanes (control-plane#5335), so a phase that runs more than
+# once in a gate is one lane, never a lane per run of it. Each
+# pnpm-<dir> install is a shard of lane pnpm, and plan-2 (the plan again,
+# on the regenerated tree) an attempt of lane plan.
+phase_lane() {
+  case "$1" in
+    pnpm-*) echo pnpm ;;
+    plan-2) echo plan ;;
+    *) echo "$1" ;;
+  esac
+}
+# phase_run <phase> <lane>: the run <phase> records <lane> into. A run holds
+# one capture per lane (a second one replaces the first), so a lane captured
+# again goes into a run beside the gate's, $FORGE_TEST_RUN-<tag>, as the
+# test phase's budgeted packages do (tools/test-affected budgetedRunEnv):
+# plan-2 into -regen (plan has always run first), and the pnpm installs,
+# which run at the same time, each claim lane pnpm (scripts/test-capture.sh
+# claim, atomic): the first in the gate's run, every other in -<dir>.
+phase_run() {
+  case "$1" in
+    plan-2) echo "$FORGE_TEST_RUN-regen" ;;
+    pnpm-*) bash "$root/scripts/test-capture.sh" claim "$FORGE_TEST_RUN" "$2" "${1#pnpm-}" ;;
+    *) echo "$FORGE_TEST_RUN" ;;
+  esac
 }
 snapshot() {
   git ls-files -z --modified --others --exclude-standard | sort -zu |
@@ -869,7 +900,7 @@ cat "$L/summary.md"
 # machine is not signed in. A pinned forge without --event uploads nothing:
 # an unmarked run would read as CI's.
 upload_run() {
-  local why="" to=()
+  local why="" to=() runs=("$FORGE_TEST_RUN") d
   if [ -n "${CI:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ]; then why="a CI run (the workflow uploads its own)"
   elif [ "$amend" = 1 ]; then why="--amend replaced the commit the run judged"
   elif [ -n "$(git status --porcelain)" ]; then why="the tree is dirty"
@@ -877,7 +908,10 @@ upload_run() {
   fi
   if [ -n "$why" ]; then echo "merge-gate: test run not uploaded: $why"; return 0; fi
   command -v timeout >/dev/null 2>&1 && to=(timeout 300)
-  FORGE_TEST_HOST=$(hostname) ${to[@]+"${to[@]}"} "${forge[@]}" test report "$FORGE_TEST_RUN" --upload --event local >"$L/test-upload.log" 2>&1
+  # The runs beside it hold the lanes captured again (phase_run, and the test
+  # phase's budgeted packages and tree guards): the same commit's lanes.
+  for d in "$FORGE_TEST_RUN"-*/; do [ -d "$d" ] && runs+=("${d%/}"); done
+  FORGE_TEST_HOST=$(hostname) ${to[@]+"${to[@]}"} "${forge[@]}" test report "${runs[@]}" --upload --event local >"$L/test-upload.log" 2>&1
   echo "merge-gate: test run upload: $(grep -i 'upload' "$L/test-upload.log" | tail -n 1 || true) ($L/test-upload.log)"
 }
 if [ "$own_run" = 1 ]; then

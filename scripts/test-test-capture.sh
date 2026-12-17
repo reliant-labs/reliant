@@ -14,8 +14,10 @@
 #   - `forge test coverage` in B places the file at web/src/a.ts with the git
 #     blob id of that file at the commit;
 #   - the lane's exit status is the command's.
-# Its Playwright lane records the JUnit report the runner writes, and its
-# none lane (a build, a lint) passes the output through untouched with the
+# Its Playwright lane records the JUnit report the runner writes, the halves
+# of a suite (`task test:web:e2e:desktop` and `:responsive`) under ONE lane
+# name, playwright, the second in the run beside the first (--sibling: lanes
+# are stable), and its none lane (a build, a lint) passes the output through untouched with the
 # command's status: recorded as a lane with no test results by a forge that
 # has `forge test capture --format none`, unrecorded by one that has not.
 #
@@ -93,6 +95,24 @@ pw=$(ls -d "$a"/.forge/tests/runs/*/playwright 2>/dev/null | head -1)
 [[ -n "$pw" ]] || fail "no playwright lane was recorded: $(cat "$fx/pw.log")"
 got=$(jq -r '"\(.format) \(.results)"' "$pw/capture.json")
 [[ "$got" == "junit parsed" ]] || fail "the playwright lane's record is \"$got\", want \"junit parsed\": $(cat "$pw/capture.json")"
+
+# Both halves of the suite into one gate's run, as the Taskfile's
+# test:web:e2e:desktop and :responsive record them: lane playwright each, the
+# first in the run, the second in the run beside it, <run>-responsive.
+shared="$a/.forge/tests/runs/gate"
+for half in desktop responsive; do
+  (cd "$a/web" && FORGE_TEST_RUN="$shared" "$a/scripts/test-capture.sh" --sibling "$half" playwright playwright "$fx/playwright") >"$fx/pw-$half.log" 2>&1 || true
+done
+got=$(cd "$a/.forge/tests/runs" && find gate* -mindepth 2 -maxdepth 2 -name capture.json | sed 's|/capture.json||' | LC_ALL=C sort | paste -sd, -)
+[[ "$got" == "gate-responsive/playwright,gate/playwright" ]] ||
+  fail "the two halves recorded lanes \"$got\", want \"gate-responsive/playwright,gate/playwright\": $(cat "$fx/pw-responsive.log")"
+# claim: of concurrent claimants of one lane in one run, exactly one gets
+# the run; every other gets the run beside it named for its tag.
+mkdir -p "$fx/claims"
+for i in 1 2 3 4 5 6; do "$a/scripts/test-capture.sh" claim "$fx/claims/run" pnpm "d$i" >"$fx/claims/$i" & done
+wait
+got=$(cat "$fx/claims"/[0-9] | grep -cx "$fx/claims/run" || true)
+[[ "$got" == 1 ]] || fail "$got of 6 concurrent claims of lane pnpm got the run, want exactly 1: $(cat "$fx/claims"/[0-9])"
 
 # A lane with no test results (a build, a lint): its output passes through
 # byte for byte and its status is the command's. A forge whose capture has

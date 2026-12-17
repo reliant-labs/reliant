@@ -756,7 +756,7 @@ tasks:
           BROWSERS: chromium webkit
           PROJECTS: --project=chromium --project=responsive-chromium-touch --project=responsive-webkit-phone --project=responsive-webkit-tablet
           PLAYWRIGHT_DEPS: '{{.PLAYWRIGHT_DEPS}}'
-          LANE: playwright
+          SIBLING: all
 
   # The two halves CI runs as parallel jobs (ci.yml `playwright` matrix, in
   # the Playwright image, which has both browsers and their system packages).
@@ -770,7 +770,7 @@ tasks:
           BROWSERS: chromium
           PROJECTS: --project=chromium
           PLAYWRIGHT_DEPS: '{{.PLAYWRIGHT_DEPS}}'
-          LANE: playwright-desktop
+          SIBLING: desktop
 
   test:web:e2e:responsive:
     desc: Run the touch Chromium and WebKit phone/tablet Playwright projects against the built renderer
@@ -780,7 +780,7 @@ tasks:
           BROWSERS: chromium webkit
           PROJECTS: --project=responsive-chromium-touch --project=responsive-webkit-phone --project=responsive-webkit-tablet
           PLAYWRIGHT_DEPS: '{{.PLAYWRIGHT_DEPS}}'
-          LANE: playwright-responsive
+          SIBLING: responsive
 
   test:web:visual:
     # The visual-regression baseline (frontends/web/e2e/visual/README.md):
@@ -827,12 +827,15 @@ tasks:
     # runners cannot make one (docker's seccomp profile) and runs as before.
     #
     # Under a gate that began a forge test run (FORGE_TEST_RUN), the suite is
-    # recorded into it as lane LANE, its results from Playwright's JUnit
+    # recorded into it as lane playwright, its results from Playwright's JUnit
     # report (scripts/test-capture.sh playwright; playwright.config.ts). Run
-    # alone, nothing is recorded and nothing changes.
+    # alone, nothing is recorded and nothing changes. Lanes are stable: the
+    # desktop and responsive halves are shards of lane playwright, never lanes
+    # of their own, so the second half into one run records into the run
+    # beside it, <run>-SIBLING (scripts/test-capture.sh --sibling).
     internal: true
     requires:
-      vars: [BROWSERS, PROJECTS, LANE]
+      vars: [BROWSERS, PROJECTS, SIBLING]
     cmds:
       - |
         set -euo pipefail
@@ -845,7 +848,7 @@ tasks:
         npm run build:alpha
         npx playwright install {{.BROWSERS}} {{.PLAYWRIGHT_DEPS}}
         record=""
-        [ -z "${FORGE_TEST_RUN:-}" ] || record="../../scripts/test-capture.sh playwright {{.LANE}}"
+        [ -z "${FORGE_TEST_RUN:-}" ] || record="../../scripts/test-capture.sh --sibling {{.SIBLING}} playwright playwright"
         mode="${E2E_NETNS:-auto}"
         if [ "$mode" != off ] && command -v unshare >/dev/null 2>&1 && command -v ip >/dev/null 2>&1 \
           && unshare --user --map-root-user --net -- ip link set lo up >/dev/null 2>&1; then

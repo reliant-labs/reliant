@@ -137,10 +137,13 @@
 # private checkout, joining the caller's FORGE_TEST_RUN when it set one), so
 # each one's duration and CPU reach the control plane's test reporting: the
 # test steps as test lanes (unit, frontend, integration, e2e), the hotfix
-# gate's merge step as the merge gate's phases, and npm (npm-<part>[-<I>of<N>]
-# in a part), generate, docs, lint, build, webbuild, typecheck, vet and
-# test-electron as lanes with no test results (`forge test capture --format
-# none`; a pinned forge without it records only the test lanes). The record
+# gate's merge step as the merge gate's phases, and npm, generate, docs,
+# lint, build, webbuild, vet and test-electron as lanes with no test results
+# (`forge test capture --format none`; a pinned forge without it records only
+# the test lanes). Lanes are stable, a fixed set
+# (tools/test-affected/gate_record_test.go): a part, a shard or an attempt is
+# never a lane of its own; one that finds its lane already in a shared run
+# records it into a run beside it (record_step, go_test_run). The record
 # never changes a step's result.
 #
 # Records: <git-common-dir>/release-gate/<sha>.{json,md} (outside every tree,
@@ -757,13 +760,21 @@ hotfix_packages() {
 # none_lane <step>: the lane a step with no test results records as, or
 # nothing for a step that records itself (the test steps' lanes, the merge
 # gate's phases) or reads this run's own state (coverage: $L, the run's
-# profiles; seconds). npm runs in every part, so its lane names the part (and
-# shard): a caller's FORGE_TEST_RUN may hold several parts.
+# profiles; seconds). The step's own name: lanes are stable (header).
 none_lane() {
   case "$1" in
-    npm) echo "npm${part:+-$part}${shard:+-${shard%/*}of${shard#*/}}" ;;
-    generate|docs|lint|build|webbuild|typecheck|vet|test-electron) echo "$1" ;;
+    npm|generate|docs|lint|build|webbuild|vet|test-electron) echo "$1" ;;
   esac
+}
+
+# none_run <lane>: the run a none lane records into: this run, unless the
+# lane is already in it, then the run beside it named for this part (and
+# shard), <run>-<part>[-<I>of<N>] (all: no part). npm runs in every part,
+# and a caller's FORGE_TEST_RUN may hold several parts, at once or one after
+# another; a run holds one capture per lane (a second one replaces the
+# first). The claim is atomic (scripts/test-capture.sh claim).
+none_run() {
+  bash scripts/test-capture.sh claim "$test_run" "$1" "${part:-all}${shard:+-${shard%/*}of${shard#*/}}"
 }
 
 # record_step <step>: run_step, in the private checkout, recorded as a lane
@@ -776,7 +787,7 @@ record_step() {
   local lane=""
   [ "${none_lanes:-0}" = 1 ] && lane=$(none_lane "$1")
   [ -n "$lane" ] || { run_step "$1"; return; }
-  RG_FORGE_SH=$forge_sh "$forge_sh" test capture --format none --run "$test_run" --lane "$lane" -- bash "$self" _step "$1"
+  RG_FORGE_SH=$forge_sh "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
 }
 
 run_step() {

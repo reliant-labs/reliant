@@ -60,7 +60,7 @@ R="$T/reliant"; O="$T/origin.git"
 git init -q --bare -b main "$O"
 git init -q -b main "$R"
 mkdir -p "$R/scripts" "$R/electron" "$R/docs/data/releases"
-cp "$SRC/release-gate.sh" "$SRC/forge.sh" "$SRC/release-tag.sh" "$SRC/release-lock.sh" "$SRC/rc-shape.sh" "$SRC/hotfix-bump.sh" "$R/scripts/"
+cp "$SRC/release-gate.sh" "$SRC/forge.sh" "$SRC/test-capture.sh" "$SRC/release-tag.sh" "$SRC/release-lock.sh" "$SRC/rc-shape.sh" "$SRC/hotfix-bump.sh" "$R/scripts/"
 # The merge gate the hotfix gate's merge step runs: logs how it was asked.
 printf '#!/usr/bin/env bash\necho "merge-gate MG_REACH=$MG_REACH $*" >>"$RG_TEST_LOG"\n' >"$R/scripts/merge-gate.sh"
 pkg() { printf '{\n  "name": "fixture",\n  "version": "%s"\n}\n' "$1" >"$R/electron/package.json"; }
@@ -182,24 +182,25 @@ check "and check says red" "$(gate check "$H")" 1
 echo "-- release-gate.sh records its steps as forge test lanes"
 # A forge that records lanes with no test results: `test begin` prints the
 # run, `test capture --help` names --format none, and `test capture` logs the
-# lane and runs the command with the variables capture exports.
+# lane and the run's name and runs the command with the variables capture
+# exports.
 cat >"$T/bin/forge-rec" <<'SH'
 #!/usr/bin/env bash
 case "$1 ${2:-}" in
   "test begin") d="${FORGE_TEST_RUN:-$RG_TEST_RUNS/run}"; mkdir -p "$d"; echo "$d" ;;
   "test capture")
     if [ "${3:-}" = --help ]; then echo '      --format string   Format of --results: go-json, junit or vitest (default: detected); none: a lane with no test results'; exit 0; fi
-    shift 2; lane="" fmt=""
-    while [ "$1" != -- ]; do case "$1" in --lane) lane=$2; shift ;; --format) fmt=$2; shift ;; esac; shift; done; shift
-    echo "capture $fmt $lane" >>"$RG_TEST_LOG"
-    FORGE_TEST_LANE=$lane FORGE_TEST_LANE_DIR="$RG_TEST_RUNS/run/$lane" exec "$@" ;;
+    shift 2; lane="" fmt="" run=""
+    while [ "$1" != -- ]; do case "$1" in --lane) lane=$2; shift ;; --format) fmt=$2; shift ;; --run) run=$2; shift ;; esac; shift; done; shift
+    echo "capture $fmt $lane $(basename "$run")" >>"$RG_TEST_LOG"
+    FORGE_TEST_LANE=$lane FORGE_TEST_LANE_DIR="$run/$lane" exec "$@" ;;
 esac
 SH
 chmod +x "$T/bin/forge-rec"
 fresh() { unrecord "$H"; : >"$RG_TEST_LOG"; rm -rf "$T/rg/snap/frontends/web/node_modules" "$T/rg/snap/electron/node_modules"; }
 fresh
 check "with a forge that records none lanes: 0" "$(RG_TEST_RUNS="$T/runs" FORGE_BIN="$T/bin/forge-rec" gate hotfix --base "$M0" "$H")" 0
-check "the npm step is a none lane; merge and test-go record themselves" "$(grep '^capture ' "$RG_TEST_LOG" | paste -sd, -)" "capture none npm"
+check "the npm step is a none lane; merge and test-go record themselves" "$(grep '^capture ' "$RG_TEST_LOG" | paste -sd, -)" "capture none npm run"
 check "the step ran as unrecorded: its installs ran, without capture's lane variables" \
   "$(grep -c '^pnpm frontends/web install --frozen-lockfile --ignore-scripts' "$RG_TEST_LOG") $(grep -c '^npm electron --no-audit' "$RG_TEST_LOG") $(grep -c 'lane=' "$RG_TEST_LOG")" "1 1 0"
 check "and the record is the same" \
@@ -207,5 +208,15 @@ check "and the record is the same" \
 fresh
 check "a recorded step that fails fails the gate the same: 1" "$(RG_TEST_RUNS="$T/runs" FORGE_BIN="$T/bin/forge-rec" RG_TEST_PNPM_RC=1 gate hotfix --base "$M0" "$H")" 1
 check "recorded red, naming the step" "$(show "$H" '[.result, (.steps | map(.name + ":" + .result) | join(","))] | join(" ")')" "FAIL npm:FAIL,merge:PASS,test-go:PASS"
+
+echo "-- release-gate.sh: parts sharing a run record each lane under its one name"
+# Lanes are stable (tools/test-affected/gate_record_test.go): npm runs in
+# every part, so the second part into a caller's run records lane npm in the
+# run beside it named for the part, never as a lane npm-<part>.
+fresh; mkdir -p "$T/runs/shared"
+check "the lint part into a shared run: 0" "$(FORGE_TEST_RUN="$T/runs/shared" RG_TEST_RUNS="$T/runs" FORGE_BIN="$T/bin/forge-rec" gate run --part lint "$H")" 0
+check "the go part into the same run: 0" "$(FORGE_TEST_RUN="$T/runs/shared" RG_TEST_RUNS="$T/runs" FORGE_BIN="$T/bin/forge-rec" gate run --part go "$H")" 0
+check "npm recorded once in the run and once beside it, as lane npm; lint in the run" \
+  "$(grep '^capture ' "$RG_TEST_LOG" | paste -sd, -)" "capture none npm shared,capture none lint shared,capture none npm shared-go"
 
 [ "$fails" -eq 0 ] && echo "all hotfix release cases passed" || { echo "$fails case(s) failed"; exit 1; }
