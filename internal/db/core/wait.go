@@ -108,13 +108,11 @@ func (w *Wait) WaitedFor(now time.Time) time.Duration {
 // FormatWaited renders how long a wait lasted the way its result reads it:
 // the two largest units, "1d3h", "2h5m", "4m10s", "12s".
 func FormatWaited(d time.Duration) string {
-	d = d.Round(time.Second)
-	days := d / (24 * time.Hour)
-	d -= days * 24 * time.Hour
-	hours := d / time.Hour
-	d -= hours * time.Hour
-	minutes := d / time.Minute
-	seconds := (d - minutes*time.Minute) / time.Second
+	total := int64(d.Round(time.Second) / time.Second)
+	days := total / 86400
+	hours := total % 86400 / 3600
+	minutes := total % 3600 / 60
+	seconds := total % 60
 	switch {
 	case days > 0:
 		return fmt.Sprintf("%dd%dh", days, hours)
