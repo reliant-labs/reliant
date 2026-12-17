@@ -24,20 +24,6 @@ import (
 
 // ==================== Chats ====================
 
-// GetChat returns the chat with its computed state.
-//
-// Deprecated: use store.ChatsWithActivityExtStore.GetChat.
-func (r *Repo) GetChat(ctx context.Context, id string) (*Chat, error) {
-	return store.GetChat(ctx, r.ORM(), id)
-}
-
-// GetChatWithUserCheck returns the chat only when userID owns it.
-//
-// Deprecated: use store.ChatsWithActivityExtStore.GetChatWithUserCheck.
-func (r *Repo) GetChatWithUserCheck(ctx context.Context, id, userID string) (*Chat, error) {
-	return store.GetChatWithUserCheck(ctx, r.ORM(), id, userID)
-}
-
 // GetLiveChatIDForWorktree returns one non-archived bound chat, or an empty string.
 //
 // Deprecated: use store.ChatExtStore.GetLiveChatIDForWorktree.
@@ -51,28 +37,6 @@ func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) 
 // Deprecated: use store.ChatExtStore.ListWorktreeIDsWithRunningChat.
 func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
 	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
-}
-
-// ResolveThreadAmbientMemoryExclusion reads and latches the thread's memory exclusion policy.
-//
-// Deprecated: use store.ThreadExtStore.ResolveThreadAmbientMemoryExclusion.
-func (r *Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return store.ResolveThreadAmbientMemoryExclusion(ctx, r.ORM(), chatID, threadID, requested)
-}
-
-// Deprecated: use store.ChatsWithActivityExtStore.ListChats.
-func (r *Repo) ListChats(ctx context.Context, filters core.ChatFilters) ([]*core.Chat, error) {
-	return store.ListChats(ctx, r.ORM(), filters)
-}
-
-// Deprecated: use store.ChatsWithActivityExtStore.SearchChats.
-func (r *Repo) SearchChats(ctx context.Context, filters core.ChatSearchFilters) ([]*core.Chat, error) {
-	return store.SearchChats(ctx, r.ORM(), filters)
-}
-
-// Deprecated: use store.ChatsWithActivityExtStore.ListArchivedChats.
-func (r *Repo) ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page core.ArchivedChatPage) ([]*core.ArchivedChatInfo, bool, error) {
-	return store.ListArchivedChats(ctx, r.ORM(), userID, org, page)
 }
 
 // Deprecated: use store.MessageContentBlockExtStore.ListContentBlocksByIDs.
@@ -822,13 +786,6 @@ func (r *Repo) DeleteMessage(ctx context.Context, messageID string) error {
 }
 
 // ==================== Approval Methods ====================
-
-// ListPendingApprovalsByChat retrieves all pending approvals for a chat.
-//
-// Deprecated: use store.ListPendingApprovalsByChat with r.ORM().
-func (r *Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
-	return store.ListPendingApprovalsByChat(ctx, r.ORM(), chatID)
-}
 
 // ==================== Stub implementations for remaining Repository methods ====================
 
