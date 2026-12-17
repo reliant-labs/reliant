@@ -202,11 +202,10 @@ type ChatTransitioner interface {
 // Per-activity stores
 // ============================================================================
 
-// ApprovalCreateStore is what ApprovalCreateActivity reads and writes; the
-// blocked run event goes through runevents.EmitBlocked.
+// ApprovalCreateStore is what ApprovalCreateActivity writes beside the
+// approval row; the blocked run event goes through runevents.EmitBlocked.
 type ApprovalCreateStore interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
-	CreateApproval(ctx context.Context, approval *db.Approval) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
@@ -217,10 +216,18 @@ type ApprovalLookup interface {
 	GetApprovalByEntityID(ctx context.Context, entityID string) (*core.Approval, error)
 }
 
+// ApprovalWriter records an approval row and announces the chat activity it
+// changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
+	CreateApproval(ctx context.Context, approval *db.Approval) error
+}
+
 // ApprovalCreateDeps is what NewApprovalCreateActivity takes.
 type ApprovalCreateDeps struct {
-	Repo      ApprovalCreateStore
-	Approvals ApprovalLookup
+	Repo ApprovalCreateStore
+	// ApprovalWrites records the approval (approvalwrite.Service).
+	ApprovalWrites ApprovalWriter
+	Approvals      ApprovalLookup
 	// RunEvents records the blocked run event (runevents.NewStore).
 	RunEvents runevents.Store
 }

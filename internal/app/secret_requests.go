@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -38,18 +39,19 @@ func secretRequests(repo *db.Repo, pins catalogpin.Service, authority tokenautho
 	}
 	orm := repo.ORM()
 	svc, err := secretrequests.New(secretrequests.Deps{
-		Minter:       authority,
-		ControlPlane: cp,
-		Cards:        repo,
-		Approvals:    store.NewApprovalExtStore(orm),
-		Tx:           repo,
-		Runs:         store.NewWorkflowExtStore(orm),
-		Chats:        store.NewChatsWithActivityExtStore(orm),
-		Sources:      store.NewWorkflowExtStore(orm),
-		Drafts:       store.NewWorkflowDraftExtStore(orm),
-		Versions:     versions,
-		OrgAdmin:     authz.RequireOrgAdmin,
-		Logger:       slog.Default(),
+		Minter:         authority,
+		ControlPlane:   cp,
+		Cards:          repo,
+		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
+		Approvals:      store.NewApprovalExtStore(orm),
+		Tx:             repo,
+		Runs:           store.NewWorkflowExtStore(orm),
+		Chats:          store.NewChatsWithActivityExtStore(orm),
+		Sources:        store.NewWorkflowExtStore(orm),
+		Drafts:         store.NewWorkflowDraftExtStore(orm),
+		Versions:       versions,
+		OrgAdmin:       authz.RequireOrgAdmin,
+		Logger:         slog.Default(),
 	})
 	if err != nil {
 		slog.Default().Warn("secret requests are DISABLED", "error", err)

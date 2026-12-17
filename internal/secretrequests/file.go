@@ -224,7 +224,7 @@ func (s *Service) raiseCard(ctx context.Context, in FileInput, req controlplane.
 		if existing, err := s.deps.Approvals.GetApprovalByEntityID(ctx, entity); err != nil || existing != nil {
 			return err
 		}
-		if err := s.deps.Cards.CreateApproval(ctx, card); err != nil {
+		if err := s.deps.ApprovalWrites.CreateApproval(ctx, card); err != nil {
 			return fmt.Errorf("create the secret request card: %w", err)
 		}
 		if in.ChatID == "" {
