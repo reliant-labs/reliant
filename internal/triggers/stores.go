@@ -126,6 +126,7 @@ type Stores struct {
 	AdmissionStores
 	TriggerStores
 	rowreads.Reads
+	rowreads.Workflows
 }
 
 // NewStores joins the repository facade with the generated trigger stores.
@@ -146,6 +147,7 @@ func NewStores(repo *db.Repo) Stores {
 		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(orm)},
 		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(orm)},
 		Reads:           rowreads.Of(repo),
+		Workflows:       rowreads.WorkflowsOf(repo),
 	}
 }
 

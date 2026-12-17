@@ -19,7 +19,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
@@ -86,11 +85,6 @@ func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Mes
 	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
 }
 
-// Deprecated: use store.StepExecutionExtStore.ListStepExecutionRecordsForChat.
-func (r *Repo) ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*core.StepExecution, error) {
-	return store.ListStepExecutionRecordsForChat(ctx, r.ORM(), chatID, nodePath, limit)
-}
-
 func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 	if chat == nil {
 		return fmt.Errorf("chat cannot be nil")
@@ -120,37 +114,6 @@ func (r *Repo) DeleteChat(ctx context.Context, id string) error {
 		return fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.RemoveChat(ctx, r.ORM(), id)
-}
-
-// ListRuns is the cross-cutting run list, scoped to filters.UserID.
-func (r *Repo) ListRuns(ctx context.Context, filters RunListFilters) ([]*RunListItem, bool, error) {
-	return store.ListRuns(ctx, r.ORM(), filters)
-}
-
-// ListUnlaunchedTriggerEvents is the run log's other half: the trigger
-// events that started no run, under the same filters and keyset as ListRuns.
-//
-// Deprecated: use store.RunListExtStore.ListUnlaunchedTriggerEvents; the run
-// handler reads it through Deps.RunLists.
-func (r *Repo) ListUnlaunchedTriggerEvents(ctx context.Context, filters RunListFilters) ([]*UnlaunchedTriggerEvent, bool, error) {
-	return store.ListUnlaunchedTriggerEvents(ctx, r.ORM(), filters)
-}
-
-// LastRunPerWorkflow is store.LastRunPerWorkflow.
-//
-// Deprecated: use store.RunListExtStore.LastRunPerWorkflow.
-func (r *Repo) LastRunPerWorkflow(ctx context.Context, filters RunListFilters) ([]*RunListItem, error) {
-	return store.LastRunPerWorkflow(ctx, r.ORM(), filters)
-}
-
-// LastRunPerWorkflowAndOrg is the newest run of each (workflow, org) pair:
-// LastRunPerWorkflow's candidates, before a caller drops the orgs a person
-// may no longer see (store.LastRunPerWorkflowAndOrg).
-//
-// Deprecated: use store.RunListExtStore.LastRunPerWorkflowAndOrg; the run
-// handler reads it through Deps.RunLists.
-func (r *Repo) LastRunPerWorkflowAndOrg(ctx context.Context, filters RunListFilters) ([]*RunListItem, error) {
-	return store.LastRunPerWorkflowAndOrg(ctx, r.ORM(), filters)
 }
 
 // ==================== Messages ====================
@@ -290,7 +253,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 	// if no workflow row exists for this thread yet (the first message of a
 	// brand-new thread), the caller's value stands.
 	if workflowID != nil && *workflowID != "" && *workflowID != thread {
-		if wf, err := r.GetWorkflowByThread(ctx, chatID, thread); err == nil && wf != nil && wf.ID != "" {
+		if wf, err := store.FindWorkflowByThread(ctx, r.ORM(), chatID, thread); err == nil && wf != nil && wf.ID != "" {
 			owning := wf.ID
 			workflowID = &owning
 		}
@@ -1949,43 +1912,6 @@ func (r *Repo) resolveThreadCompactionThreshold(ctx context.Context, thread stri
 
 // ==================== Workflows ====================
 
-func (r *Repo) CreateWorkflow(ctx context.Context, workflow *Workflow) error {
-	if workflow == nil {
-		return fmt.Errorf("workflow cannot be nil")
-	}
-
-	// READ COMMITTED: the write is one INSERT … ON CONFLICT DO NOTHING (the
-	// activity emit runs after commit), and its admission triggers are
-	// row-lock protocols that bump the chat's worktree rows. SERIALIZABLE
-	// failed every insert that waited on another run's admission in the same
-	// chat with SQLSTATE 40001 (threads.Service.CreateWorkflowWithThread).
-	return r.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
-		if err := store.InsertWorkflowIfAbsent(txCtx, r.ORM(), workflow); err != nil {
-			return err
-		}
-		if workflow.ChatID != "" {
-			return r.emitChatActivityIfChanged(txCtx, workflow.ChatID)
-		}
-		return nil
-	})
-}
-
-func (r *Repo) GetWorkflowByThread(ctx context.Context, chatID, thread string) (*Workflow, error) {
-	return store.FindWorkflowByThread(ctx, r.ORM(), chatID, thread)
-}
-
-func (r *Repo) ListWorkflowsByChat(ctx context.Context, chatID string) ([]*Workflow, error) {
-	return store.ListChatWorkflows(ctx, r.ORM(), chatID)
-}
-
-func (r *Repo) ListChildWorkflows(ctx context.Context, parentID string) ([]*Workflow, error) {
-	return store.ListChildWorkflows(ctx, r.ORM(), parentID)
-}
-
-func (r *Repo) ListRootWorkflows(ctx context.Context, chatID string) ([]*Workflow, error) {
-	return store.ListRootWorkflows(ctx, r.ORM(), chatID)
-}
-
 // workflowStatusWrite is the transaction a workflow status write runs in when
 // its caller has none. READ COMMITTED is enough: each write is ONE UPDATE of
 // one row by id — a CAS keeps its expected status in the UPDATE's own WHERE,
@@ -2020,66 +1946,6 @@ func (r *Repo) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newS
 	return swapped, err
 }
 
-// CancelStoppedSpawn records that a spawn was told to stop: its workflow row
-// moves from active or paused (an explicit stop overrides a pause) to
-// cancelled, and its descendants and the threads of its whole subtree end with
-// it, in ONE commit. It reports whether the row moved; a spawn that already
-// settled on its own is left as it ended.
-//
-// The thread half is what makes this one call rather than a bare CAS. The
-// spawn's own loop cancels its thread when it unwinds, seconds later; a row
-// written cancelled before that left a terminal workflow over a running
-// thread, which the reconciler's ReapOrphanedThreads repaired and paged on as
-// a missed cascade (prod, 2026-10-30..11-04: every reap was a stopped spawn,
-// its thread reaped 1-60s before the loop's own write).
-//
-// The subtree's still-queued mail is resolved in the same commit, for the
-// same reason: a stopped agent takes no further turn, so what it had not read
-// is undelivered as of the stop. Left queued under a cancelled thread, the
-// reconciler's orphaned-mailbox sweep found it and reported it at ERROR as a
-// broken loop invariant (reliant #2394: three spawn_send rows to a sub-agent
-// parked on a question, which its parent then stopped). It is the stop's
-// expected outcome, recorded by the rows themselves.
-func (r *Repo) CancelStoppedSpawn(ctx context.Context, workflowID string) (bool, error) {
-	if workflowID == "" {
-		return false, fmt.Errorf("workflow ID cannot be empty")
-	}
-	var swapped bool
-	err := r.RunTx(ctx, workflowStatusWrite, func(txCtx context.Context) error {
-		swapped = false
-		for _, from := range []WorkflowStatus{Active(), Paused()} {
-			ok, err := r.CompareAndSwapWorkflowStatus(txCtx, workflowID, Cancelled(), from)
-			if err != nil {
-				return err
-			}
-			if ok {
-				swapped = true
-				break
-			}
-		}
-		if !swapped {
-			return nil
-		}
-		if err := r.CascadeTerminalStatusToDescendants(txCtx, workflowID, StopReasonCancelled); err != nil {
-			return fmt.Errorf("cascade cancel to the descendants of spawn %s: %w", workflowID, err)
-		}
-		if err := r.CascadeTerminalStatusToThreadSubtree(txCtx, workflowID, StopReasonCancelled); err != nil {
-			return fmt.Errorf("cascade cancel to the threads of spawn %s: %w", workflowID, err)
-		}
-		resolved, err := store.MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree(txCtx, r.ORM(), workflowID)
-		if err != nil {
-			return fmt.Errorf("resolve the mailboxes of stopped spawn %s: %w", workflowID, err)
-		}
-		if resolved > 0 {
-			if wf, err := store.LoadWorkflow(txCtx, r.ORM(), workflowID); err == nil && wf != nil && wf.ChatID != "" {
-				r.announceAgentMailboxChanged(txCtx, wf.ChatID)
-			}
-		}
-		return nil
-	})
-	return swapped, err
-}
-
 // MarkWorkflowStartFailed records that a PENDING workflow's start attempt
 // failed (Workflow.StartFailedAt). No chat-activity emit: the row is still
 // PENDING, so whether the chat is busy has not changed.
@@ -2092,37 +1958,6 @@ func (r *Repo) MarkWorkflowStartFailed(ctx context.Context, id string) (bool, er
 // store.ClaimWorkflowStart).
 func (r *Repo) ClaimWorkflowStart(ctx context.Context, id string) (bool, error) {
 	return store.ClaimWorkflowStart(ctx, r.ORM(), id)
-}
-
-// AbandonFailedWorkflowStart moves a PENDING workflow whose start failed to
-// STOPPED/FAILED, reporting whether it did (see
-// store.AbandonFailedWorkflowStart). Inside a caller's transaction it joins
-// it, and the chat's activity is announced after that commits.
-func (r *Repo) AbandonFailedWorkflowStart(ctx context.Context, id string) (bool, error) {
-	var abandoned bool
-	err := r.RunTx(ctx, workflowStatusWrite, func(txCtx context.Context) error {
-		ok, err := store.AbandonFailedWorkflowStart(txCtx, r.ORM(), id)
-		abandoned = ok
-		if err != nil || !ok {
-			return err
-		}
-		wf, err := store.LoadWorkflow(txCtx, r.ORM(), id)
-		if err != nil {
-			return err
-		}
-		if wf.ChatID == "" {
-			return nil
-		}
-		return r.emitChatActivityIfChanged(txCtx, wf.ChatID)
-	})
-	return abandoned, err
-}
-
-// ListStrandedWorkflowStarts is the PENDING roots whose launch committed
-// before cutoff and whose start was never recorded as failed (see
-// store.ListStrandedWorkflowStarts).
-func (r *Repo) ListStrandedWorkflowStarts(ctx context.Context, cutoff time.Time, limit int) ([]*Workflow, error) {
-	return store.ListStrandedWorkflowStarts(ctx, r.ORM(), cutoff, limit)
 }
 
 func (r *Repo) UpdateWorkflowStatus(ctx context.Context, id string, status WorkflowStatus) error {
@@ -2233,24 +2068,6 @@ func (r *Repo) ReviveSubtreeLiveAt(ctx context.Context, rootWorkflowID string, a
 	return store.ReviveSubtreeLiveAt(ctx, r.ORM(), rootWorkflowID, at)
 }
 
-func (r *Repo) PauseRunningWorkflowsByChat(ctx context.Context, chatID string) error {
-	return r.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := store.PauseRunningWorkflowsByChat(txCtx, r.ORM(), chatID); err != nil {
-			return err
-		}
-		return r.emitChatActivityIfChanged(txCtx, chatID)
-	})
-}
-
-func (r *Repo) ResumeWorkflowsByChat(ctx context.Context, chatID string) error {
-	return r.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := store.ResumeWorkflowsByChat(txCtx, r.ORM(), chatID); err != nil {
-			return err
-		}
-		return r.emitChatActivityIfChanged(txCtx, chatID)
-	})
-}
-
 // ==================== Triggers ====================
 //
 // Every method here delegates to internal/store over r.ORM(), which joins the
@@ -2279,80 +2096,6 @@ func (r *Repo) LockUserOrgs(ctx context.Context, userID string, reads ...OrgRead
 // exclusive holder, but not another shared one.
 func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...OrgRead) error {
 	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
-}
-
-// ClaimRunEvents leases up to max undispatched events until leaseUntil.
-//
-// Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
-// there, and only tests still call this.
-func (r *Repo) ClaimRunEvents(ctx context.Context, now, leaseUntil time.Time, max int) ([]*core.RunEvent, error) {
-	if max <= 0 {
-		return nil, nil
-	}
-	return store.ClaimRunEvents(ctx, r.ORM(), now, leaseUntil, max)
-}
-
-// FiringsSinceLastSuccess returns each trigger's firings since its newest
-// success, newest first, capped at perTrigger: the current failure episode.
-// The events carry no body (payload, sender, origin): an episode is counted.
-//
-// Deprecated: use store.TriggerEventExtStore.FiringsSinceLastSuccess.
-func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, triggerIDs []string, perTrigger int) (map[string][]*core.TriggerEventWithRun, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
-//
-// Deprecated: use store.TriggerEventExtStore.ClaimPendingTriggerEvent; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) ClaimPendingTriggerEvent(ctx context.Context, id string, payload map[string]any, def *core.TriggerEventDefinition) (bool, error) {
-	return store.ClaimPendingTriggerEvent(ctx, r.ORM(), id, payload, def)
-}
-
-// ==================== Step Executions ====================
-
-func (r *Repo) CreateStepExecution(ctx context.Context, exec *StepExecution) error {
-	if exec == nil {
-		return fmt.Errorf("step execution cannot be nil")
-	}
-
-	return store.InsertStepExecution(ctx, r.ORM(), exec)
-}
-
-func (r *Repo) GetBasicStepExecutionsForChat(ctx context.Context, chatID string) ([]*ChatStepExecution, error) {
-	return store.ListBasicChatStepExecutions(ctx, r.ORM(), chatID)
-}
-
-// GetStepExecutionsForChat is the FULL view: output only for user-facing
-// activities. model.InternalActivities crosses into SQL here and only here.
-func (r *Repo) GetStepExecutionsForChat(ctx context.Context, chatID string) ([]*ChatStepExecution, error) {
-	return store.ListChatStepExecutions(ctx, r.ORM(), chatID, model.InternalActivities)
-}
-
-// ListRunNodeExecutions returns bounded diagnostics for one workflow subtree.
-func (r *Repo) ListRunNodeExecutions(ctx context.Context, workflowID string, limit int) ([]*StepExecution, error) {
-	return store.ListRunNodeExecutions(ctx, r.ORM(), workflowID, limit)
-}
-
-func (r *Repo) ListWorkflowsByStatus(ctx context.Context, status WorkflowStatus) ([]*Workflow, error) {
-	return store.ListWorkflowsByStatus(ctx, r.ORM(), status)
-}
-
-// ==================== Workflow Checkpoints ====================
-// Position truth for resume-at-position: last top-level node entered (and
-// loop iteration for loop nodes) per workflow ID.
-
-// GetWorkflowCheckpoint returns the recorded position for a workflow ID, or
-// (nil, nil) when no checkpoint exists.
-func (r *Repo) GetWorkflowCheckpoint(ctx context.Context, workflowID string) (*WorkflowCheckpoint, error) {
-	return store.LoadWorkflowCheckpoint(ctx, r.ORM(), workflowID)
-}
-
-func (r *Repo) DeleteWorkflowCheckpoint(ctx context.Context, workflowID string) error {
-	return store.ClearWorkflowCheckpoint(ctx, r.ORM(), workflowID)
 }
 
 // ==================== Threads ====================
@@ -2605,34 +2348,6 @@ var ErrWorkflowDraftVersionConflict = workflowdrafts.ErrVersionConflict
 // WorkflowDraftsBySlug is one user's drafts of a set of slugs
 // (workflowdrafts.DraftsBySlug).
 type WorkflowDraftsBySlug = workflowdrafts.DraftsBySlug
-
-// workflowDrafts is the drafts package over this Repo's database and
-// transactions: the Repo is its TxRunner, OrgLocks and UserUpdates.
-func (r *Repo) workflowDrafts() (workflowdrafts.Service, error) {
-	r.draftsOnce.Do(func() {
-		r.drafts, r.draftsErr = workflowdrafts.NewInstrumented(workflowdrafts.Deps{
-			Tx:      r,
-			Locks:   r,
-			Updates: r,
-			Drafts:  store.NewWorkflowDraftExtStore(r.ORM()),
-		})
-	})
-	return r.drafts, r.draftsErr
-}
-
-func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
-}
-
-// ==================== Preset Repository ====================
-
-func (r *Repo) ListUserPresetsByProject(ctx context.Context, userID, projectID string) ([]*Preset, error) {
-	return store.ListUserPresetsByProject(ctx, r.ORM(), userID, projectID)
-}
 
 // ==================== Workflow Scenario Repository ====================
 

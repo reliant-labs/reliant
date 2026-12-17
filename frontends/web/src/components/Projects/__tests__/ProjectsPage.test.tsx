@@ -90,7 +90,7 @@ vi.mock("../../Forge/Console/ProjectsOverview", () => ({
   ),
 }));
 // The scope the page reads, isolated from this page test.
-vi.mock("../../Forge/Console/severalProjects", () => ({ useSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
+vi.mock("../../Forge/Console/severalProjects", () => ({ useShellSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
 vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
 vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }) }));
 vi.mock("@/hooks/observability-queries", () => ({ useObservabilityOrg: () => ({ orgId: null }), usePanelQuery: () => ({ data: undefined }) }));

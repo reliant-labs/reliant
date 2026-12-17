@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -149,7 +150,7 @@ func addSpawnChild(t *testing.T, repo *db.Repo, ctx context.Context, chatID, par
 	if status == db.ThreadStatusCompleted {
 		wfStatus = db.Completed()
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childID, Status: wfStatus, CreatedAt: at,
 	}))

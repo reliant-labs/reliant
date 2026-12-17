@@ -134,7 +134,7 @@ func TestListTriggerEvents_JoinsRunState(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 9)
 
-	runs, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	runs, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	wantState := map[string]RunDisplayState{}
 	for _, r := range runs {
@@ -261,7 +261,7 @@ func TestFiringsSinceLastSuccess_StopsAtTheNewestSuccessAndIsNotWindowed(t *test
 	feedEvent(t, repo, "ev-old-fail", tr.ID, "test-user", core.TriggerEventFailed, base)
 	chatID := "chat-since-ok"
 	require.NoError(t, repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Completed()}))
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Completed()}))
 	ok := newTestTriggerEvent("ev-ok", tr.ID, "test-user", "dd-ev-ok", base.Add(time.Minute))
 	ok.Outcome = core.TriggerEventLaunched
 	ok.ChatID = &chatID

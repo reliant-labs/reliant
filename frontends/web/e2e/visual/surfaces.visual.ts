@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -645,10 +645,12 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['projects-page'] },
   },
   {
+    // The Projects page's Home with every project in scope: the blended
+    // Overview (Console/ProjectsOverview.tsx), its header carrying Add project.
     name: 'projects-all-overview',
     path: '/projects?projects=all',
     on: ['desktop', 'mobile'],
-    ready: (page) => page.getByTestId('projects-overview').getByRole('button', { name: 'Add project' }),
+    ready: (page) => page.locator('[data-testid="projects-page"][data-mode="home"]').getByRole('button', { name: 'Add project' }),
     harness: { overlays: ['projects-page'] },
   },
   {

@@ -1,0 +1,37 @@
+name: detail_loops_fail
+description: A failed detail loop cannot make a successfully listed source look healthy.
+inputs: {sections: [prs, email], synthesis: false}
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        items:
+          - {number: 7, title: Unknown PR, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: abc1, thread_id: abc1}]}}
+  - node: pr_checks
+    black_box: true
+    output: {_failed: 1, _results: {}}
+  - node: mail_msgs
+    black_box: true
+    output: {_failed: 1, _results: {}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [notify]
+  node_outputs:
+    sources:
+      status: {work: off, github: error, gmail: error, calendar: off}
+    render: {quiet: false}
+  messages:
+    save_brief:
+      content_contains: ["Some sources could not be read", "GitHub unavailable", "Gmail unavailable"]
+      content_not_contains: ["Nothing needs you today"]
