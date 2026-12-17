@@ -18,7 +18,6 @@ import (
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
-	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -79,7 +78,7 @@ type Deps struct {
 	// sign in.
 	//
 	// forge:optional-dep
-	Seats seatmatch.Service
+	Seats Seats
 	// ChatWaker wakes the org's chats a missing or refused org account
 	// blocked, when an org account is added, resumed, re-keyed or granted:
 	// an automation that runs only on the org's accounts waits paused for one

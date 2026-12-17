@@ -321,6 +321,7 @@ const live = routed((method) => transportFor(routeFor(method.parent.typeName, me
 // The mock module is imported dynamically: it resolves the `?scenario=` URL
 // parameter at module init, and a production build — where Vite replaces this
 // variable with undefined and drops the branch — must not carry it at all.
+// forge:lint-disable-next-line forgeconv-frontend-process-env: build-time on purpose: a production build drops the mock transport only because Vite inlines this as undefined
 const MOCK_MODE = import.meta.env.VITE_MOCK_API as string | undefined;
 
 let _mock: Promise<Transport> | null = null;

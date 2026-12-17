@@ -137,6 +137,10 @@ type WorktreeServiceClient interface {
 	// forge:custom — places the workspace on a machine and creates its checkouts there after it returns
 	CreateWorktree(context.Context, *connect.Request[v1.CreateWorktreeRequest]) (*connect.Response[v1.CreateWorktreeResponse], error)
 	// forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+	// Declared NO_SIDE_EFFECTS though that repair writes: it creates the main
+	// worktree only for a project with none (archived included) and re-lists
+	// after a concurrent insert, so a repeat converges on the same rows, and no
+	// reliant client enables Connect's useHttpGet.
 	ListWorktrees(context.Context, *connect.Request[v1.ListWorktreesRequest]) (*connect.Response[v1.ListWorktreesResponse], error)
 	// ListArchivedWorktrees pages through the project's archived workspaces,
 	// most recently archived first. Archived workspaces are never part of
@@ -227,6 +231,7 @@ func NewWorktreeServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+WorktreeServiceListWorktreesProcedure,
 			connect.WithSchema(worktreeServiceMethods.ByName("ListWorktrees")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		listArchivedWorktrees: connect.NewClient[v1.ListArchivedWorktreesRequest, v1.ListArchivedWorktreesResponse](
@@ -552,6 +557,10 @@ type WorktreeServiceHandler interface {
 	// forge:custom — places the workspace on a machine and creates its checkouts there after it returns
 	CreateWorktree(context.Context, *connect.Request[v1.CreateWorktreeRequest]) (*connect.Response[v1.CreateWorktreeResponse], error)
 	// forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+	// Declared NO_SIDE_EFFECTS though that repair writes: it creates the main
+	// worktree only for a project with none (archived included) and re-lists
+	// after a concurrent insert, so a repeat converges on the same rows, and no
+	// reliant client enables Connect's useHttpGet.
 	ListWorktrees(context.Context, *connect.Request[v1.ListWorktreesRequest]) (*connect.Response[v1.ListWorktreesResponse], error)
 	// ListArchivedWorktrees pages through the project's archived workspaces,
 	// most recently archived first. Archived workspaces are never part of
@@ -638,6 +647,7 @@ func NewWorktreeServiceHandler(svc WorktreeServiceHandler, opts ...connect.Handl
 		WorktreeServiceListWorktreesProcedure,
 		svc.ListWorktrees,
 		connect.WithSchema(worktreeServiceMethods.ByName("ListWorktrees")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	worktreeServiceListArchivedWorktreesHandler := connect.NewUnaryHandler(

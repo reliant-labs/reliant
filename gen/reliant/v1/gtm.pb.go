@@ -15538,7 +15538,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x1fGTM_AUTO_ACTION_OUTCOME_PENDING\x10\x02\x12 \n" +
 	"\x1cGTM_AUTO_ACTION_OUTCOME_SENT\x10\x03\x12$\n" +
 	" GTM_AUTO_ACTION_OUTCOME_NOT_SENT\x10\x04\x12$\n" +
-	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xae\x98\x01\n" +
+	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xb7\x98\x01\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
 	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12\x94\x01\n" +
@@ -15665,9 +15665,9 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x11gtm_campaign_step\x12\x02id\x1a\x13response.step.title\"\x06org_id*\x14response.step.status\x12\xbc\x01\n" +
 	"\x16UnlinkCampaignWorkflow\x12).reliant.v1.UnlinkCampaignWorkflowRequest\x1a*.reliant.v1.UnlinkCampaignWorkflowResponse\"K\xa2\xbb\x18G\b\x01:C\n" +
 	"\x06unlink\x12$\n" +
-	"\x15gtm_campaign_workflow\x12\vworkflow_id\"\x06org_id*\vcampaign_id\x12\xac\x01\n" +
-	"\x15ListWorkflowTemplates\x12(.reliant.v1.ListWorkflowTemplatesRequest\x1a).reliant.v1.ListWorkflowTemplatesResponse\">\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x12\xa6\x01\n" +
-	"\x13GetWorkflowTemplate\x12&.reliant.v1.GetWorkflowTemplateRequest\x1a'.reliant.v1.GetWorkflowTemplateResponse\">\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x12\xcf\x01\n" +
+	"\x15gtm_campaign_workflow\x12\vworkflow_id\"\x06org_id*\vcampaign_id\x12\xaf\x01\n" +
+	"\x15ListWorkflowTemplates\x12(.reliant.v1.ListWorkflowTemplatesRequest\x1a).reliant.v1.ListWorkflowTemplatesResponse\"A\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x90\x02\x01\x12\xa9\x01\n" +
+	"\x13GetWorkflowTemplate\x12&.reliant.v1.GetWorkflowTemplateRequest\x1a'.reliant.v1.GetWorkflowTemplateResponse\"A\xa2\xbb\x18:\b\x01:6:4read; a first read seeds the org's default templates\x90\x02\x01\x12\xcf\x01\n" +
 	"\x16UpsertWorkflowTemplate\x12).reliant.v1.UpsertWorkflowTemplateRequest\x1a*.reliant.v1.UpsertWorkflowTemplateResponse\"^\xa2\xbb\x18Z\b\x01:V\n" +
 	"\x06upsert\x12D\n" +
 	"\x15gtm_workflow_template\x12\x14response.template.id\x1a\x15response.template.key\"\x06org_id\x12\xa1\x01\n" +
@@ -15759,8 +15759,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\fRetryCrmSync\x12\x1f.reliant.v1.RetryCrmSyncRequest\x1a .reliant.v1.RetryCrmSyncResponse\"2\xa2\xbb\x18.\b\x01:*\n" +
 	"\n" +
 	"retry_sync\x12\x14\n" +
-	"\x0egtm_crm_outbox\x12\x02id\"\x06org_id\x12\xab\x01\n" +
-	"\x11ListCrmConnectors\x12$.reliant.v1.ListCrmConnectorsRequest\x1a%.reliant.v1.ListCrmConnectorsResponse\"I\xa2\xbb\x18E\b\x01:A:?read; a first read seeds the org's default connectors, disabled\x12\xcb\x01\n" +
+	"\x0egtm_crm_outbox\x12\x02id\"\x06org_id\x12\xae\x01\n" +
+	"\x11ListCrmConnectors\x12$.reliant.v1.ListCrmConnectorsRequest\x1a%.reliant.v1.ListCrmConnectorsResponse\"L\xa2\xbb\x18E\b\x01:A:?read; a first read seeds the org's default connectors, disabled\x90\x02\x01\x12\xcb\x01\n" +
 	"\x12UpsertCrmConnector\x12%.reliant.v1.UpsertCrmConnectorRequest\x1a&.reliant.v1.UpsertCrmConnectorResponse\"f\xa2\xbb\x18b\b\x01:^\n" +
 	"\x06upsert\x12C\n" +
 	"\x11gtm_crm_connector\x12\x15response.connector.id\x1a\x17response.connector.name\"\x06org_id*\aenabled\x12\x8f\x01\n" +

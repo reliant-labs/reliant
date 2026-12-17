@@ -16,7 +16,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/featuregate"
-	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -28,11 +27,11 @@ type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
 	// Catalog is the published workflow catalog every rpc delegates to.
-	Catalog workflowcatalog.Service
+	Catalog Catalog
 	// Gate answers whether an org holds Reliant Engine (the same gate
 	// engine_run asks). nil refuses every rpc.
 	// forge:optional-dep
-	Gate featuregate.Gate
+	Gate Gate
 	// Orgs names the org a request acts in (orgs.Resolver.ActingOrg). nil
 	// refuses every rpc.
 	// forge:optional-dep

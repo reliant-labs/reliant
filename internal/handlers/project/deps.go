@@ -80,13 +80,10 @@ type Repository interface {
 	// no org with their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
 	CreateProject(ctx context.Context, project *db.Project) error
-	GetProjectByPathAndUser(ctx context.Context, path, userID string) (*db.Project, error)
-	GetProjectByRemoteURLAndUser(ctx context.Context, remoteURL, userID string) (*db.Project, error)
 	ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error)
 	UpdateProject(ctx context.Context, project *db.Project, userID string) error
 	SetProjectForgeName(ctx context.Context, id, userID, forgeProjectName string) (bool, error)
 	TouchProject(ctx context.Context, id string, userID string) error
-	DeleteProject(ctx context.Context, id string, userID string) error
 	UpsertProjectDaemon(ctx context.Context, projectID, daemonID, path string, defaultBranch *string) error
 	// RecordObservedProjectDaemonInScope records a checkout the platform
 	// made or found, only while the project is in the machine's scope
@@ -101,7 +98,6 @@ type Repository interface {
 	// GetDaemon completes projectcheckout.Reader: whose machine an install
 	// is, and what to call it in a sentence.
 	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
-	DeleteProjectDaemon(ctx context.Context, projectID, daemonID string) error
 	// BeginCheckoutTeardown and SettleCheckoutTeardown record a remove or
 	// reclone of a checkout by the op id its machine acknowledges.
 	BeginCheckoutTeardown(ctx context.Context, projectID, daemonID, kind, path string, guard func(ctx context.Context) error) (*db.CheckoutTeardown, error)

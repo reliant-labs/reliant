@@ -17,6 +17,11 @@ import (
 type stubRepo struct {
 	*project.MockRepository
 	GetProjectFunc func(ctx context.Context, id string) (*db.Project, error)
+	// DeleteProjectDaemonFunc observes the checkout row a settled remove
+	// deletes: the fixture's SettleCheckoutTeardown calls it, as the store's
+	// settle deletes the row in the same transaction. Repository has no
+	// DeleteProjectDaemon of its own; the handlers never delete the row.
+	DeleteProjectDaemonFunc func(ctx context.Context, projectID, daemonID string) error
 }
 
 func (r *stubRepo) GetProject(ctx context.Context, id string) (*db.Project, error) {

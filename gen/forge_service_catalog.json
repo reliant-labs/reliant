@@ -686,6 +686,7 @@
         "UserUpdateHub",
         "Vault",
         "WebhookRelay",
+        "WebhookoutSender",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -26677,7 +26678,7 @@
           "output": "reliant.v1.GetWorkflowTemplateResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -26817,7 +26818,7 @@
           "output": "reliant.v1.ListCrmConnectorsResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -26977,7 +26978,7 @@
           "output": "reliant.v1.ListWorkflowTemplatesResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -28848,7 +28849,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListWorkflowTemplatesRequest",
             "OutputTypeFQ": "reliant.v1.ListWorkflowTemplatesResponse",
             "InputProtoFile": "reliant/v1/gtm_workflows.proto",
@@ -28860,7 +28862,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding the defaults first."
+            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding the defaults first. Declared NO_SIDE_EFFECTS though that read\nseeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO\nNOTHING, and a refresh only moves a still-seeded row to the newer seed),\nand no reliant client enables Connect's useHttpGet."
           },
           {
             "Name": "GetWorkflowTemplate",
@@ -28870,7 +28872,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetWorkflowTemplateRequest",
             "OutputTypeFQ": "reliant.v1.GetWorkflowTemplateResponse",
             "InputProtoFile": "reliant/v1/gtm_workflows.proto",
@@ -28882,7 +28885,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "GetWorkflowTemplate returns one template by key, seeding as\nListWorkflowTemplates does."
+            "Description": "GetWorkflowTemplate returns one template by key, seeding as\nListWorkflowTemplates does (NO_SIDE_EFFECTS for the same reason)."
           },
           {
             "Name": "UpsertWorkflowTemplate",
@@ -29743,7 +29746,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListCrmConnectorsRequest",
             "OutputTypeFQ": "reliant.v1.ListCrmConnectorsResponse",
             "InputProtoFile": "reliant/v1/gtm_crm.proto",
@@ -29755,7 +29759,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default connectors, disabled"
             },
-            "Description": "ListCrmConnectors lists the org's CRM connectors by name, seeding the\ndefaults (disabled) first."
+            "Description": "ListCrmConnectors lists the org's CRM connectors by name, seeding the\ndefaults (disabled) first. Declared NO_SIDE_EFFECTS though that read\nseeds them, as ListChannels: the seed is idempotent (ON CONFLICT DO\nNOTHING) and no reliant client enables Connect's useHttpGet."
           },
           {
             "Name": "UpsertCrmConnector",
@@ -86933,7 +86937,7 @@
           "output": "reliant.v1.ListWorktreesResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -87148,7 +87152,8 @@
             "AuthRequired": true,
             "Errors": null,
             "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListWorktreesRequest",
             "OutputTypeFQ": "reliant.v1.ListWorktreesResponse",
             "InputProtoFile": "reliant/v1/worktree.proto",
@@ -87157,7 +87162,8 @@
             "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "Activity": {
               "Mutating": false
-            }
+            },
+            "Description": "Declared NO_SIDE_EFFECTS though that repair writes: it creates the main\nworktree only for a project with none (archived included) and re-lists\nafter a concurrent insert, so a repeat converges on the same rows, and no\nreliant client enables Connect's useHttpGet."
           },
           {
             "Name": "ListArchivedWorktrees",
@@ -93405,7 +93411,7 @@
     {
       "consumer": "Catalog",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -94441,7 +94447,7 @@
     {
       "consumer": "EngineEndUser",
       "field": "EndUsers",
-      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EndUsers",
       "methods": [],
       "candidates": [
         "Endusers"
@@ -94576,7 +94582,7 @@
     {
       "consumer": "EngineRun",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -94641,7 +94647,7 @@
     {
       "consumer": "EngineWebhookEndpoint",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -94681,7 +94687,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Catalog",
-      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Catalog",
       "methods": [],
       "candidates": [
         "Workflowcatalog"
@@ -94694,7 +94700,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -95761,7 +95767,7 @@
     {
       "consumer": "OrgProviderAccount",
       "field": "Seats",
-      "interface": "github.com/reliant-labs/reliant/internal/seatmatch.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/org_provider_account.Seats",
       "methods": [],
       "candidates": [
         "Seatmatch"
@@ -96483,7 +96489,7 @@
     {
       "consumer": "ProviderAccount",
       "field": "Chats",
-      "interface": "github.com/reliant-labs/reliant/internal/chataccess.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Chats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -97870,6 +97876,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "WebhookSender",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "methods": [],
+      "candidates": [
+        "WebhookoutSender"
+      ],
+      "providers": [
+        "WebhookoutSender"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "WriteLedger",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
       "methods": [],
@@ -98285,7 +98304,7 @@
     {
       "consumer": "Trigger",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
