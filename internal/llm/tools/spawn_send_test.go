@@ -58,7 +58,7 @@ func seedSpawnRelationship(
 	case db.ThreadStatusCancelled:
 		wfStatus = db.Cancelled()
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, Status: wfStatus, CreatedAt: now,
 	}))
