@@ -136,9 +136,11 @@ describe("ReleasesBlendedPage", () => {
     expect(state.dora.at(-1)).toEqual({ orgId: "org-1", projectIds: ["shop", "blog"], envIds: ["shop-prod", "blog-prod"] });
   });
 
-  it("names the undeployed app in the notes and never asks to select one project", async () => {
+  it("names the undeployed app on its pill and never asks to select one project", async () => {
     render(<ReleasesBlendedPage page={{ kind: "releases" }} apps={APPS} mode="many" />);
-    expect(await screen.findByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // A muted pill that says so (Console/severalProjects.tsx ProjectFilter), not a notes line repeating it.
+    expect(await screen.findByTestId("project-filter-docs")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
 

@@ -74,6 +74,8 @@
         "LLMUsageRetention",
         "Llmusage",
         "MCP",
+        "Memories",
+        "Memory",
         "Message",
         "Messagewrite",
         "ModelEndpoint",
@@ -325,6 +327,13 @@
         {
           "component": "MCP",
           "service": "reliant.v1.MCPService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "Memories",
+          "service": "reliant.v1.MemoryService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -49901,6 +49910,1461 @@
       }
     },
     {
+      "name": "reliant.v1.MemoryService",
+      "proto_file": "reliant/v1/memory.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.MemoryService/ListMemories",
+          "name": "ListMemories",
+          "input": "reliant.v1.ListMemoriesRequest",
+          "output": "reliant.v1.ListMemoriesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/ListReviewCandidates",
+          "name": "ListReviewCandidates",
+          "input": "reliant.v1.ListReviewCandidatesRequest",
+          "output": "reliant.v1.ListReviewCandidatesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/MarkReviewShown",
+          "name": "MarkReviewShown",
+          "input": "reliant.v1.MarkReviewShownRequest",
+          "output": "reliant.v1.MarkReviewShownResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/Recall",
+          "name": "Recall",
+          "input": "reliant.v1.RecallMemoriesRequest",
+          "output": "reliant.v1.RecallMemoriesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/Remember",
+          "name": "Remember",
+          "input": "reliant.v1.RememberMemoryRequest",
+          "output": "reliant.v1.RememberMemoryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/ResolveReview",
+          "name": "ResolveReview",
+          "input": "reliant.v1.ResolveReviewRequest",
+          "output": "reliant.v1.ResolveReviewResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/Revise",
+          "name": "Revise",
+          "input": "reliant.v1.ReviseMemoryRequest",
+          "output": "reliant.v1.ReviseMemoryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "MemoryService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "Recall",
+            "InputType": "RecallMemoriesRequest",
+            "OutputType": "RecallMemoriesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RecallMemoriesRequest",
+            "OutputTypeFQ": "reliant.v1.RecallMemoriesResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a search; memory records its own use of each fact (memory_uses), and a person's reads are not project history"
+            },
+            "Description": "Recall searches the facts (and, with include_episodes, the past\nthreads) the caller may read, best first. Words are OR'ed. Each fact\nreturned counts as used; in a chat's thread the turn's uses are recorded."
+          },
+          {
+            "Name": "Remember",
+            "InputType": "RememberMemoryRequest",
+            "OutputType": "RememberMemoryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RememberMemoryRequest",
+            "OutputTypeFQ": "reliant.v1.RememberMemoryResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "memory keeps each fact's provenance itself (memory_sources); a personal fact's existence is not an org's activity"
+            },
+            "Description": "Remember writes one fact and returns it as stored: check its status. The\nsame fact already live (same scope, namespace and content) or written\nunder the same idempotency_key comes back instead, with a new source."
+          },
+          {
+            "Name": "Revise",
+            "InputType": "ReviseMemoryRequest",
+            "OutputType": "ReviseMemoryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ReviseMemoryRequest",
+            "OutputTypeFQ": "reliant.v1.ReviseMemoryResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "memory keeps each fact's provenance and supersede history itself (memory_sources)"
+            },
+            "Description": "Revise changes one fact: confirm, supersede (new text, a new version),\nmove (another namespace, a new version), retire, approve or reject.\nRetiring a retired fact, or approving an approved one, changes nothing."
+          },
+          {
+            "Name": "ListMemories",
+            "InputType": "ListMemoriesRequest",
+            "OutputType": "ListMemoriesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListMemoriesRequest",
+            "OutputTypeFQ": "reliant.v1.ListMemoriesResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListMemories pages the facts the caller may read, newest first (or by\nrelevance with a query, every word required).\n\nscope, never through generated CRUD."
+          },
+          {
+            "Name": "ListReviewCandidates",
+            "InputType": "ListReviewCandidatesRequest",
+            "OutputType": "ListReviewCandidatesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListReviewCandidatesRequest",
+            "OutputTypeFQ": "reliant.v1.ListReviewCandidatesResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListReviewCandidates is the weekly memory review: whether it is due on\nlocal_date and what to look at, capped and ordered. force answers on any\nday (the Memory page's Review tab)."
+          },
+          {
+            "Name": "ResolveReview",
+            "InputType": "ResolveReviewRequest",
+            "OutputType": "ResolveReviewResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ResolveReviewRequest",
+            "OutputTypeFQ": "reliant.v1.ResolveReviewResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "memory records each review decision as a source of kind review on the fact (memory_sources)"
+            },
+            "Description": "ResolveReview applies the caller's decision to one review item. It is\nidempotent: a decision already applied changes nothing (changed false)."
+          },
+          {
+            "Name": "MarkReviewShown",
+            "InputType": "MarkReviewShownRequest",
+            "OutputType": "MarkReviewShownResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.MarkReviewShownRequest",
+            "OutputTypeFQ": "reliant.v1.MarkReviewShownResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a delivery receipt for the caller's own weekly review, not a change anyone else sees"
+            },
+            "Description": "MarkReviewShown records that the review for local_date reached the\ncaller, so it is not shown again that week. Idempotent; never moves back."
+          }
+        ],
+        "ProtoFile": "reliant/v1/memory.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ListMemoriesRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "namespaces",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "scopes",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "kinds",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "statuses",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "query",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "offset",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListMemoriesResponse": [
+            {
+              "Name": "memories",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            },
+            {
+              "Name": "next_offset",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListReviewCandidatesRequest": [
+            {
+              "Name": "local_date",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "force",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "max_items",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListReviewCandidatesResponse": [
+            {
+              "Name": "due",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "skip_reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "paused_since",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "items",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemoryReviewItem"
+            },
+            {
+              "Name": "totals",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemoryReviewTotal"
+            }
+          ],
+          "MarkReviewShownRequest": [
+            {
+              "Name": "local_date",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "MarkReviewShownResponse": null,
+          "RecallMemoriesRequest": [
+            {
+              "Name": "query",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "thread_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "namespaces",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kinds",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "scopes",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "include_episodes",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "since",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "RecallMemoriesResponse": [
+            {
+              "Name": "memories",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            },
+            {
+              "Name": "episodes",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemoryEpisode"
+            }
+          ],
+          "RememberMemoryRequest": [
+            {
+              "Name": "subject",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "body",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "scope",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "namespace",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "thread_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "message_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "repo_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tags",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "citations",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemoryCitation"
+            },
+            {
+              "Name": "supersedes",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "valid_from",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "valid_to",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "expires_at",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "google.protobuf.Timestamp"
+            },
+            {
+              "Name": "idempotency_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RememberMemoryResponse": [
+            {
+              "Name": "memory",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            }
+          ],
+          "ResolveReviewRequest": [
+            {
+              "Name": "item_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "action",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_subject",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_body",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ResolveReviewResponse": [
+            {
+              "Name": "facts",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            },
+            {
+              "Name": "changed",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ReviseMemoryRequest": [
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "action",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_subject",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_body",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "namespace",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "thread_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ReviseMemoryResponse": [
+            {
+              "Name": "memory",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.ListMemoriesRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "namespaces",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "scopes",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryScope",
+              "repeated": true
+            },
+            {
+              "name": "kinds",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryKind",
+              "repeated": true
+            },
+            {
+              "name": "statuses",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryStatus",
+              "repeated": true
+            },
+            {
+              "name": "query",
+              "kind": "string",
+              "validate": {
+                "max_len": 1000
+              }
+            },
+            {
+              "name": "limit",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            },
+            {
+              "name": "offset",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            }
+          ],
+          "reliant.v1.ListMemoriesResponse": [
+            {
+              "name": "memories",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory",
+              "repeated": true
+            },
+            {
+              "name": "next_offset",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListReviewCandidatesRequest": [
+            {
+              "name": "local_date",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            },
+            {
+              "name": "force",
+              "kind": "bool"
+            },
+            {
+              "name": "max_items",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "100"
+              }
+            }
+          ],
+          "reliant.v1.ListReviewCandidatesResponse": [
+            {
+              "name": "due",
+              "kind": "bool"
+            },
+            {
+              "name": "skip_reason",
+              "kind": "string"
+            },
+            {
+              "name": "paused_since",
+              "kind": "string"
+            },
+            {
+              "name": "items",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryReviewItem",
+              "repeated": true
+            },
+            {
+              "name": "totals",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryReviewTotal",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.MarkReviewShownRequest": [
+            {
+              "name": "local_date",
+              "kind": "string",
+              "validate": {
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              }
+            }
+          ],
+          "reliant.v1.MarkReviewShownResponse": [],
+          "reliant.v1.Memory": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "scope",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryScope"
+            },
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "owner_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "repo_key",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryKind"
+            },
+            {
+              "name": "subject",
+              "kind": "string"
+            },
+            {
+              "name": "body",
+              "kind": "string"
+            },
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryStatus"
+            },
+            {
+              "name": "pinned",
+              "kind": "bool"
+            },
+            {
+              "name": "author_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryAuthorKind"
+            },
+            {
+              "name": "approved_by",
+              "kind": "string"
+            },
+            {
+              "name": "approved_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "untrusted",
+              "kind": "bool"
+            },
+            {
+              "name": "confidence",
+              "kind": "double"
+            },
+            {
+              "name": "valid_from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "valid_to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "retired_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "superseded_by",
+              "kind": "string"
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_used_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "use_count",
+              "kind": "int32"
+            },
+            {
+              "name": "last_verified_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_reviewed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "citations",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryCitation",
+              "repeated": true
+            },
+            {
+              "name": "sources",
+              "kind": "message",
+              "type_name": "reliant.v1.MemorySource",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.MemoryCitation": [
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "ref",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "verification",
+              "kind": "string"
+            },
+            {
+              "name": "verified_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.MemoryEpisode": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "summary",
+              "kind": "string"
+            },
+            {
+              "name": "outcome",
+              "kind": "string"
+            },
+            {
+              "name": "started_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "ended_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.MemoryReviewItem": [
+            {
+              "name": "key",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryReviewKind"
+            },
+            {
+              "name": "facts",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory",
+              "repeated": true
+            },
+            {
+              "name": "detail",
+              "kind": "string"
+            },
+            {
+              "name": "actions",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryReviewAction",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.MemoryReviewTotal": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryReviewKind"
+            },
+            {
+              "name": "count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.MemorySource": [
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "message_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "excerpt",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.RecallMemoriesRequest": [
+            {
+              "name": "query",
+              "kind": "string",
+              "validate": {
+                "max_len": 1000
+              }
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "namespaces",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "kinds",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryKind",
+              "repeated": true
+            },
+            {
+              "name": "scopes",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryScope",
+              "repeated": true
+            },
+            {
+              "name": "include_episodes",
+              "kind": "bool"
+            },
+            {
+              "name": "since",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "limit",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "20"
+              }
+            }
+          ],
+          "reliant.v1.RecallMemoriesResponse": [
+            {
+              "name": "memories",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory",
+              "repeated": true
+            },
+            {
+              "name": "episodes",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryEpisode",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.RememberMemoryRequest": [
+            {
+              "name": "subject",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            },
+            {
+              "name": "body",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 2000
+              }
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryKind"
+            },
+            {
+              "name": "scope",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryScope"
+            },
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            },
+            {
+              "name": "message_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "repo_key",
+              "kind": "string"
+            },
+            {
+              "name": "tags",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "citations",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryCitation",
+              "repeated": true
+            },
+            {
+              "name": "supersedes",
+              "kind": "string"
+            },
+            {
+              "name": "valid_from",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "valid_to",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "expires_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "idempotency_key",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.RememberMemoryResponse": [
+            {
+              "name": "memory",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory"
+            }
+          ],
+          "reliant.v1.ResolveReviewRequest": [
+            {
+              "name": "item_key",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            },
+            {
+              "name": "action",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryReviewAction"
+            },
+            {
+              "name": "new_subject",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "new_body",
+              "kind": "string",
+              "validate": {
+                "max_len": 2000
+              }
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ResolveReviewResponse": [
+            {
+              "name": "facts",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory",
+              "repeated": true
+            },
+            {
+              "name": "changed",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ReviseMemoryRequest": [
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "action",
+              "kind": "enum",
+              "type_name": "reliant.v1.ReviseMemoryAction"
+            },
+            {
+              "name": "new_subject",
+              "kind": "string",
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "new_body",
+              "kind": "string",
+              "validate": {
+                "max_len": 2000
+              }
+            },
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "reason",
+              "kind": "string",
+              "validate": {
+                "max_len": 500
+              }
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "thread_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ReviseMemoryResponse": [
+            {
+              "name": "memory",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.ListMemoriesRequest": "reliant/v1/memory.proto",
+          "reliant.v1.ListMemoriesResponse": "reliant/v1/memory.proto",
+          "reliant.v1.ListReviewCandidatesRequest": "reliant/v1/memory.proto",
+          "reliant.v1.ListReviewCandidatesResponse": "reliant/v1/memory.proto",
+          "reliant.v1.MarkReviewShownRequest": "reliant/v1/memory.proto",
+          "reliant.v1.MarkReviewShownResponse": "reliant/v1/memory.proto",
+          "reliant.v1.Memory": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryCitation": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryEpisode": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryReviewItem": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryReviewTotal": "reliant/v1/memory.proto",
+          "reliant.v1.MemorySource": "reliant/v1/memory.proto",
+          "reliant.v1.RecallMemoriesRequest": "reliant/v1/memory.proto",
+          "reliant.v1.RecallMemoriesResponse": "reliant/v1/memory.proto",
+          "reliant.v1.RememberMemoryRequest": "reliant/v1/memory.proto",
+          "reliant.v1.RememberMemoryResponse": "reliant/v1/memory.proto",
+          "reliant.v1.ResolveReviewRequest": "reliant/v1/memory.proto",
+          "reliant.v1.ResolveReviewResponse": "reliant/v1/memory.proto",
+          "reliant.v1.ReviseMemoryRequest": "reliant/v1/memory.proto",
+          "reliant.v1.ReviseMemoryResponse": "reliant/v1/memory.proto"
+        },
+        "Enums": {
+          "reliant.v1.MemoryAuthorKind": [
+            "MEMORY_AUTHOR_KIND_UNSPECIFIED",
+            "MEMORY_AUTHOR_KIND_USER",
+            "MEMORY_AUTHOR_KIND_AGENT",
+            "MEMORY_AUTHOR_KIND_CONSOLIDATOR",
+            "MEMORY_AUTHOR_KIND_IMPORT"
+          ],
+          "reliant.v1.MemoryKind": [
+            "MEMORY_KIND_UNSPECIFIED",
+            "MEMORY_KIND_PREFERENCE",
+            "MEMORY_KIND_FACT",
+            "MEMORY_KIND_DECISION",
+            "MEMORY_KIND_FEEDBACK",
+            "MEMORY_KIND_POINTER",
+            "MEMORY_KIND_NOTE",
+            "MEMORY_KIND_GOTCHA"
+          ],
+          "reliant.v1.MemoryReviewAction": [
+            "MEMORY_REVIEW_ACTION_UNSPECIFIED",
+            "MEMORY_REVIEW_ACTION_KEEP",
+            "MEMORY_REVIEW_ACTION_RETIRE",
+            "MEMORY_REVIEW_ACTION_EDIT",
+            "MEMORY_REVIEW_ACTION_KEEP_A",
+            "MEMORY_REVIEW_ACTION_KEEP_B",
+            "MEMORY_REVIEW_ACTION_KEEP_BOTH",
+            "MEMORY_REVIEW_ACTION_MERGE",
+            "MEMORY_REVIEW_ACTION_APPROVE",
+            "MEMORY_REVIEW_ACTION_REJECT"
+          ],
+          "reliant.v1.MemoryReviewKind": [
+            "MEMORY_REVIEW_KIND_UNSPECIFIED",
+            "MEMORY_REVIEW_KIND_CONFLICT",
+            "MEMORY_REVIEW_KIND_STALE_CITATION",
+            "MEMORY_REVIEW_KIND_DUPLICATE",
+            "MEMORY_REVIEW_KIND_UNUSED",
+            "MEMORY_REVIEW_KIND_PROPOSAL"
+          ],
+          "reliant.v1.MemoryScope": [
+            "MEMORY_SCOPE_UNSPECIFIED",
+            "MEMORY_SCOPE_USER",
+            "MEMORY_SCOPE_PROJECT",
+            "MEMORY_SCOPE_REPO",
+            "MEMORY_SCOPE_ORG"
+          ],
+          "reliant.v1.MemoryStatus": [
+            "MEMORY_STATUS_UNSPECIFIED",
+            "MEMORY_STATUS_CANDIDATE",
+            "MEMORY_STATUS_ACTIVE",
+            "MEMORY_STATUS_SUPERSEDED",
+            "MEMORY_STATUS_RETIRED",
+            "MEMORY_STATUS_REJECTED"
+          ],
+          "reliant.v1.ReviseMemoryAction": [
+            "REVISE_MEMORY_ACTION_UNSPECIFIED",
+            "REVISE_MEMORY_ACTION_CONFIRM",
+            "REVISE_MEMORY_ACTION_SUPERSEDE",
+            "REVISE_MEMORY_ACTION_MOVE",
+            "REVISE_MEMORY_ACTION_RETIRE",
+            "REVISE_MEMORY_ACTION_APPROVE",
+            "REVISE_MEMORY_ACTION_REJECT"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.MemoryAuthorKind": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.MemoryKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "reliant.v1.MemoryReviewAction": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "reliant.v1.MemoryReviewKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.MemoryScope": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.MemoryStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.ReviseMemoryAction": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.MemoryAuthorKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryAuthorKind"
+          },
+          "reliant.v1.MemoryKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryKind"
+          },
+          "reliant.v1.MemoryReviewAction": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryReviewAction"
+          },
+          "reliant.v1.MemoryReviewKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryReviewKind"
+          },
+          "reliant.v1.MemoryScope": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryScope"
+          },
+          "reliant.v1.MemoryStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryStatus"
+          },
+          "reliant.v1.ReviseMemoryAction": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ReviseMemoryAction"
+          }
+        },
+        "CodegenName": "Memories"
+      }
+    },
+    {
       "name": "reliant.v1.MessageService",
       "proto_file": "reliant/v1/message.proto",
       "methods": [
@@ -91129,6 +92593,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "Memories",
+      "name": "Memories",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/memories.Service",
+      "source": {
+        "path": "internal/handlers/memories/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Memory",
       "name": "Memory",
       "kind": "component",
@@ -95538,6 +97014,30 @@
       ],
       "providers": [
         "JetStream"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Memories",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.ChatRows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Memories",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
       ],
       "resolution": "composition_expression"
     },
