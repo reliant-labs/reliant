@@ -109,9 +109,11 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		checkRecipients(in.EmailTo),
 		checkEmailFields(in.Format, in.EmailTo, in.EmailSubject),
 		checkPublishPRURL(in.Format, in.PublishPRURL),
+		checkLen("idempotency_key", strings.TrimSpace(in.IdempotencyKey), 0, MaxIdempotencyKeyLen),
 	); err != nil {
 		return Item{}, err
 	}
+	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
 	if in.FollowUpOfItemID == "" && in.FollowUpAfterDays != 0 {
 		return Item{}, invalid("follow_up_after_days", "only a follow-up (follow_up_of_item_id) has days")
 	}
@@ -124,6 +126,17 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	now := s.now()
 	var out Item
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
+		if in.IdempotencyKey != "" {
+			held, err := s.store.FindItemByIdempotencyKey(ctx, actor.OrgID, in.IdempotencyKey)
+			switch {
+			case err == nil:
+				out = itemFromRow(held)
+				out.Existing = true
+				return nil
+			case !errors.Is(err, ErrNotFound):
+				return err
+			}
+		}
 		if err := firstErr(
 			s.checkCampaignLink(ctx, actor.OrgID, in.CampaignID),
 			s.checkChannelLink(ctx, actor.OrgID, in.ChannelID),
@@ -151,6 +164,8 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			PublishPrURL: strPtrOrNil(in.PublishPRURL),
 			UtmTagging:   string(in.UTMTagging),
 			EventID:      strPtrOrNil(in.EventID),
+			// Never rewritten: an update leaves it (itemUpdateCols).
+			IdempotencyKey: in.IdempotencyKey,
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
 			return err
