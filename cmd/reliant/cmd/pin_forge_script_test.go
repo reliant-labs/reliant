@@ -100,3 +100,61 @@ if args and args[0]=='build' and os.environ.get('FAIL_BUILD')=='1': sys.exit(37)
 		})
 	}
 }
+
+// TestPinForgeAcceptsTheTagOfTheCommit: `go get forge@<sha>` records a tagged
+// commit as its tag (reliant#4742: 9953ed11 was v1.37.0), which is the pinned
+// commit, not a version MVS kept from the graph; a tag of another commit still
+// fails the pin.
+func TestPinForgeAcceptsTheTagOfTheCommit(t *testing.T) {
+	testkit.Slow(t, "executes pin script with hermetic git/go/task stubs")
+	script, err := os.ReadFile("../../../scripts/pin-forge.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sha = "9953ed11d3ec46624f1383f1858603907080b136"
+	for _, tc := range []struct {
+		name, tagged string
+		fail         bool
+	}{
+		{name: "tag of the commit", tagged: sha},
+		{name: "tag of another commit", tagged: "629d4abedfa6adfc26f19b1dfcbdc806c6a306ef", fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "bin"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			write := func(name, body string, mode os.FileMode) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("pin.sh", string(script), 0755)
+			write("go.mod", "module fixture\nrequire (\n github.com/reliant-labs/forge v1.37.0\n)\n", 0644)
+			write("forge.yaml", "forge_version: old\n", 0644)
+			// ls-remote answers only the peeled tag the script asks for.
+			write("bin/git", "#!/bin/sh\ncase \"$1\" in rev-parse) printf '%s\\n' \"$FIXTURE\";; ls-remote) for r in \"$@\"; do [ \"$r\" = 'refs/tags/v1.37.0^{}' ] && printf '%s\\t%s\\n' \"$TAGGED\" \"$r\"; done; :;; status) :;; *) exit 19;; esac\n", 0755)
+			write("bin/go", "#!/bin/sh\n[ \"$1 $2\" = 'env GOFLAGS' ] && echo -trimpath\nexit 0\n", 0755)
+			write("bin/task", "#!/bin/sh\nexit 0\n", 0755)
+			cmd := exec.Command("bash", filepath.Join(dir, "pin.sh"), sha)
+			for _, e := range os.Environ() {
+				if !strings.HasPrefix(e, "PIN_BUILD_PACKAGES=") && !strings.HasPrefix(e, "GOFLAGS=") {
+					cmd.Env = append(cmd.Env, e)
+				}
+			}
+			cmd.Env = append(cmd.Env, "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "FIXTURE="+dir, "TAGGED="+tc.tagged)
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.fail {
+				t.Fatalf("exit=%v want fail=%v output=%s", err, tc.fail, out)
+			}
+			yaml, err := os.ReadFile(filepath.Join(dir, "forge.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pinned := strings.Contains(string(yaml), "forge_version: v1.37.0"); pinned == tc.fail {
+				t.Fatalf("forge.yaml=%q after fail=%v: output=%s", yaml, tc.fail, out)
+			}
+		})
+	}
+}
