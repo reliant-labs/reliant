@@ -22,8 +22,12 @@ import {
   GtmProspectImportRowSchema,
   GtmProspectOutcome,
   GtmProspectStatus,
+  GtmWorkAttemptSchema,
+  GtmWorkState,
+  GtmWorkSubjectKind,
   type AddContactsToCampaignRequest,
   type DeleteContactRequest,
+  type ResetWorkAttemptRequest,
   type ImportContactsCSVRequest,
   type SetCampaignContactStatusRequest,
 } from "@/gen/reliant/v1/gtm_prospects_pb";
@@ -252,6 +256,29 @@ describe("ProspectsPanel", () => {
     expect(within(within(result).getByTestId("gtm-import-failed")).getByText('Not a valid email address: "nope"')).toBeInTheDocument();
     expect(result).not.toHaveTextContent("a bare email address");
     expect(within(result).getByText("Line 3")).toBeInTheDocument();
+  });
+
+  it("shows what the workflows remember about a contact, and lets a person unblock one", async () => {
+    const blocked = create(GtmWorkAttemptSchema, { workflowKey: "teardown-outreach", subjectKind: GtmWorkSubjectKind.CONTACT, subjectId: "ana", state: GtmWorkState.BLOCKED, attempts: 3, lastError: "no public site" });
+    const failed = create(GtmWorkAttemptSchema, { workflowKey: "follow-up-sender", subjectKind: GtmWorkSubjectKind.CONTACT, subjectId: "ana", state: GtmWorkState.FAILED, attempts: 2 });
+    const done = create(GtmWorkAttemptSchema, { workflowKey: "rebuild-outreach", subjectKind: GtmWorkSubjectKind.CONTACT, subjectId: "ana", state: GtmWorkState.DONE });
+    const remembered = { ...ana, workAttempts: [blocked, failed, done], sourceRefDuplicateOf: "ana-0" };
+    const reset = vi.fn((_: ResetWorkAttemptRequest) => ({}));
+    render({
+      "GtmService.ListContacts": () => ({ contacts: [remembered, ben] }),
+      "GtmService.ResetWorkAttempt": (req: unknown) => reset(req as ResetWorkAttemptRequest),
+    });
+    const r = await row("Ana Reyes");
+    expect(within(r).getByText("Teardown outreach: blocked")).toBeInTheDocument();
+    expect(within(r).getByText("Follow up sender: tried 2×")).toBeInTheDocument();
+    expect(within(r).queryByText(/Rebuild outreach/)).not.toBeInTheDocument();
+    expect(within(r).getByText("Possible duplicate")).toBeInTheDocument();
+    expect(within(await row("Ben Ito")).queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    fireEvent.click(within(r).getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(reset).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, workflowKey: "teardown-outreach", subjectKind: GtmWorkSubjectKind.CONTACT, subjectId: "ana" })),
+    );
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("Teardown outreach may try Ana Reyes again"));
   });
 
   it("deletes a contact, suppressing its address when asked", async () => {

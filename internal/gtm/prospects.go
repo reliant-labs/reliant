@@ -4,6 +4,8 @@ package gtm
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -125,6 +127,9 @@ var (
 	// ErrContactExists is a contact address the org already holds
 	// (AlreadyExists).
 	ErrContactExists = svcerr.AlreadyExists("a contact with this email address already exists")
+	// ErrContactSourceRefExists is a source key (source and source_ref)
+	// another contact of the org holds (AlreadyExists).
+	ErrContactSourceRefExists = svcerr.AlreadyExists("a contact with this source and source_ref already exists")
 	// ErrContactSuppressed is an email-type item saved or sent for a
 	// contact on the org's suppression list, by its address or its
 	// account's domain (FailedPrecondition): nothing is drafted or sent to
@@ -185,6 +190,13 @@ type Contact struct {
 	AccountDomain string
 	// Campaign is the contact in the campaign a list named; nil otherwise.
 	Campaign *CampaignContact
+	// SourceRefDuplicateOf is the older contact with the same source key,
+	// for a duplicate found when the key became unique (a person merges
+	// them); "" otherwise.
+	SourceRefDuplicateOf string
+	// WorkAttempts are the contact's rows in GTM workflows' ledgers
+	// (work.go), by workflow key.
+	WorkAttempts []WorkAttempt
 }
 
 // CampaignContact is a contact in a campaign.
@@ -403,7 +415,7 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 		checkURL("website", in.Website),
 		checkLen("notes_md", in.NotesMD, 0, MaxProspectTextLen),
 		checkLen("research_md", in.ResearchMD, 0, MaxProspectTextLen),
-		checkLen("source_ref", in.SourceRef, 0, maxSourceRefLen),
+		checkLen("source_ref", NormalizeSourceRef(in.SourceRef), 0, maxSourceRefLen),
 		checkURL("source_url", in.SourceURL),
 		checkCRM(in.CRMSystem, in.CRMID),
 	); err != nil {
@@ -445,7 +457,7 @@ func (s *service) UpsertAccount(ctx context.Context, actor Actor, in UpsertAccou
 		}
 		row.Name, row.Domain, row.Website = strings.TrimSpace(in.Name), domain, in.Website
 		row.NotesMd, row.ResearchMd = in.NotesMD, in.ResearchMD
-		row.SourceRef, row.SourceURL = in.SourceRef, in.SourceURL
+		row.SourceRef, row.SourceURL = NormalizeSourceRef(in.SourceRef), in.SourceURL
 		if in.CRMSystem != nil {
 			row.CrmSystem = *in.CRMSystem
 		}
@@ -572,12 +584,21 @@ func (s *service) contactsOut(ctx context.Context, orgID, campaignID string, row
 	if err != nil {
 		return nil, err
 	}
+	work := map[string][]WorkAttempt{}
+	attempts, err := s.store.ListSubjectWorkAttempts(ctx, orgID, WorkSubjectContact, contactIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range attempts {
+		work[a.SubjectID] = append(work[a.SubjectID], workAttemptFromRow(a))
+	}
 	for _, r := range rows {
 		var acct *store.GtmAccount
 		if r.AccountID != nil {
 			acct = accounts[*r.AccountID]
 		}
 		c := contactFromRow(r, acct, sup)
+		c.WorkAttempts = work[r.ID]
 		if l, ok := links[r.ID]; ok {
 			cc := campaignContactFromRow(l)
 			c.Campaign = &cc
@@ -638,7 +659,7 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 		return UpsertContactResult{}, err
 	}
 	if err := firstErr(checkContactFields(in.Name, in.Title, email, in.LinkedInURL, in.Segment, in.NotesMD, in.ResearchMD),
-		checkLen("source_ref", in.SourceRef, 0, maxSourceRefLen),
+		checkLen("source_ref", NormalizeSourceRef(in.SourceRef), 0, maxSourceRefLen),
 		checkURL("source_url", in.SourceURL),
 		checkCRM(in.CRMSystem, in.CRMID),
 	); err != nil {
@@ -685,7 +706,12 @@ func (s *service) UpsertContact(ctx context.Context, actor Actor, in UpsertConta
 		row.Name, row.Title, row.Email = strings.TrimSpace(in.Name), strings.TrimSpace(in.Title), email
 		row.LinkedinURL, row.Segment = in.LinkedInURL, in.Segment
 		row.NotesMd, row.ResearchMd = in.NotesMD, in.ResearchMD
-		row.SourceRef, row.SourceURL = in.SourceRef, in.SourceURL
+		// A key stored before normalization keeps its stored form when it
+		// is the same key: the unique index holds whichever form is there.
+		if ref := NormalizeSourceRef(in.SourceRef); ref != NormalizeSourceRef(row.SourceRef) {
+			row.SourceRef = ref
+		}
+		row.SourceURL = in.SourceURL
 		if in.CRMSystem != nil {
 			row.CrmSystem = *in.CRMSystem
 		}
@@ -770,6 +796,10 @@ func (s *service) DeleteContact(ctx context.Context, actor Actor, in DeleteConta
 				return err
 			}
 			out.SuppressedEntry = entry
+		}
+		// The workflows' ledgers name it too: its rows go with it.
+		if err := s.store.DeleteSubjectWorkAttempts(ctx, actor.OrgID, WorkSubjectContact, in.ID); err != nil {
+			return err
 		}
 		return s.notFound(ctx, s.store.DeleteContact(ctx, actor.OrgID, in.ID), "contact", in.ID)
 	})
@@ -1314,7 +1344,7 @@ func contactFromRow(r *store.GtmContact, acct *store.GtmAccount, sup []*store.Gt
 		LinkedInURL: r.LinkedinURL, Segment: r.Segment, NotesMD: r.NotesMd, ResearchMD: r.ResearchMd,
 		Source: ProspectSource(r.Source), SourceRef: r.SourceRef, SourceURL: r.SourceURL, CRMSystem: r.CrmSystem, CRMID: r.CrmID,
 		Revision: r.Revision, CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		Suppressed: contactIsSuppressed(sup, r.Email, accountDomain(acct)),
+		Suppressed: contactIsSuppressed(sup, r.Email, accountDomain(acct)), SourceRefDuplicateOf: deref(r.SourceRefDuplicateOf),
 	}
 	if acct != nil {
 		c.AccountName, c.AccountDomain = acct.Name, acct.Domain
@@ -1329,4 +1359,94 @@ func campaignContactFromRow(r *store.GtmCampaignContact) CampaignContact {
 		StatusChangedByKind: ActorKindName(r.StatusChangedByKind), StatusChangedAt: r.StatusChangedAt,
 		Revision: r.Revision, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
+}
+
+// --- source keys ---
+
+// maxNormalizedRefURL is the longest URL a source_ref keeps as text; a
+// longer one is keyed by its hash.
+const maxNormalizedRefURL = maxSourceRefLen
+
+// NormalizeSourceRef is a contact's or account's source_ref as stored: trimmed,
+// and a URL (the key of a web prospect or a fundraising opportunity) in one
+// form, so two spellings of the same page are one key: scheme and host
+// lower-cased, no default port, no fragment, no trailing slash, the query
+// kept. A URL over maxSourceRefLen characters is "sha256:" and the hex
+// SHA-256 of that form. Any other ref (an Apollo id) is only trimmed.
+func NormalizeSourceRef(ref string) string {
+	ref = strings.TrimSpace(ref)
+	low := strings.ToLower(ref)
+	if !strings.HasPrefix(low, "http://") && !strings.HasPrefix(low, "https://") {
+		return ref
+	}
+	u, err := url.Parse(ref)
+	if err != nil || u.Host == "" {
+		return ref
+	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	defaultPort := (u.Scheme == "https" && u.Port() == "443") || (u.Scheme == "http" && u.Port() == "80")
+	if port := u.Port(); port != "" && !defaultPort {
+		host += ":" + port
+	}
+	u.Host, u.Fragment, u.RawFragment, u.User = host, "", "", nil
+	u.Path = strings.TrimRight(u.Path, "/")
+	u.RawPath = ""
+	out := u.String()
+	if len(out) > maxNormalizedRefURL {
+		sum := sha256.Sum256([]byte(out))
+		return "sha256:" + hex.EncodeToString(sum[:])
+	}
+	return out
+}
+
+// FilterNewProspectsInput names a source's candidate refs.
+type FilterNewProspectsInput struct {
+	Source ProspectSource
+	Refs   []string
+}
+
+// MaxProspectCandidates caps FilterNewProspects' refs.
+const MaxProspectCandidates = 500
+
+// FilterNewProspects returns those of in's refs (in their order, once each,
+// as given) that no contact of the org holds from in's source, in their
+// normalized or their given form: what a prospect finder may still research
+// and spend on. An empty ref is dropped.
+func (s *service) FilterNewProspects(ctx context.Context, actor Actor, in FilterNewProspectsInput) ([]string, error) {
+	if err := s.admit(ctx, actor); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(prospectSources, in.Source) {
+		return nil, invalid("source", "unknown source")
+	}
+	if len(in.Refs) > MaxProspectCandidates {
+		return nil, invalid("refs", fmt.Sprintf("at most %d", MaxProspectCandidates))
+	}
+	var given, lookup []string
+	for _, r := range in.Refs {
+		r = strings.TrimSpace(r)
+		if r == "" || len(r) > 2000 || slices.Contains(given, r) {
+			continue
+		}
+		given = append(given, r)
+		lookup = append(lookup, r)
+		if n := NormalizeSourceRef(r); n != r {
+			lookup = append(lookup, n)
+		}
+	}
+	if len(given) == 0 {
+		return []string{}, nil
+	}
+	held, err := s.store.StoredContactSourceRefs(ctx, actor.OrgID, in.Source, lookup)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(given))
+	for _, r := range given {
+		if !slices.Contains(held, r) && !slices.Contains(held, NormalizeSourceRef(r)) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }

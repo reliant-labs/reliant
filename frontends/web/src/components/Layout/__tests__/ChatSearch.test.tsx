@@ -22,7 +22,7 @@ vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({ data: { chats: [] } }),
 }));
 vi.mock("../../../hooks/chat-actions", () => ({ listMessages }));
-vi.mock("../../../lib/urlState/shellScopeStore", () => ({ useShellOneProject: () => null }));
+vi.mock("../../../hooks/project-group-queries", () => ({ useProjectGroups: () => ({ groups: [], available: true }) }));
 vi.mock("../../../store/chatStore", () => ({
   useChatStore: (select: (s: { activeChatId: string }) => unknown) => select({ activeChatId: "chat-1" }),
 }));
