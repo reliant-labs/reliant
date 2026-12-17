@@ -161,7 +161,7 @@ func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error
 	repo := d.DB
 	// A tool call that finds its machine away waits for it from when a
 	// gateway dropped its stream, too (toolexec.WithStreamDropWatch).
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(rowreads.Of(repo)), toolexec.WithStreamDropWatch()}
 	var cpService controlplane.Service
 	cpURL := ""
 	if cp := ControlPlaneEndpoint(d.ControlPlane); cp.Hosted() {
@@ -459,7 +459,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Temporal:          d.Temporal.Client,
 		Pause:             d.Pause,
 		Router:            d.Router,
-		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(d.DB), store.NewModelEndpointExtStore(d.DB.ORM())),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
 		// A chat started on a project group, as the api's chat service.
 		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
@@ -817,7 +817,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		MachineObserver: runMachine,
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
-		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
+		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
 			WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(repo)}),
 		// The GTM tools execute here, as an agent for the calling chat's
 		// user and org; they are feature-gated, and the domain re-checks

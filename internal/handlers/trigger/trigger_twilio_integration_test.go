@@ -152,7 +152,7 @@ func TestTwilioMessagesLaunchRunsEndToEnd(t *testing.T) {
 		}))
 		createMainWorktree(t, repo, projectID, now)
 		daemonID := uuid.NewString()
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 		conn := connectTwilio(userID, account, token)
 		created, err := svc.CreateTrigger(context.WithValue(ctx, auth.UserIDContextKey, userID),
 			connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: &reliantv1.TriggerDefinition{
