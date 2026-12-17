@@ -6,17 +6,17 @@
  * pickers — so a reader scanning for prod finds it in the same place on every
  * page.
  *
- *   1. The promotion pipeline, in `PIPELINE_ORDER`: dev → staging → prod. It
- *      reads left to right as a release travels.
- *   2. Every other long-lived environment (e2e, qa, …), by name.
+ *   1. The promotion pipeline, in `PIPELINE_ORDER`: dev → qa/e2e → staging →
+ *      preprod → canary → prod. It reads left to right as a release travels.
+ *   2. Every other long-lived environment, by name.
  *   3. Ephemeral and preview environments, by name: there can be dozens, and
  *      each lives for one pull request.
  *
  * Prod-first instead is a one-line change: reverse `PIPELINE_ORDER`.
  */
 
-/** The promotion pipeline, in the order the console lists it. */
-export const PIPELINE_ORDER: readonly string[] = ["dev", "staging", "prod"];
+/** The promotion pipeline's stages, in the order the console lists them; names sharing a stage sort by name. */
+export const PIPELINE_ORDER: readonly (readonly string[])[] = [["dev"], ["qa", "e2e"], ["staging"], ["preprod"], ["canary"], ["prod"]];
 
 /** Common spellings of the pipeline's stages, ranked as the stage. */
 const ALIASES: Readonly<Record<string, string>> = {
@@ -44,7 +44,8 @@ function rank({ name, ephemeral }: EnvOrderKey, lead: readonly string[]): [numbe
   const led = lead.indexOf(name);
   if (led >= 0) return [0, led];
   if (ephemeral) return [3, 0];
-  const stage = PIPELINE_ORDER.indexOf(ALIASES[name] ?? name);
+  const key = name.toLowerCase();
+  const stage = PIPELINE_ORDER.findIndex((names) => names.includes(ALIASES[key] ?? key));
   return stage >= 0 ? [1, stage] : [2, 0];
 }
 

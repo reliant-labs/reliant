@@ -7,8 +7,18 @@ import { describe, expect, it } from "vitest";
 import { compareEnvs, orderEnvs, orderEnvsBy, PIPELINE_ORDER } from "../envOrder";
 
 describe("orderEnvs", () => {
-  it("lists the pipeline dev → staging → prod, then the other long-lived environments by name", () => {
-    expect(orderEnvs(["prod", "qa", "dev", "e2e", "staging"])).toEqual(["dev", "staging", "prod", "e2e", "qa"]);
+  it("lists the pipeline dev → qa/e2e → staging → preprod → canary → prod, then the other long-lived environments by name", () => {
+    expect(orderEnvs(["uat", "prod", "canary", "qa", "dev", "demo", "preprod", "e2e", "staging"])).toEqual([
+      "dev",
+      "e2e",
+      "qa",
+      "staging",
+      "preprod",
+      "canary",
+      "prod",
+      "demo",
+      "uat",
+    ]);
   });
 
   it("ranks the common spellings as their stage", () => {
@@ -22,17 +32,18 @@ describe("orderEnvs", () => {
   });
 
   it("keeps one order whatever order the names arrive in", () => {
-    const expected = ["dev", "staging", "prod", "e2e"];
+    const expected = ["dev", "e2e", "staging", "prod"];
     expect(orderEnvs(["e2e", "prod", "staging", "dev"])).toEqual(expected);
     expect(orderEnvs(["staging", "dev", "e2e", "prod"])).toEqual(expected);
   });
 
   it("lets a host's explicit order lead, the rest following in the console's order", () => {
-    expect(orderEnvs(["dev", "staging", "prod", "e2e"], { lead: ["prod"] })).toEqual(["prod", "dev", "staging", "e2e"]);
+    expect(orderEnvs(["dev", "staging", "prod", "e2e"], { lead: ["prod"] })).toEqual(["prod", "dev", "e2e", "staging"]);
   });
 
   it("is the pipeline constant's order", () => {
-    expect(orderEnvs([...PIPELINE_ORDER].reverse())).toEqual([...PIPELINE_ORDER]);
+    const stages = PIPELINE_ORDER.flat();
+    expect(orderEnvs([...stages].reverse())).toEqual(PIPELINE_ORDER.flatMap((names) => [...names].sort()));
   });
 });
 
@@ -46,8 +57,8 @@ describe("orderEnvsBy", () => {
       { name: "pr-10", preview: true },
     ];
     expect(orderEnvsBy(envs, (env) => ({ name: env.name, ephemeral: env.preview })).map((env) => env.name)).toEqual([
-      "prod",
       "e2e",
+      "prod",
       "dev",
       "pr-10",
       "pr-9",

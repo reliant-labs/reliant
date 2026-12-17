@@ -32,12 +32,12 @@ describe("EnvScopeControl", () => {
     const segments = within(screen.getByTestId("env-scope"))
       .getAllByRole("button")
       .filter((button) => button.dataset.testid !== "env-scope-all");
-    expect(segments.map((button) => button.textContent)).toEqual(["dev", "staging", "prod", "e2e"]);
+    expect(segments.map((button) => button.textContent)).toEqual(["dev", "e2e", "staging", "prod"]);
     expect(screen.getByTestId("env-scope-prod")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("env-scope-dev")).toHaveAttribute("aria-pressed", "false");
     const select = screen.getByTestId<HTMLSelectElement>("env-scope-select");
     expect(select.value).toBe("prod");
-    expect([...select.options].map((option) => option.value)).toEqual(["dev", "staging", "prod", "e2e", "all"]);
+    expect([...select.options].map((option) => option.value)).toEqual(["dev", "e2e", "staging", "prod", "all"]);
   });
 
   it("lets a host's explicit order lead", () => {
