@@ -25,6 +25,8 @@ type Deps struct {
 	Repo Repository
 	// Approvals reads approvals (store.ApprovalExtStore).
 	Approvals Approvals
+	// ApprovalWrites resolves approvals (approvalwrite.Service).
+	ApprovalWrites ApprovalWriter
 	// Chats reads the chat an approval belongs to (store.ChatExtStore).
 	Chats Chats
 	// Signals delivers a resolved approval to the workflow parked on it.
@@ -74,6 +76,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Approvals == nil {
 		return fmt.Errorf("approval: Deps.Approvals is required")
+	}
+	if d.ApprovalWrites == nil {
+		return fmt.Errorf("approval: Deps.ApprovalWrites is required")
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("approval: Deps.Chats is required")

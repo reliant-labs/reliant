@@ -125,6 +125,7 @@ var gtmToolNames = []string{
 	ToolRunGtmBlogPublisher,
 	ToolParseGtmEventFeed,
 	ToolRecordGtmPublishPR,
+	ToolClaimGtmWork, ToolFinishGtmWork, ToolFilterNewGtmProspects,
 }
 
 var gtmReadTools = map[string]bool{
@@ -138,6 +139,7 @@ var gtmReadTools = map[string]bool{
 	ToolListGtmProspects: true,
 	ToolListGtmCrmOutbox: true,
 	ToolListGtmEvents:    true, ToolGetGtmEventFinderConfig: true,
+	ToolFilterNewGtmProspects: true,
 	ToolListGtmSignalMonitors: true, ToolFilterNewGtmSignals: true, ToolListGtmSignals: true,
 }
 

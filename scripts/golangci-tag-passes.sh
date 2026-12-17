@@ -42,8 +42,9 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-nested=$(git ls-files '*/go.mod' | awk -F/ '{ NF--; print }' OFS=/ | paste -sd' ' -)
-listed=$(git grep -lE '^//go:build' -- '*.go' ':(exclude,glob)**/testdata/**') || [ $? -eq 1 ] ||
+nested=$(git ls-files --cached --others --exclude-standard '*/go.mod' | awk -F/ '{ NF--; print }' OFS=/ | paste -sd' ' -)
+# Match the changed scope: tracked files and non-ignored untracked files.
+listed=$(git grep --untracked --exclude-standard -lE '^//go:build' -- '*.go' ':(exclude,glob)**/testdata/**') || [ $? -eq 1 ] ||
   { echo "golangci-tag-passes: git grep failed" >&2; exit 2; }
 files=()
 while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(printf '%s\n' "$listed" |

@@ -337,6 +337,23 @@ func TestGolangciChangedPlan(t *testing.T) {
 	}
 	sh("rm", "-r", "loose")
 
+	// Neither file is staged: cover a new tagged-only package and a new
+	// tag beside an existing package. Ignored files must not add passes.
+	write(".gitignore", "ignored/\n")
+	write("loose/l.go", "//go:build e2e\n\npackage loose\n")
+	write("kept/loose.go", "//go:build localcheck\n\npackage kept\n")
+	write("ignored/i.go", "//go:build ignoredtag\n\npackage ignored\n")
+	out = sh("bash", "scripts/golangci-changed.sh", "--base", base, "--plan")
+	for _, want := range []string{"  ./loose (--build-tags=e2e)", "  ./kept (--build-tags=localcheck)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("untracked tagged file missing %q from plan:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ignoredtag") {
+		t.Errorf("ignored tagged file was planned:\n%s", out)
+	}
+	sh("rm", "-r", "loose", "kept/loose.go", "ignored", ".gitignore")
+
 	write("README.md", "more docs\n")
 	sh("git", "add", "-A")
 	sh("git", "commit", "-qm", "docs")
