@@ -87,7 +87,7 @@ func TestSendMessage_FailedRunResetRevivesTheThreadItQueuedTo(t *testing.T) {
 	service, _, pause := newFailedSendService(repo, true)
 
 	failedAt := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusFailed, &failedAt)
+	_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusFailed, &failedAt)
 	require.NoError(t, err)
 	queueHumanMessage(t, repo, fx.chatID, fx.rootThreadID, fx.rootThreadID, "queued first", failedAt.Add(-time.Minute))
 
@@ -206,7 +206,7 @@ func TestSendMessage_FailedRunRepeatAfterQueuedRecoveryIsReplayed(t *testing.T) 
 	require.True(t, queued)
 
 	// The recovered run is open; its row has not caught up.
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Failed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Failed()))
 	temporal.status = enums.WORKFLOW_EXECUTION_STATUS_RUNNING
 
 	second, queued, err := send()

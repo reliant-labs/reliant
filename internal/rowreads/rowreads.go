@@ -170,6 +170,9 @@ type Repo struct {
 	// Workflows are the workflow rows, their checkpoints and the workflow
 	// writes that announce a chat's activity (workflows.go).
 	Workflows
+	// Statuses are the status writes of a run's workflow and thread rows
+	// (statuses.go).
+	Statuses
 	catalogreads.Catalog
 }
 
@@ -184,5 +187,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

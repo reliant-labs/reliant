@@ -62,7 +62,7 @@ func TestWaitingForDaemon_ClearsOnSuccessAndNeedsALiveRun(t *testing.T) {
 
 	// A marker left behind on a run that has since stopped must not read as live.
 	require.NoError(t, repo.SetChatDaemonBlocked(ctx, "pend-clear", true))
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, "pend-clear", Completed()))
+	require.NoError(t, statusWrites(repo).UpdateWorkflowStatus(ctx, "pend-clear", Completed()))
 	assert.NotEqual(t, activityWaitingOnDaemon, activityOf(t, repo, "pend-clear"))
 }
 

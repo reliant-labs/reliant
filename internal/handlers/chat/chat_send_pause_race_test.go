@@ -67,12 +67,12 @@ func (p *gatedPauseController) PauseWorkflow(ctx context.Context, workflowID, _,
 	p.record("pause")
 	close(p.signalled)
 	<-p.release
-	return p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Paused())
+	return rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Paused())
 }
 
 func (p *gatedPauseController) ResumeWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) error {
 	p.record("resume")
-	return p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Active())
+	return rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Active())
 }
 
 func (p *gatedPauseController) ResumeInterruptedWorkflow(context.Context, string, string, map[string]interface{}) (string, error) {

@@ -96,8 +96,8 @@ func setupPausedAgentMessageFixture(t *testing.T) pausedAgentMessageFixture {
 	t.Cleanup(cleanup)
 
 	ctx, fx := setupSendAgentMessageFixture(t, repo, "test-user")
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Paused()))
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.childThreadID, db.Paused()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Paused()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.childThreadID, db.Paused()))
 
 	var log []string
 	temporal := &orderedSignalClient{
@@ -176,9 +176,9 @@ func TestPausedRunWithNoAgentLoop(t *testing.T) {
 	t.Run("graph without a listener is still refused", func(t *testing.T) {
 		fx := setupPausedAgentMessageFixture(t)
 		fx.service.deps.Temporal = &emptyAgentLoopsClient{fx.temporal}
-		require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Pending()))
+		require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Pending()))
 		require.NoError(t, fx.repo.UpdateWorkflowName(fx.ctx, fx.rootThreadID, "project://pr-fix"))
-		require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Paused()))
+		require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Paused()))
 
 		_, err := fx.service.SendMessage(fx.ctx, sendMessageRequest(t, fx.chatID, "continue"))
 		require.ErrorIs(t, err, core.ErrRunNoListeningAgent)
@@ -224,8 +224,8 @@ func TestSendAgentMessage_RunningChatIsOnlyWoken(t *testing.T) {
 	t.Parallel()
 
 	fx := setupPausedAgentMessageFixture(t)
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
 
 	resp := fx.send(t, fx.childThreadID, "look at the tests too")
 	require.True(t, resp.Success, "got: %s", resp.Message)
@@ -261,8 +261,8 @@ func TestSendAgentMessage_AsyncAnswerDoorbellDoesNotYieldQuestions(t *testing.T)
 	t.Parallel()
 
 	fx := setupPausedAgentMessageFixture(t)
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
-	require.NoError(t, fx.repo.UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(fx.repo).UpdateWorkflowStatus(fx.ctx, fx.childThreadID, db.Active()))
 
 	resp, err := fx.service.SendAgentMessage(threadwake.WithoutQuestionYield(fx.ctx), connect.NewRequest(&reliantv1.SendAgentMessageRequest{
 		ChatId: fx.chatID, ThreadId: fx.childThreadID, Message: "Answer to the question you asked without waiting",

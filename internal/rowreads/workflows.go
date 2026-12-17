@@ -35,7 +35,7 @@ func WorkflowsOf(repo *db.Repo) Workflows {
 		Tx:        repo,
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		Activity:  db.ChatActivity(repo),
-		Statuses:  repo,
+		Statuses:  workflowStatuses{repo: repo, Statuses: StatusesOf(repo)},
 		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
 		Refetch:   repo.UpdateWriter(),
 	})
@@ -171,4 +171,16 @@ func (w Workflows) CancelStoppedSpawn(ctx context.Context, workflowID string) (b
 		return false, err
 	}
 	return svc.CancelStoppedSpawn(ctx, workflowID)
+}
+
+// workflowStatuses is workflowwrite's Statuses role: the status CAS the
+// repository still answers, and the subtree cascades statuswrite owns.
+type workflowStatuses struct {
+	repo *db.Repo
+	Statuses
+}
+
+// CompareAndSwapWorkflowStatus is the repository's status CAS.
+func (w workflowStatuses) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus core.WorkflowStatus) (bool, error) {
+	return w.repo.CompareAndSwapWorkflowStatus(ctx, id, newStatus, expectedStatus)
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -72,7 +73,7 @@ func (i *closeEventIterator) Next() (*historypb.HistoryEvent, error) {
 func newTerminatedRunFixture(t *testing.T) (continueFixture, *reconciliation.Reconciler) {
 	t.Helper()
 	f := newContinueFixture(t, false)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
 	f.temporal.status = enums.WORKFLOW_EXECUTION_STATUS_TERMINATED
 
 	rec := reconciliation.New(reconciliation.Deps{Store: catalogpintest.Repo(t, f.repo), Messages: f.repo, PendingApprovals: store.NewApprovalExtStore(f.repo.ORM()), RunEvents: runevents.NewStore(f.repo.ORM()), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), ToolCalls: store.NewToolCallExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Daemons: store.NewDaemonExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: terminatedRunTemporal{f.temporal}, Config: reconciliation.DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: f.repo.UpdateWriter()}), Orphans: store.NewAgentMessageExtStore(f.repo.ORM())})

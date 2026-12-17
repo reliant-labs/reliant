@@ -34,7 +34,8 @@ type Activity interface {
 }
 
 // Statuses moves a workflow and ends its subtree: the status CAS and the two
-// terminal cascades. *db.Repo satisfies it; the thread cascade closes the
+// terminal cascades. The repository's CAS beside statuswrite.Service
+// satisfies it (rowreads.WorkflowsOf); the thread cascade closes the
 // subtree's questions in the same transaction.
 type Statuses interface {
 	CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus core.WorkflowStatus) (bool, error)

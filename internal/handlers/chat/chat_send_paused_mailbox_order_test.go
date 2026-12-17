@@ -222,7 +222,7 @@ func TestSendMessage_PausedSendRepeatQueuesOnce(t *testing.T) {
 	first := send()
 	// The first resume marked the run active; a repeat finds it paused again
 	// when its response was lost before the run moved on.
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Paused()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Paused()))
 	second := send()
 	assert.Equal(t, first, second)
 
