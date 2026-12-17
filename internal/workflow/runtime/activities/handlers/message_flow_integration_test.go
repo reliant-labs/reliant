@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -158,7 +157,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.Equal(t, int64(0), userMsg.Ordinal, "First message should be ordinal 0")
 		// Thread is now accessed via context window
 		assert.NotEmpty(t, userMsg.ContextWindowID, "Message should have context window ID")
-		cw, err := repo.GetContextWindow(ctx, userMsg.ContextWindowID)
+		cw, err := store.GetContextWindow(ctx, repo.ORM(), userMsg.ContextWindowID)
 		require.NoError(t, err)
 		assert.Equal(t, chatID, cw.ThreadID, "Message should be in root thread (equals chat ID)")
 
