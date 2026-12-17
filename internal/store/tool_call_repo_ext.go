@@ -785,17 +785,17 @@ func SpawnResumeReportIDs(ctx context.Context, db orm.Context, chatID, slotPrefi
 	return ids, nil
 }
 
-// ThreadCalledAnyTool reports whether threadID, in chatID, has called any of
-// toolNames: the remember tool's check for outside text (a web page, an
-// email, an issue body) in the thread's context. It answers from
-// idx_tool_calls_chat and stops at the first match; remember is called rarely
+// ThreadReadOutsideText reports whether threadID, in chatID, has called any of
+// toolNames or any dynamically named MCP tool. All MCP output is conservatively
+// outside text, regardless of the server or tool name. It answers from
+// idx_tool_calls_chat and stops at the first match; memory writes are rare
 // enough that a chat's full scan on a miss is acceptable.
-func ThreadCalledAnyTool(ctx context.Context, db orm.Context, chatID, threadID string, toolNames []string) (bool, error) {
-	if chatID == "" || threadID == "" || len(toolNames) == 0 {
+func ThreadReadOutsideText(ctx context.Context, db orm.Context, chatID, threadID string, toolNames []string) (bool, error) {
+	if chatID == "" || threadID == "" {
 		return false, nil
 	}
 	var found bool
-	err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM tool_calls WHERE chat_id = ?0 AND thread_id = ?1 AND tool_name = ANY(?2::text[]))`,
+	err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM tool_calls WHERE chat_id = ?0 AND thread_id = ?1 AND (tool_name = ANY(?2::text[]) OR starts_with(tool_name, 'mcp__')))`,
 		chatID, threadID, pgdialect.Array(toolNames)).Scan(ctx, &found)
 	if err != nil {
 		return false, fmt.Errorf("failed to read the tools thread %s called: %w", threadID, err)

@@ -68,10 +68,10 @@ type MemoryService interface {
 	Revise(ctx context.Context, req memory.ReviseRequest) (*memory.Memory, error)
 }
 
-// MemoryToolHistory reads which tools a thread has run;
-// store.ToolCallExtStore satisfies it.
+// MemoryToolHistory checks durable history for the listed outside-text tools
+// and any dynamically named MCP tool; store.ToolCallExtStore satisfies it.
 type MemoryToolHistory interface {
-	ThreadCalledAnyTool(ctx context.Context, chatID, threadID string, toolNames []string) (bool, error)
+	ThreadReadOutsideText(ctx context.Context, chatID, threadID string, toolNames []string) (bool, error)
 }
 
 // maxRecallFacts is the most facts one recall returns (§5.1).
@@ -462,7 +462,7 @@ func outsideText(tc *rctx.ToolContext, history MemoryToolHistory, chatID string,
 	if history == nil || tc.Thread == "" {
 		return true
 	}
-	read, err := history.ThreadCalledAnyTool(tc.Context, chatID, tc.Thread, outsideTextTools())
+	read, err := history.ThreadReadOutsideText(tc.Context, chatID, tc.Thread, outsideTextTools())
 	if err != nil {
 		logging.WarnContext(tc.Context, "remember: could not read the thread's tool history; marking the fact untrusted", "chat_id", chatID, "error", err)
 		return true

@@ -28,7 +28,7 @@ func memoryChatRepo() *MockrunCallerStore {
 	}}
 }
 
-// toolHistory answers ThreadCalledAnyTool with read, recording what it was
+// toolHistory answers ThreadReadOutsideText with read, recording what it was
 // asked.
 type toolHistory struct {
 	read  bool
@@ -36,7 +36,7 @@ type toolHistory struct {
 	asked []string
 }
 
-func (h *toolHistory) ThreadCalledAnyTool(_ context.Context, chatID, threadID string, toolNames []string) (bool, error) {
+func (h *toolHistory) ThreadReadOutsideText(_ context.Context, chatID, threadID string, toolNames []string) (bool, error) {
 	if chatID != "chat-1" || threadID != "thread-1" {
 		return false, errors.New("asked about the wrong thread")
 	}

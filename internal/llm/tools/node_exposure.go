@@ -138,6 +138,15 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolGetGtmEventFinderConfig, OutputType: reflect.TypeOf(GetGtmEventFinderConfigOutput{})},
 	{Tool: ToolParseGtmEventFeed, OutputType: reflect.TypeOf(ParseGtmEventFeedOutput{})},
 	{Tool: ToolSaveGtmEvents, OutputType: reflect.TypeOf(SaveGtmEventsOutput{})},
+	// The event calendar's and the event finder's reads and the calendar's
+	// one write: list the events a person considers or registered for (and
+	// the calls for papers closing soon), and record on an event's notes the
+	// calendar event a run put on its owner's own calendar. As an agent
+	// would, the node acts as gtm.Actor{Kind: Agent}: past SUGGESTED it can
+	// change only an event's notes, fit, cost and size notes, never its
+	// status, and nothing leaves Reliant.
+	{Tool: ToolListGtmEvents, OutputType: reflect.TypeOf(ListGtmEventsOutput{})},
+	{Tool: ToolSaveGtmEvent, OutputType: reflect.TypeOf(gtmEventView{})},
 	// run_gtm_blog_publisher: "every morning, put the posts whose time has
 	// come on the blog, and ask me about the ones waiting" is the hosted
 	// blog publisher. It publishes only held posts a person pressed

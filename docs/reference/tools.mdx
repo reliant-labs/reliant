@@ -1215,6 +1215,7 @@ rejected while it has errors. YAML that does not parse is rejected either way.
 - name: (optional) Workflow name. A random name is generated if omitted.
 - content: (optional) Complete workflow YAML. The default agent template is used if omitted.
 - complete: (optional) true to mark it complete (runnable). Default: draft.
+- gtm_template: (optional, instead of content) a GTM workflow template's key: the workflow starts from its whole definition, read on the server. Tailor it after with edit_workflow.
 
 **Response:**
 The resulting status and every current validation error and warning, plus
