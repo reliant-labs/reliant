@@ -36,7 +36,7 @@ func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path st
 	t.Helper()
 	ctx := context.Background()
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
 	}
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
 }
@@ -88,7 +88,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create context window
 	contextWindowID := threadID + ":0"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:       contextWindowID,
 		ThreadID: threadID,
 		Sequence: 0,

@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A thread's messages and their blocks read back through the reads the
@@ -32,9 +33,9 @@ func TestMessageRows(t *testing.T) {
 		_, err := repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: chatID, CreatedAt: now})
 		require.NoError(t, err)
 	}
-	_, err := repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: thread, Sequence: 0, CreatedAt: now})
+	_, err := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: thread, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: chatID + ":" + other + ":0", ThreadID: other, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: chatID + ":" + other + ":0", ThreadID: other, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 
 	tokens := 1200

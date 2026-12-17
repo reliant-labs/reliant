@@ -78,7 +78,7 @@ func (f *moveFixture) worktree(projectID, name, path string, isMain bool) string
 func (f *moveFixture) machine(userID, name string) string {
 	f.t.Helper()
 	id := uuid.NewString()
-	require.NoError(f.t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: userID, Name: name}))
+	require.NoError(f.t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: userID, Name: name}))
 	return id
 }
 

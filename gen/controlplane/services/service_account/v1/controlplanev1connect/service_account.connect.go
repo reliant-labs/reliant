@@ -54,6 +54,12 @@ const (
 	// ServiceAccountServiceRotateServiceAccountKeyProcedure is the fully-qualified name of the
 	// ServiceAccountService's RotateServiceAccountKey RPC.
 	ServiceAccountServiceRotateServiceAccountKeyProcedure = "/controlplane.v1.ServiceAccountService/RotateServiceAccountKey"
+	// ServiceAccountServiceSetServiceAccountGitHubReposProcedure is the fully-qualified name of the
+	// ServiceAccountService's SetServiceAccountGitHubRepos RPC.
+	ServiceAccountServiceSetServiceAccountGitHubReposProcedure = "/controlplane.v1.ServiceAccountService/SetServiceAccountGitHubRepos"
+	// ServiceAccountServiceListServiceAccountGitHubReposProcedure is the fully-qualified name of the
+	// ServiceAccountService's ListServiceAccountGitHubRepos RPC.
+	ServiceAccountServiceListServiceAccountGitHubReposProcedure = "/controlplane.v1.ServiceAccountService/ListServiceAccountGitHubRepos"
 )
 
 // ServiceAccountServiceClient is a client for the controlplane.v1.ServiceAccountService service.
@@ -100,6 +106,26 @@ type ServiceAccountServiceClient interface {
 	// name, scopes and expiry, and revokes the old one, atomically. The new
 	// plaintext is in secret, this once.
 	RotateServiceAccountKey(context.Context, *connect.Request[v1.RotateServiceAccountKeyRequest]) (*connect.Response[v1.RotateServiceAccountKeyResponse], error)
+	// SetServiceAccountGitHubRepos replaces the GitHub repositories a live
+	// service account may write to as its org's GitHub App (owner decision,
+	// 2026-12-15). A person's automation writes as the App only where that
+	// person can push; a service account has no GitHub account, so it writes
+	// only to the repositories listed here, through the org's own linked
+	// installation, and with at most pull requests and issues at write and
+	// contents at read. An empty list (the default) allows none.
+	//
+	// Each entry names the org's linked installation that covers the
+	// repository and the repository as "owner/name" (stored lowercased); at
+	// most 100 entries. InvalidArgument for an installation not linked to the
+	// org or a malformed name. Unlinking an installation removes its entries.
+	//
+	// forge:custom — replaces one account's list, not the CRUD of a table.
+	SetServiceAccountGitHubRepos(context.Context, *connect.Request[v1.SetServiceAccountGitHubReposRequest]) (*connect.Response[v1.SetServiceAccountGitHubReposResponse], error)
+	// ListServiceAccountGitHubRepos lists the GitHub repositories a service
+	// account may write to as its org's GitHub App, by name.
+	//
+	// forge:custom — reads one account's list, not the CRUD of a table.
+	ListServiceAccountGitHubRepos(context.Context, *connect.Request[v1.ListServiceAccountGitHubReposRequest]) (*connect.Response[v1.ListServiceAccountGitHubReposResponse], error)
 }
 
 // NewServiceAccountServiceClient constructs a client for the controlplane.v1.ServiceAccountService
@@ -157,18 +183,33 @@ func NewServiceAccountServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithSchema(serviceAccountServiceMethods.ByName("RotateServiceAccountKey")),
 			connect.WithClientOptions(opts...),
 		),
+		setServiceAccountGitHubRepos: connect.NewClient[v1.SetServiceAccountGitHubReposRequest, v1.SetServiceAccountGitHubReposResponse](
+			httpClient,
+			baseURL+ServiceAccountServiceSetServiceAccountGitHubReposProcedure,
+			connect.WithSchema(serviceAccountServiceMethods.ByName("SetServiceAccountGitHubRepos")),
+			connect.WithClientOptions(opts...),
+		),
+		listServiceAccountGitHubRepos: connect.NewClient[v1.ListServiceAccountGitHubReposRequest, v1.ListServiceAccountGitHubReposResponse](
+			httpClient,
+			baseURL+ServiceAccountServiceListServiceAccountGitHubReposProcedure,
+			connect.WithSchema(serviceAccountServiceMethods.ByName("ListServiceAccountGitHubRepos")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // serviceAccountServiceClient implements ServiceAccountServiceClient.
 type serviceAccountServiceClient struct {
-	createServiceAccount    *connect.Client[v1.CreateServiceAccountRequest, v1.CreateServiceAccountResponse]
-	listServiceAccounts     *connect.Client[v1.ListServiceAccountsRequest, v1.ListServiceAccountsResponse]
-	deleteServiceAccount    *connect.Client[v1.DeleteServiceAccountRequest, v1.DeleteServiceAccountResponse]
-	createServiceAccountKey *connect.Client[v1.CreateServiceAccountKeyRequest, v1.CreateServiceAccountKeyResponse]
-	listServiceAccountKeys  *connect.Client[v1.ListServiceAccountKeysRequest, v1.ListServiceAccountKeysResponse]
-	revokeServiceAccountKey *connect.Client[v1.RevokeServiceAccountKeyRequest, v1.RevokeServiceAccountKeyResponse]
-	rotateServiceAccountKey *connect.Client[v1.RotateServiceAccountKeyRequest, v1.RotateServiceAccountKeyResponse]
+	createServiceAccount          *connect.Client[v1.CreateServiceAccountRequest, v1.CreateServiceAccountResponse]
+	listServiceAccounts           *connect.Client[v1.ListServiceAccountsRequest, v1.ListServiceAccountsResponse]
+	deleteServiceAccount          *connect.Client[v1.DeleteServiceAccountRequest, v1.DeleteServiceAccountResponse]
+	createServiceAccountKey       *connect.Client[v1.CreateServiceAccountKeyRequest, v1.CreateServiceAccountKeyResponse]
+	listServiceAccountKeys        *connect.Client[v1.ListServiceAccountKeysRequest, v1.ListServiceAccountKeysResponse]
+	revokeServiceAccountKey       *connect.Client[v1.RevokeServiceAccountKeyRequest, v1.RevokeServiceAccountKeyResponse]
+	rotateServiceAccountKey       *connect.Client[v1.RotateServiceAccountKeyRequest, v1.RotateServiceAccountKeyResponse]
+	setServiceAccountGitHubRepos  *connect.Client[v1.SetServiceAccountGitHubReposRequest, v1.SetServiceAccountGitHubReposResponse]
+	listServiceAccountGitHubRepos *connect.Client[v1.ListServiceAccountGitHubReposRequest, v1.ListServiceAccountGitHubReposResponse]
 }
 
 // CreateServiceAccount calls controlplane.v1.ServiceAccountService.CreateServiceAccount.
@@ -204,6 +245,18 @@ func (c *serviceAccountServiceClient) RevokeServiceAccountKey(ctx context.Contex
 // RotateServiceAccountKey calls controlplane.v1.ServiceAccountService.RotateServiceAccountKey.
 func (c *serviceAccountServiceClient) RotateServiceAccountKey(ctx context.Context, req *connect.Request[v1.RotateServiceAccountKeyRequest]) (*connect.Response[v1.RotateServiceAccountKeyResponse], error) {
 	return c.rotateServiceAccountKey.CallUnary(ctx, req)
+}
+
+// SetServiceAccountGitHubRepos calls
+// controlplane.v1.ServiceAccountService.SetServiceAccountGitHubRepos.
+func (c *serviceAccountServiceClient) SetServiceAccountGitHubRepos(ctx context.Context, req *connect.Request[v1.SetServiceAccountGitHubReposRequest]) (*connect.Response[v1.SetServiceAccountGitHubReposResponse], error) {
+	return c.setServiceAccountGitHubRepos.CallUnary(ctx, req)
+}
+
+// ListServiceAccountGitHubRepos calls
+// controlplane.v1.ServiceAccountService.ListServiceAccountGitHubRepos.
+func (c *serviceAccountServiceClient) ListServiceAccountGitHubRepos(ctx context.Context, req *connect.Request[v1.ListServiceAccountGitHubReposRequest]) (*connect.Response[v1.ListServiceAccountGitHubReposResponse], error) {
+	return c.listServiceAccountGitHubRepos.CallUnary(ctx, req)
 }
 
 // ServiceAccountServiceHandler is an implementation of the controlplane.v1.ServiceAccountService
@@ -251,6 +304,26 @@ type ServiceAccountServiceHandler interface {
 	// name, scopes and expiry, and revokes the old one, atomically. The new
 	// plaintext is in secret, this once.
 	RotateServiceAccountKey(context.Context, *connect.Request[v1.RotateServiceAccountKeyRequest]) (*connect.Response[v1.RotateServiceAccountKeyResponse], error)
+	// SetServiceAccountGitHubRepos replaces the GitHub repositories a live
+	// service account may write to as its org's GitHub App (owner decision,
+	// 2026-12-15). A person's automation writes as the App only where that
+	// person can push; a service account has no GitHub account, so it writes
+	// only to the repositories listed here, through the org's own linked
+	// installation, and with at most pull requests and issues at write and
+	// contents at read. An empty list (the default) allows none.
+	//
+	// Each entry names the org's linked installation that covers the
+	// repository and the repository as "owner/name" (stored lowercased); at
+	// most 100 entries. InvalidArgument for an installation not linked to the
+	// org or a malformed name. Unlinking an installation removes its entries.
+	//
+	// forge:custom — replaces one account's list, not the CRUD of a table.
+	SetServiceAccountGitHubRepos(context.Context, *connect.Request[v1.SetServiceAccountGitHubReposRequest]) (*connect.Response[v1.SetServiceAccountGitHubReposResponse], error)
+	// ListServiceAccountGitHubRepos lists the GitHub repositories a service
+	// account may write to as its org's GitHub App, by name.
+	//
+	// forge:custom — reads one account's list, not the CRUD of a table.
+	ListServiceAccountGitHubRepos(context.Context, *connect.Request[v1.ListServiceAccountGitHubReposRequest]) (*connect.Response[v1.ListServiceAccountGitHubReposResponse], error)
 }
 
 // NewServiceAccountServiceHandler builds an HTTP handler from the service implementation. It
@@ -304,6 +377,19 @@ func NewServiceAccountServiceHandler(svc ServiceAccountServiceHandler, opts ...c
 		connect.WithSchema(serviceAccountServiceMethods.ByName("RotateServiceAccountKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	serviceAccountServiceSetServiceAccountGitHubReposHandler := connect.NewUnaryHandler(
+		ServiceAccountServiceSetServiceAccountGitHubReposProcedure,
+		svc.SetServiceAccountGitHubRepos,
+		connect.WithSchema(serviceAccountServiceMethods.ByName("SetServiceAccountGitHubRepos")),
+		connect.WithHandlerOptions(opts...),
+	)
+	serviceAccountServiceListServiceAccountGitHubReposHandler := connect.NewUnaryHandler(
+		ServiceAccountServiceListServiceAccountGitHubReposProcedure,
+		svc.ListServiceAccountGitHubRepos,
+		connect.WithSchema(serviceAccountServiceMethods.ByName("ListServiceAccountGitHubRepos")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.ServiceAccountService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ServiceAccountServiceCreateServiceAccountProcedure:
@@ -320,6 +406,10 @@ func NewServiceAccountServiceHandler(svc ServiceAccountServiceHandler, opts ...c
 			serviceAccountServiceRevokeServiceAccountKeyHandler.ServeHTTP(w, r)
 		case ServiceAccountServiceRotateServiceAccountKeyProcedure:
 			serviceAccountServiceRotateServiceAccountKeyHandler.ServeHTTP(w, r)
+		case ServiceAccountServiceSetServiceAccountGitHubReposProcedure:
+			serviceAccountServiceSetServiceAccountGitHubReposHandler.ServeHTTP(w, r)
+		case ServiceAccountServiceListServiceAccountGitHubReposProcedure:
+			serviceAccountServiceListServiceAccountGitHubReposHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -355,4 +445,12 @@ func (UnimplementedServiceAccountServiceHandler) RevokeServiceAccountKey(context
 
 func (UnimplementedServiceAccountServiceHandler) RotateServiceAccountKey(context.Context, *connect.Request[v1.RotateServiceAccountKeyRequest]) (*connect.Response[v1.RotateServiceAccountKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ServiceAccountService.RotateServiceAccountKey is not implemented"))
+}
+
+func (UnimplementedServiceAccountServiceHandler) SetServiceAccountGitHubRepos(context.Context, *connect.Request[v1.SetServiceAccountGitHubReposRequest]) (*connect.Response[v1.SetServiceAccountGitHubReposResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ServiceAccountService.SetServiceAccountGitHubRepos is not implemented"))
+}
+
+func (UnimplementedServiceAccountServiceHandler) ListServiceAccountGitHubRepos(context.Context, *connect.Request[v1.ListServiceAccountGitHubReposRequest]) (*connect.Response[v1.ListServiceAccountGitHubReposResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ServiceAccountService.ListServiceAccountGitHubRepos is not implemented"))
 }

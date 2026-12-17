@@ -891,7 +891,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 
 	// Get context_sequence from context_window for frontend compatibility
 	var contextSequence int
-	cw, err := r.GetContextWindow(ctx, msg.ContextWindowID)
+	cw, err := store.GetContextWindow(ctx, r.ORM(), msg.ContextWindowID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get context window for message %s: %w", msg.ID, err)
 	}

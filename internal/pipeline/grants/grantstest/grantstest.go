@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -58,7 +59,7 @@ func Machine(t testing.TB, repo *db.Repo, userID string, labels map[string]strin
 	t.Helper()
 	ctx := context.Background()
 	id := uuid.NewString()
-	if err := repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}); err != nil {
+	if err := rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}); err != nil {
 		t.Fatalf("grantstest: machine: %v", err)
 	}
 	if labels != nil {

@@ -109,11 +109,11 @@ func newReclaimEnv(t *testing.T) *reclaimEnv {
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: projectPath, CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(e.ctx, e.project))
-	require.NoError(t, repo.UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: userID}))
 	require.NoError(t, repo.UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
-	require.NoError(t, repo.UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 
-	e.sweeper = worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), e.router)
+	e.sweeper = worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())), e.router)
 	e.svc = newWorktreeService(t, rowreads.WithRepo(repo), e.router, e.sweeper)
 	return e
 }
@@ -233,7 +233,7 @@ func TestRecreate_AppliesTheSavedSnapshotAndKeepsRefsUntilThen(t *testing.T) {
 	require.Equal(t, "dirty", held.CleanupMetadata.HeldReason)
 
 	// A confirmed clean-up saves and removes it.
-	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(e.repo, store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
+	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
 	require.NoError(t, err)
 	require.Equal(t, worktreesweep.CleanupRemoved, results[0].Outcome, "%+v", results[0])
 	require.False(t, exists(path))
@@ -343,7 +343,7 @@ func TestRecreate_RestoresEveryRepoOfAMultiRepoWorkspace(t *testing.T) {
 		age(t, filepath.Join(ws, n))
 	}
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
-	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(e.repo, store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
+	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
 	require.NoError(t, err)
 	require.Equal(t, worktreesweep.CleanupRemoved, results[0].Outcome, "%+v", results[0])
 	require.False(t, exists(filepath.Join(ws, "api")))
@@ -386,7 +386,7 @@ func TestRecreate_AFailedApplyKeepsTheSnapshotRefs(t *testing.T) {
 	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
-	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(e.repo, store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
+	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
 	require.NoError(t, err)
 	require.Equal(t, worktreesweep.CleanupRemoved, results[0].Outcome)
 
@@ -417,7 +417,7 @@ func TestRecreate_BranchMovedIsReportedAndKeepsTheRefs(t *testing.T) {
 	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
-	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(e.repo, store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
+	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
 	require.NoError(t, err)
 	require.Equal(t, worktreesweep.CleanupRemoved, results[0].Outcome)
 
@@ -545,7 +545,7 @@ func TestRecreate_AppliedSnapshotKeepsSavedCommitRefs(t *testing.T) {
 	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
 	age(t, path)
 	require.NoError(t, e.sweeper.Sweep(e.ctx)) // dirty: held
-	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(e.repo, store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
+	results, _, err := e.sweeper.Cleanup(e.ctx, worktreesweep.NewStores(rowreads.WithRepo(e.repo), store.NewWorktreeExtStore(e.repo.ORM())), e.userID, e.daemon, []string{wt.ID})
 	require.NoError(t, err)
 	require.Equal(t, worktreesweep.CleanupRemoved, results[0].Outcome, "%+v", results[0])
 	gone, _ := store.GetWorktree(e.ctx, e.repo.ORM(), wt.ID)

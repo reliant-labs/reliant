@@ -8,13 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -96,7 +95,7 @@ func (tc *testContext) createContextWindow(threadID string, sequence int, parent
 		ForkAtMessageID:       forkAtMessageID,
 		CreatedAt:             time.Now(),
 	}
-	created, err := tc.repo.CreateContextWindow(tc.ctx, cw)
+	created, err := store.InsertContextWindow(tc.ctx, tc.repo.ORM(), cw)
 	require.NoError(tc.t, err)
 	return created
 }
@@ -269,7 +268,7 @@ func TestRealDB_CompactionStopsTraversal(t *testing.T) {
 	tc.createMessage(chatID, thread.ID, cw2.ID, 4, reliantv1.MessageRole_MESSAGE_ROLE_USER)
 
 	// Set compaction summary
-	_, err := tc.repo.SetCompactionSummaryMessage(tc.ctx, cw2.ID, summaryMsg.ID)
+	_, err := store.SetCompactionSummaryMessage(tc.ctx, tc.repo.ORM(), cw2.ID, summaryMsg.ID)
 	require.NoError(t, err)
 
 	// Resolve from CW2
@@ -302,7 +301,7 @@ func TestRealDB_BranchFromCompactedCW(t *testing.T) {
 	summaryMsg := tc.createMessage(chatA, threadA.ID, cwA1.ID, 2, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM)
 	tc.createMessage(chatA, threadA.ID, cwA1.ID, 3, reliantv1.MessageRole_MESSAGE_ROLE_USER)
 
-	_, err := tc.repo.SetCompactionSummaryMessage(tc.ctx, cwA1.ID, summaryMsg.ID)
+	_, err := store.SetCompactionSummaryMessage(tc.ctx, tc.repo.ORM(), cwA1.ID, summaryMsg.ID)
 	require.NoError(t, err)
 
 	// Thread B forks from A's compacted CW

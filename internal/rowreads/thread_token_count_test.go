@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -73,7 +74,7 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -120,7 +121,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -183,7 +184,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -290,7 +291,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -377,7 +378,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent context window
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -414,7 +415,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create child context window (no messages yet)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -465,7 +466,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwA,
 		ThreadID:  threadA,
 		Sequence:  0,
@@ -501,7 +502,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwB,
 		ThreadID:  threadB,
 		Sequence:  0,
@@ -537,7 +538,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  threadC,
 		Sequence:  0,
@@ -598,7 +599,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -677,7 +678,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -724,7 +725,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -796,7 +797,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 
 	// Create context window 0 (pre-compaction)
 	cw0 := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cw0,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -824,7 +825,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 
 	// Create context window 1 (post-compaction)
 	cw1 := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cw1,
 		ThreadID:  threadID,
 		Sequence:  1,
@@ -892,7 +893,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	require.NoError(t, err)
 
 	// Parent CW 0 (pre-compaction)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW0,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -919,7 +920,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	}
 
 	// Parent CW 1 (post-compaction)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW1,
 		ThreadID:  parentThread,
 		Sequence:  1,
@@ -956,7 +957,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -1020,7 +1021,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -1056,7 +1057,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -1135,7 +1136,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	cwID := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -1197,7 +1198,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	require.NoError(t, err)
 
 	cwID := uuid.New().String()
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
