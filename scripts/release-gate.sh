@@ -818,12 +818,16 @@ none_run() {
 # `forge test capture --format none` runs this script again (_step), which
 # runs the step with the environment it has unrecorded. Capture passes the
 # output through and exits with the step's status, so the step's result,
-# log and reason are the same either way.
+# log and reason are the same either way. The re-entry is a new process: it
+# sees only what is passed here, this resolver (RG_FORGE_SH) and this run's
+# log directory (RG_STEP_LOGS, the $L whose markers npm_failed writes and
+# npm_unjudged reads; unset, every such step died "L: unbound variable",
+# main red #2005).
 record_step() {
   local lane=""
   [ "${none_lanes:-0}" = 1 ] && lane=$(none_lane "$1")
   [ -n "$lane" ] || { run_step "$1"; return; }
-  RG_FORGE_SH=$forge_sh "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
+  RG_FORGE_SH=$forge_sh RG_STEP_LOGS=$L "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
 }
 
 run_step() {
@@ -1183,8 +1187,12 @@ case "$sub" in
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
   # record_step's re-entry: one step in the private checkout (the working
-  # directory), as run unrecorded, without the variables capture adds.
-  _step) unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
+  # directory), as run unrecorded, without the variables capture adds, and
+  # with the run's log directory record_step passed (RG_STEP_LOGS).
+  _step)
+    [ -d "${RG_STEP_LOGS:-}" ] || die "_step $1: RG_STEP_LOGS names no log directory (record_step passes the run's \$L)"
+    L=$RG_STEP_LOGS
+    unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
   *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac
