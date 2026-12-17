@@ -109,6 +109,32 @@ OAuth traces, account identifiers, or export rows.
   Keep Supabase available until the approved rollback window closes; record the
   sign-in funnel, auth error rate, and release-health verdict before closing it.
 
+## Rehearsal record: hosted `auth-canary`, 2026-12-15
+
+Owner-approved disposable env on Reliant Cloud (`deploy/kcl/auth-canary/`):
+reliant-api-server with NATS and an in-memory Temporal as sidecars, the web app
+in Forge mode on the same origin, its own managed database, and a hosted managed
+identity. Synthetic accounts only (`.test` addresses), nonprod Supabase
+(`umoxnokojetwkrmttfqj`) as the rollback side, no production data. Forge pin
+`c55830764575`; releases `canary-20261215f` through `canary-20261215j`. Teardown
+by 2026-12-29 (`reliant forge env delete auth-canary --yes`).
+
+| Step | Result | Evidence (aggregate) |
+| --- | --- | --- |
+| 1. Sign-up, cookie session, protected RPC, logout | PASS | Broker registration created one identity user. The `Secure` server-side session (`fs_`) authenticated `ListChats` and passed the approval gate; after logout the cookie was refused. |
+| 2. Google and GitHub sign-in | BLOCKED | The production control plane refuses a hosted identity that declares `social` while identity v2 is off; no public `/idps/callback`. Switch-on PR: control-plane#5106 (owner review). No OAuth clients were created. |
+| 3. Import (dry run, apply, re-apply, original password) | PASS | After control-plane#5146 reached production (v1.59.0-rc.7 enables imports for every org; the shared Zitadel accepts imported bcrypt hashes of cost 10 to 16), one synthetic source row was imported. The dry run predicted one creation and sign-in still failed. Apply created one account, and re-applying left it unchanged. The original password signed in, the session subject was the imported id, and the cookie authenticated `ListChats`. Social links on imported rows were not covered, because step 2 is blocked. |
+| 4. Session refresh past the access-token lifetime | PASS | One synthetic cookie session that survived restarts stayed signed in for 39 of 39 hourly probes and a final check, reaching 39h40m with no re-sign-in: more than three times Zitadel's 12h access-token lifetime. Two earlier, shorter holds were cut short by the test harness and a restart of the machine running the test, not by the session. Electron refresh and exact-App refresh were not in scope. |
+| 5. MCP issuer swap | PARTIAL | Protected-resource metadata advertised Supabase plus the identity, then the identity alone. The hosted identity is private (no public issuer host), so no MCP client could complete consent against it. With the identity-only list, a Supabase bearer still authenticated `/mcp` (403 connector selection, not 401): the list scopes discovery, not acceptance. |
+| 6. Rollback to Supabase | PASS | Deploying the pre-cut release with `AUTH_PROVIDER=supabase` served it in `config.js` after 221s; a nonprod Supabase session authenticated at 222s (target under 5 minutes). Deploy finished at 388s. Identity accounts and broker cookie sessions survived. |
+
+Findings to carry into R4/R8/R9: production identity v2 and import switches
+gate steps 2 and 3. A hosted identity must be `public` for an external MCP client.
+Hosted sibling workloads cannot reach each other (Forge report fd7dbb42), so
+in-pod sidecars are required. Accounts created during the forge window exist only
+in Zitadel: after a rollback the web shows Supabase sign-in, and those people
+cannot sign in there (R8).
+
 ## When Supabase can be retired for the managed app
 
 Switching sign-in is not the same as removing Supabase validation. Confirm that
