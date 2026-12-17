@@ -106,6 +106,9 @@
 # lane plan: phase_lane), which a gate that began it uploads at the end as a
 # local run with the runs beside it (upload_run), printing the run directory
 # after the summary.
+# Every phase's go test skips the tests the flake quarantine names
+# (ci/quarantine/, scripts/quarantine.sh, overdue entries included); the
+# summary names that -skip.
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
 # generate and docs run FIRST, in place, and only then do build, test,
 # typecheck, golangci, lint and migsafety run, at the same time, on the regenerated tree:
@@ -150,6 +153,11 @@ test_vet=""; [ "$skip_golangci" = 1 ] || test_vet=-vet=off
 test_vet=${GO_TEST_VET-$test_vet}
 
 export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" GOPRIVATE="${GOPRIVATE:-github.com/reliant-labs/*}"
+# The flake quarantine (ci/quarantine/, scripts/quarantine.sh): every go test
+# of every phase skips the tests it names, so a quarantined test cannot fail
+# the gate. The summary names them. A reader that fails runs every test.
+if qflags=$(bash scripts/quarantine.sh goflags "$GOFLAGS"); then GOFLAGS=$qflags; fi
+qskip=$(sed -n 's/^.*-skip=\([^ ]*\).*$/\1/p' <<<"$GOFLAGS")
 # A gate must not rewrite the clone's git config (forge's merge driver).
 export FORGE_NO_MERGE_DRIVER=1
 
@@ -258,6 +266,7 @@ if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; 
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
 
 rows=() notes=() fail=0
+[ -z "$qskip" ] || notes+=("quarantined (go test -skip): $qskip")
 # ── the pinned release tools, before any phase ────────────────────────────
 # `task tools` (scripts/install-tools.sh): the pinned golangci-lint linked into
 # this checkout's gitignored .tools/bin, which goes first on PATH for every
