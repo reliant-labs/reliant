@@ -1119,8 +1119,9 @@ const (
 	// or failure: "we cannot see it" is not permission.
 	DeployRolloutPhase_DEPLOY_ROLLOUT_PHASE_UNKNOWN DeployRolloutPhase = 7
 	// The promotion was ACCEPTED and RECORDED and is waiting on a human action
-	// before anything applies it — today, billing (DeployRollout.holds says
-	// which and what to do). It proceeds on its own when the hold clears.
+	// before anything applies it — billing, or a credential's approval
+	// (DeployRollout.holds says which and what to do). It proceeds on its own
+	// when the hold clears.
 	//
 	// Not in flight: a newer promote supersedes a held one without
 	// supersede_in_flight. Not a failure and not a timeout: nothing is wrong
@@ -1195,6 +1196,12 @@ const (
 	// hosted workload, a managed database, or static sites beyond the free
 	// tier — and the organization has none.
 	DeployHoldKind_DEPLOY_HOLD_KIND_BILLING DeployHoldKind = 1
+	// The release reads an access token the control plane mints only once an
+	// org owner or admin approves it, and none is in the store yet. The
+	// credential request was filed at promotion; reason names each secret and
+	// request id, and fix how to approve it. The deploy starts once the token is
+	// minted.
+	DeployHoldKind_DEPLOY_HOLD_KIND_CREDENTIAL_APPROVAL DeployHoldKind = 2
 )
 
 // Enum value maps for DeployHoldKind.
@@ -1202,10 +1209,12 @@ var (
 	DeployHoldKind_name = map[int32]string{
 		0: "DEPLOY_HOLD_KIND_UNSPECIFIED",
 		1: "DEPLOY_HOLD_KIND_BILLING",
+		2: "DEPLOY_HOLD_KIND_CREDENTIAL_APPROVAL",
 	}
 	DeployHoldKind_value = map[string]int32{
-		"DEPLOY_HOLD_KIND_UNSPECIFIED": 0,
-		"DEPLOY_HOLD_KIND_BILLING":     1,
+		"DEPLOY_HOLD_KIND_UNSPECIFIED":         0,
+		"DEPLOY_HOLD_KIND_BILLING":             1,
+		"DEPLOY_HOLD_KIND_CREDENTIAL_APPROVAL": 2,
 	}
 )
 
@@ -9449,10 +9458,11 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\x1dDEPLOY_ROLLOUT_PHASE_DEGRADED\x10\x05\x12#\n" +
 	"\x1fDEPLOY_ROLLOUT_PHASE_SUPERSEDED\x10\x06\x12 \n" +
 	"\x1cDEPLOY_ROLLOUT_PHASE_UNKNOWN\x10\a\x12\x1d\n" +
-	"\x19DEPLOY_ROLLOUT_PHASE_HELD\x10\b*P\n" +
+	"\x19DEPLOY_ROLLOUT_PHASE_HELD\x10\b*z\n" +
 	"\x0eDeployHoldKind\x12 \n" +
 	"\x1cDEPLOY_HOLD_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
-	"\x18DEPLOY_HOLD_KIND_BILLING\x10\x01*\xbc\x01\n" +
+	"\x18DEPLOY_HOLD_KIND_BILLING\x10\x01\x12(\n" +
+	"$DEPLOY_HOLD_KIND_CREDENTIAL_APPROVAL\x10\x02*\xbc\x01\n" +
 	"\fWorkloadKind\x12\x1d\n" +
 	"\x19WORKLOAD_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18WORKLOAD_KIND_DEPLOYMENT\x10\x01\x12\x1e\n" +
