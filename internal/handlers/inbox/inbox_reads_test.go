@@ -21,7 +21,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
@@ -64,7 +63,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	f := newInboxFixture(t)
 	daemonID := uuid.NewString()
 	host := "default"
-	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
 
 	// Each workflow runs a shared child, so resolution reads beyond the root.
 	child := "name: shared-step\nentry: [a]\nnodes:\n  - id: a\n    type: approval\n    args: {title: ok}\n"
@@ -123,7 +122,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 	f := newInboxFixture(t)
 	daemonID := uuid.NewString()
 	host := "default"
-	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
 
 	var stored []config.StoredWorkflow
 	for _, slug := range []string{"release", "deploy", "triage"} {

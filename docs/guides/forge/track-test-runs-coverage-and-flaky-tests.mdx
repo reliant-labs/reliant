@@ -35,9 +35,9 @@ Forge records your tests but never runs a suite of its own. The project's Taskfi
     A runner forge does not wrap writes its own report, and `forge test ingest` copies it into a lane of the run. Results come in as `junit`, `go-json` or `vitest`; coverage as `lcov`, `cobertura` or `istanbul`:
 
     ```bash terminal
-    reliant forge test ingest --lane pytest --format junit report.xml
-    reliant forge test ingest --lane pytest --format cobertura coverage.xml --run "$RUN"
-    reliant forge test ingest --lane web --format lcov frontends/web/coverage/lcov.info
+    reliant forge test ingest --run "$RUN" --lane pytest --format junit report.xml
+    reliant forge test ingest --run "$RUN" --lane pytest --format cobertura coverage.xml
+    reliant forge test ingest --run "$RUN" --lane web --format lcov frontends/web/coverage/lcov.info
     ```
 
     A lane takes one results file and any number of coverage files, so ingest results and coverage into the same lane with two calls. Results are scrubbed for secrets the same way a captured stream is.
@@ -96,7 +96,7 @@ Locally, `reliant forge test flakes` prints the same states from your own record
 
 ## Quarantine
 
-Quarantine is one file per test, `ci/quarantine/<lang>/<package>/<Test>.yaml`, written by `reliant forge test quarantine add <test-id> --owner you@example.com --issue <url>`. A quarantined test still runs and is still recorded, but its failure does not fail the lane: capture exits `0` when every failure in the stream was a quarantined test's, and prints a `QUARANTINED FAIL` line for each. The entry names an owner, who deletes or fixes the test, and expires after 48 hours by default. An expired entry stays applied and is reported as overdue by `quarantine list`, `forge test flakes` and `forge lint`'s `quarantine-overdue` rule, because quarantine is the gap between detection and deletion, not a parking place. The console never creates a quarantine for you; it copies the command, and your lanes apply the file you commit.
+Quarantine applies only to Go JSON capture lanes (`go test -json` through `forge test capture`). `quarantine add` accepts Go test targets and writes one file per test, `ci/quarantine/go/<package>/<Test>.yaml`, with `reliant forge test quarantine add <test-id> --owner you@example.com --issue <url>`. A quarantined test still runs and is still recorded, but capture exits `0` when every failure in a complete stream was a quarantined test's, and prints a `QUARANTINED FAIL` line for each. Panic, timeout and incomplete-stream failures retain their exit status. Lanes using `--results`, including JUnit/pytest and Vitest reports, are not covered: quarantine does not forgive their failures. The entry names an owner, who deletes or fixes the test, and expires after 48 hours by default. An expired entry stays applied and is reported as overdue by `quarantine list`, `forge test flakes` and `forge lint`'s `quarantine-overdue` rule, because quarantine is the gap between detection and deletion, not a parking place. The console never creates a quarantine for you; it copies the command, and your lanes apply the file you commit.
 
 ## What is kept, and for how long
 
