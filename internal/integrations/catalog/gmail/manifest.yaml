@@ -696,9 +696,11 @@ actions:
       gmail__get_message, part_id from Get email), or by attachment_id
       (attachments[].id, or Get email's attachment_id); prefer part_id, since
       Gmail changes attachment ids on every read. Returns the chat
-      attachment_id with the filename, mime_type and size. Pass that
-      attachment_id to read_attachment to read the file, to save_attachment
-      to write it to disk, or as attachments[].attachment_id of
+      attachment_id with the filename, mime_type and size. Give save_to to
+      also write the file to that path on the chat's machine (a new file: an
+      existing one is never replaced), with no save_attachment call needed.
+      Pass that attachment_id to read_attachment to read the file, to
+      save_attachment to write it to disk, or as attachments[].attachment_id of
       gmail__send_message, gmail__create_draft, gmail__update_draft,
       gmail__reply or gmail__forward to attach it to an email. Use it
       whenever the content of an attachment is needed: listing a message's
@@ -712,6 +714,8 @@ actions:
     executor: go:gmail.attachment_get
     tool:
       expose: true
+      # save_to writes to the user's disk: such a call asks for approval.
+      file_write_params: [save_to]
     params:
       type: object
       additionalProperties: false
@@ -750,6 +754,17 @@ actions:
           title: File name
           description: Save the file under this name instead of the attachment's own. Without it an attachment the message no longer names is saved as "attachment".
           examples: ["invoice-october.pdf"]
+        save_to:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          title: Save to
+          description: >-
+            Also write the file to this path on the chat's machine: absolute,
+            or relative to the chat's workspace. It must be a new file; an
+            existing one is never replaced. The chat attachment is stored
+            either way. Needs a chat with a machine connected.
+          examples: ["docs/invoices/invoice-october.pdf"]
         connection: *connection
     output:
       schema:
@@ -761,6 +776,7 @@ actions:
           size: { type: integer, description: The file's size in bytes. }
           message_id: { type: string, description: The Gmail message it came from. }
           part_id: { type: string, description: "The MIME part it came from; empty when only an attachment_id that no part carries any more named it." }
+          saved_to: { type: string, description: "The absolute path the file was written to, when save_to was given and the write succeeded." }
 
 triggers:
   - id: message.received

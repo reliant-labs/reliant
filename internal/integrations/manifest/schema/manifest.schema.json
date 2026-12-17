@@ -2547,6 +2547,27 @@
             }
           ]
         },
+        "file_write_params": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "FileWriteParams names the action's top-level string params that, when a call sets one, write a file on the chat's machine (gmail's attachment.get `save_to`). Such a call asks for approval as a mutating one does, even when the action does not mutate: writing to the user's disk is what the permission layer guards, as it does for save_attachment."
+        },
         "name": {
           "anyOf": [
             {

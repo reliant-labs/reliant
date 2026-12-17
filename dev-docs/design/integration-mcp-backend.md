@@ -1298,7 +1298,11 @@ under semver v1.
 
 **Reading attachments.** No Gmail MCP tool downloads bytes. The REST action `gmail/attachment.get`
 (`messages.attachments.get`) stores the file as a chat attachment and returns its `attachment_id`.
-That id can then go to read_attachment, save_attachment, or the send tools above.
+That id can then go to read_attachment, save_attachment, or the send tools above. Its optional
+`save_to` also writes the file through `CallSite.Files.Create`, the chat's daemon's exclusive create
+(never replacing a file), as generate_image's `save_to` does. The action does not mutate, but
+`tool.file_write_params: [save_to]` makes a call that sets it ask for approval, since it writes the
+user's disk.
 
 ## 10. Recovery (roll forward)
 

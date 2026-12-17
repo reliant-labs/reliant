@@ -826,6 +826,7 @@ var generatedToolParams = map[string]ToolParams{
 			"filename":      {},
 			"message_id":    {},
 			"part_id":       {},
+			"save_to":       {},
 		},
 		Unbindable: map[string]string{},
 	},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -58,5 +59,43 @@ func TestIntegrationFilesReadThroughTheDaemon(t *testing.T) {
 func TestIntegrationFilesNeedADaemon(t *testing.T) {
 	if integrationFiles(nil) != nil || integrationFiles(createTestContext(t, t.Name())) != nil {
 		t.Fatal("no daemon, no files: a path param is then refused")
+	}
+}
+
+// Create writes a new file through the daemon's exclusive create, relative
+// to the chat's workspace, and never replaces one: an existing path is
+// ErrFileExists with a free name to use instead.
+func TestIntegrationFilesCreateNeverReplaces(t *testing.T) {
+	d := &fileDaemon{files: map[string][]byte{"/home/workspace/worktrees/chat-1/docs/menu.pdf": []byte("theirs")}}
+	tc := createTestContext(t, t.Name())
+	t.Cleanup(func() { ClearFileRecordsForThread(t.Name(), t.Name()) })
+	tc.Project = &rctx.Project{Checkout: "/home/workspace/worktrees/chat-1"}
+	files := integrationFiles(tc.WithDaemon(d))
+	ctx := context.Background()
+
+	got, err := files.Create(ctx, "docs/new.pdf", []byte("ours"))
+	if err != nil || got != "/home/workspace/worktrees/chat-1/docs/new.pdf" {
+		t.Fatalf("Create = %q, %v", got, err)
+	}
+	if string(d.files[got]) != "ours" {
+		t.Fatalf("wrote %q", d.files[got])
+	}
+	_, err = files.Create(ctx, "docs/menu.pdf", []byte("ours"))
+	if !errors.Is(err, httpaction.ErrFileExists) || !strings.Contains(err.Error(), "docs/menu-1.pdf") {
+		t.Fatalf("an existing file: %v", err)
+	}
+	if string(d.files["/home/workspace/worktrees/chat-1/docs/menu.pdf"]) != "theirs" {
+		t.Fatal("the existing file was replaced")
+	}
+	if len(d.overwrites) != 0 {
+		t.Fatalf("WriteBinaryFile, which replaces, was called: %v", d.overwrites)
+	}
+
+	old := &fileDaemon{preExclusive: true}
+	if _, err := integrationFiles(tc.WithDaemon(old)).Create(ctx, "x.pdf", []byte("x")); err == nil || !strings.Contains(err.Error(), "too old") {
+		t.Fatalf("a daemon without exclusive create: %v", err)
+	}
+	if len(old.writes) != 0 {
+		t.Fatal("nothing is written on a daemon that cannot create exclusively")
 	}
 }

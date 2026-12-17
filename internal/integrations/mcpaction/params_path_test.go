@@ -41,6 +41,10 @@ func (f *fakeFiles) Read(_ context.Context, path string, maxBytes int64) (*httpa
 	return &file, nil
 }
 
+func (f *fakeFiles) Create(context.Context, string, []byte) (string, error) {
+	return "", errors.New("not used")
+}
+
 var report = httpaction.AttachmentFile{Filename: "report.pdf", MimeType: "application/pdf", Content: []byte("%PDF-1.7 report")}
 
 func diskFiles() *fakeFiles {

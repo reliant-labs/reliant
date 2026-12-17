@@ -376,9 +376,34 @@ func (t *integrationTool) ParamSchema() *jsonschema.Schema {
 // RequiresPermission asks for approval exactly when the manifest says the
 // action changes external state, unless the confirm policy applies: its
 // approval card is that action's permission prompt, so the user is not asked
-// twice (integration_confirm.go).
-func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, _ ToolCall) (bool, error) {
-	return t.action.GetMutates() && !confirmsEveryCall(t.action), nil
+// twice (integration_confirm.go). A call that sets one of the tool's
+// file_write_params writes to the user's disk, so it is asked too, whatever
+// the action does elsewhere (save_attachment's rule).
+func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, call ToolCall) (bool, error) {
+	if t.action.GetMutates() && !confirmsEveryCall(t.action) {
+		return true, nil
+	}
+	return t.writesFile(call.Input), nil
+}
+
+// writesFile reports whether input sets one of the tool's file_write_params
+// to a non-blank string. Input that does not parse is not a write: the call
+// fails validation before anything runs.
+func (t *integrationTool) writesFile(input string) bool {
+	names := t.action.GetTool().GetFileWriteParams()
+	if len(names) == 0 || strings.TrimSpace(input) == "" {
+		return false
+	}
+	var params map[string]any
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return false
+	}
+	for _, n := range names {
+		if s, ok := params[n].(string); ok && strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // repairModelInput gives integration tools the same input repair every

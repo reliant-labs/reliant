@@ -2670,9 +2670,15 @@ type ToolSpec struct {
 	// exactly still gets it, so a workflow written before keeps working. The
 	// action itself is unaffected: a workflow action node still runs it. The
 	// text says what replaces the tool, e.g. "Use gmail__send_message.".
-	Deprecated    string `protobuf:"bytes,4,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Deprecated string `protobuf:"bytes,4,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
+	// FileWriteParams names the action's top-level string params that, when a
+	// call sets one, write a file on the chat's machine (gmail's attachment.get
+	// `save_to`). Such a call asks for approval as a mutating one does, even
+	// when the action does not mutate: writing to the user's disk is what the
+	// permission layer guards, as it does for save_attachment.
+	FileWriteParams []string `protobuf:"bytes,5,rep,name=file_write_params,json=fileWriteParams,proto3" json:"file_write_params,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ToolSpec) Reset() {
@@ -2731,6 +2737,13 @@ func (x *ToolSpec) GetDeprecated() string {
 		return x.Deprecated
 	}
 	return ""
+}
+
+func (x *ToolSpec) GetFileWriteParams() []string {
+	if x != nil {
+		return x.FileWriteParams
+	}
+	return nil
 }
 
 // HttpRequestSpec is the declarative request template. String values may embed
@@ -3769,14 +3782,15 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\vparam_order\x18\x0e \x03(\tR\n" +
 	"paramOrder\x12\x19\n" +
 	"\bmcp_tool\x18\x0f \x01(\tR\amcpTool\x12\x18\n" +
-	"\aconfirm\x18\x10 \x01(\tR\aconfirm\"j\n" +
+	"\aconfirm\x18\x10 \x01(\tR\aconfirm\"\x96\x01\n" +
 	"\bToolSpec\x12\x16\n" +
 	"\x06expose\x18\x01 \x01(\bR\x06expose\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04tags\x18\x03 \x03(\tR\x04tags\x12\x1e\n" +
 	"\n" +
 	"deprecated\x18\x04 \x01(\tR\n" +
-	"deprecated\"\xd0\x06\n" +
+	"deprecated\x12*\n" +
+	"\x11file_write_params\x18\x05 \x03(\tR\x0ffileWriteParams\"\xd0\x06\n" +
 	"\x0fHttpRequestSpec\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x12\n" +

@@ -231,3 +231,21 @@ func TestIntegrationToolCoercesAQuotedNumberToTheDeclaredInteger(t *testing.T) {
 		})
 	}
 }
+
+// gmail__attachment_get only reads Gmail, but with save_to it writes the
+// user's disk (tool.file_write_params), so that call asks for approval.
+func TestFileWriteParamAsksForApproval(t *testing.T) {
+	tool := NewToolsFactory(nil).GetToolByName("gmail__attachment_get", nil)
+	require.NotNil(t, tool)
+	for input, want := range map[string]bool{
+		``:                                       false,
+		`{"message_id":"18c","part_id":"1"}`:     false,
+		`{"message_id":"18c","save_to":"  "}`:    false,
+		`{"message_id":"18c","save_to":"a.pdf"}`: true,
+		`not json`:                               false,
+	} {
+		needs, err := tool.RequiresPermission(nil, ToolCall{Input: input})
+		require.NoError(t, err)
+		assert.Equal(t, want, needs, input)
+	}
+}
