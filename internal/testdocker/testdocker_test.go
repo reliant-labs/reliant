@@ -20,7 +20,25 @@ import (
 // under -short. Both Docker stages must share a bounded shutdown deadline.
 func TestSignalCleanupDeadline(t *testing.T) {
 	if os.Getenv("TESTDOCKER_SIGNAL_HELPER") == "1" {
-		removeOwnOnSignal("deadline", 150*time.Millisecond)
+		// The fake Docker stage releases this FIFO only after writing its
+		// marker. Cancel the shared shutdown context then, not on a timer
+		// that also measures subprocess startup and scheduling.
+		ready, err := os.OpenFile(os.Getenv("TESTDOCKER_READY"), os.O_RDWR, 0)
+		if err != nil {
+			panic(err)
+		}
+		defer ready.Close()
+		removeOwnOnSignal("deadline", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() {
+				var b [1]byte
+				if _, err := ready.Read(b[:]); err != nil {
+					panic(err)
+				}
+				cancel()
+			}()
+			return ctx, cancel
+		})
 		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 			panic(err)
 		}
@@ -33,7 +51,11 @@ func TestSignalCleanupDeadline(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			dir := t.TempDir()
 			marker := filepath.Join(dir, "called")
-			script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = %q ]; then\n  printf 'blocked' > %q\n  exec sleep 60\nfi\nprintf 'container-id\\n'\n", stage, marker)
+			ready := filepath.Join(dir, "ready")
+			if err := syscall.Mkfifo(ready, 0600); err != nil {
+				t.Fatal(err)
+			}
+			script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = %q ]; then\n  printf 'blocked' > %q\n  printf 'x' > %q\n  exec sleep 60\nfi\nprintf 'container-id\\n'\n", stage, marker, ready)
 			if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
@@ -41,10 +63,12 @@ func TestSignalCleanupDeadline(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			// This is only a hang watchdog, not a shutdown timing assertion.
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, binary, "-test.run=^TestSignalCleanupDeadline$")
-			cmd.Env = append(os.Environ(), "TESTDOCKER_SIGNAL_HELPER=1", "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			cmd.WaitDelay = time.Second
+			cmd.Env = append(os.Environ(), "TESTDOCKER_SIGNAL_HELPER=1", "TESTDOCKER_READY="+ready, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 			out, err := cmd.CombinedOutput()
 			if ctx.Err() != nil {
 				t.Fatalf("signal cleanup exceeded deadline: %v\n%s", ctx.Err(), out)

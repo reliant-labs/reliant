@@ -66,10 +66,12 @@ func Labels(suite string) []string {
 // what lets a host reaper remove those. Cleanup gets at most three seconds,
 // even if Docker is unresponsive. Call it from TestMain.
 func RemoveOwnOnSignal(suite string) {
-	removeOwnOnSignal(suite, 3*time.Second)
+	removeOwnOnSignal(suite, func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 3*time.Second)
+	})
 }
 
-func removeOwnOnSignal(suite string, timeout time.Duration) {
+func removeOwnOnSignal(suite string, shutdownContext func() (context.Context, context.CancelFunc)) {
 	filters := []string{"--filter", "label=" + LabelTest + "=" + suite}
 	owner := ownerLabels()
 	if owner == nil {
@@ -82,7 +84,7 @@ func removeOwnOnSignal(suite string, timeout time.Duration) {
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		sig := <-ch
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		ctx, cancel := shutdownContext()
 		defer cancel()
 		done := make(chan struct{})
 		go func() {
