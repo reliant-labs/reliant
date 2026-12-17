@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/gtm_prospects.proto.
  */
 export const file_reliant_v1_gtm_prospects: GenFile = /*@__PURE__*/
-  fileDesc("Ch5yZWxpYW50L3YxL2d0bV9wcm9zcGVjdHMucHJvdG8SCnJlbGlhbnQudjEipwMKCkd0bUFjY291bnQSCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGZG9tYWluGAQgASgJEg8KB3dlYnNpdGUYBSABKAkSEAoIbm90ZXNfbWQYBiABKAkSEwoLcmVzZWFyY2hfbWQYByABKAkSLQoGc291cmNlGAggASgOMh0ucmVsaWFudC52MS5HdG1Qcm9zcGVjdFNvdXJjZRISCgpzb3VyY2VfcmVmGAkgASgJEhIKCnNvdXJjZV91cmwYCiABKAkSEgoKY3JtX3N5c3RlbRgLIAEoCRIOCgZjcm1faWQYDCABKAkSEAoIcmV2aXNpb24YDSABKAUSEgoKY3JlYXRlZF9ieRgOIAEoCRISCgp1cGRhdGVkX2J5GA8gASgJEi4KCmNyZWF0ZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnN1cHByZXNzZWQYEiABKAgiuwMKEkd0bUNhbXBhaWduQ29udGFjdBIOCgZvcmdfaWQYASABKAkSEwoLY2FtcGFpZ25faWQYAiABKAkSEgoKY29udGFjdF9pZBgDIAEoCRItCgZzdGF0dXMYBCABKA4yHS5yZWxpYW50LnYxLkd0bVByb3NwZWN0U3RhdHVzEhUKDXN0YXR1c19yZWFzb24YBSABKAkSFAoMbGFzdF9pdGVtX2lkGAYgASgJEhkKEXN0YXR1c19jaGFuZ2VkX2J5GAcgASgJEjgKFnN0YXR1c19jaGFuZ2VkX2J5X2tpbmQYCCABKA4yGC5yZWxpYW50LnYxLkd0bUFjdG9yS2luZBI1ChFzdGF0dXNfY2hhbmdlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCiABKAUSEgoKY3JlYXRlZF9ieRgLIAEoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCK/BAoKR3RtQ29udGFjdBIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSEgoKYWNjb3VudF9pZBgDIAEoCRIMCgRuYW1lGAQgASgJEg0KBXRpdGxlGAUgASgJEg0KBWVtYWlsGAYgASgJEhQKDGxpbmtlZGluX3VybBgHIAEoCRIPCgdzZWdtZW50GAggASgJEhAKCG5vdGVzX21kGAkgASgJEhMKC3Jlc2VhcmNoX21kGAogASgJEi0KBnNvdXJjZRgLIAEoDjIdLnJlbGlhbnQudjEuR3RtUHJvc3BlY3RTb3VyY2USEgoKc291cmNlX3JlZhgMIAEoCRISCgpzb3VyY2VfdXJsGA0gASgJEhIKCmNybV9zeXN0ZW0YDiABKAkSDgoGY3JtX2lkGA8gASgJEhAKCHJldmlzaW9uGBAgASgFEhIKCmNyZWF0ZWRfYnkYESABKAkSEgoKdXBkYXRlZF9ieRgSIAEoCRIuCgpjcmVhdGVkX2F0GBMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzdXBwcmVzc2VkGBUgASgIEhQKDGFjY291bnRfbmFtZRgWIAEoCRIWCg5hY2NvdW50X2RvbWFpbhgXIAEoCRIwCghjYW1wYWlnbhgYIAEoCzIeLnJlbGlhbnQudjEuR3RtQ2FtcGFpZ25Db250YWN0IqABChRHdG1Qcm9zcGVjdEltcG9ydFJvdxIMCgRsaW5lGAEgASgFEi8KB291dGNvbWUYAiABKA4yHi5yZWxpYW50LnYxLkd0bVByb3NwZWN0T3V0Y29tZRISCgphY2NvdW50X2lkGAMgASgJEhIKCmNvbnRhY3RfaWQYBCABKAkSEgoKc3VwcHJlc3NlZBgFIAEoCBINCgVlcnJvchgGIAEoCSJ1ChNMaXN0QWNjb3VudHNSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEhMKAXEYAiABKAlCCLpIBXIDGMgBEh0KCXBhZ2Vfc2l6ZRgDIAEoBUIKukgHGgUYyAEoABISCgpwYWdlX3Rva2VuGAQgASgJIlkKFExpc3RBY2NvdW50c1Jlc3BvbnNlEigKCGFjY291bnRzGAEgAygLMhYucmVsaWFudC52MS5HdG1BY2NvdW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLeAwoUVXBzZXJ0QWNjb3VudFJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESCgoCaWQYAiABKAkSIgoRZXhwZWN0ZWRfcmV2aXNpb24YAyABKAVCB7pIBBoCKAASGAoEbmFtZRgEIAEoCUIKukgHcgUQARisAhIYCgZkb21haW4YBSABKAlCCLpIBXIDGP0BEisKB3dlYnNpdGUYBiABKAlCGrpIF3IVGIAQMhBeKGh0dHBzPzovLy4rKT8kEhsKCG5vdGVzX21kGAcgASgJQgm6SAZyBBignAESHgoLcmVzZWFyY2hfbWQYCCABKAlCCbpIBnIEGKCcARI3CgZzb3VyY2UYCSABKA4yHS5yZWxpYW50LnYxLkd0bVByb3NwZWN0U291cmNlQgi6SAWCAQIQARIcCgpzb3VyY2VfcmVmGAogASgJQgi6SAVyAxjIARIuCgpzb3VyY2VfdXJsGAsgASgJQhq6SBdyFRiAEDIQXihodHRwcz86Ly8uKyk/JBIgCgpjcm1fc3lzdGVtGAwgASgJQge6SARyAhhASACIAQESHQoGY3JtX2lkGA0gASgJQgi6SAVyAxjIAUgBiAEBQg0KC19jcm1fc3lzdGVtQgkKB19jcm1faWQiUQoVVXBzZXJ0QWNjb3VudFJlc3BvbnNlEicKB2FjY291bnQYASABKAsyFi5yZWxpYW50LnYxLkd0bUFjY291bnQSDwoHY3JlYXRlZBgCIAEoCCLvAgoTTGlzdENvbnRhY3RzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIYCgtjYW1wYWlnbl9pZBgCIAEoCUgAiAEBEj4KBnN0YXR1cxgDIAEoDjIdLnJlbGlhbnQudjEuR3RtUHJvc3BlY3RTdGF0dXNCCrpIB4IBBBABIABIAYgBARIdCgdzZWdtZW50GAQgASgJQge6SARyAhhASAKIAQESEwoBcRgFIAEoCUIIukgFcgMYyAESFwoKYWNjb3VudF9pZBgGIAEoCUgDiAEBEiEKCnNvdXJjZV9yZWYYByABKAlCCLpIBXIDGMgBSASIAQESHQoJcGFnZV9zaXplGAggASgFQgq6SAcaBRjIASgAEhIKCnBhZ2VfdG9rZW4YCSABKAlCDgoMX2NhbXBhaWduX2lkQgkKB19zdGF0dXNCCgoIX3NlZ21lbnRCDQoLX2FjY291bnRfaWRCDQoLX3NvdXJjZV9yZWYiWQoUTGlzdENvbnRhY3RzUmVzcG9uc2USKAoIY29udGFjdHMYASADKAsyFi5yZWxpYW50LnYxLkd0bUNvbnRhY3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIsMEChRVcHNlcnRDb250YWN0UmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIKCgJpZBgCIAEoCRIiChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBUIHukgEGgIoABISCgphY2NvdW50X2lkGAQgASgJEhYKBG5hbWUYBSABKAlCCLpIBXIDGKwCEhcKBXRpdGxlGAYgASgJQgi6SAVyAxisAhIXCgVlbWFpbBgHIAEoCUIIukgFcgMYwAISMAoMbGlua2VkaW5fdXJsGAggASgJQhq6SBdyFRiAEDIQXihodHRwcz86Ly8uKyk/JBI0CgdzZWdtZW50GAkgASgJQiO6SCByHjIcXihbYS16MC05XVthLXowLTktXXswLDYzfSk/JBIbCghub3Rlc19tZBgKIAEoCUIJukgGcgQYoJwBEh4KC3Jlc2VhcmNoX21kGAsgASgJQgm6SAZyBBignAESNwoGc291cmNlGAwgASgOMh0ucmVsaWFudC52MS5HdG1Qcm9zcGVjdFNvdXJjZUIIukgFggECEAESHAoKc291cmNlX3JlZhgNIAEoCUIIukgFcgMYyAESLgoKc291cmNlX3VybBgOIAEoCUIaukgXchUYgBAyEF4oaHR0cHM/Oi8vLispPyQSIAoKY3JtX3N5c3RlbRgPIAEoCUIHukgEcgIYQEgAiAEBEh0KBmNybV9pZBgQIAEoCUIIukgFcgMYyAFIAYgBAUINCgtfY3JtX3N5c3RlbUIJCgdfY3JtX2lkIlEKFVVwc2VydENvbnRhY3RSZXNwb25zZRInCgdjb250YWN0GAEgASgLMhYucmVsaWFudC52MS5HdG1Db250YWN0Eg8KB2NyZWF0ZWQYAiABKAgiVAoURGVsZXRlQ29udGFjdFJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBARIQCghzdXBwcmVzcxgDIAEoCCJIChVEZWxldGVDb250YWN0UmVzcG9uc2USGAoQc3VwcHJlc3NlZF9lbnRyeRgBIAEoCRIVCg1oZWxkX2l0ZW1faWRzGAIgAygJIncKHEFkZENvbnRhY3RzVG9DYW1wYWlnblJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESGwoLY2FtcGFpZ25faWQYAiABKAlCBrpIA8gBARIiCgtjb250YWN0X2lkcxgDIAMoCUINukgKkgEHCAEQ9AMYASJrCh1BZGRDb250YWN0c1RvQ2FtcGFpZ25SZXNwb25zZRItCgVhZGRlZBgBIAMoCzIeLnJlbGlhbnQudjEuR3RtQ2FtcGFpZ25Db250YWN0EhsKE2FscmVhZHlfaW5fY2FtcGFpZ24YAiABKAUi6wEKH1NldENhbXBhaWduQ29udGFjdFN0YXR1c1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESGwoLY2FtcGFpZ25faWQYAiABKAlCBrpIA8gBARIaCgpjb250YWN0X2lkGAMgASgJQga6SAPIAQESIgoRZXhwZWN0ZWRfcmV2aXNpb24YBCABKAVCB7pIBBoCIAASOQoGc3RhdHVzGAUgASgOMh0ucmVsaWFudC52MS5HdG1Qcm9zcGVjdFN0YXR1c0IKukgHggEEEAEgABIYCgZyZWFzb24YBiABKAlCCLpIBXIDGNAPIlwKIFNldENhbXBhaWduQ29udGFjdFN0YXR1c1Jlc3BvbnNlEjgKEGNhbXBhaWduX2NvbnRhY3QYASABKAsyHi5yZWxpYW50LnYxLkd0bUNhbXBhaWduQ29udGFjdCKsAQoYSW1wb3J0Q29udGFjdHNDU1ZSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEhgKA2NzdhgCIAEoCUILukgIcgYQARiAiXoSGAoLY2FtcGFpZ25faWQYAyABKAlIAIgBARI0CgdzZWdtZW50GAQgASgJQiO6SCByHjIcXihbYS16MC05XVthLXowLTktXXswLDYzfSk/JEIOCgxfY2FtcGFpZ25faWQikAEKGUltcG9ydENvbnRhY3RzQ1NWUmVzcG9uc2USLgoEcm93cxgBIAMoCzIgLnJlbGlhbnQudjEuR3RtUHJvc3BlY3RJbXBvcnRSb3cSDwoHY3JlYXRlZBgCIAEoBRIPCgd1cGRhdGVkGAMgASgFEhEKCXVuY2hhbmdlZBgEIAEoBRIOCgZmYWlsZWQYBSABKAUq0gEKEUd0bVByb3NwZWN0U291cmNlEiMKH0dUTV9QUk9TUEVDVF9TT1VSQ0VfVU5TUEVDSUZJRUQQABIeChpHVE1fUFJPU1BFQ1RfU09VUkNFX0FQT0xMTxABEhsKF0dUTV9QUk9TUEVDVF9TT1VSQ0VfV0VCEAISHgoaR1RNX1BST1NQRUNUX1NPVVJDRV9QRVJTT04QAxIeChpHVE1fUFJPU1BFQ1RfU09VUkNFX0lNUE9SVBAEEhsKF0dUTV9QUk9TUEVDVF9TT1VSQ0VfQ1JNEAUqnQIKEUd0bVByb3NwZWN0U3RhdHVzEiMKH0dUTV9QUk9TUEVDVF9TVEFUVVNfVU5TUEVDSUZJRUQQABIbChdHVE1fUFJPU1BFQ1RfU1RBVFVTX05FVxABEiIKHkdUTV9QUk9TUEVDVF9TVEFUVVNfUkVTRUFSQ0hFRBACEh8KG0dUTV9QUk9TUEVDVF9TVEFUVVNfRFJBRlRFRBADEhwKGEdUTV9QUk9TUEVDVF9TVEFUVVNfU0VOVBAEEh8KG0dUTV9QUk9TUEVDVF9TVEFUVVNfUkVQTElFRBAFEh8KG0dUTV9QUk9TUEVDVF9TVEFUVVNfTUVFVElORxAGEiEKHUdUTV9QUk9TUEVDVF9TVEFUVVNfTk9UX0FfRklUEAcqwwEKEkd0bVByb3NwZWN0T3V0Y29tZRIkCiBHVE1fUFJPU1BFQ1RfT1VUQ09NRV9VTlNQRUNJRklFRBAAEiAKHEdUTV9QUk9TUEVDVF9PVVRDT01FX0NSRUFURUQQARIgChxHVE1fUFJPU1BFQ1RfT1VUQ09NRV9VUERBVEVEEAISIgoeR1RNX1BST1NQRUNUX09VVENPTUVfVU5DSEFOR0VEEAMSHwobR1RNX1BST1NQRUNUX09VVENPTUVfRkFJTEVEEARCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_reliant_v1_gtm_common]);
+  fileDesc("Ch5yZWxpYW50L3YxL2d0bV9wcm9zcGVjdHMucHJvdG8SCnJlbGlhbnQudjEipwMKCkd0bUFjY291bnQSCgoCaWQYASABKAkSDgoGb3JnX2lkGAIgASgJEgwKBG5hbWUYAyABKAkSDgoGZG9tYWluGAQgASgJEg8KB3dlYnNpdGUYBSABKAkSEAoIbm90ZXNfbWQYBiABKAkSEwoLcmVzZWFyY2hfbWQYByABKAkSLQoGc291cmNlGAggASgOMh0ucmVsaWFudC52MS5HdG1Qcm9zcGVjdFNvdXJjZRISCgpzb3VyY2VfcmVmGAkgASgJEhIKCnNvdXJjZV91cmwYCiABKAkSEgoKY3JtX3N5c3RlbRgLIAEoCRIOCgZjcm1faWQYDCABKAkSEAoIcmV2aXNpb24YDSABKAUSEgoKY3JlYXRlZF9ieRgOIAEoCRISCgp1cGRhdGVkX2J5GA8gASgJEi4KCmNyZWF0ZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnN1cHByZXNzZWQYEiABKAgiuwMKEkd0bUNhbXBhaWduQ29udGFjdBIOCgZvcmdfaWQYASABKAkSEwoLY2FtcGFpZ25faWQYAiABKAkSEgoKY29udGFjdF9pZBgDIAEoCRItCgZzdGF0dXMYBCABKA4yHS5yZWxpYW50LnYxLkd0bVByb3NwZWN0U3RhdHVzEhUKDXN0YXR1c19yZWFzb24YBSABKAkSFAoMbGFzdF9pdGVtX2lkGAYgASgJEhkKEXN0YXR1c19jaGFuZ2VkX2J5GAcgASgJEjgKFnN0YXR1c19jaGFuZ2VkX2J5X2tpbmQYCCABKA4yGC5yZWxpYW50LnYxLkd0bUFjdG9yS2luZBI1ChFzdGF0dXNfY2hhbmdlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcmV2aXNpb24YCiABKAUSEgoKY3JlYXRlZF9ieRgLIAEoCRIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKTBQoKR3RtQ29udGFjdBIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSEgoKYWNjb3VudF9pZBgDIAEoCRIMCgRuYW1lGAQgASgJEg0KBXRpdGxlGAUgASgJEg0KBWVtYWlsGAYgASgJEhQKDGxpbmtlZGluX3VybBgHIAEoCRIPCgdzZWdtZW50GAggASgJEhAKCG5vdGVzX21kGAkgASgJEhMKC3Jlc2VhcmNoX21kGAogASgJEi0KBnNvdXJjZRgLIAEoDjIdLnJlbGlhbnQudjEuR3RtUHJvc3BlY3RTb3VyY2USEgoKc291cmNlX3JlZhgMIAEoCRISCgpzb3VyY2VfdXJsGA0gASgJEhIKCmNybV9zeXN0ZW0YDiABKAkSDgoGY3JtX2lkGA8gASgJEhAKCHJldmlzaW9uGBAgASgFEhIKCmNyZWF0ZWRfYnkYESABKAkSEgoKdXBkYXRlZF9ieRgSIAEoCRIuCgpjcmVhdGVkX2F0GBMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzdXBwcmVzc2VkGBUgASgIEhQKDGFjY291bnRfbmFtZRgWIAEoCRIWCg5hY2NvdW50X2RvbWFpbhgXIAEoCRIwCghjYW1wYWlnbhgYIAEoCzIeLnJlbGlhbnQudjEuR3RtQ2FtcGFpZ25Db250YWN0EjEKDXdvcmtfYXR0ZW1wdHMYGSADKAsyGi5yZWxpYW50LnYxLkd0bVdvcmtBdHRlbXB0Eh8KF3NvdXJjZV9yZWZfZHVwbGljYXRlX29mGBogASgJItYCCg5HdG1Xb3JrQXR0ZW1wdBIUCgx3b3JrZmxvd19rZXkYASABKAkSNAoMc3ViamVjdF9raW5kGAIgASgOMh4ucmVsaWFudC52MS5HdG1Xb3JrU3ViamVjdEtpbmQSEgoKc3ViamVjdF9pZBgDIAEoCRInCgVzdGF0ZRgEIAEoDjIYLnJlbGlhbnQudjEuR3RtV29ya1N0YXRlEhAKCGF0dGVtcHRzGAUgASgFEi8KC2xlYXNlX3VudGlsGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFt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aWduUmVzcG9uc2USLQoFYWRkZWQYASADKAsyHi5yZWxpYW50LnYxLkd0bUNhbXBhaWduQ29udGFjdBIbChNhbHJlYWR5X2luX2NhbXBhaWduGAIgASgFIusBCh9TZXRDYW1wYWlnbkNvbnRhY3RTdGF0dXNSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEhsKC2NhbXBhaWduX2lkGAIgASgJQga6SAPIAQESGgoKY29udGFjdF9pZBgDIAEoCUIGukgDyAEBEiIKEWV4cGVjdGVkX3JldmlzaW9uGAQgASgFQge6SAQaAiAAEjkKBnN0YXR1cxgFIAEoDjIdLnJlbGlhbnQudjEuR3RtUHJvc3BlY3RTdGF0dXNCCrpIB4IBBBABIAASGAoGcmVhc29uGAYgASgJQgi6SAVyAxjQDyJcCiBTZXRDYW1wYWlnbkNvbnRhY3RTdGF0dXNSZXNwb25zZRI4ChBjYW1wYWlnbl9jb250YWN0GAEgASgLMh4ucmVsaWFudC52MS5HdG1DYW1wYWlnbkNvbnRhY3QirAEKGEltcG9ydENvbnRhY3RzQ1NWUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIYCgNjc3YYAiABKAlCC7pICHIGEAEYgIl6EhgKC2NhbXBhaWduX2lkGAMgASgJSACIAQESNAoHc2VnbWVudBgEIAEoCUIjukggch4yHF4oW2EtejAtOV1bYS16MC05LV17MCw2M30pPyRCDgoMX2NhbXBhaWduX2lkIpABChlJbXBvcnRDb250YWN0c0NTVlJlc3BvbnNlEi4KBHJvd3MYASADKAsyIC5yZWxpYW50LnYxLkd0bVByb3NwZWN0SW1wb3J0Um93Eg8KB2NyZWF0ZWQYAiABKAUSDwoHdXBkYXRlZBgDIAEoBRIRCgl1bmNoYW5nZWQYBCABKAUSDgoGZmFpbGVkGAUgASgFKtIBChFHdG1Qcm9zcGVjdFNvdXJjZRIjCh9HVE1fUFJPU1BFQ1RfU09VUkNFX1VOU1BFQ0lGSUVEEAASHgoaR1RNX1BST1NQRUNUX1NPVVJDRV9BUE9MTE8QARIbChdHVE1fUFJPU1BFQ1RfU09VUkNFX1dFQhACEh4KGkdUTV9QUk9TUEVDVF9TT1VSQ0VfUEVSU09OEAMSHgoaR1RNX1BST1NQRUNUX1NPVVJDRV9JTVBPUlQQBBIbChdHVE1fUFJPU1BFQ1RfU09VUkNFX0NSTRAFKp0CChFHdG1Qcm9zcGVjdFN0YXR1cxIjCh9HVE1fUFJPU1BFQ1RfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGwoXR1RNX1BST1NQRUNUX1NUQVRVU19ORVcQARIiCh5HVE1fUFJPU1BFQ1RfU1RBVFVTX1JFU0VBUkNIRUQQAhIfChtHVE1fUFJPU1BFQ1RfU1RBVFVTX0RSQUZURUQQAxIcChhHVE1fUFJPU1BFQ1RfU1RBVFVTX1NFTlQQBBIfChtHVE1fUFJPU1BFQ1RfU1RBVFVTX1JFUExJRUQQBRIfChtHVE1fUFJPU1BFQ1RfU1RBVFVTX01FRVRJTkcQBhIhCh1HVE1fUFJPU1BFQ1RfU1RBVFVTX05PVF9BX0ZJVBAHKsMBChJHdG1Qcm9zcGVjdE91dGNvbWUSJAogR1RNX1BST1NQRUNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIgChxHVE1fUFJPU1BFQ1RfT1VUQ09NRV9DUkVBVEVEEAESIAocR1RNX1BST1NQRUNUX09VVENPTUVfVVBEQVRFRBACEiIKHkdUTV9QUk9TUEVDVF9PVVRDT01FX1VOQ0hBTkdFRBADEh8KG0dUTV9QUk9TUEVDVF9PVVRDT01FX0ZBSUxFRBAEKpoBCgxHdG1Xb3JrU3RhdGUSHgoaR1RNX1dPUktfU1RBVEVfVU5TUEVDSUZJRUQQABIaChZHVE1fV09SS19TVEFURV9DTEFJTUVEEAESFwoTR1RNX1dPUktfU1RBVEVfRE9ORRACEhkKFUdUTV9XT1JLX1NUQVRFX0ZBSUxFRBADEhoKFkdUTV9XT1JLX1NUQVRFX0JMT0NLRUQQBCp+ChJHdG1Xb3JrU3ViamVjdEtpbmQSJQohR1RNX1dPUktfU1VCSkVDVF9LSU5EX1VOU1BFQ0lGSUVEEAASIQodR1RNX1dPUktfU1VCSkVDVF9LSU5EX0NPTlRBQ1QQARIeChpHVE1fV09SS19TVUJKRUNUX0tJTkRfSVRFTRACQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_reliant_v1_gtm_common]);
 
 /**
  * GtmAccount is a company the org prospects (gtm_accounts).
@@ -359,6 +359,24 @@ export type GtmContact = Message<"reliant.v1.GtmContact"> & {
    * @generated from field: reliant.v1.GtmCampaignContact campaign = 24;
    */
   campaign?: GtmCampaignContact | undefined;
+
+  /**
+   * The contact's rows in GTM workflows' work ledgers (one per workflow
+   * that claimed it), by workflow key: how often each tried it, and
+   * whether it is blocked. Computed when read.
+   *
+   * @generated from field: repeated reliant.v1.GtmWorkAttempt work_attempts = 25;
+   */
+  workAttempts: GtmWorkAttempt[];
+
+  /**
+   * The older contact with the same source and source_ref, when the two
+   * were found duplicates as the source key became unique: a person
+   * merges them. Empty otherwise.
+   *
+   * @generated from field: string source_ref_duplicate_of = 26;
+   */
+  sourceRefDuplicateOf: string;
 };
 
 /**
@@ -367,6 +385,77 @@ export type GtmContact = Message<"reliant.v1.GtmContact"> & {
  */
 export const GtmContactSchema: GenMessage<GtmContact> = /*@__PURE__*/
   messageDesc(file_reliant_v1_gtm_prospects, 2);
+
+/**
+ * GtmWorkAttempt is one subject in one GTM workflow's work ledger: the
+ * workflows claim and close subjects (claim_gtm_work, finish_gtm_work), so a
+ * subject a run failed on is neither forgotten nor tried forever.
+ *
+ * @generated from message reliant.v1.GtmWorkAttempt
+ */
+export type GtmWorkAttempt = Message<"reliant.v1.GtmWorkAttempt"> & {
+  /**
+   * The GTM workflow template's key (teardown-outreach).
+   *
+   * @generated from field: string workflow_key = 1;
+   */
+  workflowKey: string;
+
+  /**
+   * @generated from field: reliant.v1.GtmWorkSubjectKind subject_kind = 2;
+   */
+  subjectKind: GtmWorkSubjectKind;
+
+  /**
+   * @generated from field: string subject_id = 3;
+   */
+  subjectId: string;
+
+  /**
+   * @generated from field: reliant.v1.GtmWorkState state = 4;
+   */
+  state: GtmWorkState;
+
+  /**
+   * Attempts since it was last DONE.
+   *
+   * @generated from field: int32 attempts = 5;
+   */
+  attempts: number;
+
+  /**
+   * While CLAIMED: until when the claiming run holds it.
+   *
+   * @generated from field: google.protobuf.Timestamp lease_until = 6;
+   */
+  leaseUntil?: Timestamp | undefined;
+
+  /**
+   * Not claimed again before this; unset for no delay.
+   *
+   * @generated from field: google.protobuf.Timestamp next_eligible_at = 7;
+   */
+  nextEligibleAt?: Timestamp | undefined;
+
+  /**
+   * The workflow's short reason for the last failure.
+   *
+   * @generated from field: string last_error = 8;
+   */
+  lastError: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 9;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.GtmWorkAttempt.
+ * Use `create(GtmWorkAttemptSchema)` to create a new message.
+ */
+export const GtmWorkAttemptSchema: GenMessage<GtmWorkAttempt> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_prospects, 3);
 
 /**
  * GtmProspectImportRow is what ImportContactsCSV did with one data row.
@@ -414,7 +503,7 @@ export type GtmProspectImportRow = Message<"reliant.v1.GtmProspectImportRow"> & 
  * Use `create(GtmProspectImportRowSchema)` to create a new message.
  */
 export const GtmProspectImportRowSchema: GenMessage<GtmProspectImportRow> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 3);
+  messageDesc(file_reliant_v1_gtm_prospects, 4);
 
 /**
  * @generated from message reliant.v1.ListAccountsRequest
@@ -450,7 +539,7 @@ export type ListAccountsRequest = Message<"reliant.v1.ListAccountsRequest"> & {
  * Use `create(ListAccountsRequestSchema)` to create a new message.
  */
 export const ListAccountsRequestSchema: GenMessage<ListAccountsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 4);
+  messageDesc(file_reliant_v1_gtm_prospects, 5);
 
 /**
  * @generated from message reliant.v1.ListAccountsResponse
@@ -474,7 +563,7 @@ export type ListAccountsResponse = Message<"reliant.v1.ListAccountsResponse"> & 
  * Use `create(ListAccountsResponseSchema)` to create a new message.
  */
 export const ListAccountsResponseSchema: GenMessage<ListAccountsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 5);
+  messageDesc(file_reliant_v1_gtm_prospects, 6);
 
 /**
  * @generated from message reliant.v1.UpsertAccountRequest
@@ -559,7 +648,7 @@ export type UpsertAccountRequest = Message<"reliant.v1.UpsertAccountRequest"> & 
  * Use `create(UpsertAccountRequestSchema)` to create a new message.
  */
 export const UpsertAccountRequestSchema: GenMessage<UpsertAccountRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 6);
+  messageDesc(file_reliant_v1_gtm_prospects, 7);
 
 /**
  * @generated from message reliant.v1.UpsertAccountResponse
@@ -581,7 +670,7 @@ export type UpsertAccountResponse = Message<"reliant.v1.UpsertAccountResponse"> 
  * Use `create(UpsertAccountResponseSchema)` to create a new message.
  */
 export const UpsertAccountResponseSchema: GenMessage<UpsertAccountResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 7);
+  messageDesc(file_reliant_v1_gtm_prospects, 8);
 
 /**
  * @generated from message reliant.v1.ListContactsRequest
@@ -649,7 +738,7 @@ export type ListContactsRequest = Message<"reliant.v1.ListContactsRequest"> & {
  * Use `create(ListContactsRequestSchema)` to create a new message.
  */
 export const ListContactsRequestSchema: GenMessage<ListContactsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 8);
+  messageDesc(file_reliant_v1_gtm_prospects, 9);
 
 /**
  * @generated from message reliant.v1.ListContactsResponse
@@ -673,7 +762,7 @@ export type ListContactsResponse = Message<"reliant.v1.ListContactsResponse"> & 
  * Use `create(ListContactsResponseSchema)` to create a new message.
  */
 export const ListContactsResponseSchema: GenMessage<ListContactsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 9);
+  messageDesc(file_reliant_v1_gtm_prospects, 10);
 
 /**
  * @generated from message reliant.v1.UpsertContactRequest
@@ -775,7 +864,7 @@ export type UpsertContactRequest = Message<"reliant.v1.UpsertContactRequest"> & 
  * Use `create(UpsertContactRequestSchema)` to create a new message.
  */
 export const UpsertContactRequestSchema: GenMessage<UpsertContactRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 10);
+  messageDesc(file_reliant_v1_gtm_prospects, 11);
 
 /**
  * @generated from message reliant.v1.UpsertContactResponse
@@ -797,7 +886,7 @@ export type UpsertContactResponse = Message<"reliant.v1.UpsertContactResponse"> 
  * Use `create(UpsertContactResponseSchema)` to create a new message.
  */
 export const UpsertContactResponseSchema: GenMessage<UpsertContactResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 11);
+  messageDesc(file_reliant_v1_gtm_prospects, 12);
 
 /**
  * @generated from message reliant.v1.DeleteContactRequest
@@ -827,7 +916,7 @@ export type DeleteContactRequest = Message<"reliant.v1.DeleteContactRequest"> & 
  * Use `create(DeleteContactRequestSchema)` to create a new message.
  */
 export const DeleteContactRequestSchema: GenMessage<DeleteContactRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 12);
+  messageDesc(file_reliant_v1_gtm_prospects, 13);
 
 /**
  * @generated from message reliant.v1.DeleteContactResponse
@@ -857,7 +946,52 @@ export type DeleteContactResponse = Message<"reliant.v1.DeleteContactResponse"> 
  * Use `create(DeleteContactResponseSchema)` to create a new message.
  */
 export const DeleteContactResponseSchema: GenMessage<DeleteContactResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 13);
+  messageDesc(file_reliant_v1_gtm_prospects, 14);
+
+/**
+ * @generated from message reliant.v1.ResetWorkAttemptRequest
+ */
+export type ResetWorkAttemptRequest = Message<"reliant.v1.ResetWorkAttemptRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: string workflow_key = 2;
+   */
+  workflowKey: string;
+
+  /**
+   * @generated from field: reliant.v1.GtmWorkSubjectKind subject_kind = 3;
+   */
+  subjectKind: GtmWorkSubjectKind;
+
+  /**
+   * @generated from field: string subject_id = 4;
+   */
+  subjectId: string;
+};
+
+/**
+ * Describes the message reliant.v1.ResetWorkAttemptRequest.
+ * Use `create(ResetWorkAttemptRequestSchema)` to create a new message.
+ */
+export const ResetWorkAttemptRequestSchema: GenMessage<ResetWorkAttemptRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_prospects, 15);
+
+/**
+ * @generated from message reliant.v1.ResetWorkAttemptResponse
+ */
+export type ResetWorkAttemptResponse = Message<"reliant.v1.ResetWorkAttemptResponse"> & {
+};
+
+/**
+ * Describes the message reliant.v1.ResetWorkAttemptResponse.
+ * Use `create(ResetWorkAttemptResponseSchema)` to create a new message.
+ */
+export const ResetWorkAttemptResponseSchema: GenMessage<ResetWorkAttemptResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_prospects, 16);
 
 /**
  * @generated from message reliant.v1.AddContactsToCampaignRequest
@@ -884,7 +1018,7 @@ export type AddContactsToCampaignRequest = Message<"reliant.v1.AddContactsToCamp
  * Use `create(AddContactsToCampaignRequestSchema)` to create a new message.
  */
 export const AddContactsToCampaignRequestSchema: GenMessage<AddContactsToCampaignRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 14);
+  messageDesc(file_reliant_v1_gtm_prospects, 17);
 
 /**
  * @generated from message reliant.v1.AddContactsToCampaignResponse
@@ -908,7 +1042,7 @@ export type AddContactsToCampaignResponse = Message<"reliant.v1.AddContactsToCam
  * Use `create(AddContactsToCampaignResponseSchema)` to create a new message.
  */
 export const AddContactsToCampaignResponseSchema: GenMessage<AddContactsToCampaignResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 15);
+  messageDesc(file_reliant_v1_gtm_prospects, 18);
 
 /**
  * @generated from message reliant.v1.SetCampaignContactStatusRequest
@@ -952,7 +1086,7 @@ export type SetCampaignContactStatusRequest = Message<"reliant.v1.SetCampaignCon
  * Use `create(SetCampaignContactStatusRequestSchema)` to create a new message.
  */
 export const SetCampaignContactStatusRequestSchema: GenMessage<SetCampaignContactStatusRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 16);
+  messageDesc(file_reliant_v1_gtm_prospects, 19);
 
 /**
  * @generated from message reliant.v1.SetCampaignContactStatusResponse
@@ -969,7 +1103,7 @@ export type SetCampaignContactStatusResponse = Message<"reliant.v1.SetCampaignCo
  * Use `create(SetCampaignContactStatusResponseSchema)` to create a new message.
  */
 export const SetCampaignContactStatusResponseSchema: GenMessage<SetCampaignContactStatusResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 17);
+  messageDesc(file_reliant_v1_gtm_prospects, 20);
 
 /**
  * @generated from message reliant.v1.ImportContactsCSVRequest
@@ -1011,7 +1145,7 @@ export type ImportContactsCSVRequest = Message<"reliant.v1.ImportContactsCSVRequ
  * Use `create(ImportContactsCSVRequestSchema)` to create a new message.
  */
 export const ImportContactsCSVRequestSchema: GenMessage<ImportContactsCSVRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 18);
+  messageDesc(file_reliant_v1_gtm_prospects, 21);
 
 /**
  * @generated from message reliant.v1.ImportContactsCSVResponse
@@ -1050,7 +1184,7 @@ export type ImportContactsCSVResponse = Message<"reliant.v1.ImportContactsCSVRes
  * Use `create(ImportContactsCSVResponseSchema)` to create a new message.
  */
 export const ImportContactsCSVResponseSchema: GenMessage<ImportContactsCSVResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_prospects, 19);
+  messageDesc(file_reliant_v1_gtm_prospects, 22);
 
 /**
  * GtmProspectSource is where an account or contact was found: its lawful
@@ -1204,4 +1338,79 @@ export enum GtmProspectOutcome {
  */
 export const GtmProspectOutcomeSchema: GenEnum<GtmProspectOutcome> = /*@__PURE__*/
   enumDesc(file_reliant_v1_gtm_prospects, 2);
+
+/**
+ * GtmWorkState is where a subject stands in a GTM workflow's work ledger.
+ *
+ * @generated from enum reliant.v1.GtmWorkState
+ */
+export enum GtmWorkState {
+  /**
+   * @generated from enum value: GTM_WORK_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A run holds it until lease_until.
+   *
+   * @generated from enum value: GTM_WORK_STATE_CLAIMED = 1;
+   */
+  CLAIMED = 1,
+
+  /**
+   * The last run finished it.
+   *
+   * @generated from enum value: GTM_WORK_STATE_DONE = 2;
+   */
+  DONE = 2,
+
+  /**
+   * The last run failed on it; a later run may try again.
+   *
+   * @generated from enum value: GTM_WORK_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+
+  /**
+   * It failed max-attempts times: no run claims it until a person resets
+   * it (ResetWorkAttempt).
+   *
+   * @generated from enum value: GTM_WORK_STATE_BLOCKED = 4;
+   */
+  BLOCKED = 4,
+}
+
+/**
+ * Describes the enum reliant.v1.GtmWorkState.
+ */
+export const GtmWorkStateSchema: GenEnum<GtmWorkState> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_gtm_prospects, 3);
+
+/**
+ * GtmWorkSubjectKind is what a work ledger row is about.
+ *
+ * @generated from enum reliant.v1.GtmWorkSubjectKind
+ */
+export enum GtmWorkSubjectKind {
+  /**
+   * @generated from enum value: GTM_WORK_SUBJECT_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: GTM_WORK_SUBJECT_KIND_CONTACT = 1;
+   */
+  CONTACT = 1,
+
+  /**
+   * @generated from enum value: GTM_WORK_SUBJECT_KIND_ITEM = 2;
+   */
+  ITEM = 2,
+}
+
+/**
+ * Describes the enum reliant.v1.GtmWorkSubjectKind.
+ */
+export const GtmWorkSubjectKindSchema: GenEnum<GtmWorkSubjectKind> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_gtm_prospects, 4);
 

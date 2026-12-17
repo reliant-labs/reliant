@@ -2,12 +2,63 @@
 package testdocker
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
+
+// The helper reads no repository files, so this subprocess test also runs
+// under -short. Both Docker stages must share a bounded shutdown deadline.
+func TestSignalCleanupDeadline(t *testing.T) {
+	if os.Getenv("TESTDOCKER_SIGNAL_HELPER") == "1" {
+		removeOwnOnSignal("deadline", 150*time.Millisecond)
+		if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+			panic(err)
+		}
+		select {}
+	}
+	if runtime.GOOS != "linux" || ownerLabels() == nil {
+		t.Skip("signal cleanup requires Linux process ownership")
+	}
+	for _, stage := range []string{"ps", "rm"} {
+		t.Run(stage, func(t *testing.T) {
+			dir := t.TempDir()
+			marker := filepath.Join(dir, "called")
+			script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = %q ]; then\n  printf 'blocked' > %q\n  exec sleep 60\nfi\nprintf 'container-id\\n'\n", stage, marker)
+			if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			binary, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, binary, "-test.run=^TestSignalCleanupDeadline$")
+			cmd.Env = append(os.Environ(), "TESTDOCKER_SIGNAL_HELPER=1", "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if ctx.Err() != nil {
+				t.Fatalf("signal cleanup exceeded deadline: %v\n%s", ctx.Err(), out)
+			}
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 128+int(syscall.SIGTERM) {
+				t.Fatalf("exit = %v; want SIGTERM exit code\n%s", err, out)
+			}
+			if got, err := os.ReadFile(marker); err != nil || string(got) != "blocked" {
+				t.Fatalf("fake docker %s did not block: %q, %v", stage, got, err)
+			}
+		})
+	}
+}
 
 func TestParseStatStart(t *testing.T) {
 	// Fields 3..21 then starttime (22) = 987654, then the rest.

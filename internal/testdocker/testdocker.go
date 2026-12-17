@@ -23,6 +23,7 @@
 package testdocker
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -31,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -61,8 +63,13 @@ func Labels(suite string) []string {
 // force-remove the containers it labelled for suite before it exits with 128
 // plus the signal: TestMain's cleanup and t.Cleanup do not run on a signal. A
 // SIGKILL or a `go test -timeout` panic still skips it; the owner labels are
-// what lets a host reaper remove those. Call it from TestMain.
+// what lets a host reaper remove those. Cleanup gets at most three seconds,
+// even if Docker is unresponsive. Call it from TestMain.
 func RemoveOwnOnSignal(suite string) {
+	removeOwnOnSignal(suite, 3*time.Second)
+}
+
+func removeOwnOnSignal(suite string, timeout time.Duration) {
 	filters := []string{"--filter", "label=" + LabelTest + "=" + suite}
 	owner := ownerLabels()
 	if owner == nil {
@@ -75,10 +82,22 @@ func RemoveOwnOnSignal(suite string) {
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
 		sig := <-ch
-		out, _ := exec.Command("docker", append([]string{"ps", "-aq"}, filters...)...).Output()
-		if ids := strings.Fields(string(out)); len(ids) > 0 {
-			_ = exec.Command("docker", append([]string{"rm", "-fv"}, ids...)...).Run()
-			fmt.Fprintf(os.Stderr, "testdocker: interrupted; removed this run's %s containers: %v\n", suite, ids)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			out, _ := exec.CommandContext(ctx, "docker", append([]string{"ps", "-aq"}, filters...)...).Output()
+			if ids := strings.Fields(string(out)); len(ids) > 0 {
+				_ = exec.CommandContext(ctx, "docker", append([]string{"rm", "-fv"}, ids...)...).Run()
+				fmt.Fprintf(os.Stderr, "testdocker: interrupted; removed this run's %s containers: %v\n", suite, ids)
+			}
+		}()
+		// Even a child retaining stdout or a blocked diagnostic must not
+		// keep the interrupted test process alive past the shared deadline.
+		select {
+		case <-done:
+		case <-ctx.Done():
 		}
 		code := 1
 		if s, ok := sig.(syscall.Signal); ok {
