@@ -1515,14 +1515,14 @@ func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {
 	// If we don't have a PID, we cannot kill. Mark stale so it no longer appears running.
 	if dbProc.PID == nil || *dbProc.PID <= 0 {
 		now := time.Now()
-		_ = repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
+		_ = repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
 		return nil
 	}
 
 	pid := *dbProc.PID
 	if !osutil.IsProcessRunning(pid) {
 		now := time.Now()
-		_ = repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
+		_ = repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
 		return nil
 	}
 
@@ -1530,7 +1530,7 @@ func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {
 	if dbProc.Signature != nil && *dbProc.Signature != "" {
 		if !osutil.ValidateProcessSignature(pid, *dbProc.Signature, dbProc.Command, dbProc.StartedAt) {
 			now := time.Now()
-			_ = repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
+			_ = repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
 			return nil
 		}
 	}
@@ -1547,7 +1547,7 @@ func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {
 	}
 
 	now := time.Now()
-	if err := repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusKilled, nil, &now); err != nil {
+	if err := repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusKilled, nil, &now); err != nil {
 		return err
 	}
 

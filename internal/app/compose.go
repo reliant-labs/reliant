@@ -1781,7 +1781,7 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 		Refetch:   g.chatUpdates(),
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Resolver:  questions.NewFromRepo(g.Database()), Questions: store.NewQuestionExtStore(g.Database().ORM()),
