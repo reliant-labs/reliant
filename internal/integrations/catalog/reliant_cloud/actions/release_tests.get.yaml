@@ -11,6 +11,8 @@ description: >-
 keywords: [tests, coverage, release, regression, failures, flaky, ci]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [tests:read]
 tool:
   expose: false
 params:
@@ -33,26 +35,7 @@ params:
       description: The release version, as a promotion names it.
       examples: ["v1.42.0"]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.TestsService/GetReleaseTests
-  body_expr: >-
-    {"project": params.project,
-     "version": params.version,
-     ?"orgId": connection.params.?org_id}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"release_version": response.?releaseVersion.orValue(''),
-     "git_commit": response.?gitCommit.orValue(''),
-     "status": response.?status.orValue(''),
-     "reason": response.?reason.orValue(''),
-     "report": response.?report.orValue(null),
-     "previous_release_version": response.?previousReleaseVersion.orValue(''),
-     "coverage_delta_percent": response.?coverageDeltaPercent.orValue(null),
-     "new_failures": response.?newFailures.orValue([]),
-     "new_flakes": response.?newFlakes.orValue([])}
   schema:
     type: object
     properties:

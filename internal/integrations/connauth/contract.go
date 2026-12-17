@@ -217,12 +217,15 @@ type OrgScopedBroker interface {
 }
 
 // PreferredBroker is a DelegatedBroker asked BEFORE the owner's saved
-// connections when a call names none: the authority's credential is always
-// the right one for the integration's actions, while a saved connection may
-// be narrower (Reliant Cloud's, saved for the vulnerability trigger with
-// vuln:read alone). A call that names a connection still gets exactly that
-// connection, and a trigger still polls through its own. Optional: a plain
-// DelegatedBroker stands in only when the owner has no saved connection.
+// connections when a call names none and the broker serves it
+// (manifest.DelegatedServes: a scoped delegated method serves only the
+// actions whose required scopes it grants). For those calls the authority's
+// credential is the right one, while a saved connection may be narrower
+// (Reliant Cloud's, saved for the vulnerability trigger with vuln:read
+// alone). A call that names a connection still gets exactly that connection,
+// a trigger still polls through its own, and a call the broker does not serve
+// resolves as though there were no broker. Optional: a plain DelegatedBroker
+// stands in only when the owner has no saved connection.
 type PreferredBroker interface {
 	DelegatedBroker
 	// PreferredOverSavedConnections reports whether the broker is asked first.

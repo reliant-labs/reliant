@@ -12,6 +12,8 @@ description: >-
 keywords: [traces, slow, latency, spans, root span, duration, errors, observability]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -55,28 +57,7 @@ params:
       examples: [20]
     page_token: { $ref: ../schemas/page_token.yaml }
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.ObservabilityService/ListTraces
-  body_expr: >-
-    {"scope": {?"orgId": connection.params.?org_id,
-               ?"projectId": params.?project,
-               "envIds": params.?env_ids.orValue([]),
-               "services": params.?services.orValue([]),
-               "timeRange": {"relative": {"last": string(int(params.window_hours) * 3600) + "s"}}},
-     ?"errorsOnly": params.?errors_only,
-     ?"minDurationMs": params.?min_duration_ms,
-     ?"rootSpanName": params.?root_span_name,
-     "order": {"slowest": "TRACE_ORDER_DURATION_DESC", "newest": "TRACE_ORDER_NEWEST"}[params.order],
-     "pageSize": int(params.page_size),
-     ?"pageToken": params.?page_token}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"traces": response.?traces.orValue([]),
-     "red": response.?red.orValue(null),
-     "next_page_token": response.?nextPageToken.orValue('')}
   schema:
     type: object
     properties:

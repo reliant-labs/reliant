@@ -9,6 +9,8 @@ description: >-
 keywords: [flaky, flakes, tests, quarantine, ci, reliability]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [tests:read]
 tool:
   expose: false
 params:
@@ -47,25 +49,7 @@ params:
       examples: [100]
     page_token: { $ref: ../schemas/page_token.yaml }
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.TestsService/ListFlakyTests
-  body_expr: >-
-    {"projects": params.projects,
-     ?"orgId": connection.params.?org_id,
-     ?"state": params.?state.optMap(s, {"suspected": "TEST_FLAKE_STATE_SUSPECTED",
-                                        "flaky": "TEST_FLAKE_STATE_FLAKY",
-                                        "quarantined": "TEST_FLAKE_STATE_QUARANTINED",
-                                        "healthy": "TEST_FLAKE_STATE_HEALTHY"}[s]),
-     ?"minScore": params.?min_score,
-     "pageSize": int(params.page_size),
-     ?"pageToken": params.?page_token}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"tests": response.?tests.orValue([]),
-     "next_page_token": response.?nextPageToken.orValue('')}
   schema:
     type: object
     properties:

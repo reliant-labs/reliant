@@ -10,6 +10,8 @@ description: >-
 keywords: [environments, envs, prod, staging, forge, deploy, ids, list]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [deploy:read]
 tool:
   expose: false
 params:
@@ -23,19 +25,7 @@ params:
       title: Kind
       description: Only persistent environments (dev, staging, prod) or only per-pull-request previews. Omit for both.
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.DeployService/ListEnvironments
-  body_expr: >-
-    {?"orgId": connection.params.?org_id,
-     ?"project": params.?project,
-     ?"kind": params.?kind.optMap(k, {"persistent": "DEPLOY_ENVIRONMENT_KIND_PERSISTENT",
-                                   "preview": "DEPLOY_ENVIRONMENT_KIND_PREVIEW"}[k])}
-  max_response_bytes: 2097152
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"environments": response.?environments.orValue([])}
   schema:
     type: object
     properties:

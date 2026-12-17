@@ -59,7 +59,7 @@ func reliantCloudRead(t *testing.T, runID, connectionID string) httpaction.Crede
 	t.Helper()
 	return httpaction.CredentialRequest{
 		RunID: runID, IntegrationID: "reliant_cloud", Connection: specs(t, "reliant_cloud")["reliant_cloud"],
-		ConnectionID: connectionID, ServerPlaced: true, ActionID: "issue.list",
+		ConnectionID: connectionID, ServerPlaced: true, ActionID: "issue.list", RequiredScopes: []string{"obs:read"},
 	}
 }
 
@@ -149,4 +149,43 @@ func TestForUserAsksThePreferredBroker(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "controlplane:reliant-cloud", cred.ConnectionID())
 	assert.Equal(t, []string{"alice@"}, broker.asked)
+}
+
+// The shipped reliant_cloud delegated method is scoped (obs:read,
+// deploy:read, tests:read): a call needing any other scope, or naming none
+// (a trigger's poll, a picker, an action that declares none), resolves
+// exactly as though the integration had no broker: the owner's saved
+// connection, else the same no-connection refusal as before. The broker is
+// never asked.
+func TestScopedBrokerServesOnlyTheScopesItGrants(t *testing.T) {
+	ctx := context.Background()
+	for name, required := range map[string][]string{
+		"vuln:read (the trigger's scope)": {"vuln:read"},
+		"a scope beside the granted ones": {"obs:read", "vuln:read"},
+		"no scope named":                  nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			saved := e.apiKey("alice", "reliant_cloud", "vuln token", "")
+			broker := &orgScopedBroker{preferred: true}
+			src := e.withReliantCloudBroker(broker)
+
+			req := reliantCloudRead(t, e.newOrgRun("alice", "org-1"), "")
+			req.RequiredScopes = required
+			cred, err := src.Credential(ctx, req)
+			require.NoError(t, err)
+			assert.Equal(t, saved, cred.ConnectionID(), "the saved connection, as before")
+
+			req = reliantCloudRead(t, e.newOrgRun("bob", "org-1"), "")
+			req.RequiredScopes = required
+			_, err = src.Credential(ctx, req)
+			var ce *httpaction.CredentialError
+			require.ErrorAs(t, err, &ce, "no saved connection: the refusal as before")
+			assert.Equal(t, httpaction.CodeFailedPrecondition, ce.Code)
+
+			_, err = src.ForUser("bob").Credential(ctx, req)
+			require.Error(t, err, "a picker with nothing saved is refused as before")
+			assert.Empty(t, broker.asked, "the broker is never asked")
+		})
+	}
 }

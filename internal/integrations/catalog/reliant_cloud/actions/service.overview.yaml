@@ -11,6 +11,8 @@ description: >-
 keywords: [latency, p95, p99, errors, throughput, services, routes, red, slow, observability]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -36,22 +38,7 @@ params:
       description: Split each service by these attribute keys, such as http.route or rpc.method.
       examples: [["http.route"]]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.ObservabilityService/GetServiceOverview
-  body_expr: >-
-    {"scope": {?"orgId": connection.params.?org_id,
-               ?"projectId": params.?project,
-               "envIds": params.?env_ids.orValue([]),
-               "services": params.?services.orValue([]),
-               "timeRange": {"relative": {"last": string(int(params.window_hours) * 3600) + "s"}}},
-     "groupBy": params.?group_by.orValue([])}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"services": response.?services.orValue([]),
-     "unavailable_sections": response.?unavailableSections.orValue([])}
   schema:
     type: object
     properties:

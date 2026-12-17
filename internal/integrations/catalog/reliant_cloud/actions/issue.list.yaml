@@ -13,6 +13,8 @@ description: >-
 keywords: [issues, errors, exceptions, new errors, regressed, unresolved, crashes, observability]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -54,33 +56,7 @@ params:
       examples: [50]
     page_token: { $ref: ../schemas/page_token.yaml }
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.IssuesService/ListIssues
-  body_expr: >-
-    {"scope": {?"orgId": connection.params.?org_id,
-               ?"projectId": params.?project,
-               "envIds": params.?env_ids.orValue([]),
-               "services": params.?services.orValue([]),
-               "timeRange": {"relative": {"last": string(int(params.window_hours) * 3600) + "s"}}},
-     "statuses": params.?statuses.orValue([]).map(s, {"new": "ISSUE_STATUS_NEW",
-                                                     "unresolved": "ISSUE_STATUS_UNRESOLVED",
-                                                     "regressed": "ISSUE_STATUS_REGRESSED",
-                                                     "resolved": "ISSUE_STATUS_RESOLVED",
-                                                     "ignored": "ISSUE_STATUS_IGNORED"}[s]),
-     ?"text": params.?text,
-     "sort": {"last_seen": "ISSUE_SORT_LAST_SEEN_DESC",
-              "first_seen": "ISSUE_SORT_FIRST_SEEN_DESC",
-              "events": "ISSUE_SORT_EVENTS_DESC",
-              "affected": "ISSUE_SORT_AFFECTED_DESC"}[params.sort],
-     "pageSize": int(params.page_size),
-     ?"pageToken": params.?page_token}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"issues": response.?issues.orValue([]),
-     "next_page_token": response.?nextPageToken.orValue('')}
   schema:
     type: object
     properties:

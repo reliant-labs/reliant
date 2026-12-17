@@ -9,6 +9,8 @@ description: >-
 keywords: [promotions, releases, deploys, rollouts, history, environment]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [deploy:read]
 tool:
   expose: false
 params:
@@ -40,21 +42,7 @@ params:
       description: The next_before_promotion_id of the previous page, to read older promotions.
       examples: [prm_01J8Z3]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.DeployService/ListPromotions
-  body_expr: >-
-    {"environmentId": params.env_id,
-     ?"orgId": connection.params.?org_id,
-     ?"releaseVersion": params.?release_version,
-     ?"beforePromotionId": params.?before_promotion_id,
-     "limit": int(params.limit)}
-  max_response_bytes: 2097152
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"promotions": response.?promotions.orValue([]),
-     "next_before_promotion_id": response.?nextBeforePromotionId.orValue('')}
   schema:
     type: object
     properties:

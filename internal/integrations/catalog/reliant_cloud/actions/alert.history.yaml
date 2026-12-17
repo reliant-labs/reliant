@@ -11,6 +11,8 @@ description: >-
 keywords: [alerts, history, fired, resolved, incidents, on-call, observability]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -35,19 +37,7 @@ params:
       description: At most this many events, 1 to 1000.
       examples: [100]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.AlertingService/ListAlertHistory
-  body_expr: >-
-    {?"orgId": connection.params.?org_id,
-     ?"envId": params.?env_id,
-     "lookback": string(int(params.lookback_hours) * 3600) + "s",
-     "limit": int(params.limit)}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"events": response.?events.orValue([])}
   schema:
     type: object
     properties:

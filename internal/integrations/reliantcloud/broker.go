@@ -9,11 +9,13 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/observe"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/gtm/analytics"
@@ -34,22 +36,26 @@ import (
 //     org and clips the scopes to what they hold there, so the token never
 //     carries more than the owner could read themselves; an owner who is not
 //     a member, or holds nothing the reads need, is refused.
-//   - The token is applied only to an https request for APIHost, the
-//     manifest's fixed base_url: whatever a manifest says, it goes nowhere
-//     else.
-//   - The credential's params carry the org it was minted in
-//     (connection.params.org_id), which the actions put in each request.
-//   - The broker is preferred over saved connections (connauth
-//     PreferredBroker): a reliant_cloud connection saved for the
+//   - The token goes to THIS deployment's control plane: the origin of
+//     ControlPlaneConfig.url (RELIANT_CONTROL_PLANE_URL), the URL every other
+//     control-plane call of reliant uses, so dev's token reaches dev's
+//     control plane. That URL is held to analytics.CheckControlPlaneURL
+//     (https, or http to loopback or an in-cluster service), and the
+//     credential applies itself to that scheme and host alone.
+//   - The credential's params carry the org it was minted in (OrgParam),
+//     which the read executor puts in each request (reads.go).
+//   - The manifest's delegated method declares BrokerScopes, so connauth
+//     asks the broker only for an action whose required_scopes they cover
+//     (manifest.DelegatedServes), and before a saved connection for those
+//     (connauth.PreferredBroker): a reliant_cloud connection saved for the
 //     vulnerability trigger holds vuln:read alone. A step that names a saved
-//     connection still uses it, and the trigger still polls through its own.
+//     connection still uses it, and the trigger, the connect dialog and
+//     anything needing another scope resolve and show exactly as without the
+//     broker.
 
 const (
 	// BrokerID is the id the reliant_cloud manifest's delegated method names.
 	BrokerID = "controlplane-user"
-	// APIHost is the only host a minted token is ever sent to: the host of
-	// the reliant_cloud manifest's base_url.
-	APIHost = "admin.reliantapi.com"
 	// BrokerConnectionID is the stable id a minted credential reports in place
 	// of a saved connection's: there is no row, but results and audit still
 	// need to say which credential authenticated the call.
@@ -90,11 +96,47 @@ type BrokerDeps struct {
 	Tokens TokenSource
 	// Orgs resolves the owner's default org for a run of no org.
 	Orgs DefaultOrgs
-	// Host overrides APIHost (tests); "" is APIHost.
-	Host string
+	// ControlPlaneURL is ControlPlaneConfig.url: where the tokens are minted,
+	// and the only origin they are sent to. It must pass
+	// analytics.CheckControlPlaneURL.
+	ControlPlaneURL string
+	// HTTPClient carries the reads; nil is an instrumented client with a 30s
+	// timeout. It never follows a redirect.
+	// forge:optional-dep
+	HTTPClient *http.Client
 	// Logger receives the causes the returned errors leave out; nil
 	// discards them.
 	Logger *slog.Logger
+}
+
+// ControlPlaneTarget is a credential that names where its reads go: the
+// broker's, whose token is valid at this deployment's control plane only.
+// The read executor sends a call authenticated by one to Origin, through
+// Client, and a call authenticated by anything else (a saved connection) to
+// the manifest's fixed base_url through the guarded runner, as before.
+type ControlPlaneTarget interface {
+	httpaction.Credential
+	// Origin is the control plane's scheme and host.
+	Origin() *url.URL
+	// Client carries the call; it follows no redirect.
+	Client() *http.Client
+}
+
+// BrokerAvailable reports whether a deployment can run the broker: a control
+// plane is configured, with an internal-service secret, at a URL a token may
+// be sent to. The worker registers it, and the api-server reports it, by this
+// one rule.
+func BrokerAvailable(cpURL, internalSecret string) (bool, string) {
+	switch {
+	case strings.TrimSpace(cpURL) == "":
+		return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
+	case internalSecret == "":
+		return false, "no internal service secret (INTERNAL_SERVICE_SECRET) to mint Reliant Cloud read tokens with"
+	}
+	if err := analytics.CheckControlPlaneURL(strings.TrimRight(strings.TrimSpace(cpURL), "/")); err != nil {
+		return false, "RELIANT_CONTROL_PLANE_URL must be https, or http to a loopback host or an in-cluster service, for Reliant Cloud read tokens to be sent to it"
+	}
+	return true, ""
 }
 
 // NewBrokerMinter is the broker's TokenSource over control-plane's
@@ -112,7 +154,8 @@ func NewBrokerMinter(minter analytics.Minter, name string, log *slog.Logger) Tok
 type Broker struct {
 	tokens TokenSource
 	orgs   DefaultOrgs
-	host   string
+	origin *url.URL
+	client *http.Client
 	logger *slog.Logger
 	now    func() time.Time
 
@@ -125,17 +168,29 @@ type defaultOrg struct {
 	until time.Time
 }
 
-// NewBroker builds the broker over d.
-func NewBroker(d BrokerDeps) *Broker {
-	host := strings.ToLower(strings.TrimSpace(d.Host))
-	if host == "" {
-		host = APIHost
+// NewBroker builds the broker over d. A control-plane URL a token may not be
+// sent to is an error.
+func NewBroker(d BrokerDeps) (*Broker, error) {
+	base := strings.TrimRight(strings.TrimSpace(d.ControlPlaneURL), "/")
+	if err := analytics.CheckControlPlaneURL(base); err != nil {
+		return nil, fmt.Errorf("reliantcloud: control-plane URL %q: %w", base, err)
 	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return nil, fmt.Errorf("reliantcloud: control-plane URL %q: %w", base, err)
+	}
+	origin := &url.URL{Scheme: u.Scheme, Host: strings.ToLower(u.Host), Path: u.Path}
 	logger := d.Logger
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Broker{tokens: d.Tokens, orgs: d.Orgs, host: host, logger: logger, now: time.Now, defaults: map[string]defaultOrg{}}
+	client := d.HTTPClient
+	if client == nil {
+		client = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: callTimeout})
+	}
+	noRedirects := *client
+	noRedirects.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Broker{tokens: d.Tokens, orgs: d.Orgs, origin: origin, client: &noRedirects, logger: logger, now: time.Now, defaults: map[string]defaultOrg{}}, nil
 }
 
 // PreferredOverSavedConnections implements connauth.PreferredBroker.
@@ -168,7 +223,7 @@ func (b *Broker) OrgCredential(ctx context.Context, ownerUserID, orgID string) (
 	if err != nil {
 		return nil, b.mintError(ctx, err)
 	}
-	return &credential{token: tok, host: b.host, orgID: orgID}, nil
+	return &credential{token: tok, origin: b.origin, client: b.client, orgID: orgID}, nil
 }
 
 // defaultOrg is ownerUserID's default org, remembered for defaultOrgTTL.
@@ -230,29 +285,39 @@ func (b *Broker) mintError(ctx context.Context, err error) error {
 	}
 }
 
-// credential applies a minted token to requests for exactly one host.
+// credential applies a minted token to requests for exactly one origin: the
+// configured control plane's.
 type credential struct {
-	token string
-	host  string
-	orgID string
+	token  string
+	origin *url.URL
+	client *http.Client
+	orgID  string
 }
+
+var _ ControlPlaneTarget = (*credential)(nil)
 
 func (c *credential) ConnectionID() string { return BrokerConnectionID }
 
 // Params carries the org the token acts in, for the request bodies.
 func (c *credential) Params() map[string]string { return map[string]string{OrgParam: c.orgID} }
 
-// Apply writes the bearer token, but ONLY to an https request for the pinned
-// host. httpaction pins a credential to the host a call STARTED at; this is
-// the other half: the host the call may start at.
+// Origin implements ControlPlaneTarget: a copy, so a caller cannot move it.
+func (c *credential) Origin() *url.URL { u := *c.origin; return &u }
+
+// Client implements ControlPlaneTarget.
+func (c *credential) Client() *http.Client { return c.client }
+
+// Apply writes the bearer token, but ONLY to a request for the configured
+// control plane's scheme and host: whatever a caller builds, it goes nowhere
+// else.
 func (c *credential) Apply(req *http.Request) error {
-	if req.URL == nil || req.URL.Scheme != "https" || !strings.EqualFold(req.URL.Host, c.host) {
-		host := ""
+	if req.URL == nil || req.URL.Scheme != c.origin.Scheme || !strings.EqualFold(req.URL.Host, c.origin.Host) {
+		where := ""
 		if req.URL != nil {
-			host = req.URL.Host
+			where = req.URL.Scheme + "://" + req.URL.Host
 		}
 		return &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
-			Message: fmt.Sprintf("a Reliant Cloud token is only ever sent to https://%s, not %q", c.host, host)}
+			Message: fmt.Sprintf("a Reliant Cloud token is only ever sent to this deployment's control plane, not %q", where)}
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	return nil
@@ -267,7 +332,7 @@ func (c *credential) Scrub(s string) string {
 }
 
 // A credential holds plaintext, so it must not print it.
-func (c *credential) String() string             { return "reliantcloud.credential{" + c.host + "}" }
+func (c *credential) String() string             { return "reliantcloud.credential{" + c.origin.Host + "}" }
 func (c *credential) GoString() string           { return c.String() }
 func (c *credential) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, c.String()) }
 func (c *credential) LogValue() slog.Value       { return slog.StringValue(c.String()) }

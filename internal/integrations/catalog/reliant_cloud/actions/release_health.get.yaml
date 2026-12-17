@@ -15,6 +15,8 @@ description: >-
 keywords: [release health, verdict, regression, obs check, promotion, deploy, rollout]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -38,34 +40,11 @@ params:
       description: Judge this release version's promotion instead. Ignored when a promotion is given.
       examples: ["v1.42.0"]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.ObservabilityService/GetReleaseHealth
-  # The scope names exactly one environment; its time range is required by
-  # the message but ignored: the windows come from the promotion.
-  body_expr: >-
-    {"scope": {?"orgId": connection.params.?org_id,
-               "envIds": [params.env_id],
-               "timeRange": {"relative": {"last": "3600s"}}},
-     ?"promotionId": params.?promotion_id,
-     ?"releaseVersion": has(params.promotion_id) ? optional.none() : params.?release_version}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"verdict": response.?verdict.orValue(null),
-     "promotion": response.?promotion.orValue(null),
-     "after_complete": response.?afterComplete.orValue(false),
-     "findings": response.?findings.orValue([]),
-     "services": response.?services.orValue([]),
-     "new_issues": response.?newIssues.orValue([]),
-     "regressed_issues": response.?regressedIssues.orValue([]),
-     "firing_alerts": response.?firingAlerts.orValue([]),
-     "not_evaluated": response.?notEvaluated.orValue([])}
   schema:
     type: object
     properties:
-      verdict: { type: [object, "null"], description: "PASS, FAIL or INCONCLUSIVE, with the reason." }
+      verdict: { type: [string, "null"], description: "RELEASE_VERDICT_PASS, RELEASE_VERDICT_FAIL or RELEASE_VERDICT_INCONCLUSIVE; the findings say why." }
       promotion: { type: [object, "null"], description: The promotion judged. }
       after_complete: { type: boolean, description: Whether the window after the promotion has closed. }
       findings: { type: array, items: { type: object } }

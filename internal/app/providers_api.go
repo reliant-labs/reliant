@@ -684,7 +684,7 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
 	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(hosted)).
+		WithDelegated(delegatedAvailable(d.ControlPlane)).
 		WithOrgConnections(d.OrgConnections)
 	if hosted && d.Tokens != nil {
 		// A self-hosted store's tokens are valid only on this deployment,
@@ -726,16 +726,18 @@ func NewAPICatalogSearch(d APICatalogSearchDeps) (*APICatalogSearch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("integration catalog index: %w", err)
 	}
-	delegated := delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())
+	delegated := delegatedAvailable(d.ControlPlane)
 	return &APICatalogSearch{catalogindex.NewService(idx, d.ConnectionVault, catalogindex.DelegatedAvailable(delegated))}, nil
 }
 
 // delegatedAvailable reports which delegated brokers the worker registers.
 // The api-server holds no brokers (credentials resolve on the worker), so it
-// mirrors the worker's rule: the control-plane GitHub and Reliant Cloud
-// brokers exist exactly when a control plane is configured
-// (NewWorkerIntegrationCredentials, credwire).
-func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
+// mirrors the worker's rules (credwire): the control-plane GitHub broker
+// exists exactly when a control plane is configured, and the Reliant Cloud
+// broker when, besides, its URL and secret let it mint and send tokens
+// (reliantcloud.BrokerAvailable).
+func delegatedAvailable(cp *configv1.ControlPlaneConfig) connections.DelegatedAvailable {
+	hosted := ControlPlaneEndpoint(cp).Hosted()
 	return func(brokerID string) (bool, string) {
 		switch brokerID {
 		case ghdelegated.BrokerID:
@@ -744,10 +746,11 @@ func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
 			}
 			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so GitHub cannot be delegated to it"
 		case reliantcloud.BrokerID:
-			if hosted {
-				return true, ""
+			if !hosted {
+				return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
 			}
-			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
+			e := ControlPlaneEndpoint(cp)
+			return reliantcloud.BrokerAvailable(e.URL, e.InternalServiceSecret)
 		}
 		return false, "delegated broker " + brokerID + " is not registered on this deployment"
 	}

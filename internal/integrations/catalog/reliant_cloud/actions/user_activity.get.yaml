@@ -11,6 +11,8 @@ description: >-
 keywords: [users, active users, new users, signups, retention, analytics, product]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -36,20 +38,7 @@ params:
       description: Also return a daily series this many UTC days long; 0 for none.
       examples: [7]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.ObservabilityService/GetUserActivity
-  body_expr: >-
-    {"scope": {?"orgId": connection.params.?org_id,
-               ?"projectId": params.?project,
-               "envIds": params.?env_ids.orValue([]),
-               "timeRange": {"relative": {"last": string(int(params.window_days) * 86400) + "s"}}},
-     "seriesDays": int(params.series_days)}
-  max_response_bytes: 2097152
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"envs": response.?envs.orValue([])}
   schema:
     type: object
     properties:

@@ -35,7 +35,14 @@ func TestIntegrationCredentials_HostedUsesControlPlane(t *testing.T) {
 	_, registered := cs.Broker(ghdelegated.BrokerID)
 	assert.True(t, registered, "hosted registers the control-plane GitHub broker under the id the github manifest names")
 	_, registered = cs.Broker(reliantcloud.BrokerID)
-	assert.True(t, registered, "hosted registers the Reliant Cloud broker under the id the reliant_cloud manifest names")
+	assert.False(t, registered, "http://admin-server:8090 is neither loopback nor an in-cluster service name: no Reliant Cloud token is sent there")
+
+	for _, cp := range []string{"http://admin-server.ns.svc.cluster.local:8090", "http://127.0.0.1:8090"} {
+		src, err := newWorkerIntegrationCredentials(nil, &configv1.ControlPlaneConfig{Url: cp, InternalServiceSecret: "s"})
+		require.NoError(t, err)
+		_, registered := src.(connauth.Service).Broker(reliantcloud.BrokerID)
+		assert.True(t, registered, "%s: hosted registers the Reliant Cloud broker under the id the reliant_cloud manifest names", cp)
+	}
 }
 
 // Hosted without the secret is a boot error, never a silent fall-back to
@@ -88,13 +95,28 @@ func TestGitHubManifestNamesTheRegisteredBroker(t *testing.T) {
 }
 
 // The api-server tells the UI the Reliant Cloud broker exists exactly when
-// the worker registers it: hosted, never self-hosted.
+// the worker registers it: hosted, at a control-plane URL a token may be
+// sent to, with the secret to mint one; never self-hosted.
 func TestDelegatedAvailable_ReliantCloudFollowsTheWorker(t *testing.T) {
-	ok, _ := delegatedAvailable(true)(reliantcloud.BrokerID)
-	assert.True(t, ok)
-	ok, why := delegatedAvailable(false)(reliantcloud.BrokerID)
-	assert.False(t, ok)
-	assert.Contains(t, why, "RELIANT_CONTROL_PLANE_URL")
+	for _, tc := range []struct {
+		cp   *configv1.ControlPlaneConfig
+		want bool
+	}{
+		{&configv1.ControlPlaneConfig{Url: "http://admin-server.ns.svc.cluster.local:8090", InternalServiceSecret: "s"}, true},
+		{&configv1.ControlPlaneConfig{Url: "http://127.0.0.1:8090", InternalServiceSecret: "s"}, true},
+		{&configv1.ControlPlaneConfig{Url: "http://admin-server:8090", InternalServiceSecret: "s"}, false},
+		{&configv1.ControlPlaneConfig{Url: "http://admin-server.ns.svc.cluster.local:8090"}, false},
+		{&configv1.ControlPlaneConfig{}, false},
+	} {
+		ok, why := delegatedAvailable(tc.cp)(reliantcloud.BrokerID)
+		assert.Equal(t, tc.want, ok, "%s: %s", tc.cp.GetUrl(), why)
+		src, err := newWorkerIntegrationCredentials(nil, tc.cp)
+		if err != nil {
+			continue // hosted without the secret fails boot, as for GitHub
+		}
+		_, registered := src.(connauth.Service).Broker(reliantcloud.BrokerID)
+		assert.Equal(t, tc.want, registered, "%s: the worker agrees", tc.cp.GetUrl())
+	}
 }
 
 // The worker's search_integrations reports GitHub as connected exactly when

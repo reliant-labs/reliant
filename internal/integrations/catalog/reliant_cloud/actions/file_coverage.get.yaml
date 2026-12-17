@@ -10,6 +10,8 @@ description: >-
 keywords: [coverage, file, lines, tests, culprit, hot path, uncovered]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [tests:read]
 tool:
   expose: false
 params:
@@ -62,27 +64,7 @@ params:
       description: Also mark the lines changed since this commit, for diff coverage.
       examples: [9c1e2b7]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.TestsService/GetFileCoverage
-  body_expr: >-
-    {"project": params.project,
-     "path": params.file,
-     ?"orgId": connection.params.?org_id,
-     ?"gitCommit": params.?git_commit,
-     ?"releaseVersion": params.?release_version,
-     ?"environmentId": params.?env_id,
-     ?"baseSha": params.?compare_to}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"git_commit": response.?gitCommit.orValue(''),
-     "path": response.?path.orValue(''),
-     "lang": response.?lang.orValue(''),
-     "coverage": response.?coverage.orValue(null),
-     "lines": response.?lines.orValue([]),
-     "dirty": response.?dirty.orValue(false)}
   schema:
     type: object
     properties:

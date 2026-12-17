@@ -162,7 +162,7 @@ func (s *source) Credential(ctx context.Context, req httpaction.CredentialReques
 	// An explicit connection id that did not resolve is NOT redirected to the
 	// broker: the caller named a connection, and it does not exist for them.
 	if req.ConnectionID == "" && isNoConnection(err) {
-		if broker, ok := s.delegatedBroker(req.Connection); ok {
+		if broker, ok := s.delegatedBrokerFor(req.Connection, req.RequiredScopes); ok {
 			return s.delegated(ctx, req, broker)
 		}
 	}
@@ -580,10 +580,25 @@ func (s *source) ForTrigger(ctx context.Context, triggerID string) (httpaction.C
 }
 
 // delegatedBroker returns the registered broker the integration's connection
-// spec names, if any.
+// spec names, if any, when it stands in for the whole integration: a scoped
+// one (manifest.ScopedDelegated) serves only the actions it covers, so it is
+// never an identity, a bot, or what makes an integration usable.
 func (s *source) delegatedBroker(conn *reliantv1.ConnectionSpec) (DelegatedBroker, bool) {
 	m, ok := manifest.Method(conn, manifest.AuthDelegated)
-	if !ok {
+	if !ok || manifest.ScopedDelegated(m) {
+		return nil, false
+	}
+	return s.Broker(m.GetDelegated().GetBroker())
+}
+
+// delegatedBrokerFor returns the registered broker the integration's
+// connection spec names, if it serves a call needing required
+// (manifest.DelegatedServes): an unscoped broker serves every call, a scoped
+// one only an action whose required scopes it grants. Anything else resolves
+// as though the integration declared no delegated method.
+func (s *source) delegatedBrokerFor(conn *reliantv1.ConnectionSpec, required []string) (DelegatedBroker, bool) {
+	m, ok := manifest.Method(conn, manifest.AuthDelegated)
+	if !ok || !manifest.DelegatedServes(m, required) {
 		return nil, false
 	}
 	return s.Broker(m.GetDelegated().GetBroker())
@@ -595,7 +610,7 @@ func (s *source) preferredBroker(req httpaction.CredentialRequest) (DelegatedBro
 	if req.ConnectionID != "" {
 		return nil, false
 	}
-	broker, ok := s.delegatedBroker(req.Connection)
+	broker, ok := s.delegatedBrokerFor(req.Connection, req.RequiredScopes)
 	if !ok {
 		return nil, false
 	}
@@ -724,7 +739,7 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 		return credential{r: resolved}, nil
 	}
 	if req.ConnectionID == "" && isNoConnection(err) {
-		if broker, ok := u.s.delegatedBroker(req.Connection); ok {
+		if broker, ok := u.s.delegatedBrokerFor(req.Connection, req.RequiredScopes); ok {
 			return brokerCredential(ctx, broker, u.userID)
 		}
 	}

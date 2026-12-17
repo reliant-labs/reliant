@@ -52,11 +52,31 @@ func minter(t *testing.T, clip []string) *accesstokenclient.MockService {
 	return m
 }
 
-func broker(m *accesstokenclient.MockService) *reliantcloud.Broker {
-	return reliantcloud.NewBroker(reliantcloud.BrokerDeps{
-		Tokens: reliantcloud.NewBrokerMinter(m, "Reliant Cloud reads (test)", nil),
-		Orgs:   m,
+// inCluster is how hosted reliant reaches its control plane
+// (ControlPlaneConfig.url in dev-k8s, e2e and prod).
+const inCluster = "http://admin-server.ns.svc.cluster.local:8090"
+
+func brokerAt(t *testing.T, m *accesstokenclient.MockService, cpURL string) *reliantcloud.Broker {
+	t.Helper()
+	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+		Tokens:          reliantcloud.NewBrokerMinter(m, "Reliant Cloud reads (test)", nil),
+		Orgs:            m,
+		ControlPlaneURL: cpURL,
 	})
+	require.NoError(t, err)
+	return b
+}
+
+func broker(m *accesstokenclient.MockService) *reliantcloud.Broker {
+	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+		Tokens:          reliantcloud.NewBrokerMinter(m, "Reliant Cloud reads (test)", nil),
+		Orgs:            m,
+		ControlPlaneURL: inCluster,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return b
 }
 
 func authOf(t *testing.T, cred httpaction.Credential, rawURL string) (string, error) {
@@ -92,7 +112,7 @@ func TestBrokerMintsAShortLivedReadTokenAsTheOwnerInTheRunsOrg(t *testing.T) {
 
 	assert.Equal(t, reliantcloud.BrokerConnectionID, cred.ConnectionID())
 	assert.Equal(t, map[string]string{reliantcloud.OrgParam: "org-1"}, cred.Params())
-	got, err := authOf(t, cred, "https://"+reliantcloud.APIHost+"/controlplane.v1.IssuesService/ListIssues")
+	got, err := authOf(t, cred, inCluster+"/controlplane.v1.IssuesService/ListIssues")
 	require.NoError(t, err)
 	assert.Equal(t, "Bearer rlat_minted_alice_org-1_1", got)
 }
@@ -191,20 +211,59 @@ func TestBrokerRefusesARunWithoutAnOwner(t *testing.T) {
 	assert.Empty(t, m.MintForUserCalls(), "nothing is minted for nobody")
 }
 
-// The token is applied only to an https request for the pinned host, and is
-// scrubbed from anything returned.
-func TestBrokerCredentialIsPinnedToTheAPIHost(t *testing.T) {
-	cred, err := broker(minter(t, nil)).OrgCredential(context.Background(), "alice", "org-1")
-	require.NoError(t, err)
-	for _, bad := range []string{
-		"http://" + reliantcloud.APIHost + "/x",
-		"https://evil.example.com/x",
-		"https://" + reliantcloud.APIHost + ".evil.example.com/x",
-	} {
-		got, err := authOf(t, cred, bad)
-		require.Error(t, err, bad)
-		assert.Empty(t, got, "%s: the token was not applied", bad)
+// The token goes to THIS deployment's control plane, the URL reliant is
+// configured to reach it by (dev's loopback platform-api, an env's in-cluster
+// admin-server), and is applied to that scheme and host alone: never the
+// public production origin, never anywhere else. It is scrubbed from anything
+// returned and never printed.
+func TestBrokerCredentialGoesOnlyToTheConfiguredControlPlane(t *testing.T) {
+	for _, cp := range []string{"http://127.0.0.1:8090", inCluster, "https://admin.staging.example.com"} {
+		t.Run(cp, func(t *testing.T) {
+			cred, err := brokerAt(t, minter(t, nil), cp).OrgCredential(context.Background(), "alice", "org-1")
+			require.NoError(t, err)
+			target, ok := cred.(reliantcloud.ControlPlaneTarget)
+			require.True(t, ok, "the read executor sends the call to the credential's origin")
+			assert.Equal(t, cp, target.Origin().String())
+
+			got, err := authOf(t, cred, cp+"/controlplane.v1.IssuesService/ListIssues")
+			require.NoError(t, err)
+			assert.Equal(t, "Bearer rlat_minted_alice_org-1_1", got)
+
+			for _, bad := range []string{
+				"https://admin.reliantapi.com/x",
+				"https://evil.example.com/x",
+				strings.Replace(cp, "://", "://evil.", 1) + "/x",
+				strings.Replace(strings.Replace(cp, "https://", "http://", 1), "http://", "https://", 1) + "/x",
+			} {
+				if strings.HasPrefix(bad, cp) {
+					continue
+				}
+				got, err := authOf(t, cred, bad)
+				require.Error(t, err, bad)
+				assert.Empty(t, got, "%s: the token was not applied", bad)
+			}
+			assert.Equal(t, "body [redacted] end", cred.Scrub("body rlat_minted_alice_org-1_1 end"))
+			assert.NotContains(t, fmt.Sprintf("%v %+v %#v", cred, cred, cred), "rlat_", "a credential never prints its token")
+		})
 	}
-	assert.Equal(t, "body [redacted] end", cred.Scrub("body rlat_minted_alice_org-1_1 end"))
-	assert.NotContains(t, fmt.Sprintf("%v %+v %#v", cred, cred, cred), "rlat_", "a credential never prints its token")
+}
+
+// A control-plane URL a bearer token may not cross (plain http to a public
+// host, userinfo, nothing at all) builds no broker, and the deployment
+// reports it unavailable: the reads then resolve as on a self-hosted one.
+func TestBrokerRefusesAControlPlaneURLATokenMayNotCross(t *testing.T) {
+	for _, cp := range []string{"http://admin.example.com", "https://u:p@admin.example.com", "", "ftp://127.0.0.1"} {
+		_, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{Tokens: reliantcloud.NewBrokerMinter(minter(t, nil), "n", nil), ControlPlaneURL: cp})
+		assert.Error(t, err, cp)
+		ok, why := reliantcloud.BrokerAvailable(cp, "secret")
+		assert.False(t, ok, cp)
+		assert.NotEmpty(t, why, cp)
+	}
+	ok, why := reliantcloud.BrokerAvailable(inCluster, "")
+	assert.False(t, ok)
+	assert.Contains(t, why, "INTERNAL_SERVICE_SECRET")
+	ok, _ = reliantcloud.BrokerAvailable(inCluster, "secret")
+	assert.True(t, ok)
+	ok, _ = reliantcloud.BrokerAvailable("http://127.0.0.1:8090", "secret")
+	assert.True(t, ok, "dev's loopback control plane")
 }

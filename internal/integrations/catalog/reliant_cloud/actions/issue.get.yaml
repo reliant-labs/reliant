@@ -13,6 +13,8 @@ description: >-
 keywords: [issue, error, stack trace, culprit, frames, release, commit, incident]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -29,22 +31,7 @@ params:
       examples: [iss_01J8Z3]
     window_hours: { $ref: ../schemas/window_hours.yaml }
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.IssuesService/GetIssue
-  body_expr: >-
-    {"issueId": params.issue_id,
-     "timeRange": {"relative": {"last": string(int(params.window_hours) * 3600) + "s"}}}
-  max_response_bytes: 5242880
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"issue": response.?issue.orValue({}),
-     "latest_event": response.?latestEvent.orValue(null),
-     "frames": response.?frames.orValue([]),
-     "first_release": response.?firstRelease.orValue(null),
-     "by_version": response.?byVersion.orValue([]),
-     "incident_issue_ids": response.?incidentIssueIds.orValue([])}
   schema:
     type: object
     properties:

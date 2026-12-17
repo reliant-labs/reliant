@@ -10,7 +10,8 @@
 // ghdelegated.BrokerID, which the `github` manifest's delegated method names,
 // and the Reliant Cloud broker under reliantcloud.BrokerID, which the
 // `reliant_cloud` manifest's does (its read actions, as the run's owner, with
-// a short-lived token minted through control-plane's MintForUser). Self-hosted
+// a short-lived token minted through control-plane's MintForUser, sent only
+// to that control plane). Self-hosted
 // registers none: `github` is a saved connection (reliant's own OAuth app or a
 // pasted token), and so is `reliant_cloud`.
 //
@@ -66,7 +67,11 @@ func New(resolver *connections.Resolver, cfg *configv1.ControlPlaneConfig) (conn
 	if err := brokers.Register(ghdelegated.BrokerID, broker); err != nil {
 		return nil, fmt.Errorf("integrations: %w", err)
 	}
-	if err := brokers.Register(reliantcloud.BrokerID, reliantCloudBroker(cfg, secret)); err != nil {
+	if rc, err := reliantCloudBroker(cfg, secret); err != nil {
+		// The reads fall back to saved connections, as self-hosted; the
+		// api-server reports the broker unavailable by the same rule.
+		slog.Default().Warn("integrations: Reliant Cloud reads are not delegated", "reason", err.Error())
+	} else if err := brokers.Register(reliantcloud.BrokerID, rc); err != nil {
 		return nil, fmt.Errorf("integrations: %w", err)
 	}
 	deps.Broker = brokers.Get
@@ -75,17 +80,25 @@ func New(resolver *connections.Resolver, cfg *configv1.ControlPlaneConfig) (conn
 
 // reliantCloudBroker is the reliant_cloud read actions' broker: the run
 // owner's token, minted through control-plane's AccessTokenInternalService
-// with the internal-service secret, as the token authority mints every other.
-func reliantCloudBroker(cfg *configv1.ControlPlaneConfig, secret string) *reliantcloud.Broker {
+// with the internal-service secret, as the token authority mints every other,
+// and sent only to that same control plane (ControlPlaneConfig.url), so each
+// env's reads reach its own control plane. An error is a deployment that
+// cannot run it (reliantcloud.BrokerAvailable).
+func reliantCloudBroker(cfg *configv1.ControlPlaneConfig, secret string) (*reliantcloud.Broker, error) {
+	cp := controlplane.EndpointFrom(cfg)
+	if ok, why := reliantcloud.BrokerAvailable(cp.URL, secret); !ok {
+		return nil, errors.New(why)
+	}
 	client := accesstokenclient.NewInstrumented(accesstokenclient.Deps{
-		BaseURL: controlplane.EndpointFrom(cfg).URL,
+		BaseURL: cp.URL,
 		Sign:    func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
 	log := slog.Default().With("component", "reliantcloud-broker")
 	return reliantcloud.NewBroker(reliantcloud.BrokerDeps{
-		Tokens: reliantcloud.NewBrokerMinter(client, reliantCloudTokenName(), log),
-		Orgs:   client,
-		Logger: log,
+		Tokens:          reliantcloud.NewBrokerMinter(client, reliantCloudTokenName(), log),
+		Orgs:            client,
+		ControlPlaneURL: cp.URL,
+		Logger:          log,
 	})
 }
 

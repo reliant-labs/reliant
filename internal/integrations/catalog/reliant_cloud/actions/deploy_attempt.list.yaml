@@ -9,6 +9,8 @@ description: >-
 keywords: [deploys, deploy attempts, failed deploy, rollout, release, environment]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [deploy:read]
 tool:
   expose: false
 params:
@@ -46,20 +48,7 @@ params:
       description: The id of the oldest attempt of the previous page, to read older ones.
       examples: [att_01J8Z3]
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.DeployService/ListDeployAttempts
-  body_expr: >-
-    {"project": params.project,
-     ?"orgId": connection.params.?org_id,
-     ?"environmentName": params.?environment,
-     ?"beforeId": params.?before_id,
-     "limit": int(params.limit)}
-  max_response_bytes: 2097152
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"attempts": response.?attempts.orValue([])}
   schema:
     type: object
     properties:

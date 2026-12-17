@@ -2180,8 +2180,15 @@ func (x *BasicAuth) GetUsernameParam() string {
 // registers with the connections layer; no connection row is stored. A
 // deployment that registered none lists the method as unavailable.
 type DelegatedAuth struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Broker        string                 `protobuf:"bytes,1,opt,name=broker,proto3" json:"broker,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Broker string                 `protobuf:"bytes,1,opt,name=broker,proto3" json:"broker,omitempty"`
+	// Scopes are the access scopes the authority grants ("obs:read"). Empty:
+	// it stands in for a connection to the whole integration, triggers and
+	// pickers included (GitHub's). Set: it serves ONLY the actions whose
+	// required_scopes it covers, and is not a way to connect: the
+	// integration's connect methods, its triggers and every other action
+	// resolve and show exactly as though it were not declared.
+	Scopes        []string `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2221,6 +2228,13 @@ func (x *DelegatedAuth) GetBroker() string {
 		return x.Broker
 	}
 	return ""
+}
+
+func (x *DelegatedAuth) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
 }
 
 // ConnectionParam is one non-secret per-connection setting.
@@ -2492,9 +2506,14 @@ type ActionSpec struct {
 	// through an approval card before every call). Hand-written actions may
 	// set it; the loader sets it on derived actions from mcp.confirm and
 	// tools[name].confirm.
-	Confirm       string `protobuf:"bytes,16,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Confirm string `protobuf:"bytes,16,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// RequiredScopes are the access scopes the action needs ("obs:read"). A
+	// delegated method that declares scopes serves the action only when they
+	// cover every one; an action that names none is never served by such a
+	// method.
+	RequiredScopes []string `protobuf:"bytes,17,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ActionSpec) Reset() {
@@ -2637,6 +2656,13 @@ func (x *ActionSpec) GetConfirm() string {
 		return x.Confirm
 	}
 	return ""
+}
+
+func (x *ActionSpec) GetRequiredScopes() []string {
+	if x != nil {
+		return x.RequiredScopes
+	}
+	return nil
 }
 
 // ToolSpec controls exposing an action to agents as a tool.
@@ -3707,9 +3733,10 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\tBasicAuth\x12%\n" +
 	"\x0eusername_label\x18\x01 \x01(\tR\rusernameLabel\x12%\n" +
 	"\x0epassword_label\x18\x02 \x01(\tR\rpasswordLabel\x12%\n" +
-	"\x0eusername_param\x18\x03 \x01(\tR\rusernameParam\"'\n" +
+	"\x0eusername_param\x18\x03 \x01(\tR\rusernameParam\"?\n" +
 	"\rDelegatedAuth\x12\x16\n" +
-	"\x06broker\x18\x01 \x01(\tR\x06broker\"\xa9\x01\n" +
+	"\x06broker\x18\x01 \x01(\tR\x06broker\x12\x16\n" +
+	"\x06scopes\x18\x02 \x03(\tR\x06scopes\"\xa9\x01\n" +
 	"\x0fConnectionParam\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
@@ -3731,7 +3758,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	" \x01(\tR\amcpTool\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x97\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc0\x04\n" +
 	"\n" +
 	"ActionSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -3751,7 +3778,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\vparam_order\x18\x0e \x03(\tR\n" +
 	"paramOrder\x12\x19\n" +
 	"\bmcp_tool\x18\x0f \x01(\tR\amcpTool\x12\x18\n" +
-	"\aconfirm\x18\x10 \x01(\tR\aconfirm\"j\n" +
+	"\aconfirm\x18\x10 \x01(\tR\aconfirm\x12'\n" +
+	"\x0frequired_scopes\x18\x11 \x03(\tR\x0erequiredScopes\"j\n" +
 	"\bToolSpec\x12\x16\n" +
 	"\x06expose\x18\x01 \x01(\bR\x06expose\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +

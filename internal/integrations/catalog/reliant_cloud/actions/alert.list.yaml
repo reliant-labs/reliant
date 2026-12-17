@@ -11,6 +11,8 @@ description: >-
 keywords: [alerts, firing, incidents, on-call, pages, monitoring, observability]
 placement: server
 mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
 tool:
   expose: false
 params:
@@ -19,17 +21,7 @@ params:
   properties:
     env_id: { $ref: ../schemas/env_id.yaml }
     connection: { $ref: ../schemas/connection.yaml }
-request:
-  method: POST
-  path: /controlplane.v1.AlertingService/ListAlerts
-  body_expr: >-
-    {?"orgId": connection.params.?org_id,
-     ?"envId": params.?env_id}
-  max_response_bytes: 2097152
-  errors: { $ref: ../schemas/errors.yaml }
 output:
-  select: >-
-    {"alerts": response.?alerts.orValue([])}
   schema:
     type: object
     properties:
