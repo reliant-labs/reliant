@@ -691,14 +691,19 @@ func validateReliantToken(conn *reliantv1.ConnectionSpec, trust Trust) error {
 		return fmt.Errorf("%s.scopes: at least one scope is required", where)
 	}
 	seen := map[string]bool{}
-	for _, raw := range scopes {
-		if _, ok := fat.ParseScope(raw); !ok {
-			return fmt.Errorf("%s.scopes: %q is not an access-token scope", where, raw)
+	for _, list := range []struct {
+		field  string
+		scopes []string
+	}{{"scopes", scopes}, {"optional_scopes", m.GetApiKey().GetReliantToken().GetOptionalScopes()}} {
+		for _, raw := range list.scopes {
+			if _, ok := fat.ParseScope(raw); !ok {
+				return fmt.Errorf("%s.%s: %q is not an access-token scope", where, list.field, raw)
+			}
+			if seen[raw] {
+				return fmt.Errorf("%s.%s: %q is listed twice (a scope is required or optional, once)", where, list.field, raw)
+			}
+			seen[raw] = true
 		}
-		if seen[raw] {
-			return fmt.Errorf("%s.scopes: %q is listed twice", where, raw)
-		}
-		seen[raw] = true
 	}
 	return nil
 }

@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=f2a95e0119452cffd3d0558206c0179055187f48f25c5e9d685fa05ecff5d929
+// forge:hash=e1a65db42b2cf840d4bb21004ca78489298b1a495554992d93a02d789d2e7c32
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,7 +28,8 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	PollFunc func(context.Context, triggers.PollRequest) (*triggers.PollResult, error)
+	PollFunc            func(context.Context, triggers.PollRequest) (*triggers.PollResult, error)
+	DeliveredEventsFunc func() []string
 }
 
 // Poll records the call and delegates to PollFunc when set.
@@ -38,6 +39,15 @@ func (m *MockService) Poll(ctx context.Context, req triggers.PollRequest) (*trig
 		return m.PollFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockService", "Poll")
+}
+
+// DeliveredEvents records the call and delegates to DeliveredEventsFunc when set.
+func (m *MockService) DeliveredEvents() []string {
+	m.Recorder.Record("DeliveredEvents")
+	if m.DeliveredEventsFunc != nil {
+		return m.DeliveredEventsFunc()
+	}
+	return nil
 }
 
 // MockServicePollCall is one recorded call of MockService.Poll, one
@@ -55,6 +65,22 @@ func (m *MockService) PollCalls() []MockServicePollCall {
 		var r MockServicePollCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(triggers.PollRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceDeliveredEventsCall is one recorded call of MockService.DeliveredEvents, one
+// field per parameter.
+type MockServiceDeliveredEventsCall struct {
+}
+
+// DeliveredEventsCalls returns every recorded DeliveredEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeliveredEvents").
+func (m *MockService) DeliveredEventsCalls() []MockServiceDeliveredEventsCall {
+	var out []MockServiceDeliveredEventsCall
+	for range m.Recorder.Calls("DeliveredEvents") {
+		var r MockServiceDeliveredEventsCall
 		out = append(out, r)
 	}
 	return out

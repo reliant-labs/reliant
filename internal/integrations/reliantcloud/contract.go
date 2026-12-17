@@ -30,6 +30,11 @@ type Service interface {
 	// poll from next. An empty cursor is a baseline: each project's current
 	// position and no items.
 	Poll(ctx context.Context, req triggers.PollRequest) (*triggers.PollResult, error)
+	// DeliveredEvents is the event types this poller delivers: fewer than
+	// the manifest declares, whose platform-event triggers are generated
+	// ahead of their delivery. It satisfies triggers.PartialDelivery, so a
+	// trigger on any other type is refused at activation.
+	DeliveredEvents() []string
 }
 
 // HTTPRunner supplies the guarded HTTP client every call goes through.

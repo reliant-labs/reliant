@@ -297,6 +297,49 @@ func TestCreateReliantToken_Refusals(t *testing.T) {
 	})
 }
 
+// Optional scopes are asked for with the required ones; one the person does
+// not hold (the authority clipped it) is not a refusal, a missing required
+// one still is.
+func TestCreateReliantToken_OptionalScopesAreAskedForNotRequired(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	manifest := strings.Replace(rcloudManifest, "reliant_token: { scopes: [vuln:read] }",
+		"reliant_token: { scopes: [vuln:read], optional_scopes: [deploy:read, tests:read] }", 1)
+	providers, err := connections.ProvidersFromCatalog(testManifests(t, manifest), nil)
+	require.NoError(t, err)
+	mint := func(granted ...string) *connections.MockTokenMinter {
+		return &connections.MockTokenMinter{
+			MintForUserFunc: func(context.Context, accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
+				return accesstokenclient.Minted{TokenID: "tok-" + strings.Join(granted, "+"), Plaintext: "rlat_z", Scopes: granted}, nil
+			},
+			RevokeForUserFunc: func(context.Context, string, string) error { return nil },
+		}
+	}
+	svcWith := func(m *connections.MockTokenMinter) *connections.Service {
+		return connections.NewService(e.store, e.vault, providers, connections.NewTokenSource(e.store, e.vault, providers, nil), nil, nil).
+			WithTokenMinter(m, rcloudAuthority)
+	}
+
+	clipped := mint("vuln:read") // holds none of the optional ones
+	_, err = svcWith(clipped).CreateReliantToken(ctx, connections.CreateReliantTokenParams{UserID: "alice", IntegrationID: "rcloud", Name: "events"})
+	require.NoError(t, err)
+	calls := clipped.MintForUserCalls()
+	require.Len(t, calls, 1)
+	asked := make([]string, 0, len(calls[0].Req.Scopes))
+	for _, s := range calls[0].Req.Scopes {
+		asked = append(asked, string(s))
+	}
+	require.Equal(t, []string{"vuln:read", "deploy:read", "tests:read"}, asked)
+	require.Empty(t, clipped.RevokeForUserCalls())
+
+	missingRequired := mint("deploy:read", "tests:read")
+	_, err = svcWith(missingRequired).CreateReliantToken(ctx, connections.CreateReliantTokenParams{UserID: "bob", IntegrationID: "rcloud", Name: "events"})
+	require.Equal(t, connections.CodePermissionDenied, connections.CodeOf(err))
+	require.Contains(t, err.Error(), "vuln:read")
+	require.NotContains(t, err.Error(), "deploy:read")
+	require.Len(t, missingRequired.RevokeForUserCalls(), 1)
+}
+
 // A failed revoke never blocks the delete: a person can always remove a
 // credential, and the token stays in their access tokens to revoke there.
 func TestDelete_SucceedsWhenTheRevokeFails(t *testing.T) {
