@@ -3,51 +3,96 @@
 /**
  * DEV-ONLY voice front-agent prototype: the agent's tools.
  *
- * Owner ruling (2026-12-16): the voice agent's tools are Reliant's own
- * sub-agent tools, with their standard definitions, preset semantics and
- * execution, the same as any agent's. Nothing custom:
+ * Owner rulings (2026-12-16): heavy work goes through Reliant's own `spawn`
+ * with its standard presets, beside a small set of tools, all from existing
+ * building blocks:
  *
- *   spawn          heavy work, on the standard spawn presets
- *   spawn_send     message a running sub-agent
- *   spawn_status   one short digest of a sub-agent (or all of them)
- *   spawn_stop     stop one
+ *   spawn, spawn_send,     Reliant's sub-agent tools, made by the call's
+ *   spawn_status,          backing chat and run by Reliant's executor
+ *   spawn_stop             (delegateChat.ts)
+ *   call_status            one quick digest of this call's work and pending
+ *                          questions, read with existing RPCs (GetChat,
+ *                          ListMessages, ListPendingQuestions), no model turn
  *
- * None of them is defined or run here, because none can run outside a chat's
- * workflow. spawn is a virtual tool: call_llm builds its definition from the
- * node's `spawn:` presets (handlers/call_llm.go getSpawnTool), and the
- * parent's workflow starts the child (runtime/workflow.go
- * executeToolsWithSpawnSupport). spawn_send/_status/_stop are registry tools
- * scoped to the calling thread's own sub-agents (internal/llm/tools/spawn_*.go).
- * A voice call therefore needs a real chat behind it, whose root thread owns
- * the sub-agents and whose workflow runs the calls (VOICE_PROTO_README.md,
- * "Tools"). Until that backing chat exists, a call offers the model no tools
- * and refuses any call, saying why.
+ * The four spawn-family definitions here only say what the voice model must
+ * pass on; the tools the delegate calls are Reliant's own, with their own
+ * definitions. `project` is the voice side's: it picks which project's
+ * delegate runs the call.
  */
 
 import type { ToolRunner } from "./voiceSession";
 import type { AgentFunction } from "./voiceProtocol";
+import { RELAYED_TOOLS, type DelegateChat, type RelayedTool } from "./delegateChat";
 
-/** The Reliant tools a voice call is offered once a chat backs it. */
-export const VOICE_TOOL_NAMES = ["spawn", "spawn_send", "spawn_status", "spawn_stop"] as const;
+export const VOICE_TOOL_NAMES = [...RELAYED_TOOLS, "call_status"] as const;
 export type VoiceToolName = (typeof VOICE_TOOL_NAMES)[number];
 
-/** Where a call's tool definitions come from and where its calls run. */
-export interface VoiceToolBackend extends ToolRunner {
-  /** Why the call has no tools, or null when it has them. */
-  unavailable: string | null;
-}
+/** The standard spawn presets (builtin agent workflow's spawn_presets default). */
+export const SPAWN_PRESETS = ["general", "researcher", "code_reviewer"];
 
-export const NO_BACKING_CHAT =
-  "Delegation is not wired yet: spawn, spawn_send, spawn_status and spawn_stop run only inside a Reliant chat's workflow, and no chat backs this call.";
+const AGENT_ID = { type: "string", description: "The sub-agent's agent_id, from call_status or the spawn result. Never read it aloud." };
+const PROJECT = { type: "string", description: "Project name. Omit to keep this call's project (or the most recently active one)." };
 
-/** The backend of a call no chat backs: no definitions, every call refused. */
-export function unbackedTools(reason: string = NO_BACKING_CHAT): VoiceToolBackend {
-  const definitions: AgentFunction[] = [];
+export const VOICE_TOOL_DEFINITIONS: AgentFunction[] = [
+  {
+    name: "spawn",
+    description:
+      "Start a Reliant sub-agent for real work (code, research, debugging, anything that takes more than a moment). Returns once Reliant has started it; you are told when it finishes.",
+    parameters: {
+      type: "object",
+      properties: {
+        preset: { type: "string", enum: SPAWN_PRESETS, description: "general for most work; researcher to investigate; code_reviewer to review." },
+        prompt: { type: "string", description: "The task as a clear, complete instruction with every detail the user gave." },
+        title: { type: "string", description: "A few words naming the task." },
+        project: PROJECT,
+      },
+      required: ["preset", "prompt"],
+    },
+  },
+  {
+    name: "spawn_send",
+    description: "Pass the user's words to a running sub-agent.",
+    parameters: {
+      type: "object",
+      properties: { agent_id: AGENT_ID, message: { type: "string", description: "The message, in the user's words." }, project: PROJECT },
+      required: ["agent_id", "message"],
+    },
+  },
+  {
+    name: "spawn_status",
+    description: "Reliant's detailed status of one sub-agent (or all of them). Slower than call_status; use it when the user wants detail.",
+    parameters: { type: "object", properties: { agent_id: AGENT_ID, project: PROJECT } },
+  },
+  {
+    name: "spawn_stop",
+    description: "Stop a sub-agent.",
+    parameters: { type: "object", properties: { agent_id: AGENT_ID, project: PROJECT }, required: ["agent_id"] },
+  },
+  {
+    name: "call_status",
+    description: "A quick digest of the work started in this call: sub-agents, their latest reports, and questions waiting for the user. Instant.",
+    parameters: { type: "object", properties: {} },
+  },
+];
+
+/** The tools of a call backed by a delegate chat. */
+export function createVoiceTools(delegate: DelegateChat): ToolRunner {
   return {
-    definitions,
-    unavailable: reason,
-    async run(name: string): Promise<string> {
-      return JSON.stringify({ error: `${name}: ${reason}` });
+    definitions: VOICE_TOOL_DEFINITIONS,
+    async run(name: string, argsJson: string): Promise<string> {
+      let args: Record<string, unknown> = {};
+      try {
+        args = argsJson ? (JSON.parse(argsJson) as Record<string, unknown>) : {};
+      } catch {
+        return JSON.stringify({ error: "The tool arguments were not valid JSON." });
+      }
+      try {
+        if (name === "call_status") return await delegate.status();
+        if ((RELAYED_TOOLS as readonly string[]).includes(name)) return await delegate.relay(name as RelayedTool, args);
+        return JSON.stringify({ error: `Unknown tool ${name}.` });
+      } catch (err) {
+        return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+      }
     },
   };
 }

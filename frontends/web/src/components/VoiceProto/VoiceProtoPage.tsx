@@ -15,14 +15,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Mic, MicOff } from "lucide-react";
 import Button from "@/components/forge-ui/button";
+import { ChatService } from "../../gen/reliant/v1/chat_pb";
 import { ProjectService } from "../../gen/reliant/v1/project_pb";
+import { QuestionService } from "../../gen/reliant/v1/question_pb";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { cn } from "../../lib/utils";
 import { createBrowserAudio } from "./audio";
 import { DEFAULT_TUNING, bearerProtocols, voiceSessionUrl, type TurnTuning } from "./voiceProtocol";
 import { FRONT_AGENT_GREETING, frontAgentPrompt } from "./frontAgentPrompt";
-import { unbackedTools } from "./voiceTools";
+import { createDelegate, type DelegateChat } from "./delegateChat";
+import { createVoiceTools } from "./voiceTools";
 import {
   VoiceSession,
   initialVoiceState,
@@ -43,12 +46,19 @@ function yesNo(v: boolean | undefined): string {
 export default function VoiceProtoPage() {
   const [state, setState] = useState<VoiceState>(initialVoiceState);
   const [tuning, setTuning] = useState<TurnTuning>(DEFAULT_TUNING);
+  const [backing, setBacking] = useState<string[]>([]);
   const sessionRef = useRef<VoiceSession | null>(null);
+  const delegateRef = useRef<{ delegate: DelegateChat; timer: ReturnType<typeof setInterval> } | null>(null);
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
 
-  const projects = useMemo(() => connectClient(ProjectService), []);
-  // No chat backs a call yet, so it has no tools (voiceTools.ts).
-  const tools = useMemo(() => unbackedTools(), []);
+  const clients = useMemo(
+    () => ({
+      chat: connectClient(ChatService),
+      projects: connectClient(ProjectService),
+      questions: connectClient(QuestionService),
+    }),
+    [],
+  );
 
   useEffect(() => {
     transcriptEnd.current?.scrollIntoView({ block: "end" });
@@ -57,6 +67,7 @@ export default function VoiceProtoPage() {
   useEffect(
     () => () => {
       sessionRef.current?.stop();
+      if (delegateRef.current) clearInterval(delegateRef.current.timer);
     },
     [],
   );
@@ -64,9 +75,21 @@ export default function VoiceProtoPage() {
   const live = state.status === "live" || state.status === "connecting";
 
   async function startCall() {
+    // The call's backing chat(s): started on the first delegated call, through
+    // StartChat; sub-agent reports and questions become spoken updates.
+    const delegate = createDelegate(clients, {
+      thinkTag: "fast",
+      onNews: (text) => sessionRef.current?.narrate(text),
+    });
+    const timer = setInterval(() => {
+      void delegate.poll().catch(() => undefined);
+      setBacking(delegate.chats());
+    }, 3000);
+    delegateRef.current = { delegate, timer };
+    const tools = createVoiceTools(delegate);
     let projectNames: string[] = [];
     try {
-      projectNames = (await projects.listProjects({ limit: 100 })).projects.map((p) => p.name);
+      projectNames = (await delegate.projects()).map((p) => p.name);
     } catch {
       // The prompt just lists no projects.
     }
@@ -82,7 +105,7 @@ export default function VoiceProtoPage() {
       createSocket: (url, protocols) => new WebSocket(url, protocols) as unknown as SocketLike,
       audio: createBrowserAudio(),
       tools,
-      prompt: frontAgentPrompt({ projects: projectNames, today: new Date().toDateString(), toolsUnavailable: tools.unavailable }),
+      prompt: frontAgentPrompt({ projects: projectNames, today: new Date().toDateString() }),
       tuning,
       greeting: FRONT_AGENT_GREETING,
       onChange: setState,
@@ -93,6 +116,8 @@ export default function VoiceProtoPage() {
 
   function endCall() {
     sessionRef.current?.stop();
+    if (delegateRef.current) clearInterval(delegateRef.current.timer);
+    delegateRef.current = null;
   }
 
   const summary = summarizeLatency(state.turns);
@@ -212,11 +237,7 @@ export default function VoiceProtoPage() {
 
           <section className="rounded-xl border border-border bg-card p-4">
             <h2 className="text-section text-foreground">Tool calls</h2>
-            {tools.unavailable ? (
-              <p className="mt-2 text-meta text-muted-foreground" data-testid="voice-tools-unavailable">
-                {tools.unavailable}
-              </p>
-            ) : state.tools.length === 0 ? (
+            {state.tools.length === 0 ? (
               <p className="mt-2 text-meta text-muted-foreground">None yet.</p>
             ) : (
               <ul className="mt-2 space-y-1">
@@ -237,6 +258,15 @@ export default function VoiceProtoPage() {
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="rounded-xl border border-border bg-card p-4">
+            <h2 className="text-section text-foreground">Backing chat</h2>
+            <p className="mt-2 text-meta text-muted-foreground" data-testid="voice-backing-chats">
+              {backing.length === 0
+                ? "Started on the first spawn: a real chat whose agent makes the spawn-family calls and owns the sub-agents."
+                : `${backing.join(", ")} · ${state.narrationQueue.length} update(s) waiting to be spoken`}
+            </p>
           </section>
         </div>
       </div>

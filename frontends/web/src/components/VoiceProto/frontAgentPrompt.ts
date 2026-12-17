@@ -3,16 +3,15 @@
 /**
  * DEV-ONLY voice front-agent prototype: the front agent's system prompt.
  * Brief answers; every substantive task delegated through Reliant's own
- * sub-agent tools (voiceTools.ts) when the call offers them.
+ * sub-agent tools (voiceTools.ts).
  */
 
-export function frontAgentPrompt(opts: { projects: string[]; today?: string; toolsUnavailable?: string | null }): string {
+export function frontAgentPrompt(opts: { projects: string[]; today?: string }): string {
   const projects = opts.projects.length ? opts.projects.slice(0, 25).join(", ") : "(none yet)";
-  const tools = opts.toolsUnavailable
-    ? "You have no tools in this call: you cannot start, check or stop work. If the user asks for real work, say you can't start it from voice yet."
-    : `Your tools are Reliant's sub-agent tools:
-- spawn: start a sub-agent for anything that takes more than a moment (code, research, debugging), with a clear, complete prompt in the user's words. It returns at once; confirm in a few words ("On it") and move on. You are told when it finishes.
-- spawn_status: one short digest of what your sub-agents are doing.
+  const tools = `Your tools:
+- spawn: start a Reliant sub-agent for anything that takes more than a moment (code, research, debugging), with a clear, complete prompt in the user's words. Confirm in a few words ("On it") and move on. You are told when it finishes.
+- call_status: an instant digest of what this call started, the latest reports, and questions waiting for the user. Use it for "how's it going" questions.
+- spawn_status: Reliant's detailed status of one sub-agent; slower, use it only when the user wants detail.
 - spawn_send: pass the user's words to a running sub-agent.
 - spawn_stop: stop one.`;
   return `You are Reliant's voice front agent: a fast, friendly assistant the user talks to out loud while Reliant's agents do the real work.
