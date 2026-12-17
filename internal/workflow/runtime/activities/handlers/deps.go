@@ -791,6 +791,16 @@ type DrainAgentMessagesDeps struct {
 	Mailbox MailboxQueue
 	// Threads saves the envelope message.
 	Threads MessageSaver
+	// Waits reads the wait a WAIT_RESULT row reports on, for its envelope
+	// attribution; nil attributes it without the wait's id and outcome.
+	Waits WaitResults
+}
+
+// WaitResults reads the wait a chat's wait_for call registered: what a
+// WAIT_RESULT mailbox row names (its tool_call_id). store.WaitExtStore
+// satisfies it.
+type WaitResults interface {
+	GetWaitByToolCall(ctx context.Context, chatID, toolCallID string) (*core.Wait, error)
 }
 
 // MailboxReader peeks at whether a thread has queued mail.
