@@ -12,7 +12,9 @@
 // repo rows and their forge apps ride here too, writes included (repos.go),
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), the tool-call rows
-// (tool_calls.go), and a thread's context windows (context_window_rows.go).
+// (tool_calls.go), a thread's context windows (context_window_rows.go), and
+// the machine registry: the daemons rows and their attachment leases, writes
+// included (daemons.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -38,11 +40,13 @@ var ErrNoDatabase = errors.New("rowreads: no database")
 // Reads is the by-id row reads over one database handle. The zero value reads
 // nothing.
 type Reads struct {
-	daemons   store.DaemonExtStore
-	repos     store.RepoExtStore
-	threads   store.ThreadExtStore
-	projects  store.ProjectExtStore
-	worktrees store.WorktreeExtStore
+	daemons store.DaemonExtStore
+	// attachments serves the daemons' attachment leases (daemons.go).
+	attachments store.DaemonAttachmentExtStore
+	repos       store.RepoExtStore
+	threads     store.ThreadExtStore
+	projects    store.ProjectExtStore
+	worktrees   store.WorktreeExtStore
 	// forgeApps serves the forge apps recorded in a project's repos (repos.go).
 	forgeApps store.RepoForgeAppExtStore
 	// triggerEvents serves the trigger_events ledger rows (trigger_events.go).
@@ -69,7 +73,8 @@ func New(db orm.Context) Reads {
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
-		contextWindows: store.NewContextWindowExtStore(db), counters: store.NewMessageOrderCounterExtStore(db)}
+		contextWindows: store.NewContextWindowExtStore(db), counters: store.NewMessageOrderCounterExtStore(db),
+		attachments: store.NewDaemonAttachmentExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that
