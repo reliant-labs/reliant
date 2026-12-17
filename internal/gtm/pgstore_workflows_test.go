@@ -89,7 +89,8 @@ func TestPGStoreWorkflows(t *testing.T) {
 		require.Len(t, res.Templates, len(DefaultWorkflowTemplates()))
 		for _, tpl := range res.Templates {
 			assert.False(t, tpl.NeedsMCP, tpl.Key)
-			assert.False(t, tpl.NeedsMachine, tpl.Key)
+			// Only the rebuild outreach clones and builds a repository.
+			assert.Equal(t, tpl.Key == "rebuild-outreach", tpl.NeedsMachine, tpl.Key)
 			assert.Empty(t, tpl.DefaultMachinePoolID, tpl.Key)
 		}
 		rows := []*store.GtmWorkflowTemplate{seededWorkflowTemplateRow(orgA, DefaultWorkflowTemplates()[0], time.Now())}
@@ -121,6 +122,24 @@ func TestPGStoreWorkflows(t *testing.T) {
 		assert.Equal(t, WorkflowTemplatePerson, created.Template.Source)
 		_, err = svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{Key: "webinar", Name: ptr("Again"), Purpose: ptr(WorkflowOther), Definition: ptr(DefaultWorkflowTemplates()[2].Definition)})
 		require.ErrorIs(t, err, ErrWorkflowTemplateExists)
+		// A definition up to 256 KiB is stored (the database's CHECK agrees
+		// with MaxWorkflowTemplateBytes); one byte more is refused.
+		big := DefaultWorkflowTemplates()[2].Definition
+		for len(big) < MaxWorkflowTemplateBytes {
+			big += "#"
+		}
+		big = big[:MaxWorkflowTemplateBytes]
+		large, err := svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{Key: "large", Name: ptr("Large"), Purpose: ptr(WorkflowOther), Definition: ptr(big)})
+		require.NoError(t, err)
+		got, err := svc.GetWorkflowTemplate(ctx, person, GetWorkflowTemplateInput{Key: "large"})
+		require.NoError(t, err)
+		assert.Equal(t, big, got.Definition)
+		// Bypass service validation to exercise the migrated CHECK itself.
+		_, err = env.SQL.Exec(`UPDATE gtm_workflow_templates SET definition = $1 WHERE id = $2`, big+"#", large.Template.ID)
+		require.Error(t, err, "the database rejects 256 KiB + 1 independently of the service")
+		assert.Contains(t, err.Error(), "23514", "check_violation")
+		_, err = svc.UpsertWorkflowTemplate(ctx, person, UpsertWorkflowTemplateInput{ID: large.Template.ID, ExpectedRevision: large.Template.Revision, Definition: ptr(big + "#")})
+		require.ErrorIs(t, err, ErrInvalidArgument)
 	})
 
 	t.Run("a newer seed refreshes an untouched seed only, keeping its pool", func(t *testing.T) {
@@ -132,7 +151,7 @@ func TestPGStoreWorkflows(t *testing.T) {
 		require.NoError(t, err)
 		for _, tpl := range res.Templates {
 			switch tpl.Key {
-			case "drafter", "webinar":
+			case "drafter", "webinar", "large":
 				assert.NotEqual(t, WorkflowTemplateSeed, tpl.Source)
 			case "crm-sync":
 				assert.Equal(t, "pool-abc", tpl.DefaultMachinePoolID)
