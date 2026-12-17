@@ -95,7 +95,8 @@ Each row names the tools Reliant stands in for, the Reliant feature that does it
 | Deploy verification | Argo Rollouts analysis, Harness Continuous Verification, Flagger, Keptn | `forge obs check` judges each release by its own telemetry, prod can require staging's passing verdict, and rollback floors stop a release older than a breaking migration. There is no automatic rollback today. | [Release gates](/forge/deploy/release-gates), [How release verdicts work](/deep-dives/how-release-verdicts-work) |
 | Keeping your deploy tool | | `forge.OnExternal` lets Forge build, release and check a workload while your Helm chart, Fly.io app or Cloud Run service deploys it | [Keep your deploy tool](/guides/hosting/keep-helm-fly-cloud-run) |
 | Preview environments | Release.com, Bunnyshell, Uffizzi, Signadot, Vercel and Netlify previews | A preview environment per pull request, from a committed template, that expires | [Preview environments](/hosting/preview-environments) |
-| CI | CircleCI, Buildkite, Harness CI, Jenkins | **Partial.** A local gate and generated workflows. GitHub Actions stays the runner. | [Gate PRs with forge lint and tests](/guides/forge/gate-prs-forge-lint-tests) |
+| CI runners and pipelines | GitHub-hosted runners, CircleCI, Buildkite, Jenkins, Harness CI | A workflow that builds and tests each pull request on a machine pool of your own servers or Reliant cloud machines, has an agent review it, reports one required GitHub check from the Reliant App and arms auto-merge at the reviewed commit. You write the workflow, and there is no step marketplace or shared cache service, and cloud machines are Linux. | [Run CI and AI code review on your own machines](/guides/workflows/run-ci-and-review-on-your-machines) |
+| Local CI gate | `act`, pre-commit and Makefile gates | **Partial.** Forge's `task ci` gate runs the same checks on your machine and in CI, and Forge writes the GitHub Actions workflows that call it. | [Gate PRs with forge lint and tests](/guides/forge/gate-prs-forge-lint-tests) |
 | Engineering metrics | LinearB, Swarmia, Sleuth, DX, Jellyfish | DORA metrics computed from the release ledger, shown in the Reliant app | [Release promotion](/forge/deploy/releases-and-promotion) covers the ledger |
 
 ### Testing and code quality
@@ -197,7 +198,7 @@ You don't have to replace anything you want to keep. Each seam is meant to be us
 - **Telemetry.** Send OpenTelemetry to Reliant from any app, or point an environment at your own backend. See [Send OpenTelemetry from any app](/guides/observability/send-opentelemetry-from-any-app) and [bring your own](/forge/deploy/escape-hatches#bring-your-own-database-identity-provider-or-telemetry-backend).
 - **Deploys.** Keep Helm, Fly.io, Cloud Run or Argo CD with `forge.OnExternal`. See [Keep your deploy tool](/guides/hosting/keep-helm-fly-cloud-run).
 - **Database and identity.** Use your own Postgres or your own identity provider. See [bring your own](/forge/deploy/escape-hatches#bring-your-own-database-identity-provider-or-telemetry-backend).
-- **Integrations, not replacements.** PagerDuty and Slack receive Reliant's alerts, and GitHub Actions stays your CI runner. Reliant delivers to them rather than replacing them.
+- **Integrations, not replacements.** PagerDuty and Slack receive Reliant's alerts, and GitHub stays where your code lives. GitHub Actions can stay your CI runner too, or you can run CI on your own machines or Reliant's. Reliant delivers to them rather than forcing a replacement.
 
 ## Where to go next
 
