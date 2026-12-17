@@ -266,7 +266,7 @@ if [ "$skip_lint" = 1 ]; then echo skip-lint >"$L/tier"; elif [ "$queue" = 1 ]; 
 [ "$skip_golangci" = 1 ] && echo "a golangci (changed) job beside the gate runs it" >"$L/golangci-elsewhere"
 
 rows=() notes=() fail=0
-[ -z "$qskip" ] || notes+=("quarantined (go test -skip): $qskip")
+[ -z "${qskip:-}" ] || notes+=("quarantined (go test -skip): $qskip")
 # ── the pinned release tools, before any phase ────────────────────────────
 # `task tools` (scripts/install-tools.sh): the pinned golangci-lint linked into
 # this checkout's gitignored .tools/bin, which goes first on PATH for every
