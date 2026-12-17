@@ -30,10 +30,6 @@ func (s EventStores) SettlePendingTriggerEvent(ctx context.Context, id string, o
 	return s.events.SettlePendingTriggerEvent(ctx, id, outcome, detail, def)
 }
 
-func (s EventStores) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
-	return s.events.AdmitTriggerEvent(ctx, ev, adm)
-}
-
 func (s EventStores) GetLatestTriggerEvent(ctx context.Context, triggerID string, outcome *core.TriggerEventOutcome) (*core.TriggerEvent, error) {
 	return s.events.GetLatestTriggerEvent(ctx, triggerID, outcome)
 }
@@ -63,6 +59,17 @@ func (s ReceiptStores) TriggerDeliveryEvent(ctx context.Context, id, triggerID, 
 
 func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
 	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event, adm)
+}
+
+// AdmissionStores is the generated event store behind Intake's
+// AdmissionStore: an arrived event's insert under its declaration's dedupe
+// window and rate limit.
+type AdmissionStores struct {
+	events store.TriggerEventExtStore
+}
+
+func (s AdmissionStores) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.events.AdmitTriggerEvent(ctx, ev, adm)
 }
 
 // TriggerStores is the generated trigger store behind the whole-table reads
@@ -116,6 +123,7 @@ type Stores struct {
 	CapacityStores
 	EventStores
 	ReceiptStores
+	AdmissionStores
 	TriggerStores
 	rowreads.Reads
 }
@@ -134,9 +142,10 @@ func NewStores(repo *db.Repo) Stores {
 			registrations: store.NewTriggerRegistrationExtStore(orm),
 			workflows:     store.NewWorkflowExtStore(orm),
 		},
-		ReceiptStores: ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
-		TriggerStores: TriggerStores{triggers: store.NewTriggerExtStore(orm)},
-		Reads:         rowreads.Of(repo),
+		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
+		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(orm)},
+		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(orm)},
+		Reads:           rowreads.Of(repo),
 	}
 }
 
@@ -149,4 +158,5 @@ var (
 	_ ProjectionStore = Stores{}
 	_ AlertingStore   = Stores{}
 	_ ReceiptStore    = ReceiptStores{}
+	_ AdmissionStore  = AdmissionStores{}
 )
