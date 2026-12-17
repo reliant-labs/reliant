@@ -948,7 +948,7 @@ function NeedsAttention({
 /** The rows of "Needs attention": one table under a rule. */
 export function AttentionTable({ children }: { children: ReactNode }) {
   return (
-    // On a phone a row is two lines (the subject, then the detail under it) rather than one wider than the screen.
+    // Each row is two lines (the subject, then where and why), so it fits the card at any width.
     <div className="border-t border-border" data-testid="overview-attention-scroll">
       <table className="w-full text-ui" aria-label="Needs attention">
         <tbody>{children}</tbody>
@@ -995,14 +995,13 @@ export function AttentionRow({
 }) {
   const suspect = suspectOf(item, envs);
   const target = rollback?.targets.get(item.envName);
-  const subject = (
-    <Link href={href} className={cn("no-color block truncate text-ink", tag && "min-w-0")}>
-      <span className="font-medium">{item.subject}</span> {item.what}
-    </Link>
-  );
+  // Two lines in one cell: what is wrong, then where (its app, its
+  // environment) and why. The title gets the whole row bar the actions, so a
+  // narrow card truncates the detail, never the title, and never overflows.
+  const where = tag || showEnv || item.detail || suspect;
   return (
     <tr
-      className="relative cursor-pointer border-b border-border-subtle hover:bg-ink/5 max-sm:grid max-sm:grid-cols-[1.5rem_minmax(0,1fr)_auto_auto] max-sm:items-center max-sm:py-1.5"
+      className="relative cursor-pointer border-b border-border-subtle hover:bg-ink/5"
       onClick={(event) => {
         if ((event.target as HTMLElement).closest("a, button")) return;
         navigateTo(href);
@@ -1010,44 +1009,40 @@ export function AttentionRow({
       data-testid={`attention-${testKey}`}
       data-tone={item.tone}
     >
-      <td className="h-[52px] w-6 pl-3 pr-0 max-sm:h-7">
-        <Status tone={item.tone} />
+      <td className="w-6 py-2.5 pl-3 pr-0 align-top">
+        <span className="flex h-5 items-center">
+          <Status tone={item.tone} />
+        </span>
       </td>
-      {/* min-w: when the row outgrows a phone, the subject keeps room to read rather than the detail. */}
-      <td className="h-[52px] min-w-40 max-w-0 px-3 max-sm:h-7 max-sm:min-w-0 max-sm:max-w-none max-sm:pr-1">
-        {tag ? (
-          <div className="flex min-w-0 items-center gap-2">
+      <td className="w-full min-w-0 max-w-0 px-3 py-2.5">
+        <Link href={href} className="no-color block truncate leading-5 text-ink">
+          <span className="font-medium">{item.subject}</span> {item.what}
+        </Link>
+        {where && (
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-meta text-ink-muted">
             {tag}
-            {subject}
+            {showEnv && <Tag>{item.envName}</Tag>}
+            {item.detail && (
+              <span className="min-w-0 truncate" title={item.detail}>
+                {item.detail}
+              </span>
+            )}
+            {suspect && (
+              <span className="shrink-0 whitespace-nowrap" data-testid={`attention-suspect-${testKey}`}>
+                started {formatAge(suspect.afterMs)} after{" "}
+                <Link href={releaseHref(suspect.release, { tab: "health", env: item.envName })} className={INK_LINK} title={`${suspect.release}: its health before and after`}>
+                  {shortVersion(suspect.release)}
+                </Link>
+              </span>
+            )}
           </div>
-        ) : (
-          subject
         )}
       </td>
-      {showEnv && (
-        <td className="h-10 w-px whitespace-nowrap px-2 max-sm:w-auto max-sm:col-start-2 max-sm:row-start-2 max-sm:h-auto max-sm:px-3">
-          <Tag>{item.envName}</Tag>
-        </td>
-      )}
-      <td
-        className="h-[52px] w-px max-w-64 truncate whitespace-nowrap px-4 text-right text-meta text-ink-muted max-sm:col-span-3 max-sm:col-start-2 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:px-3 max-sm:pb-1 max-sm:text-left"
-        title={item.detail}
-      >
-        {item.detail}
-        {suspect && (
-          <span className="block" data-testid={`attention-suspect-${testKey}`}>
-            started {formatAge(suspect.afterMs)} after{" "}
-            <Link href={releaseHref(suspect.release, { tab: "health", env: item.envName })} className={INK_LINK} title={`${suspect.release}: its health before and after`}>
-              {shortVersion(suspect.release)}
-            </Link>
-          </span>
-        )}
-      </td>
-      <td className="h-[52px] w-px whitespace-nowrap pr-2 text-right max-sm:w-auto max-sm:col-start-3 max-sm:row-start-1 max-sm:h-7" data-testid={`attention-ask-${testKey}`}>
+      <td className="w-px whitespace-nowrap py-2.5 pr-2 text-right align-top" data-testid={`attention-ask-${testKey}`}>
         <AskReliantMenu subject={attentionSubject(item)} label={`Ask Reliant about ${item.subject}`} forgeProject={forgeProject} envChoices={envChoices} />
       </td>
       {rollbackColumn && (
-        <td className="h-[52px] w-px whitespace-nowrap pr-3 text-right max-sm:w-auto max-sm:col-start-4 max-sm:row-start-1 max-sm:h-7">
+        <td className="w-px whitespace-nowrap py-2.5 pr-3 text-right align-top">
           {rollback && target && (
             <button
               type="button"
@@ -1059,8 +1054,8 @@ export function AttentionRow({
               data-testid={`attention-rollback-${testKey}`}
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              {/* A phone keeps the icon; the button's name says the whole of it. */}
-              <span className="max-sm:sr-only">
+              {/* A narrow window keeps the icon; the button's name says the whole of it. */}
+              <span className="max-md:sr-only">
                 Roll back {target.env} to {shortVersion(target.previous)}
               </span>
             </button>
@@ -1143,7 +1138,8 @@ function RecentReleases({ project, envs, hrefs }: { project: string; envs: Strip
 /**
  * One release of "Recent releases", two lines: the version, where it is live
  * and when; then what it changed and who cut it. `tag` names its app (a page
- * across several apps, Workloads/blend).
+ * across several apps, Workloads/blend), at the head of the second line, so
+ * the first keeps its room for where the release is live.
  */
 export function ReleaseRow({
   release,
@@ -1159,26 +1155,31 @@ export function ReleaseRow({
   tag?: ReactNode;
   testId?: string;
 }) {
+  const liveText = live.length ? `live in ${live.join(", ")}` : "not live";
   return (
     <li className="min-w-0 text-meta" data-testid={testId}>
       <div className="flex min-w-0 items-baseline gap-2">
-        {tag && <span className="shrink-0 self-center">{tag}</span>}
         <Link href={href} className="no-color shrink-0 text-ui font-medium tabular-nums text-ink hover:underline" title={release.version}>
           {shortVersion(release.version)}
         </Link>
-        <span className={cn("min-w-0 truncate", live.length ? "text-ink" : "text-ink-muted")}>
-          {live.length ? `live in ${live.join(", ")}` : "not live"}
+        <span className={cn("min-w-0 truncate", live.length ? "text-ink" : "text-ink-muted")} title={liveText}>
+          {liveText}
         </span>
         <span className="ml-auto shrink-0 text-ink-muted">
           <Ago at={release.createdAt} />
         </span>
       </div>
-      {(release.subject || release.author) && (
-        <span className="block truncate text-ink-muted" title={release.subject || undefined}>
-          {release.author && <span className="text-ink">{release.author}</span>}
-          {release.author && release.subject ? " · " : ""}
-          {release.subject}
-        </span>
+      {(tag || release.subject || release.author) && (
+        <div className={cn("flex min-w-0 items-center gap-2 text-ink-muted", tag && "mt-1")}>
+          {tag}
+          {(release.subject || release.author) && (
+            <span className="min-w-0 truncate" title={release.subject || undefined}>
+              {release.author && <span className="text-ink">{release.author}</span>}
+              {release.author && release.subject ? " · " : ""}
+              {release.subject}
+            </span>
+          )}
+        </div>
       )}
     </li>
   );

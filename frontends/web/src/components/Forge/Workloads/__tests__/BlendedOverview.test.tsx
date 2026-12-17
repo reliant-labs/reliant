@@ -276,6 +276,18 @@ describe("the blended Overview", () => {
     expect(reads.strip.at(-1)).toMatchObject({ projectIds: ["blog"], envIds: ["blog-prod"] });
   });
 
+  it("is the one app's Overview when one app is shown: no app tags, no one-row breakdown by app", async () => {
+    renderAt("/forge/p/shop?only=blog");
+    const row = await screen.findByTestId("attention-blog-w-worker");
+    expect(within(row).getByTestId("attention-rollback-blog-w-worker")).toHaveTextContent("Roll back prod to v1.9.0");
+    await screen.findByTestId("overview-release-blog-v2.0.0");
+    // The header names the app; nothing else on the page repeats it.
+    expect(within(screen.getByTestId("blended-overview")).queryAllByTestId(/^app-tag-/).filter((tag) => !tag.closest("[data-testid='overview-header']"))).toEqual([]);
+    expect(screen.queryByTestId("overview-requests-by-app")).toBeNull();
+    // The environment's cell is headed by the environment, as on the one-app Overview.
+    expect(screen.getByTestId("overview-env-blog")).toHaveTextContent("prod");
+  });
+
   it("names the undeployed app, and never asks to select one project", async () => {
     renderAt("/forge/p/shop");
     expect(await screen.findByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
