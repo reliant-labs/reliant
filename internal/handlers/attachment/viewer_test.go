@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -31,7 +32,7 @@ func TestViewerCannotReadTheOwnersAttachment(t *testing.T) {
 		ID: "att-" + f.ChatID, UserID: f.OwnerID, Filename: "screenshot.png", Size: 3, MimeType: "image/png",
 		AttachmentType: "image", Content: []byte{1, 2, 3}, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateAttachment(f.Owner, att))
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(f.Owner, att))
 
 	svc := NewTestAttachment(t, WithAttachmentDeps(RealDeps(repo)))
 	req := connect.NewRequest(&reliantv1.GetAttachmentRequest{Id: att.ID})
@@ -46,7 +47,7 @@ func TestViewerCannotReadTheOwnersAttachment(t *testing.T) {
 	}
 
 	content := func(userID string) int {
-		h := AttachmentContentHandler(repo, func(*http.Request) (string, error) { return userID, nil })
+		h := AttachmentContentHandler(rowreads.WithRepo(repo), func(*http.Request) (string, error) { return userID, nil })
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/attachments/"+att.ID+"/content", nil))
 		return rec.Code

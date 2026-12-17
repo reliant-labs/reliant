@@ -100,11 +100,25 @@ import { ProjectRowSummary } from "./ProjectRowSummary";
 import { ADD_PROJECT_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
 
 export function ProjectsPage() {
+  // The Home is a dashboard, as wide as the console's Overview; the list keeps the reading width.
+  const home = useProjectsHome();
   return (
-    <AreaShell areaPath={projectsPath()} areaLabel="Projects" areaNoun="projects" learn="overview">
+    <AreaShell areaPath={projectsPath()} areaLabel="Projects" areaNoun="projects" learn="overview" full={home}>
       <ProjectsBody />
     </AreaShell>
   );
+}
+
+/**
+ * Whether the page is the Home of several projects (ProjectsOverview) rather
+ * than the list: several projects in the shell, and no `?browse=` or `?show=`
+ * asking for the list. A filter in the URL (the retired /apps and /sites
+ * pages' redirects, a claim's landing) is a list the person asked for.
+ */
+function useProjectsHome(): boolean {
+  const { show, browse } = useSearch({ strict: false }) as { show?: unknown; browse?: unknown };
+  const { mode: several } = useShellSeveral();
+  return !!several && browse === undefined && filterOfShow(show) === "all";
 }
 
 /** "Get the code" for an app: clone its recorded source when a cloud machine can, else the Add project choices. */
@@ -137,9 +151,9 @@ export function ProjectsBody() {
   const { catalog, isLoading, error, refetch } = useProjectCatalog();
   const { prefs, writable, setPinned, setHidden, setHiddenMany } = useSidebarProjectPrefs();
   const authority = useOrgAuthority();
-  const { show, browse } = useSearch({ strict: false }) as { show?: unknown; browse?: unknown };
+  const { show } = useSearch({ strict: false }) as { show?: unknown };
   // Several projects in the shell: this page is their Home, the summary rows alone (U6b).
-  const { mode: several } = useShellSeveral();
+  const home = useProjectsHome();
   const navigate = useNavigate();
   const [filter, setFilterState] = useState<CatalogFilter>(() => filterOfShow(show));
   const setFilter = (next: CatalogFilter) => {
@@ -253,10 +267,8 @@ export function ProjectsBody() {
     </button>
   );
 
-  // A filter in the URL (`?show=…`: the retired /apps and /sites pages'
-  // redirects, a claim's landing) is a list the person asked for, so it shows
-  // the list whatever the shell's selection.
-  if (several && browse === undefined && filterOfShow(show) === "all") {
+  // A filter in the URL shows the list whatever the shell's selection (useProjectsHome).
+  if (home) {
     return (
       <div className="forge-ui" data-testid="projects-page" data-mode="home">
         <ProjectsOverview

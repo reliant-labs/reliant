@@ -1,0 +1,118 @@
+---
+title: "Track test runs, coverage and flaky tests in the Reliant app"
+sidebarTitle: "Track tests and flakes"
+description: "Record every test lane with forge test capture, upload runs from CI with no secret, and read pass rate, coverage, flaky tests and CI cost in the Tests pages of the Reliant app."
+keywords: ["flaky tests", "test analytics", "code coverage dashboard", "diff coverage", "quarantine flaky tests", "forge test capture", "forge test report", "forge test flakes", "JUnit", "pytest", "vitest", "test results CI"]
+---
+
+{/* verified: 2026-12-17 · sources: control-plane proto/services/tests/v1/tests.proto (TestsService), internal/testretention/plan.go, internal/handlers/deploy/rpc_get_capabilities.go (test_features); reliant frontends/web Forge/Tests (TestsOverviewPage, TestsRunsPage, TestsRunPage, TestsFlakyPage, TestsFlakyTestPage, TestsCoveragePage, TestsCostPage, TestsAgentActions, surfaces/ReleaseTestsTab), Console/paths.ts (TESTS_VIEWS), Layout/sidebar/navConfig/tests.tsx; forge `reliant forge test --help` and each subcommand, internal/config/tests.go, skill ci/test-report */}
+
+By the end of this guide every test lane your project runs is recorded, the results and coverage of each CI run are uploaded to Reliant, and you can read the project's pass rate, coverage per package and file, flaky tests and CI cost in the **Tests** section of the Reliant app. You will also know how a test becomes "flaky" in this system, what quarantine does, and what is kept and for how long.
+
+Forge records your tests but never runs a suite of its own. The project's Taskfile decides how tests run, and forge wraps those same commands and keeps what they produced. That is why this works the same for a Go project, a Vitest frontend and a Python service you ingest by hand.
+
+## Before you begin
+
+- A forge project in a git repository with an environment, or at least a GitHub repository, that you can link to your Reliant organization. Tests need no deploy: a CI lane records runs before any release is cut.
+- Forge v1.12.0 or later. Projects scaffolded before that keep running their tests unrecorded until you run `reliant forge project upgrade`, which rewrites each lane still in the old scaffolded shape.
+
+<Steps>
+  <Step title="Record each lane as it runs">
+    A project scaffolded from v1.12.0 already does this, with coverage measured (`tests.coverage` in `forge.yaml`; a project that predates the `tests:` block has coverage off until you opt in). Its Taskfile runs each lane through `forge test capture`, which executes your command unchanged, exits with its exit status, and records the results and coverage under `.forge/tests/runs/` (gitignored):
+
+    ```bash terminal
+    RUN=$(reliant forge test begin)
+    reliant forge test capture --run "$RUN" --lane unit -- \
+      go test -json -coverprofile="$RUN/unit/cover.out" ./...
+    ```
+
+    `begin` allocates a run directory for one commit and prints its path; each `capture` adds a lane to it, so unit, integration and end-to-end lanes of one commit read as one run. The lane directory is exposed to your command as `FORGE_TEST_LANE_DIR`, which is where its coverage file goes. Capture reads standard output as a `go test -json` stream; a runner that writes a report file instead names it with `--results`. Nothing about the recording ever changes the exit status: a full disk or a bad lane name is a warning, and your command runs regardless. `FORGE_TESTS=off` turns recording off for one invocation, and `capture --no-record` runs a command the same way without recording it, which suits the edit-and-rerun loop.
+
+    `reliant forge test run` runs the Taskfile lanes you name (`test`, then `test:integration` when it exists) as one recorded run.
+  </Step>
+
+  <Step title="Bring in reports from other test runners">
+    A runner forge does not wrap writes its own report, and `forge test ingest` copies it into a lane of the run. Results come in as `junit`, `go-json` or `vitest`; coverage as `lcov`, `cobertura` or `istanbul`:
+
+    ```bash terminal
+    reliant forge test ingest --run "$RUN" --lane pytest --format junit report.xml
+    reliant forge test ingest --run "$RUN" --lane pytest --format cobertura coverage.xml
+    reliant forge test ingest --run "$RUN" --lane web --format lcov frontends/web/coverage/lcov.info
+    ```
+
+    A lane takes one results file and any number of coverage files, so ingest results and coverage into the same lane with two calls. Results are scrubbed for secrets the same way a captured stream is.
+  </Step>
+
+  <Step title="Read the run locally">
+    Nothing has left your machine yet. `reliant forge test report` summarises the newest run: results per lane, coverage merged across lanes, diff coverage against a base, and the failures. `reliant forge test coverage` shows coverage per package or per file (`--by file`), for one lane, or for the lines a diff adds (`--diff origin/main`). Generated code is counted on its own line, not in the percentages. `reliant forge test runs` lists recorded runs.
+
+    The report's exit code is the verdict: `0` when every recorded test passed, `1` when one failed, and `2` when it cannot tell, such as a lane that recorded no results or a package whose every test skipped. Coverage never decides an exit code.
+  </Step>
+
+  <Step title="Upload from CI">
+    The scaffolded `ci.yml` ends its test jobs with a step that uploads the record:
+
+    ```yaml .github/workflows/ci.yml
+    - name: Report test results
+      if: ${{ !cancelled() }}
+      run: task test:report -- --upload || echo "forge test report exited $? (the test step above is the verdict)"
+    ```
+
+    The step needs no secret on GitHub Actions. The job's `id-token: write` permission lets forge exchange GitHub's OIDC token for a short-lived `tests:write` token, and the control plane accepts it only for a repository it can tie to your organization: the Reliant GitHub App must be installed on the repository's owner with the repository selected, and an organization admin must link that installation to the organization in the app's settings. Until then the exchange is refused with the fix in its message, and the step stays green.
+
+    On another CI system, or an organization that has not linked the App, store an API token with the `tests:write` scope (or a `deploy:write` token you already use to deploy) as the `FORGE_CONTROL_PLANE_TOKEN` secret and pass it to the step. When both exist, the secret wins. [Sign in and tokens](/cli/sign-in) covers API tokens.
+
+    The upload sends each lane's results file, its coverage as repository paths, git blob ids and counts (never source), and the diff's changed lines. It happens only for a clean working tree: from CI by default, and from your machine when you pass `--upload` or set `tests.upload: always` in `forge.yaml`. `tests.upload: never` turns it off for the project. An upload that cannot happen prints one line, and on GitHub Actions also a warning titled `Test results not uploaded`, but it never changes the job's result unless you ask with `--upload=required`, which exits `4`. A pull request from a fork gets no OIDC token and skips the upload. A run is limited to 32 MiB as sent and 200,000 test cases, and a larger one is refused with the reason rather than truncated.
+
+    Re-sending the same results is harmless: a run is recorded once per results digest.
+  </Step>
+
+  <Step title="Open the Tests pages">
+    In the Reliant app, open your project and choose **Tests**. Its nav row carries a count of tests needing attention. A control plane that does not store test runs says so on the page and tells you what to run.
+  </Step>
+</Steps>
+
+## What the Tests pages show
+
+**Overview** is one branch's health, the default branch unless you pick another. It leads with the combined coverage of the newest commit report, and each lane behind it, so "62%, unit only" says which lanes it merges. Beside that sit the pass rate over the most recent runs with its sample size, the counts of flaky and quarantined tests, and when the last run was; below is coverage over recent commits with the releases cut from them marked. A figure with nothing behind it is a dash with the reason, never 0% or 100%, and a run still being ingested reads "Processing", never passed.
+
+**Runs** lists every recorded run, newest first: one row per lane on one tree, with its verdict, where it ran (CI, a local checkout, against an environment, or a flake confirmation), commit, branch, counts, the tests that passed only on a retry, and the CI run behind it. You can filter by environment, branch, commit, release, lane, source and status. A run opens to its failures with their output (scrubbed and truncated by the server), its retry passes, its slowest tests, and any package that ran but recorded no test, which is the same zero-evidence rule `forge ci verify-test-run` enforces.
+
+**Coverage** is a tree from package to file, with a file's lines annotated by hits per lane. Pick a base commit to see diff coverage. The server stores no source: it keeps the file's git blob id, and the page fetches the text from your linked GitHub repository when you open a file, and says why when it cannot, such as no linked repository or a run made on a dirty tree. The page can also hand a package to an agent with **Raise coverage of** that package.
+
+**Flaky tests** ranks the tests that are or were flaky, with a tab per state, a 30-day sparkline of flake events, each test's last 20 runs and its issue. A row menu offers **Ask an agent to fix**, which starts a chat on its own branch, **Copy quarantine command**, **Open issue** and **Copy test ID**. A test opens to its record: figures, quarantine entry, its runs as a strip, its flake events as a timeline, and its failures grouped by signature. Any test a run names opens there, flaky or not.
+
+**Cost** answers where CI time goes over 7, 30 or 90 days, for every gate or only main, release or pull-request checks. It ranks lanes by their share of the window's cost, in CPU time when the runs recorded it and otherwise wall time (and the row says which), then ranks tests by wall time, and lists expensive rows that caught nothing, with the command to start on each. "Caught nothing" counts failures outside a pull-request check that were not flakes or host failures; failures inside pull-request checks are counted separately, because a pull request that changed behaviour and its test looks the same as a catch. The page needs a control plane that advertises the `test-cost` capability and says so otherwise.
+
+Two other places read the same data. A release's **Tests** tab shows the report for the commit it was cut from, the coverage change since the previous release, and the tests that started failing or flaking since; the releases list gains a Tests column once the newest release's tests are known. And `reliant forge test report --slow` ranks the slowest tests over a window (default 30 days) with each test's median and p90 time, failures and flake state, reading the control plane when you are signed in and it records runs and your local record otherwise.
+
+## How a test becomes flaky
+
+A flake here is evidence, not a guess. A **confirmed flake event** is a failure that the same tree also passed: a retry within a run (`go test -count=N`), a confirmation rerun that passed, or another run of the same commit. A failure that matches a known host signature (network, rate limits, disk, ports, Docker, timeouts under load), or one of three or more failures in a run that share a package, a harness or a signature, is recorded as a host or infrastructure event. It is shown, never counted against a test.
+
+A test is **suspected** after one confirmed event, **flaky** once events fall on two or more commits within 30 days, and **quarantined** when it has an entry under `ci/quarantine/`. Two further states, **fixed** and **removed**, close a test's record. The flake rate you see is the lower bound of a 95% Wilson interval, with its sample size in the tooltip. It ranks tests; it is never a trigger. Flakes are judged on the default branch's runs across every environment, so the environment scope in the top bar does not narrow the page.
+
+Locally, `reliant forge test flakes` prints the same states from your own record with the command that quarantines each test. `--issues` files a `flake:suspected` issue per suspected or flaky test with `gh`, comments on an existing one and closes one whose test left those states; `--stale-after 7d` also sweeps issues with no recent evidence or whose test no longer exists. `reliant forge test flakes gate` runs every test a change adds or edits three times before merge, and `reliant forge test flakes confirm` reruns a red run's failing tests once, alone, to tell flakes from real breaks.
+
+## Quarantine
+
+Quarantine applies only to Go JSON capture lanes (`go test -json` through `forge test capture`). `quarantine add` accepts Go test targets and writes one file per test, `ci/quarantine/go/<package>/<Test>.yaml`, with `reliant forge test quarantine add <test-id> --owner you@example.com --issue <url>`. A quarantined test still runs and is still recorded, but capture exits `0` when every failure in a complete stream was a quarantined test's, and prints a `QUARANTINED FAIL` line for each. Panic, timeout and incomplete-stream failures retain their exit status. Lanes using `--results`, including JUnit/pytest and Vitest reports, are not covered: quarantine does not forgive their failures. The entry names an owner, who deletes or fixes the test, and expires after 48 hours by default. An expired entry stays applied and is reported as overdue by `quarantine list`, `forge test flakes` and `forge lint`'s `quarantine-overdue` rule, because quarantine is the gap between detection and deletion, not a parking place. The console never creates a quarantine for you; it copies the command, and your lanes apply the file you commit.
+
+## What is kept, and for how long
+
+One rule set applies to every organization. The default branch keeps its newest 50 commit reports in full, and a project can lower that number with `tests.retention.default_branch_reports` in `forge.yaml`, never raise it. Older default-branch commits keep one daily summary for 400 days, and the rest are deleted. On any other branch only the latest commit's report is kept, while the branch is open (an upload in the last 30 days) and for a day after it merges or closes. A commit a retained release was cut from keeps its report in full. Flake events and their history are kept for 400 days, and the cost ledger for the longest cost window plus a day.
+
+## What this does not do
+
+- **It is not a test runner.** Forge records and reports; your Taskfile decides how tests run.
+- **Flake detection needs repeat evidence.** A test that fails once and is never re-run on the same tree is a failure, not a suspected flake.
+- **There is no automatic quarantine.** The console suggests; a person or an agent commits the entry.
+- **Lanes are not declared per workload.** A lane is a Taskfile task name, and you cannot yet tie one to a workload or require a passing lane for a release.
+
+## Next steps
+
+- [Keep your test suite fast](/guides/forge/keep-test-suite-fast): mark slow tests and enforce a time budget
+- [Gate pull requests on lint, tests and generated-code drift](/guides/forge/gate-prs-forge-lint-tests): run the same gate locally and in CI
+- [How Forge tests work](/deep-dives/how-forge-tests-work): the two tiers, and why a skipped test never counts as passed
+- [Measure delivery with DORA metrics](/guides/hosting/measure-delivery-with-dora): the delivery-side view in the same app
+- [`reliant forge test` reference](/reference/cli#reliant-forge-test-report): every flag of report, capture, ingest, flakes and quarantine

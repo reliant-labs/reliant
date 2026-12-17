@@ -797,7 +797,7 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `run.*` | How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else | workflow-specific |
 | `thread.*` | Current thread context (token_count, message_count) | workflow-specific |
 | `trigger.*` | The event that started this run, fixed at launch (trigger.kind, trigger.name, trigger.scheduled_for, trigger.payload.<x>, trigger.sender.{kind,id,display_name,verified}, trigger.origin.{caused_by_reliant,confidence,run_id,workflow,trigger_name,same_workflow,actor,lineage_depth}). When an automation, Run now, or CLI run loads its recorded project snapshot, its run can read optional trigger.launch_definition.{source,path,content_hash} for the root workflow; content_hash is hex SHA-256 of its original bytes. It is absent in filters, ordinary chat starts, later chat runs and old histories. Interactive chats have kind chat.start. A trigger's filter, inputs and prompt can also read trigger.activation.params.<input>, trigger.activation.id and trigger.activation.owner.{user_id,github_id}; nodes cannot | workflow-specific |
-| `workflow.*` | Workflow execution context (id, name, path, etc.) | `id`, `name`, `chat_id`, `run_id`, `path`, `worktree_path`, `branch`, `mode` |
+| `workflow.*` | Workflow execution context (id, name, path, etc.) | `id`, `name`, `chat_id`, `run_id`, `path`, `worktree_path`, `branch`, `mode`, `continuation` |
 
 #### `iter` fields
 
@@ -811,6 +811,7 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 |-------|------|-------------|
 | `workflow.branch` | `string` | That worktree's git branch (empty in the project's main checkout, whose branch is not tracked; test with has(workflow.branch)) |
 | `workflow.chat_id` | `string` | The chat the run belongs to; its page is /workflows/runs/<chat_id>, so a run can link to itself (a GitHub check run's details_url) |
+| `workflow.continuation` | `bool` | True for a run started by a reply in a chat whose previous run had already finished (completed or cancelled): it enters at the graph's entry with the chat's history, as the first run did. False for a launch (a trigger, a schedule, Run now, the chat's first message), a run resumed at its checkpoint, and a message to a run still going. Route on it to answer a follow-up without redoing the first run's work |
 | `workflow.id` | `string` | Workflow execution ID (unique per run) |
 | `workflow.mode` | `string` | Execution mode (auto, manual, plan), from inputs.mode |
 | `workflow.name` | `string` | Workflow definition name |

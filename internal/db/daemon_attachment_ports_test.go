@@ -35,7 +35,7 @@ func TestDaemonAttachmentDetectedPorts(t *testing.T) {
 		t.Fatalf("UpdateDaemonAttachmentPorts without row: %v", err)
 	}
 
-	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
+	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
 		DaemonID: daemonID,
 		UserID:   userID,
 		Source:   DaemonAttachmentSourceInbound,
@@ -45,7 +45,7 @@ func TestDaemonAttachmentDetectedPorts(t *testing.T) {
 
 	freshPorts := func(context string) []uint32 {
 		t.Helper()
-		fresh, err := listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
+		fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
 		if err != nil {
 			t.Fatalf("ListFreshDaemonAttachmentsForUser (%s): %v", context, err)
 		}
@@ -82,7 +82,7 @@ func TestDaemonAttachmentDetectedPorts(t *testing.T) {
 	if err := store.SetDaemonAttachmentPorts(ctx, repo.ORM(), daemonID, []uint32{8080}); err != nil {
 		t.Fatalf("UpdateDaemonAttachmentPorts pre-re-attach: %v", err)
 	}
-	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
+	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
 		DaemonID: daemonID,
 		UserID:   userID,
 		Source:   DaemonAttachmentSourceInbound,
@@ -113,15 +113,18 @@ func TestIsDaemonIDAttached(t *testing.T) {
 		{DaemonID: "id-att-fresh", UserID: userID, Source: DaemonAttachmentSourceInbound, AttachedAt: now, LastStreamActivity: now},
 		{DaemonID: "id-att-stale", UserID: userID, Source: DaemonAttachmentSourceInbound, AttachedAt: now, LastStreamActivity: now.Add(-time.Hour)},
 	} {
-		if err := upsertDaemonAttachment(ctx, repo, a); err != nil {
+		if err := repo.UpsertDaemonAttachment(ctx, a); err != nil {
 			t.Fatalf("UpsertDaemonAttachment: %v", err)
 		}
 	}
 
 	for id, want := range map[string]bool{"id-att-fresh": true, "id-att-stale": false, "id-att-none": false} {
-		got, err := isDaemonIDAttached(ctx, repo, id, time.Minute)
+		got, err := repo.IsDaemonIDAttached(ctx, id, time.Minute)
 		if err != nil || got != want {
 			t.Errorf("IsDaemonIDAttached(%s) = %v, %v; want %v", id, got, err, want)
 		}
+	}
+	if _, err := repo.IsDaemonIDAttached(ctx, "", time.Minute); err == nil {
+		t.Error("empty daemon id must error")
 	}
 }

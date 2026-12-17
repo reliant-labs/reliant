@@ -18,7 +18,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
@@ -413,7 +412,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 		}
 		attachmentBlocks := make([]attachmentBlockDescriptor, 0, len(attachmentIDs))
 		for _, attachmentID := range attachmentIDs {
-			att, err := r.GetAttachment(txCtx, attachmentID)
+			att, err := store.GetAttachment(txCtx, r.ORM(), attachmentID)
 			if err != nil {
 				return fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
 			}
@@ -480,7 +479,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 		// Fetch attachment metadata for attachment blocks
 		attachments := []map[string]interface{}{}
 		if len(attachmentIDsForMetadata) > 0 {
-			attachmentsData, err := r.GetAttachmentsByIDs(txCtx, attachmentIDsForMetadata)
+			attachmentsData, err := store.GetAttachmentsByIDs(txCtx, r.ORM(), attachmentIDsForMetadata)
 			if err != nil {
 				return fmt.Errorf("failed to get attachment metadata: %w", err)
 			}
@@ -1267,6 +1266,155 @@ var ErrDaemonOwnedByAnotherUser = svcerr.PermissionDenied("daemon is owned by an
 // daemon-bound credentials (Daemon.RequiresBoundToken).
 var ErrDaemonRequiresBoundToken = svcerr.PermissionDenied("daemon id is reserved for daemon-bound credentials")
 
+func (r *Repo) UpsertDaemon(ctx context.Context, daemon *Daemon) error {
+	if daemon == nil {
+		return fmt.Errorf("daemon cannot be nil")
+	}
+	if daemon.ID == "" {
+		return fmt.Errorf("daemon ID cannot be empty")
+	}
+	if daemon.UserID == "" {
+		return fmt.Errorf("daemon user ID cannot be empty")
+	}
+	now := time.Now().UTC()
+	createdAt := daemon.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = now
+	}
+	wrote, err := store.UpsertDaemonRegistration(ctx, r.ORM(), daemon, createdAt, now)
+	if err != nil {
+		return fmt.Errorf("failed to upsert daemon %s: %w", daemon.ID, err)
+	}
+	// The conflict branch only fires for the row's own owner, and for an
+	// unbound write only on a row not reserved for bound credentials, so
+	// either refusal writes nothing — in a single statement, with no
+	// read-then-write window. The read below only names which refusal it
+	// was; it decides nothing.
+	if !wrote {
+		if existing, getErr := store.GetDaemon(ctx, r.ORM(), daemon.ID); getErr == nil &&
+			existing.UserID == daemon.UserID && existing.RequiresBoundToken && !daemon.RequiresBoundToken {
+			return fmt.Errorf("%w: daemon %s", ErrDaemonRequiresBoundToken, daemon.ID)
+		}
+		return fmt.Errorf("%w: daemon %s", ErrDaemonOwnedByAnotherUser, daemon.ID)
+	}
+	return nil
+}
+
+// ApplyDaemonLifecycle mirrors one control-plane lifecycle event onto an
+// existing daemons row.
+//
+// The WHERE clause is the whole point: last_status_changed_at is compared, not
+// just written. Lifecycle events travel on plain NATS, which is newest-wins
+// with no redelivery and no ordering guarantee, so a delayed "provisioning"
+// can arrive after the "ready" that superseded it. Dropping it in SQL means
+// the guard holds across every replica and every retry, not only within one
+// consumer goroutine.
+func (r *Repo) ApplyDaemonLifecycle(ctx context.Context, lc DaemonLifecycleUpdate) (bool, error) {
+	if lc.DaemonID == "" {
+		return false, fmt.Errorf("daemon ID cannot be empty")
+	}
+	if lc.ChangedAt.IsZero() {
+		return false, fmt.Errorf("lifecycle changed_at cannot be zero")
+	}
+	applied, err := store.ApplyDaemonLifecycle(ctx, r.ORM(), lc)
+	if err != nil {
+		return false, fmt.Errorf("failed to apply daemon lifecycle for %s: %w", lc.DaemonID, err)
+	}
+	return applied, nil
+}
+
+// SetDefaultDaemon makes daemonID the user's default machine, replacing any
+// previous one; "" clears it. A machine the user does not own (or that does
+// not exist) is svcerr.NotFound, and nothing changes.
+func (r *Repo) SetDefaultDaemon(ctx context.Context, userID, daemonID string) error {
+	if userID == "" {
+		return fmt.Errorf("user ID cannot be empty")
+	}
+	// ReadCommitted: store.SetDefaultDaemon locks the user's rows first, and
+	// that lock is what makes the clear-then-set correct.
+	return r.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+		owned, err := store.SetDefaultDaemon(txCtx, r.ORM(), userID, daemonID)
+		if err != nil {
+			return fmt.Errorf("failed to set default daemon for user %s: %w", userID, err)
+		}
+		if !owned {
+			return svcerr.NotFound("daemon")
+		}
+		return nil
+	})
+}
+
+func (r *Repo) ListDaemonsByUserID(ctx context.Context, userID string) ([]*Daemon, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	daemons, err := store.ListDaemonsByUserID(ctx, r.ORM(), userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list daemons for user %s: %w", userID, err)
+	}
+	return daemons, nil
+}
+
+// ListDaemonsByMachineFingerprint returns the user's daemons that last
+// registered with fingerprint (store.ListDaemonsByMachineFingerprint).
+func (r *Repo) ListDaemonsByMachineFingerprint(ctx context.Context, userID, fingerprint string) ([]*Daemon, error) {
+	if userID == "" || fingerprint == "" {
+		return nil, fmt.Errorf("user ID and fingerprint cannot be empty")
+	}
+	daemons, err := store.ListDaemonsByMachineFingerprint(ctx, r.ORM(), userID, fingerprint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list daemons by machine fingerprint for user %s: %w", userID, err)
+	}
+	return daemons, nil
+}
+
+func (r *Repo) UpsertDaemonAttachment(ctx context.Context, att *DaemonAttachment) error {
+	if att == nil {
+		return fmt.Errorf("daemon attachment cannot be nil")
+	}
+	if att.DaemonID == "" {
+		return fmt.Errorf("daemon attachment requires daemon_id")
+	}
+	if att.UserID == "" {
+		return fmt.Errorf("daemon attachment requires user_id")
+	}
+	if att.Source == "" {
+		return fmt.Errorf("daemon attachment requires source")
+	}
+	now := time.Now().UTC()
+	if att.AttachedAt.IsZero() {
+		att.AttachedAt = now
+	}
+	if att.LastStreamActivity.IsZero() {
+		att.LastStreamActivity = now
+	}
+	wrote, err := store.UpsertDaemonAttachment(ctx, r.ORM(), att)
+	if err != nil {
+		return fmt.Errorf("upserting daemon attachment: %w", err)
+	}
+	// A different user's lease is only replaceable by the daemon row's owner
+	// (which heals a lease a past hijack left behind).
+	if !wrote {
+		return fmt.Errorf("%w: attachment for daemon %s", ErrDaemonOwnedByAnotherUser, att.DaemonID)
+	}
+	return nil
+}
+
+// ListDaemonLocalModels returns the stored local model inventory of every
+// daemon the user owns that has published one, keyed by daemon ID. Liveness is
+// NOT considered here; callers gate on the daemon being online before offering
+// a model for use.
+func (r *Repo) ListDaemonLocalModels(ctx context.Context, userID string) (map[string]string, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	inventories, err := store.ListDaemonLocalModels(ctx, r.ORM(), userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing daemon local models for user %s: %w", userID, err)
+	}
+	return inventories, nil
+}
+
 // TryAdvisoryLock takes dblock's session-level lock on key from the session
 // pool (SessionPool).
 //
@@ -1285,6 +1433,138 @@ func (r *Repo) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, er
 // takes its connection from: DatabaseConfig.DirectURL's pool when the main pool
 // is transaction-pooled, the main pool otherwise.
 func (r *Repo) SessionPool() *sql.DB { return r.sessionPool() }
+
+// SetDaemonStorageState stores the daemon's last-reported disk state, replacing
+// the previous value.
+func (r *Repo) SetDaemonStorageState(ctx context.Context, daemonID string, stateJSON string) error {
+	if daemonID == "" {
+		return fmt.Errorf("daemon ID cannot be empty")
+	}
+	if err := store.SetDaemonStorageState(ctx, r.ORM(), daemonID, stateJSON); err != nil {
+		return fmt.Errorf("updating daemon storage state: %w", err)
+	}
+	return nil
+}
+
+// GetDaemonStorageState returns the daemon's stored disk state; "" when it has
+// none or there is no such daemon.
+func (r *Repo) GetDaemonStorageState(ctx context.Context, daemonID string) (string, error) {
+	if daemonID == "" {
+		return "", fmt.Errorf("daemon ID cannot be empty")
+	}
+	state, err := store.GetDaemonStorageState(ctx, r.ORM(), daemonID)
+	if err != nil {
+		return "", fmt.Errorf("reading daemon storage state: %w", err)
+	}
+	return state, nil
+}
+
+// ListDaemonStorageState returns the stored disk state of every daemon the user
+// owns that has reported one, keyed by daemon ID.
+func (r *Repo) ListDaemonStorageState(ctx context.Context, userID string) (map[string]string, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	states, err := store.ListDaemonStorageState(ctx, r.ORM(), userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing daemon storage state for user %s: %w", userID, err)
+	}
+	return states, nil
+}
+
+// DaemonLastSeenAt reports the last time a gateway heard from the user's
+// daemon: its attachment lease's last_stream_activity while a lease exists,
+// else the last_seen_at its most recent released lease left behind. Zero when
+// neither exists, or the daemon is not the user's.
+//
+// A lease outlives its stream when the gateway holding it dies without a
+// teardown, so the lease is read whatever its age: a crashed gateway's lease
+// is the only record that its daemon was there a moment ago.
+func (r *Repo) DaemonLastSeenAt(ctx context.Context, userID, daemonID string) (time.Time, error) {
+	if userID == "" || daemonID == "" {
+		return time.Time{}, fmt.Errorf("daemon last-seen lookup requires user ID and daemon ID")
+	}
+	seen, err := store.DaemonLastSeenAt(ctx, r.ORM(), userID, daemonID)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("reading daemon last seen: %w", err)
+	}
+	return seen, nil
+}
+
+// DeleteStaleDaemonAttachments removes attachment rows whose reachability
+// lease (last_stream_activity) has not been renewed for olderThan, and
+// returns how many were deleted.
+//
+// This is the GC for a leak that is structural, not incidental:
+// ReleaseDaemonAttachment runs only on graceful teardown, so a gateway that
+// crashes, is rescheduled, or is redeployed strands every row it owned with
+// nothing left in the world that knows to clean it up. Dev's registry on
+// 2026-08-24 still carried 0c9cff04 (29 days stale) and 81dc53c1 (a workspace
+// pod deleted 51 days earlier); both had permanently pinned /flow-health at
+// 503. Nothing in the in-memory sweeper can fix this — it reaps connections
+// this PROCESS holds, and the orphans' processes are long gone.
+//
+// Safe across replicas without any coordination: a live stream renews its
+// lease on every inbound heartbeat (15s), so a row untouched for olderThan
+// cannot belong to a live stream on ANY gateway. The DELETE re-evaluates
+// last_stream_activity at execution time, so a concurrent reconnect (whose
+// upsert sets the lease to now) is never raced away.
+func (r *Repo) DeleteStaleDaemonAttachments(ctx context.Context, olderThan time.Duration) (int64, error) {
+	if olderThan <= 0 {
+		return 0, fmt.Errorf("stale threshold must be positive")
+	}
+	n, err := store.DeleteStaleDaemonAttachments(ctx, r.ORM(), time.Now().UTC().Add(-olderThan))
+	if err != nil {
+		return 0, fmt.Errorf("deleting stale daemon attachments: %w", err)
+	}
+	return n, nil
+}
+
+func (r *Repo) IsDaemonAttached(ctx context.Context, userID string, staleThreshold time.Duration) (bool, error) {
+	if userID == "" {
+		return false, fmt.Errorf("user ID cannot be empty")
+	}
+	return store.IsUserDaemonAttached(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
+}
+
+// ClaimOfflineDaemon atomically reserves an offline machine for registration.
+func (r *Repo) ClaimOfflineDaemon(ctx context.Context, daemonID, userID, credentialOrg string, now time.Time, staleThreshold time.Duration) (bool, error) {
+	return store.ClaimOfflineDaemon(ctx, r.ORM(), daemonID, userID, credentialOrg, now, now.Add(-staleThreshold))
+}
+
+// IsDaemonIDAttached reports whether the daemon has a fresh attachment lease.
+func (r *Repo) IsDaemonIDAttached(ctx context.Context, daemonID string, staleThreshold time.Duration) (bool, error) {
+	if daemonID == "" {
+		return false, fmt.Errorf("daemon ID cannot be empty")
+	}
+	return store.IsDaemonIDAttached(ctx, r.ORM(), daemonID, time.Now().UTC().Add(-staleThreshold))
+}
+
+// ListAllDaemonAttachments returns every attachment row regardless of source.
+// Used by the gateway's /flow-health endpoint, which cross-checks the rows
+// against the streams it actually holds — the rows alone cannot say whether a
+// daemon is still expected to be there.
+func (r *Repo) ListAllDaemonAttachments(ctx context.Context) ([]*DaemonAttachment, error) {
+	return store.ListAllDaemonAttachments(ctx, r.ORM())
+}
+
+// ListFreshDaemonAttachmentsForUser returns the user's attachment rows whose
+// last_stream_activity is within the stale threshold — the full liveness
+// records (including memory telemetry) behind ListAttachedDaemonIDsForUser's
+// id-only view.
+func (r *Repo) ListFreshDaemonAttachmentsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]*DaemonAttachment, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	return store.ListFreshDaemonAttachmentsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
+}
+
+func (r *Repo) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	return store.ListAttachedDaemonIDsForUser(ctx, r.ORM(), userID, time.Now().UTC().Add(-staleThreshold))
+}
 
 // EnsureMainWorktree gives the project its main worktree when it has none
 // (store.EnsureMainWorktree). Every path that creates a project calls it.
@@ -1426,141 +1706,7 @@ func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
 	return store.UnarchiveWorktree(ctx, r.ORM(), id)
 }
 
-// ==================== Settings Helper Methods ====================
-
-func (r *Repo) SetString(ctx context.Context, userID string, projectID *string, key, value string) error {
-	return r.upsertSetting(ctx, userID, projectID, key, value, "string")
-}
-
-func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *string, key, value, valueType string) error {
-	if userID == "" {
-		return fmt.Errorf("user_id cannot be empty")
-	}
-	if key == "" {
-		return fmt.Errorf("setting key cannot be empty")
-	}
-	setting, err := store.GetSetting(ctx, r.ORM(), userID, projectID, key)
-	if err != nil {
-		// If not found, create new setting
-		if svcerr.IsNotFound(err) {
-			newSetting := &Setting{
-				ID:        generateID(),
-				UserID:    userID,
-				ProjectID: projectID,
-				Key:       key,
-				Value:     value,
-				ValueType: valueType,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-			}
-			return store.UpsertSetting(ctx, r.ORM(), newSetting)
-		}
-		return err
-	}
-
-	// Update existing setting
-	setting.Value = value
-	setting.ValueType = valueType
-	return store.ReplaceSettingValue(ctx, r.ORM(), setting)
-}
-
-// ==================== Visibility Methods ====================
-
-// ListVisibilityOverrides returns all user overrides for a given item type.
-func (r *Repo) ListVisibilityOverrides(ctx context.Context, userID string, itemType int32) (map[string]bool, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-	if itemType != 1 && itemType != 2 { // HIDDEN_ITEM_TYPE_WORKFLOW=1, HIDDEN_ITEM_TYPE_PRESET=2
-		return nil, fmt.Errorf("item_type must be WORKFLOW (1) or PRESET (2)")
-	}
-
-	return store.ListVisibilityOverrides(ctx, r.ORM(), userID, reliantv1.HiddenItemType(itemType))
-}
-
-// SetVisibilityOverride sets a user's visibility preference for an item.
-func (r *Repo) SetVisibilityOverride(ctx context.Context, userID string, itemType int32, slug string, isVisible bool) error {
-	if userID == "" {
-		return fmt.Errorf("user_id cannot be empty")
-	}
-	if itemType != 1 && itemType != 2 { // HIDDEN_ITEM_TYPE_WORKFLOW=1, HIDDEN_ITEM_TYPE_PRESET=2
-		return fmt.Errorf("item_type must be WORKFLOW (1) or PRESET (2)")
-	}
-	if slug == "" {
-		return fmt.Errorf("slug cannot be empty")
-	}
-
-	return store.SetVisibilityOverride(ctx, r.ORM(), userID, reliantv1.HiddenItemType(itemType), slug, isVisible)
-}
-
-// ListHiddenItemDefaults returns all items that are hidden by default.
-func (r *Repo) ListHiddenItemDefaults(ctx context.Context, itemType int32) ([]string, error) {
-	if itemType != 1 && itemType != 2 { // HIDDEN_ITEM_TYPE_WORKFLOW=1, HIDDEN_ITEM_TYPE_PRESET=2
-		return nil, fmt.Errorf("item_type must be WORKFLOW (1) or PRESET (2)")
-	}
-
-	return store.ListHiddenItemDefaults(ctx, r.ORM(), itemType)
-}
-
-// ==================== Planning (deprecated forwarders) ====================
-//
-// The plan, task and dependency calls of the agent planning tools live in
-// internal/planning. These stay as forwarding wrappers so code that calls them
-// through the Repo keeps compiling within v1.
-
-func (r *Repo) planning() (planning.Service, error) {
-	r.planningOnce.Do(func() {
-		r.planningSvc, r.planningErr = planning.NewInstrumented(planning.Deps{
-			Plans:        store.NewPlanExtStore(r.ORM()),
-			Tasks:        store.NewTaskExtStore(r.ORM()),
-			Dependencies: store.NewTaskDependencyExtStore(r.ORM()),
-		})
-	})
-	return r.planningSvc, r.planningErr
-}
-
-// ListDependenciesByPlan lists every dependency among the plan's tasks.
-//
-// Deprecated: use planning.Service.ListDependenciesByPlan.
-func (r *Repo) ListDependenciesByPlan(ctx context.Context, planID string) ([]*TaskDependency, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.ListDependenciesByPlan(ctx, planID)
-}
-
-// ==================== Background Processes ====================
-
-func (r *Repo) GetBackgroundProcess(ctx context.Context, id string) (*BackgroundProcess, error) {
-	if id == "" {
-		return nil, fmt.Errorf("process ID cannot be empty")
-	}
-	return store.GetBackgroundProcess(ctx, r.ORM(), id)
-}
-
-func (r *Repo) UpdateBackgroundProcessStatus(ctx context.Context, id string, status BackgroundProcessStatus, exitCode *int, endedAt *time.Time) error {
-	if id == "" {
-		return fmt.Errorf("process ID cannot be empty")
-	}
-	return store.SetBackgroundProcessStatus(ctx, r.ORM(), id, status, exitCode, endedAt)
-}
-
 // ==================== Background Process Output ====================
-
-// ==================== Attachments ====================
-
-func (r *Repo) CreateAttachment(ctx context.Context, attachment *Attachment) error {
-	return store.InsertAttachment(ctx, r.ORM(), attachment)
-}
-
-func (r *Repo) GetAttachment(ctx context.Context, id string) (*Attachment, error) {
-	return store.GetAttachment(ctx, r.ORM(), id)
-}
-
-func (r *Repo) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*Attachment, error) {
-	return store.GetAttachmentsByIDs(ctx, r.ORM(), ids)
-}
 
 // ==================== Context Usage ====================
 
@@ -2511,15 +2657,6 @@ func (r *Repo) UpdateWorkflowScenarioResult(ctx context.Context, id string, stat
 
 func (r *Repo) DeleteWorkflowScenario(ctx context.Context, id string) error {
 	return store.RemoveWorkflowScenario(ctx, r.ORM(), id)
-}
-
-// ==================== Questions ====================
-
-func (r *Repo) GetQuestionByID(ctx context.Context, id string) (*Question, error) {
-	if id == "" {
-		return nil, fmt.Errorf("question ID cannot be empty")
-	}
-	return store.GetQuestion(ctx, r.ORM(), id)
 }
 
 // ==================== Helper Functions ====================

@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
@@ -48,7 +49,7 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 
 	// The activity reads activity.GetLogger, so it needs a real activity
 	// context — the test environment supplies one.
-	resolveActivity := NewQuestionResolveActivity(repo, questions.NewFromRepo(repo))
+	resolveActivity := NewQuestionResolveActivity(rowreads.WithRepo(repo), questions.NewFromRepo(repo))
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivity(resolveActivity.Execute)
@@ -58,7 +59,7 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	require.Equal(t, db.QuestionStatusResolved, q.Status)
 
@@ -113,7 +114,7 @@ func TestQuestionResolveActivity_KeepsAnAnswerThatGotThereFirst(t *testing.T) {
 	answer := `{"answers":[{"question":"Which style?","selected":["Bold"]}]}`
 	require.NoError(t, questions.NewFromRepo(repo).ResolveQuestion(ctx, questionID, &answer))
 
-	resolveActivity := NewQuestionResolveActivity(repo, questions.NewFromRepo(repo))
+	resolveActivity := NewQuestionResolveActivity(rowreads.WithRepo(repo), questions.NewFromRepo(repo))
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivity(resolveActivity.Execute)
@@ -125,7 +126,7 @@ func TestQuestionResolveActivity_KeepsAnAnswerThatGotThereFirst(t *testing.T) {
 	require.True(t, out.AlreadyResolved, "a question that is no longer pending must be reported as such")
 	require.Equal(t, answer, out.ResponseData, "the user's answer must be handed back")
 
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	require.NotNil(t, q.ResponseData)
 	require.Equal(t, answer, *q.ResponseData, "the user's answer must not be overwritten")

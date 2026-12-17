@@ -48,7 +48,7 @@ export function ActivityRow({ event, now = Date.now(), tag }: { event: ActivityE
         )}
       </div>
       {tag}
-      <time className="shrink-0 text-xs tabular-nums text-ink-muted" dateTime={new Date(event.atMs).toISOString()} title={formatWhen(event.atMs, now)}>
+      <time className="min-w-14 shrink-0 text-right text-xs tabular-nums text-ink-muted" dateTime={new Date(event.atMs).toISOString()} title={formatWhen(event.atMs, now)}>
         {formatAgo(event.atMs, now)}
       </time>
     </li>

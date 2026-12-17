@@ -164,9 +164,11 @@ function Strip({
 
   return (
     // The headline: one number, its window and its change, then one chart.
-    // The other figures are a quiet row beside it, not a wall of equal tiles.
+    // The other figures are quieter (smaller, unboxed) in the same row: four
+    // even columns, so the row reads across at any width rather than one wide
+    // column and three crammed against the right edge.
     <section className="min-w-0 space-y-5" aria-label={`Requests, errors and latency, ${windowWords.toLowerCase()}`} data-testid="observability-strip">
-      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+      <div className="grid grid-cols-2 items-start gap-x-8 gap-y-6 lg:grid-cols-4">
         <div className="min-w-0" data-testid="observability-cell-requests">
           <div className="flex items-baseline gap-2 text-ui">
             <span className="font-medium text-ink">Requests</span>
@@ -182,7 +184,7 @@ function Strip({
             sense="neutral"
           />
         </div>
-        <dl className="flex flex-wrap gap-x-10 gap-y-5">
+        <dl className="contents">
           <Figure
             label="Error rate"
             figure={loading ? null : failed ? "—" : rate === null ? "—" : formatPercent(rate)}
@@ -214,6 +216,8 @@ function Strip({
             unit="count"
             label={`Requests over the ${windowWords.toLowerCase()}`}
             markers={markers}
+            // The marker and the shaded stretches carry their own labels on hover; a caption listing them is noise here.
+            annotationSummary={false}
             bands={alertCounts.some((count) => count > 0) ? firingBands(timestamps, alertCounts) : undefined}
           />
         ) : (
