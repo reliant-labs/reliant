@@ -9,6 +9,9 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/store"
+	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // GetRun returns one run's current state.
@@ -31,7 +34,33 @@ func (s *Service) GetRun(
 	if truncated {
 		rows = rows[:rundiagnostics.RecordLimit]
 	}
-	return connect.NewResponse(&reliantv1.GetRunResponse{
+	resp := &reliantv1.GetRunResponse{
 		Run: runToProto(run), Nodes: rundiagnostics.Nodes(rows), NodesTruncated: truncated,
-	}), nil
+	}
+	if s.deps.CarryRuns != nil {
+		rec, found, err := s.deps.CarryRuns.GetCarryRun(ctx, run.ID)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the run's carry"))
+		}
+		if found {
+			resp.Carry = runCarryToProto(rec)
+		}
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// runCarryToProto is a run's carry record on the wire. A value that cannot
+// be a Struct (never, for JSON objects) is left unset.
+func runCarryToProto(r store.CarryRun) *reliantv1.RunCarry {
+	out := &reliantv1.RunCarry{
+		TriggerId: r.TriggerID, RevisionIn: r.RevisionIn, RevisionOut: r.RevisionOut,
+		Outcome: r.Outcome, Note: r.Note, SavedAt: timestamppb.New(r.CreatedAt),
+	}
+	if r.CarryIn != nil {
+		out.CarryIn, _ = structpb.NewStruct(r.CarryIn)
+	}
+	if r.CarryOut != nil {
+		out.CarryOut, _ = structpb.NewStruct(r.CarryOut)
+	}
+	return out
 }

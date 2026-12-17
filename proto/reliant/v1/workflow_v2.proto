@@ -2746,6 +2746,30 @@ message Workflow {
   // the workflows it runs); a workflow run by ref inside another run is
   // governed by that run's root instead. Absent keeps today's rules.
   WorkflowApprovalPolicy approval = 30;
+  // Carry is what a run of this workflow remembers for the next run of the
+  // same activation (dev-docs/design/activation-carry.md): a map of declared
+  // keys to CEL templates, evaluated once when the run ends however it ends
+  // (completed, failed or cancelled), in the scope a finally handler sees
+  // (`run.status`, `failure.*`, `inputs`, `nodes` guarded with `.?`, and
+  // `previous`). The next run of the activation reads the stored values as
+  // `previous.carry.<key>`, and also `previous.run_id`, `previous.status`,
+  // `previous.finished_at` and `previous.revision`; `previous` is absent on
+  // an activation's first run, after a person's Reset, after a carry_version
+  // change and in a run nobody's activation started (a chat), so every read
+  // is guarded (`previous.?carry.?key.orValue(...)`). Only these templates
+  // write it: no agent tool does. The write is a compare-and-set on the
+  // revision the run read: when another run of the activation saved first,
+  // this run's carry is not saved and the run says so; its outcome is
+  // unchanged. A template that fails keeps the stored carry. At most 50 keys
+  // and 64 KiB of JSON: carry holds ids, cursors, counters and decisions,
+  // never personal data or prose. "Run now" on an activation shares its
+  // carry. Read without `concurrency: {max_running: 1}`, overlapping runs
+  // can lose a write (validation warns).
+  map<string, string> carry = 31;
+  // CarryVersion names the carry's shape. When the stored carry was saved
+  // under another version, the next run sees no `previous` (a reset), and
+  // the carry it saves replaces it. Empty is the default version.
+  string carry_version = 32;
 }
 
 // WorkflowApprovalPolicy is who may decide a run's approvals.

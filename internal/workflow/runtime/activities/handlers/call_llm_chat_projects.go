@@ -54,7 +54,7 @@ func chatGroupScope(chat *db.Chat, folder *groupFolder, inPrimaryMain bool) grou
 // recorded from the same array by name, which this does not change.
 func withChatProjectParam(available []tools.Tool, projects []chatProject, scope groupScope) []tools.Tool {
 	values := projectValues(projects)
-	group := tools.GroupProjectParam{Accepted: values, Branches: scope != notGroupChat && worksOnBranches(projects)}
+	group := tools.GroupProjectParam{Accepted: values, Branches: scope != notGroupChat && worksOnBranches(projects), Home: homeValue(projects)}
 	switch scope {
 	case groupInFolder:
 		group.Omitted = "the chat's group folder (your working directory), which links every project's checkout"
@@ -68,7 +68,9 @@ func withChatProjectParam(available []tools.Tool, projects []chatProject, scope 
 		if scope == notGroupChat {
 			out[i] = tools.WithProjectParam(t, values, values[0])
 		} else {
-			out[i] = tools.WithGroupProjectParam(t, group)
+			// spawn's `worktree` may be any of the group's projects'
+			// (resolveGroupThreadWorktree).
+			out[i] = tools.WithSpawnProjectParam(tools.WithGroupProjectParam(t, group), values)
 		}
 	}
 	return out
@@ -117,6 +119,17 @@ func (a *CallLLMActivity) chatProjectsNote(ctx context.Context, projects []chatP
 			"%s A call with `%s` runs in that project's workspace instead, and `repo` then names a repo inside that project. %s"+
 			"The projects (by the `%s` value that names each), with their entry in the folder and the workspace it links:",
 			primary, tools.ProjectParam, primary, primary, groupProjectRequired, tools.ProjectParam, groupBranchesNote(onBranches, canWorktree), tools.ProjectParam)
+	case scope == groupInBranch && !projects[0].home:
+		// A thread at home in another of the chat's projects (homedAt).
+		home := homeValue(projects)
+		fmt.Fprintf(&b, "This chat works across several projects, and your working directory above is a workspace of the project %s alone, where you were sent to work. "+
+			"So every file, search and shell call names the project it runs in with `%s`, and a call without it is refused with the projects to choose from: "+
+			"%s's calls run in this workspace, another project's in this chat's branch workspace of it (else its main checkout), and `repo` then names a repo inside the project chosen. ",
+			home, tools.ProjectParam, home)
+		if onBranches {
+			b.WriteString(groupBranchesNote(true, canWorktree))
+		}
+		fmt.Fprintf(&b, "The projects (by the `%s` value that names each):", tools.ProjectParam)
 	case scope == groupInBranch:
 		fmt.Fprintf(&b, "This chat works across several projects, and your working directory above is a branch workspace of the primary project alone. "+
 			"So every file, search and shell call names the project it runs in with `%s`, and a call without it is refused with the projects to choose from: "+
@@ -159,7 +172,7 @@ func (a *CallLLMActivity) chatProjectsNote(ctx context.Context, projects []chatP
 			b.WriteString(": ./" + folder.names[i] + " -> " + target)
 		case folder != nil && target != "":
 			b.WriteString(": " + target + " (not in the folder: reach it by this path or with `" + tools.ProjectParam + "`)")
-		case p.primary:
+		case p.home:
 			// The working directory above.
 		case target != "":
 			b.WriteString(": " + target)

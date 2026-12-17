@@ -1,0 +1,35 @@
+name: ai_alert_two_suspect_arms_stops_nothing
+description: >-
+  Two changes on the service's spans each have an outlier arm: the regression is not pinned on ONE arm, so nothing
+  is stopped.
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.ai_evidence
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"calls\", \"type\": \"String\"}, {\"name\": \"value\", \"type\": \"String\"}], \"rows\": [[\"a\", \"x\", \"100\", \"0\"], [\"a\", \"y\", \"100\", \"0.5\"], [\"b\", \"p\", \"100\", \"0\"], [\"b\", \"q\", \"100\", \"0.4\"]]}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"trace_id\", \"type\": \"String\"}, {\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"score\", \"type\": \"String\"}], \"rows\": []}\n\n@@ai-section-end@@\n"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["file.ai_brief", "file.agent"]
+  not_reached: ["file.arm_stop", "file.ai_transcripts"]
+  node_outputs: {"file.ai_pick": {"attributed": false, "trace_ids": []}, "file.ai_brief": {"content": "no_traces"}}

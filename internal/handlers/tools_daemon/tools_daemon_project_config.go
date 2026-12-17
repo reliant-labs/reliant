@@ -1163,6 +1163,7 @@ func flattenIndexedSkills(skills []*reliantv1.IndexedSkill) *string {
 			Paths:                  s.Paths,
 			ContentHash:            s.ContentHash,
 			Source:                 s.Source,
+			Keywords:               s.Keywords,
 		})
 	}
 	if len(items) == 0 {

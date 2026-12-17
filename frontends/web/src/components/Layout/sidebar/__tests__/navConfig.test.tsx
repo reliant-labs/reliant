@@ -146,7 +146,7 @@ describe("the hybrid nav's shape", () => {
     expect(screen.getByTestId("nav-services")).toHaveAttribute("aria-current", "page");
   });
 
-  it("leads Observability with its Overview, then a Performance & issues divider over Errors … Sessions", () => {
+  it("leads Observability with its Overview, then a Performance & issues divider over Errors … Review … Sessions", () => {
     const ctx = ctxAt(inboxPath());
     const observability = hybridNav.items.find((item) => item.id === "observability")!;
     expect(flattenIds([observability], ctx)).toEqual([
@@ -162,6 +162,7 @@ describe("the hybrid nav's shape", () => {
       "obs-alerts",
       "obs-traces",
       "obs-ai",
+      "obs-review",
       "site-insights",
       "obs-sessions",
     ]);

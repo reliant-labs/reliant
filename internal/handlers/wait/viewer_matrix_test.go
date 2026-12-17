@@ -7,7 +7,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
-// The unavailable wait read refuses viewers just as it refuses outsiders.
+// The viewer matrix for WaitService: every rpc that takes a chat answers a
+// viewer of a shared one per viewertest.Matrix. The unavailable wait read
+// refuses viewers just as it refuses outsiders.
 func TestWaitServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)

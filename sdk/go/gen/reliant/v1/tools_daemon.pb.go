@@ -5581,7 +5581,11 @@ type IndexedSkill struct {
 	// source identifies which nested repo the skill was discovered in. "" means
 	// the project root scope; otherwise it's the repo's relative path
 	// (e.g. "api", "web"). Used to disambiguate same-named skills across repos.
-	Source        string `protobuf:"bytes,16,opt,name=source,proto3" json:"source,omitempty"`
+	Source string `protobuf:"bytes,16,opt,name=source,proto3" json:"source,omitempty"`
+	// keywords are the frontmatter `keywords:` search phrases (forge's, and a
+	// reliant skill's own): the skill tool's search scores them like path
+	// words. Empty from a daemon older than the field.
+	Keywords      []string `protobuf:"bytes,17,rep,name=keywords,proto3" json:"keywords,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5726,6 +5730,13 @@ func (x *IndexedSkill) GetSource() string {
 		return x.Source
 	}
 	return ""
+}
+
+func (x *IndexedSkill) GetKeywords() []string {
+	if x != nil {
+		return x.Keywords
+	}
+	return nil
 }
 
 // ProjectDiscovery reports projects discovered by the daemon.
@@ -7516,7 +7527,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\rrelative_path\x18\x03 \x01(\tR\frelativePath\x12!\n" +
 	"\fcontent_hash\x18\x04 \x01(\tR\vcontentHash\x12\"\n" +
 	"\rmtime_unix_ms\x18\x05 \x01(\x03R\vmtimeUnixMs\x12!\n" +
-	"\fyaml_content\x18\x06 \x01(\fR\vyamlContent\"\xf6\x04\n" +
+	"\fyaml_content\x18\x06 \x01(\fR\vyamlContent\"\x92\x05\n" +
 	"\fIndexedSkill\x12\x1d\n" +
 	"\n" +
 	"skill_path\x18\x01 \x01(\tR\tskillPath\x12\x12\n" +
@@ -7535,7 +7546,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x0euser_invocable\x18\r \x01(\tR\ruserInvocable\x12#\n" +
 	"\rargument_hint\x18\x0e \x01(\tR\fargumentHint\x12\x14\n" +
 	"\x05paths\x18\x0f \x01(\tR\x05paths\x12\x16\n" +
-	"\x06source\x18\x10 \x01(\tR\x06source\x1a;\n" +
+	"\x06source\x18\x10 \x01(\tR\x06source\x12\x1a\n" +
+	"\bkeywords\x18\x11 \x03(\tR\bkeywords\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"M\n" +

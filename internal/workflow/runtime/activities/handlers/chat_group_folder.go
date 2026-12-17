@@ -63,12 +63,13 @@ func isGroupChat(chat *db.Chat) bool {
 }
 
 // chatProjectCheckouts is each of projects' main checkout on the machine
-// selector reaches, in the chat's order; the primary's is primary, already
-// resolved by the caller.
+// selector reaches, in the chat's order; the home project's (homedAt: the
+// primary, unless the turn's thread is at home in another) is primary,
+// already resolved by the caller.
 func chatProjectCheckouts(ctx context.Context, r projectcheckout.Reader, router toolexec.DaemonRouter, projects []chatProject, primary callCheckout, selector *toolexec.DaemonSelector) []callCheckout {
 	out := make([]callCheckout, len(projects))
 	for i, p := range projects {
-		if p.primary {
+		if p.home {
 			out[i] = primary
 			continue
 		}
