@@ -39,7 +39,7 @@ func newTwoMachineProject(t *testing.T) *twoMachineProject {
 	for id, name := range map[string]string{p.defaultID: "default", p.cicdID: "cicd"} {
 		// The hostname, as a machine's registration reports it; the
 		// diagnostic names a machine by name, else hostname.
-		require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: id, UserID: "test-user", Hostname: testStringPtr(name)}))
+		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id, UserID: "test-user", Hostname: testStringPtr(name)}))
 	}
 	require.NoError(t, repo.CreateProject(ctx, &Project{
 		ID: p.projectID, UserID: "test-user", Name: "labs", Path: "/home/workspace/projects/reliant-labs-" + p.projectID,

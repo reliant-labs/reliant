@@ -22,7 +22,7 @@ func ticketFixture(t *testing.T) (*Repo, core.HostedHTTPActionTicket) {
 	chatID := seedChatForRun(t, repo, ctx, "test-user")
 	runID := uuid.NewString()
 	owner := "test-user"
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: runID, ChatID: chatID, WorkflowName: "trader-bot", Thread: runID, Status: Active(), CreatedAt: time.Now(), OwnerUserID: &owner}))
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: runID, ChatID: chatID, WorkflowName: "trader-bot", Thread: runID, Status: Active(), CreatedAt: time.Now(), OwnerUserID: &owner}))
 	return repo, core.HostedHTTPActionTicket{ID: uuid.NewString(), WorkflowID: runID, TemporalRunID: uuid.NewString(), ActivityID: "scheduled-action-42", NodeID: "fixed-http-node", GrantID: "approved-grant", RequestSHA256: strings.Repeat("a", 64), ExpiresAt: time.Now().UTC().Add(45 * time.Second)}
 }
 
@@ -189,7 +189,7 @@ func TestRunDefinitionProvenanceReadsTheRootsRecordedSource(t *testing.T) {
 	record(`{"kind":"machine","root":{"ref":"trader-bot","source":"project","shadowed":"the shadow"}}`)
 	childID := uuid.NewString()
 	owner := "test-user"
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: childID, ParentID: &rootID, ChatID: chatIDOfRun(t, repo, rootID), WorkflowName: "child", Thread: childID, Status: Active(), CreatedAt: time.Now(), OwnerUserID: &owner}))
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: childID, ParentID: &rootID, ChatID: chatIDOfRun(t, repo, rootID), WorkflowName: "child", Thread: childID, Status: Active(), CreatedAt: time.Now(), OwnerUserID: &owner}))
 	got, err = store.GetRunDefinitionProvenance(ctx, repo.ORM(), childID)
 	require.NoError(t, err)
 	require.Equal(t, "the shadow", got.Shadowed)

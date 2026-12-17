@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -22,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -65,7 +64,7 @@ func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *s
 	ctx := context.Background()
 	_, err := c.h.Repo().CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
 	require.NoError(t, err)
-	_, err = c.h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
+	_, err = store.InsertContextWindow(ctx, c.h.Repo().ORM(), &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
 	require.NoError(t, err)
 }
 

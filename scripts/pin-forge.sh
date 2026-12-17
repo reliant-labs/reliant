@@ -97,6 +97,16 @@ else
   source_desc="${target}"
 fi
 
+# ls-remote cannot expand an abbreviated commit ID. Let Go resolve it (and
+# reject ambiguous IDs), so tagged commits are compared by their full identity.
+if [[ "${sha}" =~ ^[0-9a-fA-F]{1,39}$ ]]; then
+  sha="$(go list -m -f '{{.Origin.Hash}}' "${FORGE_MOD}@${sha}")"
+  if [[ ! "${sha}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo "error: could not resolve ${source_desc} to a full commit ID" >&2
+    exit 1
+  fi
+fi
+
 echo "==> pinning forge to ${source_desc} (${sha})"
 
 # ── ONE module ───────────────────────────────────────────────────────────
@@ -123,19 +133,35 @@ if [ -z "${after_forge}" ]; then
   echo "error: ${FORGE_MOD} is not required in go.mod after tidy" >&2
   exit 1
 fi
-# Two acceptable outcomes. A commit pin records a pseudo-version CONTAINING
+# Three acceptable outcomes. A commit pin records a pseudo-version CONTAINING
 # the sha. An explicit TAG argument records the tag itself — we resolved it
 # to a sha above only to have something concrete to report, and the tag
 # never contains that sha, so it must be matched separately or the tag path
-# (which still has to work after launch) false-fails.
+# (which still has to work after launch) false-fails. And a commit pin of a
+# TAGGED commit records that tag: `go get module@<sha>` names a commit by the
+# release tag on it, and forge releases tag the newest green main commit, the
+# very commit a forge bump targets (reliant#4742: 9953ed11 is v1.37.0). Only a
+# tag whose commit IS the sha counts: one MVS kept from the graph is not.
+tag_commit() {
+  local refs want c
+  refs="$(git ls-remote "${FORGE_REMOTE}" "refs/tags/$1^{}" "refs/tags/$1")" || return 0
+  for want in "refs/tags/$1^{}" "refs/tags/$1"; do
+    c="$(printf '%s\n' "${refs}" | awk -v r="${want}" '$2 == r {print $1; exit}')"
+    if [ -n "${c}" ]; then printf '%s' "${c}"; return 0; fi
+  done
+}
 if [ "${after_forge}" != "${target}" ]; then
   case "${after_forge}" in
     *"${short}"*) : ;;
     *)
-      echo "error: ${FORGE_MOD} resolved to ${after_forge}, which is neither the requested ref (${source_desc}) nor a pseudo-version containing ${short}." >&2
-      echo "       Minimum version selection kept a higher version from the module graph." >&2
-      echo "       A pseudo-version can sort BELOW an existing release tag — see dev-docs/pinning.md." >&2
-      exit 1
+      if [ "$(tag_commit "${after_forge}")" = "${sha}" ]; then
+        echo "==> ${sha} is tagged ${after_forge}: go records the tag"
+      else
+        echo "error: ${FORGE_MOD} resolved to ${after_forge}, which is neither the requested ref (${source_desc}), a pseudo-version containing ${short}, nor a tag of ${short}." >&2
+        echo "       Minimum version selection kept a higher version from the module graph." >&2
+        echo "       A pseudo-version can sort BELOW an existing release tag — see dev-docs/pinning.md." >&2
+        exit 1
+      fi
       ;;
   esac
 fi

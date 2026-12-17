@@ -75,7 +75,7 @@ func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
 			completed := s.at.Add(time.Minute)
 			wf.CompletedAt = &completed
 		}
-		require.NoError(t, repo.CreateWorkflow(ctx, wf))
+		require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, wf))
 	}
 	if s.launch != "" {
 		var triggerRef *string
@@ -131,7 +131,7 @@ func TestListRuns_RootRunsOnlyAndArchivedHidden(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "arch", status: Completed(), archived: true})
 	// A child workflow in the root's chat must not surface as its own run.
 	parent := "root"
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: "child", ParentID: &parent, ChatID: "root", WorkflowName: "builtin://agent",
 		Thread: "child", Status: Active(), CreatedAt: time.Now(),
 	}))

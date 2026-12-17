@@ -186,8 +186,14 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	assert.False(t, triggerOnly["reliant_cloud"], "reliant_cloud has read actions beside vulnerability.found")
 	assert.Contains(t, ids, "reliant_cloud")
 	var want []string
+	gated := map[string]bool{}
+	for _, m := range cat.Manifests() {
+		gated[m.GetId()] = m.GetFeature() != ""
+	}
 	for id := range idx.integrations {
-		if !connectionOnly[id] && !triggerOnly[id] {
+		// A feature-gated integration (cogny) is listed only to a caller
+		// entitled to its feature; this query names none.
+		if !connectionOnly[id] && !triggerOnly[id] && !gated[id] {
 			want = append(want, id)
 		}
 	}

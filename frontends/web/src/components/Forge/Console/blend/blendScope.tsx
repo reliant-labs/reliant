@@ -199,10 +199,15 @@ export function blendTagged(scope: Pick<BlendScope, "shown">): boolean {
   return scope.shown.length > 1;
 }
 
-/** A blended page's facts: "5 apps in prod", "One app in all environments". */
-export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { needsDeploy?: boolean }): string {
+/**
+ * A blended page's facts: "5 apps in prod", "One app in all environments",
+ * and "3 of 4 apps in prod" when the scope has apps the page leaves out (the
+ * notes say which and why).
+ */
+export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { all?: readonly unknown[]; needsDeploy?: boolean }): string {
   const count = scope.shown.length;
-  const apps = scope.only ? "One app" : `${count} ${count === 1 ? "app" : "apps"}`;
+  const total = scope.all?.length ?? count;
+  const apps = scope.only ? "One app" : total > count ? `${count} of ${total} apps` : `${count} ${count === 1 ? "app" : "apps"}`;
   // A page the environment does not narrow (Tests) names no environment.
   if (scope.needsDeploy === false) return apps;
   return `${apps} in ${scope.env === ENV_ALL ? "all environments" : scope.env}`;
@@ -227,6 +232,11 @@ export function BlendHeader({
   controls?: ReactNode;
   testId?: string;
 }) {
+  const filtered = scope.all.length > 1;
+  // An app with nothing deployed is a muted pill that says so (ProjectFilter): a notes line saying
+  // only that again goes.
+  const pillsSayUndeployed =
+    filtered && scope.notInEnv.length === 0 && scope.beyondCap.length === 0 && scope.undeployed.every((candidate) => candidate.deployed === false);
   return (
     <div className="space-y-3" data-testid={testId ?? "blend-header"}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -239,8 +249,8 @@ export function BlendHeader({
         </div>
         {controls && <div className="flex shrink-0 flex-wrap items-center gap-2">{controls}</div>}
       </div>
-      {scope.all.length > 1 && <ProjectFilter apps={scope.all} only={scope.only} onChange={scope.setOnly} />}
-      <BlendNotes scope={scope} />
+      {filtered && <ProjectFilter apps={scope.all} only={scope.only} onChange={scope.setOnly} />}
+      <BlendNotes scope={pillsSayUndeployed ? { ...scope, undeployed: [] } : scope} />
     </div>
   );
 }

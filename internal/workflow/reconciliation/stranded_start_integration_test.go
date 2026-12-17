@@ -101,7 +101,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * *"}, Timezone: "UTC"})
 	require.NoError(t, err)
 	trigger := &core.Trigger{
@@ -148,7 +148,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 
 	// Inside the bound the reconciler leaves it alone: it may yet start.
 	_, _ = reconciler.ReconcileRunningWorkflows(ctx)
-	roots, err := repo.ListRootWorkflows(ctx, stuckChat)
+	roots, err := rowreads.WorkflowsOf(repo).ListRootWorkflows(ctx, stuckChat)
 	require.NoError(t, err)
 	require.Nil(t, roots[0].StartFailedAt, "a launch younger than the bound must not be judged stranded")
 
@@ -159,7 +159,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	_, err = raw.ExecContext(ctx, `UPDATE trigger_events SET created_at = $1 WHERE chat_id = $2`, backdate, stuckChat)
 	require.NoError(t, err)
 	_, _ = reconciler.ReconcileRunningWorkflows(ctx)
-	roots, err = repo.ListRootWorkflows(ctx, stuckChat)
+	roots, err = rowreads.WorkflowsOf(repo).ListRootWorkflows(ctx, stuckChat)
 	require.NoError(t, err)
 	require.Equal(t, core.Pending(), roots[0].Status)
 	require.NotNil(t, roots[0].StartFailedAt, "the reconciler must record the stuck start as failed")
@@ -168,7 +168,7 @@ func TestReconcilerRecoversAFireStuckPending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, string(core.TriggerEventLaunched), recovered.Outcome, "%+v", recovered)
 	assert.Equal(t, 1, starter.starts)
-	roots, err = repo.ListRootWorkflows(ctx, stuckChat)
+	roots, err = rowreads.WorkflowsOf(repo).ListRootWorkflows(ctx, stuckChat)
 	require.NoError(t, err)
 	assert.Equal(t, core.Failed(), roots[0].Status, "the fire that launched must abandon the stuck one")
 }
