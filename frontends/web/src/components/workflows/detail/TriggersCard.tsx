@@ -58,6 +58,7 @@ import ToggleSwitch from "../../forge-ui/toggle_switch";
 import Button from "@/components/forge-ui/button";
 import { AutomationCta } from "../../Automations/AutomationCta";
 import { AutomationFunding } from "../../Automations/AutomationFunding";
+import { ActivationCarry } from "./ActivationCarry";
 import { automationMachineLabel, daemonStatusLabel } from "../../Automations/daemonChoices";
 import { openAutomationDialog } from "../../Automations/dialog/openAutomationDialog";
 import { RunList } from "../../runs/RunList";
@@ -422,6 +423,7 @@ function TriggerRow({
           <TriggerActions trigger={trigger} />
           <TriggerDefinition trigger={trigger} />
           <TriggerHistory trigger={trigger} />
+          <ActivationCarry triggerId={trigger.id} />
           <TriggerConfigurationHistory triggerId={trigger.id} />
         </div>
       )}

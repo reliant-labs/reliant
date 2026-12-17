@@ -150,6 +150,7 @@ func staticAnalysisOne(wf *reliantv1.Workflow, opts *ValidationOptions) *Result 
 	validateWorkflowTimeout(wf, result)
 	validateAttentionTree(wf, result)
 	validateCheck(wf, result)
+	validateCarry(wf, result)
 	validateObserveShapes(wf, result)
 	validateDaemonSelectors(wf, result)
 	validateSecrets(wf, result)

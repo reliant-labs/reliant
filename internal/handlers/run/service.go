@@ -56,6 +56,10 @@ type Deps struct {
 	// org_id.
 	// forge:optional-dep
 	Orgs OrgResolver
+	// CarryRuns reads what a run read and saved with its workflow's carry
+	// (store.WorkflowCarryExtStore). Nil leaves GetRun's carry unset.
+	// forge:optional-dep
+	CarryRuns CarryRuns
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

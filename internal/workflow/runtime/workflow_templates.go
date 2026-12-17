@@ -73,8 +73,9 @@ func ResolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]inte
 	// by the trigger layer per firing, over `trigger` alone, and so are
 	// check.repository and check.head_sha; check.output reads the ended run.
 	// Attention keys are evaluated once by the root launch runtime, never this
-	// generic resolver; placement.priority by the placement layer.
-	for _, key := range []string{"triggers", "on_failure", "finally", "concurrency", "check", "attention", "placement"} {
+	// generic resolver; placement.priority by the placement layer; carry when
+	// the run ends, over what it did and `previous`.
+	for _, key := range []string{"triggers", "on_failure", "finally", "concurrency", "check", "attention", "placement", "carry"} {
 		if wfyaml.IsRuntimeEvaluatedTopLevelKey(key) {
 			topLevelSkip[key] = true
 		}

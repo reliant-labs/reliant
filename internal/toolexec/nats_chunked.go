@@ -212,7 +212,13 @@ func (in *replyInbox) next(ctx context.Context, deadline time.Time) (*nats.Msg, 
 	defer cancel()
 	first, err := in.sub.NextMsgWithContext(waitCtx)
 	if err != nil {
-		if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		// The parent may be canceled just after the inbox deadline fires.
+		// Report its error, not the child's stale DeadlineExceeded: callers
+		// distinguish cancellation of a probe from their own deadline.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, nats.ErrTimeout
 		}
 		return nil, err

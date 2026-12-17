@@ -49,6 +49,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
@@ -498,6 +499,7 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 		ChatRows:  store.NewChatExtStore(d.DB.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		Chats:     d.Chats.Service,
+		CarryRuns: store.NewWorkflowCarryExtStore(d.DB.ORM()),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(d.DB.ORM())}),
 	})
 	if err != nil {
@@ -599,7 +601,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Repo:             catalogpin.WithRepo(repo, d.CatalogPins),
 		Chats:            store.NewChatExtStore(repo.ORM()),
 		Firings:          store.NewTriggerEventExtStore(repo.ORM()),
-		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
+		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Carries: store.NewWorkflowCarryExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo.ORM()),
@@ -919,7 +921,9 @@ type TemporalWorkerDeps struct {
 	CatalogPins catalogpin.Service
 	// Checks is the record-only workflowcheck the fire and run activities
 	// report to; the WorkflowCheckSyncer writes GitHub.
-	Checks          *RecordOnlyChecks
+	Checks *RecordOnlyChecks
+	// Carries reads and saves workflows' activation carry (workflowcarry).
+	Carries         workflowcarry.Service
 	ConnectionVault connectionvault.Service
 	DB              *db.Repo
 	// Updates writes refetch signals and publishes them to the hubs.
@@ -1263,6 +1267,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,
 		Checks:                 d.Checks,
+		Carries:                d.Carries,
 		ProviderAccounts:       d.ProviderAccounts,
 		Connections:            d.ConnectionVault,
 		OrgAccounts:            d.OrgAccounts,

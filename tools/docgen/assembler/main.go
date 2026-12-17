@@ -785,7 +785,45 @@ answer (or withdraws the question) instead of asking again:
 - **The answer is only recorded.** Answering wakes no run and messages no chat; the next run reads it. The question
   stays in the owner's Inbox, even after the asking run's chat is archived, until it is answered or withdrawn.
 - **Allowed in ` + bt + `on_failure` + bt + ` and ` + bt + `finally` + bt + `**, since it waits for nobody. A scenario mocks it with the state:
-  ` + bt + `{status: answered, selected: [Approve]}` + bt + `, ` + bt + `{response: "rename it", selected: [Fix]}` + bt + ` or ` + bt + `{status: pending}` + bt + `.`
+  ` + bt + `{status: answered, selected: [Approve]}` + bt + `, ` + bt + `{response: "rename it", selected: [Fix]}` + bt + ` or ` + bt + `{status: pending}` + bt + `.
+
+### Remembering between runs: ` + bt + `carry` + bt + `
+
+An automation that needs to remember something from its last run (a cursor, the last decision, an attempt counter, the
+key of the question it asked) declares ` + bt + `carry:` + bt + `: a map of keys to templates, evaluated **once when the run ends,
+however it ends**, and read by the activation's next run as ` + bt + `previous.carry.<key>` + bt + `. Do not key Inbox questions by
+date or keep state in a repository file for this.
+
+` + bt + bt + bt + `yaml
+name: weekly-review
+concurrency: {max_running: 1}      # one run at a time: an overlapping run's carry is refused
+carry:
+  # The key this run asked its question under, or the last one when it asked none.
+  decision_key: "{{ nodes.?ask.?question_id.hasValue() ? nodes.?week.?key.orValue('') : previous.?carry.?decision_key.orValue('') }}"
+  attempts: "{{ run.status == 'completed' ? 0 : previous.?carry.?attempts.orValue(0) + 1 }}"
+nodes:
+  - id: last_week
+    type: ask_question
+    args: {async: true, mode: get, key: "{{ previous.?carry.?decision_key.orValue('none') }}"}
+  # ... week (a compute node with the key), the review, then ask with key: "{{ nodes.week.key }}"
+` + bt + bt + bt + `
+
+- **Scope.** One carry per activation (trigger): its scheduled runs and Run now share it. A run a chat started, a person's
+  later reply in the run's chat and a workflow run by ref see an empty ` + bt + `previous` + bt + ` and save nothing.
+- **Read.** ` + bt + `previous` + bt + ` (` + bt + `carry` + bt + `, ` + bt + `run_id` + bt + `, ` + bt + `status` + bt + `, ` + bt + `finished_at` + bt + `, ` + bt + `revision` + bt + `) is read once before the first node and is
+  absent on the first run, after a person's Reset, after a ` + bt + `carry_version` + bt + ` change and in a chat run: always guard,
+  ` + bt + `previous.?carry.?key.orValue(...)` + bt + `. Validation fails an unguarded read, and ` + bt + `previous` + bt + ` in a workflow with no carry.
+- **Write.** Only the ` + bt + `carry:` + bt + ` templates write it, in a finally handler's scope (` + bt + `run.status` + bt + `, ` + bt + `failure.*` + bt + `, ` + bt + `inputs` + bt + `,
+  guarded ` + bt + `nodes` + bt + `, ` + bt + `previous` + bt + `); no agent tool does. It is a compare-and-set on the revision the run read: a run that
+  ends second is refused and says so on its run page; a template that fails keeps the stored carry. A failed run saves
+  too (count attempts with it). A run ended so hard its finally never runs saves nothing.
+- **Caps.** At most 50 keys and 64 KiB of JSON: ids, cursors, counters and decisions. Never personal data or prose: those
+  belong in a table the workflow writes (GTM's work ledger and prospects), where deletion reaches them. Values from
+  outside are still untrusted: quote them with ` + bt + `untrustedJson` + bt + ` in a prompt.
+- **carry_version** names the shape; changing it makes the next run start from no ` + bt + `previous` + bt + `.
+- **See and reset it** on the automation's row (Carry); a run's page shows what it read and saved.
+- **Test it.** A scenario's ` + bt + `previous:` + bt + ` is what the run reads (` + bt + `{carry: {...}, status: completed}` + bt + `), and
+  ` + bt + `expect.carry` + bt + ` asserts what it saved; only a run its ` + bt + `trigger:` + bt + ` starts reads and saves.`
 }
 
 func generateGotchas() string {

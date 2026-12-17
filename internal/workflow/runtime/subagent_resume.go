@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -285,6 +286,13 @@ func stoppedAgentsAwaitingResume(ctx workflow.Context, chatID, rootThread string
 // grants and the per-thread params cross as a continue-as-new carries them.
 func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, tracker *ChildWorkflowTracker, rootWoken bool) WorkflowInput {
 	successor := lateWakeSuccessorInput(input)
+	// It continues the same logical run, so the activation carry it read
+	// crosses (a fresh late-wake run drops it).
+	for _, k := range []string{wfcel.PreviousInputKey, CarryReadInputKey} {
+		if v, ok := input.Inputs[k]; ok {
+			successor.Inputs[k] = v
+		}
+	}
 	resuming := make(map[string]bool, len(awaiting))
 	for _, h := range awaiting {
 		resuming[h.ChildThread] = true

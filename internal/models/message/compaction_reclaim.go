@@ -61,14 +61,15 @@ func (r CompactionReclaim) Worthwhile() bool {
 // estimated from characters.
 func EstimateCompactionReclaim(messages []Message) CompactionReclaim {
 	first, last := -1, -1
+	var floor, current int64
 	for i := range messages {
 		if !hasTokenData(&messages[i]) {
 			continue
 		}
 		if first < 0 {
-			first = i
+			first, floor = i, messages[i].TokenCount
 		}
-		last = i
+		last, current = i, messages[i].TokenCount
 	}
 
 	if first < 0 {
@@ -84,8 +85,8 @@ func EstimateCompactionReclaim(messages []Message) CompactionReclaim {
 	}
 
 	reclaim := CompactionReclaim{
-		Floor:   int(messages[first].TokenCount),
-		Current: int(messages[last].TokenCount),
+		Floor:   int(floor),
+		Current: int(current),
 	}
 	reclaim.Reclaimable = max(0, reclaim.Current-reclaim.Floor)
 	// The floor turn's count includes the conversation up to and including

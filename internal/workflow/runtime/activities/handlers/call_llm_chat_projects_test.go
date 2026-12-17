@@ -50,6 +50,11 @@ func (d *requestShapeDriver) StreamResponse(ctx context.Context, prompts []strin
 // A router, when given, is the machine the turn's tools run on.
 func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, wired bool, router ...toolexec.DaemonRouter) *requestShapeDriver {
 	t.Helper()
+	return runChatProjectsThreadTurn(t, h, chatID, chatID, wired, router...)
+}
+
+func runChatProjectsThreadTurn(t *testing.T, h *IdempotencyTestHelper, chatID, threadID string, wired bool, router ...toolexec.DaemonRouter) *requestShapeDriver {
+	t.Helper()
 	driver := &requestShapeDriver{}
 	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()),
 		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
@@ -66,7 +71,7 @@ func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, 
 		act = act.WithDaemonRouter(router[0])
 	}
 	input := ActivityInput{
-		Runtime: RuntimeContext{ChatID: chatID, Thread: chatID},
+		Runtime: RuntimeContext{ChatID: chatID, Thread: threadID},
 		Node: &reliantv1.Node{Type: "call_llm", Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{
 			Model:       &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: &reliantv1.ModelSelector{Id: "mock-model"}}},
 			ToolsConfig: &reliantv1.ToolsConfig{PreloadedTools: celStringListLiteral([]string{tools.ToolView, tools.ShellToolName, tools.ToolCreatePlan})},
