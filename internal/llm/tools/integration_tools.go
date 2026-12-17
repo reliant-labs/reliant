@@ -264,7 +264,6 @@ func integrationToolDefinitions() []ToolDefinition {
 			if !a.GetTool().GetExpose() {
 				continue
 			}
-			m, a := m, a
 			defs = append(defs, ToolDefinition{
 				Name: manifest.ToolName(m, a),
 				Factory: func(f *ToolsFactory) Tool {

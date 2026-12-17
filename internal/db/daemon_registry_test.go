@@ -247,6 +247,9 @@ func readMachineBindings(t *testing.T, rawDB *sql.DB, daemonID string) machineBi
 		}
 		b.configUpdates = append(b.configUpdates, data)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read user updates: %v", err)
+	}
 	return b
 }
 

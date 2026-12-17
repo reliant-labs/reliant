@@ -40,7 +40,7 @@ func unfold(body []byte) []string {
 func parseLine(l string) (icalProp, bool) {
 	p := icalProp{params: map[string]string{}}
 	inQuote := false
-	head := ""
+	var head string
 	for i, r := range l {
 		switch {
 		case r == '"':

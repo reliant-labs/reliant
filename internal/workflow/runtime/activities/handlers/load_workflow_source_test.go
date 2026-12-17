@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 )
@@ -70,7 +71,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		}))
 		return chatID
 	}
-	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	// start is a run's root load and its "started" status, as the runtime
 	// sends them (DynamicWorkflow, STEP 5 and STEP 6.5).
@@ -87,7 +88,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	}
 	recorded := func(runID string) *db.RunWorkflowSource {
 		t.Helper()
-		got, err := repo.GetRunWorkflowSource(ctx, runID)
+		got, err := readRunSource(ctx, repo, runID)
 		require.NoError(t, err)
 		return got
 	}

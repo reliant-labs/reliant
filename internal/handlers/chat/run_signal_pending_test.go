@@ -64,7 +64,7 @@ func TestSignalRunOnPendingRunIsNotDelivered(t *testing.T) {
 	runs, err := run.New(run.Deps{
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      repo,
+		Repo:      rowreads.WithRepo(repo),
 		RunLists:  store.NewRunListExtStore(repo.ORM()),
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		ChatRows:  store.NewChatExtStore(repo.ORM()),

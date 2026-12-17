@@ -340,7 +340,6 @@ func ensureDaemonCredentials(ctx context.Context, cmd *cobra.Command, conn *conn
 				fmt.Fprintln(cmd.OutOrStdout(), "Daemon credentials expired. Re-registering...")
 			}
 			_ = auth.DeleteDaemonCredentials(apiURL, account)
-			creds = nil
 		} else {
 			// Update gateway URL if it changed (e.g. flag override). The in-memory
 			// creds are authoritative for this boot; persisting the drift back to

@@ -2,10 +2,11 @@
 package handlers
 
 import (
-	"github.com/reliant-labs/forge/pkg/orm"
-	"github.com/reliant-labs/reliant/internal/db"
+	"context"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -26,8 +27,18 @@ func workflowStatusDeps(repo WorkflowStatusStore) WorkflowStatusDeps {
 		d.Attention = NewAttentionRecorder(o.ORM())
 		d.Pauser = store.NewTriggerWritesExtStore(o.ORM())
 		d.RunEvents = runevents.NewStore(o.ORM())
+		d.Sources = store.NewWorkflowExtStore(o.ORM())
 	}
 	return d
+}
+
+// readRunSource is the workflow source recorded on run id's row.
+func readRunSource(ctx context.Context, repo interface{ ORM() *orm.Client }, id string) (*db.RunWorkflowSource, error) {
+	raw, err := store.GetWorkflowSourceJSON(ctx, repo.ORM(), id)
+	if err != nil {
+		return nil, err
+	}
+	return db.DecodeRunWorkflowSource(raw)
 }
 
 // workflowRunsOf is the workflow roles over repo's ORM handle: a *db.Repo, or a
