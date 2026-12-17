@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 func hydrationJWT(sub string, exp time.Time) string {
@@ -51,7 +52,7 @@ func TestCallLLMHydrationMovesToOwner(t *testing.T) {
 	ctx := context.Background()
 	project := h.CreateTestProject(ctx, uuid.NewString(), uuid.NewString())
 	chat := h.CreateTestChat(ctx, uuid.NewString(), project.ID, project.UserID)
-	handler := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo())})
+	handler := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo())})
 	checkOwnerHydration(t, chat, func(token string) {
 		input := callLLMInput(chat.ID, chat.ID, "mock-model")
 		input.Runtime.UserJWT = token

@@ -41,6 +41,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	reliantgrpc "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
@@ -413,6 +414,12 @@ func newSecretRig(t *testing.T) *secretRig {
 	// The daemon never touches the developer's ~/.reliant.
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// The daemon runtime records its data directory for the whole process and
+	// never clears it; restored after the daemon stops, so no later test in
+	// this binary runs credentialed commands as a daemon whose data directory
+	// is gone, under the real home (reliant bug b23fdd37).
+	prevDataDir := daemonpolicy.DaemonDataDir()
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	rig := &secretRig{t: t, stack: stack, envID: "7b0c5a0e-3f0d-4b7a-9a43-1d1c2f3e4a5b", bus: &busTap{}, logs: &logTap{},
 		dataDir: t.TempDir(), checkout: t.TempDir(), tokens: tokenauthority.NewMemory()}

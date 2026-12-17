@@ -21,8 +21,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -51,7 +51,7 @@ func newGrantRPCFixture(t *testing.T) *grantRPCFixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: rowreads.WithRepo(repo), Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm), Logger: testkit.DiscardLogger(),
+		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm), Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)
 	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{

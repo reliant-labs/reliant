@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package catalogpin
 
 import (
 	"context"
@@ -12,11 +12,13 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/db"
 )
 
-func pinnedCatalogOfSize(n int) *PinnedCatalog {
+func pinnedCatalogOfSize(n int) *db.PinnedCatalog {
 	s := strings.Repeat("x", n)
-	return &PinnedCatalog{Workflows: &s}
+	return &db.PinnedCatalog{Workflows: &s}
 }
 
 // The cache holds at most its byte budget, evicting the least recently used
@@ -63,17 +65,25 @@ func TestPinnedCatalogCacheTouchIsDueAfterTheInterval(t *testing.T) {
 	assert.False(t, due)
 }
 
-func newPinnedCatalogTestProject(t *testing.T, repo *Repo) string {
+// newPinnedCatalogTestRepo is a test database and a catalogpin service over it.
+func newPinnedCatalogTestRepo(t *testing.T) (*db.Repo, *service) {
+	t.Helper()
+	repo := db.NewTestRepo(t)
+	t.Cleanup(func() { _ = repo.Close() })
+	return repo, newService(Deps{DB: repo.ORM()})
+}
+
+func newPinnedCatalogTestProject(t *testing.T, repo *db.Repo) string {
 	t.Helper()
 	now := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC).UTC()
 	userID, projectID := "user-"+uuid.NewString(), "project-"+uuid.NewString()
-	require.NoError(t, repo.CreateProject(context.Background(), &Project{
+	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	return projectID
 }
 
-func snapshotLastUsed(t *testing.T, repo *Repo, pin string) time.Time {
+func snapshotLastUsed(t *testing.T, repo *db.Repo, pin string) time.Time {
 	t.Helper()
 	var at time.Time
 	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT last_used_at FROM workflow_catalog_snapshots WHERE id = ?`, pin).
@@ -84,24 +94,23 @@ func snapshotLastUsed(t *testing.T, repo *Repo, pin string) time.Time {
 // Repeat reads reuse catalog bytes without rewriting last_used_at, but still
 // validate existence so another process's deletion is immediately visible.
 func TestGetPinnedProjectCatalogServesRepeatReadsFromTheCache(t *testing.T) {
-	repo := NewTestRepo(t)
-	defer repo.Close()
+	repo, pins := newPinnedCatalogTestRepo(t)
 	ctx := context.Background()
 	projectID := newPinnedCatalogTestProject(t, repo)
 
-	pin, err := repo.PinProjectCatalog(ctx, CatalogPinScope{ProjectID: projectID})
+	pin, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID})
 	require.NoError(t, err)
 	stale := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC).UTC().Add(-48 * time.Hour).Truncate(time.Microsecond)
 	_, err = repo.ORM().Exec(ctx, `UPDATE workflow_catalog_snapshots SET last_used_at = $1 WHERE id = $2`, stale, pin)
 	require.NoError(t, err)
 
 	// Pinning the same catalog again stores nothing new...
-	again, err := repo.PinProjectCatalog(ctx, CatalogPinScope{ProjectID: projectID})
+	again, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID})
 	require.NoError(t, err)
 	require.Equal(t, pin, again)
 	// ...and reading it rewrites nothing.
 	for range 3 {
-		_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+		_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 		require.NoError(t, err)
 		require.True(t, found)
 	}
@@ -109,95 +118,92 @@ func TestGetPinnedProjectCatalogServesRepeatReadsFromTheCache(t *testing.T) {
 
 	_, err = repo.ORM().Exec(ctx, `DELETE FROM workflow_catalog_snapshots WHERE id = $1`, pin)
 	require.NoError(t, err)
-	_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+	_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 	require.NoError(t, err)
 	assert.False(t, found, "deletion is visible even before a touch is due")
-	_, _, cached := repo.pinnedCatalogs().get(pin, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
+	_, _, cached := pins.pinned.get(pin, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
 	assert.False(t, cached, "and forgets the pin")
 }
 
 // A cached pin must respect transactional deletes without publishing rollback
 // state to the process cache.
 func TestCachedPinnedCatalogRespectsTransactionalDeletion(t *testing.T) {
-	repo := NewTestRepo(t)
-	defer repo.Close()
+	repo, pins := newPinnedCatalogTestRepo(t)
 	ctx := context.Background()
 	projectID := newPinnedCatalogTestProject(t, repo)
-	pin, err := repo.PinProjectCatalog(ctx, CatalogPinScope{ProjectID: projectID})
+	pin, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID})
 	require.NoError(t, err)
 	rollback := fmt.Errorf("rollback deletion")
 	err = repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		_, err := repo.ORM().Exec(ctx, `DELETE FROM workflow_catalog_snapshots WHERE id = $1`, pin)
 		require.NoError(t, err)
-		_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+		_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 		require.NoError(t, err)
 		require.False(t, found)
 		return rollback
 	})
 	require.ErrorIs(t, err, rollback)
-	_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+	_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 	require.NoError(t, err)
 	require.True(t, found)
 	// A committed deletion is also observed by transactional cache hits.
 	_, err = repo.ORM().Exec(ctx, `DELETE FROM workflow_catalog_snapshots WHERE id = $1`, pin)
 	require.NoError(t, err)
 	require.NoError(t, repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+		_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 		require.False(t, found)
 		return err
 	}))
 	// Re-pinning cached content restores the missing row.
-	again, err := repo.PinProjectCatalog(ctx, CatalogPinScope{ProjectID: projectID})
+	again, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID})
 	require.NoError(t, err)
 	require.Equal(t, pin, again)
 }
 
 // A due bump on a cache hit keeps a pin in use from the retention prune.
 func TestGetPinnedProjectCatalogBumpsLastUsedWhenDue(t *testing.T) {
-	repo := NewTestRepo(t)
-	defer repo.Close()
+	repo, pins := newPinnedCatalogTestRepo(t)
 	ctx := context.Background()
 	projectID := newPinnedCatalogTestProject(t, repo)
-	pin, err := repo.PinProjectCatalog(ctx, CatalogPinScope{ProjectID: projectID})
+	pin, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID})
 	require.NoError(t, err)
 	stale := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC).UTC().Add(-48 * time.Hour)
 	_, err = repo.ORM().Exec(ctx, `UPDATE workflow_catalog_snapshots SET last_used_at = $1 WHERE id = $2`, stale, pin)
 	require.NoError(t, err)
 
-	repo.pinnedCatalogs().touchEvery = 0
-	_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+	pins.pinned.touchEvery = 0
+	_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 	require.NoError(t, err)
 	require.True(t, found)
-	repo.pinnedCatalogs().mu.Lock()
-	touched := repo.pinnedCatalogs().entries[pin].Value.(*pinnedCatalogEntry).touched
-	repo.pinnedCatalogs().mu.Unlock()
+	pins.pinned.mu.Lock()
+	touched := pins.pinned.entries[pin].Value.(*pinnedCatalogEntry).touched
+	pins.pinned.mu.Unlock()
 	assert.True(t, snapshotLastUsed(t, repo, pin).Equal(touched.Truncate(time.Microsecond)))
 }
 
 // A read inside a transaction never fills the cache: the transaction may be
 // reading a pin it stored itself, and may roll back.
 func TestGetPinnedProjectCatalogInATransactionDoesNotFillTheCache(t *testing.T) {
-	repo := NewTestRepo(t)
-	defer repo.Close()
+	repo, pins := newPinnedCatalogTestRepo(t)
 	ctx := context.Background()
 	projectID := newPinnedCatalogTestProject(t, repo)
 
 	var pin string
 	require.NoError(t, repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var err error
-		if pin, err = repo.PinProjectCatalog(ctx, CatalogPinScope{ProjectID: projectID}); err != nil {
+		if pin, err = pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID}); err != nil {
 			return err
 		}
-		_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+		_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 		require.True(t, found)
 		return err
 	}))
-	_, _, cached := repo.pinnedCatalogs().get(pin, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
+	_, _, cached := pins.pinned.get(pin, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
 	assert.False(t, cached)
 
-	_, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+	_, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 	require.NoError(t, err)
 	require.True(t, found)
-	_, _, cached = repo.pinnedCatalogs().get(pin, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
+	_, _, cached = pins.pinned.get(pin, time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
 	assert.True(t, cached, "a read outside one does")
 }

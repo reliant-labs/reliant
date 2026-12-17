@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -27,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // fakeWorkflowRun is a minimal client.WorkflowRun for tests that just need
@@ -124,7 +123,7 @@ func TestChatService_CreateChat_AtomicOnMidTransactionFailure(t *testing.T) {
 		LastActive: now,
 	}))
 
-	failingRepo := &failAfterUserUpdateRepo{Repository: rowreads.WithRepo(repo), shouldFail: true}
+	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: true}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{
@@ -209,7 +208,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 		LastActive: now,
 	}))
 
-	failingRepo := &failAfterUserUpdateRepo{Repository: rowreads.WithRepo(repo), shouldFail: false}
+	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: false}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{

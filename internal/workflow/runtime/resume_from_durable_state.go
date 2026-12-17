@@ -15,10 +15,11 @@ type durableResumeSource interface {
 	GetWorkflowCheckpoint(ctx context.Context, workflowID string) (*db.WorkflowCheckpoint, error)
 	liveBackgroundSpawnLister
 	toolGrantLister
+	pinnedCatalogReader
 }
 
-// pinnedCatalogReader reads a pinned workflow catalog (db.Repo); a restart
-// checks the checkpoint's pin is still stored before carrying it.
+// pinnedCatalogReader reads a pinned workflow catalog (catalogpin.Service); a
+// restart checks the checkpoint's pin is still stored before carrying it.
 type pinnedCatalogReader interface {
 	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
 }
@@ -124,13 +125,9 @@ func ToolGrantsFromDurableState(ctx context.Context, repo toolGrantLister, chatI
 }
 
 // restorablePin is pin when its catalog is still stored, else "".
-func restorablePin(ctx context.Context, repo any, pin, workflowID string) string {
+func restorablePin(ctx context.Context, pinned pinnedCatalogReader, pin, workflowID string) string {
 	if pin == "" {
 		return ""
-	}
-	pinned, ok := repo.(pinnedCatalogReader)
-	if !ok {
-		return pin
 	}
 	_, found, err := pinned.GetPinnedProjectCatalog(ctx, pin)
 	if err != nil {
