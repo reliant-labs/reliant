@@ -3,7 +3,9 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -211,4 +213,57 @@ func TestGTMEventTools_ParseFeed(t *testing.T) {
 	assert.Equal(t, true, c["high_value"])
 	assert.Equal(t, "Stored decision.", c["placement_reason"])
 	assert.Equal(t, "Talks.", c["description"])
+}
+
+// The event calendar runs list_gtm_events and save_gtm_event as nodes: their
+// structured results are what its next nodes read, and the text an agent
+// reads is unchanged. A digest reads each saved event's add-to-calendar link.
+func TestGTMEventTools_NodeExposure(t *testing.T) {
+	for tool, fields := range map[string][]string{
+		ToolListGtmEvents: {"event", "contacts", "item_ids", "events", "next_page_token"},
+		ToolSaveGtmEvent:  {"id", "notes_md", "revision", "status"},
+		ToolSaveGtmEvents: {"results"},
+	} {
+		require.True(t, IsNodeExposedTool(tool), tool)
+		schema := NodeOutputSchema(tool)
+		require.NotNil(t, schema, tool)
+		for _, f := range fields {
+			_, ok := schema.Properties.Get(f)
+			assert.True(t, ok, "%s.%s", tool, f)
+		}
+	}
+	assert.False(t, IsNodeExposedTool(ToolLinkGtmEventContact))
+
+	kcd := gtm.Event{ID: "ev-1", Name: "KCD Florida", StartsOn: gtmToolDay("2027-02-19"), EndsOn: gtmToolDay("2027-02-19"),
+		Placement: gtm.EventPlacementHome, Status: gtm.EventRegistered, SourceKind: gtm.EventSourceConfsTech, Revision: 2, NotesMD: "Booth 4."}
+	m := gtmMock(t)
+	m.ListEventsFunc = func(context.Context, gtm.Actor, gtm.ListEventsInput) (gtm.ListEventsResult, error) {
+		return gtm.ListEventsResult{Events: []gtm.Event{kcd}}, nil
+	}
+	m.GetEventFunc = func(context.Context, gtm.Actor, string) (gtm.EventDetail, error) {
+		return gtm.EventDetail{Event: kcd}, nil
+	}
+	list := runGTM(t, newGTMTestTool(ToolListGtmEvents, m, nil), gtmTestChat, `{"statuses":["REGISTERED"]}`)
+	var data ListGtmEventsOutput
+	require.NoError(t, json.Unmarshal([]byte(list.Metadata), &data))
+	require.Len(t, data.Events, 1)
+	assert.Equal(t, "REGISTERED", data.Events[0].Status)
+	assert.Nil(t, data.Event)
+	text := decodeGTM(t, list)
+	assert.Contains(t, text, "events", "the text an agent reads is as it was")
+	one := runGTM(t, newGTMTestTool(ToolListGtmEvents, m, nil), gtmTestChat, `{"id":"ev-1"}`)
+	data = ListGtmEventsOutput{}
+	require.NoError(t, json.Unmarshal([]byte(one.Metadata), &data))
+	require.NotNil(t, data.Event)
+	assert.Equal(t, "Booth 4.", data.Event.NotesMD, "whole, notes and all")
+	assert.Equal(t, int32(2), data.Event.Revision)
+
+	m.SaveEventsFunc = func(_ context.Context, _ gtm.Actor, in gtm.SaveEventsInput) (gtm.SaveEventsResult, error) {
+		return gtm.SaveEventsResult{Results: []gtm.SaveEventResult{{Index: 0, EventID: "ev-2", Outcome: gtm.SaveEventCreated}}}, nil
+	}
+	out := decodeGTM(t, runGTM(t, newGTMTestTool(ToolSaveGtmEvents, m, nil), gtmTestChat,
+		`{"source_id":"s-1","events":[{"ref":"u1","name":"Miami JS","starts_on":"2027-01-14","city":"Miami","placement":"HOME"}]}`))
+	link := out["results"].([]any)[0].(map[string]any)["calendar_url"].(string)
+	assert.True(t, strings.HasPrefix(link, "https://calendar.google.com/calendar/render?action=TEMPLATE"), link)
+	assert.Contains(t, link, "dates=20270114%2F20270115")
 }

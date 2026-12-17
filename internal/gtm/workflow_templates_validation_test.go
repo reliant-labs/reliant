@@ -1362,7 +1362,7 @@ func TestEventFinderTemplate(t *testing.T) {
 			t.Errorf("unexpected action %v", a["uses"])
 		}
 	}
-	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events"}, tools)
+	assert.ElementsMatch(t, []string{"get_gtm_event_finder_config", "parse_gtm_event_feed", "save_gtm_events", "list_gtm_events", "notify"}, tools)
 	// The cron the design names: weekly, Monday 13:00 UTC.
 	assert.Contains(t, seed.Definition, `cron: ["0 13 * * 1"]`)
 	assert.Contains(t, seed.Definition, "never invent attendance")

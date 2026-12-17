@@ -102,8 +102,9 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 
 	// Resolved after the replay check, so a refused replay reads no
 	// attachment, and on every call, the replay included: the vendor is sent
-	// the arguments it paused on again.
-	args, err := x.resolveParams(ctx, backend.GetTools()[tool].GetParams(), call.Site.Attachments, arguments(call.Params))
+	// the arguments it paused on again. A file named by path is read again
+	// too, as it is on disk at the replay.
+	args, err := x.resolveParams(ctx, backend.GetTools()[tool].GetParams(), call.Site, arguments(call.Params))
 	if err != nil {
 		var refusal *paramRefusal
 		if errors.As(err, &refusal) {
