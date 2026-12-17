@@ -387,11 +387,16 @@ export function FindingsTable({ rows, patch, envName, sourceOf, advisoryHref, ap
       className: "w-full max-w-0",
       render: (_, { finding }) => (
         <>
-          <span className="block truncate font-mono font-medium" data-testid={`vuln-open-${finding.advisory.id}`}>
+          {/* The id wraps rather than truncates: it is what names the finding, and the column can be narrow. */}
+          <span className="block whitespace-normal break-all font-mono font-medium" data-testid={`vuln-open-${finding.advisory.id}`}>
             {finding.advisory.id}
           </span>
-          {finding.advisory.aliases.length > 0 && <span className="block truncate font-mono text-xs text-ink-muted">{finding.advisory.aliases.join(", ")}</span>}
-          {finding.advisory.summary && <span className="block truncate text-xs text-ink-muted">{finding.advisory.summary}</span>}
+          {finding.advisory.aliases.length > 0 && <span className="block whitespace-normal break-all font-mono text-xs text-ink-muted">{finding.advisory.aliases.join(", ")}</span>}
+          {finding.advisory.summary && (
+            <span className="block truncate text-xs text-ink-muted" title={finding.advisory.summary}>
+              {finding.advisory.summary}
+            </span>
+          )}
         </>
       ),
     },

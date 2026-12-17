@@ -162,7 +162,7 @@ export function OverviewTestsCard({ project, frame, heading }: { project: string
                 {data.flaky}
               </Link>
               {(data.suspected > 0 || data.quarantined > 0) && (
-                <span className="block truncate font-normal text-ink-muted">
+                <span className="block font-normal text-ink-muted">
                   {[data.suspected > 0 ? `${data.suspected} suspected` : "", data.quarantined > 0 ? `${data.quarantined} quarantined` : ""].filter(Boolean).join(" · ")}
                 </span>
               )}

@@ -37,7 +37,7 @@ import { useReleasesAcross } from "@/hooks/release-queries";
 import type { ReleaseRecord } from "@/services/forge/releases";
 import type { AppSummary } from "@/services/forge/apps";
 
-import { AppTag, BlendHeader, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath, withSearch } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
@@ -202,6 +202,7 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
     list = (
       <BlendedReleaseTable
         rows={rows}
+        tagged={blendTagged(scope)}
         loading={!timeline.data && scope.shown.length > 0}
         env={scope.env}
         empty={
@@ -268,7 +269,7 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
       />
       {fan.probes}
 
-      {scope.shown.length > 0 && <BlendedPipeline apps={scope.shown} results={fan.results} env={scope.env} />}
+      {scope.shown.length > 0 && <BlendedPipeline apps={scope.shown} results={fan.results} env={scope.env} tagged={blendTagged(scope)} />}
 
       {incomplete && (
         <Note tone="warning" testId="releases-blend-incomplete">
@@ -290,7 +291,7 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
               onChange={(q) => onSearch({ q: q || undefined })}
               placeholder="Filter by version, sha or subject"
               label="Filter releases"
-              className="min-w-72"
+              className="sm:min-w-80"
               testId="releases-blend-filter"
             />
             {scope.env !== ENV_ALL && (
@@ -313,7 +314,8 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
 
 // ── Pipeline: a row per app ─────────────────────────────────────────────────
 
-function BlendedPipeline({ apps, results, env }: { apps: readonly BlendedApp[]; results: ReadonlyMap<string, AppReleases>; env: string }) {
+/** `tagged`: a row leads with its app's tag only when there are several (blendTagged). */
+function BlendedPipeline({ apps, results, env, tagged }: { apps: readonly BlendedApp[]; results: ReadonlyMap<string, AppReleases>; env: string; tagged: boolean }) {
   return (
     <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface" data-testid="releases-blend-pipeline">
       {apps.map((app) => {
@@ -321,9 +323,11 @@ function BlendedPipeline({ apps, results, env }: { apps: readonly BlendedApp[]; 
         const releaseHref = (version: string) => releaseHrefOf(app.app, version);
         return (
           <div key={app.key} className="flex min-w-0 items-stretch" data-testid={`releases-pipeline-${app.app}`}>
-            <div className="flex w-44 shrink-0 items-center border-r border-border px-4 py-3">
-              <AppTag app={app} href={consolePath(app.app, { kind: "releases" })} />
-            </div>
+            {tagged && (
+              <div className="flex w-44 shrink-0 items-center border-r border-border px-4 py-3">
+                <AppTag app={app} href={consolePath(app.app, { kind: "releases" })} />
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               {result?.model && (result.model.pipeline.length > 0 || result.model.previews.length > 0) ? (
                 <Pipeline model={result.model} env={env} releaseHref={releaseHref} bare />
@@ -364,7 +368,21 @@ function rowMenu(r: BlendRow): MenuItem[] {
   return items;
 }
 
-function BlendedReleaseTable({ rows, loading, env, empty, footer }: { rows: BlendRow[]; loading: boolean; env: string; empty: ReactNode; footer: ReactNode }) {
+function BlendedReleaseTable({
+  rows,
+  tagged,
+  loading,
+  env,
+  empty,
+  footer,
+}: {
+  rows: BlendRow[];
+  tagged: boolean;
+  loading: boolean;
+  env: string;
+  empty: ReactNode;
+  footer: ReactNode;
+}) {
   const columns: DataTableColumn<BlendRow>[] = [
     {
       key: "release",
@@ -382,12 +400,16 @@ function BlendedReleaseTable({ rows, loading, env, empty, footer }: { rows: Blen
         </>
       ),
     },
-    {
-      key: "app",
-      header: "App",
-      interactive: true,
-      render: (_, r) => <AppTag app={r.app} href={consolePath(r.app.app, { kind: "releases" })} />,
-    },
+    ...(tagged
+      ? [
+          {
+            key: "app",
+            header: "App",
+            interactive: true,
+            render: (_: unknown, r: BlendRow) => <AppTag app={r.app} href={consolePath(r.app.app, { kind: "releases" })} />,
+          } satisfies DataTableColumn<BlendRow>,
+        ]
+      : []),
     { key: "checks", header: "Checks", render: (_, r) => (r.row ? <ChecksMark checks={r.row.checks} /> : <span className="text-ink-muted">—</span>) },
     {
       key: "live",

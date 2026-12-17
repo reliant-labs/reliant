@@ -27,7 +27,7 @@ import type { ActivityEvent } from "@/services/controlPlane/observability/activi
 import { ActivityRow } from "../Activity/ActivityFeed";
 import { Panel } from "../EnvPage/EnvTabPanels";
 import { ObsLoadingRows } from "../Observability/ObsStates";
-import { AppTag, BlendHeader, useBlendScope, useFanOut, type BlendedPageProps } from "./blend";
+import { AppTag, BlendHeader, blendTagged, useBlendScope, useFanOut, type BlendedPageProps } from "./blend";
 import { ENV_ALL } from "./envScope";
 import { consolePath } from "./paths";
 import type { SeveralApp } from "./severalProjects";
@@ -109,6 +109,7 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   const withMore = feeds.filter(({ feed }) => feed?.hasMore);
   const loading = scope.loading || feeds.some(({ feed }) => !feed || feed.loading);
   const now = Date.now();
+  const tagged = blendTagged(scope);
 
   return (
     <div className="space-y-6" data-testid="activity-blended">
@@ -142,7 +143,7 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
                     now={now}
                     tag={
                       app ? (
-                        <AppTag app={app} href={consolePath(app.app, { kind: "activity" })} />
+                        tagged && <AppTag app={app} href={consolePath(app.app, { kind: "activity" })} />
                       ) : (
                         <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-border-subtle px-1.5 text-meta text-ink-muted" data-testid="activity-blend-org">
                           Organization
