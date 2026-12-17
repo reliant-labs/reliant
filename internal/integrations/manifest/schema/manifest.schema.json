@@ -1536,6 +1536,18 @@
             }
           ],
           "description": "Param is the agent-facing property that names the attachment. Default \"attachment_id\"."
+        },
+        "path_param": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "PathParam, when set, is a second agent-facing property beside `param` that names a file on the chat's machine instead of a chat attachment: an absolute path, or one relative to the chat's workspace. The agent passes exactly one of the two, so neither is required on its own (the vendor property's place in `required` is dropped). The executor reads the file through the chat's daemon, under the same cap and encoding, fills `filename` and `mime_type` from its name, and drops `path_param`. Empty: only attachment ids are taken."
         }
       },
       "type": "object"

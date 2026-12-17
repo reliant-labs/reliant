@@ -114,9 +114,11 @@ connection:
 #                                 trash_* and mark_*_spam, which are exposed.
 #
 # Attachments by reference: the tools that send or draft mail take each
-# attachment's chat attachment_id where Google takes the base64 content, and
-# the executor reads the bytes server-side (params.from_attachment), so file
-# contents never pass through the model. Reading is attachment.get below:
+# attachment as a chat attachment_id or as the path of a file on the chat's
+# machine where Google takes the base64 content, and the executor reads the
+# bytes itself (params.from_attachment: the attachment from the database, the
+# file through the chat's daemon), so file contents never pass through the
+# model. Reading is attachment.get below:
 # Google's server has no tool that downloads an attachment.
 #
 # Scopes: Google's server needs gmail.readonly, gmail.compose and
@@ -140,7 +142,7 @@ mcp:
     send_message:
       params: &attachment_params
         attachments[].content:
-          from_attachment: { param: attachment_id, filename: filename, mime_type: mimeType }
+          from_attachment: { param: attachment_id, path_param: path, filename: filename, mime_type: mimeType }
     create_draft:
       params: *attachment_params
     update_draft:

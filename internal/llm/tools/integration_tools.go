@@ -449,6 +449,8 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		// The chat's owner's attachments, never the request identity's:
 		// ForChat reads the owner from the chat at call time.
 		Attachments: chatattach.ForChat(t.attachments, rc.ChatID),
+		// The chat's machine, for a param that names a file by path.
+		Files: integrationFiles(rc),
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {

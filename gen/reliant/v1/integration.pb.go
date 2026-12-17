@@ -578,7 +578,16 @@ type McpAttachmentParam struct {
 	Encoding string `protobuf:"bytes,4,opt,name=encoding,proto3" json:"encoding,omitempty"`
 	// MaxBytes caps one attachment's size before encoding: 1..26214400
 	// (25 MiB), default 26214400.
-	MaxBytes      int64 `protobuf:"varint,5,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	MaxBytes int64 `protobuf:"varint,5,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	// PathParam, when set, is a second agent-facing property beside `param`
+	// that names a file on the chat's machine instead of a chat attachment:
+	// an absolute path, or one relative to the chat's workspace. The agent
+	// passes exactly one of the two, so neither is required on its own (the
+	// vendor property's place in `required` is dropped). The executor reads
+	// the file through the chat's daemon, under the same cap and encoding,
+	// fills `filename` and `mime_type` from its name, and drops `path_param`.
+	// Empty: only attachment ids are taken.
+	PathParam     string `protobuf:"bytes,6,opt,name=path_param,json=pathParam,proto3" json:"path_param,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -646,6 +655,13 @@ func (x *McpAttachmentParam) GetMaxBytes() int64 {
 		return x.MaxBytes
 	}
 	return 0
+}
+
+func (x *McpAttachmentParam) GetPathParam() string {
+	if x != nil {
+		return x.PathParam
+	}
+	return ""
 }
 
 // McpToolSnapshot is one tool as the vendor's tools/list described it.
@@ -3561,13 +3577,15 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\b_mutates\"g\n" +
 	"\x10McpParamOverride\x12I\n" +
 	"\x0ffrom_attachment\x18\x01 \x01(\v2\x1e.reliant.v1.McpAttachmentParamH\x00R\x0efromAttachmentB\b\n" +
-	"\x06source\"\x9c\x01\n" +
+	"\x06source\"\xbb\x01\n" +
 	"\x12McpAttachmentParam\x12\x14\n" +
 	"\x05param\x18\x01 \x01(\tR\x05param\x12\x1a\n" +
 	"\bfilename\x18\x02 \x01(\tR\bfilename\x12\x1b\n" +
 	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1a\n" +
 	"\bencoding\x18\x04 \x01(\tR\bencoding\x12\x1b\n" +
-	"\tmax_bytes\x18\x05 \x01(\x03R\bmaxBytes\"\x99\x02\n" +
+	"\tmax_bytes\x18\x05 \x01(\x03R\bmaxBytes\x12\x1d\n" +
+	"\n" +
+	"path_param\x18\x06 \x01(\tR\tpathParam\"\x99\x02\n" +
 	"\x0fMcpToolSnapshot\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +

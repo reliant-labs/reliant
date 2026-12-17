@@ -157,6 +157,15 @@ message McpAttachmentParam {
   // MaxBytes caps one attachment's size before encoding: 1..26214400
   // (25 MiB), default 26214400.
   int64 max_bytes = 5;
+  // PathParam, when set, is a second agent-facing property beside `param`
+  // that names a file on the chat's machine instead of a chat attachment:
+  // an absolute path, or one relative to the chat's workspace. The agent
+  // passes exactly one of the two, so neither is required on its own (the
+  // vendor property's place in `required` is dropped). The executor reads
+  // the file through the chat's daemon, under the same cap and encoding,
+  // fills `filename` and `mime_type` from its name, and drops `path_param`.
+  // Empty: only attachment ids are taken.
+  string path_param = 6;
 }
 
 // McpToolSnapshot is one tool as the vendor's tools/list described it.

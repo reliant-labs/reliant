@@ -1282,8 +1282,14 @@ under semver v1.
     chat's owner, under read_attachment's access rule.
   - go:mcp then writes the encoded bytes and fills the filename and MIME siblings when they are
     empty.
-- There is a 25 MiB budget per call.
-- The replay hash covers the agent's ids, not the bytes.
+- An optional `path_param` adds a second agent property beside `attachment_id` that names a file on
+  the chat's machine (Gmail: `attachments[].path`). The agent passes one of the two, so the vendor
+  property leaves `required`. go:mcp reads the file through `httpaction.CallSite.Files`, which the
+  agent tool binds to the chat's daemon (the servers never see the user's disk), under the daemon's
+  per-chat path policy. A call with no daemon (a machineless workflow) refuses a path and points at
+  `attachment_id`.
+- There is a 25 MiB budget per call, shared by attachments and files.
+- The replay hash covers the agent's ids and paths, not the bytes; a replay reads a path again.
 - Rejected alternatives:
   - Gmail-specific code in mcpaction would not generalise to the next vendor that takes bytes.
   - A Reliant-side wrapper action per send tool would duplicate the vendor schemas and drift from

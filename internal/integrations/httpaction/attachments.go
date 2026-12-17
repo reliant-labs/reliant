@@ -34,6 +34,24 @@ var (
 	// ErrAttachmentNotFound: no attachment with that id that the call's user
 	// may read.
 	ErrAttachmentNotFound = errors.New("attachment not found")
-	// ErrAttachmentTooLarge: the attachment is over the caller's cap.
+	// ErrAttachmentTooLarge: the attachment (or file) is over the caller's
+	// cap.
 	ErrAttachmentTooLarge = errors.New("attachment too large")
+	// ErrFileNotFound: no file at that path, or the path is a directory.
+	ErrFileNotFound = errors.New("file not found")
 )
+
+// Files reads files on the machine a call's chat works on, for an integration
+// param that takes a file path in place of an attachment id
+// (McpAttachmentParam.path_param). The servers never see a user's disk: an
+// implementation reads through the chat's daemon, resolves a relative path
+// against the chat's workspace, and is held to the daemon's per-chat path
+// policy. The bytes go to the vendor and never through the model.
+type Files interface {
+	// Read returns a file's bytes, with its base name and the media type
+	// its extension names. A missing path, or a directory, is
+	// ErrFileNotFound; a file over maxBytes is ErrAttachmentTooLarge
+	// (maxBytes <= 0 means no cap). Any other error is the daemon's
+	// refusal or failure, worded for the agent.
+	Read(ctx context.Context, path string, maxBytes int64) (*AttachmentFile, error)
+}
