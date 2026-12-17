@@ -51,6 +51,13 @@ func (c *checker) checkGraph(g graph, slotBound bool) {
 			c.checkCredentialsNoneSignIns(path, cmd, model.GetRunArgs(n).GetCredentials())
 		case model.NodeTypeAskQuestion:
 			c.checkAskQuestionType(path, n)
+			if slotBound {
+				c.checkGateBounded(path, n, "")
+			}
+		case model.NodeTypeApproval:
+			if slotBound {
+				c.checkGateBounded(path, n, "")
+			}
 		case model.NodeTypeAction:
 			c.checkApprovalDecider(path, n)
 			if !g.onFailure && !c.reads.reads(id, "is_error") {
@@ -150,10 +157,13 @@ func (c *checker) checkChildBounded(path string, node *reliantv1.Node) {
 		for _, g := range graphsOf(child) {
 			for _, n := range g.wf.GetNodes() {
 				where := via + " → " + g.prefix + n.GetId()
-				// Approvals and questions are not here: max_running bounds only
-				// trigger-launched runs, which are unattended, and an
-				// unattended run's human gates resolve at once.
+				// An approval or question waits only when it opts in with
+				// when_unattended: max_running bounds only trigger-launched
+				// runs, which are unattended, and there a gate otherwise
+				// resolves at once (checkGateBounded).
 				switch n.GetType() {
+				case model.NodeTypeApproval, model.NodeTypeAskQuestion:
+					c.checkGateBounded(path, n, where)
 				case model.NodeTypeRun:
 					if !model.CelStringIsSet(n.GetTimeout()) {
 						c.add(RuleSlotUnboundedWait, path, fmt.Sprintf("the child's run node %s has no timeout, and this workflow's max_running slot is held while it runs", where),
@@ -184,6 +194,29 @@ func (c *checker) checkChildBounded(path string, node *reliantv1.Node) {
 		}
 	}
 	walk(ref, ref, node)
+}
+
+// checkGateBounded: in a slot-bounded workflow (or its child, named by
+// where), an approval or waiting ask_question that opts into
+// when_unattended: wait holds the run's max_running slot while the
+// automation's owner decides, so its timeout is its only bound. Validation
+// requires that timeout, and caps it at model.MaxUnattendedWait; this names
+// the slot when it is missing. A gate that resolves when unattended (the
+// default), or an async question, never waits in a trigger-launched run.
+func (c *checker) checkGateBounded(path string, n *reliantv1.Node, where string) {
+	whenUnattended, timeout := model.HumanGateWhenUnattended(n)
+	if q := model.GetAskQuestionArgs(n); q != nil && !model.CelBoolIsExpr(q.GetAsync()) && model.CelBoolValue(q.GetAsync()) {
+		return
+	}
+	waits := model.CelStringIsExpr(whenUnattended) || model.WaitsWhenUnattended(model.CelStringValue(whenUnattended))
+	if !waits || model.CelStringIsSet(timeout) {
+		return
+	}
+	msg := "this " + n.GetType() + " waits for a person in an automation's run (when_unattended: wait) with no timeout, holding this workflow's max_running slot until someone decides"
+	if where != "" {
+		msg = fmt.Sprintf("the child's %s %s waits for a person in an automation's run (when_unattended: wait) with no timeout, holding this workflow's max_running slot until someone decides", n.GetType(), where)
+	}
+	c.add(RuleSlotUnboundedWait, path, msg, "set args.timeout (at most 168h); when it runs out the gate resolves not approved")
 }
 
 // optInBoundPattern is a loop bound its workflow's caller switches on: `inputs.X

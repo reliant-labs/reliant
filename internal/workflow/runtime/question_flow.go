@@ -25,6 +25,14 @@ type askQuestionExecution struct {
 	NodePath   string
 	Metadata   string
 	Unattended bool
+	// TimeoutStr is the node's timeout arg, evaluated; empty waits
+	// defaultQuestionTimeout.
+	TimeoutStr string
+	// WaitWhenUnattended is the node's when_unattended: wait: in an
+	// unattended run the question is asked of the run owner and waited on,
+	// up to its timeout, instead of resolving at once with no answer. Absent
+	// (false) in every history recorded before it.
+	WaitWhenUnattended bool
 	// Async, Key, Mode and WithdrawReason are the node's async args
 	// (question_async_flow.go).
 	Async          bool
@@ -46,6 +54,8 @@ func askQuestionExecutionArgs(exec askQuestionExecution, evalResult *reliantv1.N
 	exec.Key = strings.TrimSpace(model.CelStringValue(args.GetKey()))
 	exec.Mode = strings.TrimSpace(model.CelStringValue(args.GetMode()))
 	exec.WithdrawReason = model.CelStringValue(args.GetWithdrawReason())
+	exec.TimeoutStr = strings.TrimSpace(model.CelStringValue(args.GetTimeout()))
+	exec.WaitWhenUnattended = model.WaitsWhenUnattended(model.CelStringValue(args.GetWhenUnattended()))
 	return exec
 }
 
@@ -74,8 +84,20 @@ func autoResolveUnattendedQuestion() map[string]interface{} {
 	}
 }
 
+// defaultQuestionTimeout is how long a waiting ask_question waits for an
+// answer when its node sets no timeout.
+const defaultQuestionTimeout = 24 * time.Hour
+
 func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecution) (map[string]interface{}, error) {
-	const questionTimeout = 24 * time.Hour
+	questionTimeout := defaultQuestionTimeout
+	if input.TimeoutStr != "" {
+		if parsed, err := time.ParseDuration(input.TimeoutStr); err == nil {
+			questionTimeout = parsed
+		}
+	}
+	if input.Unattended && input.WaitWhenUnattended {
+		questionTimeout = capUnattendedWait(questionTimeout, input.Logger, input.StepID)
+	}
 
 	// Async: post the question and complete at once, attended or not.
 	if input.Async && askQuestionIsAsync(ctx) {
@@ -84,7 +106,11 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 
 	// Unattended: never create the questions row, never wait. There is nobody to
 	// ask, so a pending row would only be a gate that can never be lifted.
-	if input.Unattended {
+	//
+	// Unless the node opted in with when_unattended: wait: then the question
+	// goes to the run owner (the automation's owner) like an attended one,
+	// with the same command sequence, and waits up to its timeout.
+	if input.Unattended && !input.WaitWhenUnattended {
 		input.Logger.Info("[Unattended] ask_question auto-resolved with no answer",
 			"stepID", input.StepID,
 			"loopNodeID", input.LoopNodeID,

@@ -3,8 +3,12 @@ package runtime
 
 import (
 	"strings"
+	"time"
+
+	"go.temporal.io/sdk/log"
 
 	"github.com/reliant-labs/reliant/internal/askuser"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 // Unattended runs: no human is at the keyboard.
@@ -30,6 +34,14 @@ import (
 // executeAskUserInline (the ask_user tool) and executeAskQuestionSignalFlow (the
 // ask_question node). Neither fabricates an answer, and neither writes a
 // questions row.
+//
+// The one exception is a human gate NODE (approval, waiting ask_question)
+// whose author opted in with when_unattended: wait. "Nobody is at the
+// keyboard now" is true of every unattended run, but "nobody can ever decide"
+// is not: the automation's owner has an Inbox. Such a gate asks them, waits up
+// to its required timeout (capUnattendedWait), and resolves not-approved / no
+// answer when it runs out. The flag itself stays monotone; ask_user and the
+// tools that refuse unattended runs are unchanged.
 const (
 	// InputKeyUnattended is the workflow input name.
 	InputKeyUnattended = "unattended"
@@ -122,4 +134,17 @@ func unattendedAskUserTaskResponse(md *askuser.Metadata) string {
 		"that statement is the only record that the task was skipped rather than done by a person, so do not skip it. " +
 		"Then continue. Do not call ask_user again in this run; it will keep coming back here.")
 	return b.String()
+}
+
+// capUnattendedWait bounds how long a human gate that opted into
+// when_unattended: wait holds an unattended run (and its max_running slot).
+// Validation refuses a literal timeout above model.MaxUnattendedWait; this
+// caps one a template chose.
+func capUnattendedWait(timeout time.Duration, logger log.Logger, stepID string) time.Duration {
+	if timeout > model.MaxUnattendedWait {
+		logger.Warn("[Unattended] gate timeout capped", "stepID", stepID,
+			"timeout", timeout, "cap", model.MaxUnattendedWait)
+		return model.MaxUnattendedWait
+	}
+	return timeout
 }

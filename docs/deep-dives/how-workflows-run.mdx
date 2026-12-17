@@ -196,11 +196,11 @@ Workers hold no state of their own. When one restarts, another worker replays th
 
 **One execution per run.** Sub-workflows, loop bodies and spawned sub-agents run inside the parent's execution. Cancelling, pausing and replaying a run then covers everything it started, with no separate executions to track down. The cost is history size. A very long run hands off to a fresh execution when its history passes about 10,000 events or 10 MB, and rebuilds its conversation from the saved thread.
 
-**No fabricated answers in unattended runs.** When nobody is watching, as in an [automation](/automations/overview#unattended-by-design), an approval resolves at once with `status: unattended` and a question resolves with no answer. Neither is recorded as a decision. Gate on `status == 'approved'` and an unattended run takes the not-approved branch. The alternative, auto-approving, would let an automation approve itself.
+**No fabricated answers in unattended runs.** When nobody is watching, as in an [automation](/automations/overview#unattended-by-design), an approval resolves at once with `status: unattended` and a question resolves with no answer. Neither is recorded as a decision. Gate on `status == 'approved'` and an unattended run takes the not-approved branch. The alternative, auto-approving, would let an automation approve itself. A step that must have a person's decision even in an automation sets `when_unattended: wait`: it then asks the automation's owner and waits up to its `timeout`, and no decision is `status: timeout`, still not approved ([Require human approval](/guides/workflows/require-human-approval)).
 
 ## Limits and what it does not do
 
-- **An approval in an automation is not a gate.** It resolves immediately as `unattended`. To have a person decide something an automation proposes, put the decision outside the run: a pull request a person merges, or an issue a person labels.
+- **An approval in an automation is not a gate unless it opts in.** By default it resolves immediately as `unattended`. With `when_unattended: wait` and a `timeout` it waits for the automation's owner, holding the run (and its `max_running` slot) until they decide or the timeout passes.
 - **The approval timer defaults to one hour**, and a question's is a fixed 24 hours. A run that should wait longer for a person needs an explicit `timeout:` on the approval.
 - **A loop has no built-in iteration cap.** The bound is whatever your `while` says. Lint warns when a `while` never reads `iter.iteration` ([loop-unbounded](/workflows/lint#loop-unbounded)).
 - **A branch with no matching case and no default ends quietly.** Lint warns ([edge-no-default](/workflows/lint#edge-no-default)).

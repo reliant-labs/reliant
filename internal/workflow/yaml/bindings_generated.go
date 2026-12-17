@@ -69,8 +69,9 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 		oneofFieldName: "approval",
 		isStructural:   false,
 		argFieldKeys: map[string]struct{}{
-			"timeout": {},
-			"title":   {},
+			"timeout":         {},
+			"title":           {},
+			"when_unattended": {},
 		},
 	},
 	"ask_question": {
@@ -81,6 +82,8 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 			"key":             {},
 			"metadata":        {},
 			"mode":            {},
+			"timeout":         {},
+			"when_unattended": {},
 			"withdraw_reason": {},
 		},
 	},

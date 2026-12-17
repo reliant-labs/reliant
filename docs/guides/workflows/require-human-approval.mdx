@@ -103,9 +103,30 @@ An approval is a workflow node, so you can test every branch with scenarios befo
     | `approved` | A person approved. |
     | `denied` | A person denied. |
     | `timeout` | Nobody decided within `timeout`. With no `timeout`, or one that is not a valid Go duration, the node waits one hour. |
-    | `unattended` | The run was started by an automation, so nobody can answer. The node resolves at once without a decision ([Unattended by design](/automations/overview#unattended-by-design)). |
+    | `unattended` | The run was started by an automation, so nobody is watching, and the approval does not set `when_unattended: wait`. The node resolves at once without a decision ([Unattended by design](/automations/overview#unattended-by-design)). |
 
     Always gate on `== 'approved'`, never on `!= 'denied'`. That way a timeout or an unattended run can never apply the change. `undecided` declares `outcome: failure`, so those runs show as failed in **Workflows → Runs**.
+  </Step>
+
+  <Step title="Let an automation's run wait for you">
+    By default an approval in a run an automation started resolves at once as `unattended`. To make the automation wait for a person instead, set `when_unattended: wait` and a `timeout`:
+
+    ```yaml
+          - id: approve
+            type: approval
+            args:
+              title: Apply the change the agent proposed?
+              timeout: 24h              # required with wait, at most 168h (7 days)
+              when_unattended: wait     # default: resolve
+    ```
+
+    In a run an automation started, the approval goes to the automation's owner: it is in their [Inbox](/automations/overview#the-inbox), and the run fires its `blocked` workflow event, so the Slack or SMS message in the last step reaches them too. The run waits until someone decides or the `timeout` runs out. A timeout resolves as `timeout`, which the `== 'approved'` gate treats as not approved, so nothing is applied. The same people can decide as for any approval ([who can decide an approval](/automations/overview#who-can-decide-an-approval)).
+
+    While it waits, the run keeps its slot of the workflow's `concurrency.max_running`, so later firings queue behind it until the decision or the timeout. That is why `wait` needs a `timeout`: validation refuses `when_unattended: wait` without one, or with one over 168h. A run someone started by hand ignores `when_unattended`.
+
+    `ask_question` takes the same `when_unattended` and `timeout` (its `timeout` defaults to 24h). An unanswered question resolves with no answer: `has_feedback` is `false` and `response` is empty. An `async: true` question never waits, so it takes neither.
+
+    To test the automation's path, a scenario sets `inputs: {unattended: true}` and mocks the approval's `status` as for any other run.
   </Step>
 
   <Step title="Test approve and deny with scenarios">
@@ -253,8 +274,9 @@ Declaring `permissions: [approvals:decide]` or suppressing a lint finding does n
 
 ## What this does not do
 
-- Automation runs never wait for approval. They resolve as `unattended`, so a gated change in a triggered workflow is never applied. Notify someone instead, and have them start the run.
-- An approval node carries only a `title` and a `timeout`. Put the details the approver needs in the run, before the gate.
+- An automation's run waits for approval only when the approval sets `when_unattended: wait`. Without it, the approval resolves as `unattended` and a gated change in a triggered workflow is never applied.
+- A waiting approval in an automation's run asks the automation's owner. It cannot name other approvers.
+- An approval node carries only a `title`, a `timeout` and `when_unattended`. Put the details the approver needs in the run, before the gate.
 - The built-in agent's `manual` mode asks before every tool call. An approval node asks once, at the point you choose.
 
 ## Troubleshooting

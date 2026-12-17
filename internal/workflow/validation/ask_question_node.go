@@ -15,7 +15,8 @@ const askQuestionMaxKeyLen = 256
 
 // validateAskQuestionNode checks an ask_question node's async args: mode is
 // ask, get or withdraw; get and withdraw need a key; key and withdraw_reason
-// mean something only with async. Only literals are judged here; a templated
+// mean something only with async; timeout and when_unattended only without
+// it (validateWhenUnattended). Only literals are judged here; a templated
 // mode or key is checked when the node runs.
 func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Result) {
 	args := node.GetAskQuestion()
@@ -24,6 +25,26 @@ func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Re
 	}
 	async := args.GetAsync()
 	asyncLiteralFalse := !model.CelBoolIsExpr(async) && !model.CelBoolValue(async)
+
+	// timeout and when_unattended bound a wait, and an async question never
+	// waits.
+	if askQuestionIsAsync(node) {
+		for _, f := range []struct {
+			field string
+			set   bool
+		}{
+			{"timeout", model.CelStringIsSet(args.GetTimeout())},
+			{"when_unattended", model.CelStringIsSet(args.GetWhenUnattended())},
+		} {
+			if f.set {
+				result.AddErrorWithSuggestion(CategoryStructure, nodePath, f.field,
+					f.field+" applies only to a waiting ask_question; an async one never waits (it works in an automation's run as it is)",
+					"remove it, or drop async: true to wait for the answer")
+			}
+		}
+	} else {
+		validateWhenUnattended(args.GetWhenUnattended(), args.GetTimeout(), nodePath, result)
+	}
 
 	hasKey := model.CelStringIsSet(args.GetKey())
 	mode := ""

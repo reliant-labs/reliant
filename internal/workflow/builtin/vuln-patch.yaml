@@ -80,7 +80,9 @@ inputs:
     default: false
     description: >-
       Ask a person to approve before the pull request opens when the agent changed files other than dependency
-      manifests and lockfiles (go.mod, package.json, a Dockerfile, …). Off: the verify gate alone decides.
+      manifests and lockfiles (go.mod, package.json, a Dockerfile, …). In a run the trigger started, the
+      automation's owner is asked in their Inbox, and no decision within 72 hours opens nothing. Off: the verify
+      gate alone decides.
   skip_if_open:
     type: boolean
     default: false
@@ -480,13 +482,16 @@ nodes:
         Why it is not opened:
         {{ nodes.fix.reasons.map(r, '- ' + r).join('\n') }}{{ nodes.fix.verify_tail != '' ? '\n\nVerify output (tail):\n```\n' + nodes.fix.verify_tail + '\n```' : '' }}
 
-  # Opt-in: a person approves an agent fix that reached beyond the dependency manifests.
+  # Opt-in: a person approves an agent fix that reached beyond the dependency manifests. In a run the
+  # new-vulnerability trigger started, the approval goes to the automation's owner (their Inbox) and waits
+  # for them too; 72h with no decision is not approved, and opens nothing.
   - id: approve
     type: approval
     condition: "inputs.approve_code_changes == true && nodes.?fix.passed.orValue(false) == true && size(nodes.fix.code_files) > 0"
     args:
       title: "Open the vulnerability patch PR? The agent also changed {{ nodes.fix.code_files.join(', ') }}"
       timeout: 72h
+      when_unattended: wait
 
   - id: denied
     type: save_message

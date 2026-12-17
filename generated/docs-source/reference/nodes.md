@@ -175,6 +175,7 @@ Pause workflow execution for user approval
 |-------|------|----------|---------|-------------|
 | `title` | string | No | - | What the approver is asked to decide, shown as the approval's title |
 | `timeout` | string | No | - | How long to wait for a decision before the step times out |
+| `when_unattended` | string | No | resolve | In a run an automation started: resolve (default) completes at once with status unattended, asking nobody; wait asks the automation's owner in their Inbox and waits for a decision up to timeout (required with wait, at most 168h). A wait that times out is status timeout, never approved (enum: resolve\|wait) |
 
 ### Outputs
 
@@ -203,6 +204,8 @@ Pause workflow execution to ask the user a question
 | `key` | string | No | - | With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key |
 | `mode` | string | No | ask | With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key (enum: ask\|get\|withdraw) |
 | `withdraw_reason` | string | No | - | With mode withdraw: why the question no longer needs an answer, shown on its card |
+| `timeout` | string | No | - | How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h |
+| `when_unattended` | string | No | resolve | In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits (enum: resolve\|wait) |
 
 ### Outputs
 
