@@ -125,7 +125,7 @@ export function ProjectFilter({ apps, only, onChange }: { apps: readonly Several
           onClick={() => onChange(only === candidate.app ? undefined : candidate.app)}
           data-testid={`project-filter-${candidate.app}`}
         >
-          <ProjectMark name={candidate.name} />
+          <ProjectMark name={candidate.name} id={candidate.key} />
           {candidate.name}
         </button>
       ))}
