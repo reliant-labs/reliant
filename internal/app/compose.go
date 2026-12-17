@@ -153,6 +153,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runlimit"
@@ -296,6 +297,13 @@ func (g *Graph) newDaemonChain() (*grpcserver.DaemonChain, error) {
 }
 
 func (g *Graph) newDaemonListener() (*grpcserver.DaemonListener, error) {
+	// The public /healthz answers from the process's readiness: its probe
+	// surface's /readyz, asked in process. Its parts, not g.Probes itself:
+	// a node handed g.Probes reads to forge as the one serving the probes.
+	var readiness publichealth.Check
+	if g.Probes != nil {
+		readiness = publichealth.ReadinessCheck(g.Probes.Drainer, g.Probes.ReadyChecks)
+	}
 	return NewDaemonListener(DaemonListenerDeps{
 		Gateway: g.GatewayConfig,
 		TLS:     g.TLSFiles(),
@@ -305,7 +313,8 @@ func (g *Graph) newDaemonListener() (*grpcserver.DaemonListener, error) {
 		// Every request's context carries membership (authz).
 		Membership: g.OrgResolver(),
 		// ... and the org policy resolver beside it (orgpolicy).
-		Policies: g.OrgPolicyResolver(),
+		Policies:  g.OrgPolicyResolver(),
+		Readiness: readiness,
 	})
 }
 
@@ -961,6 +970,7 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Membership:   g.OrgResolver(),
 		GtmAssets:    g.GtmAssets(),
 		Gate:         g.FeatureGate(),
+		Temporal:     g.TemporalClient(),
 	})
 }
 

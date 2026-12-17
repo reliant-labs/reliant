@@ -71,6 +71,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/readguard"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -336,6 +337,8 @@ type HTTPRoutesDeps struct {
 	GtmAssets *GtmAssets
 	// Gate is the GTM entitlement a relayed write's uploader must hold.
 	Gate featuregate.Gate
+	// Temporal is what /health/workflows checks; nil answers 503.
+	Temporal *TemporalClient
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -373,7 +376,20 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
 		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 	})
+}
+
+// workflowHealthHandler is the status page's /health/workflows: healthy when
+// the Temporal frontend answers and a worker polls the shared task queue the
+// workers serve (v2workflow.SharedTaskQueue; no production worker sets a
+// suffix) for workflow and activity tasks. No Temporal client answers 503.
+func workflowHealthHandler(t *TemporalClient) http.Handler {
+	var c temporal.QueueHealthChecker
+	if t != nil && t.Client != nil {
+		c = t.Client
+	}
+	return publichealth.New(publichealth.WorkflowsConfig(c, v2workflow.SharedTaskQueue))
 }
 
 // gtmAssetRelayHandler is the API server's half of the worker's GTM asset
