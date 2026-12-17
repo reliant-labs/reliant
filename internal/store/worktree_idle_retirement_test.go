@@ -75,7 +75,7 @@ func TestArchiveRecoverableIdleExcludesSpawnedThreadAndPausedRuns(t *testing.T) 
 			child := &core.Worktree{ID: "child-b", ProjectID: storetest.SeedProjectID, Name: "child-b", Path: "/tmp/child-b", Branch: "child"}
 			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
 			// The run on the spawned thread (newWorkflow's thread is its id).
-			require.NoError(t, env.Repo.CreateWorkflow(ctx, newWorkflow("child", chat.ID, nil, status, time.Now())))
+			require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, newWorkflow("child", chat.ID, nil, status, time.Now())))
 			mustExecConv(t, env, `INSERT INTO threads (id,chat_id,created_at,origin,status,worktree_id) VALUES ('child',$1,NOW(),'spawn',2,$2)`, chat.ID, child.ID)
 			ok, err := store.ArchiveRecoverableIdleWorktree(ctx, env.ORM, child.ID, time.Now().Add(time.Hour))
 			require.NoError(t, err)

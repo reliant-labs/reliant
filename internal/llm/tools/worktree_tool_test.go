@@ -691,7 +691,7 @@ func (f *worktreeToolFixture) bindSubAgent(t *testing.T, wt *db.Worktree, runs .
 	require.NoError(t, err)
 	for i, status := range runs {
 		id := uuid.NewString()
-		require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: id, ChatID: f.chatID, WorkflowName: "builtin://agent",
 			Thread: threadID, Status: status, CreatedAt: at.Add(time.Duration(i) * time.Minute),
 		}))
