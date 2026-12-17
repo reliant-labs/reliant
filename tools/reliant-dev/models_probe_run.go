@@ -497,7 +497,6 @@ environment. Cost is a handful of tiny prompts per cell.`,
 
 			var jobs []func() probeOutcome
 			for _, c := range cells {
-				c := c
 				jobs = append(jobs, func() probeOutcome { return runProbeCell(ctx, userID, c, timeout) })
 			}
 			// Local models serve one request at a time on most machines, so the
@@ -506,7 +505,6 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if len(localCells) > 0 {
 				var localJobs []func() probeOutcome
 				for _, c := range localCells {
-					c := c
 					localJobs = append(localJobs, func() probeOutcome {
 						return runLocalCell(ctx, userID, c, localWindows[c.Model], localSpec, timeout)
 					})
@@ -516,7 +514,6 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if len(imageCells) > 0 {
 				var imgJobs []func() probeOutcome
 				for _, c := range imageCells {
-					c := c
 					imgJobs = append(imgJobs, func() probeOutcome { return runImageCell(ctx, userID, c, timeout) })
 				}
 				outcomes = append(outcomes, runJobs(imgJobs, 1, cmd)...)

@@ -133,7 +133,6 @@ func TestViewerExpandsStubInputsButNeverResults(t *testing.T) {
 	assert.Equal(t, f.Transcript.DoneInput, bodies.Msg.GetBodies()[0].GetInput(), "the viewer expands the whole input")
 	assert.Equal(t, []string{f.Transcript.ResultBlockID}, bodies.Msg.GetNotFound(), "a tool result is never a viewer's")
 	for _, full := range []bool{false, true} {
-		full := full
 		got, err := svc.GetContentBlockBodies(f.Viewer, connect.NewRequest(&reliantv1.GetContentBlockBodiesRequest{
 			ChatId: f.ChatID, BlockIds: []string{f.Transcript.ResultBlockID}, Full: &full,
 		}))
@@ -174,7 +173,6 @@ func TestViewerNeverReadsAHiddenMessage(t *testing.T) {
 	}
 
 	for _, full := range []bool{false, true} {
-		full := full
 		got, err := svc.GetContentBlockBodies(f.Viewer, connect.NewRequest(&reliantv1.GetContentBlockBodiesRequest{
 			ChatId: f.ChatID, BlockIds: []string{hidden.BlockID}, Full: &full,
 		}))
