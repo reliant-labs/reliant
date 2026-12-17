@@ -13,7 +13,9 @@
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), the tool-call rows
 // (tool_calls.go), the attachments (attachments.go), what a user hides
-// (visibility.go) and the question by id (questions.go).
+// (visibility.go), the question by id (questions.go), and the machine
+// registry: the daemons rows and their attachment leases, writes included
+// (daemons.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -39,11 +41,13 @@ var ErrNoDatabase = errors.New("rowreads: no database")
 // Reads is the by-id row reads over one database handle. The zero value reads
 // nothing.
 type Reads struct {
-	daemons   store.DaemonExtStore
-	repos     store.RepoExtStore
-	threads   store.ThreadExtStore
-	projects  store.ProjectExtStore
-	worktrees store.WorktreeExtStore
+	daemons store.DaemonExtStore
+	// attachments serves the daemons' attachment leases (daemons.go).
+	attachments store.DaemonAttachmentExtStore
+	repos       store.RepoExtStore
+	threads     store.ThreadExtStore
+	projects    store.ProjectExtStore
+	worktrees   store.WorktreeExtStore
 	// forgeApps serves the forge apps recorded in a project's repos (repos.go).
 	forgeApps store.RepoForgeAppExtStore
 	// triggerEvents serves the trigger_events ledger rows (trigger_events.go).
@@ -55,12 +59,12 @@ type Reads struct {
 	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
 	toolCalls       store.ToolCallExtStore
 	toolCallResults store.ToolCallResultExtStore
-	// attachments, visibility, itemDefaults and questions serve
+	// fileAttachments, visibility, itemDefaults and questions serve
 	// attachments.go, visibility.go and questions.go.
-	attachments  store.AttachmentExtStore
-	visibility   store.VisibilityOverrideExtStore
-	itemDefaults store.ItemDefaultExtStore
-	questions    store.QuestionExtStore
+	fileAttachments store.AttachmentExtStore
+	visibility      store.VisibilityOverrideExtStore
+	itemDefaults    store.ItemDefaultExtStore
+	questions       store.QuestionExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -72,7 +76,7 @@ func New(db orm.Context) Reads {
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
-		attachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
+		attachments: store.NewDaemonAttachmentExtStore(db), fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db)}
 }
 

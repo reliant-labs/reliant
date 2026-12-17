@@ -16,24 +16,24 @@ import (
 
 // CreateAttachment stores a new attachment (store.InsertAttachment).
 func (r Reads) CreateAttachment(ctx context.Context, attachment *core.Attachment) error {
-	if r.attachments == nil {
+	if r.fileAttachments == nil {
 		return ErrNoDatabase
 	}
-	return r.attachments.InsertAttachment(ctx, attachment)
+	return r.fileAttachments.InsertAttachment(ctx, attachment)
 }
 
 // GetAttachment reads an attachment, or (nil, nil) when there is none.
 func (r Reads) GetAttachment(ctx context.Context, id string) (*core.Attachment, error) {
-	if r.attachments == nil {
+	if r.fileAttachments == nil {
 		return nil, ErrNoDatabase
 	}
-	return r.attachments.GetAttachment(ctx, id)
+	return r.fileAttachments.GetAttachment(ctx, id)
 }
 
 // GetAttachmentsByIDs reads the attachments among ids that exist.
 func (r Reads) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*core.Attachment, error) {
-	if r.attachments == nil {
+	if r.fileAttachments == nil {
 		return nil, ErrNoDatabase
 	}
-	return r.attachments.GetAttachmentsByIDs(ctx, ids)
+	return r.fileAttachments.GetAttachmentsByIDs(ctx, ids)
 }

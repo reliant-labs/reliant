@@ -116,10 +116,16 @@ type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
-// Cards writes and closes the access request's card. *db.Repo satisfies it.
-type Cards interface {
+// ApprovalWriter raises and resolves the card, announcing the chat activity
+// it changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
 	CreateApproval(ctx context.Context, approval *core.Approval) error
 	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error
+}
+
+// Cards marks the card's chat unread and announces the card on its feed.
+// *db.Repo satisfies it.
+type Cards interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
@@ -130,8 +136,9 @@ type ApprovalLookup interface {
 	GetApprovalByEntityID(ctx context.Context, entityID string) (*core.Approval, error)
 }
 
-// Deps are the collaborators. Cards and Approvals are optional: without them
-// no card is raised or closed (the request itself is unaffected).
+// Deps are the collaborators. Cards, ApprovalWrites and Approvals are
+// optional: without them no card is raised or closed (the request itself is
+// unaffected).
 type Deps struct {
 	Connections ConnectionStore
 	Grants      GrantStore
@@ -146,6 +153,8 @@ type Deps struct {
 	Tx     Tx
 	// forge:optional-dep
 	Cards Cards
+	// forge:optional-dep
+	ApprovalWrites ApprovalWriter
 	// forge:optional-dep
 	Approvals ApprovalLookup
 	// forge:optional-dep
