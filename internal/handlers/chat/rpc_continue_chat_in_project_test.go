@@ -8,6 +8,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -105,7 +106,7 @@ func TestContinueChatInProjectRejectsInheritedHistory(t *testing.T) {
 	require.NoError(t, err)
 	parent, err := f.service.deps.Writer.SaveMessageToThread(f.ctx, parentID, parentID, int32(pb.MessageRole_MESSAGE_ROLE_USER), "inherited", &parentID, nil, nil)
 	require.NoError(t, err)
-	sourceWindow, err := f.repo.GetLatestContextWindow(f.ctx, sourceID)
+	sourceWindow, err := store.GetLatestContextWindow(f.ctx, f.repo.ORM(), sourceID)
 	require.NoError(t, err)
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE context_windows SET parent_context_window_id = ?, fork_at_message_id = ? WHERE id = ?`, parent.ContextWindowID, parent.ID, sourceWindow.ID).Exec(f.ctx)
 	require.NoError(t, err)

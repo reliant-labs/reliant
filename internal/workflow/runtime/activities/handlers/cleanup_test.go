@@ -88,7 +88,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create context window
 	contextWindowID := threadID + ":0"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:       contextWindowID,
 		ThreadID: threadID,
 		Sequence: 0,
