@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 )
 
 // testdata/platform is a miniature repository root for reliant_cloud: a
@@ -79,11 +81,12 @@ func TestPlatformFragmentMapsTheProto(t *testing.T) {
 		"name: verdict",
 		"example: pass",
 		"type: project",
-		// not delivered yet, so the description says so
-		"Not delivered yet",
 	} {
 		assert.Contains(t, verdict, want)
 	}
+	// The poller follows the platform event log, so every type is delivered
+	// and none says otherwise.
+	assert.NotContains(t, verdict, "Not delivered yet")
 	// The message-less proto3 scalars are always present; a message is not.
 	assert.Contains(t, verdict, "required: [id, type, project, dedupe_key, agent_eligible, verdict, failing_count, findings, services]")
 
@@ -191,4 +194,15 @@ func TestRepositoryPlatformTriggersAreCurrent(t *testing.T) {
 	stale, err := apply(root, out, true)
 	require.NoError(t, err)
 	assert.Empty(t, stale, "run `task generate:forge` and commit")
+}
+
+// The attributes the manifest declares are the ones the poller sets: the
+// envelope's names in the delivery's order, and its routing table.
+func TestPlatformAttributesAreTheDeliverys(t *testing.T) {
+	var names []string
+	for _, a := range commonPlatformAttributes {
+		names = append(names, a.name)
+	}
+	assert.Equal(t, reliantcloud.PlatformCommonAttributes(), names)
+	assert.Equal(t, reliantcloud.PlatformRoutingAttributes(), platformRoutingAttributes)
 }

@@ -7,11 +7,13 @@ summary: An alert started firing or resolved.
 description: >-
   An alert started firing or resolved. alert.firing and alert.resolved share
   it; the type says which. Recorded once per transition, never per evaluation.
-  trigger.payload.data is the event: its envelope (project, environment,
-  release, actor, subject) and the AlertTransitionEvent fields beside it. Not
-  delivered yet: Reliant Cloud records this event, but Reliant does not follow
-  the platform event log yet, so activating a trigger on it is refused until
-  it does.
+  BEST EFFORT. The alert evaluator's state store commits a transition in a
+  transaction of its own (forge pkg/alerting/pgstore), which the event cannot
+  join yet: it is recorded right after that commit, so a crash between the two
+  loses it. dedupe_key names the transition (rule, instance, transition and
+  its time), so a follower dedupes a repeat on it. trigger.payload.data is the
+  event: its envelope (project, environment, release, actor, subject) and the
+  AlertTransitionEvent fields beside it.
 keywords: [reliant cloud, platform event, alert, resolved]
 events: [alert.resolved]
 attributes:

@@ -4,14 +4,16 @@
 id: issue.regressed
 display_name: "Issue: regressed"
 summary: >-
-  An error group (an issue) is new, regressed, spiking or resolved.
+  An error group (an issue) is new, regressed, spiking, resolved or assigned.
 description: >-
-  An error group (an issue) is new, regressed, spiking or resolved. The four
-  types share it; the type says which. trigger.payload.data is the event: its
-  envelope (project, environment, release, actor, subject) and the
-  IssueTransitionEvent fields beside it. Not delivered yet: Reliant Cloud
-  records this event, but Reliant does not follow the platform event log yet,
-  so activating a trigger on it is refused until it does.
+  An error group (an issue) is new, regressed, spiking, resolved or assigned.
+  The five types share it; the type says which. issue.new, issue.regressed,
+  issue.resolved and issue.assigned are recorded in the transaction of the
+  change; issue.spiking is recorded when the IssueSpike alert starts firing,
+  best effort as alert.firing is. The envelope's workload is the issue's
+  service. trigger.payload.data is the event: its envelope (project,
+  environment, release, actor, subject) and the IssueTransitionEvent fields
+  beside it.
 keywords: [reliant cloud, platform event, issue, regressed]
 events: [issue.regressed]
 attributes:
@@ -123,7 +125,12 @@ data:
     service: { type: string, description: The service it was seen in. }
     first_release: { type: string, description: The release it was first seen in. }
     regressed_in: { type: string, description: The release it came back in (issue.regressed). }
-    count_24h: { type: integer, description: Occurrences in the last 24 hours. }
+    count_24h:
+      type: integer
+      description: >-
+        Occurrences in the last 24 hours, 0 when the recorder did not count
+        them (the issue's transitions are recorded from Postgres, and its
+        events are counted in the org's telemetry: read the issue).
     incident_key: { type: string, description: A key that groups the issue with an incident across signals. }
     console_url: { type: string }
     spike_rate: { type: number, description: "issue.spiking: the rate (events per minute), its baseline and their ratio." }
@@ -131,6 +138,10 @@ data:
     spike_factor: { type: number }
     resolved_by: { type: string, description: "issue.resolved: who resolved it, and the release it is resolved in (\"\" for now)." }
     resolve_in: { type: string }
+    first_seen_at: { type: string, description: "When the issue's first event happened. RFC 3339." }
+    status: { type: string, description: "The issue's status after the change: \"new\", \"unresolved\", \"resolved\", \"regressed\" or \"ignored\"." }
+    assignee_user_id: { type: string, description: "issue.assigned: the user it is assigned to, and their display name." }
+    assignee_name: { type: string }
   required:
     - id
     - cursor
@@ -156,3 +167,6 @@ data:
     - spike_factor
     - resolved_by
     - resolve_in
+    - status
+    - assignee_user_id
+    - assignee_name

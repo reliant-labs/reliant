@@ -120,6 +120,10 @@ type APIHTTPRoutesDeps struct {
 	// removal of the project a deploy made for a hosted app it is deleting
 	// (DeleteProjectCreatedForAppPath).
 	DeleteProjectCreatedForApp http.Handler
+	// PlatformEventsNotify is control-plane's internally authenticated
+	// doorbell for an org's platform-event triggers
+	// (PlatformEventsNotifyPath). Optional; no public auth fallback.
+	PlatformEventsNotify http.Handler
 	// GtmAssetRelay is the worker's internally authenticated write and
 	// delete of GTM asset objects through this process's bucket
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
@@ -205,6 +209,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.DeleteProjectCreatedForApp != nil {
 		handle(DeleteProjectCreatedForAppPath, deps.DeleteProjectCreatedForApp)
+	}
+	if deps.PlatformEventsNotify != nil {
+		handle(PlatformEventsNotifyPath, deps.PlatformEventsNotify)
 	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)

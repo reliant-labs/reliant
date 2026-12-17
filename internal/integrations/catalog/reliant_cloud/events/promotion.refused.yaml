@@ -8,11 +8,12 @@ summary: >-
   failing gate, a rollback floor, a vuln_gate).
 description: >-
   A promotion of the envelope's release to its environment was refused (a
-  failing gate, a rollback floor, a vuln_gate). trigger.payload.data is the
-  event: its envelope (project, environment, release, actor, subject) and the
-  PromotionRefusedEvent fields beside it. Not delivered yet: Reliant Cloud
-  records this event, but Reliant does not follow the platform event log yet,
-  so activating a trigger on it is refused until it does.
+  failing gate, a rollback floor, a vuln_gate). A refusal changes nothing, so
+  there is no change transaction to join: it is recorded in a transaction of
+  its own once decided, best effort (a failure to record it is logged; the
+  caller is refused either way). trigger.payload.data is the event: its
+  envelope (project, environment, release, actor, subject) and the
+  PromotionRefusedEvent fields beside it.
 keywords: [reliant cloud, platform event, promotion, refused]
 events: [promotion.refused]
 attributes:

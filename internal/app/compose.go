@@ -1004,6 +1004,7 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Gate:         g.FeatureGate(),
 		Temporal:     g.TemporalClient(),
 		Publisher:    g.UpdatePublisher(),
+		Schedules:    g.ScheduleSyncer(),
 	})
 }
 

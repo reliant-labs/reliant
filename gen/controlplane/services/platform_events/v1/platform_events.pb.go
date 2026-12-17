@@ -369,6 +369,7 @@ type PlatformEvent struct {
 	//	*PlatformEvent_IssueRegressed
 	//	*PlatformEvent_IssueSpiking
 	//	*PlatformEvent_IssueResolved
+	//	*PlatformEvent_IssueAssigned
 	//	*PlatformEvent_TestRunRecorded
 	//	*PlatformEvent_TestFlakeDetected
 	//	*PlatformEvent_VulnerabilityScanCompleted
@@ -647,6 +648,15 @@ func (x *PlatformEvent) GetIssueResolved() *IssueTransitionEvent {
 	return nil
 }
 
+func (x *PlatformEvent) GetIssueAssigned() *IssueTransitionEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_IssueAssigned); ok {
+			return x.IssueAssigned
+		}
+	}
+	return nil
+}
+
 func (x *PlatformEvent) GetTestRunRecorded() *TestRunRecordedEvent {
 	if x != nil {
 		if x, ok := x.Payload.(*PlatformEvent_TestRunRecorded); ok {
@@ -738,6 +748,10 @@ type PlatformEvent_IssueResolved struct {
 	IssueResolved *IssueTransitionEvent `protobuf:"bytes,133,opt,name=issue_resolved,json=issueResolved,proto3,oneof"`
 }
 
+type PlatformEvent_IssueAssigned struct {
+	IssueAssigned *IssueTransitionEvent `protobuf:"bytes,134,opt,name=issue_assigned,json=issueAssigned,proto3,oneof"`
+}
+
 type PlatformEvent_TestRunRecorded struct {
 	TestRunRecorded *TestRunRecordedEvent `protobuf:"bytes,140,opt,name=test_run_recorded,json=testRunRecorded,proto3,oneof"`
 }
@@ -779,6 +793,8 @@ func (*PlatformEvent_IssueRegressed) isPlatformEvent_Payload() {}
 func (*PlatformEvent_IssueSpiking) isPlatformEvent_Payload() {}
 
 func (*PlatformEvent_IssueResolved) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_IssueAssigned) isPlatformEvent_Payload() {}
 
 func (*PlatformEvent_TestRunRecorded) isPlatformEvent_Payload() {}
 
@@ -1067,7 +1083,7 @@ type ReleaseCutEvent struct {
 	GitTag string                 `protobuf:"bytes,1,opt,name=git_tag,json=gitTag,proto3" json:"git_tag,omitempty"`
 	// The branch or ref it was cut from.
 	GitRef string `protobuf:"bytes,2,opt,name=git_ref,json=gitRef,proto3" json:"git_ref,omitempty"`
-	// The workloads the release carries.
+	// The artifacts the release carries, by name.
 	Workloads []string `protobuf:"bytes,3,rep,name=workloads,proto3" json:"workloads,omitempty"`
 	// The migrations the release carries, by name.
 	Migrations []string `protobuf:"bytes,4,rep,name=migrations,proto3" json:"migrations,omitempty"`
@@ -1163,7 +1179,10 @@ func (x *ReleaseCutEvent) GetAuthoredByAgent() bool {
 
 // ReleasePromotionEvent: a release was promoted to, or rolled back in, the
 // envelope's environment (DeployService.Promote). release.promoted and
-// release.rolled_back share it; the type says which.
+// release.rolled_back share it; the type says which. A rollback is a
+// promotion of a release cut before the one the environment ran (there is
+// no rollback verb). Recorded in the promotion's transaction; a retry that
+// finds the promotion already current records none.
 type ReleasePromotionEvent struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	PromotionId string                 `protobuf:"bytes,1,opt,name=promotion_id,json=promotionId,proto3" json:"promotion_id,omitempty"`
@@ -1172,11 +1191,15 @@ type ReleasePromotionEvent struct {
 	FromEnvironment string `protobuf:"bytes,2,opt,name=from_environment,json=fromEnvironment,proto3" json:"from_environment,omitempty"`
 	// The release the environment ran before.
 	PreviousRelease *PlatformEventRelease `protobuf:"bytes,3,opt,name=previous_release,json=previousRelease,proto3" json:"previous_release,omitempty"`
-	// The workloads whose artifacts differ from the previous release.
+	// The artifacts (by the release's artifact names) whose pins differ from
+	// the previous release's; every artifact on a first deploy.
 	ChangedWorkloads []string `protobuf:"bytes,4,rep,name=changed_workloads,json=changedWorkloads,proto3" json:"changed_workloads,omitempty"`
-	// The migrations the promotion applies, by name.
+	// The migrations the promotion applies, by name: the release's that the
+	// previous release did not carry.
 	Migrations []string `protobuf:"bytes,5,rep,name=migrations,proto3" json:"migrations,omitempty"`
-	// The gates the promotion was judged on.
+	// The gates the promotion was judged on: those it carried, then those the
+	// platform recorded on it (required_gates, approval_hook, health_gate,
+	// vuln_gate).
 	Gates []*PlatformEventGate `protobuf:"bytes,6,rep,name=gates,proto3" json:"gates,omitempty"`
 	// Who approved it, when the environment requires an approval.
 	ApprovedBy string `protobuf:"bytes,7,opt,name=approved_by,json=approvedBy,proto3" json:"approved_by,omitempty"`
@@ -1365,6 +1388,9 @@ func (x *PlatformEventGate) GetRequired() bool {
 
 // PromotionRefusedEvent: a promotion of the envelope's release to its
 // environment was refused (a failing gate, a rollback floor, a vuln_gate).
+// A refusal changes nothing, so there is no change transaction to join: it
+// is recorded in a transaction of its own once decided, best effort (a
+// failure to record it is logged; the caller is refused either way).
 type PromotionRefusedEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The refusal's stable reason, e.g. "gate_failed", "below_rollback_floor",
@@ -1676,7 +1702,9 @@ func (x *GateRecordedEvent) GetDetailsUrl() string {
 	return ""
 }
 
-// DeployFailedEvent: a deploy attempt to the envelope's environment failed.
+// DeployFailedEvent: a deploy attempt to the envelope's environment failed
+// (recorded with the attempt's close). An attempt against an environment the
+// platform does not hold names the environment without an id.
 type DeployFailedEvent struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	AttemptId string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
@@ -1740,7 +1768,9 @@ func (x *DeployFailedEvent) GetError() string {
 }
 
 // PreviewEvent: a preview environment (the envelope's) was created or
-// deleted. preview.created and preview.deleted share it.
+// deleted. preview.created and preview.deleted share it. A preview is
+// created when an environment first declares one (`forge env preview
+// create`, then the deploy that ensures it); deleted with the environment.
 type PreviewEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The environment the preview was made from.
@@ -1835,6 +1865,12 @@ func (x *PreviewEvent) GetReason() string {
 // AlertTransitionEvent: an alert started firing or resolved. alert.firing
 // and alert.resolved share it; the type says which. Recorded once per
 // transition, never per evaluation.
+//
+// BEST EFFORT. The alert evaluator's state store commits a transition in a
+// transaction of its own (forge pkg/alerting/pgstore), which the event cannot
+// join yet: it is recorded right after that commit, so a crash between the
+// two loses it. dedupe_key names the transition (rule, instance, transition
+// and its time), so a follower dedupes a repeat on it.
 type AlertTransitionEvent struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	AlertId string                 `protobuf:"bytes,1,opt,name=alert_id,json=alertId,proto3" json:"alert_id,omitempty"`
@@ -1959,8 +1995,12 @@ func (x *AlertTransitionEvent) GetConsoleUrl() string {
 	return ""
 }
 
-// IssueTransitionEvent: an error group (an issue) is new, regressed, spiking
-// or resolved. The four types share it; the type says which.
+// IssueTransitionEvent: an error group (an issue) is new, regressed,
+// spiking, resolved or assigned. The five types share it; the type says
+// which. issue.new, issue.regressed, issue.resolved and issue.assigned are
+// recorded in the transaction of the change; issue.spiking is recorded when
+// the IssueSpike alert starts firing, best effort as alert.firing is. The
+// envelope's workload is the issue's service.
 type IssueTransitionEvent struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	IssueId     string                 `protobuf:"bytes,1,opt,name=issue_id,json=issueId,proto3" json:"issue_id,omitempty"`
@@ -1977,7 +2017,9 @@ type IssueTransitionEvent struct {
 	FirstRelease string `protobuf:"bytes,7,opt,name=first_release,json=firstRelease,proto3" json:"first_release,omitempty"`
 	// The release it came back in (issue.regressed).
 	RegressedIn string `protobuf:"bytes,8,opt,name=regressed_in,json=regressedIn,proto3" json:"regressed_in,omitempty"`
-	// Occurrences in the last 24 hours.
+	// Occurrences in the last 24 hours, 0 when the recorder did not count
+	// them (the issue's transitions are recorded from Postgres, and its events
+	// are counted in the org's telemetry: read the issue).
 	Count_24H int64 `protobuf:"varint,9,opt,name=count_24h,json=count24h,proto3" json:"count_24h,omitempty"`
 	// A key that groups the issue with an incident across signals.
 	IncidentKey string `protobuf:"bytes,10,opt,name=incident_key,json=incidentKey,proto3" json:"incident_key,omitempty"`
@@ -1989,10 +2031,18 @@ type IssueTransitionEvent struct {
 	SpikeFactor   float64 `protobuf:"fixed64,14,opt,name=spike_factor,json=spikeFactor,proto3" json:"spike_factor,omitempty"`
 	// issue.resolved: who resolved it, and the release it is resolved in
 	// ("" for now).
-	ResolvedBy    string `protobuf:"bytes,15,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
-	ResolveIn     string `protobuf:"bytes,16,opt,name=resolve_in,json=resolveIn,proto3" json:"resolve_in,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ResolvedBy string `protobuf:"bytes,15,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
+	ResolveIn  string `protobuf:"bytes,16,opt,name=resolve_in,json=resolveIn,proto3" json:"resolve_in,omitempty"`
+	// When the issue's first event happened.
+	FirstSeenAt *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=first_seen_at,json=firstSeenAt,proto3" json:"first_seen_at,omitempty"`
+	// The issue's status after the change: "new", "unresolved", "resolved",
+	// "regressed" or "ignored".
+	Status string `protobuf:"bytes,18,opt,name=status,proto3" json:"status,omitempty"`
+	// issue.assigned: the user it is assigned to, and their display name.
+	AssigneeUserId string `protobuf:"bytes,19,opt,name=assignee_user_id,json=assigneeUserId,proto3" json:"assignee_user_id,omitempty"`
+	AssigneeName   string `protobuf:"bytes,20,opt,name=assignee_name,json=assigneeName,proto3" json:"assignee_name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *IssueTransitionEvent) Reset() {
@@ -2133,6 +2183,34 @@ func (x *IssueTransitionEvent) GetResolvedBy() string {
 func (x *IssueTransitionEvent) GetResolveIn() string {
 	if x != nil {
 		return x.ResolveIn
+	}
+	return ""
+}
+
+func (x *IssueTransitionEvent) GetFirstSeenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FirstSeenAt
+	}
+	return nil
+}
+
+func (x *IssueTransitionEvent) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *IssueTransitionEvent) GetAssigneeUserId() string {
+	if x != nil {
+		return x.AssigneeUserId
+	}
+	return ""
+}
+
+func (x *IssueTransitionEvent) GetAssigneeName() string {
+	if x != nil {
+		return x.AssigneeName
 	}
 	return ""
 }
@@ -2546,7 +2624,7 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
 	"\a_org_id\"P\n" +
 	"\x18GetPlatformEventResponse\x124\n" +
-	"\x05event\x18\x01 \x01(\v2\x1e.controlplane.v1.PlatformEventR\x05event\"\xc8\x13\n" +
+	"\x05event\x18\x01 \x01(\v2\x1e.controlplane.v1.PlatformEventR\x05event\"\xad\x14\n" +
 	"\rPlatformEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12\x12\n" +
@@ -2581,7 +2659,8 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\tissue_new\x18\x82\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\rʥ\x19\tissue.newH\x00R\bissueNew\x12f\n" +
 	"\x0fissue_regressed\x18\x83\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\x13ʥ\x19\x0fissue.regressedH\x00R\x0eissueRegressed\x12`\n" +
 	"\rissue_spiking\x18\x84\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\x11ʥ\x19\rissue.spikingH\x00R\fissueSpiking\x12c\n" +
-	"\x0eissue_resolved\x18\x85\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\x12ʥ\x19\x0eissue.resolvedH\x00R\rissueResolved\x12k\n" +
+	"\x0eissue_resolved\x18\x85\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\x12ʥ\x19\x0eissue.resolvedH\x00R\rissueResolved\x12c\n" +
+	"\x0eissue_assigned\x18\x86\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\x12ʥ\x19\x0eissue.assignedH\x00R\rissueAssigned\x12k\n" +
 	"\x11test_run_recorded\x18\x8c\x01 \x01(\v2%.controlplane.v1.TestRunRecordedEventB\x15ʥ\x19\x11test_run.recordedH\x00R\x0ftestRunRecorded\x12o\n" +
 	"\x13test_flake_detected\x18\x8d\x01 \x01(\v2#.controlplane.v1.FlakeDetectedEventB\x17ʥ\x19\x13test.flake_detectedH\x00R\x11testFlakeDetected\x12\x97\x01\n" +
 	"\x1cvulnerability_scan_completed\x18\x96\x01 \x01(\v20.controlplane.v1.VulnerabilityScanCompletedEventB ʥ\x19\x1cvulnerability.scan_completedH\x00R\x1avulnerabilityScanCompletedB\t\n" +
@@ -2692,7 +2771,7 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +
 	"\x10AnnotationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x8b\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb2\x05\n" +
 	"\x14IssueTransitionEvent\x12\x19\n" +
 	"\bissue_id\x18\x01 \x01(\tR\aissueId\x12 \n" +
 	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\x12\x14\n" +
@@ -2714,7 +2793,11 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\vresolved_by\x18\x0f \x01(\tR\n" +
 	"resolvedBy\x12\x1d\n" +
 	"\n" +
-	"resolve_in\x18\x10 \x01(\tR\tresolveIn\"\xec\x02\n" +
+	"resolve_in\x18\x10 \x01(\tR\tresolveIn\x12>\n" +
+	"\rfirst_seen_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\vfirstSeenAt\x12\x16\n" +
+	"\x06status\x18\x12 \x01(\tR\x06status\x12(\n" +
+	"\x10assignee_user_id\x18\x13 \x01(\tR\x0eassigneeUserId\x12#\n" +
+	"\rassignee_name\x18\x14 \x01(\tR\fassigneeName\"\xec\x02\n" +
 	"\x14TestRunRecordedEvent\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x12\n" +
 	"\x04lane\x18\x02 \x01(\tR\x04lane\x12\x16\n" +
@@ -2824,29 +2907,31 @@ var file_services_platform_events_v1_platform_events_proto_depIdxs = []int32{
 	19, // 20: controlplane.v1.PlatformEvent.issue_regressed:type_name -> controlplane.v1.IssueTransitionEvent
 	19, // 21: controlplane.v1.PlatformEvent.issue_spiking:type_name -> controlplane.v1.IssueTransitionEvent
 	19, // 22: controlplane.v1.PlatformEvent.issue_resolved:type_name -> controlplane.v1.IssueTransitionEvent
-	20, // 23: controlplane.v1.PlatformEvent.test_run_recorded:type_name -> controlplane.v1.TestRunRecordedEvent
-	21, // 24: controlplane.v1.PlatformEvent.test_flake_detected:type_name -> controlplane.v1.FlakeDetectedEvent
-	22, // 25: controlplane.v1.PlatformEvent.vulnerability_scan_completed:type_name -> controlplane.v1.VulnerabilityScanCompletedEvent
-	6,  // 26: controlplane.v1.ReleasePromotionEvent.previous_release:type_name -> controlplane.v1.PlatformEventRelease
-	11, // 27: controlplane.v1.ReleasePromotionEvent.gates:type_name -> controlplane.v1.PlatformEventGate
-	6,  // 28: controlplane.v1.PromotionRefusedEvent.rollback_floor:type_name -> controlplane.v1.PlatformEventRelease
-	14, // 29: controlplane.v1.ReleaseHealthVerdictEvent.findings:type_name -> controlplane.v1.PlatformEventFinding
-	26, // 30: controlplane.v1.PreviewEvent.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 31: controlplane.v1.AlertTransitionEvent.labels:type_name -> controlplane.v1.AlertTransitionEvent.LabelsEntry
-	25, // 32: controlplane.v1.AlertTransitionEvent.annotations:type_name -> controlplane.v1.AlertTransitionEvent.AnnotationsEntry
-	26, // 33: controlplane.v1.AlertTransitionEvent.started_at:type_name -> google.protobuf.Timestamp
-	26, // 34: controlplane.v1.AlertTransitionEvent.resolved_at:type_name -> google.protobuf.Timestamp
-	23, // 35: controlplane.v1.VulnerabilityScanCompletedEvent.new_by_severity:type_name -> controlplane.v1.PlatformEventSeverityCounts
-	27, // 36: controlplane.v1.platform_event_type:extendee -> google.protobuf.FieldOptions
-	0,  // 37: controlplane.v1.PlatformEventsService.ListPlatformEvents:input_type -> controlplane.v1.ListPlatformEventsRequest
-	2,  // 38: controlplane.v1.PlatformEventsService.GetPlatformEvent:input_type -> controlplane.v1.GetPlatformEventRequest
-	1,  // 39: controlplane.v1.PlatformEventsService.ListPlatformEvents:output_type -> controlplane.v1.ListPlatformEventsResponse
-	3,  // 40: controlplane.v1.PlatformEventsService.GetPlatformEvent:output_type -> controlplane.v1.GetPlatformEventResponse
-	39, // [39:41] is the sub-list for method output_type
-	37, // [37:39] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	36, // [36:37] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	19, // 23: controlplane.v1.PlatformEvent.issue_assigned:type_name -> controlplane.v1.IssueTransitionEvent
+	20, // 24: controlplane.v1.PlatformEvent.test_run_recorded:type_name -> controlplane.v1.TestRunRecordedEvent
+	21, // 25: controlplane.v1.PlatformEvent.test_flake_detected:type_name -> controlplane.v1.FlakeDetectedEvent
+	22, // 26: controlplane.v1.PlatformEvent.vulnerability_scan_completed:type_name -> controlplane.v1.VulnerabilityScanCompletedEvent
+	6,  // 27: controlplane.v1.ReleasePromotionEvent.previous_release:type_name -> controlplane.v1.PlatformEventRelease
+	11, // 28: controlplane.v1.ReleasePromotionEvent.gates:type_name -> controlplane.v1.PlatformEventGate
+	6,  // 29: controlplane.v1.PromotionRefusedEvent.rollback_floor:type_name -> controlplane.v1.PlatformEventRelease
+	14, // 30: controlplane.v1.ReleaseHealthVerdictEvent.findings:type_name -> controlplane.v1.PlatformEventFinding
+	26, // 31: controlplane.v1.PreviewEvent.expires_at:type_name -> google.protobuf.Timestamp
+	24, // 32: controlplane.v1.AlertTransitionEvent.labels:type_name -> controlplane.v1.AlertTransitionEvent.LabelsEntry
+	25, // 33: controlplane.v1.AlertTransitionEvent.annotations:type_name -> controlplane.v1.AlertTransitionEvent.AnnotationsEntry
+	26, // 34: controlplane.v1.AlertTransitionEvent.started_at:type_name -> google.protobuf.Timestamp
+	26, // 35: controlplane.v1.AlertTransitionEvent.resolved_at:type_name -> google.protobuf.Timestamp
+	26, // 36: controlplane.v1.IssueTransitionEvent.first_seen_at:type_name -> google.protobuf.Timestamp
+	23, // 37: controlplane.v1.VulnerabilityScanCompletedEvent.new_by_severity:type_name -> controlplane.v1.PlatformEventSeverityCounts
+	27, // 38: controlplane.v1.platform_event_type:extendee -> google.protobuf.FieldOptions
+	0,  // 39: controlplane.v1.PlatformEventsService.ListPlatformEvents:input_type -> controlplane.v1.ListPlatformEventsRequest
+	2,  // 40: controlplane.v1.PlatformEventsService.GetPlatformEvent:input_type -> controlplane.v1.GetPlatformEventRequest
+	1,  // 41: controlplane.v1.PlatformEventsService.ListPlatformEvents:output_type -> controlplane.v1.ListPlatformEventsResponse
+	3,  // 42: controlplane.v1.PlatformEventsService.GetPlatformEvent:output_type -> controlplane.v1.GetPlatformEventResponse
+	41, // [41:43] is the sub-list for method output_type
+	39, // [39:41] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	38, // [38:39] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_services_platform_events_v1_platform_events_proto_init() }
@@ -2872,6 +2957,7 @@ func file_services_platform_events_v1_platform_events_proto_init() {
 		(*PlatformEvent_IssueRegressed)(nil),
 		(*PlatformEvent_IssueSpiking)(nil),
 		(*PlatformEvent_IssueResolved)(nil),
+		(*PlatformEvent_IssueAssigned)(nil),
 		(*PlatformEvent_TestRunRecorded)(nil),
 		(*PlatformEvent_TestFlakeDetected)(nil),
 		(*PlatformEvent_VulnerabilityScanCompleted)(nil),

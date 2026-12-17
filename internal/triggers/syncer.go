@@ -185,6 +185,22 @@ func (s *Syncer) converge(ctx context.Context, t *core.Trigger) error {
 	return nil
 }
 
+// PollNow asks a polled trigger's schedule for one poll now, beside its
+// interval (a provider's push that something is new). If a poll is already
+// running, one more is buffered behind it, so a poll that read the feed just
+// before the news arrived is followed by one that sees it; repeated asks
+// while one waits add nothing. The poll is the source of truth, so an ask
+// for a trigger with no poll schedule is NotFound and changes nothing.
+func (s *Syncer) PollNow(ctx context.Context, triggerID string) error {
+	err := s.schedules.GetHandle(ctx, ScheduleID(triggerID)).Trigger(ctx, client.ScheduleTriggerOptions{
+		Overlap: enumspb.SCHEDULE_OVERLAP_POLICY_BUFFER_ONE,
+	})
+	if err != nil {
+		return fmt.Errorf("poll trigger %s now: %w", triggerID, err)
+	}
+	return nil
+}
+
 // Delete removes the Temporal Schedule for a trigger. A schedule that is
 // already gone is success: the caller's intent is "no schedule for this id",
 // and reporting an error for the state they asked for would make the delete

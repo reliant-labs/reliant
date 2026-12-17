@@ -3,13 +3,15 @@
 # (controlplane.v1.PlatformEvent.deploy_failed, payload DeployFailedEvent). DO NOT EDIT: change the proto in control-plane, re-vendor it, and run `task generate:forge`.
 id: deploy.failed
 display_name: "Deploy: failed"
-summary: "A deploy attempt to the envelope's environment failed."
+summary: >-
+  A deploy attempt to the envelope's environment failed (recorded with the
+  attempt's close).
 description: >-
-  A deploy attempt to the envelope's environment failed. trigger.payload.data
-  is the event: its envelope (project, environment, release, actor, subject)
-  and the DeployFailedEvent fields beside it. Not delivered yet: Reliant Cloud
-  records this event, but Reliant does not follow the platform event log yet,
-  so activating a trigger on it is refused until it does.
+  A deploy attempt to the envelope's environment failed (recorded with the
+  attempt's close). An attempt against an environment the platform does not
+  hold names the environment without an id. trigger.payload.data is the event:
+  its envelope (project, environment, release, actor, subject) and the
+  DeployFailedEvent fields beside it.
 keywords: [reliant cloud, platform event, deploy, failed]
 events: [deploy.failed]
 attributes:

@@ -313,7 +313,8 @@ func TestApplyRefusalNeverInvokesTransport(t *testing.T) {
 		}),
 	}}})
 	require.NoError(t, err)
-	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: refusingCred{}, Config: core.IntegrationConfig{Match: map[string]string{"project": "shop"}}})
+	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: refusingCred{}, Config: core.IntegrationConfig{
+		Events: []string{reliantcloud.EventVulnerabilityFound, "release.*"}, Match: map[string]string{"project": "shop"}}})
 	require.ErrorContains(t, err, "credential refused")
 	assert.Zero(t, calls.Load())
 }
@@ -331,7 +332,8 @@ func TestRedirectNeverReachesDestination(t *testing.T) {
 	pool.AddCert(dest.Certificate())
 	p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: origin.URL, Runner: httpaction.NewRunner(netguardtest.Guard()).WithRootCAs(pool)})
 	require.NoError(t, err)
-	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: staticCred{}, Config: core.IntegrationConfig{Match: map[string]string{"project": "shop"}}})
+	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: staticCred{}, Config: core.IntegrationConfig{
+		Events: []string{reliantcloud.EventVulnerabilityFound}, Match: map[string]string{"project": "shop"}}})
 	require.Error(t, err)
 	assert.Zero(t, destinationCalls.Load(), "redirect target gets neither request nor token")
 }
@@ -372,27 +374,26 @@ func TestBaseURLIsTheManifestsHTTPSOrigin(t *testing.T) {
 	assert.Contains(t, trig, "release.health_verdict", "the platform event types are generated into the manifest")
 }
 
-// The poller delivers vulnerability.found and nothing else yet: every other
-// trigger of the manifest (the generated platform event types) is declared
-// ahead of its delivery, says so, and is refused at activation
-// (triggers.PartialDelivery).
-func TestOnlyVulnerabilityFoundIsDeliveredYet(t *testing.T) {
+// The poller delivers every trigger the manifest declares: vulnerability.found
+// and each generated platform event type, so none says it is not delivered
+// and none is refused at activation (triggers.PartialDelivery).
+func TestEveryDeclaredTriggerIsDelivered(t *testing.T) {
 	t.Parallel()
 	m, err := catalog.MustBuiltin().Manifest(reliantcloud.ID, 1)
 	require.NoError(t, err)
 	p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: m.GetConnection().GetBaseUrl(), Runner: httpaction.NewRunner(netguardtest.Guard())})
 	require.NoError(t, err)
-	assert.Equal(t, []string{reliantcloud.EventVulnerabilityFound}, p.DeliveredEvents())
+	delivered := p.DeliveredEvents()
+	assert.Equal(t, reliantcloud.EventVulnerabilityFound, delivered[0])
+	assert.Equal(t, append([]string{reliantcloud.EventVulnerabilityFound}, reliantcloud.PlatformEventTypes()...), delivered)
+	var declared []string
 	for _, tr := range m.GetTriggers() {
-		for _, ev := range tr.GetEvents() {
-			if reliantcloud.DeliversEvent(ev) {
-				assert.NotContains(t, tr.GetDescription(), "Not delivered yet", ev)
-				continue
-			}
-			assert.Contains(t, tr.GetDescription(), "Not delivered yet", "%s is declared ahead of its delivery and must say so", ev)
-		}
+		assert.NotContains(t, tr.GetDescription(), "Not delivered yet", tr.GetId())
+		declared = append(declared, tr.GetEvents()...)
 	}
+	assert.ElementsMatch(t, declared, delivered, "the manifest declares exactly what the poller delivers")
+	assert.Empty(t, triggers.UndeliveredEvents([]string{"release.*", "issue.assigned", "alert.firing", "test.flake_detected"}, delivered))
 	assert.True(t, slices.ContainsFunc(m.GetTriggers(), func(tr *reliantv1.TriggerSpec) bool {
-		return slices.Contains(tr.GetEvents(), reliantcloud.EventVulnerabilityFound)
-	}), "every delivered type has a trigger")
+		return slices.Contains(tr.GetEvents(), "issue.assigned")
+	}), "the re-vendored proto's issue.assigned is a trigger")
 }

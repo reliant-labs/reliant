@@ -303,10 +303,26 @@ Each arm of `PlatformEvent.payload` names its type in the
 | the `# BEGIN/END Generated` block of `catalog/reliant_cloud/manifest.yaml`'s `triggers:` | one `$ref` per arm, in the proto's order; the rest of the manifest is hand-written |
 
 A new event type is a control-plane proto change: merge it there, re-vendor
-(`task contract:controlplane:sync`), `task generate:forge`. A type is declared
-before it is delivered: activating a trigger on a type
-`reliantcloud.DeliversEvent` does not list is refused (`triggers.PartialDelivery`),
-and the generated description says so. The generator refuses an arm without a
+(`task contract:controlplane:sync`), `task generate:forge`. The poller
+(`internal/integrations/reliantcloud/platform.go`) delivers every type of the
+same vendored proto (`reliantcloud.PlatformEventTypes`, read from the compiled
+descriptor), so a re-vendor makes a new type both a trigger and delivered; a type
+`reliantcloud.DeliversEvent` does not list would be refused at activation
+(`triggers.PartialDelivery`) and its generated description would say so. The
+routing attributes are one table, `reliantcloud.PlatformRoutingAttributes`,
+read by the generator and the delivery alike.
+
+Delivery. One cursor per trigger over the org's log (`ListPlatformEvents`,
+stored beside the vulnerability feed's per-project cursors in the trigger's
+registration cursor as `"e"`), with the trigger's event types and its
+`match` on project, environment and workload sent as server-side filters (a
+superset: the poll still routes every item). Item id
+`<type>:<dedupe_key or event id>`. Control-plane's doorbell,
+`POST /internal/triggers/platform-events/notify` `{"org_id": ...}`
+(internal-service JWT, `internal/grpc/platform_events_notify.go`), asks each
+of that org's platform-event triggers' poll schedules for one poll now
+(`reliantcloud.Doorbell`, coalesced per org, `triggers.Syncer.PollNow`); the
+poll stays the source of truth, so a lost ring costs latency only. The generator refuses an arm without a
 type, two arms of one type, a payload field that shadows an envelope field, and a
 routing attribute that is not a singular string. Golden test:
 `tools/integrationgen/testdata/platform` (`go test ./tools/integrationgen -run TestPlatform -update`).

@@ -6,20 +6,22 @@
 # ObservabilityService, DeployService and TestsService (the actions).
 #
 # TRIGGERS. vulnerability.found is hand-written here, authored from
-# controlplane.v1.VulnerabilityService (ListVulnerabilityEvents), and is the
-# one trigger delivered today: polled from the feed of new findings the
-# control plane's daily rescan appends for each deployed environment
-# (internal/integrations/reliantcloud). The rest of findings is
-# `reliant forge vuln ...` on a machine.
+# controlplane.v1.VulnerabilityService (ListVulnerabilityEvents), polled from
+# the feed of new findings the control plane's daily rescan appends for each
+# deployed environment (internal/integrations/reliantcloud). The rest of
+# findings is `reliant forge vuln ...` on a machine.
 #
 # Every other trigger is GENERATED (the block at the end of `triggers:`, and
 # events/*.yaml) by tools/integrationgen from the vendored
 # controlplane.v1.PlatformEvent (proto-vendor/controlplane/services/
 # platform_events/v1/platform_events.proto): one per arm of its payload oneof,
 # named by the arm's (controlplane.v1.platform_event_type) option, with the
-# JSON Schema of the event as trigger.payload.data. They are declared ahead of
-# their delivery: until the poller follows ListPlatformEvents, activating a
-# trigger on one is refused (reliantcloud.DeliversEvent).
+# JSON Schema of the event as trigger.payload.data. They are polled from the
+# org's platform event log (ListPlatformEvents, one cursor per trigger, the
+# trigger's types, projects, environments and workloads filtered server-side);
+# control-plane's doorbell (/internal/triggers/platform-events/notify) makes
+# that poll happen within seconds of an event, and the poll stays the source
+# of truth.
 #
 # Read actions, one per rpc (actions/*.yaml): issues, alerts, traces, service
 # overviews, release health, promotions, deploy attempts, coverage, release
@@ -75,9 +77,9 @@ version: 1
 display_name: Reliant Cloud
 description: >-
   Read your forge apps' issues, alerts, latency, releases, coverage and usage on Reliant Cloud, and
-  start runs when its daily rescan finds a new vulnerability in a deployed forge environment and
-  (coming) on every platform event a forge project records, such as a release promoted, a failed
-  health verdict, an alert firing or a new issue.
+  start runs when its daily rescan finds a new vulnerability in a deployed forge environment and on
+  every platform event a forge project records, such as a release promoted, a failed health
+  verdict, a gate, an alert firing or a new issue.
 icon: reliant
 category: engineering
 keywords: [reliant cloud, forge, vulnerabilities, cve, security, rescan, sbom, patch, deploy, advisories, issues, errors, alerts, latency, traces, releases, coverage, analytics, platform events]
@@ -183,6 +185,7 @@ triggers:
   - $ref: events/issue.regressed.yaml
   - $ref: events/issue.spiking.yaml
   - $ref: events/issue.resolved.yaml
+  - $ref: events/issue.assigned.yaml
   - $ref: events/test_run.recorded.yaml
   - $ref: events/test.flake_detected.yaml
   - $ref: events/vulnerability.scan_completed.yaml

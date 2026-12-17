@@ -41,7 +41,8 @@ func TestReliantCloudPollRealCredentialRefusesForeignHost(t *testing.T) {
 		return nil, errors.New("unexpected transport invocation")
 	})}}})
 	require.NoError(t, err)
-	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: cred, Config: core.IntegrationConfig{Match: map[string]string{"project": "shop"}}})
+	_, err = p.Poll(context.Background(), triggers.PollRequest{Credential: cred, Config: core.IntegrationConfig{
+		Events: []string{reliantcloud.EventVulnerabilityFound, "release.*"}, Match: map[string]string{"project": "shop"}}})
 	require.ErrorContains(t, err, "not one of the integration's hosts")
 	require.Zero(t, calls)
 }
