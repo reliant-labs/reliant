@@ -182,7 +182,8 @@ export function LiveIn({ places, env, testId }: { places: readonly LivePlace[]; 
   const long = places.filter((place) => !place.preview);
   const previews = places.filter((place) => place.preview);
   return (
-    <span className="inline-flex items-center gap-3 whitespace-nowrap text-ink" data-testid={testId}>
+    // A block flex line at the row's line height (as ONE_LINE): an inline-flex sits on the baseline, a pixel below its neighbours.
+    <span className="flex h-5 items-center gap-3 whitespace-nowrap text-ink" data-testid={testId}>
       {long.map((place) => {
         const title = place.partial ? `Live in ${place.name} for some components (scoped deploy)` : `Live in ${place.name}`;
         return (
