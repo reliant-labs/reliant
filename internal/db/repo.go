@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/retry"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
@@ -922,7 +923,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 	if msg.TokenCount != nil {
 		enrichedData.TokenCount = msg.TokenCount
 	}
-	// See the note in SaveMessageToThreadWithID: dropping display_style here
+	// See the note in messagewrite.SaveMessageToThreadWithID: dropping display_style here
 	// makes a HIDDEN message render until the next reload.
 	if msg.DisplayStyle != nil {
 		style := int32(*msg.DisplayStyle)

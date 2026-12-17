@@ -1079,7 +1079,7 @@ func (m *MockPlans) CopyChatPlansToThreadCalls() []MockPlansCopyChatPlansToThrea
 var _ Plans = (*MockPlans)(nil)
 
 // forge:section MockRepository
-// forge:hash=2a7d32b348e1cb03384801bf8a282e02a8fb35a6de72fcfa7e164e1fd3e904bc
+// forge:hash=747be2ea9be0b2ac74e8778631712171fb3cf7ea73bce37e02ca3c6d6ff0ad41
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1188,8 +1188,6 @@ type MockRepository struct {
 	LockUserOrgsSharedFunc                                   func(context.Context, string, ...db.OrgRead) error
 	MarkWorkflowStartFailedFunc                              func(context.Context, string) (bool, error)
 	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
-	SaveMessageToThreadFunc                                  func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
-	SaveMessageToThreadOnceFunc                              func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
 	UpdateWorkflowNameFunc                                   func(context.Context, string, string) error
 	WorkflowSourceDiagnosticFunc                             func(context.Context, string, string, string) (string, error)
 	GetProjectFunc                                           func(context.Context, string) (*db.Project, error)
@@ -2080,24 +2078,6 @@ func (m *MockRepository) PinProjectCatalog(ctx context.Context, scope db.Catalog
 		return m.PinProjectCatalogFunc(ctx, scope)
 	}
 	return "", contractkit.MockNotSet("MockRepository", "PinProjectCatalog")
-}
-
-// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
-func (m *MockRepository) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
-	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	if m.SaveMessageToThreadFunc != nil {
-		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "SaveMessageToThread")
-}
-
-// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
-func (m *MockRepository) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
-	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	if m.SaveMessageToThreadOnceFunc != nil {
-		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	}
-	return nil, false, contractkit.MockNotSet("MockRepository", "SaveMessageToThreadOnce")
 }
 
 // UpdateWorkflowName records the call and delegates to UpdateWorkflowNameFunc when set.
@@ -4239,72 +4219,6 @@ func (m *MockRepository) PinProjectCatalogCalls() []MockRepositoryPinProjectCata
 		var r MockRepositoryPinProjectCatalogCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Scope, _ = c.Args[1].(db.CatalogPinScope)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositorySaveMessageToThreadCall is one recorded call of MockRepository.SaveMessageToThread, one
-// field per parameter.
-type MockRepositorySaveMessageToThreadCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-}
-
-// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
-func (m *MockRepository) SaveMessageToThreadCalls() []MockRepositorySaveMessageToThreadCall {
-	var out []MockRepositorySaveMessageToThreadCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
-		var r MockRepositorySaveMessageToThreadCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositorySaveMessageToThreadOnceCall is one recorded call of MockRepository.SaveMessageToThreadOnce, one
-// field per parameter.
-type MockRepositorySaveMessageToThreadOnceCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-	MessageID     string
-}
-
-// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
-func (m *MockRepository) SaveMessageToThreadOnceCalls() []MockRepositorySaveMessageToThreadOnceCall {
-	var out []MockRepositorySaveMessageToThreadOnceCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
-		var r MockRepositorySaveMessageToThreadOnceCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		r.MessageID, _ = c.Args[8].(string)
 		out = append(out, r)
 	}
 	return out

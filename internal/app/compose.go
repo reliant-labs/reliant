@@ -596,6 +596,7 @@ func (g *Graph) newRunLauncher() (*launch.Launcher, error) {
 		DB:          g.Database(),
 		Router:      g.WorkerDaemonRouter(),
 		Projects:    g.Projectaccess(),
+		Writer:      g.Messagewrite(),
 	})
 }
 

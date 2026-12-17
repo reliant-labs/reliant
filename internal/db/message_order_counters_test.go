@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // Every message and context-window number comes from message_order_counters
@@ -144,7 +145,7 @@ func TestCreateMessage_RaisesTheCountersToTheRowsNumbers(t *testing.T) {
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "next", nil, nil, nil)
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "next", nil, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, int64(7), msg.Ordinal)
 	assert.Equal(t, int64(10), msg.Seq)

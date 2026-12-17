@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/assert"
@@ -86,7 +87,7 @@ func TestUserMessageRoundTrip_BasicSaveAndLoad(t *testing.T) {
 	thread := workflowID // Root thread = workflow ID
 
 	// Save user message via SaveMessageToThread (same as gRPC SendMessage path)
-	savedMsg, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Hello, world!", &workflowID, nil, nil)
+	savedMsg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Hello, world!", &workflowID, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, savedMsg)
 
@@ -112,7 +113,7 @@ func TestUserMessageRoundTrip_ConversationEndsWithUser(t *testing.T) {
 	thread := workflowID
 
 	// Turn 1: User sends message (via gRPC SaveMessageToThread)
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "What is 2+2?", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "What is 2+2?", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Turn 1: Assistant responds (via workflow SaveMessage activity - uses threads.Service)
@@ -125,7 +126,7 @@ func TestUserMessageRoundTrip_ConversationEndsWithUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// Turn 2: User sends follow-up (via gRPC SaveMessageToThread)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Thanks! And what about 3+3?", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Thanks! And what about 3+3?", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: LoadMessagesForLLM should return 3 messages, last one = user
@@ -152,7 +153,7 @@ func TestUserMessageRoundTrip_WithToolCalls(t *testing.T) {
 	thread := workflowID
 
 	// User message
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "List files", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "List files", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Assistant with tool call (via workflow)
@@ -188,7 +189,7 @@ func TestUserMessageRoundTrip_WithToolCalls(t *testing.T) {
 	require.NoError(t, err)
 
 	// User sends follow-up (via gRPC SaveMessageToThread)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Show me file1.txt", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Show me file1.txt", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: Last message should be user
@@ -213,7 +214,7 @@ func TestUserMessageRoundTrip_AfterCompaction(t *testing.T) {
 	thread := workflowID
 
 	// Simulate pre-compaction conversation at context_sequence=0
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Old message 1", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Old message 1", &workflowID, nil, nil)
 	require.NoError(t, err)
 	_, err = svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
@@ -268,7 +269,7 @@ func TestUserMessageRoundTrip_AfterCompaction(t *testing.T) {
 
 	// Now: user sends a new message via SaveMessageToThread (gRPC path)
 	// This should land in context_sequence=1 (the post-compaction CW)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "New user message after compaction", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "New user message after compaction", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: LoadMessagesForLLM should see the user message as the last message
@@ -293,7 +294,7 @@ func TestUserMessageRoundTrip_SystemMessageBeforeUser(t *testing.T) {
 	thread := workflowID
 
 	// Previous turn
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "First message", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "First message", &workflowID, nil, nil)
 	require.NoError(t, err)
 	_, err = svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
@@ -304,9 +305,9 @@ func TestUserMessageRoundTrip_SystemMessageBeforeUser(t *testing.T) {
 	require.NoError(t, err)
 
 	// SendMessage path: system message first, then user message
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleSystem, "Updated system prompt", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleSystem, "Updated system prompt", &workflowID, nil, nil)
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Follow-up question", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Follow-up question", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: Last message should be user
@@ -331,7 +332,7 @@ func TestUserMessageRoundTrip_ForkedThread(t *testing.T) {
 	parentThread := parentWorkflowID
 
 	// Build parent conversation
-	_, err := repo.SaveMessageToThread(ctx, chatID, parentThread, roleUser, "Parent user msg", &parentWorkflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, parentThread, roleUser, "Parent user msg", &parentWorkflowID, nil, nil)
 	require.NoError(t, err)
 	_, err = parentSvc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
@@ -360,7 +361,7 @@ func TestUserMessageRoundTrip_ForkedThread(t *testing.T) {
 	require.NoError(t, err)
 
 	// Save user message to the forked thread via SaveMessageToThread
-	_, err = repo.SaveMessageToThread(ctx, chatID, childThread, roleUser, "Child user message", &childWorkflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, childThread, roleUser, "Child user message", &childWorkflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: LoadMessagesForLLM on child thread should see inherited + child messages
@@ -392,7 +393,7 @@ func TestUserMessageRoundTrip_GhostRecoveryInheritThread(t *testing.T) {
 	thread := workflowID
 
 	// Simulate existing conversation from previous workflow execution
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Original question", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Original question", &workflowID, nil, nil)
 	require.NoError(t, err)
 	_, err = svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
@@ -404,7 +405,7 @@ func TestUserMessageRoundTrip_GhostRecoveryInheritThread(t *testing.T) {
 
 	// Ghost recovery: save new user message to existing thread
 	// (same as resurrectGhostWorkflow path in chat.go)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Message after ghost recovery", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Message after ghost recovery", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: new workflow's CallLLM should see the user message
@@ -430,7 +431,7 @@ func TestUserMessageRoundTrip_ResumedPausedWorkflow(t *testing.T) {
 	thread := workflowID
 
 	// Simulate conversation before pause
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Do something", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Do something", &workflowID, nil, nil)
 	require.NoError(t, err)
 	_, err = svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
@@ -442,7 +443,7 @@ func TestUserMessageRoundTrip_ResumedPausedWorkflow(t *testing.T) {
 
 	// Paused workflow resumed: user message saved in transaction
 	// (same as the paused case in SendMessage - lines 1458-1484 of chat.go)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Continue with the task", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Continue with the task", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: CallLLM should see the user message as the last one
@@ -466,7 +467,7 @@ func TestUserMessageRoundTrip_RunningWorkflowInterrupt(t *testing.T) {
 	thread := workflowID
 
 	// Simulate running workflow conversation
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Start task", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Start task", &workflowID, nil, nil)
 	require.NoError(t, err)
 	_, err = svc.SaveMessage(ctx, threads.SaveMessageOpts{
 		ChatID:  chatID,
@@ -505,7 +506,7 @@ func TestUserMessageRoundTrip_RunningWorkflowInterrupt(t *testing.T) {
 	require.NoError(t, err)
 
 	// User interrupts running workflow (same as running case in SendMessage)
-	_, err = repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Actually, do something else", &workflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Actually, do something else", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: Last message must be user
@@ -541,7 +542,7 @@ func TestUserMessageRoundTrip_SaveMessageToThread_CreatesContextWindow(t *testin
 		"CW ID should match the format used by SaveMessageToThread")
 
 	// Save via SaveMessageToThread (should find the existing CW, not create new one)
-	savedMsg, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Test message", &workflowID, nil, nil)
+	savedMsg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Test message", &workflowID, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, expectedCWID, savedMsg.ContextWindowID,
 		"Message should be in the same CW created by CreateWorkflowWithThread")
@@ -568,7 +569,7 @@ func TestUserMessageRoundTrip_ContextWindowIDConsistency(t *testing.T) {
 	thread := workflowID
 
 	// Save a message via SaveMessageToThread
-	msg1, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Message 1", &workflowID, nil, nil)
+	msg1, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Message 1", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Save another message via threads.Service.SaveMessage
@@ -604,7 +605,7 @@ func TestUserMessageRoundTrip_MultipleContextWindows(t *testing.T) {
 	thread := workflowID
 
 	// Pre-compaction: save message at seq 0
-	_, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "Old message", &workflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "Old message", &workflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Create a new context window at seq 1 (simulating compaction)
@@ -639,7 +640,7 @@ func TestUserMessageRoundTrip_MultipleContextWindows(t *testing.T) {
 	require.NoError(t, err)
 
 	// Now save user message via SaveMessageToThread - should go to seq 1
-	savedMsg, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "New message after compaction", &workflowID, nil, nil)
+	savedMsg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "New message after compaction", &workflowID, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, compactionCWID, savedMsg.ContextWindowID,
 		"User message should be saved to the latest context window (seq 1)")
@@ -668,7 +669,7 @@ func TestUserMessageRoundTrip_SubThreadReply(t *testing.T) {
 	parentThread := parentWorkflowID
 
 	// Build parent conversation
-	_, err := repo.SaveMessageToThread(ctx, chatID, parentThread, roleUser, "Start", &parentWorkflowID, nil, nil)
+	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, parentThread, roleUser, "Start", &parentWorkflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Create a child workflow with its own thread (simulating spawn with sub-thread)
@@ -700,7 +701,7 @@ func TestUserMessageRoundTrip_SubThreadReply(t *testing.T) {
 
 	// User replies — message goes to child thread via SaveMessageToThread
 	// (same as sub-thread reply path in SendMessage)
-	_, err = repo.SaveMessageToThread(ctx, chatID, childThread, roleUser, "Do the thing", &childWorkflowID, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, childThread, roleUser, "Do the thing", &childWorkflowID, nil, nil)
 	require.NoError(t, err)
 
 	// Verify: CallLLM on child thread should see the user reply
@@ -724,7 +725,7 @@ func TestUserMessageRoundTrip_EmptyContentWithAttachment(t *testing.T) {
 	thread := workflowID
 
 	// Save a user message with empty text (no content block created)
-	savedMsg, err := repo.SaveMessageToThread(ctx, chatID, thread, roleUser, "", &workflowID, nil, nil)
+	savedMsg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread, roleUser, "", &workflowID, nil, nil)
 	require.NoError(t, err)
 	require.NotNil(t, savedMsg)
 

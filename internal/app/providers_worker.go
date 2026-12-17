@@ -377,6 +377,8 @@ type RunLauncherDeps struct {
 	// Router places a run's chat on a machine before it starts, so a trigger
 	// or scheduled run is pinned like an interactive one.
 	Router *WorkerDaemonRouter
+	// Writer saves a launch's seed messages (internal/messagewrite).
+	Writer messagewrite.Service
 }
 
 // NewRunLauncher launches runs on the shared task queue: the launcher the
@@ -385,6 +387,7 @@ func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
 		Store:          catalogpin.WithRepo(d.DB, d.CatalogPins),
+		Messages:       d.Writer,
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),

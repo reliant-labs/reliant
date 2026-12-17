@@ -3,8 +3,9 @@
 //
 // Package workflowwrite is the workflow row writes that change what a chat's
 // activity reads, each announcing the chat's activity once it commits: a
-// workflow's creation, a failed start's abandonment, a chat's pause and
-// resume, and a stopped spawn's cancellation with its subtree.
+// workflow's creation, a status compare-and-swap, a failed start's
+// abandonment, a chat's pause and resume, and a stopped spawn's cancellation
+// with its subtree.
 //
 // forge:provided because its roles are the repository's transactions and
 // status cascades beside the generated stores: rowreads.WithRepo builds it
@@ -36,8 +37,9 @@ type Deps struct {
 
 // statusWrite is the transaction a workflow status write runs in when its
 // caller has none. READ COMMITTED is enough: each write is ONE UPDATE by id
-// (or by chat), and the read that follows only finds the chat to announce,
-// after the commit. SERIALIZABLE made every status write a party to
+// (or by chat) — a CAS keeps its expected status in the UPDATE's own WHERE,
+// which Postgres re-checks against the row it waited for — and the read that
+// follows only finds the chat to announce, after the commit. SERIALIZABLE made every status write a party to
 // predicate-lock conflicts with whatever else was inserting workflows, so
 // under load a run's status writes failed with SQLSTATE 40001. Called inside
 // a caller's transaction, they join it.
@@ -127,6 +129,37 @@ func (s *service) ResumeWorkflowsByChat(ctx context.Context, chatID string) erro
 	})
 }
 
+// CompareAndSwapWorkflowStatus moves a workflow to newStatus only while it is
+// in expectedStatus, reporting whether it moved, and announces its chat's
+// activity when it did. Inside a caller's transaction it joins it, and the
+// announcement follows that commit.
+func (s *service) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus core.WorkflowStatus) (bool, error) {
+	var swapped bool
+	err := s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
+		ok, err := s.swapStatus(txCtx, id, newStatus, expectedStatus)
+		swapped = ok
+		return err
+	})
+	return swapped, err
+}
+
+// swapStatus is CompareAndSwapWorkflowStatus on the transaction txCtx already
+// carries: the CAS, then the chat's activity when the row moved.
+func (s *service) swapStatus(txCtx context.Context, id string, newStatus, expectedStatus core.WorkflowStatus) (bool, error) {
+	ok, err := s.deps.Workflows.CompareAndSwapWorkflowStatus(txCtx, id, newStatus, expectedStatus)
+	if err != nil || !ok {
+		return false, err
+	}
+	wf, err := s.deps.Workflows.LoadWorkflow(txCtx, id)
+	if err != nil {
+		return true, err
+	}
+	if wf.ChatID == "" {
+		return true, nil
+	}
+	return true, s.deps.Activity.EmitChatActivityIfChanged(txCtx, wf.ChatID)
+}
+
 // CancelStoppedSpawn records that a spawn was told to stop: its workflow row
 // moves from active or paused (an explicit stop overrides a pause) to
 // cancelled, and its descendants and the threads of its whole subtree end with
@@ -155,7 +188,7 @@ func (s *service) CancelStoppedSpawn(ctx context.Context, workflowID string) (bo
 	err := s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
 		swapped = false
 		for _, from := range []core.WorkflowStatus{core.Active(), core.Paused()} {
-			ok, err := s.deps.Statuses.CompareAndSwapWorkflowStatus(txCtx, workflowID, core.Cancelled(), from)
+			ok, err := s.swapStatus(txCtx, workflowID, core.Cancelled(), from)
 			if err != nil {
 				return err
 			}
