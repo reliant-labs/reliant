@@ -851,10 +851,14 @@ func (f *ToolsFactory) workflowToolOptions() []WorkflowToolOption {
 	if f.opts == nil {
 		return nil
 	}
+	var opts []WorkflowToolOption
 	if filer, ok := f.opts.SecretRequester.(DeclaredSecretFiler); ok && filer != nil {
-		return []WorkflowToolOption{WithDeclaredSecretFiler(filer)}
+		opts = append(opts, WithDeclaredSecretFiler(filer))
 	}
-	return nil
+	if src := gtmTemplateSource(f.store(), f.gtm()); src != nil {
+		opts = append(opts, WithGTMTemplateSource(src))
+	}
+	return opts
 }
 
 // Workflow discovery tools
