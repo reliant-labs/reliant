@@ -15,7 +15,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -36,7 +35,7 @@ func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path st
 	t.Helper()
 	ctx := context.Background()
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
-		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
+		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
 	}
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
 }

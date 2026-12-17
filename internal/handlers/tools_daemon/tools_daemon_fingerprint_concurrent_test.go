@@ -9,13 +9,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/stretchr/testify/require"
 )
 
 // Both replicas finish reading the offline lease before either can claim it.
 type synchronizedFingerprintRepo struct {
-	rowreads.Repo
+	*db.Repo
 	ready   chan struct{}
 	proceed chan struct{}
 }
@@ -32,12 +31,12 @@ func TestConcurrentFingerprintRegistrationsClaimOfflineMachineOnce(t *testing.T)
 	defer cleanup()
 	ctx := context.Background()
 	id, user := uuid.NewString(), uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user, MachineFingerprint: ptrStr(fpLaptop)}))
-	synced := synchronizedFingerprintRepo{Repo: rowreads.WithRepo(repo), ready: make(chan struct{}, 2), proceed: make(chan struct{})}
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: user, MachineFingerprint: ptrStr(fpLaptop)}))
+	synced := synchronizedFingerprintRepo{Repo: repo, ready: make(chan struct{}, 2), proceed: make(chan struct{})}
 	results := make(chan string, 2)
 	reg := unboundRegistration{userID: user, fingerprint: fpLaptop, hostname: "laptop"}
 	for range 2 {
-		go func() { results <- resolveUnboundMachineID(ctx, synced, rowreads.WithRepo(repo), reg, nil) }()
+		go func() { results <- resolveUnboundMachineID(ctx, synced, repo, reg, nil) }()
 	}
 	testkit.Receive(t, "first registration reads the offline lease", synced.ready)
 	testkit.Receive(t, "second registration reads the offline lease", synced.ready)
