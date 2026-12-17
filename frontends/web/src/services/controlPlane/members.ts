@@ -320,7 +320,7 @@ export type MemberErrorContext = "invite" | "accept" | "remove" | "leave" | "rol
 const REASON_COPY: Record<string, string> = {
   last_owner: "An organization needs at least one owner. Make someone else an owner first.",
   seat_limit_reached:
-    "Every seat in this organization is taken. Remove a member or revoke a pending invitation to free one.",
+    "Every seat in this organization is taken. Remove a member or revoke a pending invitation to free one, or email support@reliantlabs.io with your organization id to ask for more seats.",
   invite_email_mismatch:
     "This invitation was sent to a different email address. Sign in with the address it was sent to.",
   grant_ceiling: "You can only give someone a role whose permissions you hold yourself.",

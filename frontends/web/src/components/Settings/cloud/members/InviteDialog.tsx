@@ -147,7 +147,8 @@ export function InviteDialog({ open, onClose, org, seats }: { open: boolean; onC
               <SeatCount seats={seats} />
               {seatsFull(seats) && (
                 <p className="text-xs text-muted-foreground">
-                  Remove a member or revoke a pending invitation to free a seat first.
+                  Remove a member or revoke a pending invitation to free a seat first, or email support@reliantlabs.io with
+                  your organization id to ask for more seats.
                 </p>
               )}
             </div>
