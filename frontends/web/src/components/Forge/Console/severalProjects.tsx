@@ -208,7 +208,7 @@ export function ProjectFilter({ apps, only, onChange }: { apps: readonly Several
             data-testid={`project-filter-${candidate.app}`}
             data-deployed={undeployed ? "false" : undefined}
           >
-            <ProjectMark name={candidate.name} className={cn(undeployed && "opacity-60")} />
+            <ProjectMark name={candidate.name} id={candidate.key} className={cn(undeployed && "opacity-60")} />
             {candidate.name}
           </button>
         );

@@ -46,6 +46,18 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   runbooks: "What your team knows about each alert, service and dependency",
 };
 
+/**
+ * The trail's root on a page across several projects, in the app's place:
+ * the scope's one name, the one the sidebar and the page's facts use. The
+ * group's or the tag's name ("Storefront") when the shell shows one; "All
+ * projects" only for all of them; a count only for a choice of several that
+ * has no name.
+ */
+export function scopeRootLabel({ mode, count, lensName }: { mode: "many" | "all"; count: number; lensName?: string | null }): string {
+  if (mode === "all") return "All projects";
+  return lensName || `${count} projects`;
+}
+
 /** The breadcrumb trail for `page`, after the project. The last crumb is the page itself. */
 export function consoleCrumbs(project: string, page: ConsolePage, env: string, dashboardTitle?: string): Crumb[] {
   const href = (target: ConsolePage) => withSearch(consolePath(project, target), { env });

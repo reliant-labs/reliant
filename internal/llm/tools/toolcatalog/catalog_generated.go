@@ -4711,6 +4711,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"recall": {
+		Bindable: map[string]struct{}{
+			"include_episodes": {},
+			"kinds":            {},
+			"limit":            {},
+			"namespaces":       {},
+			"query":            {},
+			"scopes":           {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"record_gtm_publish_pr": {
 		Bindable: map[string]struct{}{
 			"item_id": {},
@@ -4722,6 +4733,23 @@ var generatedToolParams = map[string]ToolParams{
 		Bindable: map[string]struct{}{
 			"message_id": {},
 			"thread_id":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"remember": {
+		Bindable: map[string]struct{}{
+			"citations":         {},
+			"fact":              {},
+			"from_outside_text": {},
+			"kind":              {},
+			"namespace":         {},
+			"reason":            {},
+			"repo_key":          {},
+			"scope":             {},
+			"subject":           {},
+			"supersedes":        {},
+			"valid_from":        {},
+			"valid_to":          {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -4767,6 +4795,17 @@ var generatedToolParams = map[string]ToolParams{
 			"error":    {},
 			"id":       {},
 			"response": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"revise_memory": {
+		Bindable: map[string]struct{}{
+			"action":      {},
+			"id":          {},
+			"namespace":   {},
+			"new_fact":    {},
+			"new_subject": {},
+			"reason":      {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -5502,6 +5541,7 @@ var generatedKnownTags = []string{
 	"integration",
 	"mcp",
 	"media",
+	"memory",
 	"planning",
 	"readonly",
 	"runs",
