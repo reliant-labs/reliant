@@ -157,7 +157,7 @@ describe("the URL round trip", () => {
         "lat", "live", "minDuration", "profileType", "q", "range", "rule", "service", "severity", "span", "trace", "view",
         "issue", "istatus", "platform", "isort", "assignee",
         "session", "t", "user", "rsession", "browser", "os", "fe", "be", "build", "cursor", "aiBy",
-        "declared", "internal", "rpcId", "rpcService",
+        "declared", "internal", "rpcId", "rpcService", "queue",
       ].sort()
     );
   });

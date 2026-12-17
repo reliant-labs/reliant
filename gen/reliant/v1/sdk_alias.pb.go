@@ -9,6 +9,7 @@ import sdk "github.com/reliant-labs/reliant/sdk/go/gen/reliant/v1"
 
 type (
 	ActingIdentity                           = sdk.ActingIdentity
+	ActivationCarry                          = sdk.ActivationCarry
 	AdoptChatRequest                         = sdk.AdoptChatRequest
 	AdoptChatResponse                        = sdk.AdoptChatResponse
 	AgentMessageKind                         = sdk.AgentMessageKind
@@ -145,6 +146,8 @@ type (
 	ForgetStorageWorktreeResponse            = sdk.ForgetStorageWorktreeResponse
 	GatewayDrain                             = sdk.GatewayDrain
 	GatewayHello                             = sdk.GatewayHello
+	GetActivationCarryRequest                = sdk.GetActivationCarryRequest
+	GetActivationCarryResponse               = sdk.GetActivationCarryResponse
 	GetChatRequest                           = sdk.GetChatRequest
 	GetChatResponse                          = sdk.GetChatResponse
 	GetChatUpdatesRequest                    = sdk.GetChatUpdatesRequest
@@ -333,6 +336,8 @@ type (
 	ReplayEvent                              = sdk.ReplayEvent
 	ReportToolResultRequest                  = sdk.ReportToolResultRequest
 	ReportToolResultResponse                 = sdk.ReportToolResultResponse
+	ResetActivationCarryRequest              = sdk.ResetActivationCarryRequest
+	ResetActivationCarryResponse             = sdk.ResetActivationCarryResponse
 	ResolveQuestionRequest                   = sdk.ResolveQuestionRequest
 	ResolveQuestionResponse                  = sdk.ResolveQuestionResponse
 	ResolveTriggerSendersRequest             = sdk.ResolveTriggerSendersRequest
@@ -356,6 +361,7 @@ type (
 	RotateWebhookTokenRequest                = sdk.RotateWebhookTokenRequest
 	RotateWebhookTokenResponse               = sdk.RotateWebhookTokenResponse
 	Run                                      = sdk.Run
+	RunCarry                                 = sdk.RunCarry
 	RunDisplayState                          = sdk.RunDisplayState
 	RunNodeExecution                         = sdk.RunNodeExecution
 	RunNowRequest                            = sdk.RunNowRequest

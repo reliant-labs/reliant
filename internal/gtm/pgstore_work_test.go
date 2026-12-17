@@ -71,7 +71,7 @@ func TestPGStoreContactSourceKey(t *testing.T) {
 	_, err = svc.UpsertContact(ctx(), person, UpsertContactInput{Name: "Bo", Source: SourceApollo, SourceRef: "ap1"})
 	require.ErrorIs(t, err, ErrContactSourceRefExists)
 
-	// A duplicate from before the key was unique, as 20261216214212 marks it.
+	// A duplicate from before the key was unique, as 20261217015845 marks it.
 	_, err = env.SQL.ExecContext(context.Background(), `INSERT INTO gtm_contacts (id, org_id, name, source, source_ref, created_by, updated_by, source_ref_duplicate_of)
 		VALUES ('dup-1', $1, 'Ann again', 'GTM_PROSPECT_SOURCE_APOLLO', 'ap1', 'u', 'u', $2)`, orgA, first.Contact.ID)
 	require.NoError(t, err)

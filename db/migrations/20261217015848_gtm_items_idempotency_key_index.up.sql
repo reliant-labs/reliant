@@ -3,7 +3,7 @@
 -- Migration: gtm_items_idempotency_key_index
 -- Created: 2026-12-16T21:42:19Z
 --
--- An org holds an item idempotency key once (20261216214220). A save that
+-- An org holds an item idempotency key once (20261217015847). A save that
 -- races another with the same key re-runs and returns the winner's item.
 -- CONCURRENTLY cannot run in a transaction block: this is the only
 -- statement.

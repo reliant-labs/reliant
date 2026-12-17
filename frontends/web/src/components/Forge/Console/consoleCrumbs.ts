@@ -26,6 +26,7 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   alerts: "Rules that tell you when something crosses a line",
   traces: "Step-by-step timeline of one request",
   ai: "Your AI features' conversations and users: turns, tokens, cost and failures",
+  review: "The AI traces and conversations queued for you to score",
   rpc: "Every API call, how often it runs and how fast",
   sessions: "Watch what a visitor did, with their errors marked",
   releases: "Every version you shipped, and where it runs now",

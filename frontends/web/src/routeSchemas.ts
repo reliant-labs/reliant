@@ -999,6 +999,8 @@ export const obsSearchShape = {
   build: z.string().max(256).optional().catch(undefined),
   cursor: z.array(z.string()).optional().catch(undefined),
   aiBy: z.enum(AI_GROUPINGS).optional().catch(undefined),
+  // An annotation queue's id, bounded as the server bounds it.
+  queue: z.string().max(64).optional().catch(undefined),
 };
 
 /** Every ObsSearch key has a schema entry and vice versa (the launchPlan drift guard, for the same reason). */

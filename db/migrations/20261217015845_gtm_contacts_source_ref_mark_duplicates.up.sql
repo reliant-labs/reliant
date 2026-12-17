@@ -3,8 +3,8 @@
 -- Migration: gtm_contacts_source_ref_mark_duplicates
 -- Created: 2026-12-16T21:42:12Z
 --
--- Unique prospect source keys, step 2 of 3 (step 1, 20261216180823, added
--- the column; step 3, 20261216214219, builds the unique index over the
+-- Unique prospect source keys, step 2 of 3 (step 1, 20261217015844, added
+-- the column; step 3, 20261217015846, builds the unique index over the
 -- unmarked rows). Every contact but the oldest of a shared (org_id, source,
 -- source_ref), by created_at then id, gets the oldest one's id. Keys are
 -- partitioned by org, so one org's contact never marks another's.

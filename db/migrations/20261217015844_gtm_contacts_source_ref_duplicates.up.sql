@@ -4,9 +4,9 @@
 -- Created: 2026-12-16T18:08:23Z
 --
 -- Unique prospect source keys, step 1 of 3: the column. Step 2
--- (20261216214212) marks the duplicates in its own transaction, so this
+-- (20261217015845) marks the duplicates in its own transaction, so this
 -- ALTER's ACCESS EXCLUSIVE lock is held for the catalog change only.
--- Step 3 (20261216214219) makes the key unique.
+-- Step 3 (20261217015846) makes the key unique.
 --
 -- (research/gtm/phase5/design-workflow-state.md §3.2). A contact's
 -- (source, source_ref) is its id at the source: an Apollo person id, the URL

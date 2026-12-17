@@ -4,7 +4,7 @@
 -- Created: 2026-12-16T21:42:19Z
 --
 -- Unique prospect source keys, step 3 of 3: an org holds a (source,
--- source_ref) once, apart from the duplicates 20261216214212 marked before
+-- source_ref) once, apart from the duplicates 20261217015845 marked before
 -- this index existed (source_ref_duplicate_of), which a person merges. A
 -- batch save that races another to insert the same key re-runs and finds
 -- the winner's row (saveProspectRows); a direct upsert is AlreadyExists.
@@ -17,9 +17,9 @@
 --     --reason "verify gtm contacts source_ref key" \
 --     "SELECT indisvalid FROM pg_index WHERE indexrelid = 'gtm_contacts_org_id_source_ref_key'::regclass"
 -- A failed or interrupted build leaves an INVALID index. A duplicate written
--- by the previous release between 20261216214212 and this build fails it:
+-- by the previous release between 20261217015845 and this build fails it:
 -- drop the index with DROP INDEX CONCURRENTLY gtm_contacts_org_id_source_ref_key,
--- run 20261216214212's DO block again as a top-level statement (not inside
+-- run 20261217015845's DO block again as a top-level statement (not inside
 -- a transaction; it commits each bounded batch), and redeploy. It marks only
 -- the later rows of a shared key and skips already marked rows.
 -- Rollback: keep the index; the previous release's writes satisfy it.

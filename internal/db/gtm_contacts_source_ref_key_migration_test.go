@@ -14,12 +14,12 @@ import (
 	forgedb "github.com/reliant-labs/reliant/db"
 )
 
-// 20261216180823 (the column), 20261216214212 (the marks) and
-// 20261216214219 (the unique index) make a contact's source key unique per
+// 20261217015844 (the column), 20261217015845 (the marks) and
+// 20261217015846 (the unique index) make a contact's source key unique per
 // org. This test builds the schema just before them, plants the duplicates
 // the previous release could hold, in two orgs, and runs the current
 // binary's migrator over them.
-const beforeSourceRefKey = 20261216180822 // gtm_work_attempts, the newest before the column
+const beforeSourceRefKey = 20261217015843 // gtm_work_attempts, the newest before the column
 
 func TestMigrate_GtmContactsSourceRefKey(t *testing.T) {
 	testkit.Slow(t, "builds a database through every migration, then migrates it")
@@ -76,12 +76,12 @@ func TestMigrate_GtmContactsSourceRefKey(t *testing.T) {
 // name: run again, it changes nothing.
 func TestMigrate_GtmContactsSourceRefMarksAreIdempotent(t *testing.T) {
 	testkit.Slow(t, "builds a database through every migration, then migrates it")
-	_, raw := schemaAt(t, 20261216214212)
+	_, raw := schemaAt(t, 20261217015845)
 	_, err := raw.Exec(`INSERT INTO gtm_contacts (id, org_id, name, source, source_ref, created_by, updated_by, created_at) VALUES
 		('c-1', 'org-a', 'Ann', 'GTM_PROSPECT_SOURCE_APOLLO', 'ap1', 'u', 'u', '2026-01-01'),
 		('c-2', 'org-a', 'Ann again', 'GTM_PROSPECT_SOURCE_APOLLO', 'ap1', 'u', 'u', '2026-01-02')`)
 	require.NoError(t, err)
-	body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, "20261216214212_gtm_contacts_source_ref_mark_duplicates.up.sql"))
+	body, err := fs.ReadFile(forgedb.Source(), path.Join(forgedb.SourceDir, "20261217015845_gtm_contacts_source_ref_mark_duplicates.up.sql"))
 	require.NoError(t, err)
 	// More than two batches, all sharing a key whose oldest row sorts LAST
 	// by id: winners must not depend on batch boundaries or prior marks.
