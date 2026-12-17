@@ -165,7 +165,9 @@ function SettingsCard() {
 }
 
 function OrgShareSwitch({ orgId, orgName }: { orgId: string; orgName: string }) {
-  const org = useGetOrgMemorySettings({ orgId });
+  // Waits for the org it names (orgScopedQueries.guard): the request names
+  // the org, so one org's answer is never served as another's.
+  const org = useGetOrgMemorySettings({ orgId }, { enabled: !!orgId });
   const update = useUpdateOrgMemorySettings({
     onSuccess: (res) =>
       toast.success(
