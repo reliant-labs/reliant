@@ -258,6 +258,12 @@ const (
 	// The hosted blog publisher's step: publish due held posts, republish
 	// a stale blog, list posts awaiting a press (node-exposed).
 	ToolRunGtmBlogPublisher = "run_gtm_blog_publisher"
+	// The GTM work ledger and prospect keys: a run claims and closes its
+	// subjects, and a finder drops the people the org holds (node-exposed;
+	// node_exposure.go).
+	ToolClaimGtmWork          = "claim_gtm_work"
+	ToolFinishGtmWork         = "finish_gtm_work"
+	ToolFilterNewGtmProspects = "filter_new_gtm_prospects"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -285,6 +291,7 @@ var AllToolNames = []string{
 	ToolCreateGtmShareLink,
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
+	ToolClaimGtmWork, ToolFinishGtmWork, ToolFilterNewGtmProspects,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -390,7 +397,7 @@ var AllToolTags = []string{
 // cannot be imported here. TestNodeExposedToolNamesMatchTable in the tools
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
-	ToolAckGtmCrmSync, ToolFilterNewGtmSignals, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
+	ToolAckGtmCrmSync, ToolClaimGtmWork, ToolFilterNewGtmProspects, ToolFilterNewGtmSignals, ToolFinishGtmWork, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
 	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmEvents, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvent, ToolSaveGtmEvents, ToolSaveGtmSignals,
 	ToolSendToRun, ToolStopChangeArm,

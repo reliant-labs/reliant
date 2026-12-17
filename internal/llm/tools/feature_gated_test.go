@@ -247,6 +247,8 @@ var nodeExposedGatedTools = map[string]bool{
 	ToolListGtmEvents: true, ToolSaveGtmEvent: true,
 	// The blog publisher's step (node_exposure.go).
 	ToolRunGtmBlogPublisher: true,
+	// The work ledger and prospect keys (node_exposure.go).
+	ToolClaimGtmWork: true, ToolFinishGtmWork: true, ToolFilterNewGtmProspects: true,
 	// The blog publisher's step (node_exposure.go).
 	ToolRecordGtmPublishPR: true,
 }

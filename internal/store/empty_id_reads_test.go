@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -30,7 +31,7 @@ func TestEmptyPrimaryKeyGetsAreNotFound(t *testing.T) {
 
 	require.NoError(t, store.InsertProject(ctx, env.ORM, &core.Project{ID: "p-any", UserID: "user-a", Name: "any", Path: "/srv/any"}))
 	require.NoError(t, store.InsertWorktree(ctx, env.ORM, &core.Worktree{ID: "w-any", ProjectID: "p-any", Name: "any", Path: "/srv/any/w", Branch: "any"}))
-	require.NoError(t, env.Repo.UpsertDaemon(ctx, &core.Daemon{ID: "d-any", UserID: "user-a"}))
+	require.NoError(t, rowreads.Of(env.Repo).UpsertDaemon(ctx, &core.Daemon{ID: "d-any", UserID: "user-a"}))
 	chat := boundFixture(t, env, "empty-id", false)
 	convWorkflow(t, env, "wf-any", chat.ID, core.WorkflowStateActive, core.StopReasonUnspecified)
 	// The table holds rows, so a "first row" answer to an empty id would be a

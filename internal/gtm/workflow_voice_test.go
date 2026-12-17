@@ -19,9 +19,9 @@ import (
 // voice passes after its draft step, and their seed version.
 var voicedTemplates = map[string]int32{
 	"drafter":           4,
-	"teardown-outreach": 2,
+	"teardown-outreach": 3,
 	"investor-update":   3,
-	"event-follow-up":   2,
+	"event-follow-up":   3,
 	"deck-writer":       2,
 	"rebuild-outreach":  1,
 }

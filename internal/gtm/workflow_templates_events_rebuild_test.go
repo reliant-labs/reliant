@@ -113,6 +113,7 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	}
 	assert.Regexp(t, `docker run --rm --mount "type=bind,src=\$d,dst=/work" [^\n]*node:22-bookworm \\\s+npx -y @reliantlabs/forge@latest env deploy prod --claimable`, cmd("deploy_static"),
 		"a static build runs in a container, never on the machine")
+	assert.Contains(t, cmd("deploy_static"), `--user "$(id -u):$(id -g)" -e HOME=/tmp`, "the daemon owns the claim and npm has a writable home")
 	assert.Contains(t, cmd("inspect"), `export FORGE_HOME="$d.forge"`, "inspect reads the claim the deploy left")
 	assert.Contains(t, cmd("clean"), `"$d.forge"`)
 	assert.Contains(t, cmd("deploy_image"), `docker run --rm --runtime=sysbox-runc --mount "type=bind,src=$d,dst=/work"`)
@@ -129,6 +130,51 @@ func TestRebuildOutreachTemplate(t *testing.T) {
 	for id, n := range runs {
 		assert.NotEmpty(t, n["timeout"], id)
 	}
+}
+
+// A rootful engine must leave the static deploy's private claim readable by
+// the non-root daemon after the container exits, without loosening its mode.
+func TestRebuildStaticClaimHandoff(t *testing.T) {
+	testkit.Slow(t, "real non-root container credential handoff")
+	if os.Getuid() == 0 {
+		t.Skip("requires a non-root daemon to detect root-owned credentials")
+	}
+	if out, err := exec.Command("docker", "info").CombinedOutput(); err != nil {
+		t.Skipf("container engine unavailable: %v: %s", err, out)
+	}
+	seed, _ := seedNodes(t, "rebuild-outreach")
+	commands := map[string]string{}
+	for _, n := range allNodes(t, seed.Definition) {
+		if n["id"] == "deploy_static" || n["id"] == "inspect" {
+			commands[n["id"].(string)] = n["args"].(map[string]any)["command"].(string)
+		}
+	}
+	home := t.TempDir()
+	dir := filepath.Join(home, ".cache", "gtm-rebuild", "static")
+	require.NoError(t, os.MkdirAll(dir, 0700))
+	// Keep the exact Docker invocation; replace only forge's network deploy
+	// with a fixture writing the same private credential mode. Also exercise
+	// npm's writable HOME requirement for an arbitrary numeric UID.
+	prefix, _, ok := strings.Cut(commands["deploy_static"], "npx -y")
+	require.True(t, ok)
+	deploy := prefix + `sh -ceu 'mkdir -p "$HOME/.npm"; umask 077; printf claim-fixture > "$FORGE_HOME/credentials.json"'`
+	cmd := exec.Command("sh", "-c", strings.ReplaceAll(deploy, "{{ iter.item.slug }}", "static"))
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	// Run inspect's path/home setup in a separate daemon process, after the
+	// container has been removed, with no chmod/chown handoff.
+	prefix, _, ok = strings.Cut(commands["inspect"], "env -u FORGE_CREDENTIAL_HELPER")
+	require.True(t, ok)
+	inspect := prefix + `cat "$FORGE_HOME/credentials.json"`
+	cmd = exec.Command("sh", "-c", strings.ReplaceAll(inspect, "{{ iter.item.slug }}", "static"))
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	out, err = cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	assert.Equal(t, "claim-fixture", string(out))
+	info, err := os.Stat(dir + ".forge/credentials.json")
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0600), info.Mode().Perm())
 }
 
 // Even if forge chooses a host build for a mixed Dockerfile/static repo,

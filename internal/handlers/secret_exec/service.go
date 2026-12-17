@@ -20,8 +20,11 @@ type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
 
-	// Repo writes a card and its chat feed update, in one transaction.
+	// Repo writes a card's chat feed update and unread mark, in the
+	// transaction ApprovalWrites records the card in.
 	Repo Repository
+	// ApprovalWrites records the card (approvalwrite.Service).
+	ApprovalWrites ApprovalWriter
 	// Approvals reads the cards this service raised (store.ApprovalExtStore).
 	Approvals Approvals
 	// Chats reads the chat a card is raised in (store.ChatExtStore).
@@ -58,6 +61,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Repo == nil {
 		return fmt.Errorf("secret_exec: Deps.Repo is required")
+	}
+	if d.ApprovalWrites == nil {
+		return fmt.Errorf("secret_exec: Deps.ApprovalWrites is required")
 	}
 	if d.Approvals == nil {
 		return fmt.Errorf("secret_exec: Deps.Approvals is required")

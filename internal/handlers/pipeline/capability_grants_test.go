@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -14,6 +16,7 @@ import (
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/pipeline"
@@ -40,7 +43,7 @@ func TestCapabilityGrantsListAndRevoke(t *testing.T) {
 		TriggerID: f.TriggerID, MachinePoolID: f.PoolID, Capabilities: []core.PipelineCapability{grants.Approve, grants.Land}})
 	m := string(meta)
 	card := &core.Approval{ID: uuid.NewString(), ChatID: f.ChatID, EntityID: uuid.NewString(), Status: 1, Title: "grant", Metadata: &m, CreatedAt: time.Now()}
-	require.NoError(t, e.repo.CreateApproval(e.person(adminID), card))
+	require.NoError(t, approvalwrite.NewFromRepo(e.repo, db.ChatActivity(e.repo)).CreateApproval(e.person(adminID), card))
 	_, err = g.GrantApproved(e.person(adminID), adminID, card)
 	require.NoError(t, err)
 
