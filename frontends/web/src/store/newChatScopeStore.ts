@@ -40,10 +40,18 @@ export function setNewChatGroup(groupId: string | null): void {
   useDraftStore.setState({ groupId });
 }
 
-/** Follow the shell's group: a change of it becomes the draft's scope. */
+/**
+ * Follow the shell's group: a change of it becomes the draft's scope. The
+ * first follow (the new-chat view's first mount) is not a change, so it keeps
+ * a group set before it (a group's New chat, store/openChat openNewGroupChat).
+ */
 export function followShellGroup(shellGroupId: string | null): void {
-  const { followed } = useDraftStore.getState();
+  const { followed, groupId } = useDraftStore.getState();
   if (followed === shellGroupId) return;
+  if (followed === undefined && groupId !== null) {
+    useDraftStore.setState({ followed: shellGroupId });
+    return;
+  }
   useDraftStore.setState({ followed: shellGroupId, groupId: shellGroupId });
 }
 
