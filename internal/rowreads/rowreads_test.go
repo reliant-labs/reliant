@@ -80,6 +80,8 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"UpsertProjectDaemon", "RecordObservedProjectDaemonInScope", "UpsertQueuedProjectDaemon", "MarkProjectDaemonInstalledInScope",
 		"FailProjectDaemonInstallInScope", "SettleProjectDaemonFromNestedReposInScope", "RecordFailedProjectDaemonRestoreInScope",
 		"ListProjectDaemonsForProject", "ListProjectDaemonsForProjects", "DeleteProjectDaemon",
+		"CreateContextWindow", "AllocateContextWindowSequence", "GetContextWindow", "GetLatestContextWindow",
+		"GetContextWindowBySequence", "ListForkedThreadIDs", "GetMaxSequenceForThread", "SetCompactionSummaryMessage",
 		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
 		"UpsertDaemonAttachment", "ListDaemonLocalModels", "SetDaemonStorageState", "GetDaemonStorageState", "ListDaemonStorageState",
 		"DaemonLastSeenAt", "DeleteStaleDaemonAttachments", "IsDaemonAttached", "ClaimOfflineDaemon", "IsDaemonIDAttached",

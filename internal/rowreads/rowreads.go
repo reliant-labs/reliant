@@ -12,7 +12,8 @@
 // repo rows and their forge apps ride here too, writes included (repos.go),
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), the tool-call rows
-// (tool_calls.go), a run's step executions and the run list (runs.go),
+// (tool_calls.go), a thread's context windows (context_window_rows.go),
+// a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
 // the question by id (questions.go), the machine registry: the daemons
 // rows and their attachment leases, writes included (daemons.go), and a
@@ -66,6 +67,10 @@ type Reads struct {
 	projectDaemons store.ProjectDaemonExtStore
 	generalChat    store.GeneralChatExtStore
 	db             orm.Context
+	// contextWindows and counters serve a thread's context windows and the
+	// counter that numbers them (context_window_rows.go).
+	contextWindows store.ContextWindowExtStore
+	counters       store.MessageOrderCounterExtStore
 	// stepExecutions and runLists serve a run's node attempts and the run
 	// log (runs.go).
 	stepExecutions store.StepExecutionExtStore
@@ -87,6 +92,7 @@ func New(db orm.Context) Reads {
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
+		contextWindows: store.NewContextWindowExtStore(db), counters: store.NewMessageOrderCounterExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),

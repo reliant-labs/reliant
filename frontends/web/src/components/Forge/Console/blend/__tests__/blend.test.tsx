@@ -97,6 +97,15 @@ describe("BlendNotes and facts", () => {
     expect(blendFacts({ shown: [{ ...app("a"), summary: undefined, envs: [] }], env: "prod", only: undefined, needsDeploy: false })).toBe("1 app");
   });
 
+  it("says how many of the scope's apps it shows when it leaves some out", () => {
+    const shown = [app("shop"), app("billing"), app("search")].map((candidate) => ({ ...candidate, summary: undefined, envs: [] }));
+    const all = [...shown, app("ledger", false)];
+    expect(blendFacts({ shown, all, env: "prod", only: undefined })).toBe("3 of 4 apps in prod");
+    expect(blendFacts({ shown, all: shown, env: "prod", only: undefined })).toBe("3 apps in prod");
+    // `?only=` narrows on purpose: the filter, not the facts, says which.
+    expect(blendFacts({ shown: shown.slice(0, 1), all, env: "prod", only: "shop" })).toBe("One app in prod");
+  });
+
   it("tags each item with its app only when more than one app is shown", () => {
     const shown = (...names: string[]) => names.map((name) => ({ ...app(name), summary: undefined, envs: [] }));
     expect(blendTagged({ shown: shown("a", "b") })).toBe(true);

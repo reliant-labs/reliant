@@ -284,7 +284,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 
 		// Get or create context window for this thread at this sequence
 		contextWindowID := fmt.Sprintf("%s:%s:%d", chatID, thread, contextSequence)
-		cw, err := r.GetContextWindow(txCtx, contextWindowID)
+		cw, err := store.GetContextWindow(txCtx, r.ORM(), contextWindowID)
 		if err != nil || cw == nil {
 			// Create new context window
 			now := time.Now().UTC()
@@ -294,7 +294,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 				Sequence:  contextSequence,
 				CreatedAt: now,
 			}
-			if _, err := r.CreateContextWindow(txCtx, newCW); err != nil {
+			if _, err := store.InsertContextWindow(txCtx, r.ORM(), newCW); err != nil {
 				return fmt.Errorf("failed to create context window: %w", err)
 			}
 		}
@@ -659,7 +659,7 @@ func (r *Repo) getMaxContextSequenceInThread(ctx context.Context, threadID strin
 		return 0, fmt.Errorf("thread ID cannot be empty")
 	}
 
-	maxSeq, err := r.GetMaxSequenceForThread(ctx, threadID)
+	maxSeq, err := store.GetMaxSequenceForThread(ctx, r.ORM(), threadID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get max context sequence: %w", err)
 	}
@@ -684,7 +684,7 @@ func (r *Repo) getMaxContextSequenceInThread(ctx context.Context, threadID strin
 		// fork message's own context window.
 		forkMsg, err := r.GetMessage(ctx, *threadRecord.ForkAtMessageID)
 		if err == nil && forkMsg != nil {
-			parentCW, err := r.GetContextWindow(ctx, forkMsg.ContextWindowID)
+			parentCW, err := store.GetContextWindow(ctx, r.ORM(), forkMsg.ContextWindowID)
 			if err == nil && parentCW != nil {
 				logging.DebugContext(ctx, "[GetMaxContextSequenceInThread] Inheriting context_sequence from parent fork point",
 					"threadID", threadID,
@@ -725,7 +725,10 @@ func (r *Repo) CountMessagesInThread(ctx context.Context, threadID string) (int,
 func (r *Repo) GetMessagesByContextWindow(ctx context.Context, contextWindowID string, maxOrdinal *int64) ([]*Message, error) {
 	// For now, use the legacy approach with thread + context_sequence
 	// This will be updated when we migrate messages to use context_window_id directly
-	cw, chatID, _, _, err := r.GetContextWindowWithThread(ctx, contextWindowID)
+	if contextWindowID == "" {
+		return nil, fmt.Errorf("failed to get context window: context window ID cannot be empty")
+	}
+	cw, chatID, _, _, err := store.GetContextWindowWithThread(ctx, r.ORM(), contextWindowID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get context window: %w", err)
 	}
@@ -1571,94 +1574,6 @@ func (r *Repo) ReapOrphanedThreads(ctx context.Context) ([]ReapedThread, error) 
 		return reaped, err
 	}
 	return reaped, nil
-}
-
-// ==================== Context Windows ====================
-// Atomic unit for what gets sent to the LLM
-
-func (r *Repo) CreateContextWindow(ctx context.Context, cw *ContextWindow) (*ContextWindow, error) {
-	if cw == nil {
-		return nil, fmt.Errorf("context window cannot be nil")
-	}
-	if cw.ID == "" {
-		return nil, fmt.Errorf("context window ID cannot be empty")
-	}
-	if cw.ThreadID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	// One transaction: the insert raises the thread's context_window counter.
-	var created *ContextWindow
-	err := r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		var err error
-		created, err = store.InsertContextWindow(ctx, r.ORM(), cw)
-		return err
-	})
-	return created, err
-}
-
-// AllocateContextWindowSequence takes the sequence of threadID's next context
-// window from its counter (store.AllocateContextWindowSequence), never from
-// the highest window already written.
-func (r *Repo) AllocateContextWindowSequence(ctx context.Context, threadID string) (int, error) {
-	if threadID == "" {
-		return 0, fmt.Errorf("thread ID cannot be empty")
-	}
-	var seq int64
-	err := r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		var err error
-		seq, err = store.AllocateContextWindowSequence(ctx, r.ORM(), threadID)
-		return err
-	})
-	return int(seq), err
-}
-
-func (r *Repo) GetContextWindow(ctx context.Context, id string) (*ContextWindow, error) {
-	if id == "" {
-		return nil, fmt.Errorf("context window ID cannot be empty")
-	}
-	return store.GetContextWindow(ctx, r.ORM(), id)
-}
-
-func (r *Repo) GetLatestContextWindow(ctx context.Context, threadID string) (*ContextWindow, error) {
-	if threadID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetLatestContextWindow(ctx, r.ORM(), threadID)
-}
-
-func (r *Repo) GetContextWindowBySequence(ctx context.Context, threadID string, sequence int) (*ContextWindow, error) {
-	if threadID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetContextWindowBySequence(ctx, r.ORM(), threadID, sequence)
-}
-
-func (r *Repo) ListForkedThreadIDs(ctx context.Context, threadIDs []string) ([]string, error) {
-	if len(threadIDs) == 0 {
-		return nil, nil
-	}
-	return store.ListForkedThreadIDs(ctx, r.ORM(), threadIDs)
-}
-
-func (r *Repo) GetContextWindowWithThread(ctx context.Context, id string) (*ContextWindow, string, *string, *string, error) {
-	if id == "" {
-		return nil, "", nil, nil, fmt.Errorf("context window ID cannot be empty")
-	}
-	return store.GetContextWindowWithThread(ctx, r.ORM(), id)
-}
-
-func (r *Repo) GetMaxSequenceForThread(ctx context.Context, threadID string) (int, error) {
-	if threadID == "" {
-		return 0, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetMaxSequenceForThread(ctx, r.ORM(), threadID)
-}
-
-func (r *Repo) SetCompactionSummaryMessage(ctx context.Context, cwID, messageID string) (*ContextWindow, error) {
-	if cwID == "" {
-		return nil, fmt.Errorf("context window ID cannot be empty")
-	}
-	return store.SetCompactionSummaryMessage(ctx, r.ORM(), cwID, messageID)
 }
 
 // ==================== Workflow Drafts ==

@@ -67,6 +67,7 @@ import {
 import { useProjectStore } from "@/store/projectStore";
 
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import type { MarkPeer } from "../ProjectMark";
 import { consolePageOf, type ConsolePage } from "../../Forge/Console/paths";
 import { isSampleApp, SAMPLE_APP, SAMPLE_APP_LABEL } from "../../Forge/Sample/sampleApp";
 
@@ -490,4 +491,53 @@ export function useShellSeveral(): { mode: "many" | "all" | null; rows: ProjectC
     );
   }, [mode, catalog, filterKey]);
   return { mode, rows };
+}
+
+/**
+ * The name of the lens the nav on screen publishes (usePublishShellScope): a
+ * group's name, or its tags; null with no lens, or a group not known (yet).
+ * What a page across several calls the scope (ConsoleFrame's breadcrumb).
+ */
+export function useShellLensName(): string | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  const lensId = lens ? lensKey(lens) : "";
+  return useMemo(
+    () => (lens ? resolveLens(lens, groups, scopeProjectsOf(catalog)).name : null),
+    // The lens object is rebuilt on each publish; its key is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lensId, groups, catalog],
+  );
+}
+
+/**
+ * The projects the scope on screen shows together, as their marks read them
+ * (Layout/ProjectMark.tsx ProjectMarkScope: two letters where initials
+ * collide, no colour twice): the lens's projects (also while zoomed into one
+ * of them), the several chosen, or every project under All; null for one
+ * project alone. The nav, the breadcrumb and the console page all read it, so
+ * a project wears the same mark in each.
+ */
+export function useScopeMarkPeers(): MarkPeer[] | null {
+  const published = useShellScopeStore((state) => state.published);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  return useMemo(() => {
+    if (!published || !catalog) return null;
+    const projects = catalog.rows.filter((row): row is ProjectCatalogRow => row.kind === "project");
+    const ids = published.lens
+      ? resolveLens(published.lens, groups, scopeProjectsOf(catalog)).ids
+      : published.scope.mode === "many"
+        ? published.scope.projectIds
+        : published.scope.mode === "all"
+          ? projects.map((row) => row.project.id)
+          : [];
+    if (ids.length < 2) return null;
+    const byId = new Map(projects.map((row) => [row.project.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [{ key: row.key, name: row.name }] : [];
+    });
+  }, [published, groups, catalog]);
 }
