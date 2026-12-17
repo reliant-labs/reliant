@@ -128,7 +128,8 @@ export function ReleasesBlendedPage(props: BlendedPageProps) {
   const names = usePromoterNames(shownNames, shownNames.length > 0);
   const useAppReleases = (candidate: SeveralApp): AppReleases => {
     const summary = byApp.get(candidate.app)?.summary;
-    const envs = useMemo(() => releaseEnvsOf(summary, envOrder), [summary, envOrder]);
+    const lead = useConsoleNavExtras().envOrder;
+    const envs = useMemo(() => releaseEnvsOf(summary, lead), [summary, lead]);
     const data = useReleaseData(candidate.app, envs, undefined, names);
     const error = data.releases.error ? (data.releases.error as Error).message || "The control plane did not answer." : null;
     const loading = data.releases.isLoading;
