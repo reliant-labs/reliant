@@ -308,12 +308,14 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`reliant forge fix forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge fix golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
+| [`reliant forge fix golangci-govet-findcall`](#reliant-forge-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`reliant forge fix harness-mocks`](#reliant-forge-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`reliant forge fix internal-packages`](#reliant-forge-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
 | [`reliant forge fix ml-kueue-wait-for-pods-ready`](#reliant-forge-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`reliant forge fix narrow-deps`](#reliant-forge-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`reliant forge fix observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge fix operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`reliant forge fix pre-push-pinned-forge`](#reliant-forge-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`reliant forge fix pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`reliant forge fix taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`reliant forge fix taskfile-coverage-off-under-race`](#reliant-forge-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
@@ -354,12 +356,14 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`reliant forge lint fix forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`reliant forge lint fix golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
+| [`reliant forge lint fix golangci-govet-findcall`](#reliant-forge-lint-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`reliant forge lint fix harness-mocks`](#reliant-forge-lint-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`reliant forge lint fix internal-packages`](#reliant-forge-lint-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
 | [`reliant forge lint fix ml-kueue-wait-for-pods-ready`](#reliant-forge-lint-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`reliant forge lint fix narrow-deps`](#reliant-forge-lint-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`reliant forge lint fix observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge lint fix operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`reliant forge lint fix pre-push-pinned-forge`](#reliant-forge-lint-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`reliant forge lint fix pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`reliant forge lint fix taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`reliant forge lint fix taskfile-coverage-off-under-race`](#reliant-forge-lint-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
@@ -424,6 +428,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs digest`](#reliant-forge-obs-digest) | How did the env do? New and regressed issues, alerts, the release check, as markdown or JSON |
 | [`reliant forge obs doctor`](#reliant-forge-obs-doctor) | How far each service's instrumentation has got (traces, issues, releases, events) and what is missing |
 | [`reliant forge obs endpoints`](#reliant-forge-obs-endpoints) | The slowest or most failing endpoints |
+| [`reliant forge obs experiments`](#reliant-forge-obs-experiments) | A/B test results: exposures, conversions, lift, significance and a decision hint per experiment |
 | [`reliant forge obs init`](#reliant-forge-obs-init) | Send an existing app's telemetry to Reliant: register envs, mint ingest tokens, print the OTEL_* variables |
 | [`reliant forge obs issue`](#reliant-forge-obs-issue) | Everything needed to fix one issue; resolve, ignore and unresolve triage it |
 | [`reliant forge obs issue assign`](#reliant-forge-obs-issue-assign) | Assign an issue to a person, or clear its assignee |
@@ -462,6 +467,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs traces`](#reliant-forge-obs-traces) | Find traces: the slowest, the failing, by route |
 | [`reliant forge obs traffic`](#reliant-forge-obs-traffic) | Edge traffic of a hosted static site: pages, statuses, bots and AI agents |
 | [`reliant forge obs users`](#reliant-forge-obs-users) | Users of the app: active, new and returning, from its product events |
+| [`reliant forge obs vitals`](#reliant-forge-obs-vitals) | Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded |
 | [`reliant forge obs workloads`](#reliant-forge-obs-workloads) | Restarts, crash loops, last termination reasons and failing jobs, per workload |
 | [`reliant forge package`](#reliant-forge-package) | Manage internal packages |
 | [`reliant forge package new`](#reliant-forge-package-new) | Create a new internal package with contract interface (same as 'forge scaffold package', the spelling the skills use) |
@@ -11578,7 +11584,9 @@ apiVersion and env name, the env schema (`forge project schema env`), the
 lowering a KCL render would apply, and the entity model the document becomes;
 for a KCL env, the evaluation of deploy/kcl/<env>/main.k. Then the render's
 own refusals, and for an env with hosted workloads the control plane's
-admission rules, checked here. An env declared both ways is reported.
+admission rules, checked here. An env forge.yaml names under its legacy
+`envs:` shorthand is checked too: its name, its `monitoring:` block, and that
+nothing else declares it. An env declared in two places is reported.
 
 No forge.yaml is needed: an observe-only repo (forge project new --kind
 observe) is found by its deploy/envs/. With no argument every declared env is
@@ -11968,12 +11976,14 @@ reliant forge fix [flags]
 | [`entity-type-alias`](#reliant-forge-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`forwarder-credential-owner`](#reliant-forge-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
+| [`golangci-govet-findcall`](#reliant-forge-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`harness-mocks`](#reliant-forge-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`internal-packages`](#reliant-forge-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
 | [`ml-kueue-wait-for-pods-ready`](#reliant-forge-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`narrow-deps`](#reliant-forge-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`pre-push-pinned-forge`](#reliant-forge-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`taskfile-coverage-off-under-race`](#reliant-forge-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
@@ -12506,6 +12516,37 @@ reliant forge fix golangci-append-assign [flags]
 
 ---
 
+#### reliant forge fix golangci-govet-findcall
+
+Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint
+
+Add findcall to an edited .golangci.yml's govet disable list.
+
+govet's enable-all turns on findcall, golang.org/x/tools' demo analyzer: it
+reports calls to the function its -name flag names, and that flag is empty
+by default, so by default it cannot report anything. It declares facts,
+though, so a cold-cache lint runs it over every dependency package. Since
+v1.36.0 the scaffolded config disables it.
+
+This appends findcall to settings.govet.disable when govet has enable-all:
+true. A config that already names findcall (including explicit analyzer
+settings), or whose govet does not enable all, is left alone; one with no
+block-style disable list is listed with the item to add.
+
+```
+reliant forge fix golangci-govet-findcall [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix harness-mocks
 
 Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0)
@@ -12766,6 +12807,42 @@ reliant forge fix operatorkit [flags]
 
 ---
 
+#### reliant forge fix pre-push-pinned-forge
+
+Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH
+
+Replace an unedited .githooks/pre-push with forge's current hook.
+
+The pre-push hook linted with $FORGE_BIN, else the forge on PATH, else
+'reliant forge'. The forge on PATH is whichever one was installed last: a
+local build older than the project's pin linted with old rules, or refused a
+forge.yaml key the pin added before it could hand the command to the pin
+('unknown key "features.runbooks"' under a v1.36.0 pin), and the push failed.
+
+Since v1.37.0 the hook runs scripts/forge.sh when the project has it, as the
+Taskfile's FORGE does: the forge forge.yaml's forge_version names, fetched
+once. $FORGE_BIN still wins, and 'reliant forge' (which hands every command to
+the pin itself) still runs when no forge is on PATH.
+
+This replaces .githooks/pre-push when it is byte for byte a hook an earlier
+forge wrote. A forge hook that was edited (or predates v1.0.16) is listed:
+delete it and run 'forge project rescaffold .githooks/pre-push'. A hook the
+project wrote itself is left alone.
+
+```
+reliant forge fix pre-push-pinned-forge [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix pre-push-pushed-refs
 
 Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge`
@@ -12783,10 +12860,10 @@ remote-tracking refs already have (they were gated when pushed), and lints
 with $FORGE_BIN, else forge on PATH, else 'reliant forge', refusing the push
 when it finds none.
 
-This replaces .githooks/pre-push when it is byte for byte a hook an earlier
-forge wrote. A forge hook that was edited (or predates v1.0.16) is listed:
-delete it and run 'forge project rescaffold .githooks/pre-push'. A hook the
-project wrote itself is left alone.
+This replaces .githooks/pre-push when it is byte for byte a hook a forge
+before v1.19.0 wrote. A forge hook that was edited is listed by
+pre-push-pinned-forge, which carries this fix too. A hook the project wrote
+itself is left alone.
 
 ```
 reliant forge fix pre-push-pushed-refs [flags]
@@ -14181,6 +14258,7 @@ reliant forge lint [paths...] [flags]
 | `--secrets` | `bool` | - | Judge the platform secrets model per env, with file:line: no ClusterSecretStore/ClusterExternalSecret/PushSecret, ExternalSecret policy (Orphan or Merge, Retain, namespaced store, explicit keys), every Secret a workload reads is produced by exactly one declaration that lists the key, an immutable store name is pinned at 1, an out_of_band_reason that explains, no reasonless OpenBao wildcard read, and (warning) an OpenBao escrowed inside its own cluster. FAILS the build on an error; every message names its escape |
 | `--seo` | `bool` | - | For each Next.js or Vite frontend an env publishes as a static site (forge.OnHosted / OnBucket / OnFirebase), run site insights' raw-HTML SEO rules (pkg/siteaudit) over its built public_dir, or, when it is not built, over the head its source declares (index.html, or the Next.js root layout's metadata). FAILS on error findings (a missing title, a canonical to another host, noindex where the site should be indexed; warn-first until the next minor); WARNS on the rest, each with its fix. Every other frontend gets an explicit "not applicable" line. The full audit (robots.txt, sitemaps, broken links, rendered DOM, accessibility) is forge site audit |
 | `--show-suppressed` | `bool` | - | List every suppression the project declares, with file:line, what it covers and the stated reason: forge.yaml lint.rules (off/warn) and contracts.exclude, //forge:exclude-contract markers, forge:lint-disable* and nolint directives, and the migration and optional-dep pragmas. Read-only: runs no linter and exits 0; combines with --json and --scope |
+| `--skip` | `stringSlice` | `[]` | Do not run `LANE` in this run (repeatable or comma-separated; the lane names --allow-skip and forge.yaml lint.lanes take, e.g. --skip golangci-lint or --skip frontend). A skipped gating lane is named in the verdict as skipped; an unknown lane is an error. For a gate that runs that lane elsewhere (a nightly whole-module golangci-lint, the frontends' own job). A lane named on the command line still runs |
 | `--skip-frontends` | `bool` | - | Skip the whole frontend lane (eslint/stylelint + TypeScript typecheck + static-export) for a backend-only gate that needs no Node toolchain |
 | `--slow-tests` | `bool` | - | Fail on a Go test that does slow work without being marked slow — execs go/forge/kcl/node/npm/git/docker/…, drives containers, or dials an external host, with no testkit.Slow(t, why) or testing.Short() guard on its path — so it runs in the blocking -short tier, and a file its child process reads is invisible to the test cache; and a test that execs a child process without testkit.Inputs, testkit.DeclareInputs or testkit.Uncached (forge-test-cache-unsound) |
 | `--static-export` | `bool` | - | For each Next.js frontend that must build to a static export (forge.yaml output: static, or bound to forge.OnHosted / OnBucket / OnFirebase in any env), report with file:line what the export cannot serve. FAILS on what next build refuses (a dynamic route without generateStaticParams, server actions, next/headers, next/image without images.unoptimized, a build that is not an export); WARNS on what it silently drops (middleware, non-GET route handlers, ungated rewrites/redirects/headers, a bucket-bound export without trailingSlash). For each Vite frontend bound to a static runtime, FAILS when vite build's outDir is not the env's public_dir or base does not match its base_path, and WARNS on a relative base with a path-based client router. Every other frontend gets an explicit "not applicable" line |
@@ -14221,12 +14299,14 @@ reliant forge lint fix [flags]
 | [`entity-type-alias`](#reliant-forge-lint-fix-entity-type-alias) | Alias entity type imports that collide with another import (`import type { Link as LinkEntity }`) in pages scaffolded before v1.11.0 |
 | [`forwarder-credential-owner`](#reliant-forge-lint-fix-forwarder-credential-owner) | Run the local forwarder as the host credential owner |
 | [`golangci-append-assign`](#reliant-forge-lint-fix-golangci-append-assign) | Stop .golangci.yml flagging the append(buf[:0], src...) buffer-reuse idiom as gocritic appendAssign (forge#2920) |
+| [`golangci-govet-findcall`](#reliant-forge-lint-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`harness-mocks`](#reliant-forge-lint-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`internal-packages`](#reliant-forge-lint-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
 | [`ml-kueue-wait-for-pods-ready`](#reliant-forge-lint-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`narrow-deps`](#reliant-forge-lint-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`pre-push-pinned-forge`](#reliant-forge-lint-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`taskfile-coverage-off-under-race`](#reliant-forge-lint-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
@@ -14759,6 +14839,37 @@ reliant forge lint fix golangci-append-assign [flags]
 
 ---
 
+#### reliant forge lint fix golangci-govet-findcall
+
+Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint
+
+Add findcall to an edited .golangci.yml's govet disable list.
+
+govet's enable-all turns on findcall, golang.org/x/tools' demo analyzer: it
+reports calls to the function its -name flag names, and that flag is empty
+by default, so by default it cannot report anything. It declares facts,
+though, so a cold-cache lint runs it over every dependency package. Since
+v1.36.0 the scaffolded config disables it.
+
+This appends findcall to settings.govet.disable when govet has enable-all:
+true. A config that already names findcall (including explicit analyzer
+settings), or whose govet does not enable all, is left alone; one with no
+block-style disable list is listed with the item to add.
+
+```
+reliant forge lint fix golangci-govet-findcall [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix harness-mocks
 
 Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0)
@@ -15019,6 +15130,42 @@ reliant forge lint fix operatorkit [flags]
 
 ---
 
+#### reliant forge lint fix pre-push-pinned-forge
+
+Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH
+
+Replace an unedited .githooks/pre-push with forge's current hook.
+
+The pre-push hook linted with $FORGE_BIN, else the forge on PATH, else
+'reliant forge'. The forge on PATH is whichever one was installed last: a
+local build older than the project's pin linted with old rules, or refused a
+forge.yaml key the pin added before it could hand the command to the pin
+('unknown key "features.runbooks"' under a v1.36.0 pin), and the push failed.
+
+Since v1.37.0 the hook runs scripts/forge.sh when the project has it, as the
+Taskfile's FORGE does: the forge forge.yaml's forge_version names, fetched
+once. $FORGE_BIN still wins, and 'reliant forge' (which hands every command to
+the pin itself) still runs when no forge is on PATH.
+
+This replaces .githooks/pre-push when it is byte for byte a hook an earlier
+forge wrote. A forge hook that was edited (or predates v1.0.16) is listed:
+delete it and run 'forge project rescaffold .githooks/pre-push'. A hook the
+project wrote itself is left alone.
+
+```
+reliant forge lint fix pre-push-pinned-forge [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix pre-push-pushed-refs
 
 Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge`
@@ -15036,10 +15183,10 @@ remote-tracking refs already have (they were gated when pushed), and lints
 with $FORGE_BIN, else forge on PATH, else 'reliant forge', refusing the push
 when it finds none.
 
-This replaces .githooks/pre-push when it is byte for byte a hook an earlier
-forge wrote. A forge hook that was edited (or predates v1.0.16) is listed:
-delete it and run 'forge project rescaffold .githooks/pre-push'. A hook the
-project wrote itself is left alone.
+This replaces .githooks/pre-push when it is byte for byte a hook a forge
+before v1.19.0 wrote. A forge hook that was edited is listed by
+pre-push-pinned-forge, which carries this fix too. A hook the project wrote
+itself is left alone.
 
 ```
 reliant forge lint fix pre-push-pushed-refs [flags]
@@ -16742,6 +16889,7 @@ reliant forge obs [flags]
 | [`digest`](#reliant-forge-obs-digest) | How did the env do? New and regressed issues, alerts, the release check, as markdown or JSON |
 | [`doctor`](#reliant-forge-obs-doctor) | How far each service's instrumentation has got (traces, issues, releases, events) and what is missing |
 | [`endpoints`](#reliant-forge-obs-endpoints) | The slowest or most failing endpoints |
+| [`experiments`](#reliant-forge-obs-experiments) | A/B test results: exposures, conversions, lift, significance and a decision hint per experiment |
 | [`init`](#reliant-forge-obs-init) | Send an existing app's telemetry to Reliant: register envs, mint ingest tokens, print the OTEL_* variables |
 | [`issue`](#reliant-forge-obs-issue) | Everything needed to fix one issue; resolve, ignore and unresolve triage it |
 | [`issues`](#reliant-forge-obs-issues) | Grouped errors: what is failing, how often, since which release |
@@ -16760,6 +16908,7 @@ reliant forge obs [flags]
 | [`traces`](#reliant-forge-obs-traces) | Find traces: the slowest, the failing, by route |
 | [`traffic`](#reliant-forge-obs-traffic) | Edge traffic of a hosted static site: pages, statuses, bots and AI agents |
 | [`users`](#reliant-forge-obs-users) | Users of the app: active, new and returning, from its product events |
+| [`vitals`](#reliant-forge-obs-vitals) | Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded |
 | [`workloads`](#reliant-forge-obs-workloads) | Restarts, crash loops, last termination reasons and failing jobs, per workload |
 
 **Flags:**
@@ -17260,7 +17409,9 @@ stops at the neighbouring promotion; the after window also stops at now.
 
 Exit status:
   0  PASS (also INCONCLUSIVE with --allow-inconclusive)
-  1  FAIL: we looked, and the release made things worse
+  1  FAIL: we looked, and the release made things worse; or, for a
+     release too quiet to judge, the env provably does not serve it
+     (serving.state not_serving, finding release_not_served)
   2  INCONCLUSIVE, or we could not look (control plane unreachable, auth
      refused, telemetry off). Both mean "not proven good"; a gate must not
      read either as a pass. The document's reason_code says why it is
@@ -17268,7 +17419,17 @@ Exit status:
      few requests to judge — final for that promotion, since a later check
      reads the same window; for an env that is always quiet, lower
      min_requests in its release_health (or --threshold min_requests=N) or
-     widen --window. window_open (no --wait): check again, or use --wait.
+     widen --window. A window that can never be judged is not waited
+     for: when every service's before window is below min_requests (a new
+     or quiet site), no after window can compare it, so the check returns
+     at once with unjudgeable: true and the reason the closed window would
+     give (thin_baseline, or no_request_telemetry), --wait or not. For a
+     release too quiet to judge (those two and low_traffic) the check then
+     verifies the env serves it (serving: each pinned workload serving its
+     digest, each hosted static site's release marker and root answering
+     through its CDN); serving.state serving means live and verified, but
+     still exit 2 — traffic did not prove it good. window_open (no --wait):
+     check again, or use --wait.
      window_not_live: the release went live (its deploy gates) after the
      after window ended; suggested[] names the --window that covers it. A
      current control plane starts the after window when the release went
@@ -17452,12 +17613,24 @@ JSON schema forge.obs.check/v1. --fields takes dotted paths of:
   scope.env
   scope.env_id
   scope.from
+  scope.source
   scope.to
   services
   services.after
   services.before
   services.service
   services.version_share
+  serving
+  serving.detail
+  serving.release
+  serving.state
+  serving.targets
+  serving.targets.check
+  serving.targets.detail
+  serving.targets.name
+  serving.targets.served
+  serving.targets.state
+  serving.targets.url
   standing_critical_alerts
   statements
   statements.params.*
@@ -17475,6 +17648,7 @@ JSON schema forge.obs.check/v1. --fields takes dotted paths of:
   thresholds.name
   thresholds.source
   thresholds.value
+  unjudgeable
   verdict
   version_share
   waited
@@ -17501,7 +17675,7 @@ reliant forge obs check [env] [flags]
 |------|------|---------|-------------|
 | `--allow-inconclusive` | `bool` | - | exit 0 on INCONCLUSIVE instead of 2 |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
-| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--backend` | `string` | - | local | cloud | prometheus (default: from the env's declaration) |
 | `--build` | `string` | - | with --client: the build to judge (app.build, else service.version; default: the newest seen) |
 | `--client` | `string` | - | judge a build of this mobile app (its forge.ClientApp name) by its adoption, instead of a promotion |
 | `--early-pass` | `duration` | `0s` | with --wait: PASS before the after window finishes, once at least this much of it is observed with the new version serving all traffic, enough requests, and nothing found (no finding of any policy, issue, alert or restart); 0 waits for the whole window |
@@ -17512,7 +17686,7 @@ reliant forge obs check [env] [flags]
 | `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
 | `--promotion` | `string` | - | judge this promotion id |
 | `--release` | `string` | - | judge the promotion of this release version (default: the env's current one) |
-| `--since` | `string` | - | local env only: when the release started, as a duration ago (20m) or an RFC 3339 time (default: the start of the last env up) |
+| `--since` | `string` | - | a local env, or one read from its own Prometheus (observability.read): when the release started, as a duration ago (20m) or an RFC 3339 time (default: the start of the last env up, or the env's promotion) |
 | `--threshold` | `stringArray` | `[]` | override one threshold for this call, name=value (repeatable) |
 | `--timeout` | `duration` | `30m0s` | with --wait: give up (exit 8) after this long |
 | `--wait` | `bool` | - | poll until the after window has finished |
@@ -18345,6 +18519,159 @@ reliant forge obs endpoints [env] [flags]
 | `--sort` | `string` | `requests` | requests | p95 | errors | rate |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
 | `--top` | `int` | `10` | most endpoints to return |
+| `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
+
+---
+
+#### reliant forge obs experiments
+
+A/B test results: exposures, conversions, lift, significance and a decision hint per experiment
+
+Read the results of [env]'s Forge Changes experiments (default dev): for each
+experiment run, per variant the units exposed (assigned), those whose goal
+window has closed and the conversions among them, the conversion rate with its
+interval; each treatment's lift against the control with its interval,
+p-value and significance; the sample-ratio check; the verdict; and a decision
+hint. Running experiments come first, then the most recently started.
+
+  cli forge obs experiments prod
+  cli forge obs experiments prod --experiment new-checkout
+  cli forge obs experiments prod --experiment new-checkout --run r_abc123 --json
+
+The numbers are the control plane's readout (ChangesService GetChangeReadout),
+the one the console's Experiments screen shows, decided by pkg/experimentstats:
+Wilson intervals per arm, a Newcombe interval and a pooled two-proportion
+z-test per treatment (Bonferroni-corrected across treatments), and a
+chi-square sample-ratio check. Counts are intent-to-treat, and a unit still
+inside its goal window is pending, never a non-converter.
+
+The hint reads the verdict: roll_out (a treatment is better), stop (every
+treatment is worse), no_difference, keep_running (below the minimum sample, or
+windows still closing), wait (no one assigned yet), investigate (the
+sample-ratio check failed: assignment or its recording is broken, so no lift
+can be trusted) and relaunch (no success metric, no control to compare, or
+the run ended short of its minimum sample).
+This is a fixed-horizon test: decide once, at the planned sample size, not at
+the first significant look.
+
+--experiment names one change (its changes.yaml key or its id): its open
+experiment run, else its latest; --run names another of its runs. --from or
+--since (default 30d) only selects runs: it omits runs that ended before the
+cutoff; a running experiment is always listed. It does not restrict the
+measurement window: each readout covers its run through now or its end.
+--to is not supported. Results are environment-wide: --instance and --user
+are not supported, even in hosted dev. Every readout is a query, so do not
+poll. Experiments run on Reliant Cloud: a local env has none.
+
+JSON schema forge.obs.experiments/v1. --fields takes dotted paths of:
+  changes
+  experiments
+  experiments.alpha
+  experiments.arms
+  experiments.arms.assigned
+  experiments.arms.ci_high
+  experiments.arms.ci_low
+  experiments.arms.conversions
+  experiments.arms.expected_assigned
+  experiments.arms.pending
+  experiments.arms.rate
+  experiments.arms.variant
+  experiments.arms.weight_bp
+  experiments.arms.window_complete
+  experiments.assigned
+  experiments.best_variant
+  experiments.change_id
+  experiments.comparisons
+  experiments.comparisons.abs_lift
+  experiments.comparisons.alpha
+  experiments.comparisons.control
+  experiments.comparisons.diff_ci_high
+  experiments.comparisons.diff_ci_low
+  experiments.comparisons.p_value
+  experiments.comparisons.reason
+  experiments.comparisons.rel_lift
+  experiments.comparisons.significant
+  experiments.comparisons.treatment
+  experiments.comparisons.verdict
+  experiments.conflicted
+  experiments.earlier_retention_days
+  experiments.final
+  experiments.hint
+  experiments.hint.action
+  experiments.hint.variant
+  experiments.hint.why
+  experiments.horizon_note
+  experiments.key
+  experiments.metric
+  experiments.metric.control_variant
+  experiments.metric.event
+  experiments.metric.min_sample_per_arm
+  experiments.metric.prop
+  experiments.metric.prop_value
+  experiments.metric.window_hours
+  experiments.mode
+  experiments.pending
+  experiments.readout_end
+  experiments.readout_end_reason
+  experiments.readout_start
+  experiments.reason
+  experiments.retention_changed_during_run
+  experiments.run
+  experiments.run.ended_at
+  experiments.run.ended_reason
+  experiments.run.id
+  experiments.run.started_at
+  experiments.run.unit
+  experiments.running
+  experiments.srm
+  experiments.srm.chi_square
+  experiments.srm.failed
+  experiments.srm.p_value
+  experiments.srm.skipped
+  experiments.srm.unplanned_variants
+  experiments.truncated_by_retention
+  experiments.undeclared_variants
+  experiments.unreadable
+  experiments.unreadable.message
+  experiments.unreadable.reason
+  experiments.verdict
+  never_experimented
+  older
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.instance
+  scope.instance.id
+  scope.instance.label
+  scope.instance.user
+  scope.to
+  suggested
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs experiments [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-instances` | `bool` | - | read every dev instance of the env, not only this checkout's |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--experiment` | `string` | - | only this change (its key or id) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--instance` | `string` | - | read this dev `instance` of a hosted-dev env: its id (scope.instance.id, the control plane's) or its label (alice/fix-login, or the branch alone) as forge env up recorded it on this machine (default: this checkout's) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--limit` | `int` | `20` | most items to return |
+| `--run` | `string` | - | read this run of --experiment rather than its current or latest experiment run |
+| `--since` | `duration` | `720h0m0s` | how far back to read (ignored with --from) |
+| `--to` | `string` | - | range end, RFC 3339 (default now) |
 | `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
 
 ---
@@ -22130,6 +22457,142 @@ reliant forge obs users [env] [flags]
 | `--print-sql` | `bool` | - | alias of --explain |
 | `--seen-total` | `bool` | - | also count every user still retained (reads the whole retention) |
 | `--series` | `int` | `0` | also count each UTC day of the last N days (0-90) |
+| `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
+| `--since` | `duration` | `168h0m0s` | how far back to read (ignored with --from) |
+| `--to` | `string` | - | range end, RFC 3339 (default now) |
+| `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
+
+---
+
+#### reliant forge obs vitals
+
+Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded
+
+Read how fast the env's web frontends are for the people using them: the p75
+of each Core Web Vital, measured on every real page view by the browser SDK
+forge scaffolds (its webvitals spans), per frontend and per route or release.
+This is field data, the number the Core Web Vitals program grades, not a lab
+run: no Lighthouse or PageSpeed needed. [env] defaults to dev; --since
+defaults to 7d (at most 30d).
+
+  cli forge obs vitals prod
+  cli forge obs vitals prod --by release --since 30d
+  cli forge obs vitals prod --service shop-web --json
+
+Each p75 is graded as the web-vitals library rates a value: good at or below
+the first bound, poor above the second, needs-improvement between them.
+
+  LCP   largest contentful paint      2500 / 4000 ms
+  INP   interaction to next paint      200 /  500 ms
+  CLS   cumulative layout shift        0.1 / 0.25
+  FCP   first contentful paint        1800 / 3000 ms
+  TTFB  time to first byte             800 / 1800 ms
+
+The totals are per frontend (service.name, otel_gen.ts's SERVICE_NAME). --by
+route (the default) lists each frontend's pages, the most measured first, by
+path with no query string; --by release lists its builds (service.version),
+ordered by their most recent measurement in the range, not deployment time.
+An older build still open in a browser can appear first; --limit can exclude a
+newer deployment. Use env releases for deployment chronology when comparing builds.
+--service narrows to one frontend. A metric with no measurement has no p75 and
+no grade ("-"): INP needs an interaction, and LCP and CLS report when the page
+is hidden. Say how many samples a p75 rests on; a handful is not a verdict.
+
+On a hosted env the read runs as a sql panel on the control plane, which a
+credential bound to one environment may not run.
+
+JSON schema forge.obs.vitals/v1. --fields takes dotted paths of:
+  by
+  query_mode
+  rows
+  rows.cls
+  rows.cls.grade
+  rows.cls.p75
+  rows.cls.samples
+  rows.fcp
+  rows.fcp.grade
+  rows.fcp.p75
+  rows.fcp.samples
+  rows.inp
+  rows.inp.grade
+  rows.inp.p75
+  rows.inp.samples
+  rows.key
+  rows.lcp
+  rows.lcp.grade
+  rows.lcp.p75
+  rows.lcp.samples
+  rows.service
+  rows.ttfb
+  rows.ttfb.grade
+  rows.ttfb.p75
+  rows.ttfb.samples
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.instance
+  scope.instance.id
+  scope.instance.label
+  scope.instance.user
+  scope.services
+  scope.to
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+  thresholds
+  thresholds.good
+  thresholds.metric
+  thresholds.poor
+  thresholds.unit
+  totals
+  totals.cls
+  totals.cls.grade
+  totals.cls.p75
+  totals.cls.samples
+  totals.fcp
+  totals.fcp.grade
+  totals.fcp.p75
+  totals.fcp.samples
+  totals.inp
+  totals.inp.grade
+  totals.inp.p75
+  totals.inp.samples
+  totals.lcp
+  totals.lcp.grade
+  totals.lcp.p75
+  totals.lcp.samples
+  totals.service
+  totals.ttfb
+  totals.ttfb.grade
+  totals.ttfb.p75
+  totals.ttfb.samples
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs vitals [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-instances` | `bool` | - | read every dev instance of the env, not only this checkout's |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--by` | `string` | `route` | group the table by route or release |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it (a starting point for obs query --sql) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--filter` | `stringArray` | `[]` | attribute predicate key=value or key!=value (repeatable): an allowlisted key, or any attribute as span.attr.<k> (traces), log.attr.<k> (logs) or resource.attr.<k> |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--instance` | `string` | - | read this dev `instance` of a hosted-dev env: its id (scope.instance.id, the control plane's) or its label (alice/fix-login, or the branch alone) as forge env up recorded it on this machine (default: this checkout's) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--limit` | `int` | `20` | most items to return |
+| `--print-sql` | `bool` | - | alias of --explain |
 | `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
 | `--since` | `duration` | `168h0m0s` | how far back to read (ignored with --from) |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
@@ -27198,7 +27661,7 @@ not Lighthouse itself.
 
 It does not score speed. How fast the site is for its real users (Core Web
 Vitals: LCP, INP and CLS p75 per page) is in the env's telemetry already:
-forge skill load observability/site-speed.
+forge obs vitals <env> (forge skill load observability/site-speed).
 
 What it audits:
 
@@ -27901,6 +28364,11 @@ A lane whose runner writes a report file instead (JUnit XML, Vitest JSON)
 names it with --results: stdout then passes through untouched and the file is
 copied, scrubbed, into the lane directory after the command exits.
 
+A lane with no test results (a linter, go vet, a build, tsc) passes
+--format none: stdout passes through untouched, nothing is parsed, no results
+file is stored, and capture.json records "format": "none", "results": "none".
+Its verdict is its exit status; quarantine never applies to it.
+
 The command sees FORGE_TEST_RUN (the run), FORGE_TEST_LANE and
 FORGE_TEST_LANE_DIR (where its coverage goes: a -coverprofile, a GOCOVERDIR, a
 Vitest reportsDirectory), and the lane directory exists before it starts.
@@ -27916,7 +28384,10 @@ run with -count=1 in a second `go test` after the rest (same flags; a
 capture cannot split by package runs whole with -count=1, and one that sets
 its own -count runs as given.
 After it exits, <lane>/capture.json (forge.test.lane/v1) records the command,
-its start, end and exit status, the results and the coverage files found.
+its start, end and exit status, the results, the coverage files found, and
+"resources": the CPU time (user and system) and peak RSS of the command and
+every descendant it waited for (not a daemon it left running, nor a
+container it started; no peak RSS on Windows).
 
 Nothing about the record changes the exit status. An unwritable run, a full
 disk or a bad --lane is a warning on stderr; the command runs regardless.
@@ -27960,7 +28431,7 @@ reliant forge test capture (--run <dir> --lane <name> [--results <file>] | --no-
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--format` | `string` | - | Format of --results: go-json, junit or vitest (default: detected) |
+| `--format` | `string` | - | Format of --results: go-json, junit or vitest (default: detected); none: a lane with no test results (lint, vet, build), its stdout passed through |
 | `--lane` | `string` | - | Lane name: letters, digits, '-' and '_' (e.g. unit, integration, web) |
 | `--no-record` | `bool` | - | Run and print the command, record nothing (the inner loop: task test:short) |
 | `--quarantine` | `string` | `on` | on: a failure that was only quarantined tests' (ci/quarantine/go/) exits 0; off: the command's status, always (also FORGE_TEST_QUARANTINE=off) |
@@ -28484,6 +28955,33 @@ the filter, so its runs, which carry no mark, are not counted, and a note says
 so. A test's times are of its runs of every mark: GetTest takes no filter.
 --slow reads; it names no runs and takes none of the report's other flags.
 
+--cost ranks where CI time goes over a window instead of reporting runs:
+the lanes ranked by their cost a
+day (CPU time when every lane run in the window recorded it, else wall time:
+the document's cost_basis, never the two mixed), then the top-level tests by
+their time a day, then the "expensive, never caught anything" candidates: the
+most costly rows that together make 80% of the cost and failed neither
+outside a pull request (a failure only ever classified a flake does not
+count) nor in a pull request check in the window. Each candidate carries a
+hint: for a lane, review it or move it to a nightly lane; for a test, delete
+it or quarantine it (the exact `forge test quarantine add` command).
+--since (default 30d), --lane, --event, --top (default 20, the length of each
+list) and --source read as they do for --slow; --json prints a
+forge.test.cost/v1 document.
+
+A control plane that serves the cost read ("test-cost" in its capabilities)
+answers in one call (GetTestCost). One that records test runs without it is
+read in --slow's bounded steps: at most 200 lane runs (ListTestRuns, newest
+first; a lane run's wall time is its finish minus its start, its CPU time
+its recorded resources), each run's failures and 20 slowest tests
+(GetTestRun), and the flake state of the tests listed (GetTest, at most 50).
+There, a test's time counts the runs it was among the 20 slowest of, and a
+failure is a flake only when ingest classified it one (confirmed, host or
+correlated); the notes say so. The local record reads every run in the
+window, and a failure there is a flake when the test's flake state is
+suspected, flaky or quarantined. --cost reads; it names no runs and takes
+none of the report's other flags.
+
 --gate-json writes the same gate document `forge ci verify-test-run --gate-json`
 writes, with its zero-evidence and mass-skip checks, so a deploy's tests gate
 keeps its meaning.
@@ -28499,15 +28997,16 @@ reliant forge test report [<run>...] [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--base` | `string` | - | Revision diff coverage and the delta are measured against (default: the run's recorded base, else the merge base with the default branch) |
 | `--commit` | `string` | - | Report every clean-tree run of this commit |
-| `--event` | `string` | - | Mark the uploaded runs: main, release, pr or local (main, release and pr record them as CI runs; main also on the default branch when they name none). With --slow: only the runs uploaded with this mark (read from a control plane that records it) |
+| `--cost` | `bool` | - | Rank where CI time goes over --since instead: lanes by CPU or wall time a day, tests by time a day, and the costly ones that caught nothing |
+| `--event` | `string` | - | Mark the uploaded runs: main, release, pr or local (main, release and pr record them as CI runs; main also on the default branch when they name none). With --slow or --cost: only the runs uploaded with this mark (read from a control plane that records it) |
 | `--format` | `string` | `text` | Output: text, json (forge.test.report/v1), lcov, cobertura or html |
 | `--gate-json` | `string` | - | Also write the verdict to `FILE` as a gate document (verify-test-run's shape), for `forge gate record` or `forge env deploy --gate` |
 | `--json` | `bool` | - | Same as --format json |
-| `--lane` | `string` | - | With --slow: only this lane's runs (unit, integration, e2e, ...) |
-| `--since` | `string` | `30d` | With --slow: the window, back from now (30d, 72h) |
+| `--lane` | `string` | - | With --slow or --cost: only this lane's runs (unit, integration, e2e, ...) |
+| `--since` | `string` | `30d` | With --slow or --cost: the window, back from now (30d, 72h) |
 | `--slow` | `bool` | - | Rank the slowest top-level tests over --since instead: runs seen, median and p90 time, failures and flake state |
-| `--source` | `string` | `auto` | With --slow: where the runs are read: auto (the control plane when signed in and it records test runs, else the local record), control-plane or local |
-| `--top` | `int` | `20` | With --slow: how many tests to list |
+| `--source` | `string` | `auto` | With --slow or --cost: where the runs are read: auto (the control plane when signed in and it records test runs, else the local record), control-plane or local |
+| `--top` | `int` | `20` | With --slow or --cost: how many tests (and lanes) to list |
 | `--upload` | `bool` | - | Record the report's clean-tree lane runs on the control plane (default: in CI, or with tests.upload: always; --upload=required: exit 4 when they cannot be recorded; --upload=false: never) |
 
 ---
