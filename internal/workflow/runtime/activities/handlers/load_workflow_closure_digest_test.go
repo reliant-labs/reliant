@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
@@ -36,7 +37,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	cicd := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -71,8 +72,8 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
-	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	start := func(ref, pin string) (*LoadWorkflowOutput, *db.RunWorkflowSource) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})
@@ -194,7 +195,7 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	create("kid", child)
 	create("sync", parent)
 
-	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	digestOf := func() string {
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "sync", Root: true})
 		require.NoError(t, err)
@@ -226,7 +227,7 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	cicd := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -261,7 +262,7 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	start := func(ref, pin string) (string, string) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})

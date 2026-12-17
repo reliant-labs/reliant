@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
@@ -125,7 +125,7 @@ func setup(t *testing.T, publicURL string) *env {
 		daemonID: uuid.NewString(), chatID: uuid.NewString()}
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: e.projectID, UserID: e.userID, Name: "P", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
 	wf := "builtin://agent"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
 		WorkflowName: &wf, ActiveDaemonID: &e.daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
@@ -135,7 +135,7 @@ func setup(t *testing.T, publicURL string) *env {
 		CreatedAt: now, UpdatedAt: now}))
 
 	svc, err := trigger.New(trigger.Deps{
-		Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), OrgMoves: store.NewProjectOrgMoveExtStore(repo.ORM()),
+		Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: catalogpintest.Repo(t, repo), Chats: store.NewChatExtStore(repo.ORM()), OrgMoves: store.NewProjectOrgMoveExtStore(repo.ORM()),
 		Owners: realOwners(t, repo), Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Projects: projectaccesstest.For(repo), Pools: store.NewMachinePoolExtStore(repo.ORM()), Syncer: e.backend, Fires: e.backend,
 		Integrations: &configv1.IntegrationsConfig{PublicUrl: publicURL}, Catalog: fakeCatalog{}, Intake: fakeIntake{},

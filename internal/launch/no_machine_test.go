@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A no-machine launch records the fact on the chat — where every activity
@@ -28,7 +29,7 @@ import (
 func TestLaunchNoMachineRecordsItOnTheChat(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -49,7 +50,7 @@ func TestLaunchNoMachineRecordsItOnTheChat(t *testing.T) {
 func TestLaunchNoMachineRefusesAWorkflowThatHardRequiresAMachine(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://parallel-compete",
@@ -72,7 +73,7 @@ func TestLaunchNoMachineRefusesAWorkflowThatHardRequiresAMachine(t *testing.T) {
 func TestLaunchClientParamsCannotWriteEngineInjectedInputs(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	params := mockModelParams(t)
 	params["unattended"] = structpb.NewBoolValue(true)
@@ -97,7 +98,7 @@ func TestLaunchClientParamsCannotWriteEngineInjectedInputs(t *testing.T) {
 func TestLaunchUnattendedIsAnEngineInjectedInput(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindSchedule, DedupeKey: uuid.NewString()}, Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -113,7 +114,7 @@ func TestLaunchUnattendedIsAnEngineInjectedInput(t *testing.T) {
 // NoMachine and DaemonID contradict each other.
 func TestLaunchNoMachineWithADaemonIsInvalid(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -129,7 +130,7 @@ func TestLaunchNoMachineWithADaemonIsInvalid(t *testing.T) {
 // daemon, as every no-machine chat does.
 func TestLaunchNoMachineRefusesAMachineBoundWorktree(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 
 	daemonID := "daemon-" + uuid.NewString()
 	branchWorktreeID := uuid.NewString()
@@ -178,7 +179,7 @@ nodes:
 	}})
 	require.NoError(t, err)
 	laptop := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, laptop)
 	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: laptop, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
@@ -194,7 +195,7 @@ nodes:
 	}))
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	_, err = launcher.Launch(ctx, Event{
 		Kind: core.TriggerEventKindSchedule, TriggerID: triggerID, DedupeKey: "fire-" + uuid.NewString(), OccurredAt: now,
 	}, Spec{
@@ -227,7 +228,7 @@ func TestAutomationPrecedenceSurvivesTriggerDeletion(t *testing.T) {
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: now, UpdatedAt: now,
 	}))
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	result, err := launcher.Launch(ctx, Event{
 		Kind: core.TriggerEventKindSchedule, TriggerID: triggerID, DedupeKey: "fire-" + uuid.NewString(), OccurredAt: now,
 	}, Spec{
@@ -259,7 +260,7 @@ func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	laptop := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, laptop)
 	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: laptop, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
@@ -275,7 +276,7 @@ func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	}))
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	_, err = launcher.Launch(ctx, Event{
 		Kind: core.TriggerEventKindSchedule, TriggerID: triggerID, DedupeKey: "fire-" + uuid.NewString(), OccurredAt: now,
 	}, Spec{
@@ -305,7 +306,7 @@ func TestLaunchInAProjectWithNoCheckoutRunsWithNoMachine(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",

@@ -61,3 +61,27 @@ nodes:
 		wf.GetConcurrency().GetKey(), "the key is kept verbatim for the trigger layer to render")
 	assert.EqualValues(t, 1, wf.GetConcurrency().GetMaxRunning())
 }
+
+// carry is evaluated when the run ends, over its node outputs, `run` and
+// `previous`, none of which exist at load: resolving it at load failed every
+// run of a workflow that declares one before its first node.
+func TestWorkflowCarryTemplatesLoadUnresolved(t *testing.T) {
+	yamlData := []byte(`name: digest
+inputs:
+  topic:
+    type: string
+carry:
+  count: "{{ previous.?carry.?count.orValue(0) + 1 }}"
+  last_status: "{{ run.status }}"
+  gate: "{{ nodes.?gate.?exit_code.orValue(-1) }}"
+entry: [a]
+nodes:
+  - id: a
+    type: call_llm
+`)
+	wf, err := ResolveAndParseWorkflow(yamlData, map[string]interface{}{"topic": "gtm"}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "{{ previous.?carry.?count.orValue(0) + 1 }}", wf.GetCarry()["count"], "kept verbatim for the save to evaluate")
+	assert.Equal(t, "{{ run.status }}", wf.GetCarry()["last_status"])
+	assert.Equal(t, "{{ nodes.?gate.?exit_code.orValue(-1) }}", wf.GetCarry()["gate"])
+}

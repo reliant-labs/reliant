@@ -12,7 +12,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
@@ -23,7 +25,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/hosteduse"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -58,7 +59,7 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 		userID: "user-" + uuid.NewString(), projectID: "project-" + uuid.NewString(), daemonID: uuid.NewString(),
 		ref: stepsecrets.Ref{Environment: "trader/staging", Name: "TRADER_KEY"},
 	}
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: e.projectID, UserID: e.userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: e.now, UpdatedAt: e.now, LastActive: e.now,
@@ -91,8 +92,8 @@ func newShadowEnv(t *testing.T) *shadowEnv {
 	})
 	require.NoError(t, err)
 	e.resolver = resolver
-	e.loads = NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
-	e.statuses = NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	e.loads = NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	e.statuses = NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	return e
 }
 

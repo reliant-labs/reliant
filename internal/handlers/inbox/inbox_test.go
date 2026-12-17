@@ -17,6 +17,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -26,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 type inboxFixture struct {
@@ -36,14 +38,14 @@ type inboxFixture struct {
 func newInboxFixture(t *testing.T) *inboxFixture {
 	t.Helper()
 	f := newRunListFixture(t)
-	return &inboxFixture{runListFixture: f, inbox: NewTestInbox(t, WithInboxDeps(mockDeps(rowreads.WithRepo(f.repo))))}
+	return &inboxFixture{runListFixture: f, inbox: NewTestInbox(t, WithInboxDeps(mockDeps(catalogpintest.Repo(t, f.repo))))}
 }
 
 // withSweeper rebuilds the fixture's service with the storage clean-up
 // enabled.
 func (f *inboxFixture) withSweeper(t *testing.T, sweeper Sweeper) {
 	t.Helper()
-	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: rowreads.WithRepo(f.repo), Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Sweeper: sweeper}))
+	f.inbox = NewTestInbox(t, withDeps(Deps{Repo: catalogpintest.Repo(t, f.repo), Registrations: store.NewTriggerRegistrationExtStore(f.repo.ORM()), Sweeper: sweeper}))
 }
 
 // otherUser returns a context and project for a second, unrelated user in the
@@ -72,7 +74,7 @@ func (f *inboxFixture) list(t *testing.T, limit *int32) *reliantv1.ListInboxResp
 func (f *inboxFixture) approval(t *testing.T, id, chatID string, at time.Time) {
 	t.Helper()
 	meta := `{"workflow_id":"` + chatID + `"}`
-	require.NoError(t, f.repo.CreateApproval(f.ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(f.ctx, &db.Approval{
 		ID: id, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP), EntityID: id, Status: 1,
 		Title: "Deploy to production?", Metadata: &meta, CreatedAt: at,
 	}))
@@ -138,7 +140,7 @@ func TestListInbox_ApprovalsCarryTheirBatch(t *testing.T) {
 	f.seed(t, "chat-a", "wf", db.Active(), now)
 	batch := "wf-exec/call-1"
 	for _, id := range []string{"appr-1", "appr-2"} {
-		require.NoError(t, f.repo.CreateApproval(f.ctx, &db.Approval{
+		require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(f.ctx, &db.Approval{
 			ID: id, ChatID: "chat-a", ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), EntityID: id, Status: 1,
 			Title: "Approval: enable_trigger", CreatedAt: now, BatchID: &batch,
 		}))
@@ -178,7 +180,7 @@ func TestListInbox_ApprovalAppearsAndClearsWhenResolved(t *testing.T) {
 	assert.EqualValues(t, 1, resp.BlockingCount)
 	assert.False(t, resp.HasInformational)
 
-	require.NoError(t, f.repo.UpdateApprovalStatus(f.ctx, "appr-1", int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), nil, nil, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).UpdateApprovalStatus(f.ctx, "appr-1", int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), nil, nil, nil))
 	resp = f.list(t, nil)
 	assert.Empty(t, resp.Items)
 	assert.EqualValues(t, 0, resp.BlockingCount)
@@ -558,7 +560,7 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
 		}))
 	}
-	require.NoError(t, f.repo.CreateApproval(otherCtx, &db.Approval{ID: "o-appr", ChatID: "o-a", ApprovalType: 1, EntityID: "o-appr", Status: 1, Title: "t", CreatedAt: now}))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(otherCtx, &db.Approval{ID: "o-appr", ChatID: "o-a", ApprovalType: 1, EntityID: "o-appr", Status: 1, Title: "t", CreatedAt: now}))
 	meta := `{}`
 	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(otherCtx, &db.Question{ID: "o-ques", ChatID: "o-q", WorkflowID: "o-q", Status: 1, Metadata: &meta, CreatedAt: now}))
 	require.NoError(t, f.repo.SetChatDaemonBlocked(otherCtx, "o-w", true))

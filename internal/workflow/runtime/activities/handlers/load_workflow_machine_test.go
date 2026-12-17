@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
@@ -32,7 +33,7 @@ func TestLoadWorkflowActivity_LoadsFromTheRunsMachine(t *testing.T) {
 	projectID := "project-" + uuid.NewString()
 	cicd, laptop, fresh := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop, fresh} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
@@ -88,7 +89,7 @@ nodes:
 		}))
 		return id
 	}
-	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	t.Run("a run on cicd loads cicd's root, child and preset", func(t *testing.T) {
 		out, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatOn(&cicd), WorkflowName: "release"})

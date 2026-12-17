@@ -18,7 +18,7 @@ import (
 // (one webhook delivery fans out to every activation listening for it), so
 // the catalog reads they have in common are made once.
 //
-// Every Accept pins its trigger's workflow catalog (db.Repo.PinProjectCatalog:
+// Every Accept pins its trigger's workflow catalog (catalogpin.Service:
 // the machine's whole synced catalog, often hundreds of KB, read, hashed and
 // upserted as a snapshot) and then reads the pinned snapshot back, two or
 // three times, to describe, validate and attribute the definition. A GitHub
@@ -107,9 +107,9 @@ type pinnedAnswer struct {
 func NewBatch() *Batch { return &Batch{} }
 
 // workflows is the resolver an Accept in b reads through: workflows itself
-// unless it is a LaunchWorkflows over a store that pins and reads pins, whose
-// store is then fronted by b. Every optional read resolution and attribution
-// ask the store for by assertion stays answerable (see batchStore).
+// unless it is a LaunchWorkflows that pins (LaunchWorkflows.Pinner), whose
+// store and pinner are then fronted by b. Every optional read attribution
+// asks the store for by assertion stays answerable (see batchStore).
 func (b *Batch) workflows(workflows WorkflowResolver) WorkflowResolver {
 	if b == nil {
 		return workflows
@@ -118,15 +118,11 @@ func (b *Batch) workflows(workflows WorkflowResolver) WorkflowResolver {
 	if !ok {
 		return workflows
 	}
-	pinner, ok := lw.Repo.(catalogPinner)
-	if !ok {
+	if lw.Pinner == nil || lw.Repo == nil {
 		return workflows
 	}
-	pinned, ok := lw.Repo.(workflowsource.PinnedStore)
-	if !ok {
-		return workflows
-	}
-	lw.Repo = batchStore{WorkflowResolver: lw.Repo, pinner: pinner, pinned: pinned, batch: b}
+	store := batchStore{WorkflowResolver: lw.Repo, pinner: lw.Pinner, batch: b}
+	lw.Repo, lw.Pinner = store, store
 	return lw
 }
 
@@ -138,7 +134,6 @@ func (b *Batch) workflows(workflows WorkflowResolver) WorkflowResolver {
 type batchStore struct {
 	launch.WorkflowResolver
 	pinner catalogPinner
-	pinned workflowsource.PinnedStore
 	batch  *Batch
 }
 
@@ -161,7 +156,7 @@ func (s batchStore) PinProjectCatalog(ctx context.Context, scope db.CatalogPinSc
 // GetPinnedProjectCatalog reads pin once per Batch.
 func (s batchStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
 	got, err := s.batch.pinned.get(pin, func() (pinnedAnswer, error) {
-		c, found, err := s.pinned.GetPinnedProjectCatalog(ctx, pin)
+		c, found, err := s.WorkflowResolver.GetPinnedProjectCatalog(ctx, pin)
 		return pinnedAnswer{c, found}, err
 	})
 	return got.catalog, got.found, err

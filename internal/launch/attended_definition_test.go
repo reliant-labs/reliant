@@ -11,21 +11,19 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // attendedPinRecorder proves authorization happens before even reading a catalog.
 type attendedPinRecorder struct {
-	*db.Repo
-	catalogreads.Catalog
-	rowreads.Reads
-	rowreads.Drafts
+	catalogpin.Repo
 	scopes []db.CatalogPinScope
 }
 
@@ -72,7 +70,7 @@ nodes:
 		{launchTestUserID, projectID, ownDaemon, ownYAML},
 		{foreignUser, foreignProject, foreignDaemon, foreignYAML},
 	} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: tenant.daemon, UserID: tenant.user}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: tenant.daemon, UserID: tenant.user}))
 		db.HoldProjectOnMachineForTest(t, repo, tenant.project, tenant.daemon)
 		push(tenant.project, tenant.daemon, tenant.content, at)
 		require.NoError(t, store.InsertWorkflowDraft(ctx, repo.ORM(), &core.WorkflowDraft{
@@ -85,7 +83,7 @@ nodes:
 		t.Run(string(kind), func(t *testing.T) {
 			when := at.Add(time.Duration(i+1) * time.Hour)
 			push(projectID, ownDaemon, ownYAML, when)
-			recorded := &attendedPinRecorder{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
+			recorded := &attendedPinRecorder{Repo: catalogpintest.Repo(t, repo)}
 			starter := &fakeStarter{failRootStarts: 1}
 			launcher, _ := newTestLauncher(t, recorded, starter)
 			// Qualify the nested repo to address its project definition explicitly;
@@ -113,7 +111,7 @@ nodes:
 			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), stored.Definition.ContentHash)
 			require.NotEmpty(t, recorded.scopes)
 			assert.Equal(t, db.CatalogPinScope{ProjectID: projectID, DaemonID: ownDaemon, UserID: launchTestUserID}, recorded.scopes[0])
-			catalog, found, err := repo.GetPinnedProjectCatalog(ctx, first.ExecContext.CatalogPin)
+			catalog, found, err := recorded.GetPinnedProjectCatalog(ctx, first.ExecContext.CatalogPin)
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Equal(t, ownYAML+"# account copy for "+launchTestUserID+"\n", catalog.UserWorkflows["tenant-proof"].Definition)
@@ -161,7 +159,7 @@ nodes:
   args: {role: assistant, content: done}
 `
 	daemon := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemon)
 	push := func(t *testing.T, content string, at time.Time) {
 		t.Helper()
@@ -176,7 +174,7 @@ nodes:
 			at := now.Add(time.Duration(i) * time.Hour)
 			push(t, original, at)
 			starter := &fakeStarter{failRootStarts: 1}
-			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+			launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 			ev := Event{Kind: kind, DedupeKey: uuid.NewString(), Payload: map[string]any{"launch_definition": map[string]any{"content_hash": "forged"}}}
 			spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, DaemonID: daemon, Workflow: "project://release-proof", Messages: userSeed("recover the release"),
 				Params: map[string]*structpb.Value{"cut_now": structpb.NewBoolValue(true), "require_approval": structpb.NewBoolValue(false)}}

@@ -12,7 +12,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A coarse fresh restart of a run that had fanned out hands each thread back
@@ -156,7 +158,7 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := "daemon-restart-pin"
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	push := func(version string, at time.Time) {
 		wj := `[{"slug":"w","name":"w","relative_path":".reliant/workflows/w.yaml","yaml_content":"name: w\ndescription: ` + version + `\n"}]`
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
@@ -167,7 +169,8 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 		require.NoError(t, err)
 	}
 	push("v1", now)
-	pin, err := repo.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: daemonID, UserID: userID})
+	pins := catalogpintest.New(t, repo)
+	pin, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: daemonID, UserID: userID})
 	require.NoError(t, err)
 
 	const chatID, workflowID = "chat-restart-pin", "wf-restart-pin"
@@ -179,7 +182,7 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 	resume := ResumeInputFromDurableState(ctx, withSpawnTree(repo), chatID, workflowID)
 	assert.Equal(t, pin, resume.CatalogPin, "the restart carries the interrupted run's pin")
 	assert.Equal(t, pin, rootCatalogPin(WorkflowInput{Resume: resume}), "and its root load reads it")
-	catalog, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+	catalog, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Contains(t, *catalog.Workflows, "description: v1", "the pinned catalog is the one the run started with")

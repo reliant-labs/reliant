@@ -4,21 +4,24 @@ package activities
 import (
 	"reflect"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/questions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -165,12 +168,25 @@ func registerNodeTypeActivities() {
 	}
 }
 
+// pinnedRows is deps.Repo with its row reads and deps.CatalogPins; with no
+// Repo, a store whose every read fails, as rowreads.WithRepo(nil) is.
+func pinnedRows(deps *Activities) catalogpin.Repo {
+	if deps.Repo == nil {
+		return catalogpin.Repo{}
+	}
+	if deps.CatalogPins == nil {
+		panic("activities: RegisterAll requires Activities.CatalogPins beside Activities.Repo")
+	}
+	return catalogpin.WithRepo(deps.Repo, deps.CatalogPins)
+}
+
 // RegisterAll registers all runtime workflow activities with the Temporal worker registry.
 // Activity types and metadata are registered in init() for static analysis.
 // This function registers activity instances with their runtime dependencies.
 func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
-	// repoRows is the facade plus the by-id row reads the activities' stores name.
-	repoRows := rowreads.WithRepo(deps.Repo)
+	// repoRows is the facade plus the by-id row reads the activities' stores
+	// name, and the catalog pins every store that resolves workflows reads.
+	repoRows := pinnedRows(deps)
 	var workflowRuns handlers.WorkflowRuns
 	var toolCalls handlers.ToolCalls
 	var questionsByStep handlers.QuestionsByStep
@@ -301,13 +317,15 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	var approvals handlers.ApprovalResolveStore
+	var approvalWrites handlers.ApprovalWriter
 	var runEvents runevents.Store
 	if deps.Repo != nil {
 		approvals = approvalclose.NewFromRepo(deps.Repo)
+		approvalWrites = approvalwrite.NewFromRepo(deps.Repo, db.ChatActivity(deps.Repo))
 		runEvents = runevents.NewStore(deps.Repo.ORM())
 	}
 
-	v2.RegisterActivity(registry, handlers.NewApprovalCreateActivity(handlers.ApprovalCreateDeps{Repo: deps.Repo, Approvals: approvalsLookup, RunEvents: runEvents}))
+	v2.RegisterActivity(registry, handlers.NewApprovalCreateActivity(handlers.ApprovalCreateDeps{Repo: deps.Repo, ApprovalWrites: approvalWrites, Approvals: approvalsLookup, RunEvents: runEvents}))
 	v2.RegisterActivity(registry, handlers.NewAutomationApprovalActivity(deps.ToolsFactory).WithExecutionStore(repoRows, workspaceRows))
 	v2.RegisterActivity(registry, handlers.NewApprovalResolveActivity(approvals))
 
@@ -378,7 +396,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	}
 	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: tools.WithChats(deps.Repo), ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewEmitStreamFinalizedActivity(deps.Repo))
-	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, repoRows, workflowRuns))
+	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, repoRows, workflowRuns).WithChatProjects(chatProjects, repoRows))
 
 	// ========================================================================
 	// UTILITY ACTIVITIES

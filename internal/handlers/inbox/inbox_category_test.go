@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -337,7 +338,7 @@ func newHousekeepingFixture(t *testing.T) *inboxFixture {
 func TestListInbox_HousekeepingIsOffTheDefaultInbox(t *testing.T) {
 	f := newInboxFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	putCacheVolume(t, f, daemonID, 3<<30, true, 0) // under pressure, above the free floor: low
 
 	resp := f.list(t, nil)

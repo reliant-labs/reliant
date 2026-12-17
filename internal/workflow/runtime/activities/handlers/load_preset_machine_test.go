@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A child node's preset, applied at run time, is the run's machine's: the
@@ -30,7 +31,7 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 	userID, projectID := "user-"+uuid.NewString(), "project-"+uuid.NewString()
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -58,7 +59,7 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 		}))
 		return id
 	}
-	load := NewLoadPresetParamsActivity(rowreads.WithRepo(repo))
+	load := NewLoadPresetParamsActivity(catalogpintest.Repo(t, repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(load.Execute)
 	mode := func(chatID string) any {

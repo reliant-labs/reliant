@@ -134,6 +134,13 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 			worktree = wt
 		}
 	}
+	if threadBound && worktree != nil {
+		// A group chat's thread at home in an attached project: its
+		// worktree is checked, and recreated, as that project's.
+		if home := threadHome(ctx, a.rows, chat, project, worktree.ID); home != nil {
+			project = home
+		}
+	}
 	// A chat that is working again in a worktree the sweep archived under it
 	// (its work had landed and it had gone quiet) gets it back: the row is
 	// made live before anything runs, and the repair below recreates the
@@ -282,6 +289,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		out.path = resp.Path
 	}
 	out.note = workspaceNoticeText(resp.Notice, mainPath)
+	if isGroupChat(chat) && inBranch && !threadBound && resp.Status == toolexec.WorkspaceFallback {
+		// A group chat's branch workspace of its primary that could not be
+		// recreated: its edits are refused rather than made in the main
+		// checkout the batch fell back to (chat_branch_repair.go).
+		batchBranchRepairsFrom(ctx).settle(worktree.ID, "", strings.TrimSpace(resp.Detail))
+	}
 	if revived && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) {
 		out.note = revivedWorkspaceNote(worktree, resp.Status == toolexec.WorkspaceRepaired)
 	}
@@ -304,6 +317,9 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		chatRoot = worktree.Path
 	}
 	if !threadBound && !boundToMain && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) && samePath(runningIn, chatRoot) {
+		// The folder links each attached project's branch workspace: put
+		// back any that went missing first, so the links lead somewhere.
+		out.note += a.ensureAttachedBranches(ctx, chat, project, selector, checkout.daemonID, req.Audience)
 		if folder := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); folder != nil {
 			out.groupFolder = folder.path
 		}

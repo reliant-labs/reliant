@@ -7,10 +7,11 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 )
 
@@ -21,8 +22,12 @@ func noRecoveries() Recoveries {
 
 // realDeps is Deps over a real database: its stores are the generated ones.
 func realDeps(repo *db.Repo) Deps {
+	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
+	if err != nil {
+		panic(err)
+	}
 	return Deps{
-		Repo:          rowreads.WithRepo(repo),
+		Repo:          catalogpin.WithRepo(repo, pins),
 		Chats:         store.NewChatsWithActivityExtStore(repo.ORM()),
 		ProjectRows:   store.NewProjectExtStore(repo.ORM()),
 		Machines:      store.NewDaemonExtStore(repo.ORM()),
@@ -53,13 +58,21 @@ func mockDeps(repo Repository) Deps {
 // realStorage is the sweep's store over a real repository, as the composition
 // root wires it.
 func realStorage(repo Repository) worktreesweep.Stores {
-	r := repo.(interface {
+	type sweepFacade interface {
 		ORM() *orm.Client
 		UpdateWorktreeCleanupMetadata(context.Context, string, *core.CleanupMetadata) error
 		ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error)
 		TryAdvisoryLock(context.Context, int64) (func(), bool, error)
 		ListDaemonStorageState(context.Context, string) (map[string]string, error)
-	})
+	}
+	// The lease and disk-state reads are rowreads', as the composition root
+	// wires them.
+	var r sweepFacade
+	if facade, ok := any(repo).(*db.Repo); ok {
+		r = rowreads.WithRepo(facade)
+	} else {
+		r = repo.(sweepFacade)
+	}
 	return worktreesweep.NewStores(r, store.NewWorktreeExtStore(r.ORM()))
 }
 
