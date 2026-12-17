@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -109,10 +110,10 @@ func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, chi
 		_, err := repo.CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID, CreatedAt: now})
 		require.NoError(t, err)
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: root, ChatID: chatID, WorkflowName: "agent", Thread: parentThread, Status: db.Failed(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThread, ParentID: &root, ChatID: chatID, WorkflowName: "agent", Thread: childThread,
 		Status: db.Failed(), CreatedAt: now,
 	}))
