@@ -8,9 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -20,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // The skill tool reads the project's skills through the worker's config
@@ -52,7 +50,7 @@ func TestSkillToolReadsSkillsThroughTheConfigProvider(t *testing.T) {
 	}))
 
 	repo := h.Repo()
-	spy := &fullConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
+	spy := &fullConfigRowReads{Repo: catalogpintest.Repo(t, repo)}
 	provider := cfgpkg.NewCachedStoredConfigProvider(configadapter.NewRepoConfigStore(spy), store.NewProjectConfigExtStore(repo.ORM()), cfgpkg.DefaultParsedConfigCacheBytes)
 	// The tools factory is composition and takes the concrete *db.Repo, so the
 	// spy watches the activity's and the provider's reads; no tool reads the

@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
@@ -76,7 +77,7 @@ func newStartDaemonEnv(t *testing.T) *startDaemonEnv {
 	return &startDaemonEnv{
 		svc: &Service{
 			deps: Deps{
-				Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+				Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 				Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 				Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 				ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

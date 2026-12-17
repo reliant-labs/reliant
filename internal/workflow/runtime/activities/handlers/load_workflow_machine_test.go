@@ -13,7 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
@@ -88,7 +88,7 @@ nodes:
 		}))
 		return id
 	}
-	activity := NewLoadWorkflowActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	t.Run("a run on cicd loads cicd's root, child and preset", func(t *testing.T) {
 		out, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatOn(&cicd), WorkflowName: "release"})

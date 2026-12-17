@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +24,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -91,7 +92,7 @@ func groupChat(t *testing.T) (*multiProjectChat, *groupFolderRouter) {
 func (f *multiProjectChat) callWith(t *testing.T, router toolexec.DaemonRouter, name, input string) (*message.ToolResult, *toolexec.ToolRequest) {
 	t.Helper()
 	executor := &daemonLikeExecutor{}
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
+	act := NewExecuteToolsActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
 	call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: name, Input: input}
 	var output ExecuteToolsOutput
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
@@ -145,7 +146,7 @@ func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
 		return nil, errors.New("batch ensure failed")
 	}
 	executor := &daemonLikeExecutor{}
-	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
+	act := NewExecuteToolsActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(router)
 	input := (ExecuteToolsInput{ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: []message.ToolCall{{ID: "toolu_" + uuid.NewString(), Name: tools.ShellToolName, Input: `{"command":"echo changed > api/file"}`}}}).V3()
 	input.Node.GetExecuteTools().ResolvedToolCalls[0].AdvertisedGroupFolder = folder.path
 	var output ExecuteToolsOutput
@@ -248,7 +249,7 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 	require.NoError(t, err)
 	primary, err := store.GetProject(ctx, f.h.Repo().ORM(), f.project)
 	require.NoError(t, err)
-	projects := chatProjects(ctx, store.NewChatProjectExtStore(f.h.Repo().ORM()), rowreads.WithRepo(f.h.Repo()), chat, primary)
+	projects := chatProjects(ctx, store.NewChatProjectExtStore(f.h.Repo().ORM()), catalogpintest.Repo(t, f.h.Repo()), chat, primary)
 	require.Len(t, projects, 3)
 	checkouts := []callCheckout{
 		{main: projectcheckout.Target{Path: f.primaryDir}},
@@ -256,7 +257,7 @@ func TestChatProjectsNote_DescribesTheGroupFolder(t *testing.T) {
 		{missing: errors.New("not here")},
 	}
 	folder := &groupFolder{path: "/home/u/.reliant/group-workspaces/" + f.chat, names: []string{"Test-Project", "api", "docs"}, ready: []bool{true, true, false}}
-	act := &CallLLMActivity{repo: rowreads.WithRepo(f.h.Repo())}
+	act := &CallLLMActivity{repo: catalogpintest.Repo(t, f.h.Repo())}
 
 	note := act.chatProjectsNote(ctx, projects, checkouts, folder, groupInFolder, false)
 	assert.Contains(t, note, "your working directory above is the chat's group folder")

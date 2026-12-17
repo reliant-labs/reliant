@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -402,8 +403,8 @@ func TestGrowthReviewTemplate(t *testing.T) {
 		assert.Contains(t, seed.Definition, s)
 	}
 	// v2: the review itself reaches the founder's Inbox by default, or a
-	// summary reaches Slack when asked.
-	assert.Equal(t, int32(2), seed.Version)
+	// summary reaches Slack when asked. v3: a week is keyed by its Monday.
+	assert.Equal(t, int32(3), seed.Version)
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
 	assert.Equal(t, "notify", notify["tool"])
@@ -411,6 +412,44 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	assert.Contains(t, notify["params"].(map[string]any)["body"], "nodes.review.response.review_md")
 	assert.Equal(t, "slack/message.post@1", nodes["post"]["uses"])
 	assert.Contains(t, nodes["post"]["condition"], "inputs.deliver != 'inbox' && inputs.slack_channel != ''")
+}
+
+// Growth review's memory is last week's question, keyed by that week's
+// Monday (UTC), not the exact date a week ago: a manual run, a retry after
+// midnight or a moved cron still finds it. A Monday's key is that Monday's
+// date, as the exact-date key of a scheduled run always was.
+func TestGrowthReviewWeekKey(t *testing.T) {
+	_, nodes := seedNodes(t, "growth-review")
+	key := func(id, now string) any {
+		expr := strings.ReplaceAll(nodes[id]["args"].(map[string]any)["key"].(string), "now()", "'"+now+"'")
+		v, err := wfcel.EvaluateTemplate(expr, &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1"}, Nodes: map[string]any{}})
+		require.NoError(t, err, id)
+		return v
+	}
+	for _, tc := range []struct{ now, this, last string }{
+		{"2026-12-14T13:00:00Z", "2026-12-14", "2026-12-07"}, // the scheduled Monday run
+		{"2026-12-15T00:30:00Z", "2026-12-14", "2026-12-07"}, // a retry after midnight
+		{"2026-12-18T09:00:00Z", "2026-12-14", "2026-12-07"}, // a manual run on Friday
+		{"2026-12-20T23:59:59Z", "2026-12-14", "2026-12-07"}, // Sunday is the week's last day
+		{"2027-01-04T13:00:00Z", "2027-01-04", "2026-12-28"}, // across a year
+	} {
+		assert.Equal(t, "gtm-growth-review:c1:"+tc.this, key("ask", tc.now), tc.now)
+		assert.Equal(t, "gtm-growth-review:c1:"+tc.last, key("last_week", tc.now), tc.now)
+	}
+}
+
+// Signal watch's seen set is the BELOW_THRESHOLD rows, kept for
+// SignalBelowThresholdTTL: no look-back the template allows may outlive it,
+// or a forgotten item would come back as new.
+func TestSignalWatchLookBackWithinSeenTTL(t *testing.T) {
+	seed, _ := seedNodes(t, "signal-watch")
+	var doc struct {
+		Inputs map[string]map[string]any `yaml:"inputs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
+	maxHours, ok := doc.Inputs["max_age_hours"]["max"].(int)
+	require.True(t, ok, "max_age_hours has a max")
+	assert.Less(t, time.Duration(maxHours)*time.Hour, gtm.SignalBelowThresholdTTL)
 }
 
 // The investor update: monthly on the 1st, in the org's timezone; GitHub

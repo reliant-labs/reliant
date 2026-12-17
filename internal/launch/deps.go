@@ -144,15 +144,6 @@ type WorkflowStore interface {
 	ClaimWorkflowStart(ctx context.Context, id string) (bool, error)
 }
 
-// PinnedWorkflowResolver is a WorkflowResolver that also serves a pinned
-// catalog scope (workflowsource.PinnedStore), which resolution asks for by
-// assertion when a scope carries a catalog pin. The per-request resolver
-// (requestResolver) is one, memoizing pins across one ListTriggers (#2008).
-type PinnedWorkflowResolver interface {
-	WorkflowResolver
-	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
-}
-
 // WorkflowProvenanceReader and MachineNamer are the reads a trigger's
 // definition is attributed with (triggers.describeDefinition asks its store
 // for them by assertion): which machine synced the file, and that machine's
@@ -185,6 +176,9 @@ type WorkflowResolver interface {
 	// WorkflowSourceDiagnostic (workflowsource.SourceDiagnostics) says, on a
 	// miss, which machine provides the workflow and at which path.
 	WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error)
+	// GetPinnedProjectCatalog reads the catalog a pinned scope resolves
+	// against (workflowsource.PinnedStore; catalogpin.Service).
+	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
 }
 
 // ProjectLookup resolves the worktrees and settings a launch runs in.
@@ -206,6 +200,21 @@ type Store interface {
 	WorkflowResolver
 	ProjectLookup
 	Transactor
+	CatalogPinner
+}
+
+// CatalogPinner snapshots the catalog an attended launch runs on
+// (pinAttendedDefinition). catalogpin.Service satisfies it.
+type CatalogPinner interface {
+	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
+}
+
+// CatalogPins pins catalogs and reads them back: the two halves of a run's
+// catalog pin the Store a launch runs on serves. catalogpin.Service
+// satisfies it.
+type CatalogPins interface {
+	CatalogPinner
+	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
 }
 
 // ThreadCreator creates the root workflow and its thread inside the launch

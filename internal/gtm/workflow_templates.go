@@ -233,7 +233,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowOther,
 		NeedsMCP:      false,
 		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_metrics", "notify", "read_product_analytics", "save_gtm_item"},
-		Version:       2,
+		Version:       3,
 		DescriptionMD: "Every Monday, reads the org's product analytics (or, when its product sends no events to Reliant, the metrics the org recorded by hand, labelled as such), finds the funnel's bottleneck and recommends the week's mode (fix, activation, retention, market, sell or build) by fixed rules, with a small-numbers rule and two-week hysteresis against last week's decision. " +
 			"It saves the review as an item in REVIEW, puts it in the founder's Inbox, and asks the founder there to accept the mode or pick another; the answer is what next week's review starts from. It needs no connection; set deliver to slack or both, with slack_channel, to post a summary to Slack too. It changes nothing else. No MCP: no_machine is fine." + enableInProject,
 		Definition: growthReviewYAML,
@@ -2381,13 +2381,14 @@ triggers:
 entry: [last_week]
 nodes:
   # Last week's decision, by its question's key (nothing is asked here):
-  # the hysteresis rule needs it.
+  # the hysteresis rule needs it. A week is keyed by its Monday (UTC), so a
+  # manual run, a retry after midnight or a moved cron still finds it.
   - id: last_week
     type: ask_question
     args:
       async: true
       mode: get
-      key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ string(timestamp(now()) - duration('168h')).substring(0, 10) }}"
+      key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24 + 168) + 'h')).substring(0, 10)) }}"
   # Exactly these tools (builtin://autopilot-agent, nothing loadable); a
   # save can only create an item of format OTHER in REVIEW (bound).
   - id: review
@@ -2446,12 +2447,12 @@ nodes:
             type: string
             description: The review as saved (its body_md), in Markdown.
   # The founder's decision, in their Inbox; the run does not wait. Next
-  # week's review reads the answer by this key.
+  # week's review reads the answer by this key: this week's Monday (UTC).
   - id: ask
     type: ask_question
     args:
       async: true
-      key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ now().substring(0, 10) }}"
+      key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24) + 'h')).substring(0, 10)) }}"
       metadata: >-
         {{ cel.bind(m, string(nodes.review.response.mode),
            cel.bind(label, {'fix': 'Fix', 'activation': 'Improve activation', 'retention': 'Improve retention', 'market': 'Market', 'sell': 'Sell', 'build': 'Build'},

@@ -137,6 +137,12 @@ var nodeExposedTools = []NodeExposure{
 	// Publish to blog on (their approval of the exact text, D6), and
 	// otherwise reads.
 	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
+	// stop_change_arm: "an AI alert pins a regression on one prompt arm, so
+	// stop that change" is autopilot-oncall's arm_stop step (forge
+	// llm-agent-observability §12, decision 14). It only stops, and only a
+	// change whose people opted in to Autopilot stopping it; the attribution
+	// is the graph's, from the telemetry, never a model's choice.
+	{Tool: ToolStopChangeArm, OutputType: reflect.TypeOf(StopChangeArmOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered
