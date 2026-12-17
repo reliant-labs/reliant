@@ -99,6 +99,86 @@ service MemoryService {
       activity: {none: "a delivery receipt for the caller's own weekly review, not a change anyone else sees"}
     };
   }
+
+  // GetMemory reads one fact the caller may see, in any status, with the
+  // versions it replaced: a supersede or a retire never erases history.
+  //
+  // forge:custom — memory_items is read only through the memory service's
+  // scope, never through generated CRUD.
+  rpc GetMemory(GetMemoryRequest) returns (GetMemoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DeleteMemory erases a fact for good: every version of it the caller
+  // wrote, with their sources and citations. Only its author deletes a fact,
+  // and only as a person; whoever else may change it retires it (Revise),
+  // which keeps its history.
+  //
+  // forge:custom — memory_items is changed only through the memory service's
+  // scope, never through generated CRUD.
+  rpc DeleteMemory(DeleteMemoryRequest) returns (DeleteMemoryResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "erasing a fact erases its provenance with it; a person's own memory is not project history"}
+    };
+  }
+
+  // ForgetChatMemories retires every live fact learned in a chat that the
+  // caller may change ("forget everything learned from this chat"): history
+  // is kept, and facts other people own stay. A person's act: software's
+  // credential is refused.
+  rpc ForgetChatMemories(ForgetChatMemoriesRequest) returns (ForgetChatMemoriesResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "each retired fact keeps its own history (memory_items.retired_at); a person's own memory is not project history"}
+    };
+  }
+
+  // ListMemoryNamespaces is the Memory page's namespace switcher: every
+  // built-in namespace, then each custom one holding a fact the caller may
+  // see, with how many live facts each holds.
+  rpc ListMemoryNamespaces(ListMemoryNamespacesRequest) returns (ListMemoryNamespacesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetMemorySettings is the caller's own memory switches. With no choice
+  // made, memory is on.
+  rpc GetMemorySettings(GetMemorySettingsRequest) returns (GetMemorySettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdateMemorySettings changes the caller's own memory switches; unset
+  // fields keep their value. A person's act: software's credential is
+  // refused.
+  rpc UpdateMemorySettings(UpdateMemorySettingsRequest) returns (UpdateMemorySettingsResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      activity: {none: "a person's own switch, seen by no one else"}
+    };
+  }
+
+  // GetOrgMemorySettings is an org's memory settings, for its live members;
+  // anyone else gets NotFound. can_edit says whether the caller may change
+  // them.
+  rpc GetOrgMemorySettings(GetOrgMemorySettingsRequest) returns (GetOrgMemorySettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdateOrgMemorySettings changes an org's memory settings: an owner or
+  // admin of the org, as a person. "Share learned project facts with the
+  // team" applies at read time, to facts already written, within a minute.
+  rpc UpdateOrgMemorySettings(UpdateOrgMemorySettingsRequest) returns (UpdateOrgMemorySettingsResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      activity: {
+        verb: "update"
+        target: {
+          kind: "memory_org_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["share_learned_facts"]
+      }
+    };
+  }
 }
 
 // MemoryScope is who may see a fact.
@@ -459,3 +539,137 @@ message MarkReviewShownRequest {
 }
 
 message MarkReviewShownResponse {}
+
+message GetMemoryRequest {
+  string id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetMemoryResponse {
+  Memory memory = 1;
+  // The versions it replaced, newest first: each one's superseded_by names
+  // the version after it. Only the versions the caller may see.
+  repeated Memory history = 2;
+}
+
+message DeleteMemoryRequest {
+  string id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message DeleteMemoryResponse {
+  // How many versions were erased.
+  int32 deleted = 1;
+}
+
+message ForgetChatMemoriesRequest {
+  string chat_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message ForgetChatMemoriesResponse {
+  // The facts retired.
+  repeated string retired_ids = 1;
+  // Facts learned in the chat that the caller may not change (another
+  // person's), left as they are.
+  int32 kept = 2;
+}
+
+// MemoryNamespace is one namespace of the switcher.
+message MemoryNamespace {
+  string name = 1;
+  // What the page shows: a built-in's name, else name.
+  string display_name = 2;
+  string description = 3;
+  bool builtin = 4;
+  // Live facts (active or candidate) the caller may see in it.
+  int32 count = 5;
+}
+
+message ListMemoryNamespacesRequest {}
+
+message ListMemoryNamespacesResponse {
+  // The built-ins in their order, then custom namespaces by name.
+  repeated MemoryNamespace namespaces = 1;
+}
+
+// MemoryMode is a person's memory switch.
+enum MemoryMode {
+  MEMORY_MODE_UNSPECIFIED = 0;
+  // Memory is read and learned (the default).
+  MEMORY_MODE_ON = 1;
+  // Nothing is read or written.
+  MEMORY_MODE_OFF = 2;
+  // Memory is read; only the person's own writes land, nothing is learned.
+  MEMORY_MODE_NO_LEARN = 3;
+}
+
+// MemorySettings is a person's memory switches.
+message MemorySettings {
+  MemoryMode mode = 1;
+  // The weekly memory review in the daily brief.
+  bool review_enabled = 2;
+  // 0 is Sunday.
+  int32 review_weekday = 3;
+  // A fact unused this many days is offered for review.
+  int32 review_unused_days = 4;
+  int32 review_max_items = 5;
+}
+
+message GetMemorySettingsRequest {}
+
+message GetMemorySettingsResponse {
+  MemorySettings settings = 1;
+}
+
+message UpdateMemorySettingsRequest {
+  optional MemoryMode mode = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional bool review_enabled = 2;
+  optional int32 review_weekday = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 6
+  }];
+  optional int32 review_unused_days = 4 [(buf.validate.field).int32 = {
+    gte: 7
+    lte: 365
+  }];
+  optional int32 review_max_items = 5 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 25
+  }];
+}
+
+message UpdateMemorySettingsResponse {
+  MemorySettings settings = 1;
+}
+
+// OrgMemorySettings is an org's memory settings.
+message OrgMemorySettings {
+  string org_id = 1;
+  // "Share learned project facts with the team" (default on): off, a fact an
+  // agent learned in a project is its author's alone until a person
+  // promotes it.
+  bool share_learned_facts = 2;
+  // Who last changed them; unset while they are the defaults.
+  string updated_by = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  // Whether the caller may change them (an owner or admin, as a person).
+  bool can_edit = 5;
+}
+
+message GetOrgMemorySettingsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetOrgMemorySettingsResponse {
+  OrgMemorySettings settings = 1;
+}
+
+message UpdateOrgMemorySettingsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  bool share_learned_facts = 2;
+}
+
+message UpdateOrgMemorySettingsResponse {
+  OrgMemorySettings settings = 1;
+}
