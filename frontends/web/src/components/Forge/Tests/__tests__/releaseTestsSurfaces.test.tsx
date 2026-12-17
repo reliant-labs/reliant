@@ -170,6 +170,13 @@ describe("the Releases list's Tests column", () => {
     expect(partial).toHaveAttribute("data-tone", "danger");
     expect(partial).toHaveTextContent("71.8%");
     expect(screen.getByTestId(`release-tests-mark-${V.untested}`)).toHaveAttribute("title", expect.stringContaining("No test report for commit 5eed5eed5eed"));
+    // Each state is a block flex line at the row's line height, centred like the neighbouring cells: an
+    // inline-flex sat on the text baseline, about 10px below them.
+    for (const version of versions) {
+      const mark = screen.getByTestId(`release-tests-mark-${version}`);
+      expect(mark).toHaveClass("flex", "h-5", "items-center");
+      expect(mark).not.toHaveClass("inline-flex", "inline-block");
+    }
   });
 
   it("asks only about the releases it draws", async () => {
