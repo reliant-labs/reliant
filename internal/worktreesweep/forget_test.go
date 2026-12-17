@@ -60,10 +60,10 @@ func TestForget_AWorkspaceNoConnectedMachineHasIsForgottenOnceAllHaveAnswered(t 
 	project := &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: "/home/u/proj", CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(ctx, project))
 	for _, id := range []string{first, second} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
 	connect := func(id string) {
-		require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: id, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: id, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 	}
 	connect(first)
 
@@ -139,8 +139,8 @@ func TestForget_RefusesARowAMachineClaimed(t *testing.T) {
 	now := time.Now().UTC()
 	project := &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: "/home/u/proj", CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: userID}))
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 	wtID := uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: wtID, Name: "claimed", Path: "/home/u/.reliant/worktrees/proj/claimed", Branch: "feat/y", BaseBranch: "main",

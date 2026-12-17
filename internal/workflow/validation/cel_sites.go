@@ -125,6 +125,9 @@ type workflowScope struct {
 	// run is set for a finally handler and the bodies nested in it, where the
 	// runtime injects the `run` namespace.
 	run bool
+	// previous is set for every graph of a workflow that declares carry,
+	// where the runtime injects the `previous` namespace.
+	previous bool
 	// enclosingNodeIDs are the nodes of the graphs this inline body is nested
 	// in. None of them is in the body's own nodes namespace at run time.
 	enclosingNodeIDs map[string]bool
@@ -135,6 +138,7 @@ func (s *workflowScope) inlineChild(inline *reliantv1.Workflow, path []string, l
 	child := newWorkflowScope(inline, path, inlineTypeContext(inline, s.typeCtx.valueTypes()), loop)
 	child.failure = s.failure
 	child.run = s.run
+	child.previous = s.previous
 	child.enclosingNodeIDs = make(map[string]bool, len(s.enclosingNodeIDs)+len(s.nodeIDs))
 	for id := range s.enclosingNodeIDs {
 		child.enclosingNodeIDs[id] = true
@@ -195,6 +199,9 @@ func (s *workflowScope) env(site celSite, inLoop bool, frame *loopFrame, outputN
 	}
 	if s.run {
 		namespaces = append(namespaces[:len(namespaces):len(namespaces)], wfcel.CELRun)
+	}
+	if s.previous {
+		namespaces = append(namespaces[:len(namespaces):len(namespaces)], wfcel.CELPrevious)
 	}
 	if typeCtx != nil {
 		typeCtx.OutputsUndeclared = !containsNamespace(namespaces, wfcel.CELOutputs)

@@ -39,6 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	reliantgrpc "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
@@ -154,6 +155,12 @@ func newRestartRig(t *testing.T) *restartRig {
 	// The daemon never touches the developer's ~/.reliant.
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// The daemon runtime records its data directory for the whole process and
+	// never clears it; restored after the daemon stops, so no later test in
+	// this binary runs credentialed commands as a daemon whose data directory
+	// is gone, under the real home (reliant bug b23fdd37).
+	prevDataDir := daemonpolicy.DaemonDataDir()
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	rig := &restartRig{
 		repo:     db.NewTestRepo(t),
@@ -303,7 +310,7 @@ func (r *restartRig) awaitAttached(t *testing.T, want string) string {
 	var id string
 	require.Eventually(t, func() bool {
 		ctx := context.Background()
-		daemons, err := r.repo.ListDaemonsByUserID(ctx, r.userID)
+		daemons, err := rowreads.Of(r.repo).ListDaemonsByUserID(ctx, r.userID)
 		if err != nil {
 			return false
 		}
@@ -311,7 +318,7 @@ func (r *restartRig) awaitAttached(t *testing.T, want string) string {
 			if want != "" && d.ID != want {
 				continue
 			}
-			if attached, err := r.repo.IsDaemonIDAttached(ctx, d.ID, time.Minute); err == nil && attached {
+			if attached, err := rowreads.Of(r.repo).IsDaemonIDAttached(ctx, d.ID, time.Minute); err == nil && attached {
 				id = d.ID
 				return true
 			}
@@ -342,7 +349,7 @@ type restartWorker struct {
 func (r *restartRig) startWorker(t *testing.T, queue string) *restartWorker {
 	t.Helper()
 	nc := r.connectNATS(t)
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(r.repo))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(r.repo)))
 	// The worker's executor as internal/app's NewRemoteExecutor builds it.
 	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo, Planning: planningtest.New(t, r.repo)})
 	executor := toolexec.NewRemoteExecutor(router)

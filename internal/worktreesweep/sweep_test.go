@@ -95,8 +95,8 @@ func newEnv(t *testing.T) *env {
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "p-" + e.userID, UserID: e.userID, Name: "proj", Path: projectPath, CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(e.ctx, e.project))
-	require.NoError(t, repo.UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: e.userID}))
-	require.NoError(t, repo.UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: e.userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: e.userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: e.userID, Source: db.DaemonAttachmentSourceInbound}))
 	// The machine's installed checkout of the project: the sweep runs git in
 	// the owner's project_daemons row, never projects.path, and holds a row
 	// whose machine has none (no-checkout-on-record).

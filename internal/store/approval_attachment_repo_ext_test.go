@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -36,10 +39,10 @@ func TestApprovalQueries(t *testing.T) {
 	if err := store.CreateApprovalIfAbsent(ctx, env.ORM, &core.Approval{ID: "ap-dup", ChatID: "chat-approvals", EntityID: "event-1", Status: pending, Title: "dup", CreatedAt: base}); err != nil {
 		t.Fatalf("CreateApprovalIfAbsent(duplicate entity): %v", err)
 	}
-	if err := env.Repo.CreateApproval(ctx, &core.Approval{ID: "ap-dup2", ChatID: "chat-approvals", EntityID: "event-1", Status: pending, Title: "dup", CreatedAt: base}); err != nil {
+	if err := approvalwrite.NewFromRepo(env.Repo, db.ChatActivity(env.Repo)).CreateApproval(ctx, &core.Approval{ID: "ap-dup2", ChatID: "chat-approvals", EntityID: "event-1", Status: pending, Title: "dup", CreatedAt: base}); err != nil {
 		t.Fatalf("Repo.CreateApproval(duplicate entity): %v", err)
 	}
-	if err := env.Repo.CreateApproval(ctx, &core.Approval{
+	if err := approvalwrite.NewFromRepo(env.Repo, db.ChatActivity(env.Repo)).CreateApproval(ctx, &core.Approval{
 		ID: "ap-2", ChatID: "chat-approvals", ApprovalType: stepType, EntityID: "event-2", Status: pending, Title: "second", CreatedAt: base.Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("Repo.CreateApproval: %v", err)
@@ -92,7 +95,7 @@ func TestApprovalQueries(t *testing.T) {
 	}
 	// With metadata: replaced.
 	denied := int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED)
-	if err := env.Repo.UpdateApprovalStatus(ctx, "ap-2", denied, strp("no"), nil, strp(`{"why":"risky"}`)); err != nil {
+	if err := approvalwrite.NewFromRepo(env.Repo, db.ChatActivity(env.Repo)).UpdateApprovalStatus(ctx, "ap-2", denied, strp("no"), nil, strp(`{"why":"risky"}`)); err != nil {
 		t.Fatalf("Repo.UpdateApprovalStatus: %v", err)
 	}
 	got, err = store.GetApproval(ctx, env.ORM, "ap-2")

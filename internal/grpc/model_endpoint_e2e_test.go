@@ -24,6 +24,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -67,6 +68,8 @@ func TestModelEndpointE2E(t *testing.T) {
 
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	prevDataDir := daemonpolicy.DaemonDataDir() // the daemon runtime sets it for the process
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	repo, cleanupDB := db.SetupTestDB(t)
 	t.Cleanup(cleanupDB)
@@ -86,7 +89,7 @@ func TestModelEndpointE2E(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(repo))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(repo)))
 	daemonCtx, stopDaemon := context.WithCancel(context.Background())
 	daemonDone := make(chan error, 1)
 	go func() {
@@ -173,7 +176,7 @@ func TestModelEndpointE2E(t *testing.T) {
 	}
 
 	spec := &handlers.LocalModelSpec{
-		Directory: local.NewRepoDirectory(repo, store.NewModelEndpointExtStore(repo.ORM())),
+		Directory: local.NewRepoDirectory(rowreads.Of(repo), store.NewModelEndpointExtStore(repo.ORM())),
 		Transport: func(userID, daemon, endpoint string) http.RoundTripper {
 			return toolexec.NewLocalModelTransport(router, userID, daemon, endpoint)
 		},

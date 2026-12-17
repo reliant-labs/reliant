@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
@@ -52,7 +53,7 @@ func setupTestApprovalService(t *testing.T) (*Service, *db.Repo) {
 
 	repo := db.NewTestRepo(t)
 	// The harness stubs Signals: these tests resolve approvals no run waits on.
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM())}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM())}))
 	return service, repo
 }
 
@@ -64,7 +65,7 @@ func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.Repo, *
 	repo := db.NewTestRepo(t)
 	mockClient := &mockTemporalSignalClient{}
 	pauseService := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())})
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
 	return service, repo, mockClient
 }
 
@@ -137,7 +138,7 @@ func createTestApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, 
 		approval.ResolvedAt = &now
 	}
 
-	err := repo.CreateApproval(ctx, approval)
+	err := approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approval)
 	require.NoError(t, err)
 	return approvalID
 }
@@ -326,7 +327,7 @@ func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.R
 func createBatchedApproval(t *testing.T, repo *db.Repo, chatID, workflowID, batchID string, status int32) string {
 	t.Helper()
 	approvalID := uuid.NewString()
-	require.NoError(t, repo.CreateApproval(context.Background(), &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{
 		ID:                 approvalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
