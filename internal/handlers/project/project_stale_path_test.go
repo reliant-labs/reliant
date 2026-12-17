@@ -73,7 +73,7 @@ func seedProject(t *testing.T, repo *db.Repo, ctx context.Context, path string) 
 	t.Helper()
 	// The machine the create ran on is the user's: its row records the
 	// checkout, and the find branch asks that machine about the path.
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-stale-path", UserID: auth.MustGetUserID(ctx)}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "daemon-stale-path", UserID: auth.MustGetUserID(ctx)}))
 	s := newProjectService(t, rowreads.WithRepo(repo), &stalePathRouter{dirExists: true})
 	resp, err := s.CreateProject(ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{
 		Name: "stale-path-project",
@@ -203,7 +203,7 @@ func TestCreateProject_FindAsksTheMachineTheRequestRunsOn(t *testing.T) {
 	projectID := uuid.NewString()
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "find", Path: projectPath}))
 	for _, id := range []string{"machine-a", "machine-b"} {
-		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id + userID, UserID: userID}))
+		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id + userID, UserID: userID}))
 	}
 	a, b := "machine-a"+userID, "machine-b"+userID
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, b, projectPath, nil))
