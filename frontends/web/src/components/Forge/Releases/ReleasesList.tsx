@@ -503,9 +503,9 @@ export function Pipeline({
   if (model.pipeline.length === 0 && model.previews.length === 0) return null;
   const versions = model.rows.map((row) => row.release.version);
   const newest = versions[0];
-  const byEnv = new Map(model.pipeline.map((cell) => [cell.env.name, cell]));
+  const byEnv = new Map(model.pipeline.map((cell) => [`env:${cell.env.name}`, cell]));
   const columns: LiveMatrixColumn[] = [
-    ...model.pipeline.map((cell) => ({ key: cell.env.name, label: cell.env.name, selected: cell.env.name === env })),
+    ...model.pipeline.map((cell) => ({ key: `env:${cell.env.name}`, label: cell.env.name, selected: cell.env.name === env })),
     ...(model.previews.length > 0 ? [{ key: PREVIEWS, label: "previews", selected: model.previews.some((candidate) => candidate.name === env) }] : []),
   ];
   return (
@@ -515,7 +515,7 @@ export function Pipeline({
       testId="releases-pipeline"
       columns={columns}
       rows={[{ key: "pipeline" }]}
-      cellTestId={(_, column) => `pipeline-${column.key}`}
+      cellTestId={(_, column) => `pipeline-${column.key === PREVIEWS ? "preview-aggregate" : byEnv.get(column.key)!.env.name}`}
       cell={(_, column) => {
         if (column.key === PREVIEWS) {
           return (
@@ -549,11 +549,11 @@ export function Pipeline({
             promote={
               newest && newer
                 ? {
-                    title: `Promote ${shortVersion(newest)} to ${column.key}`,
-                    onClick: promote ? () => promote.onPromote({ version: newest, env: column.key, intent: "promote" }) : undefined,
+                    title: `Promote ${shortVersion(newest)} to ${cell.env.name}`,
+                    onClick: promote ? () => promote.onPromote({ version: newest, env: cell.env.name, intent: "promote" }) : undefined,
                     href: promote ? undefined : releaseHref(newest),
                     blockedReason: blocked,
-                    testId: `pipeline-promote-${column.key}`,
+                    testId: `pipeline-promote-${cell.env.name}`,
                   }
                 : null
             }

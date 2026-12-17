@@ -75,8 +75,10 @@ export interface ScopeOption {
   ephemeral?: boolean;
   /**
    * The environments its releases come through first, when a release
-   * pipeline is declared (envOrder.ts). The roster carries no declaration
-   * yet, so nothing sets it today and the order is alphabetical.
+   * pipeline is declared (envOrder.ts): the control plane's
+   * `pipeline_after` (LiveEnv.pipelineAfter). Unset for an environment that
+   * declares none, and for every one from an older control plane, whose
+   * order is then by name.
    */
   after?: readonly string[];
 }
@@ -94,6 +96,7 @@ export function scopeOptions(envs: readonly RosterEnv[]): { long: ScopeOption[];
       .map((env): ScopeOption => {
         const option: ScopeOption = { name: env.name, recorded: env.source === "backend" };
         if (env.forge?.lifecycle?.trim().toLowerCase() === "ephemeral") option.ephemeral = true;
+        if (env.live?.pipelineAfter?.length) option.after = env.live.pipelineAfter;
         return option;
       }),
     (option) => option

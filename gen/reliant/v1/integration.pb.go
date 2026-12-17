@@ -197,8 +197,11 @@ func (x *IntegrationManifest) GetFeature() string {
 type McpBackend struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Url is the https streamable-HTTP endpoint. Its host must be covered by
-	// connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC
-	// 8707 resource.
+	// connection.base_url or allowed_hosts. Path segments may interpolate
+	// declared connection params, {{ connection.params.<name> }} (a
+	// per-connection workspace), rendered with each connection's params; the
+	// host stays literal. For mcp_oauth the rendered url is also the RFC 8707
+	// resource.
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	// Transport is "streamable_http" (the default and only value).
 	Transport string `protobuf:"bytes,2,opt,name=transport,proto3" json:"transport,omitempty"`
@@ -379,7 +382,15 @@ type McpToolOverride struct {
 	// array's items ("attachments[].content"). The agent sees the rewritten
 	// schema, and the go:mcp executor turns what the agent sent back into what
 	// the vendor takes before calling it.
-	Params        map[string]*McpParamOverride `protobuf:"bytes,10,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Params map[string]*McpParamOverride `protobuf:"bytes,10,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// DispatchParam names the argument carrying the full vendor name of
+	// another snapshot tool the call dispatches to (a vendor's generic
+	// call-tool). Per call, such an action is a read only when that argument
+	// names a snapshot tool that this backend classifies as a read; any other
+	// value (an unknown tool, a write, a missing or non-string argument)
+	// leaves it a write. Its load-time class stays a write (fail closed). The
+	// argument must be a string property of the tool's input schema.
+	DispatchParam string `protobuf:"bytes,11,opt,name=dispatch_param,json=dispatchParam,proto3" json:"dispatch_param,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -482,6 +493,13 @@ func (x *McpToolOverride) GetParams() map[string]*McpParamOverride {
 		return x.Params
 	}
 	return nil
+}
+
+func (x *McpToolOverride) GetDispatchParam() string {
+	if x != nil {
+		return x.DispatchParam
+	}
+	return ""
 }
 
 // McpParamOverride rewrites one property of an MCP tool's input. Exactly one
@@ -2356,7 +2374,9 @@ type IdentityProbe struct {
 	SenderId string `protobuf:"bytes,9,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
 	// McpTool, for mcp_oauth only, names a no-argument tool of the MCP server
 	// whose result identifies the account; ok, external_id and label are then
-	// CEL over that result instead of an HTTP response.
+	// CEL over that result instead of an HTTP response, with
+	// `connection.params` the connection's params (an mcp.url that names the
+	// account, as a workspace segment, may be identified by its param).
 	McpTool       string `protobuf:"bytes,10,opt,name=mcp_tool,json=mcpTool,proto3" json:"mcp_tool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3570,7 +3590,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.reliant.v1.McpToolOverrideR\x05value:\x028\x01B\x14\n" +
-	"\x12_trust_annotations\"\xac\x03\n" +
+	"\x12_trust_annotations\"\xd3\x03\n" +
 	"\x0fMcpToolOverride\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12\x1d\n" +
@@ -3582,7 +3602,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04tags\x18\b \x03(\tR\x04tags\x12\x18\n" +
 	"\aconfirm\x18\t \x01(\tR\aconfirm\x12?\n" +
 	"\x06params\x18\n" +
-	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x1aW\n" +
+	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x12%\n" +
+	"\x0edispatch_param\x18\v \x01(\tR\rdispatchParam\x1aW\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\v2\x1c.reliant.v1.McpParamOverrideR\x05value:\x028\x01B\n" +

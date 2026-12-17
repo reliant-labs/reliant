@@ -674,6 +674,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		MachineController:  g.MachineController(),
 		WorkflowDrafts:     g.Workflowdrafts(),
 		GTM:                g.WorkerGtmDomain(),
+		Memory:             g.Memory(),
 		SecretLister:       g.SecretLister(),
 		SecretExecResolver: g.SecretExecResolver(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
@@ -2521,6 +2522,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
+		WriteLedger:     g.IntegrationsWriteledger(),
 	})
 }
 

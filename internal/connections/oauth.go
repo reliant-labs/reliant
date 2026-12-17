@@ -555,7 +555,15 @@ func (b *Broker) clientMetadata() ([]byte, error) {
 func (b *Broker) startMCP(ctx context.Context, f pendingFlow, redirectURI string) (string, error) {
 	prov := f.prov
 	spec := prov.mcpOAuth()
-	meta, err := prov.mcp.discoverer.Discover(ctx, prov.mcpBackend.GetUrl(), spec.GetAuthorizationServer())
+	resourceURL, err := prov.mcpURL(f.params)
+	if err != nil {
+		return "", err
+	}
+	resource, err := prov.mcpResource(f.params)
+	if err != nil {
+		return "", err
+	}
+	meta, err := prov.mcp.discoverer.Discover(ctx, resourceURL, spec.GetAuthorizationServer())
 	if err != nil {
 		slog.WarnContext(ctx, "mcp authorization discovery failed", "integration", prov.ID, "err", err)
 		return "", newError(CodeUnavailable, "could not reach %s's sign-in service", prov.DisplayName)
@@ -586,7 +594,7 @@ func (b *Broker) startMCP(ctx context.Context, f pendingFlow, redirectURI string
 	for k, v := range spec.GetAuthorizeParams() {
 		extra.Set(k, v)
 	}
-	for k, v := range prov.mcpResource() {
+	for k, v := range resource {
 		extra[k] = v
 	}
 	return oauth2.AuthRequest{
@@ -608,7 +616,11 @@ func (b *Broker) flowClient(ctx context.Context, prov *Provider, flow *core.OAut
 		if prov.ClientID == "" {
 			return nil, newError(CodeFailedPrecondition, "this authorization's client is no longer configured; start it again")
 		}
-		meta, err := prov.mcp.discoverer.Discover(ctx, prov.mcpBackend.GetUrl(), prov.mcpOAuth().GetAuthorizationServer())
+		resourceURL, err := prov.mcpURL(flow.Params)
+		if err != nil {
+			return nil, err
+		}
+		meta, err := prov.mcp.discoverer.Discover(ctx, resourceURL, prov.mcpOAuth().GetAuthorizationServer())
 		if err != nil {
 			return nil, newError(CodeUnavailable, "could not reach %s's sign-in service", prov.DisplayName)
 		}
@@ -653,10 +665,14 @@ func (b *Broker) exchangeFor(ctx context.Context, prov *Provider, flow *core.OAu
 	if err != nil {
 		return codeExchange{}, err
 	}
+	resource, err := prov.mcpResource(flow.Params)
+	if err != nil {
+		return codeExchange{}, err
+	}
 	secret, doer := clientAuth(reg, prov.mcp.client)
 	return codeExchange{
 		endpoint: reg.TokenEndpoint, clientID: reg.ClientID, clientSecret: secret, doer: doer,
-		extra: prov.mcpResource(), reg: reg,
+		extra: resource, reg: reg,
 	}, nil
 }
 

@@ -964,8 +964,9 @@ describe("the writes", () => {
     // the hosted blog four (gtm_blog.proto), the mail app MarkItemEmailSent,
     // recorded metrics their list and upsert (gtm_metrics.proto),
     // RenderDeck renders a DECK item's preview (gtm_deck.proto),
-    // link tagging GetCampaignAttribution, and the work ledger ResetWorkAttempt.
-    expect(GtmService.methods.length).toBe(129);
+    // link tagging GetCampaignAttribution, and the work ledger ResetWorkAttempt;
+    // ads (gtm_ads.proto) add six.
+    expect(GtmService.methods.length).toBe(135);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

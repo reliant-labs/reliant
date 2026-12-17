@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +14,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // =============================================================================
@@ -96,7 +96,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 	require.NoError(t, err)
 
 	// Create context window with CW lineage for forked threads
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:                    contextWindowID,
 		ThreadID:              threadID,
 		Sequence:              sequence,
@@ -318,7 +318,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 				// Create second context window (post-compaction)
 				ctx := context.Background()
 				contextWindowID1 := uuid.New().String()
-				_, err := repo.CreateContextWindow(ctx, &db.ContextWindow{
+				_, err := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 					ID:       contextWindowID1,
 					ThreadID: threadID,
 					Sequence: 1,

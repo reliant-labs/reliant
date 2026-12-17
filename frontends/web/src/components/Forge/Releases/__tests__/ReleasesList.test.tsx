@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -18,7 +18,9 @@ import { ListDeployPromotionsResponseSchema } from "@/gen/controlplane/services/
 import { deployServiceKeys } from "@/hooks/controlplane/deploy-service-hooks_gen";
 import { promotionsRequest } from "@/hooks/release-queries";
 
-import { PROMOTIONS, RELEASES, createReleasesFixtureApi } from "../__fixtures__/releaseFixtures";
+import { PROMOTIONS, RELEASES, RELEASE_ENVS, createReleasesFixtureApi } from "../__fixtures__/releaseFixtures";
+import { Pipeline } from "../ReleasesList";
+import { buildReleaseModel } from "../releaseModel";
 import { wirePromotion } from "../__fixtures__/releaseFixtureTransport";
 import { fixtureObsApi, renderList } from "./releasesTestUtils";
 
@@ -48,7 +50,7 @@ describe("the list", () => {
     const e2e = within(pipeline).getByTestId("pipeline-e2e");
     expect(e2e.querySelector("[title*='3 behind prod']")).not.toBeNull();
     expect(e2e).toHaveTextContent("3 newer waiting");
-    expect(within(pipeline).getByTestId("pipeline-previews")).toHaveTextContent("3 running");
+    expect(within(pipeline).getByTestId("pipeline-preview-aggregate")).toHaveTextContent("3 running");
 
     const table = screen.getByTestId("releases-table");
     expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
@@ -223,6 +225,30 @@ describe("row actions name their environment", () => {
 });
 
 describe("review edge cases", () => {
+  it.each([false, true])("keeps a long-lived previews environment separate from the preview aggregate (previews: %s)", async (withPreviews) => {
+    const user = userEvent.setup();
+    const promote = vi.fn();
+    const envs = RELEASE_ENVS
+      .filter((env) => env.name === "e2e" || (withPreviews && env.kind === "preview"))
+      .map((env) => env.name === "e2e" ? { ...env, name: "previews" } : env);
+    const model = buildReleaseModel(RELEASES, envs, new Map());
+    render(<Pipeline model={model} env="previews" releaseHref={(version) => `/r/${version}`} promote={{ onPromote: promote, blockedReason: null }} />);
+
+    const live = screen.getByTestId("pipeline-previews");
+    expect(live).toHaveTextContent(short(V[3]!));
+    expect(live).toHaveAttribute("data-selected", "true");
+    expect(within(live).getByRole("link")).toHaveAttribute("href", `/r/${V[3]}`);
+    await user.click(within(live).getByRole("button", { name: "Promote" }));
+    expect(promote).toHaveBeenCalledWith({ version: V[0], env: "previews", intent: "promote" });
+    if (withPreviews) {
+      expect(screen.getByTestId("pipeline-preview-aggregate")).toHaveTextContent("3 running");
+      expect(screen.getAllByRole("columnheader", { name: "previews" })).toHaveLength(2);
+    } else {
+      expect(screen.queryByTestId("pipeline-preview-aggregate")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("columnheader")).toHaveLength(1);
+    }
+  });
+
   it("offers no rollback when the env's live release is outside the loaded list", async () => {
     const user = userEvent.setup();
     // prod runs V[0], which this list does not hold: nothing here is known to be older than it.
