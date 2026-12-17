@@ -169,7 +169,8 @@ func TestMigrationChangeRequiresMigsafetyAndLintOnAPinMove(t *testing.T) {
 }
 
 // testbuild (every test package compiles) and projectlint (forge lint
-// --graph --closed-sets --proto-format) are obliged on every diff, whatever it
+// --graph --closed-sets --proto-format and the other fast whole-project
+// lanes, merge-gate.sh's projectlint_lanes) are obliged on every diff, whatever it
 // touches: a fixture broken two imports away (#3489), an unreachable provider
 // (#3483), a closed set a pin bump grew (#3382) and an unformatted proto
 // (#3397, #3480) each fail on files the diff need not touch. projectlint
