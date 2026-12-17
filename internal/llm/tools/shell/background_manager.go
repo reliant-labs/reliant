@@ -442,6 +442,9 @@ type StartProcessOptions struct {
 	// CPUWeight is the cpu.weight of the process's cgroup: its run's
 	// (daemon.RunCommandRequest.CPUWeight); 0 keeps the default.
 	CPUWeight int
+	// CPUTier is the CPU tier its cgroup goes under: its run's
+	// (daemon.RunCommandRequest.CPUTier); "" is the machine's default.
+	CPUTier string
 }
 
 // StartProcess starts a new background process with the given options
@@ -555,6 +558,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	process.tree = proctree.Default().Prepare(cmd, proctree.Owner{
 		ChatID: cmp.Or(opts.AgentID, opts.ChatID), Command: opts.Command,
 		CPUWeight: opts.CPUWeight,
+		CPUTier:   opts.CPUTier,
 	})
 
 	// Start the command. The child holds its own copies of the sandbox's

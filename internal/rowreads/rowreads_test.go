@@ -79,6 +79,8 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"ListWorktrees", "ListWorktreesByIDs", "ListMainWorktreesForUser", "UpdateWorktree", "UpdateWorktreeCleanupMetadata",
 		"MergeWorktreeCleanupMetadata", "AdoptWorktreeDaemon", "ArchiveWorktree", "UnarchiveWorktree", "GetLiveChatIDForWorktree",
 		"ListWorktreeIDsWithRunningChat", "GetLiveBoundThreadRunForWorktree", "BeginCheckoutTeardown", "SettleCheckoutTeardown",
+		"GetUsableWorkflowBySlug", "ListUserPresetsByProject",
+		"CreateStepExecution", "ListRunNodeExecutions", "GetStepExecutionsForChat", "GetBasicStepExecutionsForChat", "ListRuns",
 		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
 		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
@@ -102,6 +104,7 @@ func TestRepoAnswersTheDraftReads(t *testing.T) {
 		GetWorkflowDraft(ctx context.Context, id string) (*db.WorkflowDraft, error)
 		GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error)
 		GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error)
+		GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error)
 	}
 	reads, ok := any(WithRepo(repo)).(draftReads)
 	require.True(t, ok, "rowreads.Repo does not answer the draft reads")
@@ -116,6 +119,13 @@ func TestRepoAnswersTheDraftReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, got, "another user's slug lookup")
 
+	got, err = reads.GetUsableWorkflowBySlug(ctx, "u1", mine.Slug)
+	require.NoError(t, err)
+	require.Equal(t, mine.ID, got.ID)
+	got, err = reads.GetUsableWorkflowBySlug(ctx, "u2", mine.Slug)
+	require.NoError(t, err)
+	require.Nil(t, got, "another user's runnable slug lookup")
+
 	batch, err := reads.GetWorkflowDraftsBySlugs(ctx, "u1", []string{mine.Slug})
 	require.NoError(t, err)
 	got, err = batch.Draft(ctx, mine.Slug)
@@ -123,6 +133,8 @@ func TestRepoAnswersTheDraftReads(t *testing.T) {
 	require.Equal(t, mine.ID, got.ID)
 
 	_, err = any(WithRepo(nil)).(draftReads).GetWorkflowDraftBySlug(ctx, "u1", mine.Slug)
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, err = any(WithRepo(nil)).(draftReads).GetUsableWorkflowBySlug(ctx, "u1", mine.Slug)
 	require.ErrorIs(t, err, ErrNoDatabase)
 }
 
@@ -199,6 +211,9 @@ func TestPresetRows(t *testing.T) {
 	tagged, err := r.ListPresetsByTag(ctx, "u1", "agent", project)
 	require.NoError(t, err)
 	require.Len(t, tagged, 2)
+	byProject, err := r.ListUserPresetsByProject(ctx, "u1", project)
+	require.NoError(t, err)
+	require.Len(t, byProject, 2)
 
 	saved.Name = "Faster"
 	updated, err := r.UpdatePreset(ctx, saved)
@@ -210,6 +225,8 @@ func TestPresetRows(t *testing.T) {
 	require.True(t, svcerr.IsNotFound(err), "got %v", err)
 
 	_, err = Reads{}.GetPresetBySlug(ctx, "u1", "fast")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, err = Reads{}.ListUserPresetsByProject(ctx, "u1", project)
 	require.ErrorIs(t, err, ErrNoDatabase)
 	require.ErrorIs(t, Reads{}.DeletePreset(ctx, "pr2"), ErrNoDatabase)
 }
@@ -273,6 +290,9 @@ func TestPresetRowsAreTheirOwnersOnly(t *testing.T) {
 	tagged, err := r.ListPresetsByTag(ctx, "other", "agent", project)
 	require.NoError(t, err)
 	require.Empty(t, tagged)
+	byProject, err := r.ListUserPresetsByProject(ctx, "other", project)
+	require.NoError(t, err)
+	require.Empty(t, byProject)
 
 	tagged, err = r.ListPresetsByTag(ctx, "owner", "agent", project)
 	require.NoError(t, err)

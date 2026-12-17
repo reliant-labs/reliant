@@ -12,10 +12,10 @@
 // repo rows and their forge apps ride here too, writes included (repos.go),
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), the tool-call rows
-// (tool_calls.go), the attachments (attachments.go), what a user hides
-// (visibility.go), the question by id (questions.go), and the worktree rows
-// with the checkout teardowns that hold back their creation (worktrees.go,
-// checkout_teardown.go).
+// (tool_calls.go), a run's step executions and the run list (runs.go),
+// the attachments (attachments.go), what a user hides (visibility.go),
+// the question by id (questions.go), and the worktree rows with the checkout
+// teardowns that hold back their creation (worktrees.go, checkout_teardown.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -61,6 +61,10 @@ type Reads struct {
 	// checkout_teardown.go), whose writes open their own transaction or join
 	// the one ctx carries.
 	conn orm.Context
+	// stepExecutions and runLists serve a run's node attempts and the run
+	// log (runs.go).
+	stepExecutions store.StepExecutionExtStore
+	runLists       store.RunListExtStore
 	// fileAttachments, visibility, itemDefaults and questions serve
 	// attachments.go, visibility.go and questions.go.
 	fileAttachments store.AttachmentExtStore
@@ -78,6 +82,7 @@ func New(db orm.Context) Reads {
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db), conn: db,
+		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db)}
 }

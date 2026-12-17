@@ -250,6 +250,7 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 	src := seedBranchCopySource(t, env, ctx, 5, 20)
 	sourceTasks, err := env.SQL.QueryContext(ctx, `SELECT id FROM tasks WHERE plan_id LIKE $1 || '-plan-%'`, src.chatID)
 	require.NoError(t, err)
+	defer sourceTasks.Close()
 	var taskIDs []string
 	for sourceTasks.Next() {
 		var id string
@@ -257,7 +258,6 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 		taskIDs = append(taskIDs, id)
 	}
 	require.NoError(t, sourceTasks.Err())
-	require.NoError(t, sourceTasks.Close())
 
 	// A branch with nothing else running: how many transactions one branch
 	// begins (the branch, and the activity update its commit emits).

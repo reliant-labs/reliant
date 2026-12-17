@@ -246,6 +246,7 @@ func populateCELNamespaces() {
 			{Name: "worktree_path", Type: "string", Description: "The chat's worktree, when the current scope runs in it (empty in the project's main checkout)"},
 			{Name: "branch", Type: "string", Description: "That worktree's git branch (empty in the project's main checkout, whose branch is not tracked; test with has(workflow.branch))"},
 			{Name: "mode", Type: "string", Description: "Execution mode (auto, manual, plan), from inputs.mode"},
+			{Name: "continuation", Type: "bool", Description: "True for a run started by a reply in a chat whose previous run had already finished (completed or cancelled): it enters at the graph's entry with the chat's history, as the first run did. False for a launch (a trigger, a schedule, Run now, the chat's first message), a run resumed at its checkpoint, and a message to a run still going. Route on it to answer a follow-up without redoing the first run's work"},
 		},
 	})
 

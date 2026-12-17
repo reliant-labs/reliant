@@ -36,7 +36,7 @@ func TestRemovedEnvironmentsDoNotBypassAuth(t *testing.T) {
 // environment that never existed — must land on prod rather than the tier that
 // disables authentication.
 func TestUnrecognisedEnvironmentFailsClosed(t *testing.T) {
-	for _, name := range []string{"", "qa", "sandbox", "devv", "produciton", "nonprod"} {
+	for _, name := range []string{"", "qa", "sandbox", "devv", "produciton", "nonprod"} { //nolint:misspell // deliberate typos: a misspelled env name must fail closed
 		t.Run("RELIANT_ENV="+name, func(t *testing.T) {
 			ConfigureForTest(t, name)
 

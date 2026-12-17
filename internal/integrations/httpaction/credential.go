@@ -187,6 +187,10 @@ type CallSite struct {
 	// caller has none (a call outside any chat): an executor that needs it
 	// answers with a tool error saying so.
 	Attachments Attachments
+	// Files is the files of the machine the call's chat works on, read
+	// through its daemon. Nil where there is no chat or no daemon: a param
+	// that names a file path is then refused with a tool error.
+	Files Files
 }
 
 // ConnectionParam is the action parameter that names a saved connection.
