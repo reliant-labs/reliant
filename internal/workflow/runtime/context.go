@@ -28,6 +28,14 @@ type ExecutionContext struct {
 	// by DynamicWorkflow from workflow info; inline children inherit it.
 	RunID string
 
+	// Continuation marks a run SendMessage started because a person replied
+	// in a chat whose previous run had closed (workflow.continuation). Set
+	// on the root's context by SendMessage only, so it rides that context
+	// across continue-as-new; every context derived inside the run (a loop
+	// iteration, an inline or ref child, a clone) inherits it, because it
+	// describes how the run started, not where in the graph it is.
+	Continuation bool `json:",omitempty"`
+
 	// Thread - THE authoritative thread for this execution
 	// This is the single source of truth - no lookups needed
 	Thread      string
@@ -368,6 +376,7 @@ func (ctx *ExecutionContext) ForIteration(iteration int, reuseThread bool) *Exec
 		Reviewer:             ctx.Reviewer, // A loop inside a reviewer session is still the reviewer's.
 		CPUWeight:            ctx.CPUWeight,
 		LoopPath:             ctx.LoopPath, // The enclosing loops; WithLoop adds this one.
+		Continuation:         ctx.Continuation,
 	}
 
 	if reuseThread {
@@ -410,6 +419,7 @@ func (ctx *ExecutionContext) ForChild(stepID string, mode string, workflowName s
 		Reviewer:             ctx.Reviewer,  // Nothing below a reviewer session can widen its tools.
 		CPUWeight:            ctx.CPUWeight,
 		LoopPath:             ctx.LoopPath, // An inline child runs in its parent's iteration.
+		Continuation:         ctx.Continuation,
 		Parent: &ParentContext{
 			WorkflowID: ctx.WorkflowID,
 			StepPath:   stepID,
@@ -490,6 +500,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		LoopPath:             ctx.LoopPath,
 		CPUWeight:            ctx.CPUWeight,
 		NodeExecutions:       ctx.NodeExecutions, // Shared: a clone counts into the root's.
+		Continuation:         ctx.Continuation,
 	}
 
 	if ctx.Loop != nil {
