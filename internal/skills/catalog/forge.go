@@ -522,10 +522,11 @@ func loadForgeDefinition(def Definition) (Definition, error) {
 	// cannot be obtained, a framework skill fails rather than read as the
 	// embedded forge's; a methodology skill (bare path) is version-agnostic
 	// and keeps loading here.
-	if body, handled, err := pinnedBodyFor(baseDir, forgePath); handled {
+	if body, keywords, handled, err := pinnedBodyFor(baseDir, forgePath); handled {
 		if err == nil {
 			out := def
 			out.Body = body
+			out.Keywords = keywords
 			return out, nil
 		}
 		if strings.HasPrefix(def.SkillPath, forgeNamespace+"/") || def.SkillPath == forgeNamespace {
@@ -550,5 +551,19 @@ func loadForgeDefinition(def Definition) (Definition, error) {
 	}
 	out := def
 	out.Body = preamble + string(body)
+	out.Keywords = forgeSkillKeywords(baseDir, forgePath)
 	return out, nil
+}
+
+// forgeSkillKeywords is the `keywords:` list of the forge skill at forgePath,
+// read from its raw SKILL.md: forgeskills.Skill carries no keywords (a slice
+// field would make it non-comparable, forge#3710), and the rendered body drops
+// them. nil when the skill declares none, as every skill of a forge older
+// than forge#3710 does.
+func forgeSkillKeywords(baseDir, forgePath string) []string {
+	raw, err := forgeskills.LoadSkill(baseDir, forgePath)
+	if err != nil {
+		return nil
+	}
+	return contentKeywords(string(raw))
 }

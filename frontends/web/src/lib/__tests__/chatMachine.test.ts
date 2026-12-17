@@ -266,6 +266,18 @@ describe("chatMoveTarget", () => {
     expect(chatMoveTarget([online], "old", everywhere)).toBeUndefined();
   });
 
+  it("offers a chat in a branch workspace only the machine that owns it", () => {
+    // The checkout is on one disk: SetChatDaemon refuses any other machine.
+    expect(chatMoveTarget([offline, online], "old", everywhere, "old")).toBeUndefined();
+    expect(chatMoveTarget([offline, online], "old", everywhere, "new")?.daemonId).toBe("new");
+  });
+
+  it("offers a chat on the main checkout any machine with the project (prod 2026-12-16)", () => {
+    // The main checkout has no owner. Its chats carry the main worktree's id,
+    // and refusing every chat with one hid the offer from nearly all of them.
+    expect(chatMoveTarget([offline, online], "old", everywhere, undefined)?.daemonId).toBe("new");
+  });
+
   it("prefers a machine of the same kind, then the default", () => {
     const sandbox = machine(DaemonStatus.ACTIVE, "sandbox", "a-sandbox", "managed");
     const ids = new Set(["old", "sandbox", "new"]);

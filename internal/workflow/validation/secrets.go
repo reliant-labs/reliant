@@ -242,7 +242,7 @@ func secretHeaderAllowed(name string) bool {
 // scope, and a value that depends on a prior node's output could be steered by
 // data.
 func validateSecretEnvironmentScope(raw string, path []string, result *Result) {
-	others := []wfcel.CELNamespace{wfcel.CELNodes, wfcel.CELIter, wfcel.CELOutput, wfcel.CELOutputs, wfcel.CELTrigger, wfcel.CELFailure, wfcel.CELRun, secretsNamespace}
+	others := []wfcel.CELNamespace{wfcel.CELNodes, wfcel.CELIter, wfcel.CELOutput, wfcel.CELOutputs, wfcel.CELTrigger, wfcel.CELFailure, wfcel.CELRun, wfcel.CELPrevious, secretsNamespace}
 	if refs, err := wfcel.TemplateReferencesAny(raw, others); err == nil && refs {
 		result.AddError(CategoryStructure, path, "environment", "a secret's environment may be an expression over inputs only")
 	}

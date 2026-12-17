@@ -672,11 +672,6 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.StreamingServiceStreamOrgUpdatesProcedure:  fat.ScopeReliantAPI,
 	reliantv1connect.StreamingServiceStreamUserUpdatesProcedure: fat.ScopeReliantAPI,
 
-	// reliant.v1.WaitService
-	reliantv1connect.WaitServiceCancelWaitProcedure: fat.ScopeReliantAPI,
-	reliantv1connect.WaitServiceGetWaitProcedure:    fat.ScopeReliantAPI,
-	reliantv1connect.WaitServiceListWaitsProcedure:  fat.ScopeReliantAPI,
-
 	// reliant.v1.TaskService
 	reliantv1connect.TaskServiceAddTaskDependencyProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.TaskServiceCreateTaskProcedure:           fat.ScopeReliantAPI,
@@ -709,16 +704,24 @@ var procedureScopes = map[string]fat.Scope{
 
 	// reliant.v1.TriggerService
 	reliantv1connect.TriggerServiceDraftAutomationProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.TriggerServiceGetActivationCarryProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetLaunchEventProcedure:        fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetTriggerProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListReplayEventsProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListTriggerEventsProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListTriggersProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServicePreviewReplayProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.TriggerServiceResetActivationCarryProcedure:  fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceResolveTriggerSendersProcedure: fat.ScopeReliantAPI,
 
 	// reliant.v1.UsageService
 	reliantv1connect.UsageServiceGetLLMUsageProcedure: fat.ScopeReliantAPI,
+
+	// reliant.v1.WaitService: a chat's waits, scoped as the chat's own rpcs
+	// (no per-feature scope, owner 2026-12-09).
+	reliantv1connect.WaitServiceCancelWaitProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceGetWaitProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.WaitServiceListWaitsProcedure:  fat.ScopeReliantAPI,
 
 	// reliant.v1.WorkflowService
 	reliantv1connect.WorkflowServiceCopyWorkflowProcedure:          fat.ScopeReliantAPI,

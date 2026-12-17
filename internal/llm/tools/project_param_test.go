@@ -199,3 +199,38 @@ func TestWithGroupProjectParam_EditsNameTheirProjectOnBranches(t *testing.T) {
 	assert.False(t, EditsFiles(ShellToolName), "a command cannot be read for what it changes")
 	assert.True(t, WorktreeTakesProject(ToolWorktree))
 }
+
+// An agent working in a workspace of a project other than the primary (one
+// spawned into an attached project's worktree) is told that project's name.
+func TestWithGroupProjectParam_EveryCallNamesTheHomeProject(t *testing.T) {
+	view := NewToolsFactory(&ToolsOptions{}).GetToolByName(ToolView, nil)
+	require.NotNil(t, view)
+	schema := schemaJSON(t, WithGroupProjectParam(view, GroupProjectParam{Accepted: []string{"app", "api"}, EveryCall: true, Home: "api"}))
+	desc := schema["properties"].(map[string]any)[ProjectParam].(map[string]any)["description"].(string)
+	assert.Contains(t, desc, "you work in a workspace of the project api")
+	assert.NotContains(t, desc, "primary project, app")
+}
+
+// A group chat's spawn is offered `project` beside `worktree`, keeping its
+// raw schema map (drivers read it directly); anything else is unchanged.
+func TestWithSpawnProjectParam(t *testing.T) {
+	spawn := NewSchemaOnlyTool(ToolSpawn, "spawn", map[string]interface{}{
+		"type":       "object",
+		"properties": map[string]interface{}{"prompt": map[string]interface{}{"type": "string"}, "worktree": map[string]interface{}{"type": "string"}},
+		"required":   []string{"prompt"},
+	})
+	got := WithSpawnProjectParam(spawn, []string{"app", "api"})
+	raw := got.(*SchemaOnlyTool).ParamSchemaMap()
+	props := raw["properties"].(map[string]any)
+	project := props[ProjectParam].(map[string]any)
+	assert.Equal(t, []string{"app", "api"}, project["enum"])
+	assert.Contains(t, project["description"], "`worktree` as `project/name` picks one too")
+	assert.Contains(t, props, "worktree")
+	assert.Equal(t, []string{"prompt"}, raw["required"], "optional")
+	_, had := spawn.(*SchemaOnlyTool).ParamSchemaMap()["properties"].(map[string]any)[ProjectParam]
+	assert.False(t, had, "the spawn tool's own schema is not changed")
+
+	assert.Same(t, spawn, WithSpawnProjectParam(spawn, []string{"app"}), "one project: nothing to choose")
+	other := NewSchemaOnlyTool("ask_user", "ask", map[string]interface{}{"type": "object", "properties": map[string]interface{}{}})
+	assert.Same(t, other, WithSpawnProjectParam(other, []string{"app", "api"}))
+}

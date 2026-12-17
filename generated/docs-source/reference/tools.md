@@ -45,7 +45,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (160 tools)
+- [Other Tools](#other-tools) (161 tools)
 
 ---
 
@@ -1984,6 +1984,7 @@ _Miscellaneous tools and utilities._
 | [`spawn_status`](#spawn_status) | readonly | Check on the sub-agents you (the calling thread) have spawned — list them all, or inspect and o... |
 | [`spawn_stop`](#spawn_stop) | - | Stop a sub-agent you spawned, when its work is no longer needed. |
 | [`start_run`](#start_run) | runs | Start a NEW top-level run — a separate chat the user can open and watch — and return immediat... |
+| [`stop_change_arm`](#stop_change_arm) | - | Stop a running Forge Change whose arm (variant) an AI alert attributes a regression to, when, and... |
 | [`twilio__message_get`](#twilio__message_get) | integration | Fetch a message by its SID: its current status (queued → sent → delivered, or failed/undelive... |
 | [`twilio__message_list`](#twilio__message_list) | integration | List the account's messages, newest first, optionally only those to or from one address (E.164, o... |
 | [`twilio__message_send`](#twilio__message_send) | integration | Send a message from one of your Twilio senders. For SMS give E.164 numbers (+15551234567); for Wh... |
@@ -3841,6 +3842,14 @@ Calling this again with the same tool call (a retry) attaches to the run already
 MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
 
 LIMITS: an agent-started run may start further runs, but only 3 levels deep, and the user may have at most 10 agent-started runs live at once. Past either limit this fails; finish or cancel something first.
+
+---
+
+### stop_change_arm
+
+Stop a running Forge Change whose arm (variant) an AI alert attributes a regression to, when, and only when, the change's people opted in to Autopilot stopping it (autopilot_may_stop). Stopping is the kill switch: everyone gets the change's default and its open run ends; it is recorded in the change's audit trail with the reason given here. It refuses a change that is not opted in, not running an experiment or rollout, whose current run is not the run the regression was measured on (forge.change.run), not declared by the environment's current release, a variant that is not one of its live arms, and the change's default variant (stopping would hand everyone that arm). It never launches, ramps, rolls out or edits a change.
+
+In a workflow, call it as a node with no model: type: invoke_tool, tool: stop_change_arm, params: {environment, change_key, variant, run, reason}.
 
 ---
 

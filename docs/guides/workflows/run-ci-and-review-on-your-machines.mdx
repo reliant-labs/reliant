@@ -121,7 +121,8 @@ A **machine pool** is a named set of machines picked by label. A workflow that n
       - id: gate
         type: run
         timeout: 30m
-        command: "cd {{ nodes.prepare.stdout.trim() }}/src && {{ inputs.gate_command }}"
+        work_dir: "{{ nodes.prepare.stdout.trim() }}/src"
+        command: "{{ inputs.gate_command }}"
         credentials: none
 
       - id: review
