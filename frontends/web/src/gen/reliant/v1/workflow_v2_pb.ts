@@ -5692,7 +5692,8 @@ export type Workflow = Message<"reliant.v1.Workflow"> & {
    * Memory is which namespaces of the person's memory this workflow's runs
    * draw on and file into (MEMORY_DESIGN.md §3.6). Absent is general, as
    * before. A preset's `memory:` beats it; a workflow run by ref or spawned
-   * inside another run that declares nothing inherits that run's.
+   * inside another run that declares nothing inherits that run's. An inline
+   * body runs under its workflow's memory, so `memory:` there is an error.
    *
    * @generated from field: reliant.v1.WorkflowMemory memory = 33;
    */

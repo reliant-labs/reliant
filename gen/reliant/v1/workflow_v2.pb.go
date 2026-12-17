@@ -9445,7 +9445,8 @@ type Workflow struct {
 	// Memory is which namespaces of the person's memory this workflow's runs
 	// draw on and file into (MEMORY_DESIGN.md §3.6). Absent is general, as
 	// before. A preset's `memory:` beats it; a workflow run by ref or spawned
-	// inside another run that declares nothing inherits that run's.
+	// inside another run that declares nothing inherits that run's. An inline
+	// body runs under its workflow's memory, so `memory:` there is an error.
 	Memory        *WorkflowMemory `protobuf:"bytes,33,opt,name=memory,proto3" json:"memory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
