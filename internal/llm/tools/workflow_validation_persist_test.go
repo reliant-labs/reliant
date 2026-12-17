@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
 // The workflow-editing tools validate exactly as run start will — with a
@@ -337,4 +339,46 @@ edges:
 	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), draft.ID)
 	require.NoError(t, err)
 	assert.Contains(t, stored.Definition, "lint exit")
+}
+
+// create_workflow gtm_template: the workflow starts from the template's
+// whole definition, read on the server, whatever its size up to the
+// template limit (256 KiB); content and gtm_template together, or no
+// template source, are refused and store nothing.
+func TestCreateWorkflow_FromGTMTemplate(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	name := "from-template-" + uuid.NewString()[:8]
+	def := "name: " + name + "\nentry: [done]\nnodes:\n  - id: done\n    type: save_message\n    args: {role: assistant, content: done}\n"
+	for len(def)+60 < gtm.MaxWorkflowTemplateBytes {
+		def += "# a comment line that pads the template to the template limit\n"
+	}
+	var asked string
+	src := func(_ *rctx.ToolContext, key string) (string, error) {
+		asked = key
+		return def, nil
+	}
+	tool := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()), WithGTMTemplateSource(src))
+
+	key := "rebuild-outreach"
+	created := runWorkflowTool(t, tool, CreateWorkflowToolName, CreateWorkflowParams{GtmTemplate: &key})
+	require.False(t, created.IsError, created.Content)
+	assert.Equal(t, key, asked)
+	var result CreateWorkflowResult
+	require.NoError(t, json.Unmarshal([]byte(created.Metadata), &result))
+	assert.Equal(t, name, result.Name, "named from the template's YAML")
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), result.ID)
+	require.NoError(t, err)
+	assert.Equal(t, def, stored.Definition, "the whole definition, uncut")
+
+	content := "name: other\n"
+	both := runWorkflowTool(t, tool, CreateWorkflowToolName, CreateWorkflowParams{GtmTemplate: &key, Content: &content})
+	assert.True(t, both.IsError)
+	assert.Contains(t, both.Content, "not both")
+
+	plain := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM()))
+	refused := runWorkflowTool(t, plain, CreateWorkflowToolName, CreateWorkflowParams{GtmTemplate: &key})
+	assert.True(t, refused.IsError)
+	assert.Contains(t, refused.Content, "gtm_template is not available here")
 }

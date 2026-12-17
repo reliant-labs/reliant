@@ -234,6 +234,11 @@ func TestMcpParamOverrideRules(t *testing.T) {
 		"encoding":                   {at + fa("encoding: hex"), "mcp.tools.create_draft.params.attachments[].content.from_attachment.encoding"},
 		"max_bytes negative":         {at + fa("max_bytes: -1"), "max_bytes must be 0..26214400"},
 		"max_bytes over 25 MiB":      {at + fa("max_bytes: 26214401"), "max_bytes must be 0..26214400"},
+		"path_param not a name":      {at + fa("path_param: file-path"), `path_param "file-path" must match`},
+		"path_param is the param":    {at + fa("path_param: attachment_id"), `path_param "attachment_id" is also the param`},
+		"path_param collides":        {at + fa("path_param: filename"), `path_param "filename" is already a property`},
+		"path_param is the vendor":   {at + fa("path_param: content"), `path_param "content" is already a property`},
+		"path_param is connection":   {"        raw:\n" + fa("path_param: connection"), "reserves"},
 	}
 	for name, c := range cases {
 		_, err := Parse([]byte(mcpAttachDoc(t, c.override)), TrustCurated)
@@ -250,9 +255,50 @@ func TestMcpParamOverrideRules(t *testing.T) {
 		"every field":          at + fa("param: file, filename: filename, mime_type: mimeType, encoding: base64, max_bytes: 26214400"),
 		"top level":            "        raw:\n" + fa("param: raw_attachment, encoding: base64url, max_bytes: 1"),
 		"connection nested ok": at + fa("param: connection"),
+		"path_param":           at + fa("path_param: path"),
 	} {
 		if _, err := Parse([]byte(mcpAttachDoc(t, override)), TrustCurated); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A path_param adds a second string property beside the attachment param;
+// the agent passes one of the two, so neither is required, and at the top
+// level it follows the param in param_order.
+func TestMcpParamOverrideWithPathParam(t *testing.T) {
+	m, err := Parse([]byte(mcpAttachDoc(t, ""+
+		"        attachments[].content:\n          from_attachment: { path_param: path, filename: filename, mime_type: mimeType }\n"+
+		"        raw:\n          from_attachment: { param: raw_id, path_param: raw_path }\n")), TrustCurated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := actionByID(t, m, "create_draft")
+	items := schemaAt(a.GetParams(), "properties", "attachments", "items")
+	props := schemaAt(items, "properties")
+	path := schemaAt(props, "path")
+	if path.GetFields()["type"].GetStringValue() != "string" {
+		t.Fatalf("path = %v, want a string property", path)
+	}
+	pathDesc := path.GetFields()["description"].GetStringValue()
+	for _, want := range []string{"file on this chat's machine", "relative to the chat's workspace", "`content`", "never paste", "`attachment_id`, not both", "`filename`"} {
+		if !strings.Contains(pathDesc, want) {
+			t.Errorf("path description %q lacks %q", pathDesc, want)
+		}
+	}
+	if idDesc := schemaAt(props, "attachment_id").GetFields()["description"].GetStringValue(); !strings.Contains(idDesc, "`path`, not both") {
+		t.Errorf("attachment_id description %q does not name path", idDesc)
+	}
+	if _, ok := items.GetFields()["required"]; ok {
+		t.Errorf("items.required = %v: content was its only entry, and neither replacement is required alone", requiredOf(items))
+	}
+	if got := requiredOf(a.GetParams()); len(got) != 0 {
+		t.Errorf("top-level required = %v: raw leaves it", got)
+	}
+	if !slices.Equal(a.GetParamOrder(), []string{"to", "attachments", "raw_id", "raw_path", "subject", "meta", "connection"}) {
+		t.Errorf("param_order = %v: the path param follows its attachment param", a.GetParamOrder())
+	}
+	if err := Validate(m, TrustCurated); err != nil {
+		t.Fatalf("re-validating: %v", err)
 	}
 }
