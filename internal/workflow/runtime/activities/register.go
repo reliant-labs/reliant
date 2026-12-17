@@ -220,7 +220,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// A node's observe: block is recorded by the same worker, after its
 	// save_message (a nil *db.Repo would be a non-nil interface that panics).
 	if deps.Repo != nil {
-		registry.SetObservationWriter(deps.Repo)
+		registry.SetObservationWriter(store.NewNodeObservationExtStore(deps.Repo.ORM()))
 	}
 	var modelEndpoints local.EndpointSource
 	var spawnTree handlers.SpawnTree

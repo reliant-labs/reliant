@@ -38,6 +38,15 @@ func (r Reads) ListPresetsByTag(ctx context.Context, userID, tag, projectID stri
 	return r.presets.ListPresetsByTag(ctx, userID, tag, projectID)
 }
 
+// ListUserPresetsByProject lists the user's global presets and the project's
+// own.
+func (r Reads) ListUserPresetsByProject(ctx context.Context, userID, projectID string) ([]*core.Preset, error) {
+	if r.presets == nil {
+		return nil, ErrNoDatabase
+	}
+	return r.presets.ListUserPresetsByProject(ctx, userID, projectID)
+}
+
 // CreatePreset inserts a preset and returns it as stored.
 func (r Reads) CreatePreset(ctx context.Context, preset *core.Preset) (*core.Preset, error) {
 	if r.presets == nil {

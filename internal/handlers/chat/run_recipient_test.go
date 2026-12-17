@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
@@ -229,7 +230,7 @@ func TestSignalRun_RoutesToTheRunsRunningAgent(t *testing.T) {
 	runs, err := run.New(run.Deps{
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      repo,
+		Repo:      rowreads.WithRepo(repo),
 		RunLists:  store.NewRunListExtStore(repo.ORM()),
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		ChatRows:  store.NewChatExtStore(repo.ORM()),

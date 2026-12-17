@@ -34,9 +34,10 @@ import (
 // over its budget, a panic, or a store that refuses the row is logged,
 // counted and dropped, and the activity's result goes back unchanged.
 
-// ObservationWriter stores a node observation. *db.Repo satisfies it.
+// ObservationWriter stores a node observation. store.NodeObservationExtStore
+// satisfies it.
 type ObservationWriter interface {
-	RecordNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
+	InsertNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
 }
 
 // SetObservationWriter installs the store every wrapped activity records its
@@ -211,7 +212,7 @@ func (w *ActivityWrapper[I, O]) writeObservation(
 
 	writeCtx, cancel := detachedWriteContext(ctx)
 	defer cancel()
-	outcome, err := writer.RecordNodeObservation(writeCtx, obs, wfobserve.MaxRowsPerRun)
+	outcome, err := writer.InsertNodeObservation(writeCtx, obs, wfobserve.MaxRowsPerRun)
 	switch {
 	case err != nil:
 		logging.WarnContext(ctx, "[ActivityWrapper] Failed to store the node's observation; its telemetry was still emitted",

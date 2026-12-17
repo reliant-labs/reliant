@@ -42,7 +42,7 @@ type NodeObservation struct {
 	CreatedAt  time.Time
 }
 
-// NodeObservationWrite is how a RecordNodeObservation call ended.
+// NodeObservationWrite is how an InsertNodeObservation call ended.
 type NodeObservationWrite int
 
 const (
