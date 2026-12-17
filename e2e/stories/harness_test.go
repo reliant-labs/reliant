@@ -20,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/daemonplacement"
-
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -33,12 +31,14 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
@@ -489,7 +489,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
+		Repo:      rowreads.WithRepo(s.Repo),
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
@@ -499,12 +499,13 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	})
 	require.NoError(t, err, "question service")
 	approvalSvc, err := approval.New(approval.Deps{
-		Logger:    slog.Default(),
-		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
-		Approvals: store.NewApprovalExtStore(s.Repo.ORM()),
-		Chats:     store.NewChatExtStore(s.Repo.ORM()),
-		Signals:   pause,
+		Logger:         slog.Default(),
+		Config:         &typedconfig.Config{},
+		Repo:           s.Repo,
+		Approvals:      store.NewApprovalExtStore(s.Repo.ORM()),
+		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
+		Chats:          store.NewChatExtStore(s.Repo.ORM()),
+		Signals:        pause,
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil)

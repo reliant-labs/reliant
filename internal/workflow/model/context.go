@@ -22,6 +22,14 @@ type IterContext struct {
 // (/workflows/runs/<chat_id>), so a run can link to itself from what it writes
 // (a GitHub check run's details_url). Empty where no chat is known (an
 // activation's form preview).
+//
+// Continuation is true for a run SendMessage started because a person replied
+// in a chat whose previous run had already closed (completed or cancelled): a
+// fresh run at graph entry that would otherwise look exactly like the chat's
+// first run (same trigger, same inputs). It is false for a launch (StartChat,
+// a trigger, a schedule, Run now), for a run resumed at its checkpoint, and
+// for a message delivered to a run that is still going. An entry route reads
+// it to answer a follow-up without redoing the first run's work.
 type WorkflowContext struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
@@ -31,6 +39,7 @@ type WorkflowContext struct {
 	Mode         string `json:"mode"`
 	RunID        string `json:"run_id"`
 	WorktreePath string `json:"worktree_path"`
+	Continuation bool   `json:"continuation"`
 }
 
 // BuildIterContext creates an iteration context map for CEL evaluation.

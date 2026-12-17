@@ -26,7 +26,7 @@ import { useObservabilityOrg } from "@/hooks/observability-queries";
 import { useResolvedRunbooks, useRunbookIndex } from "@/hooks/runbook-queries";
 import { RUNBOOK_KINDS, RUNBOOK_TRUSTS, type Runbook } from "@/services/controlPlane/observability/runbooksApi";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../../Console/blend";
 import { consolePath } from "../../Console/paths";
 import type { SeveralApp } from "../../Console/severalProjects";
 import { ObsLoadingRows, StateFrame } from "../ObsStates";
@@ -46,10 +46,12 @@ type Row = { page: Runbook; app: SeveralApp };
 
 const pageHref = (row: Row) => consolePath(row.app.app, { kind: "runbook", name: row.page.name });
 
-function TaggedPages({ rows, label }: { rows: Row[]; label: string }) {
+/** `tagged`: an App column after the name (blendTagged). */
+function TaggedPages({ rows, label, tagged }: { rows: Row[]; label: string; tagged: boolean }) {
   const now = Date.now();
   const columns = useMemo<DataTableColumn<Row>[]>(() => {
     const [name, ...rest] = runbookColumns<Row>(now);
+    if (!tagged) return [name!, ...rest];
     const app: DataTableColumn<Row> = {
       key: "app",
       header: "App",
@@ -57,7 +59,7 @@ function TaggedPages({ rows, label }: { rows: Row[]; label: string }) {
       render: (_, row) => <AppTag app={row.app} href={consolePath(row.app.app, { kind: "runbooks" })} />,
     };
     return [name!, app, ...rest];
-  }, [now]);
+  }, [now, tagged]);
   return (
     <DataTable<Row>
       flush
@@ -75,6 +77,7 @@ function TaggedPages({ rows, label }: { rows: Row[]; label: string }) {
 
 export function RunbooksBlendedPage(props: BlendedPageProps) {
   const scope = useBlendScope(props);
+  const tagged = blendTagged(scope);
   const org = useObservabilityOrg();
   const orgId = org.orgId;
   const raw = useSearch({ strict: false }) as Record<string, unknown>;
@@ -129,6 +132,9 @@ export function RunbooksBlendedPage(props: BlendedPageProps) {
         <ObsLoadingRows rows={5} testId="runbooks-blend-loading" />
       </Card>
     );
+  } else if (rows.length === 0 && failed.length === results.length) {
+    // Every app's read failed: the line above says so; "no pages yet" would be a guess.
+    body = null;
   } else if (rows.length === 0) {
     body = binding ? (
       <StateFrame icon={<BookOpen className="h-4 w-4" />} title="No runbook page applies to this yet" testId="runbooks-blend-bound-empty">
@@ -147,7 +153,7 @@ export function RunbooksBlendedPage(props: BlendedPageProps) {
   } else if (binding) {
     body = (
       <Card padding="none">
-        <TaggedPages rows={rows} label="Runbooks for this binding" />
+        <TaggedPages rows={rows} label="Runbooks for this binding" tagged={tagged} />
       </Card>
     );
   } else {
@@ -159,7 +165,7 @@ export function RunbooksBlendedPage(props: BlendedPageProps) {
               {KIND_LABEL[group.kind]} <span className="tabular-nums">· {group.rows.length}</span>
             </h2>
             <Card padding="none">
-              <TaggedPages rows={group.rows} label={`${KIND_LABEL[group.kind]} runbooks`} />
+              <TaggedPages rows={group.rows} label={`${KIND_LABEL[group.kind]} runbooks`} tagged={tagged} />
             </Card>
           </section>
         ))}
@@ -184,7 +190,7 @@ export function RunbooksBlendedPage(props: BlendedPageProps) {
             </div>
           ) : (
             <FilterBar label="Filter runbooks" active={active} onClear={() => onSearch({})} testId="runbooks-filters">
-              <FilterSearch value={q ?? ""} onChange={(next) => onSearch({ ...search, q: next || undefined })} placeholder="Search names and descriptions" testId="runbooks-search" />
+              <FilterSearch value={q ?? ""} onChange={(next) => onSearch({ ...search, q: next || undefined })} placeholder="Search names and descriptions" className="sm:min-w-72" testId="runbooks-search" />
               {RUNBOOK_KINDS.map((candidate) => (
                 <FilterChip key={candidate} on={kind === candidate} onClick={() => onSearch({ ...search, kind: kind === candidate ? undefined : candidate })} testId={`runbooks-kind-${candidate}`}>
                   {KIND_LABEL[candidate]}

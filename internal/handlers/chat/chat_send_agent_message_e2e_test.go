@@ -44,7 +44,7 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	// SendMessage turn -- this is the screenshot the user tried to queue
 	// and was refused.
 	attachmentID := uuid.New().String()
-	require.NoError(t, repo.CreateAttachment(ctx, &db.Attachment{
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
 		ID:             attachmentID,
 		Filename:       "screenshot.png",
 		Size:           42,

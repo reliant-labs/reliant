@@ -163,9 +163,13 @@ func TestBrokerRefusesAnOwnerWithoutAccess(t *testing.T) {
 			mintErr:  &accesstokenclient.RPCError{Code: "permission_denied", Message: "nothing survives the clip"},
 			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
 		},
-		"holds deploy:read but not obs:read": {
-			clip:     []string{"deploy:read"},
-			wantCode: httpaction.CodeFailedPrecondition, wantText: "obs:read",
+		"no reported scopes": {
+			clip:     []string{},
+			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
+		},
+		"only unrelated scopes": {
+			clip:     []string{"vuln:read", "deploy:write"},
+			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
 		},
 		"belongs to no org": {
 			noOrg:    true,

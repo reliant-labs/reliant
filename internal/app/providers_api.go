@@ -351,7 +351,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
 		Auth:                d.Auth,
-		Repo:                d.DB,
+		Repo:                rowreads.WithRepo(d.DB),
 		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
 		Router:              d.Router.NATSDaemonRouter,
 		OAuth:               d.Connections.OAuth,
@@ -370,9 +370,10 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 			Chats: store.NewChatExtStore(d.DB.ORM()), Threads: store.NewThreadExtStore(d.DB.ORM()),
 			Messages: store.NewMessageExtStore(d.DB.ORM()), Blocks: store.NewMessageContentBlockExtStore(d.DB.ORM()),
 		}, cp.InternalServiceSecret),
-		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 	})
 }
 

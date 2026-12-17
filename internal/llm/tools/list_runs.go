@@ -79,6 +79,12 @@ type RunSummary struct {
 	Current      bool   `json:"current,omitempty"`
 }
 
+// ListRunsResponseMetadata is the machine-readable half of list_runs' result:
+// what an invoke_tool node's nodes.<id>.data holds.
+type ListRunsResponseMetadata struct {
+	Runs []RunSummary `json:"runs"`
+}
+
 func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (ToolResponse, error) {
 	caller, errResp := resolveRunCaller(rctx, l.repo)
 	if errResp != nil {
@@ -127,7 +133,7 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 	}
 
 	if len(summaries) == 0 {
-		return WithResponseMetadata(NewTextResponse("No matching runs."), map[string]any{"runs": summaries}), nil
+		return WithResponseMetadata(NewTextResponse("No matching runs."), ListRunsResponseMetadata{Runs: summaries}), nil
 	}
 
 	var sb strings.Builder
@@ -148,5 +154,5 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 		fmt.Fprintf(&sb, "- %s  [%s]  %s  workflow=%s  project=%s  active=%s%s\n",
 			run.RunID, state, title, run.Workflow, run.ProjectID, run.LastActiveAt, marker)
 	}
-	return WithResponseMetadata(NewTextResponse(sb.String()), map[string]any{"runs": summaries}), nil
+	return WithResponseMetadata(NewTextResponse(sb.String()), ListRunsResponseMetadata{Runs: summaries}), nil
 }

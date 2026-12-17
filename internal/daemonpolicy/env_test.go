@@ -132,6 +132,7 @@ var daemonConfigEnvPassedThrough = map[string]string{
 	"RELIANT_HEAVY_MEMORY_HIGH":                 "machine policy",
 	"RELIANT_COMMANDS_MEMORY_HIGH":              "machine policy",
 	"RELIANT_DAEMON_MEMORY_MIN":                 "machine policy",
+	"RELIANT_CPU_TIERS":                         "machine policy",
 	"RELIANT_COMMAND_THREADS":                   "machine policy",
 	"RELIANT_BACKGROUND_IDLE_REAP":              "machine policy",
 	"RELIANT_FETCH_ALLOW_PRIVATE_NETWORK":       "machine policy",

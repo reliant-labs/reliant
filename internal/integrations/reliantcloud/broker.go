@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -145,6 +146,16 @@ func BrokerAvailable(cpURL, internalSecret string) (bool, string) {
 func NewBrokerMinter(minter analytics.Minter, name string, log *slog.Logger) TokenSource {
 	return analytics.NewMintedTokens(analytics.MintedTokensDeps{
 		Minter: minter, Name: name, TTL: BrokerTokenTTL, Scopes: BrokerScopes, Purpose: "reliant_cloud broker", Log: log,
+		CheckScopes: func(scopes []string) error {
+			// Any granted broker read scope suffices to obtain a credential;
+			// each RPC enforces its own scope at use.
+			for _, scope := range BrokerScopes {
+				if slices.Contains(scopes, string(scope)) {
+					return nil
+				}
+			}
+			return analytics.ErrMintRefused()
+		},
 	})
 }
 

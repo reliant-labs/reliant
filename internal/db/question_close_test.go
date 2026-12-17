@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A thread that finished has no pending question (question_close.go). The
@@ -31,7 +32,7 @@ func insertTestQuestion(t *testing.T, repo *Repo, id, chatID, workflowID, thread
 
 func requireQuestionStatus(t *testing.T, repo *Repo, id string, want int) *Question {
 	t.Helper()
-	q, err := repo.GetQuestionByID(context.Background(), id)
+	q, err := store.GetQuestion(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)
 	require.NotNil(t, q)
 	require.Equal(t, want, q.Status, "question %s", id)

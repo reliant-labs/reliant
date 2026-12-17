@@ -56,6 +56,22 @@ var nodeExposedTools = []NodeExposure{
 	// opt-in an unattended agent's `tools:` list is.
 	{Tool: ToolGetRun, OutputType: reflect.TypeOf(RunDetail{})},
 	{Tool: ToolSendToRun, OutputType: reflect.TypeOf(SendToRunResponseMetadata{})},
+	// list_runs: "find my failed runs, and the ones waiting on me" is the
+	// first step of a digest (builtin://daily-brief), and the only way a
+	// graph can find the owner's runs: get_run needs an id. Read-only, the
+	// owner's own runs, exactly as in a chat.
+	{Tool: ToolListRuns, OutputType: reflect.TypeOf(ListRunsResponseMetadata{})},
+	// start_run: "on approval, start a chat that fixes it" is the step
+	// after an approval node. The node is how an approved action starts a
+	// run WITHOUT the agent that read untrusted text (mail, error titles)
+	// holding start_run itself: the agent proposes the prompt, an approval
+	// card shows the person that exact prompt, and only then does this node
+	// run with it. Put an approval node in front of it whenever any of its
+	// params comes from a model or from outside text. It acts as the run's
+	// owner, the new run is attended and starts from this run's machine,
+	// and start_run's own depth and concurrency caps and per-call dedupe
+	// (a retried node attaches to the run it started) apply unchanged.
+	{Tool: ToolStartRun, OutputType: reflect.TypeOf(StartRunResponseMetadata{})},
 	// report_bug: "the platform, not the code, is at fault, so tell Reliant"
 	// is a step an automation draws when it classifies a failure itself
 	// (control-plane's main-red-fix files one for a main CI red from
@@ -128,6 +144,16 @@ var nodeExposedTools = []NodeExposure{
 	// Publish to blog on (their approval of the exact text, D6), and
 	// otherwise reads.
 	{Tool: ToolRunGtmBlogPublisher, OutputType: reflect.TypeOf(RunGtmBlogPublisherOutput{})},
+	// The GTM work ledger and prospect keys (gtm_work_tools.go): "claim the
+	// prospects I picked, skipping the ones another run holds or that
+	// failed too often" and "close them however the run ended" are the
+	// first and finally steps of a high-touch workflow (teardown-outreach),
+	// and "drop the people we already hold" is a finder's step before it
+	// spends. No model decides any of it: the service picks by the ledger
+	// and the contacts' unique source keys, and returns ids only.
+	{Tool: ToolClaimGtmWork, OutputType: reflect.TypeOf(ClaimGtmWorkOutput{})},
+	{Tool: ToolFinishGtmWork, OutputType: reflect.TypeOf(FinishGtmWorkOutput{})},
+	{Tool: ToolFilterNewGtmProspects, OutputType: reflect.TypeOf(FilterNewGtmProspectsOutput{})},
 	// stop_change_arm: "an AI alert pins a regression on one prompt arm, so
 	// stop that change" is autopilot-oncall's arm_stop step (forge
 	// llm-agent-observability §12, decision 14). It only stops, and only a

@@ -249,6 +249,27 @@ type AgentMessages interface {
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
 }
 
+// WaitDeliveries reads the waits whose results DeliverWaitResult brings into
+// their chats, and records each delivery. store.WaitExtStore satisfies it.
+type WaitDeliveries interface {
+	GetWait(ctx context.Context, id string) (*core.Wait, error)
+	// GetWaitByToolCall reads the wait a chat's wait_for call registered:
+	// what a WAIT_RESULT mailbox row names (its tool_call_id).
+	GetWaitByToolCall(ctx context.Context, chatID, toolCallID string) (*core.Wait, error)
+	// MarkWaitDelivered is the resolved → delivered compare-and-set.
+	MarkWaitDelivered(ctx context.Context, id, messageID string) (bool, error)
+	// CancelChatWaits cancels every open or resolved wait of an archived chat.
+	CancelChatWaits(ctx context.Context, chatID, by, reason string) (int64, error)
+}
+
+// PersonTurns reads when a person last took a turn in a chat: a wait's
+// result resumes the run that registered it as that run was, unless a person
+// has spoken in the chat since (waitResumeIdentity). store.ChatExtStore
+// satisfies it.
+type PersonTurns interface {
+	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
+}
+
 // ChatRows reads a chat's own row from the chats table alone: its ownership
 // and plain columns. store.ChatExtStore satisfies it.
 type ChatRows interface {

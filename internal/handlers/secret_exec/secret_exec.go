@@ -148,7 +148,7 @@ func (s *Service) raise(ctx context.Context, chatID, threadID string, card tools
 		approval.ThreadID = &threadID
 	}
 	err = s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
-		if err := s.deps.Repo.CreateApproval(txCtx, approval); err != nil {
+		if err := s.deps.ApprovalWrites.CreateApproval(txCtx, approval); err != nil {
 			return fmt.Errorf("create approval: %w", err)
 		}
 		if err := s.deps.Repo.UpdateChatUnread(txCtx, chatID, true, "approval_required"); err != nil {

@@ -283,6 +283,41 @@ func TestEachActionCallsItsRPCOnTheConfiguredControlPlane(t *testing.T) {
 	}
 }
 
+// A clipped token need not hold obs:read to run deploy or test actions.
+func TestReadActionsWithOnlyTheirRequiredScope(t *testing.T) {
+	for scope, ids := range map[string][]string{
+		"deploy:read": {"environment.list", "promotion.list", "deploy_attempt.list"},
+		"tests:read":  {"release_tests.get", "file_coverage.get", "flaky.list"},
+		"obs:read":    {"issue.list"},
+	} {
+		for _, id := range ids {
+			t.Run(id, func(t *testing.T) {
+				got := &seen{}
+				srv := httptest.NewServer(got.handler(ok(`{}`)))
+				t.Cleanup(srv.Close)
+				m := minter()
+				m.MintForUserFunc = func(_ context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
+					return accesstokenclient.Minted{Plaintext: "rlat_clipped", Scopes: []string{scope}, ExpiresAt: req.ExpiresAt}, nil
+				}
+				b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+					Tokens: reliantcloud.NewBrokerMinter(m, "test", nil), ControlPlaneURL: srv.URL,
+				})
+				require.NoError(t, err)
+				params := minimal[id]
+				if params == nil {
+					params = map[string]any{}
+				}
+				res, err := run(t, nil, brokerSource{b}, shipped(t), id, params)
+				require.NoError(t, err)
+				require.False(t, res.IsError, res.Content)
+				require.Len(t, got.paths, 1)
+				assert.Equal(t, rpcs[id], got.paths[0])
+				assert.Equal(t, "Bearer rlat_clipped", got.auth[0])
+			})
+		}
+	}
+}
+
 func TestIssueListRequestAndResult(t *testing.T) {
 	res, got := read(t, "issue.list", map[string]any{
 		"project": "shop", "env_ids": []any{"env-1"}, "statuses": []any{"new", "regressed"}, "window_hours": float64(48), "sort": "first_seen",

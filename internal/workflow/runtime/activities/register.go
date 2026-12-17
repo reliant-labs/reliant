@@ -4,12 +4,15 @@ package activities
 import (
 	"reflect"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
@@ -209,7 +212,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// MESSAGE PROCESSING ACTIVITIES
 	// ========================================================================
 
-	saveMessage := handlers.NewSaveMessageActivity(handlers.SaveMessageDeps{Store: deps.Repo, Threads: deps.Threads})
+	saveMessage := handlers.NewSaveMessageActivity(handlers.SaveMessageDeps{Store: repoRows, Threads: deps.Threads})
 	v2.RegisterActivity(registry, saveMessage)
 	// A node's save_message is written by the worker that executes the node,
 	// through the same write path as the SaveMessage activity.
@@ -260,10 +263,14 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		memoryRepos = store.NewThreadExtStore(deps.Repo.ORM())
 	}
 	var chatProjects handlers.ChatProjectLister
+	// The waits a drained WAIT_RESULT row reports on; nil without a database,
+	// which attributes the row without its wait.
+	var waitResults handlers.WaitResults
 	if deps.Repo != nil {
 		chatProjects = store.NewChatProjectExtStore(deps.Repo.ORM())
+		waitResults = store.NewWaitExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder, MemoryRepos: memoryRepos}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
+	v2.RegisterActivity(registry, handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: repoRows, Triggers: attendanceTriggers, Spawns: spawnTree, Threads: deps.Threads, ToolResults: toolCalls, Mailbox: mailboxStore.queue, Hub: deps.StreamingHub, ToolsFactory: deps.ToolsFactory, ConfigProvider: deps.ConfigProvider, DriverResolver: deps.DriverResolver, MCPBinder: deps.MCPBinder, MemoryRepos: memoryRepos, Waits: waitResults}).WithModelEndpoints(modelEndpoints).WithDaemonRouter(deps.DaemonRouter).WithPrivateEgress(deps.AllowPrivateEgress).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderBackoff(deps.ProviderBackoff).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate))
 
 	// ========================================================================
 	// TOOL EXECUTION ACTIVITIES
@@ -314,13 +321,15 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	var approvals handlers.ApprovalResolveStore
+	var approvalWrites handlers.ApprovalWriter
 	var runEvents runevents.Store
 	if deps.Repo != nil {
 		approvals = approvalclose.NewFromRepo(deps.Repo)
+		approvalWrites = approvalwrite.NewFromRepo(deps.Repo, db.ChatActivity(deps.Repo))
 		runEvents = runevents.NewStore(deps.Repo.ORM())
 	}
 
-	v2.RegisterActivity(registry, handlers.NewApprovalCreateActivity(handlers.ApprovalCreateDeps{Repo: deps.Repo, Approvals: approvalsLookup, RunEvents: runEvents}))
+	v2.RegisterActivity(registry, handlers.NewApprovalCreateActivity(handlers.ApprovalCreateDeps{Repo: deps.Repo, ApprovalWrites: approvalWrites, Approvals: approvalsLookup, RunEvents: runEvents}))
 	v2.RegisterActivity(registry, handlers.NewAutomationApprovalActivity(deps.ToolsFactory).WithExecutionStore(repoRows, workspaceRows))
 	v2.RegisterActivity(registry, handlers.NewApprovalResolveActivity(approvals))
 
@@ -329,7 +338,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	v2.RegisterActivity(registry, handlers.NewQuestionCreateActivity(deps.Repo, questionWriter, questionsByStep, runEvents).WithUpdates(userRefetcher(updates)))
-	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(deps.Repo, questionWriter))
+	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(repoRows, questionWriter))
 	v2.RegisterActivity(registry, handlers.NewQuestionAsyncActivity(handlers.QuestionAsyncDeps{
 		Store:     deps.Repo,
 		Writer:    asyncQuestionWriter,
@@ -408,7 +417,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// Reports a completed node of an Engine run for billing: it reports
 	// what already happened, so a stopped run still reports the nodes it ran.
 	v2.RegisterObservabilityActivity(registry, handlers.NewReportNodeExecutionActivity(deps.NodeExecutions))
-	v2.RegisterActivity(registry, handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: repoRows, Mailbox: mailboxStore.queue, Threads: deps.Threads}))
+	v2.RegisterActivity(registry, handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: repoRows, Mailbox: mailboxStore.queue, Threads: deps.Threads, Waits: waitResults}))
 	v2.RegisterActivity(registry, handlers.NewEnqueueAgentMessageActivity(handlers.EnqueueAgentMessageDeps{Mailbox: mailboxStore.enqueue}))
 	v2.RegisterActivity(registry, handlers.NewLookupStoppedSubAgentActivity(stoppedAgents))
 

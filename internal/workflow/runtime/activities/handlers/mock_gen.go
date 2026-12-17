@@ -2662,7 +2662,7 @@ func (m *MockChatTransitioner) GetWorktreeCalls() []MockChatTransitionerGetWorkt
 var _ ChatTransitioner = (*MockChatTransitioner)(nil)
 
 // forge:section MockApprovalCreateStore
-// forge:hash=47d50aae4816b1f7d577b89f01170317bfd86157660de97276df96eb04ec28dc
+// forge:hash=c842bdd1cc45d75775034e674f362f6eadb9e91cdc932932d5c05c3a3364d864
 
 // MockApprovalCreateStore is a test mock for the ApprovalCreateStore interface.
 //
@@ -2674,7 +2674,6 @@ var _ ChatTransitioner = (*MockChatTransitioner)(nil)
 type MockApprovalCreateStore struct {
 	contractkit.Recorder
 	RunTxFunc            func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	CreateApprovalFunc   func(context.Context, *db.Approval) error
 	UpdateChatUnreadFunc func(context.Context, string, bool, string) error
 	CreateChatUpdateFunc func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 }
@@ -2686,15 +2685,6 @@ func (m *MockApprovalCreateStore) RunTx(p0 context.Context, policy orm.TxPolicy,
 		return m.RunTxFunc(p0, policy, f)
 	}
 	return contractkit.MockNotSet("MockApprovalCreateStore", "RunTx")
-}
-
-// CreateApproval records the call and delegates to CreateApprovalFunc when set.
-func (m *MockApprovalCreateStore) CreateApproval(ctx context.Context, approval *db.Approval) error {
-	m.Recorder.Record("CreateApproval", ctx, approval)
-	if m.CreateApprovalFunc != nil {
-		return m.CreateApprovalFunc(ctx, approval)
-	}
-	return contractkit.MockNotSet("MockApprovalCreateStore", "CreateApproval")
 }
 
 // UpdateChatUnread records the call and delegates to UpdateChatUnreadFunc when set.
@@ -2732,26 +2722,6 @@ func (m *MockApprovalCreateStore) RunTxCalls() []MockApprovalCreateStoreRunTxCal
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Policy, _ = c.Args[1].(orm.TxPolicy)
 		r.F, _ = c.Args[2].(func(ctx context.Context) error)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockApprovalCreateStoreCreateApprovalCall is one recorded call of MockApprovalCreateStore.CreateApproval, one
-// field per parameter.
-type MockApprovalCreateStoreCreateApprovalCall struct {
-	Ctx      context.Context
-	Approval *db.Approval
-}
-
-// CreateApprovalCalls returns every recorded CreateApproval call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CreateApproval").
-func (m *MockApprovalCreateStore) CreateApprovalCalls() []MockApprovalCreateStoreCreateApprovalCall {
-	var out []MockApprovalCreateStoreCreateApprovalCall
-	for _, c := range m.Recorder.Calls("CreateApproval") {
-		var r MockApprovalCreateStoreCreateApprovalCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Approval, _ = c.Args[1].(*db.Approval)
 		out = append(out, r)
 	}
 	return out
@@ -2856,6 +2826,53 @@ func (m *MockApprovalLookup) GetApprovalByEntityIDCalls() []MockApprovalLookupGe
 
 // Compile-time check.
 var _ ApprovalLookup = (*MockApprovalLookup)(nil)
+
+// forge:section MockApprovalWriter
+// forge:hash=351f3567978eb2176dd188767eb4eb88749b1d7bae999f18a38329b8ae831dc5
+
+// MockApprovalWriter is a test mock for the ApprovalWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovalWriter.<Method>Func not set" error.
+type MockApprovalWriter struct {
+	contractkit.Recorder
+	CreateApprovalFunc func(context.Context, *db.Approval) error
+}
+
+// CreateApproval records the call and delegates to CreateApprovalFunc when set.
+func (m *MockApprovalWriter) CreateApproval(ctx context.Context, approval *db.Approval) error {
+	m.Recorder.Record("CreateApproval", ctx, approval)
+	if m.CreateApprovalFunc != nil {
+		return m.CreateApprovalFunc(ctx, approval)
+	}
+	return contractkit.MockNotSet("MockApprovalWriter", "CreateApproval")
+}
+
+// MockApprovalWriterCreateApprovalCall is one recorded call of MockApprovalWriter.CreateApproval, one
+// field per parameter.
+type MockApprovalWriterCreateApprovalCall struct {
+	Ctx      context.Context
+	Approval *db.Approval
+}
+
+// CreateApprovalCalls returns every recorded CreateApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateApproval").
+func (m *MockApprovalWriter) CreateApprovalCalls() []MockApprovalWriterCreateApprovalCall {
+	var out []MockApprovalWriterCreateApprovalCall
+	for _, c := range m.Recorder.Calls("CreateApproval") {
+		var r MockApprovalWriterCreateApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Approval, _ = c.Args[1].(*db.Approval)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ApprovalWriter = (*MockApprovalWriter)(nil)
 
 // forge:section MockToolCallResults
 // forge:hash=972a5bc9173f04ac0718e3139e30bb70d8c5080cf2f003067c5d3181ab0006ed
@@ -13700,6 +13717,55 @@ func (m *MockMailboxQueue) SetAgentMessagesDeliveredMessageIDCalls() []MockMailb
 
 // Compile-time check.
 var _ MailboxQueue = (*MockMailboxQueue)(nil)
+
+// forge:section MockWaitResults
+// forge:hash=24d99c8b7e22cc225ee567deb0abda870285ef8aa1f2ac35d03ed27b44eded62
+
+// MockWaitResults is a test mock for the WaitResults interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockWaitResults.<Method>Func not set" error.
+type MockWaitResults struct {
+	contractkit.Recorder
+	GetWaitByToolCallFunc func(context.Context, string, string) (*core.Wait, error)
+}
+
+// GetWaitByToolCall records the call and delegates to GetWaitByToolCallFunc when set.
+func (m *MockWaitResults) GetWaitByToolCall(ctx context.Context, chatID string, toolCallID string) (*core.Wait, error) {
+	m.Recorder.Record("GetWaitByToolCall", ctx, chatID, toolCallID)
+	if m.GetWaitByToolCallFunc != nil {
+		return m.GetWaitByToolCallFunc(ctx, chatID, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockWaitResults", "GetWaitByToolCall")
+}
+
+// MockWaitResultsGetWaitByToolCallCall is one recorded call of MockWaitResults.GetWaitByToolCall, one
+// field per parameter.
+type MockWaitResultsGetWaitByToolCallCall struct {
+	Ctx        context.Context
+	ChatID     string
+	ToolCallID string
+}
+
+// GetWaitByToolCallCalls returns every recorded GetWaitByToolCall call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWaitByToolCall").
+func (m *MockWaitResults) GetWaitByToolCallCalls() []MockWaitResultsGetWaitByToolCallCall {
+	var out []MockWaitResultsGetWaitByToolCallCall
+	for _, c := range m.Recorder.Calls("GetWaitByToolCall") {
+		var r MockWaitResultsGetWaitByToolCallCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ToolCallID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ WaitResults = (*MockWaitResults)(nil)
 
 // forge:section MockMailboxReader
 // forge:hash=f04c771c9392f0fcd6d43c26bb618800d6439f2eabba229c6244dbdaa35076ac

@@ -9,11 +9,13 @@
  *
  *   /forge-ui-preview?page=overview|releases|observability|logs|alerts|dashboards|environments|secrets|activity
  *   &rail=1 collapses the nav to the icon rail.
+ *   page=primitives: the console's own parts (StatStrip, ConsoleSection) in every treatment.
  */
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Activity,
+  Blocks,
   Gauge,
   Globe,
   Home,
@@ -26,12 +28,16 @@ import {
 
 import Card, { CardHeader } from "@/components/forge-ui/card";
 import DataTable from "@/components/forge-ui/data_table";
+import Link from "@/components/forge-ui/link";
 import Mono from "@/components/forge-ui/mono";
 import PageHeader from "@/components/forge-ui/page_header";
 import SidebarLayout, { type SidebarNavItem } from "@/components/forge-ui/sidebar_layout";
 import Status, { type StatusTone } from "@/components/forge-ui/status";
 import Tabs from "@/components/forge-ui/tabs";
 import Tag from "@/components/forge-ui/tag";
+
+import ConsoleSection from "../Console/parts/ConsoleSection";
+import StatStrip, { type StatCell } from "../Console/parts/StatStrip";
 
 const BASE = "/forge-ui-preview";
 const href = (page: string, rail: boolean) => `${BASE}?page=${page}${rail ? "&rail=1" : ""}`;
@@ -107,7 +113,7 @@ function nav(page: string, rail: boolean): { items: SidebarNavItem[]; footer: Si
       item("monitoring", "Monitoring settings", <SlidersHorizontal />, { section: "Configure" }),
       item("settings", "Project settings", <Settings />, { section: "Configure" }),
     ],
-    footer: [item("activity", "Activity", <Activity />)],
+    footer: [item("activity", "Activity", <Activity />), item("primitives", "Primitives", <Blocks />)],
   };
 }
 
@@ -214,6 +220,73 @@ function Releases() {
   );
 }
 
+const FOUR_CELLS: StatCell[] = [
+  { id: "requests", label: "Requests", hint: "Last 24 hours", figure: "1,284,112", delta: { text: "+12% vs previous day", direction: "up" } },
+  // Over the threshold: +0.11pt on a 0.2% base.
+  { id: "errors", label: "Error rate", figure: "0.31%", delta: { text: "+0.11pt vs previous day", direction: "up", significant: true } },
+  // Under it: +1.1ms on a 182ms p95 is not news, so it stays grey.
+  { id: "p95", label: "p95 latency", figure: "182 ms", delta: { text: "+1.1ms vs previous day", direction: "up", significant: false } },
+  { id: "alerts", label: "Alerts firing", figure: "1", status: "warning", statusLabel: "Firing", detail: "High error rate on api", link: { label: "Open alerts", href: href("alerts", false) } },
+];
+
+const TWO_CELLS: StatCell[] = [
+  {
+    id: "coverage",
+    label: "Coverage",
+    figure: "78.4%",
+    delta: { text: "−0.6 against the base report", direction: "down", significant: true },
+    detail: "go 81.2 · ts 70.3",
+    link: { label: "Browse coverage", href: href("coverage", false) },
+  },
+  { id: "pass", label: "Pass rate", figure: "98.1%", detail: "over the last 40 runs", link: { label: "See runs", href: href("runs", false) } },
+];
+
+/** The console's own parts: a 4-cell and a 2-cell StatStrip, and ConsoleSection as a card, flush and bare. */
+function Primitives() {
+  return (
+    <div className="space-y-8" data-testid="primitives">
+      <PageHeader title="Console primitives" meta={<span>StatStrip and ConsoleSection, every treatment</span>} />
+      <StatStrip cells={FOUR_CELLS} lead variant="bare" label="Requests, errors and latency" testId="strip-bare-4">
+        <div className="grid h-[120px] place-items-center rounded-md border border-dashed border-border text-meta text-ink-muted">A chart under the whole strip</div>
+      </StatStrip>
+      <StatStrip cells={FOUR_CELLS} lead label="Four cells in a card" testId="strip-card-4" />
+      <StatStrip cells={TWO_CELLS} lead label="Two cells in a card" testId="strip-card-2" />
+      <StatStrip cells={FOUR_CELLS.map((cell) => ({ ...cell, figure: null }))} lead label="Loading" testId="strip-loading" />
+      <ConsoleSection
+        title="Services and jobs"
+        meta="5 in prod"
+        actions={<Link href={href("services", false)} className="text-meta font-medium text-primary-ink underline-offset-2 hover:underline">All services</Link>}
+        flush
+        testId="section-flush"
+      >
+        <DataTable<Workload>
+          flush
+          ariaLabel="Workloads"
+          data={WORKLOADS.slice(0, 3)}
+          getRowKey={(w) => w.name}
+          columns={[
+            { key: "name", header: "Name", render: (_, w) => <span className="font-medium">{w.name}</span> },
+            { key: "state", header: "Status", render: (_, w) => <Status tone={w.tone} label={w.state} /> },
+            { key: "p95", header: "p95", numeric: true },
+            { key: "errors", header: "Errors", numeric: true },
+          ]}
+        />
+      </ConsoleSection>
+      <ConsoleSection title="Needs attention" meta="2 items" testId="section-card">
+        <p className="text-ui text-ink-muted">A padded card: the default treatment for a section whose body is a list or prose.</p>
+      </ConsoleSection>
+      <ConsoleSection title="Environments" meta="bare" variant="bare" testId="section-bare" bodyClassName="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4">
+        {["prod", "staging", "dev"].map((env) => (
+          <Card key={env} padding="sm">
+            <div className="text-ui font-medium text-ink">{env}</div>
+            <div className="text-meta text-ink-muted">v1.8.2 · 2h ago</div>
+          </Card>
+        ))}
+      </ConsoleSection>
+    </div>
+  );
+}
+
 function Generic({ title }: { title: string }) {
   return (
     <>
@@ -264,7 +337,7 @@ export default function ConsolePrimitivesPreview() {
           </div>
         }
       >
-        {page === "overview" ? <Overview /> : page === "releases" ? <Releases /> : <Generic title={page} />}
+        {page === "overview" ? <Overview /> : page === "releases" ? <Releases /> : page === "primitives" ? <Primitives /> : <Generic title={page} />}
       </SidebarLayout>
     </div>
   );

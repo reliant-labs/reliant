@@ -39,3 +39,18 @@ func TestToolRequestsCarryTheRunsCPUWeight(t *testing.T) {
 	require.Len(t, rec.reqs, 1)
 	assert.Equal(t, 600, rec.reqs[0].CPUWeight, "a run node's command")
 }
+
+// Both ways carry the run's CPU tier too.
+func TestToolRequestsCarryTheRunsCPUTier(t *testing.T) {
+	ctx := context.WithValue(context.Background(), runCPUTierKey{}, "pr")
+	tec := &toolExecutionContext{chat: &db.Chat{ID: "c"}, project: &db.Project{ID: "p", UserID: "u"}, worktree: &rctx.WorktreeInfo{}, cpuTier: runCPUTierOf(ctx)}
+	assert.Equal(t, "pr", tec.buildToolRequest().CPUTier, "a model's tool call")
+	assert.Empty(t, runCPUTierOf(context.Background()), "a batch with no tier")
+
+	rec := &weightRecordingExecutor{}
+	exec := NewRemoteRunExecutor(rec)
+	exec.SetContext(RunExecutorContext{UserID: "u", ProjectPath: "/tmp/proj", CPUTier: "pr"})
+	_, _ = exec.ExecuteCommand(context.Background(), "bash check.sh", "/tmp/proj", 300000, nil)
+	require.Len(t, rec.reqs, 1)
+	assert.Equal(t, "pr", rec.reqs[0].CPUTier, "a run node's command")
+}

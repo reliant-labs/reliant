@@ -10,6 +10,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -41,7 +42,7 @@ func TestMessageWriteCommitRollbackAndIdempotency(t *testing.T) {
 	rows, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, rows)
-	require.NoError(t, repo.CreateAttachment(ctx, &db.Attachment{ID: "messagewrite-attachment", UserID: "test-user", Filename: "example.png", MimeType: "image/png", AttachmentType: "image", FilePath: "/example.png", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{ID: "messagewrite-attachment", UserID: "test-user", Filename: "example.png", MimeType: "image/png", AttachmentType: "image", FilePath: "/example.png", CreatedAt: now, UpdatedAt: now}))
 	first, err := svc.SaveMessageToThreadWithID(ctx, chatID, chatID, role, "one", nil, []string{"messagewrite-attachment"}, nil, "messagewrite-first")
 	require.NoError(t, err)
 	require.Equal(t, "messagewrite-first", first.ID)

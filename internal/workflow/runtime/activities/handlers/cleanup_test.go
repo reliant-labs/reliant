@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -125,9 +126,9 @@ func TestCleanupActivity_CancelsApprovals(t *testing.T) {
 		CreatedAt:    time.Now(),
 	}
 
-	err := repo.CreateApproval(ctx, approval1)
+	err := approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approval1)
 	require.NoError(t, err)
-	err = repo.CreateApproval(ctx, approval2)
+	err = approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approval2)
 	require.NoError(t, err)
 
 	// Verify pending approvals exist
@@ -374,9 +375,9 @@ func TestCleanupActivity_OnlyPendingApprovals(t *testing.T) {
 		CreatedAt:    time.Now(),
 	}
 
-	err := repo.CreateApproval(ctx, pendingApproval)
+	err := approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, pendingApproval)
 	require.NoError(t, err)
-	err = repo.CreateApproval(ctx, approvedApproval)
+	err = approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approvedApproval)
 	require.NoError(t, err)
 
 	// Run cleanup activity
@@ -542,8 +543,8 @@ func TestCleanupActivity_LeavesAnAccessRequestCardPending(t *testing.T) {
 		ID: uuid.New().String(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
 		EntityID: "entity-1", Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "step", CreatedAt: time.Now(),
 	}
-	require.NoError(t, repo.CreateApproval(ctx, card))
-	require.NoError(t, repo.CreateApproval(ctx, plain))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, card))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, plain))
 
 	activity := NewCleanupActivity(CleanupDeps{Store: tools.WithChats(repo), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Approvals: approvalclose.NewFromRepo(repo), Workflows: workflowRunsOf(repo)})
 	output, err := activity.Execute(ctx, CleanupInput{ChatID: chatID})

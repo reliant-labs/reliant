@@ -276,6 +276,9 @@ const (
 	// GtmServiceDeleteContactProcedure is the fully-qualified name of the GtmService's DeleteContact
 	// RPC.
 	GtmServiceDeleteContactProcedure = "/reliant.v1.GtmService/DeleteContact"
+	// GtmServiceResetWorkAttemptProcedure is the fully-qualified name of the GtmService's
+	// ResetWorkAttempt RPC.
+	GtmServiceResetWorkAttemptProcedure = "/reliant.v1.GtmService/ResetWorkAttempt"
 	// GtmServiceAddContactsToCampaignProcedure is the fully-qualified name of the GtmService's
 	// AddContactsToCampaign RPC.
 	GtmServiceAddContactsToCampaignProcedure = "/reliant.v1.GtmService/AddContactsToCampaign"
@@ -887,6 +890,11 @@ type GtmServiceClient interface {
 	// address (held_item_ids), puts it on the suppression list. A person's
 	// act: an agent is PermissionDenied.
 	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// ResetWorkAttempt clears a subject's row in a GTM workflow's work ledger
+	// (a contact the teardown outreach blocked after failing on it), so the
+	// workflow may pick it again from nothing. A person's act: an agent is
+	// PermissionDenied. A row that is not there is NotFound.
+	ResetWorkAttempt(context.Context, *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error)
 	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
 	// already in it is left as it is.
 	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
@@ -1648,6 +1656,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
 			connect.WithClientOptions(opts...),
 		),
+		resetWorkAttempt: connect.NewClient[v1.ResetWorkAttemptRequest, v1.ResetWorkAttemptResponse](
+			httpClient,
+			baseURL+GtmServiceResetWorkAttemptProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ResetWorkAttempt")),
+			connect.WithClientOptions(opts...),
+		),
 		addContactsToCampaign: connect.NewClient[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse](
 			httpClient,
 			baseURL+GtmServiceAddContactsToCampaignProcedure,
@@ -1988,6 +2002,7 @@ type gtmServiceClient struct {
 	listContacts               *connect.Client[v1.ListContactsRequest, v1.ListContactsResponse]
 	upsertContact              *connect.Client[v1.UpsertContactRequest, v1.UpsertContactResponse]
 	deleteContact              *connect.Client[v1.DeleteContactRequest, v1.DeleteContactResponse]
+	resetWorkAttempt           *connect.Client[v1.ResetWorkAttemptRequest, v1.ResetWorkAttemptResponse]
 	addContactsToCampaign      *connect.Client[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse]
 	setCampaignContactStatus   *connect.Client[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse]
 	importContactsCSV          *connect.Client[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse]
@@ -2482,6 +2497,11 @@ func (c *gtmServiceClient) UpsertContact(ctx context.Context, req *connect.Reque
 // DeleteContact calls reliant.v1.GtmService.DeleteContact.
 func (c *gtmServiceClient) DeleteContact(ctx context.Context, req *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
 	return c.deleteContact.CallUnary(ctx, req)
+}
+
+// ResetWorkAttempt calls reliant.v1.GtmService.ResetWorkAttempt.
+func (c *gtmServiceClient) ResetWorkAttempt(ctx context.Context, req *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error) {
+	return c.resetWorkAttempt.CallUnary(ctx, req)
 }
 
 // AddContactsToCampaign calls reliant.v1.GtmService.AddContactsToCampaign.
@@ -3183,6 +3203,11 @@ type GtmServiceHandler interface {
 	// address (held_item_ids), puts it on the suppression list. A person's
 	// act: an agent is PermissionDenied.
 	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// ResetWorkAttempt clears a subject's row in a GTM workflow's work ledger
+	// (a contact the teardown outreach blocked after failing on it), so the
+	// workflow may pick it again from nothing. A person's act: an agent is
+	// PermissionDenied. A row that is not there is NotFound.
+	ResetWorkAttempt(context.Context, *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error)
 	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
 	// already in it is left as it is.
 	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
@@ -3940,6 +3965,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceResetWorkAttemptHandler := connect.NewUnaryHandler(
+		GtmServiceResetWorkAttemptProcedure,
+		svc.ResetWorkAttempt,
+		connect.WithSchema(gtmServiceMethods.ByName("ResetWorkAttempt")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceAddContactsToCampaignHandler := connect.NewUnaryHandler(
 		GtmServiceAddContactsToCampaignProcedure,
 		svc.AddContactsToCampaign,
@@ -4366,6 +4397,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertContactHandler.ServeHTTP(w, r)
 		case GtmServiceDeleteContactProcedure:
 			gtmServiceDeleteContactHandler.ServeHTTP(w, r)
+		case GtmServiceResetWorkAttemptProcedure:
+			gtmServiceResetWorkAttemptHandler.ServeHTTP(w, r)
 		case GtmServiceAddContactsToCampaignProcedure:
 			gtmServiceAddContactsToCampaignHandler.ServeHTTP(w, r)
 		case GtmServiceSetCampaignContactStatusProcedure:
@@ -4807,6 +4840,10 @@ func (UnimplementedGtmServiceHandler) UpsertContact(context.Context, *connect.Re
 
 func (UnimplementedGtmServiceHandler) DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteContact is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ResetWorkAttempt(context.Context, *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ResetWorkAttempt is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {

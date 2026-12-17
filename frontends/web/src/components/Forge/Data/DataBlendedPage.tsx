@@ -18,7 +18,7 @@ import { useMemo } from "react";
 
 import type { StatusTone } from "@/components/forge-ui/status";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath, withSearch } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
@@ -57,6 +57,7 @@ export function DataBlendedPage({ page, apps, mode }: BlendedPageProps) {
     const result = fan.results.get(candidate.app);
     return result !== undefined && !result.loading && result.entries.length === 0;
   });
+  const tagged = blendTagged(scope);
   return (
     <div className="min-w-0 space-y-4" data-testid="data-blended">
       {fan.probes}
@@ -84,7 +85,7 @@ export function DataBlendedPage({ page, apps, mode }: BlendedPageProps) {
                 siblings={siblings}
                 orgId={orgId}
                 app={app.app}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "data" })} />}
+                lead={tagged ? <AppTag app={app} href={consolePath(app.app, { kind: "data" })} /> : undefined}
                 testId={`data-database-${app.app}-${entry.envName}-${entry.name}`}
                 tablesHref={withSearch(consolePath(app.app, { kind: "data" }), { env: entry.envName, db: entry.name })}
               />

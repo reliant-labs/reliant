@@ -19,6 +19,7 @@
         "APIToolsFactory",
         "Account",
         "Approval",
+        "Approvalwrite",
         "Attachment",
         "AutomationTakeover",
         "Background",
@@ -684,6 +685,8 @@
         "Triggerowner",
         "UserUpdateHub",
         "Vault",
+        "WaitReader",
+        "WaitScanner",
         "WebhookRelay",
         "WorkerCatalogSearch",
         "WorkerChat",
@@ -12269,6 +12272,16 @@
               "Name": "org_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_group_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "SearchChatsResponse": [
@@ -14294,6 +14307,16 @@
             },
             {
               "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "project_group_id",
               "kind": "string",
               "optional": true
             }
@@ -27030,6 +27053,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ResetWorkAttempt",
+          "name": "ResetWorkAttempt",
+          "input": "reliant.v1.ResetWorkAttemptRequest",
+          "output": "reliant.v1.ResetWorkAttemptResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ResolveItemSend",
           "name": "ResolveItemSend",
           "input": "reliant.v1.ResolveItemSendRequest",
@@ -29536,6 +29569,30 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "DeleteContact hard-deletes a contact and its campaign rows, unlinks its\nitems, removes its address from the unsent ones' recipients, and with\nsuppress, or when an item held by a send in doubt still names the\naddress (held_item_ids), puts it on the suppression list. A person's\nact: an agent is PermissionDenied."
+          },
+          {
+            "Name": "ResetWorkAttempt",
+            "InputType": "ResetWorkAttemptRequest",
+            "OutputType": "ResetWorkAttemptResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ResetWorkAttemptRequest",
+            "OutputTypeFQ": "reliant.v1.ResetWorkAttemptResponse",
+            "InputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "OutputProtoFile": "reliant/v1/gtm_prospects.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "reset",
+              "TargetKind": "gtm_work_attempt",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ResetWorkAttempt clears a subject's row in a GTM workflow's work ledger\n(a contact the teardown outreach blocked after failing on it), so the\nworkflow may pick it again from nothing. A person's act: an agent is\nPermissionDenied. A row that is not there is NotFound."
           },
           {
             "Name": "AddContactsToCampaign",
@@ -33434,6 +33491,29 @@
               "MessageType": "reliant.v1.GtmCampaignStep"
             }
           ],
+          "ResetWorkAttemptRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "workflow_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "subject_kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "subject_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ResetWorkAttemptResponse": null,
           "ResolveItemSendRequest": [
             {
               "Name": "org_id",
@@ -38863,6 +38943,16 @@
               "name": "campaign",
               "kind": "message",
               "type_name": "reliant.v1.GtmCampaignContact"
+            },
+            {
+              "name": "work_attempts",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkAttempt",
+              "repeated": true
+            },
+            {
+              "name": "source_ref_duplicate_of",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmCoverageRow": [
@@ -41061,6 +41151,49 @@
               "repeated": true
             }
           ],
+          "reliant.v1.GtmWorkAttempt": [
+            {
+              "name": "workflow_key",
+              "kind": "string"
+            },
+            {
+              "name": "subject_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkSubjectKind"
+            },
+            {
+              "name": "subject_id",
+              "kind": "string"
+            },
+            {
+              "name": "state",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkState"
+            },
+            {
+              "name": "attempts",
+              "kind": "int32"
+            },
+            {
+              "name": "lease_until",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "next_eligible_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_error",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.GtmWorkflowTemplate": [
             {
               "name": "id",
@@ -42638,6 +42771,37 @@
               "repeated": true
             }
           ],
+          "reliant.v1.ResetWorkAttemptRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "workflow_key",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "subject_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkSubjectKind"
+            },
+            {
+              "name": "subject_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 200
+              }
+            }
+          ],
+          "reliant.v1.ResetWorkAttemptResponse": [],
           "reliant.v1.ResolveItemSendRequest": [
             {
               "name": "org_id",
@@ -45365,6 +45529,7 @@
           "reliant.v1.GtmTailorAnswerList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmUnfinishedMarker": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GtmWorkAttempt": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ImportContactsCSVResponse": "reliant/v1/gtm_prospects.proto",
@@ -45440,6 +45605,8 @@
           "reliant.v1.RenderDeckResponse": "reliant/v1/gtm_deck.proto",
           "reliant.v1.ReorderCampaignStepsRequest": "reliant/v1/gtm_steps.proto",
           "reliant.v1.ReorderCampaignStepsResponse": "reliant/v1/gtm_steps.proto",
+          "reliant.v1.ResetWorkAttemptRequest": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.ResetWorkAttemptResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ResolveItemSendRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ResolveItemSendResponse": "reliant/v1/gtm.proto",
           "reliant.v1.RestorePositioningRevisionRequest": "reliant/v1/gtm.proto",
@@ -45954,6 +46121,18 @@
             "GTM_VERIFICATION_METHOD_QUOTE_FOUND",
             "GTM_VERIFICATION_METHOD_CODE_PERMALINK"
           ],
+          "reliant.v1.GtmWorkState": [
+            "GTM_WORK_STATE_UNSPECIFIED",
+            "GTM_WORK_STATE_CLAIMED",
+            "GTM_WORK_STATE_DONE",
+            "GTM_WORK_STATE_FAILED",
+            "GTM_WORK_STATE_BLOCKED"
+          ],
+          "reliant.v1.GtmWorkSubjectKind": [
+            "GTM_WORK_SUBJECT_KIND_UNSPECIFIED",
+            "GTM_WORK_SUBJECT_KIND_CONTACT",
+            "GTM_WORK_SUBJECT_KIND_ITEM"
+          ],
           "reliant.v1.GtmWorkflowPurpose": [
             "GTM_WORKFLOW_PURPOSE_UNSPECIFIED",
             "GTM_WORKFLOW_PURPOSE_PROSPECT_FINDER",
@@ -46414,6 +46593,18 @@
             2,
             3
           ],
+          "reliant.v1.GtmWorkState": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.GtmWorkSubjectKind": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.GtmWorkflowPurpose": [
             0,
             1,
@@ -46687,6 +46878,14 @@
           "reliant.v1.GtmVerificationMethod": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmVerificationMethod"
+          },
+          "reliant.v1.GtmWorkState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkState"
+          },
+          "reliant.v1.GtmWorkSubjectKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkSubjectKind"
           },
           "reliant.v1.GtmWorkflowPurpose": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -86096,6 +86295,10 @@
             {
               "name": "cpu_weight",
               "kind": "int32"
+            },
+            {
+              "name": "tier",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowRequirements": [
@@ -89769,6 +89972,43 @@
       "implementation_candidates": []
     },
     {
+      "id": "Approvalwrite",
+      "name": "Approvalwrite",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/approvalwrite.Service",
+      "source": {
+        "path": "internal/approvalwrite/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/approvalwrite.MockService",
+          "source": {
+            "path": "internal/approvalwrite/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/approvalwrite.forgeMiddlewareService",
+          "source": {
+            "path": "internal/approvalwrite/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/approvalwrite.service",
+          "source": {
+            "path": "internal/approvalwrite/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Attachment",
       "name": "Attachment",
       "kind": "component",
@@ -92331,6 +92571,30 @@
       "implementation_candidates": []
     },
     {
+      "id": "WaitReader",
+      "name": "WaitReader",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/waits/ghread.Reader",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWaitReader"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "WaitScanner",
+      "name": "WaitScanner",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/waits/scanner.Service",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWaitScanner"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "WebhookRelay",
       "name": "WebhookRelay",
       "kind": "provider",
@@ -92944,12 +93208,23 @@
     },
     {
       "consumer": "Approval",
+      "field": "ApprovalWrites",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.ApprovalWriter",
+      "methods": [],
+      "candidates": [
+        "Approvalwrite"
+      ],
+      "providers": [
+        "Approvalwrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Approvals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Approvals",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -93043,6 +93318,28 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approvalwrite",
+      "field": "Activity",
+      "interface": "github.com/reliant-labs/reliant/internal/approvalwrite.Activity",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approvalwrite",
+      "field": "Approvals",
+      "interface": "github.com/reliant-labs/reliant/internal/approvalwrite.Approvals",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -93404,6 +93701,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "PersonTurns",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Plans",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Plans",
       "methods": [],
@@ -93577,6 +93887,17 @@
       "consumer": "Chat",
       "field": "TriggerReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.TriggerReads",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Waits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.WaitDeliveries",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -95218,9 +95539,7 @@
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Attachments",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -96392,9 +96711,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96893,11 +97210,24 @@
     },
     {
       "consumer": "SecretExec",
+      "field": "ApprovalWrites",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.ApprovalWriter",
+      "methods": [],
+      "candidates": [
+        "Approvalwrite"
+      ],
+      "providers": [
+        "Approvalwrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
       "field": "Approvals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Approvals",
       "methods": [],
       "candidates": [
-        "Database"
+        "Approvalwrite"
       ],
       "providers": [
         "Database"
@@ -98419,6 +98749,32 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "WaitReader",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WaitReader",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Webhookout",

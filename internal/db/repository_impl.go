@@ -18,7 +18,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
@@ -413,7 +412,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 		}
 		attachmentBlocks := make([]attachmentBlockDescriptor, 0, len(attachmentIDs))
 		for _, attachmentID := range attachmentIDs {
-			att, err := r.GetAttachment(txCtx, attachmentID)
+			att, err := store.GetAttachment(txCtx, r.ORM(), attachmentID)
 			if err != nil {
 				return fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
 			}
@@ -480,7 +479,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 		// Fetch attachment metadata for attachment blocks
 		attachments := []map[string]interface{}{}
 		if len(attachmentIDsForMetadata) > 0 {
-			attachmentsData, err := r.GetAttachmentsByIDs(txCtx, attachmentIDsForMetadata)
+			attachmentsData, err := store.GetAttachmentsByIDs(txCtx, r.ORM(), attachmentIDsForMetadata)
 			if err != nil {
 				return fmt.Errorf("failed to get attachment metadata: %w", err)
 			}
@@ -861,71 +860,11 @@ func (r *Repo) DeleteMessage(ctx context.Context, messageID string) error {
 
 // ==================== Approval Methods ====================
 
-// CreateApproval creates a new approval record and emits an activity event if the activity changed.
-func (r *Repo) CreateApproval(ctx context.Context, approval *Approval) error {
-	if err := store.CreateApprovalIfAbsent(ctx, r.ORM(), approval); err != nil {
-		return err
-	}
-	// Activity may have changed from RUNNING → AWAITING_INPUT
-	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
-}
-
-// GetApproval retrieves an approval by ID.
-//
-// Deprecated: use store.GetApproval with r.ORM().
-func (r *Repo) GetApproval(ctx context.Context, id string) (*Approval, error) {
-	return store.GetApproval(ctx, r.ORM(), id)
-}
-
 // ListPendingApprovalsByChat retrieves all pending approvals for a chat.
 //
 // Deprecated: use store.ListPendingApprovalsByChat with r.ORM().
 func (r *Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
 	return store.ListPendingApprovalsByChat(ctx, r.ORM(), chatID)
-}
-
-// ListApprovalsByChat retrieves all approvals for a chat (including resolved).
-//
-// Deprecated: use store.ListApprovalsByChat with r.ORM().
-func (r *Repo) ListApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
-	return store.ListApprovalsByChat(ctx, r.ORM(), chatID)
-}
-
-// UpdateApprovalStatus updates the status of an approval and emits an activity event if the activity changed.
-func (r *Repo) UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error {
-	var resolvedAt *time.Time
-	if status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
-		now := time.Now()
-		resolvedAt = &now
-	}
-
-	if err := store.UpdateApprovalStatus(ctx, r.ORM(), id, status, denialReason, actionTaken, metadata, resolvedAt); err != nil {
-		return err
-	}
-
-	// Look up the approval to get chatID for activity emission
-	approval, err := store.GetApproval(ctx, r.ORM(), id)
-	if err != nil {
-		return err
-	}
-	// Activity may have changed from AWAITING_INPUT → RUNNING
-	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
-}
-
-// DecideApproval resolves an approval as UpdateApprovalStatus does and
-// records decidedBy, the person who approved or denied it (approvals.decided_by;
-// empty leaves it NULL, read as the chat's owner).
-func (r *Repo) DecideApproval(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string, decidedBy string) error {
-	now := time.Now()
-	if err := store.DecideApproval(ctx, r.ORM(), id, status, denialReason, actionTaken, metadata, &now, decidedBy); err != nil {
-		return err
-	}
-	approval, err := store.GetApproval(ctx, r.ORM(), id)
-	if err != nil {
-		return err
-	}
-	// Activity may have changed from AWAITING_INPUT → RUNNING
-	return r.emitChatActivityIfChanged(ctx, approval.ChatID)
 }
 
 // ==================== Stub implementations for remaining Repository methods ====================
@@ -1767,141 +1706,7 @@ func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
 	return store.UnarchiveWorktree(ctx, r.ORM(), id)
 }
 
-// ==================== Settings Helper Methods ====================
-
-func (r *Repo) SetString(ctx context.Context, userID string, projectID *string, key, value string) error {
-	return r.upsertSetting(ctx, userID, projectID, key, value, "string")
-}
-
-func (r *Repo) upsertSetting(ctx context.Context, userID string, projectID *string, key, value, valueType string) error {
-	if userID == "" {
-		return fmt.Errorf("user_id cannot be empty")
-	}
-	if key == "" {
-		return fmt.Errorf("setting key cannot be empty")
-	}
-	setting, err := store.GetSetting(ctx, r.ORM(), userID, projectID, key)
-	if err != nil {
-		// If not found, create new setting
-		if svcerr.IsNotFound(err) {
-			newSetting := &Setting{
-				ID:        generateID(),
-				UserID:    userID,
-				ProjectID: projectID,
-				Key:       key,
-				Value:     value,
-				ValueType: valueType,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
-			}
-			return store.UpsertSetting(ctx, r.ORM(), newSetting)
-		}
-		return err
-	}
-
-	// Update existing setting
-	setting.Value = value
-	setting.ValueType = valueType
-	return store.ReplaceSettingValue(ctx, r.ORM(), setting)
-}
-
-// ==================== Visibility Methods ====================
-
-// ListVisibilityOverrides returns all user overrides for a given item type.
-func (r *Repo) ListVisibilityOverrides(ctx context.Context, userID string, itemType int32) (map[string]bool, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user_id cannot be empty")
-	}
-	if itemType != 1 && itemType != 2 { // HIDDEN_ITEM_TYPE_WORKFLOW=1, HIDDEN_ITEM_TYPE_PRESET=2
-		return nil, fmt.Errorf("item_type must be WORKFLOW (1) or PRESET (2)")
-	}
-
-	return store.ListVisibilityOverrides(ctx, r.ORM(), userID, reliantv1.HiddenItemType(itemType))
-}
-
-// SetVisibilityOverride sets a user's visibility preference for an item.
-func (r *Repo) SetVisibilityOverride(ctx context.Context, userID string, itemType int32, slug string, isVisible bool) error {
-	if userID == "" {
-		return fmt.Errorf("user_id cannot be empty")
-	}
-	if itemType != 1 && itemType != 2 { // HIDDEN_ITEM_TYPE_WORKFLOW=1, HIDDEN_ITEM_TYPE_PRESET=2
-		return fmt.Errorf("item_type must be WORKFLOW (1) or PRESET (2)")
-	}
-	if slug == "" {
-		return fmt.Errorf("slug cannot be empty")
-	}
-
-	return store.SetVisibilityOverride(ctx, r.ORM(), userID, reliantv1.HiddenItemType(itemType), slug, isVisible)
-}
-
-// ListHiddenItemDefaults returns all items that are hidden by default.
-func (r *Repo) ListHiddenItemDefaults(ctx context.Context, itemType int32) ([]string, error) {
-	if itemType != 1 && itemType != 2 { // HIDDEN_ITEM_TYPE_WORKFLOW=1, HIDDEN_ITEM_TYPE_PRESET=2
-		return nil, fmt.Errorf("item_type must be WORKFLOW (1) or PRESET (2)")
-	}
-
-	return store.ListHiddenItemDefaults(ctx, r.ORM(), itemType)
-}
-
-// ==================== Planning (deprecated forwarders) ====================
-//
-// The plan, task and dependency calls of the agent planning tools live in
-// internal/planning. These stay as forwarding wrappers so code that calls them
-// through the Repo keeps compiling within v1.
-
-func (r *Repo) planning() (planning.Service, error) {
-	r.planningOnce.Do(func() {
-		r.planningSvc, r.planningErr = planning.NewInstrumented(planning.Deps{
-			Plans:        store.NewPlanExtStore(r.ORM()),
-			Tasks:        store.NewTaskExtStore(r.ORM()),
-			Dependencies: store.NewTaskDependencyExtStore(r.ORM()),
-		})
-	})
-	return r.planningSvc, r.planningErr
-}
-
-// ListDependenciesByPlan lists every dependency among the plan's tasks.
-//
-// Deprecated: use planning.Service.ListDependenciesByPlan.
-func (r *Repo) ListDependenciesByPlan(ctx context.Context, planID string) ([]*TaskDependency, error) {
-	svc, err := r.planning()
-	if err != nil {
-		return nil, err
-	}
-	return svc.ListDependenciesByPlan(ctx, planID)
-}
-
-// ==================== Background Processes ====================
-
-func (r *Repo) GetBackgroundProcess(ctx context.Context, id string) (*BackgroundProcess, error) {
-	if id == "" {
-		return nil, fmt.Errorf("process ID cannot be empty")
-	}
-	return store.GetBackgroundProcess(ctx, r.ORM(), id)
-}
-
-func (r *Repo) UpdateBackgroundProcessStatus(ctx context.Context, id string, status BackgroundProcessStatus, exitCode *int, endedAt *time.Time) error {
-	if id == "" {
-		return fmt.Errorf("process ID cannot be empty")
-	}
-	return store.SetBackgroundProcessStatus(ctx, r.ORM(), id, status, exitCode, endedAt)
-}
-
 // ==================== Background Process Output ====================
-
-// ==================== Attachments ====================
-
-func (r *Repo) CreateAttachment(ctx context.Context, attachment *Attachment) error {
-	return store.InsertAttachment(ctx, r.ORM(), attachment)
-}
-
-func (r *Repo) GetAttachment(ctx context.Context, id string) (*Attachment, error) {
-	return store.GetAttachment(ctx, r.ORM(), id)
-}
-
-func (r *Repo) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*Attachment, error) {
-	return store.GetAttachmentsByIDs(ctx, r.ORM(), ids)
-}
 
 // ==================== Context Usage ====================
 
@@ -2852,15 +2657,6 @@ func (r *Repo) UpdateWorkflowScenarioResult(ctx context.Context, id string, stat
 
 func (r *Repo) DeleteWorkflowScenario(ctx context.Context, id string) error {
 	return store.RemoveWorkflowScenario(ctx, r.ORM(), id)
-}
-
-// ==================== Questions ====================
-
-func (r *Repo) GetQuestionByID(ctx context.Context, id string) (*Question, error) {
-	if id == "" {
-		return nil, fmt.Errorf("question ID cannot be empty")
-	}
-	return store.GetQuestion(ctx, r.ORM(), id)
 }
 
 // ==================== Helper Functions ====================
