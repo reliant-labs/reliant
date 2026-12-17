@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -103,7 +104,7 @@ func TestRedactedThinkingCiphertextNeverReachesAClient(t *testing.T) {
 	t.Run("the provider replay reads the stored ciphertext whole", func(t *testing.T) {
 		msg, err := repo.GetMessage(ctx, f.AssistantMessageID)
 		require.NoError(t, err)
-		history, err := messageconv.DbMessagesToMessages(ctx, []*db.Message{msg}, repo)
+		history, err := messageconv.DbMessagesToMessages(ctx, []*db.Message{msg}, rowreads.WithRepo(repo))
 		require.NoError(t, err)
 		require.Len(t, history, 1)
 		var replayed []string

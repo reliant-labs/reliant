@@ -8,7 +8,7 @@
 -- passes (teardown-outreach, rebuild-outreach) were within 2 KiB of the old
 -- bound. The CHECK is replaced under the same name, added NOT VALID so the
 -- ACCESS EXCLUSIVE lock covers only the catalog change;
--- 20261217023417_gtm_workflow_templates_definition_256k_validate validates
+-- 20261217094524_gtm_workflow_templates_definition_256k_validate validates
 -- it in its own transaction. Every row holds the old, tighter bound, so it
 -- holds this one too.
 SET LOCAL lock_timeout = '5s';

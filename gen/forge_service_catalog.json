@@ -685,6 +685,8 @@
         "Triggerowner",
         "UserUpdateHub",
         "Vault",
+        "WaitReader",
+        "WaitScanner",
         "WebhookRelay",
         "WorkerCatalogSearch",
         "WorkerChat",
@@ -92565,6 +92567,30 @@
       "implementation_candidates": []
     },
     {
+      "id": "WaitReader",
+      "name": "WaitReader",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/waits/ghread.Reader",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWaitReader"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "WaitScanner",
+      "name": "WaitScanner",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/waits/scanner.Service",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewWaitScanner"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "WebhookRelay",
       "name": "WebhookRelay",
       "kind": "provider",
@@ -93671,6 +93697,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "PersonTurns",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Plans",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Plans",
       "methods": [],
@@ -93844,6 +93883,17 @@
       "consumer": "Chat",
       "field": "TriggerReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.TriggerReads",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Waits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.WaitDeliveries",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -94331,7 +94381,9 @@
       "field": "Lifecycle",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.Lifecycle",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -95483,9 +95535,7 @@
       "field": "Attachments",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Attachments",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -95879,7 +95929,9 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/package_commands.Repository",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -96655,9 +96707,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -98697,6 +98747,32 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "WaitReader",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WaitReader",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Webhookout",
       "field": "Attempts",
       "interface": "github.com/reliant-labs/reliant/internal/webhookout.Attempts",
@@ -99662,7 +99738,9 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Repository",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],

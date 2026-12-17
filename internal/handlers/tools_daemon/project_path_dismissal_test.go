@@ -31,7 +31,7 @@ func TestDeletedProjectsFolder_IsNotRecreatedAfterItsPurge(t *testing.T) {
 	userID, laptop := "dismiss-user-"+uuid.NewString(), "laptop-"+uuid.NewString()
 	path := "/Users/me/src/doomed-" + uuid.NewString()
 	checkout := "/Users/me/elsewhere/doomed-" + uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
 	now := time.Now().UTC()
 	project := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "doomed", Path: path, CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(ctx, project))
@@ -85,7 +85,7 @@ func TestRemovedNotDeletedProjectsFolder_IsStillDiscovered(t *testing.T) {
 	ctx := context.Background()
 	userID, laptop := "dismiss-user-"+uuid.NewString(), "laptop-"+uuid.NewString()
 	path := "/Users/me/src/failed-" + uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: laptop, UserID: userID}))
 	now := time.Now().UTC()
 	project := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "failed", Path: path, CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(ctx, project))

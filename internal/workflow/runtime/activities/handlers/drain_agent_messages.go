@@ -52,6 +52,7 @@ type DrainAgentMessagesActivity struct {
 	repo    DrainAgentMessagesStore
 	mailbox MailboxQueue
 	threads MessageSaver
+	waits   WaitResults
 }
 
 // NewDrainAgentMessagesActivity creates a new DrainAgentMessagesActivity.
@@ -75,7 +76,7 @@ func NewDrainAgentMessagesActivity(storeOrDeps any, threads ...MessageSaver) *Dr
 
 // NewDrainAgentMessagesActivityWithDeps creates a drain with explicit dependencies.
 func NewDrainAgentMessagesActivityWithDeps(deps DrainAgentMessagesDeps) *DrainAgentMessagesActivity {
-	return &DrainAgentMessagesActivity{repo: deps.Store, mailbox: deps.Mailbox, threads: deps.Threads}
+	return &DrainAgentMessagesActivity{repo: deps.Store, mailbox: deps.Mailbox, threads: deps.Threads, waits: deps.Waits}
 }
 
 func (a *DrainAgentMessagesActivity) Name() string        { return "DrainAgentMessages" }
@@ -371,6 +372,10 @@ func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued [
 			// sub-agent. Its main thread's id is its run id, which is what
 			// send_to_run takes to answer it.
 			fmt.Fprintf(&b, "\n%d. <message from_run=%q queued_at=%q>", i+1, m.FromThreadID, queuedAt)
+		case core.AgentMessageKindWaitResult:
+			// The result of a wait this thread's agent registered
+			// (wait_for), written by the server: not the user, not a peer.
+			fmt.Fprintf(&b, "\n%d. %s", i+1, a.waitResultAttribution(ctx, m, queuedAt))
 		default:
 			from := a.senderLabel(ctx, m.FromThreadID)
 			if m.Subject != "" {
@@ -383,6 +388,26 @@ func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued [
 
 	b.WriteString("\n</system>\n")
 	return b.String()
+}
+
+// waitResultAttribution is a WAIT_RESULT row's envelope line:
+// <wait_result wait_id="w_…" status="met|timed_out|failed" waited="1d3h">.
+// The wait is read by the wait_for call the row names; a wait that cannot be
+// read is attributed by its queue time alone — the body still says what
+// happened.
+func (a *DrainAgentMessagesActivity) waitResultAttribution(ctx context.Context, m *core.AgentMessage, queuedAt string) string {
+	if a.waits != nil && m.ToolCallID != nil && *m.ToolCallID != "" {
+		wait, err := a.waits.GetWaitByToolCall(ctx, m.ChatID, *m.ToolCallID)
+		if err == nil && wait != nil && wait.Outcome != "" {
+			return fmt.Sprintf("<wait_result wait_id=%q status=%q waited=%q>",
+				wait.ID, string(wait.Outcome), core.FormatWaited(wait.WaitedFor(m.CreatedAt)))
+		}
+		if err != nil {
+			logging.WarnContext(ctx, "[DrainAgentMessages] Could not read the wait a result reports on; attributing it without it",
+				"chatID", m.ChatID, "toolCallID", *m.ToolCallID, "error", err)
+		}
+	}
+	return fmt.Sprintf("<wait_result queued_at=%q>", queuedAt)
 }
 
 // senderLabel resolves a human-readable label for the sending thread. Falls
