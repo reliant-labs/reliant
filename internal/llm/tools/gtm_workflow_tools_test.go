@@ -3,12 +3,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
 func gtmWorkflowMock(t *testing.T) *gtm.MockService {
@@ -155,4 +158,129 @@ func TestGTMWorkflowTools_GateAndUnavailable(t *testing.T) {
 
 	resp := runGTM(t, NewToolsFactory(&ToolsOptions{}).GetGtmWorkflowTemplate(), gtmTestChat, `{}`)
 	assert.True(t, resp.IsError)
+}
+
+// A template longer than one tool result arrives in parts that, joined,
+// are the whole definition, each part within the tool output ceiling, so
+// the wrapper never cuts one.
+func TestGTMWorkflowTools_TemplatePages(t *testing.T) {
+	var big string
+	for _, d := range gtm.DefaultWorkflowTemplates() {
+		if len(d.Definition) > len(big) {
+			big = d.Definition
+		}
+	}
+	// A 256 KiB template, the largest a template may be.
+	for len(big)+40 < gtm.MaxWorkflowTemplateBytes {
+		big += "# a comment line that pads the template\n"
+	}
+	require.LessOrEqual(t, len(big), gtm.MaxWorkflowTemplateBytes)
+	m := &gtm.MockService{GetWorkflowTemplateFunc: func(context.Context, gtm.Actor, gtm.GetWorkflowTemplateInput) (gtm.WorkflowTemplate, error) {
+		return gtm.WorkflowTemplate{Key: "big", Name: "Big", Purpose: gtm.WorkflowDrafter, Definition: big, Available: true, DescriptionMD: strings.Repeat("d", 4000)}, nil
+	}}
+	var got strings.Builder
+	start, column, pages := 1, 1, 0
+	for {
+		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d,"start_column":%d}`, start, column))
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize, "a part fits one result: the wrapper never cuts it")
+		out := decodeGTM(t, resp)
+		got.WriteString(out["definition"].(string))
+		assert.Contains(t, out["definition_lines"], " of ")
+		pages++
+		next, ok := out["next_start_line"].(float64)
+		if !ok {
+			break
+		}
+		start = int(next)
+		column = int(out["next_start_column"].(float64))
+		require.Less(t, pages, 40)
+	}
+	assert.Equal(t, big, got.String(), "the parts are the whole definition")
+	assert.Greater(t, pages, 8)
+
+	small := decodeGTM(t, runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, gtmWorkflowMock(t), nil), gtmTestChat, `{"key":"prospect-finder"}`))
+	assert.Equal(t, "name: x", small["definition"])
+	assert.NotContains(t, small, "definition_lines", "a short definition comes whole, as before")
+	assert.Contains(t, getGtmWorkflowTemplateDescription, "create_workflow gtm_template")
+}
+
+// A description as long as a template may have (and longer once
+// JSON-escaped) never starves the definition: it comes once, cut to fit,
+// and every part still makes progress.
+func TestGTMWorkflowTools_TemplatePagesLongDescription(t *testing.T) {
+	big := strings.Repeat("step: \"a line of the template\"\n", 3000)
+	description := strings.Repeat("\"<雪>\"", gtm.MaxShortTextLen/5)
+	m := &gtm.MockService{GetWorkflowTemplateFunc: func(context.Context, gtm.Actor, gtm.GetWorkflowTemplateInput) (gtm.WorkflowTemplate, error) {
+		return gtm.WorkflowTemplate{Key: "big", Definition: big, Available: true, DescriptionMD: description}, nil
+	}}
+	var got strings.Builder
+	line, column := 1, 1
+	for pages := 0; ; pages++ {
+		require.Less(t, pages, 40)
+		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d,"start_column":%d}`, line, column))
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize)
+		out := decodeGTM(t, resp)
+		if pages == 0 {
+			assert.True(t, strings.HasPrefix(description, out["description_md"].(string)))
+			assert.NotEmpty(t, out["description_md"])
+			assert.Equal(t, true, out["description_truncated"])
+		} else {
+			assert.NotContains(t, out, "description_md", "the description comes with the first part only")
+		}
+		part := out["definition"].(string)
+		require.NotEmpty(t, part, "every part makes progress")
+		got.WriteString(part)
+		next, ok := out["next_start_line"].(float64)
+		if !ok {
+			break
+		}
+		line, column = int(next), int(out["next_start_column"].(float64))
+	}
+	assert.Equal(t, big, got.String())
+}
+
+func TestGTMWorkflowTools_OversizedLine(t *testing.T) {
+	big := "prompt: " + strings.Repeat("\\\"\\\\\t<雪>", 18000) + "\nend: true\n"
+	require.LessOrEqual(t, len(big), gtm.MaxWorkflowTemplateBytes)
+	m := &gtm.MockService{GetWorkflowTemplateFunc: func(context.Context, gtm.Actor, gtm.GetWorkflowTemplateInput) (gtm.WorkflowTemplate, error) {
+		return gtm.WorkflowTemplate{Key: "big", Definition: big, Available: true}, nil
+	}}
+	var got strings.Builder
+	line, column := 1, 1
+	for pages := 0; ; pages++ {
+		require.Less(t, pages, 100)
+		resp := runGTM(t, newGTMTestTool(ToolGetGtmWorkflowTemplate, m, nil), gtmTestChat, fmt.Sprintf(`{"key":"big","start_line":%d,"start_column":%d}`, line, column))
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize)
+		out := decodeGTM(t, resp)
+		part := out["definition"].(string)
+		require.NotEmpty(t, part)
+		got.WriteString(part)
+		next, ok := out["next_start_line"].(float64)
+		if !ok {
+			break
+		}
+		line, column = int(next), int(out["next_start_column"].(float64))
+	}
+	assert.Equal(t, big, got.String())
+}
+
+// create_workflow's gtm_template reads the definition on the server, so a
+// template no agent could copy through a tool call (up to 256 KiB) still
+// becomes a workflow; an unusable or unknown one is refused.
+func TestGTMWorkflowTools_TemplateSource(t *testing.T) {
+	src := gtmTemplateSource(gtmChats{}, gtmWorkflowMock(t))
+	require.NotNil(t, src)
+	ctx := rctx.NewToolContext(context.Background(), gtmTestChat, "thread-1", nil, nil)
+	def, err := src(ctx, "prospect-finder")
+	require.NoError(t, err)
+	assert.Equal(t, "name: x", def)
+	_, err = src(ctx, "drafter")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not usable yet")
+	_, err = src(ctx, "nope")
+	require.Error(t, err)
+	assert.Nil(t, gtmTemplateSource(gtmChats{}, nil), "no GTM service: no source")
 }

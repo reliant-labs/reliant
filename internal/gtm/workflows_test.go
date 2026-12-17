@@ -324,13 +324,15 @@ func TestWorkflowTemplates(t *testing.T) {
 			"prospect-finder": false, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false, "blog-pr-publisher": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
-			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false, "event-calendar": false, "rebuild-outreach": false, "investor-finder": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": false, "crm-sync": false, "blog-publisher": false, "blog-pr-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
-			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false, "event-calendar": false, "investor-finder": false,
+			// It clones and builds the prospect's repository.
+			"rebuild-outreach": true,
 		}, machine)
 		assert.Equal(t, map[string][]string{"reply-watcher": {"record_gtm_reply"}, "crm-sync": {"list_gtm_crm_outbox"}}, missing)
 		again, err := f.svc.ListWorkflowTemplates(ctx(), person, ListWorkflowTemplatesInput{Purpose: WorkflowCRMSync})
@@ -502,6 +504,12 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 					text = strings.ReplaceAll(text, literal, "")
 				}
 				text = regexp.MustCompile(`(?i)attio`).ReplaceAllString(text, "")
+			}
+			if d.Key == "rebuild-outreach" {
+				// The rebuild outreach deploys with forge's own public CLI,
+				// published to npm for anyone: a tool it runs, not org data.
+				require.Contains(t, text, "@reliantlabs/forge@latest")
+				text = strings.ReplaceAll(text, "@reliantlabs/forge@latest", "")
 			}
 			// An action node's uses names its integration action at a
 			// major version (slack/message.post@1): the "@" there is the

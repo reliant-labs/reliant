@@ -97,22 +97,26 @@ func SpendBoundBlock(p Platform, dailyMinor, lifetimeMinor int64, hasEndDate boo
 // draft's, so a budget raised or an end date removed or moved on the
 // platform is caught. spentMinor is the most the campaign may already have
 // spent (its earlier runs' bound, or its synced spend when that is more);
-// what the lifetime cap leaves after it must hold this run: a lifetime
+// A budget reported in another currency than the caps', or none above
+// zero (a zero budget is an unset limit), is refused. What the lifetime cap
+// leaves after spentMinor must hold this run: a lifetime
 // budget within it, or a daily budget times the days from today to the end
 // date the platform reports. A lifetime-only budget must also be within the
 // daily cap, since all of it could be spent in one day. Each budget against
 // its own cap is the caller's check.
-func ActivationBound(p Platform, obs Observed, today time.Time, dailyCapMinor, lifetimeCapMinor, spentMinor int64) string {
+func ActivationBound(p Platform, obs Observed, today time.Time, currency string, dailyCapMinor, lifetimeCapMinor, spentMinor int64) string {
 	left := max(lifetimeCapMinor-spentMinor, 0)
 	switch {
+	case obs.Currency != "" && obs.Currency != currency:
+		return fmt.Sprintf("%s reports its budget in %s, not the %s its caps are in", p.DisplayName(), obs.Currency, currency)
+	case !obs.HasDaily && !obs.HasLifetime:
+		return "it reports no budget above zero, so nothing on the platform limits what it spends"
 	case !obs.HasDaily && obs.HasLifetime && obs.LifetimeMinor > dailyCapMinor:
 		return fmt.Sprintf("its lifetime-only budget of %d is above the daily cap %d, and all of it could be spent in one day", obs.LifetimeMinor, dailyCapMinor)
 	case obs.HasLifetime:
 		if obs.LifetimeMinor > left {
 			return fmt.Sprintf("its lifetime budget of %d is more than the %d the lifetime cap leaves after what its earlier runs could have spent", obs.LifetimeMinor, left)
 		}
-		return ""
-	case !obs.HasDaily:
 		return ""
 	case !EnforcesEndDate(p):
 		return "it has a daily budget and no lifetime budget, and " + p.DisplayName() + " enforces no end date Reliant can check, so nothing on the platform holds it to the lifetime cap"

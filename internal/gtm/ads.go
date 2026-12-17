@@ -905,7 +905,7 @@ func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) 
 		return Ad{}, err
 	}
 	spent := max(spend[current.ID].SpendMinor, adRunsBound(actions, s.today()))
-	if reason := adspec.ActivationBound(p, obs, s.today(), current.DailyCapMinor, current.LifetimeCapMinor, spent); reason != "" {
+	if reason := adspec.ActivationBound(p, obs, s.today(), current.Currency, current.DailyCapMinor, current.LifetimeCapMinor, spent); reason != "" {
 		return Ad{}, adRefused(name + "'s campaign was not started: " + reason + ".")
 	}
 	row, press, actionID, err := s.beginPress(ctx, actor, in, AdPressActivate, AdUpdating,

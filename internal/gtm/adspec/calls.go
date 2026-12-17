@@ -61,7 +61,7 @@ func ReadBackCall(p Platform, accountID, campaignID string) (action string, args
 	case GoogleAds:
 		return Action("google_ads_execute_gaql"), map[string]any{
 			"customer_id": accountID,
-			"query": "SELECT campaign.id, campaign.status, campaign_budget.amount_micros, campaign.end_date_time FROM campaign WHERE campaign.id = " +
+			"query": "SELECT campaign.id, campaign.status, campaign_budget.amount_micros, campaign.end_date_time, customer.currency_code FROM campaign WHERE campaign.id = " +
 				gaqlID(campaignID),
 		}
 	case MetaAds:

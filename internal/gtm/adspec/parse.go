@@ -165,6 +165,9 @@ type Observed struct {
 	// read-back reports it (HasEnd false: none, or none Reliant can read).
 	EndsOn time.Time
 	HasEnd bool
+	// Currency is the budget's currency where the read-back reports it
+	// (ISO 4217 upper); "" when it does not.
+	Currency string
 }
 
 // readSpec names where a platform's read-back keeps each value.
@@ -177,26 +180,30 @@ type readSpec struct {
 	// enforce one (EnforcesEndDate): a date, a date and time, or unix
 	// seconds or milliseconds of the end instant.
 	end []string
+	// currency is where the budget's currency is kept, where reported.
+	currency []string
 }
 
 var readSpecs = map[Platform]readSpec{
 	GoogleAds: {idKeys: []string{"campaign.id"}, statusKeys: []string{"campaign.status"},
 		daily: []string{"campaign_budget.amount_micros"}, unit: "micros",
-		end: []string{"campaign.end_date_time", "campaign.end_date", "campaign.endDateTime", "campaign.endDate"}},
+		end:      []string{"campaign.end_date_time", "campaign.end_date", "campaign.endDateTime", "campaign.endDate"},
+		currency: []string{"customer.currency_code", "customer.currencyCode"}},
 	MetaAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"status", "configured_status"},
-		daily: []string{"daily_budget"}, life: []string{"lifetime_budget"}, unit: "minor"},
+		daily: []string{"daily_budget"}, life: []string{"lifetime_budget"}, unit: "minor", currency: []string{"currency", "account_currency"}},
 	OpenAIAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"status"},
 		daily: []string{"daily_spend_limit_micros", "budget.daily_spend_limit_micros"},
 		life:  []string{"lifetime_spend_limit_micros", "budget.lifetime_spend_limit_micros"}, unit: "micros",
-		end: []string{"end_time", "schedule.end_time"}},
+		end: []string{"end_time", "schedule.end_time"}, currency: []string{"currency", "budget.currency"}},
 	XAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"entity_status"},
 		daily: []string{"daily_budget_amount_local_micro"}, life: []string{"total_budget_amount_local_micro"}, unit: "micros"},
 	LinkedInAds: {idKeys: []string{"id", "campaign_id", "urn"}, statusKeys: []string{"status"},
 		daily: []string{"daily_budget.amount", "daily_budget", "dailyBudget.amount"}, unit: "major",
-		end: []string{"run_schedule.end", "runSchedule.end", "end_date"}},
+		end:      []string{"run_schedule.end", "runSchedule.end", "end_date"},
+		currency: []string{"daily_budget.currency_code", "daily_budget.currencyCode", "dailyBudget.currencyCode", "currency"}},
 	// Reddit's `status` is the effective status; configured_status is what was set.
 	RedditAds: {idKeys: []string{"id", "campaign_id"}, statusKeys: []string{"configured_status", "status"},
-		daily: []string{"daily_budget_micro"}, life: []string{"lifetime_budget_micro"}, unit: "micros"},
+		daily: []string{"daily_budget_micro"}, life: []string{"lifetime_budget_micro"}, unit: "micros", currency: []string{"currency"}},
 }
 
 // ReadBack reads this campaign's status and budget from ReadBackCall's
@@ -234,11 +241,17 @@ func ReadBack(p Platform, campaignID, currency string, r Result) Observed {
 		o.Active = strings.EqualFold(o.RawStatus, spec.activeValue)
 	}
 	exp := MinorExponent(currency)
-	if n, ok := readAmount(camp, rs.daily, rs.unit, exp); ok {
+	// A zero budget is a limit the platform does not set, never a bound.
+	if n, ok := readAmount(camp, rs.daily, rs.unit, exp); ok && n > 0 {
 		o.DailyMinor, o.HasDaily = n, true
 	}
-	if n, ok := readAmount(camp, rs.life, rs.unit, exp); ok {
+	if n, ok := readAmount(camp, rs.life, rs.unit, exp); ok && n > 0 {
 		o.LifetimeMinor, o.HasLifetime = n, true
+	}
+	if raw, found := lookupAny(camp, rs.currency...); found {
+		if c, ok := raw.(string); ok {
+			o.Currency = strings.ToUpper(strings.TrimSpace(c))
+		}
 	}
 	if raw, found := lookupAny(camp, rs.end...); found {
 		o.EndsOn, o.HasEnd = readEndDay(raw)

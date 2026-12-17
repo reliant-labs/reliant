@@ -229,6 +229,8 @@ func TestAdPresses(t *testing.T) {
 		for name, budget := range map[string]string{
 			"a daily budget with no lifetime limit":      `"daily_budget":"5000"`,
 			"a lifetime-only budget above the daily cap": `"lifetime_budget":"9000"`,
+			"a daily budget and a zero lifetime budget":  `"daily_budget":"100","lifetime_budget":"0"`,
+			"a budget in another currency":               `"lifetime_budget":"5000","currency":"EUR"`,
 		} {
 			t.Run(name, func(t *testing.T) {
 				f, calls, _ := adsFixture(t)

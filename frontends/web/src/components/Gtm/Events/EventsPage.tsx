@@ -10,7 +10,7 @@
  * and opens the event drawer (EventDialog).
  *
  * Filters are search params (`?status=`, `?placement=`), so a filtered view
- * is a link. One read (ListEvents, its largest page): an org's events are
+ * is a link; `?event=<id>` opens that event's drawer. One read (ListEvents, its largest page): an org's events are
  * tens, not thousands.
  */
 
@@ -72,7 +72,9 @@ export function EventsView() {
   const setFilter = (key: "status" | "placement", value: string) =>
     void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, [key]: value || undefined }) } as never);
   const q = useListEvents({ orgId, pageSize: EVENTS_PAGE }, { enabled: !!orgId });
-  const [openId, setOpenId] = useState<string | null>(null);
+  // `?event=<id>` opens that event's drawer: a digest links an event's
+  // "Download .ics" there (the file is made in the browser).
+  const [openId, setOpenId] = useState<string | null>(() => (typeof search.event === "string" && search.event ? search.event : null));
   const today = localDay();
 
   const all = useMemo(() => q.data?.events ?? [], [q.data]);
