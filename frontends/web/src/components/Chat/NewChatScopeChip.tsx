@@ -210,7 +210,7 @@ export function NewChatScopeChip({
               open && "border-border bg-foreground/5",
             )}
           >
-            {scope.kind === "group" ? <GroupMark /> : <ProjectMark name={name} />}
+            {scope.kind === "group" ? <GroupMark /> : <ProjectMark name={name} id={currentProject?.id} />}
             <span className="font-normal text-muted-foreground">{kindLabel}</span>
             <span className="max-w-[180px] truncate">{name}</span>
             <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
