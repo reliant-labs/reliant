@@ -132,6 +132,7 @@ type ServiceService interface {
 	ListContacts(ctx context.Context, actor gtm.Actor, in gtm.ListContactsInput) (gtm.ListContactsResult, error)
 	UpsertContact(ctx context.Context, actor gtm.Actor, in gtm.UpsertContactInput) (gtm.UpsertContactResult, error)
 	DeleteContact(ctx context.Context, actor gtm.Actor, in gtm.DeleteContactInput) (gtm.DeleteContactResult, error)
+	ResetWorkAttempt(ctx context.Context, actor gtm.Actor, in gtm.ResetWorkAttemptInput) error
 	AddContactsToCampaign(ctx context.Context, actor gtm.Actor, in gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error)
 	SetCampaignContactStatus(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
 	ImportContactsCSV(ctx context.Context, actor gtm.Actor, in gtm.ImportContactsCSVInput) (gtm.ImportContactsCSVResult, error)

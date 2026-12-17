@@ -258,6 +258,8 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/DeleteAutoRule",
   "reliant.v1.GtmService/AddSuppression",
   "reliant.v1.GtmService/RemoveSuppression",
+  // The work ledger (gtm_prospects.proto): the sample world has none, so a reset finds no row.
+  "reliant.v1.GtmService/ResetWorkAttempt",
   // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
   "reliant.v1.GtmService/LinkCampaignWorkflow",
   "reliant.v1.GtmService/UnlinkCampaignWorkflow",
@@ -1160,6 +1162,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
       approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
       return {};
+    },
+    resetWorkAttempt: (req) => {
+      org(req.orgId);
+      throw notFound("work attempt");
     },
     listAutoActions: (req) => {
       org(req.orgId);

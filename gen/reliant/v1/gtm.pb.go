@@ -15718,7 +15718,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x1fGTM_AUTO_ACTION_OUTCOME_PENDING\x10\x02\x12 \n" +
 	"\x1cGTM_AUTO_ACTION_OUTCOME_SENT\x10\x03\x12$\n" +
 	" GTM_AUTO_ACTION_OUTCOME_NOT_SENT\x10\x04\x12$\n" +
-	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xba\x9d\x01\n" +
+	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xe1\x9e\x01\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
 	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12\x94\x01\n" +
@@ -15915,7 +15915,11 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\vgtm_contact\x12\x13response.contact.id\"\x06org_id\x12\x8b\x01\n" +
 	"\rDeleteContact\x12 .reliant.v1.DeleteContactRequest\x1a!.reliant.v1.DeleteContactResponse\"5\xa2\xbb\x181\b\x01:-\n" +
 	"\x06delete\x12\x11\n" +
-	"\vgtm_contact\x12\x02id\"\x06org_id*\bsuppress\x12\xa9\x01\n" +
+	"\vgtm_contact\x12\x02id\"\x06org_id*\bsuppress\x12\xa4\x01\n" +
+	"\x10ResetWorkAttempt\x12#.reliant.v1.ResetWorkAttemptRequest\x1a$.reliant.v1.ResetWorkAttemptResponse\"E\xa2\xbb\x18A\b\x01:=\n" +
+	"\x05reset\x12\x1e\n" +
+	"\x10gtm_work_attempt\x12\n" +
+	"subject_id\"\x06org_id*\fworkflow_key\x12\xa9\x01\n" +
 	"\x15AddContactsToCampaign\x12(.reliant.v1.AddContactsToCampaignRequest\x1a).reliant.v1.AddContactsToCampaignResponse\";\xa2\xbb\x187\b\x01:3\n" +
 	"\fadd_contacts\x12\x1b\n" +
 	"\fgtm_campaign\x12\vcampaign_id\"\x06org_id\x12\xcc\x01\n" +
@@ -16270,124 +16274,126 @@ var file_reliant_v1_gtm_proto_goTypes = []any{
 	(*ListContactsRequest)(nil),                // 217: reliant.v1.ListContactsRequest
 	(*UpsertContactRequest)(nil),               // 218: reliant.v1.UpsertContactRequest
 	(*DeleteContactRequest)(nil),               // 219: reliant.v1.DeleteContactRequest
-	(*AddContactsToCampaignRequest)(nil),       // 220: reliant.v1.AddContactsToCampaignRequest
-	(*SetCampaignContactStatusRequest)(nil),    // 221: reliant.v1.SetCampaignContactStatusRequest
-	(*ImportContactsCSVRequest)(nil),           // 222: reliant.v1.ImportContactsCSVRequest
-	(*ListCrmOutboxRequest)(nil),               // 223: reliant.v1.ListCrmOutboxRequest
-	(*AckCrmSyncRequest)(nil),                  // 224: reliant.v1.AckCrmSyncRequest
-	(*RetryCrmSyncRequest)(nil),                // 225: reliant.v1.RetryCrmSyncRequest
-	(*ListCrmConnectorsRequest)(nil),           // 226: reliant.v1.ListCrmConnectorsRequest
-	(*UpsertCrmConnectorRequest)(nil),          // 227: reliant.v1.UpsertCrmConnectorRequest
-	(*TestCrmConnectorRequest)(nil),            // 228: reliant.v1.TestCrmConnectorRequest
-	(*CreateShareLinkRequest)(nil),             // 229: reliant.v1.CreateShareLinkRequest
-	(*ActivateShareLinkRequest)(nil),           // 230: reliant.v1.ActivateShareLinkRequest
-	(*RevokeShareLinkRequest)(nil),             // 231: reliant.v1.RevokeShareLinkRequest
-	(*UpdateShareLinkRequest)(nil),             // 232: reliant.v1.UpdateShareLinkRequest
-	(*ListShareLinksRequest)(nil),              // 233: reliant.v1.ListShareLinksRequest
-	(*ListShareViewsRequest)(nil),              // 234: reliant.v1.ListShareViewsRequest
-	(*GetGtmSettingsRequest)(nil),              // 235: reliant.v1.GetGtmSettingsRequest
-	(*UpdateGtmSettingsRequest)(nil),           // 236: reliant.v1.UpdateGtmSettingsRequest
-	(*UpdateGtmEventPreferencesRequest)(nil),   // 237: reliant.v1.UpdateGtmEventPreferencesRequest
-	(*ListEventsRequest)(nil),                  // 238: reliant.v1.ListEventsRequest
-	(*GetEventRequest)(nil),                    // 239: reliant.v1.GetEventRequest
-	(*UpsertEventRequest)(nil),                 // 240: reliant.v1.UpsertEventRequest
-	(*SetEventStatusRequest)(nil),              // 241: reliant.v1.SetEventStatusRequest
-	(*DeleteEventRequest)(nil),                 // 242: reliant.v1.DeleteEventRequest
-	(*AddEventContactsRequest)(nil),            // 243: reliant.v1.AddEventContactsRequest
-	(*RemoveEventContactRequest)(nil),          // 244: reliant.v1.RemoveEventContactRequest
-	(*ListEventSourcesRequest)(nil),            // 245: reliant.v1.ListEventSourcesRequest
-	(*UpsertEventSourceRequest)(nil),           // 246: reliant.v1.UpsertEventSourceRequest
-	(*DeleteEventSourceRequest)(nil),           // 247: reliant.v1.DeleteEventSourceRequest
-	(*GetGtmBlogRequest)(nil),                  // 248: reliant.v1.GetGtmBlogRequest
-	(*ListSignalMonitorsRequest)(nil),          // 249: reliant.v1.ListSignalMonitorsRequest
-	(*UpsertSignalMonitorRequest)(nil),         // 250: reliant.v1.UpsertSignalMonitorRequest
-	(*DeleteSignalMonitorRequest)(nil),         // 251: reliant.v1.DeleteSignalMonitorRequest
-	(*ListSignalsRequest)(nil),                 // 252: reliant.v1.ListSignalsRequest
-	(*GetSignalRequest)(nil),                   // 253: reliant.v1.GetSignalRequest
-	(*UpdateSignalRequest)(nil),                // 254: reliant.v1.UpdateSignalRequest
-	(*SaveGtmBlogRequest)(nil),                 // 255: reliant.v1.SaveGtmBlogRequest
-	(*CreateSignalRequest)(nil),                // 256: reliant.v1.CreateSignalRequest
-	(*ListAdsRequest)(nil),                     // 257: reliant.v1.ListAdsRequest
-	(*SaveAdDraftRequest)(nil),                 // 258: reliant.v1.SaveAdDraftRequest
-	(*CreateAdPausedRequest)(nil),              // 259: reliant.v1.CreateAdPausedRequest
-	(*ActivateAdRequest)(nil),                  // 260: reliant.v1.ActivateAdRequest
-	(*PauseAdRequest)(nil),                     // 261: reliant.v1.PauseAdRequest
-	(*SetAdCapsRequest)(nil),                   // 262: reliant.v1.SetAdCapsRequest
-	(*ListMetricSnapshotsResponse)(nil),        // 263: reliant.v1.ListMetricSnapshotsResponse
-	(*UpsertMetricSnapshotResponse)(nil),       // 264: reliant.v1.UpsertMetricSnapshotResponse
-	(*RenderDeckResponse)(nil),                 // 265: reliant.v1.RenderDeckResponse
-	(*ListCampaignWorkflowsResponse)(nil),      // 266: reliant.v1.ListCampaignWorkflowsResponse
-	(*ListCampaignTemplatesResponse)(nil),      // 267: reliant.v1.ListCampaignTemplatesResponse
-	(*UpsertCampaignTemplateResponse)(nil),     // 268: reliant.v1.UpsertCampaignTemplateResponse
-	(*ApplyCampaignTemplateResponse)(nil),      // 269: reliant.v1.ApplyCampaignTemplateResponse
-	(*ListCampaignStepsResponse)(nil),          // 270: reliant.v1.ListCampaignStepsResponse
-	(*LinkCampaignWorkflowResponse)(nil),       // 271: reliant.v1.LinkCampaignWorkflowResponse
-	(*UpdateCampaignStepResponse)(nil),         // 272: reliant.v1.UpdateCampaignStepResponse
-	(*UnlinkCampaignWorkflowResponse)(nil),     // 273: reliant.v1.UnlinkCampaignWorkflowResponse
-	(*ListWorkflowTemplatesResponse)(nil),      // 274: reliant.v1.ListWorkflowTemplatesResponse
-	(*GetWorkflowTemplateResponse)(nil),        // 275: reliant.v1.GetWorkflowTemplateResponse
-	(*UpsertWorkflowTemplateResponse)(nil),     // 276: reliant.v1.UpsertWorkflowTemplateResponse
-	(*ReorderCampaignStepsResponse)(nil),       // 277: reliant.v1.ReorderCampaignStepsResponse
-	(*AddCampaignStepResponse)(nil),            // 278: reliant.v1.AddCampaignStepResponse
-	(*GetStyleGuidesResponse)(nil),             // 279: reliant.v1.GetStyleGuidesResponse
-	(*UpdateStyleGuideResponse)(nil),           // 280: reliant.v1.UpdateStyleGuideResponse
-	(*ListAnglesResponse)(nil),                 // 281: reliant.v1.ListAnglesResponse
-	(*GetAngleResponse)(nil),                   // 282: reliant.v1.GetAngleResponse
-	(*CreateAngleResponse)(nil),                // 283: reliant.v1.CreateAngleResponse
-	(*UpdateAngleResponse)(nil),                // 284: reliant.v1.UpdateAngleResponse
-	(*SetCampaignDefaultAngleResponse)(nil),    // 285: reliant.v1.SetCampaignDefaultAngleResponse
-	(*GetDraftingBriefResponse)(nil),           // 286: reliant.v1.GetDraftingBriefResponse
-	(*GetCampaignDefaultAngleResponse)(nil),    // 287: reliant.v1.GetCampaignDefaultAngleResponse
-	(*GetItemThreadResponse)(nil),              // 288: reliant.v1.GetItemThreadResponse
-	(*DismissItemResponseResponse)(nil),        // 289: reliant.v1.DismissItemResponseResponse
-	(*ListAccountsResponse)(nil),               // 290: reliant.v1.ListAccountsResponse
-	(*UpsertAccountResponse)(nil),              // 291: reliant.v1.UpsertAccountResponse
-	(*ListContactsResponse)(nil),               // 292: reliant.v1.ListContactsResponse
-	(*UpsertContactResponse)(nil),              // 293: reliant.v1.UpsertContactResponse
-	(*DeleteContactResponse)(nil),              // 294: reliant.v1.DeleteContactResponse
-	(*AddContactsToCampaignResponse)(nil),      // 295: reliant.v1.AddContactsToCampaignResponse
-	(*SetCampaignContactStatusResponse)(nil),   // 296: reliant.v1.SetCampaignContactStatusResponse
-	(*ImportContactsCSVResponse)(nil),          // 297: reliant.v1.ImportContactsCSVResponse
-	(*ListCrmOutboxResponse)(nil),              // 298: reliant.v1.ListCrmOutboxResponse
-	(*AckCrmSyncResponse)(nil),                 // 299: reliant.v1.AckCrmSyncResponse
-	(*RetryCrmSyncResponse)(nil),               // 300: reliant.v1.RetryCrmSyncResponse
-	(*ListCrmConnectorsResponse)(nil),          // 301: reliant.v1.ListCrmConnectorsResponse
-	(*UpsertCrmConnectorResponse)(nil),         // 302: reliant.v1.UpsertCrmConnectorResponse
-	(*TestCrmConnectorResponse)(nil),           // 303: reliant.v1.TestCrmConnectorResponse
-	(*CreateShareLinkResponse)(nil),            // 304: reliant.v1.CreateShareLinkResponse
-	(*ActivateShareLinkResponse)(nil),          // 305: reliant.v1.ActivateShareLinkResponse
-	(*RevokeShareLinkResponse)(nil),            // 306: reliant.v1.RevokeShareLinkResponse
-	(*UpdateShareLinkResponse)(nil),            // 307: reliant.v1.UpdateShareLinkResponse
-	(*ListShareLinksResponse)(nil),             // 308: reliant.v1.ListShareLinksResponse
-	(*ListShareViewsResponse)(nil),             // 309: reliant.v1.ListShareViewsResponse
-	(*GetGtmSettingsResponse)(nil),             // 310: reliant.v1.GetGtmSettingsResponse
-	(*UpdateGtmSettingsResponse)(nil),          // 311: reliant.v1.UpdateGtmSettingsResponse
-	(*UpdateGtmEventPreferencesResponse)(nil),  // 312: reliant.v1.UpdateGtmEventPreferencesResponse
-	(*ListEventsResponse)(nil),                 // 313: reliant.v1.ListEventsResponse
-	(*GetEventResponse)(nil),                   // 314: reliant.v1.GetEventResponse
-	(*UpsertEventResponse)(nil),                // 315: reliant.v1.UpsertEventResponse
-	(*SetEventStatusResponse)(nil),             // 316: reliant.v1.SetEventStatusResponse
-	(*DeleteEventResponse)(nil),                // 317: reliant.v1.DeleteEventResponse
-	(*AddEventContactsResponse)(nil),           // 318: reliant.v1.AddEventContactsResponse
-	(*RemoveEventContactResponse)(nil),         // 319: reliant.v1.RemoveEventContactResponse
-	(*ListEventSourcesResponse)(nil),           // 320: reliant.v1.ListEventSourcesResponse
-	(*UpsertEventSourceResponse)(nil),          // 321: reliant.v1.UpsertEventSourceResponse
-	(*DeleteEventSourceResponse)(nil),          // 322: reliant.v1.DeleteEventSourceResponse
-	(*GetGtmBlogResponse)(nil),                 // 323: reliant.v1.GetGtmBlogResponse
-	(*ListSignalMonitorsResponse)(nil),         // 324: reliant.v1.ListSignalMonitorsResponse
-	(*UpsertSignalMonitorResponse)(nil),        // 325: reliant.v1.UpsertSignalMonitorResponse
-	(*DeleteSignalMonitorResponse)(nil),        // 326: reliant.v1.DeleteSignalMonitorResponse
-	(*ListSignalsResponse)(nil),                // 327: reliant.v1.ListSignalsResponse
-	(*GetSignalResponse)(nil),                  // 328: reliant.v1.GetSignalResponse
-	(*UpdateSignalResponse)(nil),               // 329: reliant.v1.UpdateSignalResponse
-	(*SaveGtmBlogResponse)(nil),                // 330: reliant.v1.SaveGtmBlogResponse
-	(*CreateSignalResponse)(nil),               // 331: reliant.v1.CreateSignalResponse
-	(*ListAdsResponse)(nil),                    // 332: reliant.v1.ListAdsResponse
-	(*SaveAdDraftResponse)(nil),                // 333: reliant.v1.SaveAdDraftResponse
-	(*CreateAdPausedResponse)(nil),             // 334: reliant.v1.CreateAdPausedResponse
-	(*ActivateAdResponse)(nil),                 // 335: reliant.v1.ActivateAdResponse
-	(*PauseAdResponse)(nil),                    // 336: reliant.v1.PauseAdResponse
-	(*SetAdCapsResponse)(nil),                  // 337: reliant.v1.SetAdCapsResponse
+	(*ResetWorkAttemptRequest)(nil),            // 220: reliant.v1.ResetWorkAttemptRequest
+	(*AddContactsToCampaignRequest)(nil),       // 221: reliant.v1.AddContactsToCampaignRequest
+	(*SetCampaignContactStatusRequest)(nil),    // 222: reliant.v1.SetCampaignContactStatusRequest
+	(*ImportContactsCSVRequest)(nil),           // 223: reliant.v1.ImportContactsCSVRequest
+	(*ListCrmOutboxRequest)(nil),               // 224: reliant.v1.ListCrmOutboxRequest
+	(*AckCrmSyncRequest)(nil),                  // 225: reliant.v1.AckCrmSyncRequest
+	(*RetryCrmSyncRequest)(nil),                // 226: reliant.v1.RetryCrmSyncRequest
+	(*ListCrmConnectorsRequest)(nil),           // 227: reliant.v1.ListCrmConnectorsRequest
+	(*UpsertCrmConnectorRequest)(nil),          // 228: reliant.v1.UpsertCrmConnectorRequest
+	(*TestCrmConnectorRequest)(nil),            // 229: reliant.v1.TestCrmConnectorRequest
+	(*CreateShareLinkRequest)(nil),             // 230: reliant.v1.CreateShareLinkRequest
+	(*ActivateShareLinkRequest)(nil),           // 231: reliant.v1.ActivateShareLinkRequest
+	(*RevokeShareLinkRequest)(nil),             // 232: reliant.v1.RevokeShareLinkRequest
+	(*UpdateShareLinkRequest)(nil),             // 233: reliant.v1.UpdateShareLinkRequest
+	(*ListShareLinksRequest)(nil),              // 234: reliant.v1.ListShareLinksRequest
+	(*ListShareViewsRequest)(nil),              // 235: reliant.v1.ListShareViewsRequest
+	(*GetGtmSettingsRequest)(nil),              // 236: reliant.v1.GetGtmSettingsRequest
+	(*UpdateGtmSettingsRequest)(nil),           // 237: reliant.v1.UpdateGtmSettingsRequest
+	(*UpdateGtmEventPreferencesRequest)(nil),   // 238: reliant.v1.UpdateGtmEventPreferencesRequest
+	(*ListEventsRequest)(nil),                  // 239: reliant.v1.ListEventsRequest
+	(*GetEventRequest)(nil),                    // 240: reliant.v1.GetEventRequest
+	(*UpsertEventRequest)(nil),                 // 241: reliant.v1.UpsertEventRequest
+	(*SetEventStatusRequest)(nil),              // 242: reliant.v1.SetEventStatusRequest
+	(*DeleteEventRequest)(nil),                 // 243: reliant.v1.DeleteEventRequest
+	(*AddEventContactsRequest)(nil),            // 244: reliant.v1.AddEventContactsRequest
+	(*RemoveEventContactRequest)(nil),          // 245: reliant.v1.RemoveEventContactRequest
+	(*ListEventSourcesRequest)(nil),            // 246: reliant.v1.ListEventSourcesRequest
+	(*UpsertEventSourceRequest)(nil),           // 247: reliant.v1.UpsertEventSourceRequest
+	(*DeleteEventSourceRequest)(nil),           // 248: reliant.v1.DeleteEventSourceRequest
+	(*GetGtmBlogRequest)(nil),                  // 249: reliant.v1.GetGtmBlogRequest
+	(*ListSignalMonitorsRequest)(nil),          // 250: reliant.v1.ListSignalMonitorsRequest
+	(*UpsertSignalMonitorRequest)(nil),         // 251: reliant.v1.UpsertSignalMonitorRequest
+	(*DeleteSignalMonitorRequest)(nil),         // 252: reliant.v1.DeleteSignalMonitorRequest
+	(*ListSignalsRequest)(nil),                 // 253: reliant.v1.ListSignalsRequest
+	(*GetSignalRequest)(nil),                   // 254: reliant.v1.GetSignalRequest
+	(*UpdateSignalRequest)(nil),                // 255: reliant.v1.UpdateSignalRequest
+	(*SaveGtmBlogRequest)(nil),                 // 256: reliant.v1.SaveGtmBlogRequest
+	(*CreateSignalRequest)(nil),                // 257: reliant.v1.CreateSignalRequest
+	(*ListAdsRequest)(nil),                     // 258: reliant.v1.ListAdsRequest
+	(*SaveAdDraftRequest)(nil),                 // 259: reliant.v1.SaveAdDraftRequest
+	(*CreateAdPausedRequest)(nil),              // 260: reliant.v1.CreateAdPausedRequest
+	(*ActivateAdRequest)(nil),                  // 261: reliant.v1.ActivateAdRequest
+	(*PauseAdRequest)(nil),                     // 262: reliant.v1.PauseAdRequest
+	(*SetAdCapsRequest)(nil),                   // 263: reliant.v1.SetAdCapsRequest
+	(*ListMetricSnapshotsResponse)(nil),        // 264: reliant.v1.ListMetricSnapshotsResponse
+	(*UpsertMetricSnapshotResponse)(nil),       // 265: reliant.v1.UpsertMetricSnapshotResponse
+	(*RenderDeckResponse)(nil),                 // 266: reliant.v1.RenderDeckResponse
+	(*ListCampaignWorkflowsResponse)(nil),      // 267: reliant.v1.ListCampaignWorkflowsResponse
+	(*ListCampaignTemplatesResponse)(nil),      // 268: reliant.v1.ListCampaignTemplatesResponse
+	(*UpsertCampaignTemplateResponse)(nil),     // 269: reliant.v1.UpsertCampaignTemplateResponse
+	(*ApplyCampaignTemplateResponse)(nil),      // 270: reliant.v1.ApplyCampaignTemplateResponse
+	(*ListCampaignStepsResponse)(nil),          // 271: reliant.v1.ListCampaignStepsResponse
+	(*LinkCampaignWorkflowResponse)(nil),       // 272: reliant.v1.LinkCampaignWorkflowResponse
+	(*UpdateCampaignStepResponse)(nil),         // 273: reliant.v1.UpdateCampaignStepResponse
+	(*UnlinkCampaignWorkflowResponse)(nil),     // 274: reliant.v1.UnlinkCampaignWorkflowResponse
+	(*ListWorkflowTemplatesResponse)(nil),      // 275: reliant.v1.ListWorkflowTemplatesResponse
+	(*GetWorkflowTemplateResponse)(nil),        // 276: reliant.v1.GetWorkflowTemplateResponse
+	(*UpsertWorkflowTemplateResponse)(nil),     // 277: reliant.v1.UpsertWorkflowTemplateResponse
+	(*ReorderCampaignStepsResponse)(nil),       // 278: reliant.v1.ReorderCampaignStepsResponse
+	(*AddCampaignStepResponse)(nil),            // 279: reliant.v1.AddCampaignStepResponse
+	(*GetStyleGuidesResponse)(nil),             // 280: reliant.v1.GetStyleGuidesResponse
+	(*UpdateStyleGuideResponse)(nil),           // 281: reliant.v1.UpdateStyleGuideResponse
+	(*ListAnglesResponse)(nil),                 // 282: reliant.v1.ListAnglesResponse
+	(*GetAngleResponse)(nil),                   // 283: reliant.v1.GetAngleResponse
+	(*CreateAngleResponse)(nil),                // 284: reliant.v1.CreateAngleResponse
+	(*UpdateAngleResponse)(nil),                // 285: reliant.v1.UpdateAngleResponse
+	(*SetCampaignDefaultAngleResponse)(nil),    // 286: reliant.v1.SetCampaignDefaultAngleResponse
+	(*GetDraftingBriefResponse)(nil),           // 287: reliant.v1.GetDraftingBriefResponse
+	(*GetCampaignDefaultAngleResponse)(nil),    // 288: reliant.v1.GetCampaignDefaultAngleResponse
+	(*GetItemThreadResponse)(nil),              // 289: reliant.v1.GetItemThreadResponse
+	(*DismissItemResponseResponse)(nil),        // 290: reliant.v1.DismissItemResponseResponse
+	(*ListAccountsResponse)(nil),               // 291: reliant.v1.ListAccountsResponse
+	(*UpsertAccountResponse)(nil),              // 292: reliant.v1.UpsertAccountResponse
+	(*ListContactsResponse)(nil),               // 293: reliant.v1.ListContactsResponse
+	(*UpsertContactResponse)(nil),              // 294: reliant.v1.UpsertContactResponse
+	(*DeleteContactResponse)(nil),              // 295: reliant.v1.DeleteContactResponse
+	(*ResetWorkAttemptResponse)(nil),           // 296: reliant.v1.ResetWorkAttemptResponse
+	(*AddContactsToCampaignResponse)(nil),      // 297: reliant.v1.AddContactsToCampaignResponse
+	(*SetCampaignContactStatusResponse)(nil),   // 298: reliant.v1.SetCampaignContactStatusResponse
+	(*ImportContactsCSVResponse)(nil),          // 299: reliant.v1.ImportContactsCSVResponse
+	(*ListCrmOutboxResponse)(nil),              // 300: reliant.v1.ListCrmOutboxResponse
+	(*AckCrmSyncResponse)(nil),                 // 301: reliant.v1.AckCrmSyncResponse
+	(*RetryCrmSyncResponse)(nil),               // 302: reliant.v1.RetryCrmSyncResponse
+	(*ListCrmConnectorsResponse)(nil),          // 303: reliant.v1.ListCrmConnectorsResponse
+	(*UpsertCrmConnectorResponse)(nil),         // 304: reliant.v1.UpsertCrmConnectorResponse
+	(*TestCrmConnectorResponse)(nil),           // 305: reliant.v1.TestCrmConnectorResponse
+	(*CreateShareLinkResponse)(nil),            // 306: reliant.v1.CreateShareLinkResponse
+	(*ActivateShareLinkResponse)(nil),          // 307: reliant.v1.ActivateShareLinkResponse
+	(*RevokeShareLinkResponse)(nil),            // 308: reliant.v1.RevokeShareLinkResponse
+	(*UpdateShareLinkResponse)(nil),            // 309: reliant.v1.UpdateShareLinkResponse
+	(*ListShareLinksResponse)(nil),             // 310: reliant.v1.ListShareLinksResponse
+	(*ListShareViewsResponse)(nil),             // 311: reliant.v1.ListShareViewsResponse
+	(*GetGtmSettingsResponse)(nil),             // 312: reliant.v1.GetGtmSettingsResponse
+	(*UpdateGtmSettingsResponse)(nil),          // 313: reliant.v1.UpdateGtmSettingsResponse
+	(*UpdateGtmEventPreferencesResponse)(nil),  // 314: reliant.v1.UpdateGtmEventPreferencesResponse
+	(*ListEventsResponse)(nil),                 // 315: reliant.v1.ListEventsResponse
+	(*GetEventResponse)(nil),                   // 316: reliant.v1.GetEventResponse
+	(*UpsertEventResponse)(nil),                // 317: reliant.v1.UpsertEventResponse
+	(*SetEventStatusResponse)(nil),             // 318: reliant.v1.SetEventStatusResponse
+	(*DeleteEventResponse)(nil),                // 319: reliant.v1.DeleteEventResponse
+	(*AddEventContactsResponse)(nil),           // 320: reliant.v1.AddEventContactsResponse
+	(*RemoveEventContactResponse)(nil),         // 321: reliant.v1.RemoveEventContactResponse
+	(*ListEventSourcesResponse)(nil),           // 322: reliant.v1.ListEventSourcesResponse
+	(*UpsertEventSourceResponse)(nil),          // 323: reliant.v1.UpsertEventSourceResponse
+	(*DeleteEventSourceResponse)(nil),          // 324: reliant.v1.DeleteEventSourceResponse
+	(*GetGtmBlogResponse)(nil),                 // 325: reliant.v1.GetGtmBlogResponse
+	(*ListSignalMonitorsResponse)(nil),         // 326: reliant.v1.ListSignalMonitorsResponse
+	(*UpsertSignalMonitorResponse)(nil),        // 327: reliant.v1.UpsertSignalMonitorResponse
+	(*DeleteSignalMonitorResponse)(nil),        // 328: reliant.v1.DeleteSignalMonitorResponse
+	(*ListSignalsResponse)(nil),                // 329: reliant.v1.ListSignalsResponse
+	(*GetSignalResponse)(nil),                  // 330: reliant.v1.GetSignalResponse
+	(*UpdateSignalResponse)(nil),               // 331: reliant.v1.UpdateSignalResponse
+	(*SaveGtmBlogResponse)(nil),                // 332: reliant.v1.SaveGtmBlogResponse
+	(*CreateSignalResponse)(nil),               // 333: reliant.v1.CreateSignalResponse
+	(*ListAdsResponse)(nil),                    // 334: reliant.v1.ListAdsResponse
+	(*SaveAdDraftResponse)(nil),                // 335: reliant.v1.SaveAdDraftResponse
+	(*CreateAdPausedResponse)(nil),             // 336: reliant.v1.CreateAdPausedResponse
+	(*ActivateAdResponse)(nil),                 // 337: reliant.v1.ActivateAdResponse
+	(*PauseAdResponse)(nil),                    // 338: reliant.v1.PauseAdResponse
+	(*SetAdCapsResponse)(nil),                  // 339: reliant.v1.SetAdCapsResponse
 }
 var file_reliant_v1_gtm_proto_depIdxs = []int32{
 	4,   // 0: reliant.v1.GtmStrategy.status:type_name -> reliant.v1.GtmStrategyStatus
@@ -16714,187 +16720,189 @@ var file_reliant_v1_gtm_proto_depIdxs = []int32{
 	217, // 321: reliant.v1.GtmService.ListContacts:input_type -> reliant.v1.ListContactsRequest
 	218, // 322: reliant.v1.GtmService.UpsertContact:input_type -> reliant.v1.UpsertContactRequest
 	219, // 323: reliant.v1.GtmService.DeleteContact:input_type -> reliant.v1.DeleteContactRequest
-	220, // 324: reliant.v1.GtmService.AddContactsToCampaign:input_type -> reliant.v1.AddContactsToCampaignRequest
-	221, // 325: reliant.v1.GtmService.SetCampaignContactStatus:input_type -> reliant.v1.SetCampaignContactStatusRequest
-	222, // 326: reliant.v1.GtmService.ImportContactsCSV:input_type -> reliant.v1.ImportContactsCSVRequest
-	223, // 327: reliant.v1.GtmService.ListCrmOutbox:input_type -> reliant.v1.ListCrmOutboxRequest
-	224, // 328: reliant.v1.GtmService.AckCrmSync:input_type -> reliant.v1.AckCrmSyncRequest
-	225, // 329: reliant.v1.GtmService.RetryCrmSync:input_type -> reliant.v1.RetryCrmSyncRequest
-	226, // 330: reliant.v1.GtmService.ListCrmConnectors:input_type -> reliant.v1.ListCrmConnectorsRequest
-	227, // 331: reliant.v1.GtmService.UpsertCrmConnector:input_type -> reliant.v1.UpsertCrmConnectorRequest
-	228, // 332: reliant.v1.GtmService.TestCrmConnector:input_type -> reliant.v1.TestCrmConnectorRequest
-	229, // 333: reliant.v1.GtmService.CreateShareLink:input_type -> reliant.v1.CreateShareLinkRequest
-	230, // 334: reliant.v1.GtmService.ActivateShareLink:input_type -> reliant.v1.ActivateShareLinkRequest
-	231, // 335: reliant.v1.GtmService.RevokeShareLink:input_type -> reliant.v1.RevokeShareLinkRequest
-	232, // 336: reliant.v1.GtmService.UpdateShareLink:input_type -> reliant.v1.UpdateShareLinkRequest
-	233, // 337: reliant.v1.GtmService.ListShareLinks:input_type -> reliant.v1.ListShareLinksRequest
-	234, // 338: reliant.v1.GtmService.ListShareViews:input_type -> reliant.v1.ListShareViewsRequest
-	235, // 339: reliant.v1.GtmService.GetGtmSettings:input_type -> reliant.v1.GetGtmSettingsRequest
-	236, // 340: reliant.v1.GtmService.UpdateGtmSettings:input_type -> reliant.v1.UpdateGtmSettingsRequest
-	237, // 341: reliant.v1.GtmService.UpdateGtmEventPreferences:input_type -> reliant.v1.UpdateGtmEventPreferencesRequest
-	238, // 342: reliant.v1.GtmService.ListEvents:input_type -> reliant.v1.ListEventsRequest
-	239, // 343: reliant.v1.GtmService.GetEvent:input_type -> reliant.v1.GetEventRequest
-	240, // 344: reliant.v1.GtmService.UpsertEvent:input_type -> reliant.v1.UpsertEventRequest
-	241, // 345: reliant.v1.GtmService.SetEventStatus:input_type -> reliant.v1.SetEventStatusRequest
-	242, // 346: reliant.v1.GtmService.DeleteEvent:input_type -> reliant.v1.DeleteEventRequest
-	243, // 347: reliant.v1.GtmService.AddEventContacts:input_type -> reliant.v1.AddEventContactsRequest
-	244, // 348: reliant.v1.GtmService.RemoveEventContact:input_type -> reliant.v1.RemoveEventContactRequest
-	245, // 349: reliant.v1.GtmService.ListEventSources:input_type -> reliant.v1.ListEventSourcesRequest
-	246, // 350: reliant.v1.GtmService.UpsertEventSource:input_type -> reliant.v1.UpsertEventSourceRequest
-	247, // 351: reliant.v1.GtmService.DeleteEventSource:input_type -> reliant.v1.DeleteEventSourceRequest
-	248, // 352: reliant.v1.GtmService.GetGtmBlog:input_type -> reliant.v1.GetGtmBlogRequest
-	249, // 353: reliant.v1.GtmService.ListSignalMonitors:input_type -> reliant.v1.ListSignalMonitorsRequest
-	250, // 354: reliant.v1.GtmService.UpsertSignalMonitor:input_type -> reliant.v1.UpsertSignalMonitorRequest
-	251, // 355: reliant.v1.GtmService.DeleteSignalMonitor:input_type -> reliant.v1.DeleteSignalMonitorRequest
-	252, // 356: reliant.v1.GtmService.ListSignals:input_type -> reliant.v1.ListSignalsRequest
-	253, // 357: reliant.v1.GtmService.GetSignal:input_type -> reliant.v1.GetSignalRequest
-	254, // 358: reliant.v1.GtmService.UpdateSignal:input_type -> reliant.v1.UpdateSignalRequest
-	255, // 359: reliant.v1.GtmService.SaveGtmBlog:input_type -> reliant.v1.SaveGtmBlogRequest
-	256, // 360: reliant.v1.GtmService.CreateSignal:input_type -> reliant.v1.CreateSignalRequest
-	134, // 361: reliant.v1.GtmService.PublishItemToBlog:input_type -> reliant.v1.PublishItemToBlogRequest
-	136, // 362: reliant.v1.GtmService.UnpublishItemFromBlog:input_type -> reliant.v1.UnpublishItemFromBlogRequest
-	257, // 363: reliant.v1.GtmService.ListAds:input_type -> reliant.v1.ListAdsRequest
-	258, // 364: reliant.v1.GtmService.SaveAdDraft:input_type -> reliant.v1.SaveAdDraftRequest
-	259, // 365: reliant.v1.GtmService.CreateAdPaused:input_type -> reliant.v1.CreateAdPausedRequest
-	260, // 366: reliant.v1.GtmService.ActivateAd:input_type -> reliant.v1.ActivateAdRequest
-	261, // 367: reliant.v1.GtmService.PauseAd:input_type -> reliant.v1.PauseAdRequest
-	262, // 368: reliant.v1.GtmService.SetAdCaps:input_type -> reliant.v1.SetAdCapsRequest
-	56,  // 369: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
-	59,  // 370: reliant.v1.GtmService.GetGtmOrgEnablement:output_type -> reliant.v1.GetGtmOrgEnablementResponse
-	61,  // 371: reliant.v1.GtmService.SetGtmOrgEnabled:output_type -> reliant.v1.SetGtmOrgEnabledResponse
-	63,  // 372: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
-	65,  // 373: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
-	67,  // 374: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
-	69,  // 375: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
-	71,  // 376: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
-	73,  // 377: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
-	78,  // 378: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
-	80,  // 379: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
-	77,  // 380: reliant.v1.GtmService.ListGmailSendAs:output_type -> reliant.v1.ListGmailSendAsResponse
-	82,  // 381: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
-	84,  // 382: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
-	86,  // 383: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
-	88,  // 384: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
-	92,  // 385: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
-	90,  // 386: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
-	94,  // 387: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
-	96,  // 388: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
-	98,  // 389: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
-	100, // 390: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
-	102, // 391: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
-	104, // 392: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
-	106, // 393: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
-	108, // 394: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
-	110, // 395: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
-	112, // 396: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
-	120, // 397: reliant.v1.GtmService.GetCampaignAttribution:output_type -> reliant.v1.GetCampaignAttributionResponse
-	114, // 398: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
-	121, // 399: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
-	123, // 400: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
-	125, // 401: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
-	127, // 402: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
-	130, // 403: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
-	132, // 404: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
-	138, // 405: reliant.v1.GtmService.RecordItemPublication:output_type -> reliant.v1.RecordItemPublicationResponse
-	140, // 406: reliant.v1.GtmService.MarkItemEmailSent:output_type -> reliant.v1.MarkItemEmailSentResponse
-	150, // 407: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
-	152, // 408: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
-	142, // 409: reliant.v1.GtmService.ListPositioningRevisions:output_type -> reliant.v1.ListPositioningRevisionsResponse
-	144, // 410: reliant.v1.GtmService.RestorePositioningRevision:output_type -> reliant.v1.RestorePositioningRevisionResponse
-	146, // 411: reliant.v1.GtmService.GetFirstPartySources:output_type -> reliant.v1.GetFirstPartySourcesResponse
-	148, // 412: reliant.v1.GtmService.UpdateFirstPartySources:output_type -> reliant.v1.UpdateFirstPartySourcesResponse
-	154, // 413: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
-	156, // 414: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
-	158, // 415: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
-	263, // 416: reliant.v1.GtmService.ListMetricSnapshots:output_type -> reliant.v1.ListMetricSnapshotsResponse
-	264, // 417: reliant.v1.GtmService.UpsertMetricSnapshot:output_type -> reliant.v1.UpsertMetricSnapshotResponse
-	265, // 418: reliant.v1.GtmService.RenderDeck:output_type -> reliant.v1.RenderDeckResponse
-	266, // 419: reliant.v1.GtmService.ListCampaignWorkflows:output_type -> reliant.v1.ListCampaignWorkflowsResponse
-	267, // 420: reliant.v1.GtmService.ListCampaignTemplates:output_type -> reliant.v1.ListCampaignTemplatesResponse
-	268, // 421: reliant.v1.GtmService.UpsertCampaignTemplate:output_type -> reliant.v1.UpsertCampaignTemplateResponse
-	269, // 422: reliant.v1.GtmService.ApplyCampaignTemplate:output_type -> reliant.v1.ApplyCampaignTemplateResponse
-	270, // 423: reliant.v1.GtmService.ListCampaignSteps:output_type -> reliant.v1.ListCampaignStepsResponse
-	271, // 424: reliant.v1.GtmService.LinkCampaignWorkflow:output_type -> reliant.v1.LinkCampaignWorkflowResponse
-	272, // 425: reliant.v1.GtmService.UpdateCampaignStep:output_type -> reliant.v1.UpdateCampaignStepResponse
-	273, // 426: reliant.v1.GtmService.UnlinkCampaignWorkflow:output_type -> reliant.v1.UnlinkCampaignWorkflowResponse
-	274, // 427: reliant.v1.GtmService.ListWorkflowTemplates:output_type -> reliant.v1.ListWorkflowTemplatesResponse
-	275, // 428: reliant.v1.GtmService.GetWorkflowTemplate:output_type -> reliant.v1.GetWorkflowTemplateResponse
-	276, // 429: reliant.v1.GtmService.UpsertWorkflowTemplate:output_type -> reliant.v1.UpsertWorkflowTemplateResponse
-	277, // 430: reliant.v1.GtmService.ReorderCampaignSteps:output_type -> reliant.v1.ReorderCampaignStepsResponse
-	278, // 431: reliant.v1.GtmService.AddCampaignStep:output_type -> reliant.v1.AddCampaignStepResponse
-	279, // 432: reliant.v1.GtmService.GetStyleGuides:output_type -> reliant.v1.GetStyleGuidesResponse
-	280, // 433: reliant.v1.GtmService.UpdateStyleGuide:output_type -> reliant.v1.UpdateStyleGuideResponse
-	281, // 434: reliant.v1.GtmService.ListAngles:output_type -> reliant.v1.ListAnglesResponse
-	282, // 435: reliant.v1.GtmService.GetAngle:output_type -> reliant.v1.GetAngleResponse
-	283, // 436: reliant.v1.GtmService.CreateAngle:output_type -> reliant.v1.CreateAngleResponse
-	284, // 437: reliant.v1.GtmService.UpdateAngle:output_type -> reliant.v1.UpdateAngleResponse
-	285, // 438: reliant.v1.GtmService.SetCampaignDefaultAngle:output_type -> reliant.v1.SetCampaignDefaultAngleResponse
-	286, // 439: reliant.v1.GtmService.GetDraftingBrief:output_type -> reliant.v1.GetDraftingBriefResponse
-	287, // 440: reliant.v1.GtmService.GetCampaignDefaultAngle:output_type -> reliant.v1.GetCampaignDefaultAngleResponse
-	164, // 441: reliant.v1.GtmService.GetApprovalSettings:output_type -> reliant.v1.GetApprovalSettingsResponse
-	168, // 442: reliant.v1.GtmService.SetAutoRulesPaused:output_type -> reliant.v1.SetAutoRulesPausedResponse
-	166, // 443: reliant.v1.GtmService.SetAutoSendCaps:output_type -> reliant.v1.SetAutoSendCapsResponse
-	170, // 444: reliant.v1.GtmService.CreateAutoRule:output_type -> reliant.v1.CreateAutoRuleResponse
-	172, // 445: reliant.v1.GtmService.UpdateAutoRule:output_type -> reliant.v1.UpdateAutoRuleResponse
-	174, // 446: reliant.v1.GtmService.DeleteAutoRule:output_type -> reliant.v1.DeleteAutoRuleResponse
-	176, // 447: reliant.v1.GtmService.ListSuppressions:output_type -> reliant.v1.ListSuppressionsResponse
-	178, // 448: reliant.v1.GtmService.AddSuppression:output_type -> reliant.v1.AddSuppressionResponse
-	180, // 449: reliant.v1.GtmService.RemoveSuppression:output_type -> reliant.v1.RemoveSuppressionResponse
-	182, // 450: reliant.v1.GtmService.ListAutoActions:output_type -> reliant.v1.ListAutoActionsResponse
-	288, // 451: reliant.v1.GtmService.GetItemThread:output_type -> reliant.v1.GetItemThreadResponse
-	289, // 452: reliant.v1.GtmService.DismissItemResponse:output_type -> reliant.v1.DismissItemResponseResponse
-	290, // 453: reliant.v1.GtmService.ListAccounts:output_type -> reliant.v1.ListAccountsResponse
-	291, // 454: reliant.v1.GtmService.UpsertAccount:output_type -> reliant.v1.UpsertAccountResponse
-	292, // 455: reliant.v1.GtmService.ListContacts:output_type -> reliant.v1.ListContactsResponse
-	293, // 456: reliant.v1.GtmService.UpsertContact:output_type -> reliant.v1.UpsertContactResponse
-	294, // 457: reliant.v1.GtmService.DeleteContact:output_type -> reliant.v1.DeleteContactResponse
-	295, // 458: reliant.v1.GtmService.AddContactsToCampaign:output_type -> reliant.v1.AddContactsToCampaignResponse
-	296, // 459: reliant.v1.GtmService.SetCampaignContactStatus:output_type -> reliant.v1.SetCampaignContactStatusResponse
-	297, // 460: reliant.v1.GtmService.ImportContactsCSV:output_type -> reliant.v1.ImportContactsCSVResponse
-	298, // 461: reliant.v1.GtmService.ListCrmOutbox:output_type -> reliant.v1.ListCrmOutboxResponse
-	299, // 462: reliant.v1.GtmService.AckCrmSync:output_type -> reliant.v1.AckCrmSyncResponse
-	300, // 463: reliant.v1.GtmService.RetryCrmSync:output_type -> reliant.v1.RetryCrmSyncResponse
-	301, // 464: reliant.v1.GtmService.ListCrmConnectors:output_type -> reliant.v1.ListCrmConnectorsResponse
-	302, // 465: reliant.v1.GtmService.UpsertCrmConnector:output_type -> reliant.v1.UpsertCrmConnectorResponse
-	303, // 466: reliant.v1.GtmService.TestCrmConnector:output_type -> reliant.v1.TestCrmConnectorResponse
-	304, // 467: reliant.v1.GtmService.CreateShareLink:output_type -> reliant.v1.CreateShareLinkResponse
-	305, // 468: reliant.v1.GtmService.ActivateShareLink:output_type -> reliant.v1.ActivateShareLinkResponse
-	306, // 469: reliant.v1.GtmService.RevokeShareLink:output_type -> reliant.v1.RevokeShareLinkResponse
-	307, // 470: reliant.v1.GtmService.UpdateShareLink:output_type -> reliant.v1.UpdateShareLinkResponse
-	308, // 471: reliant.v1.GtmService.ListShareLinks:output_type -> reliant.v1.ListShareLinksResponse
-	309, // 472: reliant.v1.GtmService.ListShareViews:output_type -> reliant.v1.ListShareViewsResponse
-	310, // 473: reliant.v1.GtmService.GetGtmSettings:output_type -> reliant.v1.GetGtmSettingsResponse
-	311, // 474: reliant.v1.GtmService.UpdateGtmSettings:output_type -> reliant.v1.UpdateGtmSettingsResponse
-	312, // 475: reliant.v1.GtmService.UpdateGtmEventPreferences:output_type -> reliant.v1.UpdateGtmEventPreferencesResponse
-	313, // 476: reliant.v1.GtmService.ListEvents:output_type -> reliant.v1.ListEventsResponse
-	314, // 477: reliant.v1.GtmService.GetEvent:output_type -> reliant.v1.GetEventResponse
-	315, // 478: reliant.v1.GtmService.UpsertEvent:output_type -> reliant.v1.UpsertEventResponse
-	316, // 479: reliant.v1.GtmService.SetEventStatus:output_type -> reliant.v1.SetEventStatusResponse
-	317, // 480: reliant.v1.GtmService.DeleteEvent:output_type -> reliant.v1.DeleteEventResponse
-	318, // 481: reliant.v1.GtmService.AddEventContacts:output_type -> reliant.v1.AddEventContactsResponse
-	319, // 482: reliant.v1.GtmService.RemoveEventContact:output_type -> reliant.v1.RemoveEventContactResponse
-	320, // 483: reliant.v1.GtmService.ListEventSources:output_type -> reliant.v1.ListEventSourcesResponse
-	321, // 484: reliant.v1.GtmService.UpsertEventSource:output_type -> reliant.v1.UpsertEventSourceResponse
-	322, // 485: reliant.v1.GtmService.DeleteEventSource:output_type -> reliant.v1.DeleteEventSourceResponse
-	323, // 486: reliant.v1.GtmService.GetGtmBlog:output_type -> reliant.v1.GetGtmBlogResponse
-	324, // 487: reliant.v1.GtmService.ListSignalMonitors:output_type -> reliant.v1.ListSignalMonitorsResponse
-	325, // 488: reliant.v1.GtmService.UpsertSignalMonitor:output_type -> reliant.v1.UpsertSignalMonitorResponse
-	326, // 489: reliant.v1.GtmService.DeleteSignalMonitor:output_type -> reliant.v1.DeleteSignalMonitorResponse
-	327, // 490: reliant.v1.GtmService.ListSignals:output_type -> reliant.v1.ListSignalsResponse
-	328, // 491: reliant.v1.GtmService.GetSignal:output_type -> reliant.v1.GetSignalResponse
-	329, // 492: reliant.v1.GtmService.UpdateSignal:output_type -> reliant.v1.UpdateSignalResponse
-	330, // 493: reliant.v1.GtmService.SaveGtmBlog:output_type -> reliant.v1.SaveGtmBlogResponse
-	331, // 494: reliant.v1.GtmService.CreateSignal:output_type -> reliant.v1.CreateSignalResponse
-	135, // 495: reliant.v1.GtmService.PublishItemToBlog:output_type -> reliant.v1.PublishItemToBlogResponse
-	137, // 496: reliant.v1.GtmService.UnpublishItemFromBlog:output_type -> reliant.v1.UnpublishItemFromBlogResponse
-	332, // 497: reliant.v1.GtmService.ListAds:output_type -> reliant.v1.ListAdsResponse
-	333, // 498: reliant.v1.GtmService.SaveAdDraft:output_type -> reliant.v1.SaveAdDraftResponse
-	334, // 499: reliant.v1.GtmService.CreateAdPaused:output_type -> reliant.v1.CreateAdPausedResponse
-	335, // 500: reliant.v1.GtmService.ActivateAd:output_type -> reliant.v1.ActivateAdResponse
-	336, // 501: reliant.v1.GtmService.PauseAd:output_type -> reliant.v1.PauseAdResponse
-	337, // 502: reliant.v1.GtmService.SetAdCaps:output_type -> reliant.v1.SetAdCapsResponse
-	369, // [369:503] is the sub-list for method output_type
-	235, // [235:369] is the sub-list for method input_type
+	220, // 324: reliant.v1.GtmService.ResetWorkAttempt:input_type -> reliant.v1.ResetWorkAttemptRequest
+	221, // 325: reliant.v1.GtmService.AddContactsToCampaign:input_type -> reliant.v1.AddContactsToCampaignRequest
+	222, // 326: reliant.v1.GtmService.SetCampaignContactStatus:input_type -> reliant.v1.SetCampaignContactStatusRequest
+	223, // 327: reliant.v1.GtmService.ImportContactsCSV:input_type -> reliant.v1.ImportContactsCSVRequest
+	224, // 328: reliant.v1.GtmService.ListCrmOutbox:input_type -> reliant.v1.ListCrmOutboxRequest
+	225, // 329: reliant.v1.GtmService.AckCrmSync:input_type -> reliant.v1.AckCrmSyncRequest
+	226, // 330: reliant.v1.GtmService.RetryCrmSync:input_type -> reliant.v1.RetryCrmSyncRequest
+	227, // 331: reliant.v1.GtmService.ListCrmConnectors:input_type -> reliant.v1.ListCrmConnectorsRequest
+	228, // 332: reliant.v1.GtmService.UpsertCrmConnector:input_type -> reliant.v1.UpsertCrmConnectorRequest
+	229, // 333: reliant.v1.GtmService.TestCrmConnector:input_type -> reliant.v1.TestCrmConnectorRequest
+	230, // 334: reliant.v1.GtmService.CreateShareLink:input_type -> reliant.v1.CreateShareLinkRequest
+	231, // 335: reliant.v1.GtmService.ActivateShareLink:input_type -> reliant.v1.ActivateShareLinkRequest
+	232, // 336: reliant.v1.GtmService.RevokeShareLink:input_type -> reliant.v1.RevokeShareLinkRequest
+	233, // 337: reliant.v1.GtmService.UpdateShareLink:input_type -> reliant.v1.UpdateShareLinkRequest
+	234, // 338: reliant.v1.GtmService.ListShareLinks:input_type -> reliant.v1.ListShareLinksRequest
+	235, // 339: reliant.v1.GtmService.ListShareViews:input_type -> reliant.v1.ListShareViewsRequest
+	236, // 340: reliant.v1.GtmService.GetGtmSettings:input_type -> reliant.v1.GetGtmSettingsRequest
+	237, // 341: reliant.v1.GtmService.UpdateGtmSettings:input_type -> reliant.v1.UpdateGtmSettingsRequest
+	238, // 342: reliant.v1.GtmService.UpdateGtmEventPreferences:input_type -> reliant.v1.UpdateGtmEventPreferencesRequest
+	239, // 343: reliant.v1.GtmService.ListEvents:input_type -> reliant.v1.ListEventsRequest
+	240, // 344: reliant.v1.GtmService.GetEvent:input_type -> reliant.v1.GetEventRequest
+	241, // 345: reliant.v1.GtmService.UpsertEvent:input_type -> reliant.v1.UpsertEventRequest
+	242, // 346: reliant.v1.GtmService.SetEventStatus:input_type -> reliant.v1.SetEventStatusRequest
+	243, // 347: reliant.v1.GtmService.DeleteEvent:input_type -> reliant.v1.DeleteEventRequest
+	244, // 348: reliant.v1.GtmService.AddEventContacts:input_type -> reliant.v1.AddEventContactsRequest
+	245, // 349: reliant.v1.GtmService.RemoveEventContact:input_type -> reliant.v1.RemoveEventContactRequest
+	246, // 350: reliant.v1.GtmService.ListEventSources:input_type -> reliant.v1.ListEventSourcesRequest
+	247, // 351: reliant.v1.GtmService.UpsertEventSource:input_type -> reliant.v1.UpsertEventSourceRequest
+	248, // 352: reliant.v1.GtmService.DeleteEventSource:input_type -> reliant.v1.DeleteEventSourceRequest
+	249, // 353: reliant.v1.GtmService.GetGtmBlog:input_type -> reliant.v1.GetGtmBlogRequest
+	250, // 354: reliant.v1.GtmService.ListSignalMonitors:input_type -> reliant.v1.ListSignalMonitorsRequest
+	251, // 355: reliant.v1.GtmService.UpsertSignalMonitor:input_type -> reliant.v1.UpsertSignalMonitorRequest
+	252, // 356: reliant.v1.GtmService.DeleteSignalMonitor:input_type -> reliant.v1.DeleteSignalMonitorRequest
+	253, // 357: reliant.v1.GtmService.ListSignals:input_type -> reliant.v1.ListSignalsRequest
+	254, // 358: reliant.v1.GtmService.GetSignal:input_type -> reliant.v1.GetSignalRequest
+	255, // 359: reliant.v1.GtmService.UpdateSignal:input_type -> reliant.v1.UpdateSignalRequest
+	256, // 360: reliant.v1.GtmService.SaveGtmBlog:input_type -> reliant.v1.SaveGtmBlogRequest
+	257, // 361: reliant.v1.GtmService.CreateSignal:input_type -> reliant.v1.CreateSignalRequest
+	134, // 362: reliant.v1.GtmService.PublishItemToBlog:input_type -> reliant.v1.PublishItemToBlogRequest
+	136, // 363: reliant.v1.GtmService.UnpublishItemFromBlog:input_type -> reliant.v1.UnpublishItemFromBlogRequest
+	258, // 364: reliant.v1.GtmService.ListAds:input_type -> reliant.v1.ListAdsRequest
+	259, // 365: reliant.v1.GtmService.SaveAdDraft:input_type -> reliant.v1.SaveAdDraftRequest
+	260, // 366: reliant.v1.GtmService.CreateAdPaused:input_type -> reliant.v1.CreateAdPausedRequest
+	261, // 367: reliant.v1.GtmService.ActivateAd:input_type -> reliant.v1.ActivateAdRequest
+	262, // 368: reliant.v1.GtmService.PauseAd:input_type -> reliant.v1.PauseAdRequest
+	263, // 369: reliant.v1.GtmService.SetAdCaps:input_type -> reliant.v1.SetAdCapsRequest
+	56,  // 370: reliant.v1.GtmService.GetGtmAccess:output_type -> reliant.v1.GetGtmAccessResponse
+	59,  // 371: reliant.v1.GtmService.GetGtmOrgEnablement:output_type -> reliant.v1.GetGtmOrgEnablementResponse
+	61,  // 372: reliant.v1.GtmService.SetGtmOrgEnabled:output_type -> reliant.v1.SetGtmOrgEnabledResponse
+	63,  // 373: reliant.v1.GtmService.ListStrategies:output_type -> reliant.v1.ListStrategiesResponse
+	65,  // 374: reliant.v1.GtmService.GetStrategy:output_type -> reliant.v1.GetStrategyResponse
+	67,  // 375: reliant.v1.GtmService.CreateStrategy:output_type -> reliant.v1.CreateStrategyResponse
+	69,  // 376: reliant.v1.GtmService.UpdateStrategy:output_type -> reliant.v1.UpdateStrategyResponse
+	71,  // 377: reliant.v1.GtmService.ListChannels:output_type -> reliant.v1.ListChannelsResponse
+	73,  // 378: reliant.v1.GtmService.GetChannel:output_type -> reliant.v1.GetChannelResponse
+	78,  // 379: reliant.v1.GtmService.CreateChannel:output_type -> reliant.v1.CreateChannelResponse
+	80,  // 380: reliant.v1.GtmService.UpdateChannel:output_type -> reliant.v1.UpdateChannelResponse
+	77,  // 381: reliant.v1.GtmService.ListGmailSendAs:output_type -> reliant.v1.ListGmailSendAsResponse
+	82,  // 382: reliant.v1.GtmService.ListAssets:output_type -> reliant.v1.ListAssetsResponse
+	84,  // 383: reliant.v1.GtmService.GetAsset:output_type -> reliant.v1.GetAssetResponse
+	86,  // 384: reliant.v1.GtmService.CreateAssetUpload:output_type -> reliant.v1.CreateAssetUploadResponse
+	88,  // 385: reliant.v1.GtmService.ConfirmAssetUpload:output_type -> reliant.v1.ConfirmAssetUploadResponse
+	92,  // 386: reliant.v1.GtmService.DeleteAsset:output_type -> reliant.v1.DeleteAssetResponse
+	90,  // 387: reliant.v1.GtmService.GetAssetDownload:output_type -> reliant.v1.GetAssetDownloadResponse
+	94,  // 388: reliant.v1.GtmService.ListStrategyLibrary:output_type -> reliant.v1.ListStrategyLibraryResponse
+	96,  // 389: reliant.v1.GtmService.GetStrategyLibraryEntry:output_type -> reliant.v1.GetStrategyLibraryEntryResponse
+	98,  // 390: reliant.v1.GtmService.UseLibraryStrategy:output_type -> reliant.v1.UseLibraryStrategyResponse
+	100, // 391: reliant.v1.GtmService.ListIdeas:output_type -> reliant.v1.ListIdeasResponse
+	102, // 392: reliant.v1.GtmService.GetIdea:output_type -> reliant.v1.GetIdeaResponse
+	104, // 393: reliant.v1.GtmService.CreateIdea:output_type -> reliant.v1.CreateIdeaResponse
+	106, // 394: reliant.v1.GtmService.UpdateIdea:output_type -> reliant.v1.UpdateIdeaResponse
+	108, // 395: reliant.v1.GtmService.SetIdeaStatus:output_type -> reliant.v1.SetIdeaStatusResponse
+	110, // 396: reliant.v1.GtmService.ListCampaigns:output_type -> reliant.v1.ListCampaignsResponse
+	112, // 397: reliant.v1.GtmService.GetCampaign:output_type -> reliant.v1.GetCampaignResponse
+	120, // 398: reliant.v1.GtmService.GetCampaignAttribution:output_type -> reliant.v1.GetCampaignAttributionResponse
+	114, // 399: reliant.v1.GtmService.CreateCampaign:output_type -> reliant.v1.CreateCampaignResponse
+	121, // 400: reliant.v1.GtmService.UpdateCampaign:output_type -> reliant.v1.UpdateCampaignResponse
+	123, // 401: reliant.v1.GtmService.ListItems:output_type -> reliant.v1.ListItemsResponse
+	125, // 402: reliant.v1.GtmService.GetItem:output_type -> reliant.v1.GetItemResponse
+	127, // 403: reliant.v1.GtmService.CreateItem:output_type -> reliant.v1.CreateItemResponse
+	130, // 404: reliant.v1.GtmService.UpdateItem:output_type -> reliant.v1.UpdateItemResponse
+	132, // 405: reliant.v1.GtmService.ResolveItemSend:output_type -> reliant.v1.ResolveItemSendResponse
+	138, // 406: reliant.v1.GtmService.RecordItemPublication:output_type -> reliant.v1.RecordItemPublicationResponse
+	140, // 407: reliant.v1.GtmService.MarkItemEmailSent:output_type -> reliant.v1.MarkItemEmailSentResponse
+	150, // 408: reliant.v1.GtmService.GetPositioning:output_type -> reliant.v1.GetPositioningResponse
+	152, // 409: reliant.v1.GtmService.UpdatePositioning:output_type -> reliant.v1.UpdatePositioningResponse
+	142, // 410: reliant.v1.GtmService.ListPositioningRevisions:output_type -> reliant.v1.ListPositioningRevisionsResponse
+	144, // 411: reliant.v1.GtmService.RestorePositioningRevision:output_type -> reliant.v1.RestorePositioningRevisionResponse
+	146, // 412: reliant.v1.GtmService.GetFirstPartySources:output_type -> reliant.v1.GetFirstPartySourcesResponse
+	148, // 413: reliant.v1.GtmService.UpdateFirstPartySources:output_type -> reliant.v1.UpdateFirstPartySourcesResponse
+	154, // 414: reliant.v1.GtmService.ListClaims:output_type -> reliant.v1.ListClaimsResponse
+	156, // 415: reliant.v1.GtmService.UpsertClaim:output_type -> reliant.v1.UpsertClaimResponse
+	158, // 416: reliant.v1.GtmService.CheckClaims:output_type -> reliant.v1.CheckClaimsResponse
+	264, // 417: reliant.v1.GtmService.ListMetricSnapshots:output_type -> reliant.v1.ListMetricSnapshotsResponse
+	265, // 418: reliant.v1.GtmService.UpsertMetricSnapshot:output_type -> reliant.v1.UpsertMetricSnapshotResponse
+	266, // 419: reliant.v1.GtmService.RenderDeck:output_type -> reliant.v1.RenderDeckResponse
+	267, // 420: reliant.v1.GtmService.ListCampaignWorkflows:output_type -> reliant.v1.ListCampaignWorkflowsResponse
+	268, // 421: reliant.v1.GtmService.ListCampaignTemplates:output_type -> reliant.v1.ListCampaignTemplatesResponse
+	269, // 422: reliant.v1.GtmService.UpsertCampaignTemplate:output_type -> reliant.v1.UpsertCampaignTemplateResponse
+	270, // 423: reliant.v1.GtmService.ApplyCampaignTemplate:output_type -> reliant.v1.ApplyCampaignTemplateResponse
+	271, // 424: reliant.v1.GtmService.ListCampaignSteps:output_type -> reliant.v1.ListCampaignStepsResponse
+	272, // 425: reliant.v1.GtmService.LinkCampaignWorkflow:output_type -> reliant.v1.LinkCampaignWorkflowResponse
+	273, // 426: reliant.v1.GtmService.UpdateCampaignStep:output_type -> reliant.v1.UpdateCampaignStepResponse
+	274, // 427: reliant.v1.GtmService.UnlinkCampaignWorkflow:output_type -> reliant.v1.UnlinkCampaignWorkflowResponse
+	275, // 428: reliant.v1.GtmService.ListWorkflowTemplates:output_type -> reliant.v1.ListWorkflowTemplatesResponse
+	276, // 429: reliant.v1.GtmService.GetWorkflowTemplate:output_type -> reliant.v1.GetWorkflowTemplateResponse
+	277, // 430: reliant.v1.GtmService.UpsertWorkflowTemplate:output_type -> reliant.v1.UpsertWorkflowTemplateResponse
+	278, // 431: reliant.v1.GtmService.ReorderCampaignSteps:output_type -> reliant.v1.ReorderCampaignStepsResponse
+	279, // 432: reliant.v1.GtmService.AddCampaignStep:output_type -> reliant.v1.AddCampaignStepResponse
+	280, // 433: reliant.v1.GtmService.GetStyleGuides:output_type -> reliant.v1.GetStyleGuidesResponse
+	281, // 434: reliant.v1.GtmService.UpdateStyleGuide:output_type -> reliant.v1.UpdateStyleGuideResponse
+	282, // 435: reliant.v1.GtmService.ListAngles:output_type -> reliant.v1.ListAnglesResponse
+	283, // 436: reliant.v1.GtmService.GetAngle:output_type -> reliant.v1.GetAngleResponse
+	284, // 437: reliant.v1.GtmService.CreateAngle:output_type -> reliant.v1.CreateAngleResponse
+	285, // 438: reliant.v1.GtmService.UpdateAngle:output_type -> reliant.v1.UpdateAngleResponse
+	286, // 439: reliant.v1.GtmService.SetCampaignDefaultAngle:output_type -> reliant.v1.SetCampaignDefaultAngleResponse
+	287, // 440: reliant.v1.GtmService.GetDraftingBrief:output_type -> reliant.v1.GetDraftingBriefResponse
+	288, // 441: reliant.v1.GtmService.GetCampaignDefaultAngle:output_type -> reliant.v1.GetCampaignDefaultAngleResponse
+	164, // 442: reliant.v1.GtmService.GetApprovalSettings:output_type -> reliant.v1.GetApprovalSettingsResponse
+	168, // 443: reliant.v1.GtmService.SetAutoRulesPaused:output_type -> reliant.v1.SetAutoRulesPausedResponse
+	166, // 444: reliant.v1.GtmService.SetAutoSendCaps:output_type -> reliant.v1.SetAutoSendCapsResponse
+	170, // 445: reliant.v1.GtmService.CreateAutoRule:output_type -> reliant.v1.CreateAutoRuleResponse
+	172, // 446: reliant.v1.GtmService.UpdateAutoRule:output_type -> reliant.v1.UpdateAutoRuleResponse
+	174, // 447: reliant.v1.GtmService.DeleteAutoRule:output_type -> reliant.v1.DeleteAutoRuleResponse
+	176, // 448: reliant.v1.GtmService.ListSuppressions:output_type -> reliant.v1.ListSuppressionsResponse
+	178, // 449: reliant.v1.GtmService.AddSuppression:output_type -> reliant.v1.AddSuppressionResponse
+	180, // 450: reliant.v1.GtmService.RemoveSuppression:output_type -> reliant.v1.RemoveSuppressionResponse
+	182, // 451: reliant.v1.GtmService.ListAutoActions:output_type -> reliant.v1.ListAutoActionsResponse
+	289, // 452: reliant.v1.GtmService.GetItemThread:output_type -> reliant.v1.GetItemThreadResponse
+	290, // 453: reliant.v1.GtmService.DismissItemResponse:output_type -> reliant.v1.DismissItemResponseResponse
+	291, // 454: reliant.v1.GtmService.ListAccounts:output_type -> reliant.v1.ListAccountsResponse
+	292, // 455: reliant.v1.GtmService.UpsertAccount:output_type -> reliant.v1.UpsertAccountResponse
+	293, // 456: reliant.v1.GtmService.ListContacts:output_type -> reliant.v1.ListContactsResponse
+	294, // 457: reliant.v1.GtmService.UpsertContact:output_type -> reliant.v1.UpsertContactResponse
+	295, // 458: reliant.v1.GtmService.DeleteContact:output_type -> reliant.v1.DeleteContactResponse
+	296, // 459: reliant.v1.GtmService.ResetWorkAttempt:output_type -> reliant.v1.ResetWorkAttemptResponse
+	297, // 460: reliant.v1.GtmService.AddContactsToCampaign:output_type -> reliant.v1.AddContactsToCampaignResponse
+	298, // 461: reliant.v1.GtmService.SetCampaignContactStatus:output_type -> reliant.v1.SetCampaignContactStatusResponse
+	299, // 462: reliant.v1.GtmService.ImportContactsCSV:output_type -> reliant.v1.ImportContactsCSVResponse
+	300, // 463: reliant.v1.GtmService.ListCrmOutbox:output_type -> reliant.v1.ListCrmOutboxResponse
+	301, // 464: reliant.v1.GtmService.AckCrmSync:output_type -> reliant.v1.AckCrmSyncResponse
+	302, // 465: reliant.v1.GtmService.RetryCrmSync:output_type -> reliant.v1.RetryCrmSyncResponse
+	303, // 466: reliant.v1.GtmService.ListCrmConnectors:output_type -> reliant.v1.ListCrmConnectorsResponse
+	304, // 467: reliant.v1.GtmService.UpsertCrmConnector:output_type -> reliant.v1.UpsertCrmConnectorResponse
+	305, // 468: reliant.v1.GtmService.TestCrmConnector:output_type -> reliant.v1.TestCrmConnectorResponse
+	306, // 469: reliant.v1.GtmService.CreateShareLink:output_type -> reliant.v1.CreateShareLinkResponse
+	307, // 470: reliant.v1.GtmService.ActivateShareLink:output_type -> reliant.v1.ActivateShareLinkResponse
+	308, // 471: reliant.v1.GtmService.RevokeShareLink:output_type -> reliant.v1.RevokeShareLinkResponse
+	309, // 472: reliant.v1.GtmService.UpdateShareLink:output_type -> reliant.v1.UpdateShareLinkResponse
+	310, // 473: reliant.v1.GtmService.ListShareLinks:output_type -> reliant.v1.ListShareLinksResponse
+	311, // 474: reliant.v1.GtmService.ListShareViews:output_type -> reliant.v1.ListShareViewsResponse
+	312, // 475: reliant.v1.GtmService.GetGtmSettings:output_type -> reliant.v1.GetGtmSettingsResponse
+	313, // 476: reliant.v1.GtmService.UpdateGtmSettings:output_type -> reliant.v1.UpdateGtmSettingsResponse
+	314, // 477: reliant.v1.GtmService.UpdateGtmEventPreferences:output_type -> reliant.v1.UpdateGtmEventPreferencesResponse
+	315, // 478: reliant.v1.GtmService.ListEvents:output_type -> reliant.v1.ListEventsResponse
+	316, // 479: reliant.v1.GtmService.GetEvent:output_type -> reliant.v1.GetEventResponse
+	317, // 480: reliant.v1.GtmService.UpsertEvent:output_type -> reliant.v1.UpsertEventResponse
+	318, // 481: reliant.v1.GtmService.SetEventStatus:output_type -> reliant.v1.SetEventStatusResponse
+	319, // 482: reliant.v1.GtmService.DeleteEvent:output_type -> reliant.v1.DeleteEventResponse
+	320, // 483: reliant.v1.GtmService.AddEventContacts:output_type -> reliant.v1.AddEventContactsResponse
+	321, // 484: reliant.v1.GtmService.RemoveEventContact:output_type -> reliant.v1.RemoveEventContactResponse
+	322, // 485: reliant.v1.GtmService.ListEventSources:output_type -> reliant.v1.ListEventSourcesResponse
+	323, // 486: reliant.v1.GtmService.UpsertEventSource:output_type -> reliant.v1.UpsertEventSourceResponse
+	324, // 487: reliant.v1.GtmService.DeleteEventSource:output_type -> reliant.v1.DeleteEventSourceResponse
+	325, // 488: reliant.v1.GtmService.GetGtmBlog:output_type -> reliant.v1.GetGtmBlogResponse
+	326, // 489: reliant.v1.GtmService.ListSignalMonitors:output_type -> reliant.v1.ListSignalMonitorsResponse
+	327, // 490: reliant.v1.GtmService.UpsertSignalMonitor:output_type -> reliant.v1.UpsertSignalMonitorResponse
+	328, // 491: reliant.v1.GtmService.DeleteSignalMonitor:output_type -> reliant.v1.DeleteSignalMonitorResponse
+	329, // 492: reliant.v1.GtmService.ListSignals:output_type -> reliant.v1.ListSignalsResponse
+	330, // 493: reliant.v1.GtmService.GetSignal:output_type -> reliant.v1.GetSignalResponse
+	331, // 494: reliant.v1.GtmService.UpdateSignal:output_type -> reliant.v1.UpdateSignalResponse
+	332, // 495: reliant.v1.GtmService.SaveGtmBlog:output_type -> reliant.v1.SaveGtmBlogResponse
+	333, // 496: reliant.v1.GtmService.CreateSignal:output_type -> reliant.v1.CreateSignalResponse
+	135, // 497: reliant.v1.GtmService.PublishItemToBlog:output_type -> reliant.v1.PublishItemToBlogResponse
+	137, // 498: reliant.v1.GtmService.UnpublishItemFromBlog:output_type -> reliant.v1.UnpublishItemFromBlogResponse
+	334, // 499: reliant.v1.GtmService.ListAds:output_type -> reliant.v1.ListAdsResponse
+	335, // 500: reliant.v1.GtmService.SaveAdDraft:output_type -> reliant.v1.SaveAdDraftResponse
+	336, // 501: reliant.v1.GtmService.CreateAdPaused:output_type -> reliant.v1.CreateAdPausedResponse
+	337, // 502: reliant.v1.GtmService.ActivateAd:output_type -> reliant.v1.ActivateAdResponse
+	338, // 503: reliant.v1.GtmService.PauseAd:output_type -> reliant.v1.PauseAdResponse
+	339, // 504: reliant.v1.GtmService.SetAdCaps:output_type -> reliant.v1.SetAdCapsResponse
+	370, // [370:505] is the sub-list for method output_type
+	235, // [235:370] is the sub-list for method input_type
 	235, // [235:235] is the sub-list for extension type_name
 	235, // [235:235] is the sub-list for extension extendee
 	0,   // [0:235] is the sub-list for field type_name

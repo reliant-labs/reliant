@@ -307,7 +307,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=88ecf9cdbe35d304e672091daa0719cef18d17f0641e3eaa65b01b7ce6feceab
+  // forge:hash=de87bcc3cafacd8eabe0243b49e1769473ac74f81ba3bfcce5fafb0c0423defd
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
@@ -398,6 +398,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListContacts"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ListContactsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ListContactsResponseSchema>>;
     "reliant.v1.GtmService/UpsertContact"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").UpsertContactRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").UpsertContactResponseSchema>>;
     "reliant.v1.GtmService/DeleteContact"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").DeleteContactRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").DeleteContactResponseSchema>>;
+    "reliant.v1.GtmService/ResetWorkAttempt"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ResetWorkAttemptRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ResetWorkAttemptResponseSchema>>;
     "reliant.v1.GtmService/AddContactsToCampaign"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").AddContactsToCampaignRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").AddContactsToCampaignResponseSchema>>;
     "reliant.v1.GtmService/SetCampaignContactStatus"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").SetCampaignContactStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").SetCampaignContactStatusResponseSchema>>;
     "reliant.v1.GtmService/ImportContactsCSV"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ImportContactsCSVRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ImportContactsCSVResponseSchema>>;

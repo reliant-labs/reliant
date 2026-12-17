@@ -132,6 +132,16 @@ var nodeExposedTools = []NodeExposure{
 	// ads-results workflow. It reads with the platforms' read tools, and
 	// changes nothing but the one pause a person's Activate pre-approved.
 	{Tool: ToolSyncGtmAdResults, OutputType: reflect.TypeOf(SyncGtmAdResultsOutput{})},
+	// The GTM work ledger and prospect keys (gtm_work_tools.go): "claim the
+	// prospects I picked, skipping the ones another run holds or that
+	// failed too often" and "close them however the run ended" are the
+	// first and finally steps of a high-touch workflow (teardown-outreach),
+	// and "drop the people we already hold" is a finder's step before it
+	// spends. No model decides any of it: the service picks by the ledger
+	// and the contacts' unique source keys, and returns ids only.
+	{Tool: ToolClaimGtmWork, OutputType: reflect.TypeOf(ClaimGtmWorkOutput{})},
+	{Tool: ToolFinishGtmWork, OutputType: reflect.TypeOf(FinishGtmWorkOutput{})},
+	{Tool: ToolFilterNewGtmProspects, OutputType: reflect.TypeOf(FilterNewGtmProspectsOutput{})},
 	// stop_change_arm: "an AI alert pins a regression on one prompt arm, so
 	// stop that change" is autopilot-oncall's arm_stop step (forge
 	// llm-agent-observability §12, decision 14). It only stops, and only a

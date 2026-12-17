@@ -603,6 +603,22 @@ type Service interface {
 	// MarkSignalsDigested records that a digest listed the org's ids.
 	MarkSignalsDigested(ctx context.Context, actor Actor, ids []string) (int64, error)
 
+	// The work ledger (work.go) and prospect source keys (prospects.go).
+	//
+	// ClaimWork claims a run's subjects in a workflow's ledger, skipping
+	// those leased by another run, BLOCKED or not eligible yet, and counts
+	// an attempt on each claimed.
+	ClaimWork(ctx context.Context, actor Actor, in ClaimWorkInput) (ClaimWorkResult, error)
+	// FinishWork closes the subjects the run claimed: DONE, or FAILED
+	// (BLOCKED at the attempt limit).
+	FinishWork(ctx context.Context, actor Actor, in FinishWorkInput) (FinishWorkResult, error)
+	// ResetWorkAttempt clears a subject's row in a workflow's ledger: a
+	// person's act.
+	ResetWorkAttempt(ctx context.Context, actor Actor, in ResetWorkAttemptInput) error
+	// FilterNewProspects returns those of a source's refs no contact of
+	// the org holds, in their order, once each.
+	FilterNewProspects(ctx context.Context, actor Actor, in FilterNewProspectsInput) ([]string, error)
+
 	// UpdateEventPreferences writes the event preferences at the settings
 	// revision read, moving it once; the other settings are kept. A
 	// person's.
@@ -1004,6 +1020,8 @@ type Store interface {
 	LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error)
 	// CreateItem inserts row, assigning its ID when empty.
 	CreateItem(ctx context.Context, row *store.GtmItem) error
+	// FindItemByIdempotencyKey returns orgID's item saved with key.
+	FindItemByIdempotencyKey(ctx context.Context, orgID, key string) (*store.GtmItem, error)
 	// UpdateItem is UpdateStrategy for an item.
 	UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error
 
@@ -1356,6 +1374,23 @@ type Store interface {
 	CreateContact(ctx context.Context, row *store.GtmContact) error
 	// UpdateContact is UpdateIdea for a contact.
 	UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error
+	// StoredContactSourceRefs returns those of refs orgID holds a contact
+	// of from source (a marked duplicate included).
+	StoredContactSourceRefs(ctx context.Context, orgID string, source ProspectSource, refs []string) ([]string, error)
+
+	// GetWorkAttempts returns orgID's rows in workflowKey's ledger for
+	// those of ids of kind it has.
+	GetWorkAttempts(ctx context.Context, orgID, workflowKey string, kind WorkSubjectKind, ids []string) ([]*store.GtmWorkAttempt, error)
+	// ListSubjectWorkAttempts returns every ledger's rows for those of ids
+	// of kind, by subject then workflow key.
+	ListSubjectWorkAttempts(ctx context.Context, orgID string, kind WorkSubjectKind, ids []string) ([]*store.GtmWorkAttempt, error)
+	// PutWorkAttempt inserts or replaces row (by its key).
+	PutWorkAttempt(ctx context.Context, row *store.GtmWorkAttempt) error
+	// DeleteWorkAttempt deletes one ledger row; a missing one is
+	// ErrNotFound.
+	DeleteWorkAttempt(ctx context.Context, orgID, workflowKey string, kind WorkSubjectKind, subjectID string) error
+	// DeleteSubjectWorkAttempts deletes a subject's rows in every ledger.
+	DeleteSubjectWorkAttempts(ctx context.Context, orgID string, kind WorkSubjectKind, subjectID string) error
 	// DeleteContact deletes orgID's contact id with its campaign rows, and
 	// unlinks its items; a missing one is ErrNotFound.
 	DeleteContact(ctx context.Context, orgID, id string) error

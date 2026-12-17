@@ -93,9 +93,12 @@ var featureGatedTools = map[string]featuregate.Feature{
 	// The hosted blog publisher's step (gtm_blog_tools.go).
 	ToolRunGtmBlogPublisher: featuregate.GTM,
 	// GTM ads (gtm_ads_tools.go).
-	ToolSaveGtmAdDraft:   featuregate.GTM,
-	ToolListGtmAds:       featuregate.GTM,
-	ToolSyncGtmAdResults: featuregate.GTM,
+	ToolSaveGtmAdDraft:        featuregate.GTM,
+	ToolListGtmAds:            featuregate.GTM,
+	ToolSyncGtmAdResults:      featuregate.GTM,
+	ToolClaimGtmWork:          featuregate.GTM,
+	ToolFinishGtmWork:         featuregate.GTM,
+	ToolFilterNewGtmProspects: featuregate.GTM,
 	// The blog publisher's step (gtm_publish_pr_tools.go).
 	ToolRecordGtmPublishPR: featuregate.GTM,
 }

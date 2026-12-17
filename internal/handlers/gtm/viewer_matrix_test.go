@@ -424,6 +424,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.DeleteContact(ctx, connect.NewRequest(&pb.DeleteContactRequest{OrgId: org, Id: id, Suppress: true}))
 			return err
 		},
+		"ResetWorkAttempt": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ResetWorkAttempt(ctx, connect.NewRequest(&pb.ResetWorkAttemptRequest{OrgId: org, WorkflowKey: "teardown-outreach", SubjectKind: pb.GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_CONTACT, SubjectId: id}))
+			return err
+		},
 		"AddContactsToCampaign": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.AddContactsToCampaign(ctx, connect.NewRequest(&pb.AddContactsToCampaignRequest{OrgId: org, CampaignId: id, ContactIds: []string{id}}))
 			return err
