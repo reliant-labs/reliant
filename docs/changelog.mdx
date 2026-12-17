@@ -13,6 +13,32 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.62.0" description="December 17, 2026">
+### 4 new features, 1 fix and 5 other changes
+
+Every pull request merged since v1.61.0 (set v1.60.0-rc.7, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **daemon: CPU tier parent cgroups: placement.tier and the daemon setting cpu_tiers** [#4708](https://github.com/reliant-labs/reliant/pull/4708)
+- **memory: memory store, scoped service and account purge (unwired)** [#4639](https://github.com/reliant-labs/reliant/pull/4639)
+- **integrations: Gmail MCP send tools take a file path as well as an attachment id** [#4674](https://github.com/reliant-labs/reliant/pull/4674)
+- **gtm: rebuild-outreach, event-calendar and investor-finder templates; event finder digest, calendar links and CFP to-dos in the Inbox** [#4606](https://github.com/reliant-labs/reliant/pull/4606)
+
+#### Changed
+
+- **enable rowserrcheck, sqlclosecheck, copyloopvar, wastedassign, durationcheck, nilnesserr and misspell, and fix what they find** [#4681](https://github.com/reliant-labs/reliant/pull/4681)
+- **db: RecordRunWorkflowSource, MarkRunShadowedChildren and GetRunWorkflowSource leave the facade; callers use the generated workflow store** [#4565](https://github.com/reliant-labs/reliant/pull/4565)
+- **pin: forge@629d4abedfa6 (newest full-green forge main)** [#4649](https://github.com/reliant-labs/reliant/pull/4649)
+- **db: the run-list, step-execution, node-observation, usable-workflow and project-preset methods leave the facade; callers use rowreads and the generated stores** [#4689](https://github.com/reliant-labs/reliant/pull/4689)
+- **gtm: skip the mixed-repository rebuild test on an engine without sysbox-runc** [#4728](https://github.com/reliant-labs/reliant/pull/4728)
+
+#### Fixed
+
+- **db: FormatWaited splits whole seconds instead of multiplying durations (durationcheck)** [#4718](https://github.com/reliant-labs/reliant/pull/4718)
+
+</Update>
+
 <Update label="v1.60.0" description="December 16, 2026">
 ### 11 new features, 25 fixes and 10 other changes
 
