@@ -33,9 +33,9 @@ func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 	require.NoError(t, err)
 
 	const cloud, cloudPath = "cloud-box", "/home/workspace/projects/greenfield"
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "laptop", UserID: chat.UserID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "laptop", UserID: chat.UserID}))
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, "laptop", project.Path, nil))
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: chat.UserID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: chat.UserID}))
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, cloud, cloudPath, nil))
 	pinned := cloud
 	chat.ActiveDaemonID = &pinned
@@ -60,7 +60,7 @@ func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 func TestGetEffectiveCheckout_NoCheckoutOnTheChatsMachineIsEmptyNotTheCreationPath(t *testing.T) {
 	repo, ctx, chat := greenfieldFixture(t)
 	launcher := New(Deps{Store: catalogpintest.Repo(t, repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: nil, Runs: nil, TaskQueue: ""})
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "bare-box", UserID: chat.UserID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "bare-box", UserID: chat.UserID}))
 	pinned := "bare-box"
 	chat.ActiveDaemonID = &pinned
 

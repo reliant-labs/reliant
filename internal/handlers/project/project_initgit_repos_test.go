@@ -55,7 +55,7 @@ func newInitGitProject(t *testing.T, repo *db.Repo, userID, projectID string) {
 	}))
 	// The checkout git init runs in: the project on one of the user's machines.
 	daemonID := "daemon-" + projectID
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: daemonID, UserID: userID, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{ID: daemonID, UserID: userID, CreatedAt: now, UpdatedAt: now}))
 	require.NoError(t, repo.UpsertProjectDaemon(context.Background(), projectID, daemonID, path, nil))
 }
 

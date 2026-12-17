@@ -24,7 +24,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -169,7 +168,7 @@ type StateDerivationDeps struct {
 // ListDaemons reports, so it tells the owner's web clients to refetch rather
 // than leaving them to poll for it.
 func NewStateDerivation(d StateDerivationDeps) (*StateDerivation, error) {
-	derivation := daemonstate.NewDerivation(d.NATS.Conn, rowreads.Of(d.DB), d.Mirror)
+	derivation := daemonstate.NewDerivation(d.NATS.Conn, d.DB, d.Mirror)
 	derivation.NotifyLifecycleApplied(d.ToolsDaemon.PublishDaemonListChanged)
 	return &StateDerivation{d: derivation}, nil
 }
@@ -455,5 +454,5 @@ type FlowHealthDeps struct {
 // NewFlowHealth builds the handler; its compose method serves it on the probe
 // surface.
 func NewFlowHealth(d FlowHealthDeps) (*FlowHealth, error) {
-	return &FlowHealth{Handler: servergateway.FlowHealthHandler(rowreads.Of(d.DB), d.ToolsDaemon)}, nil
+	return &FlowHealth{Handler: servergateway.FlowHealthHandler(d.DB, d.ToolsDaemon)}, nil
 }
