@@ -89,6 +89,6 @@ type unwiredReceipts struct{}
 func (unwiredReceipts) TriggerDeliveryEvent(context.Context, string, string, string) (*core.TriggerEvent, error) {
 	return nil, errReceiptUnwired
 }
-func (unwiredReceipts) RecordDeliveryTriggerEvent(context.Context, string, string, *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
+func (unwiredReceipts) RecordDeliveryTriggerEvent(context.Context, string, string, *core.TriggerEvent, core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
 	return nil, false, errReceiptUnwired
 }

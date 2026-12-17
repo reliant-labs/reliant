@@ -57,8 +57,19 @@ func (s ReceiptStores) TriggerDeliveryEvent(ctx context.Context, id, triggerID, 
 	return s.deliveries.LoadDeliveryTriggerEvent(ctx, id, triggerID, userID)
 }
 
-func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
-	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event)
+func (s ReceiptStores) RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.deliveries.RecordDeliveryTriggerEvent(ctx, id, token, event, adm)
+}
+
+// AdmissionStores is the generated event store behind Intake's
+// AdmissionStore: an arrived event's insert under its declaration's dedupe
+// window and rate limit.
+type AdmissionStores struct {
+	events store.TriggerEventExtStore
+}
+
+func (s AdmissionStores) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	return s.events.AdmitTriggerEvent(ctx, ev, adm)
 }
 
 // TriggerStores is the generated trigger store behind the whole-table reads
@@ -112,6 +123,7 @@ type Stores struct {
 	CapacityStores
 	EventStores
 	ReceiptStores
+	AdmissionStores
 	TriggerStores
 	rowreads.Reads
 	rowreads.Workflows
@@ -131,10 +143,11 @@ func NewStores(repo *db.Repo) Stores {
 			registrations: store.NewTriggerRegistrationExtStore(orm),
 			workflows:     store.NewWorkflowExtStore(orm),
 		},
-		ReceiptStores: ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
-		TriggerStores: TriggerStores{triggers: store.NewTriggerExtStore(orm)},
-		Reads:         rowreads.Of(repo),
-		Workflows:     rowreads.WorkflowsOf(repo),
+		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
+		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(orm)},
+		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(orm)},
+		Reads:           rowreads.Of(repo),
+		Workflows:       rowreads.WorkflowsOf(repo),
 	}
 }
 
@@ -147,4 +160,5 @@ var (
 	_ ProjectionStore = Stores{}
 	_ AlertingStore   = Stores{}
 	_ ReceiptStore    = ReceiptStores{}
+	_ AdmissionStore  = AdmissionStores{}
 )

@@ -76,9 +76,12 @@ type Declaration struct {
 	// Prompt is the declaration's prompt template over `trigger`; empty when
 	// every activation writes its own (see SeedPrompt).
 	Prompt string
-	// DedupeKey and DedupeWindow are a webhook declaration's dedupe settings
-	// (see triggerspec.CompileDedupe); empty means the receiver's default key.
+	// DedupeKey and DedupeWindow are a webhook or integration declaration's
+	// dedupe settings (see triggerspec.CompileDedupe); empty means the
+	// receiver's default key.
 	DedupeKey, DedupeWindow string
+	// RateLimit is the declared rate_limit, nil for none.
+	RateLimit *triggerspec.RateLimit
 	// OriginFilter is the declared origin_filter, "" for the default
 	// (triggerspec.DefaultOriginFilter). It is evaluated before Filter.
 	OriginFilter string
@@ -254,12 +257,20 @@ func DeclarationIn(wf *reliantv1.Workflow, t *core.Trigger) (*Declaration, error
 	}
 	dedupeKey, dedupeWindow := strings.TrimSpace(wt.GetDedupeKey()), strings.TrimSpace(wt.GetDedupeWindow())
 	if dedupeKey != "" || dedupeWindow != "" {
-		if src.Kind != core.TriggerKindWebhook {
-			return nil, broken("dedupe_key applies to webhook triggers only; " + kindNoun(src.Kind) + " triggers dedupe by their own event id")
+		if !triggerspec.DedupeKeyApplies(src.Kind) {
+			return nil, broken("dedupe_key applies to webhook and integration triggers only; " + kindNoun(src.Kind) + " triggers dedupe by their own event id")
 		}
 		if err := triggerspec.CompileDedupe(dedupeKey, dedupeWindow); err != nil {
 			return nil, broken("the declaration's " + err.Error())
 		}
+	}
+
+	rateLimit, err := triggerspec.ParseRateLimit(wt.GetRateLimit())
+	if err != nil {
+		return nil, broken("the declaration's " + err.Error())
+	}
+	if rateLimit != nil && !src.Kind.IsEventDriven() {
+		return nil, broken("rate_limit applies to event-driven triggers; a schedule's overlap policy governs its fires")
 	}
 
 	originFilter := strings.TrimSpace(wt.GetOriginFilter())
@@ -285,7 +296,7 @@ func DeclarationIn(wf *reliantv1.Workflow, t *core.Trigger) (*Declaration, error
 		}
 	}
 	return &Declaration{Name: name, Source: src, Filter: filter, Inputs: wt.GetInputs(), Prompt: prompt,
-		DedupeKey: dedupeKey, DedupeWindow: dedupeWindow, OriginFilter: originFilter, WorkflowInputs: wf.GetInputs()}, nil
+		DedupeKey: dedupeKey, DedupeWindow: dedupeWindow, RateLimit: rateLimit, OriginFilter: originFilter, WorkflowInputs: wf.GetInputs()}, nil
 }
 
 // ActivationScope is everything a trigger expression of t reads: the event's

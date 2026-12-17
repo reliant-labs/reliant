@@ -147,7 +147,7 @@ func newJudgeFixture(t *testing.T) *judgeFixture {
 		}))
 		_, err := f.env.Repo.CreateThread(ctx, &core.Thread{ID: c.id + "-main", ChatID: c.id, Origin: core.ThreadOriginMain, CreatedAt: f.base})
 		require.NoError(t, err)
-		_, err = f.env.Repo.CreateContextWindow(ctx, &core.ContextWindow{ID: c.id + "-cw", ThreadID: c.id + "-main", CreatedAt: f.base})
+		_, err = store.InsertContextWindow(ctx, f.env.Repo.ORM(), &core.ContextWindow{ID: c.id + "-cw", ThreadID: c.id + "-main", CreatedAt: f.base})
 		require.NoError(t, err)
 		if c.shared {
 			require.NoError(t, f.env.Repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
