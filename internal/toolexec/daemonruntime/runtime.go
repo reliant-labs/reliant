@@ -2972,6 +2972,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	scenarios, scenarioBytes := indexScenarios(definitions)
 	skills, skillBytes := indexSkills(projectPath)
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
+	fileMemories, fileMemoriesBytes := collectFileMemories(projectPath)
 	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
 	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
@@ -2992,6 +2993,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		scenarioBytes,
 		skillBytes,
 		repoMemoriesBytes,
+		fileMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
 		forgeVersion,
@@ -3019,6 +3021,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
 		IsGitRepo:       isGitRepo,
+		FileMemories:    fileMemories,
 	}
 	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
 	return snapshot, nil

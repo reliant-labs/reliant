@@ -429,22 +429,147 @@ func memoryDuplicateOf(ctx context.Context, db orm.Context, it *MemoryItem) (str
 			return "", fmt.Errorf("memory idempotency lookup: %w", err)
 		}
 	}
+	id, err := liveMemoryDuplicate(ctx, db, it, false)
+	if err != nil {
+		return "", err
+	}
+	if id == "" {
+		return "", svcerr.AlreadyExists("a memory with this id already exists")
+	}
+	return id, nil
+}
+
+// liveMemoryDuplicate is the live row with it's dedupe key (the
+// memory_items_dedupe index's columns), "" for none; unexpiredOnly skips one
+// whose expiry has passed.
+func liveMemoryDuplicate(ctx context.Context, db orm.Context, it *MemoryItem, unexpiredOnly bool) (string, error) {
 	ns := "general"
 	if it.Namespace != nil {
 		ns = *it.Namespace
 	}
-	err := db.QueryRow(ctx, `SELECT id FROM memory_items
+	text := `SELECT id FROM memory_items
 WHERE owner_user_id = $1 AND scope = $2 AND namespace = $3 AND COALESCE(project_id, '') = $4
   AND COALESCE(repo_key, '') = $5 AND COALESCE(org_id, '') = $6 AND content_hash = $7
-  AND status IN ('candidate', 'active')`,
+  AND status IN ('candidate', 'active')`
+	if unexpiredOnly {
+		text += ` AND (expires_at IS NULL OR expires_at > now())`
+	}
+	var id string
+	err := db.QueryRow(ctx, text,
 		it.OwnerUserID, it.Scope, ns, deref(it.ProjectID), deref(it.RepoKey), deref(it.OrgID), it.ContentHash).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", svcerr.AlreadyExists("a memory with this id already exists")
-		}
 		return "", fmt.Errorf("memory dedupe lookup: %w", err)
 	}
 	return id, nil
+}
+
+// MemoryImportOutcome is what ImportMemoryItem did with one imported fact.
+type MemoryImportOutcome int
+
+// The outcomes of an import.
+const (
+	// MemoryImportUnchanged: the fact is already known as written, or the
+	// person ended or edited the version imported from this content.
+	MemoryImportUnchanged MemoryImportOutcome = iota
+	// MemoryImportInserted: a new fact.
+	MemoryImportInserted
+	// MemoryImportSuperseded: the source changed, and its new version
+	// superseded the live fact imported from it.
+	MemoryImportSuperseded
+)
+
+// ImportMemoryItem writes a fact imported from an outside source named by
+// w.Item.LegacyRef (memory.ImportFiles: an agent's memory file). It is
+// idempotent per source, under a lock on (owner, legacy_ref):
+//
+//   - The newest row imported from the source, in any status, holding the same
+//     content and scope keys: nothing is written. An unchanged file never
+//     resurrects a fact its person retired or edited, nor renews an expired
+//     one.
+//   - Different content while that row is live: the new version supersedes
+//     it, in this transaction.
+//   - Otherwise (no row, or an ended one): the fact is inserted, unless the
+//     same content is already live and unexpired for its author, which is
+//     then left as it is.
+func ImportMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadScope, w MemoryWrite) (*MemoryItem, MemoryImportOutcome, error) {
+	if w.Item == nil || w.Item.LegacyRef == nil || *w.Item.LegacyRef == "" {
+		return nil, 0, svcerr.InvalidArgument("memory: an import names its source")
+	}
+	if err := memoryScopeAdmits(scope, w.Item); err != nil {
+		return nil, 0, err
+	}
+	it := w.Item
+	var out *MemoryItem
+	var outcome MemoryImportOutcome
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+			"memory-import:"+it.OwnerUserID+":"+*it.LegacyRef); err != nil {
+			return fmt.Errorf("lock memory import: %w", err)
+		}
+		q := &memQ{}
+		text := "SELECT " + columnsOf[MemoryItem]("m") + " FROM memory_items m WHERE m.owner_user_id = " + q.arg(it.OwnerUserID) +
+			" AND m.legacy_ref = " + q.arg(*it.LegacyRef) + " AND " + memoryScopePredicate(scope, q) +
+			" ORDER BY (m.status IN ('candidate', 'active')) DESC, m.created_at DESC, m.id DESC LIMIT 1"
+		var rows []*MemoryItem
+		if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("memory import lookup: %w", err)
+		}
+		var prev *MemoryItem
+		if len(rows) > 0 {
+			prev = rows[0]
+		}
+		switch {
+		case prev != nil && sameImportedFact(prev, it):
+			out, outcome = prev, MemoryImportUnchanged
+			return nil
+		case prev != nil && (prev.Status == MemoryStatusCandidate || prev.Status == MemoryStatusActive):
+			if _, err := db.Exec(ctx, `UPDATE memory_items SET status = 'superseded', retired_at = now(), updated_at = now() WHERE id = $1`, prev.ID); err != nil {
+				return fmt.Errorf("supersede imported memory: %w", err)
+			}
+			stored, _, err := insertMemoryItemTx(ctx, db, scope, w)
+			if err != nil {
+				return err
+			}
+			if _, err := db.Exec(ctx, `UPDATE memory_items SET superseded_by = $2 WHERE id = $1`, prev.ID, stored.ID); err != nil {
+				return fmt.Errorf("link memory successor: %w", err)
+			}
+			out, outcome = stored, MemoryImportSuperseded
+			return nil
+		}
+		dup, err := liveMemoryDuplicate(ctx, db, it, true)
+		if err != nil {
+			return err
+		}
+		if dup != "" {
+			out, err = GetMemoryItemScoped(ctx, db, scope, dup)
+			outcome = MemoryImportUnchanged
+			return err
+		}
+		stored, deduped, err := insertMemoryItemTx(ctx, db, scope, w)
+		if err != nil {
+			return err
+		}
+		out, outcome = stored, MemoryImportInserted
+		if deduped {
+			outcome = MemoryImportUnchanged
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return out, outcome, nil
+}
+
+// sameImportedFact is whether an imported row already says what it would:
+// the same content, kind and scope keys.
+func sameImportedFact(a, b *MemoryItem) bool {
+	return a.ContentHash == b.ContentHash && a.Kind == b.Kind && a.Scope == b.Scope &&
+		deref(a.Namespace) == deref(b.Namespace) && deref(a.ProjectID) == deref(b.ProjectID) &&
+		deref(a.RepoKey) == deref(b.RepoKey) && deref(a.OrgID) == deref(b.OrgID)
 }
 
 func insertMemorySource(ctx context.Context, db orm.Context, src *MemorySource) error {

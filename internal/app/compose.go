@@ -280,6 +280,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
+		Memories:        g.Memory(),
 	})
 }
 
@@ -2868,8 +2869,8 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 }
 
 // newMemory constructs the memory package (internal/memory): Reliant's
-// scoped memory store. It is unwired: nothing calls it yet;
-// the memory RPC, the agent tools and the daily brief bind to it.
+// scoped memory store. The memory RPC and the daemon gateway's import of
+// agents' memory files bind to it; the agent tools and the daily brief will.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,

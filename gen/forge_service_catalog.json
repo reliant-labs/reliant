@@ -594,7 +594,9 @@
         "FlowHealth",
         "JetStream",
         "ManagedReconciler",
+        "Memory",
         "NATSConn",
+        "ORM",
         "OrgPolicyResolver",
         "OrgResolver",
         "Pprof",
@@ -78163,6 +78165,21 @@
               "kind": "uint64"
             }
           ],
+          "reliant.v1.FileMemory": [
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "content",
+              "kind": "bytes"
+            },
+            {
+              "name": "origin",
+              "kind": "enum",
+              "type_name": "reliant.v1.FileMemoryOrigin"
+            }
+          ],
           "reliant.v1.FileSystemChanged": [
             {
               "name": "project_path",
@@ -78793,6 +78810,12 @@
               "name": "forge_apps",
               "kind": "message",
               "type_name": "reliant.v1.SyncedForgeApps"
+            },
+            {
+              "name": "file_memories",
+              "kind": "message",
+              "type_name": "reliant.v1.FileMemory",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectDiscovery": [
@@ -79456,6 +79479,7 @@
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskVolume": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.FileMemory": "reliant/v1/tools_daemon.proto",
           "reliant.v1.FileSystemChanged": "reliant/v1/tools_daemon.proto",
           "reliant.v1.GatewayDrain": "reliant/v1/tools_daemon.proto",
           "reliant.v1.GatewayHello": "reliant/v1/tools_daemon.proto",
@@ -79531,6 +79555,11 @@
             "FILE_CHANGE_TYPE_UPDATED",
             "FILE_CHANGE_TYPE_DELETED"
           ],
+          "reliant.v1.FileMemoryOrigin": [
+            "FILE_MEMORY_ORIGIN_UNSPECIFIED",
+            "FILE_MEMORY_ORIGIN_PROJECT",
+            "FILE_MEMORY_ORIGIN_HOME"
+          ],
           "reliant.v1.MachineHealthState": [
             "MACHINE_HEALTH_STATE_UNSPECIFIED",
             "MACHINE_HEALTH_STATE_OK",
@@ -79571,6 +79600,11 @@
             2,
             3
           ],
+          "reliant.v1.FileMemoryOrigin": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.MachineHealthState": [
             0,
             1,
@@ -79602,6 +79636,10 @@
           "reliant.v1.FileChangeType": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "FileChangeType"
+          },
+          "reliant.v1.FileMemoryOrigin": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "FileMemoryOrigin"
           },
           "reliant.v1.MachineHealthState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -99672,6 +99710,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "Memories",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.FileMemoryImporter",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
       ],
       "resolution": "composition_expression"
     },

@@ -103,6 +103,11 @@ type Deps struct {
 	// daemon counts as unknown.
 	// forge:optional-dep
 	Releases LatestReleases
+	// Memories imports the agent-written memory files a snapshot carries
+	// into the memory store (FileMemoryImporter, deps.go). Without it they
+	// are not imported.
+	// forge:optional-dep
+	Memories FileMemoryImporter
 }
 
 // ToolResultPublisher publishes a tool result to the worker waiting for it.

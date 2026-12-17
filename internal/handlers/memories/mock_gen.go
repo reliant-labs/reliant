@@ -64,7 +64,7 @@ func (m *MockChatRows) GetChatRowCalls() []MockChatRowsGetChatRowCall {
 var _ ChatRows = (*MockChatRows)(nil)
 
 // forge:section MockService
-// forge:hash=555377cb6b3c57ad96bf6dcee9b3a451e242effd0aac82a5db39a9fb4adc374f
+// forge:hash=06c0d7989c7e28a28f3c9d7173054e1ae478e55760c694faf8b4a7cb31f39fea
 
 // MockService is a test mock for the memory.Service interface.
 //
@@ -75,6 +75,7 @@ var _ ChatRows = (*MockChatRows)(nil)
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
+	ImportFilesFunc          func(context.Context, memory.ImportRequest) (*memory.ImportResult, error)
 	ListReviewCandidatesFunc func(context.Context, memory.ReviewRequest) (*memory.ReviewSet, error)
 	ResolveReviewFunc        func(context.Context, memory.ResolveReviewRequest) (*memory.ResolveReviewResult, error)
 	MarkReviewShownFunc      func(context.Context, string, memory.Date) error
@@ -83,6 +84,15 @@ type MockService struct {
 	ListMemoriesFunc         func(context.Context, memory.ListRequest) (*memory.ListResult, error)
 	RememberFunc             func(context.Context, memory.RememberRequest) (*memory.Memory, error)
 	ReviseFunc               func(context.Context, memory.ReviseRequest) (*memory.Memory, error)
+}
+
+// ImportFiles records the call and delegates to ImportFilesFunc when set.
+func (m *MockService) ImportFiles(ctx context.Context, req memory.ImportRequest) (*memory.ImportResult, error) {
+	m.Recorder.Record("ImportFiles", ctx, req)
+	if m.ImportFilesFunc != nil {
+		return m.ImportFilesFunc(ctx, req)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ImportFiles")
 }
 
 // ListReviewCandidates records the call and delegates to ListReviewCandidatesFunc when set.
@@ -155,6 +165,26 @@ func (m *MockService) Revise(ctx context.Context, req memory.ReviseRequest) (*me
 		return m.ReviseFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockService", "Revise")
+}
+
+// MockServiceImportFilesCall is one recorded call of MockService.ImportFiles, one
+// field per parameter.
+type MockServiceImportFilesCall struct {
+	Ctx context.Context
+	Req memory.ImportRequest
+}
+
+// ImportFilesCalls returns every recorded ImportFiles call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ImportFiles").
+func (m *MockService) ImportFilesCalls() []MockServiceImportFilesCall {
+	var out []MockServiceImportFilesCall
+	for _, c := range m.Recorder.Calls("ImportFiles") {
+		var r MockServiceImportFilesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(memory.ImportRequest)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockServiceListReviewCandidatesCall is one recorded call of MockService.ListReviewCandidates, one
