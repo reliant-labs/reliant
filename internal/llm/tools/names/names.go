@@ -398,9 +398,9 @@ var AllToolTags = []string{
 // package holds the two equal; if it fails, node_exposure.go is authoritative.
 var NodeExposedToolNames = []string{
 	ToolAckGtmCrmSync, ToolClaimGtmWork, ToolFilterNewGtmProspects, ToolFilterNewGtmSignals, ToolFinishGtmWork, ToolGenerateImage, ToolGetGtmDraftingBrief, ToolGetGtmEventFinderConfig,
-	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmEvents, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolMarkGtmSignalsDigested, ToolNotify,
+	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmEvents, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolListRuns, ToolMarkGtmSignalsDigested, ToolNotify,
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvent, ToolSaveGtmEvents, ToolSaveGtmSignals,
-	ToolSendToRun, ToolStopChangeArm,
+	ToolSendToRun, ToolStartRun, ToolStopChangeArm,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

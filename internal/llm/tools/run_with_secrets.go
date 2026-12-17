@@ -760,6 +760,7 @@ func (t *runWithSecretsTypedTool) Execute(ctx *rctx.ToolContext, p RunWithSecret
 		ChatID:      ctx.ChatID,
 		ThreadID:    ctx.Thread,
 		CPUWeight:   ctx.CPUWeight,
+		CPUTier:     ctx.CPUTier,
 		SecretEnv:   env,
 	})
 	if err != nil {

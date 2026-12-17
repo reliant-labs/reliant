@@ -225,7 +225,6 @@ func (s *SpawnLimitsSuite) TestConcurrentAdmissions_ShareOneSlot_AndAFailedDispa
 		}
 		done := workflow.NewWaitGroup(ctx)
 		for _, w := range []struct{ parent, id string }{{"worker-1", "a"}, {"worker-2", "b"}, {"worker-3", "c"}} {
-			w := w
 			done.Add(1)
 			workflow.Go(ctx, func(gCtx workflow.Context) {
 				defer done.Done()

@@ -732,7 +732,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=658aed512215452da96609982c014d83d7ab792828247f0c941af8fd1ceaf3ad
+# forge:hash=c71c12f30ff89f1500cef33ba2cead3aaa155ec161d8474d007a696afb1b321c
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -804,6 +804,8 @@ schema DaemonConfig:
     commands_memory_high: str = ""
     # memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as large
     daemon_memory_min: str = ""
+    # CPU tiers of the daemon's commands and the cpu.weight of each: off (unset), on (release=10000,gate=2500,pr=600,automation=200,chat=100,default=100), or <tier>=<weight>,...
+    cpu_tiers: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
     # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
@@ -873,7 +875,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=c48c75629b3feac8de548635fbfd024f43e5ea37ad2ddd8001ec633f1a846c33
+        # forge:hash=072de2cb17de0309817be9088fd77cecdf1b47d862aee8e86070bf94743f8952
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -909,6 +911,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
         "RELIANT_COMMANDS_MEMORY_HIGH" = c.commands_memory_high
         "RELIANT_DAEMON_MEMORY_MIN" = c.daemon_memory_min
+        "RELIANT_CPU_TIERS" = c.cpu_tiers
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
         "RELIANT_GO_TREE_CACHE" = c.go_tree_cache

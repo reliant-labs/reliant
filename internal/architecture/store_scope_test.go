@@ -333,7 +333,6 @@ func TestStoreScopeGuardSelfCheck(t *testing.T) {
 		{"constant is free", "var _ = store.LLMPurposeChat", nil, ""},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fset := token.NewFileSet()

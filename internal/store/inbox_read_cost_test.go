@@ -106,6 +106,7 @@ func TestInboxTriggerFiringReadsBindTheirValues(t *testing.T) {
 
 	rows, err := env.SQL.QueryContext(ctx, `SELECT statement FROM pg_prepared_statements WHERE strpos(statement, $1) > 0`, both)
 	require.NoError(t, err)
+	defer rows.Close()
 	var statements []string
 	for rows.Next() {
 		var s string
@@ -113,7 +114,6 @@ func TestInboxTriggerFiringReadsBindTheirValues(t *testing.T) {
 		statements = append(statements, s)
 	}
 	require.NoError(t, rows.Err())
-	require.NoError(t, rows.Close())
 
 	require.Len(t, statements, 2, "one prepared statement per read for every call, got:\n%s", strings.Join(statements, "\n---\n"))
 	require.NotEqual(t, strings.Contains(statements[0], sinceOnly), strings.Contains(statements[1], sinceOnly), "one of each read")
