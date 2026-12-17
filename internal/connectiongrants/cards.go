@@ -33,7 +33,7 @@ const cardValueLimit = 240
 // The request is locked and found pending in the transaction that creates the
 // card, so a request decided meanwhile never gets a card that nothing closes.
 func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *core.ConnectionGrantRequest, chat *core.Chat, runID string) error {
-	if s.deps.Cards == nil || s.deps.Approvals == nil || chat == nil {
+	if s.deps.Cards == nil || s.deps.ApprovalWrites == nil || s.deps.Approvals == nil || chat == nil {
 		return nil
 	}
 	entity := core.ConnectionGrantCardEntityPrefix + req.ID
@@ -77,7 +77,7 @@ func (s *Service) raiseCard(ctx context.Context, conn *core.Connection, req *cor
 		if existing, err := s.deps.Approvals.GetApprovalByEntityID(ctx, entity); err != nil || existing != nil {
 			return err
 		}
-		if err := s.deps.Cards.CreateApproval(ctx, card); err != nil {
+		if err := s.deps.ApprovalWrites.CreateApproval(ctx, card); err != nil {
 			return fmt.Errorf("create the access request card: %w", err)
 		}
 		if err := s.deps.Cards.UpdateChatUnread(ctx, chat.ID, true, "approval_required"); err != nil {
@@ -122,7 +122,7 @@ func (s *Service) announce(ctx context.Context, card *core.Approval, status, rea
 // request is in, in the caller's transaction. outcome is "approved",
 // "denied" or "stale"; a stale request closes its card as denied, saying why.
 func (s *Service) closeCard(ctx context.Context, req *core.ConnectionGrantRequest, outcome, by string) error {
-	if s.deps.Cards == nil || s.deps.Approvals == nil || req == nil {
+	if s.deps.Cards == nil || s.deps.ApprovalWrites == nil || s.deps.Approvals == nil || req == nil {
 		return nil
 	}
 	card, err := s.deps.Approvals.GetApprovalByEntityID(ctx, core.ConnectionGrantCardEntityPrefix+req.ID)
@@ -151,7 +151,7 @@ func (s *Service) closeCard(ctx context.Context, req *core.ConnectionGrantReques
 		return err
 	}
 	metadata := string(raw)
-	if err := s.deps.Cards.UpdateApprovalStatus(ctx, card.ID, int32(status), reason, nil, &metadata); err != nil {
+	if err := s.deps.ApprovalWrites.UpdateApprovalStatus(ctx, card.ID, int32(status), reason, nil, &metadata); err != nil {
 		return fmt.Errorf("close the access request card: %w", err)
 	}
 	card.Metadata, card.Status = &metadata, int32(status)
