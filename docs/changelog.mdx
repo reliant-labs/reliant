@@ -13,6 +13,27 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.63.0" description="December 17, 2026">
+### 2 new features and 6 other changes
+
+Every pull request merged since v1.62.0 (set v1.61.0-rc.1, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **workflow: daily brief built-in workflow** [#4719](https://github.com/reliant-labs/reliant/pull/4719)
+- **memory: reliant.v1.MemoryService over the memory store (memory PR2)** [#4727](https://github.com/reliant-labs/reliant/pull/4727)
+
+#### Changed
+
+- **release-gate: every lint, build and install check runs after the first failure, so one gate round names every cause** [#4723](https://github.com/reliant-labs/reliant/pull/4723)
+- **quarantine flaky TestResolveDataDir_AllFourCommandsAgree (cmd/reliant/cmd)** [#4730](https://github.com/reliant-labs/reliant/pull/4730)
+- **gates: record the lint, static, build and vet lanes of the release and merge gates as forge test lanes** [#4634](https://github.com/reliant-labs/reliant/pull/4634)
+- **db: workflow row reads and activity-announcing workflow writes leave the facade; callers use rowreads.Workflows over internal/workflowwrite** [#4700](https://github.com/reliant-labs/reliant/pull/4700)
+- **release-gate: run build:web:verify uncoloured in test-release-gate-steps.sh** [#4746](https://github.com/reliant-labs/reliant/pull/4746)
+- **refactor(db): the machine-registry methods leave the facade; callers use rowreads over the generated daemon and attachment stores (#4678)** [#4699](https://github.com/reliant-labs/reliant/pull/4699)
+
+</Update>
+
 <Update label="v1.60.0" description="December 16, 2026">
 ### 11 new features, 25 fixes and 10 other changes
 
