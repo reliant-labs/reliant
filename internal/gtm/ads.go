@@ -548,6 +548,7 @@ func personOnlyAdmin(action string) error {
 // lets mark change the rows. It returns the ad and the press.
 func (s *service) beginPress(ctx context.Context, actor Actor, in AdPressInput, kind AdPressKind, hold AdStatus,
 	mark func(ctx context.Context, row *store.GtmAdSpec, item *store.GtmItem, press *AdPress) error,
+	run *adspec.Observed,
 ) (*store.GtmAdSpec, *AdPress, string, error) {
 	if err := firstErr(checkID("id", in.AdID), checkLen("expected_hash", in.ExpectedHash, 1, 128)); err != nil {
 		return nil, nil, "", err
@@ -598,10 +599,23 @@ func (s *service) beginPress(ctx context.Context, actor Actor, in AdPressInput, 
 			return err
 		}
 		actionID = ulid.Make().String()
-		return s.store.InsertAdAction(ctx, &store.GtmAdAction{
+		action := &store.GtmAdAction{
 			ID: actionID, OrgID: actor.OrgID, AdID: row.ID, Kind: string(kind), Calls: calls,
 			ArgsHash: press.Hash, DecidedBy: actor.UserID, DecidedAt: s.now(),
-		})
+		}
+		if run != nil {
+			if run.HasDaily {
+				action.DailyMinor = run.DailyMinor
+			}
+			if run.HasLifetime {
+				action.LifetimeMinor = run.LifetimeMinor
+			}
+			if run.HasEnd {
+				end := run.EndsOn
+				action.EndsOn = &end
+			}
+		}
+		return s.store.InsertAdAction(ctx, action)
 	})
 	if err != nil {
 		return nil, nil, "", err
@@ -706,7 +720,7 @@ func (s *service) CreateAdPaused(ctx context.Context, actor Actor, in AdPressInp
 			// The item's revision moved: the spec hash bound the one shown,
 			// which the press was checked against above.
 			return nil
-		})
+		}, nil)
 	if err != nil {
 		return Ad{}, err
 	}
@@ -784,6 +798,47 @@ func overCaps(obs adspec.Observed, row *store.GtmAdSpec) bool {
 	return (obs.HasDaily && obs.DailyMinor > row.DailyCapMinor) || (obs.HasLifetime && obs.LifetimeMinor > row.LifetimeCapMinor)
 }
 
+// adRunsBound is the most an ad's earlier runs could have spent, from the
+// budgets each Activate recorded as the platform reported them: a run's
+// lifetime budget, or its daily budget for every day from the day it was
+// pressed through the day it ended, no later than its end date. A run ends
+// at the next pause the platform confirmed, or at the next Activate (whose
+// read-back found it paused), or else today. Days count whole at both ends
+// and an Activate the platform refused counts too, so a run is never
+// undercounted.
+func adRunsBound(actions []*store.GtmAdAction, today time.Time) int64 {
+	day := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+	var total int64
+	for i, a := range actions {
+		if AdPressKind(a.Kind) != AdPressActivate {
+			continue
+		}
+		start, end := day(a.DecidedAt.UTC()), day(today.UTC())
+		for _, next := range actions[i+1:] {
+			if AdPressKind(next.Kind) == AdPressActivate {
+				end = day(next.DecidedAt.UTC())
+				break
+			}
+			if AdPressKind(next.Kind) == AdPressPause && next.FinishedAt != nil && next.Error == "" {
+				end = day(next.FinishedAt.UTC())
+				break
+			}
+		}
+		if a.EndsOn != nil && day(a.EndsOn.UTC()).Before(end) {
+			end = day(a.EndsOn.UTC())
+		}
+		var run int64
+		if days := int64(end.Sub(start)/(24*time.Hour)) + 1; days > 0 && a.DailyMinor > 0 {
+			run = a.DailyMinor * days
+		}
+		if a.LifetimeMinor > 0 && (run == 0 || a.LifetimeMinor < run) {
+			run = a.LifetimeMinor
+		}
+		total += run
+	}
+	return total
+}
+
 // readBack reads the campaign back; errText says why it could not.
 func (s *service) readBack(ctx context.Context, actor Actor, row *store.GtmAdSpec, campaignID string) (adspec.Observed, string, string) {
 	p, _ := AdPlatform(row.Platform).Spec()
@@ -845,15 +900,12 @@ func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) 
 	case overCaps(obs, current):
 		return Ad{}, adRefused(name + " reports a budget above the ad's caps, so it was not started: fix the budget in " + name + ".")
 	}
-	firstActive, err := s.store.FirstAdActivation(ctx, actor.OrgID, current.ID)
+	actions, err := s.store.ListAdActions(ctx, actor.OrgID, current.ID)
 	if err != nil {
 		return Ad{}, err
 	}
-	var since time.Time
-	if firstActive != nil {
-		since = *firstActive
-	}
-	if reason := adspec.ActivationBound(p, obs, s.today(), since, current.DailyCapMinor, current.LifetimeCapMinor, spend[current.ID].SpendMinor); reason != "" {
+	spent := max(spend[current.ID].SpendMinor, adRunsBound(actions, s.today()))
+	if reason := adspec.ActivationBound(p, obs, s.today(), current.DailyCapMinor, current.LifetimeCapMinor, spent); reason != "" {
 		return Ad{}, adRefused(name + "'s campaign was not started: " + reason + ".")
 	}
 	row, press, actionID, err := s.beginPress(ctx, actor, in, AdPressActivate, AdUpdating,
@@ -875,7 +927,7 @@ func (s *service) ActivateAd(ctx context.Context, actor Actor, in AdPressInput) 
 			row.AutoPauseHash = autoPauseHash(row, action, args)
 			row.AutoPauseUsedAt = nil
 			return nil
-		})
+		}, &obs)
 	if err != nil {
 		return Ad{}, err
 	}
@@ -956,7 +1008,7 @@ func (s *service) PauseAd(ctx context.Context, actor Actor, in AdPressInput) (Ad
 		func(_ context.Context, row *store.GtmAdSpec, _ *store.GtmItem, _ *AdPress) error {
 			prev = AdStatus(row.Status)
 			return nil
-		})
+		}, nil)
 	if err != nil {
 		return Ad{}, err
 	}

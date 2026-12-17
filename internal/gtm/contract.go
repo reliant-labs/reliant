@@ -1163,9 +1163,8 @@ type Store interface {
 	InsertAdAction(ctx context.Context, row *store.GtmAdAction) error
 	// FinishAdAction records what the platform answered.
 	FinishAdAction(ctx context.Context, orgID, id, result, errText string, at time.Time) error
-	// FirstAdActivation is when a person first pressed Activate on the ad
-	// (whatever the platform answered), or nil when nobody has.
-	FirstAdActivation(ctx context.Context, orgID, adID string) (*time.Time, error)
+	// ListAdActions returns every action recorded on the ad, oldest first.
+	ListAdActions(ctx context.Context, orgID, adID string) ([]*store.GtmAdAction, error)
 	// UpsertAdResults writes one ad's days, replacing the days it names.
 	UpsertAdResults(ctx context.Context, rows []*store.GtmAdResult) error
 	// AdSpendTotals sums each named ad's results over days in [from, to)

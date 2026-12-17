@@ -93,22 +93,26 @@ func SpendBoundBlock(p Platform, dailyMinor, lifetimeMinor int64, hasEndDate boo
 
 // ActivationBound says why a paused campaign, as its read-back obs shows
 // it, may not be started today, or "" when the platform itself holds it to
-// the caps: a lifetime budget (within the lifetime cap: the caller's
-// check), or a daily budget times the days the platform could run it to the
-// end date it reports; and a lifetime-only budget within the daily cap. It
-// reads the platform's own budget and end date, never the draft's, so a
-// budget raised or an end date removed or moved on the platform is caught.
-//
-// The days are counted twice, and both must fit: from today, within what
-// the lifetime cap leaves after spentMinor (the synced spend); and from
-// firstActive (the day a person first started it; zero when never), within
-// the whole lifetime cap, so a restart is bounded even when no results were
-// synced.
-func ActivationBound(p Platform, obs Observed, today, firstActive time.Time, dailyCapMinor, lifetimeCapMinor, spentMinor int64) string {
+// the caps. It reads the platform's own budget and end date, never the
+// draft's, so a budget raised or an end date removed or moved on the
+// platform is caught. spentMinor is the most the campaign may already have
+// spent (its earlier runs' bound, or its synced spend when that is more);
+// what the lifetime cap leaves after it must hold this run: a lifetime
+// budget within it, or a daily budget times the days from today to the end
+// date the platform reports. A lifetime-only budget must also be within the
+// daily cap, since all of it could be spent in one day. Each budget against
+// its own cap is the caller's check.
+func ActivationBound(p Platform, obs Observed, today time.Time, dailyCapMinor, lifetimeCapMinor, spentMinor int64) string {
+	left := max(lifetimeCapMinor-spentMinor, 0)
 	switch {
 	case !obs.HasDaily && obs.HasLifetime && obs.LifetimeMinor > dailyCapMinor:
 		return fmt.Sprintf("its lifetime-only budget of %d is above the daily cap %d, and all of it could be spent in one day", obs.LifetimeMinor, dailyCapMinor)
-	case !obs.HasDaily || obs.HasLifetime:
+	case obs.HasLifetime:
+		if obs.LifetimeMinor > left {
+			return fmt.Sprintf("its lifetime budget of %d is more than the %d the lifetime cap leaves after what its earlier runs could have spent", obs.LifetimeMinor, left)
+		}
+		return ""
+	case !obs.HasDaily:
 		return ""
 	case !EnforcesEndDate(p):
 		return "it has a daily budget and no lifetime budget, and " + p.DisplayName() + " enforces no end date Reliant can check, so nothing on the platform holds it to the lifetime cap"
@@ -119,18 +123,9 @@ func ActivationBound(p Platform, obs Observed, today, firstActive time.Time, dai
 	if obs.EndsOn.Before(today) {
 		return "it ended on " + obs.EndsOn.Format(dateLayout) + " on " + p.DisplayName()
 	}
-	fits := func(from time.Time, allowance int64) (int64, bool) {
-		days := int64(obs.EndsOn.Sub(dateOf(from))/(24*time.Hour)) + 1
-		return days, obs.DailyMinor <= allowance/days && obs.DailyMinor*days <= allowance
-	}
-	left := max(lifetimeCapMinor-spentMinor, 0)
-	if days, ok := fits(today, left); !ok {
-		return fmt.Sprintf("its daily budget of %d for the %d days to its end on %s is more than the %d the lifetime cap leaves", obs.DailyMinor, days, obs.EndsOn.Format(dateLayout), left)
-	}
-	if !firstActive.IsZero() && dateOf(firstActive).Before(today) {
-		if days, ok := fits(firstActive, lifetimeCapMinor); !ok {
-			return fmt.Sprintf("its daily budget of %d over the %d days from its first start on %s to its end on %s is more than the lifetime cap %d", obs.DailyMinor, days, dateOf(firstActive).Format(dateLayout), obs.EndsOn.Format(dateLayout), lifetimeCapMinor)
-		}
+	days := int64(obs.EndsOn.Sub(today)/(24*time.Hour)) + 1
+	if obs.DailyMinor > left/days || obs.DailyMinor*days > left {
+		return fmt.Sprintf("its daily budget of %d for the %d days to its end on %s is more than the %d the lifetime cap leaves after what its earlier runs could have spent", obs.DailyMinor, days, obs.EndsOn.Format(dateLayout), left)
 	}
 	return ""
 }

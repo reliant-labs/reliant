@@ -67,20 +67,27 @@ func TestPGStoreAds(t *testing.T) {
 	assert.Equal(t, "gtm_ad_results_ad_same_org_fkey", orm.ConstraintName(err))
 	action := &store.GtmAdAction{ID: "cross-action", OrgID: orgB, AdID: ad.ID, Kind: string(AdPressActivate), Calls: []byte(`[]`), ArgsHash: "hash", DecidedBy: "person", DecidedAt: at}
 	require.Error(t, st.InsertAdAction(ctx, action))
-	first, err := st.FirstAdActivation(ctx, orgA, ad.ID)
-	require.NoError(t, err)
-	assert.Nil(t, first, "never activated")
-	for i, kind := range []AdPressKind{AdPressCreatePaused, AdPressActivate, AdPressActivate} {
-		require.NoError(t, st.InsertAdAction(ctx, &store.GtmAdAction{ID: fmt.Sprintf("action-%d", i), OrgID: orgA, AdID: ad.ID, Kind: string(kind),
-			Calls: []byte(`[]`), ArgsHash: "hash", DecidedBy: "person", DecidedAt: at.AddDate(0, 0, i)}))
+	end := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+	for i, kind := range []AdPressKind{AdPressActivate, AdPressCreatePaused} {
+		a := &store.GtmAdAction{ID: fmt.Sprintf("action-%d", i), OrgID: orgA, AdID: ad.ID, Kind: string(kind),
+			Calls: []byte(`[]`), ArgsHash: "hash", DecidedBy: "person", DecidedAt: at.AddDate(0, 0, -i)}
+		if kind == AdPressActivate {
+			a.DailyMinor, a.LifetimeMinor, a.EndsOn = 300, 900, &end
+		}
+		require.NoError(t, st.InsertAdAction(ctx, a))
 	}
-	first, err = st.FirstAdActivation(ctx, orgA, ad.ID)
+	actions, err := st.ListAdActions(ctx, orgA, ad.ID)
 	require.NoError(t, err)
-	require.NotNil(t, first)
-	assert.True(t, first.Equal(at.AddDate(0, 0, 1)), "the first Activate, not a create or a later one: %v", first)
-	first, err = st.FirstAdActivation(ctx, orgB, ad.ID)
+	require.Len(t, actions, 2)
+	assert.Equal(t, string(AdPressCreatePaused), actions[0].Kind, "oldest first")
+	run := actions[1]
+	assert.Equal(t, int64(300), run.DailyMinor)
+	assert.Equal(t, int64(900), run.LifetimeMinor)
+	require.NotNil(t, run.EndsOn)
+	assert.Equal(t, "2026-12-20", run.EndsOn.Format(time.DateOnly), "the run's budget and end are kept")
+	other, err := st.ListAdActions(ctx, orgB, ad.ID)
 	require.NoError(t, err)
-	assert.Nil(t, first, "another org's view")
+	assert.Empty(t, other, "another org's view")
 	caps := &store.GtmAdCap{OrgID: orgA, Currency: "USD", MaxDailyMinor: 100, MaxLifetimeMinor: 1000, UpdatedBy: "person", UpdatedAt: at}
 	require.NoError(t, st.PutAdCaps(ctx, caps))
 	caps.MaxDailyMinor = 200

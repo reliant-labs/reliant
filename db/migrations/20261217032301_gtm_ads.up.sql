@@ -100,6 +100,12 @@ CREATE TABLE gtm_ad_actions (
     result TEXT NOT NULL DEFAULT '' CHECK (length(result) <= 16384),
     error TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 2000),
     finished_at TIMESTAMPTZ,
+    -- An ACTIVATE's campaign budget and end date as the platform reported
+    -- them before it started (0 / NULL: none): what bounds the spend of
+    -- that run when a later Activate counts the runs before it.
+    daily_minor BIGINT NOT NULL DEFAULT 0 CHECK (daily_minor >= 0),
+    lifetime_minor BIGINT NOT NULL DEFAULT 0 CHECK (lifetime_minor >= 0),
+    ends_on DATE,
     CONSTRAINT gtm_ad_actions_ad_same_org_fkey FOREIGN KEY (org_id, ad_id)
         REFERENCES gtm_ad_specs (org_id, id) ON DELETE CASCADE
 );

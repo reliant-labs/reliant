@@ -120,15 +120,16 @@ func (f *fakeStore) FinishAdAction(_ context.Context, orgID, id, result, errText
 	return ErrRevisionConflict
 }
 
-func (f *fakeStore) FirstAdActivation(_ context.Context, orgID, adID string) (*time.Time, error) {
-	var first *time.Time
+func (f *fakeStore) ListAdActions(_ context.Context, orgID, adID string) ([]*store.GtmAdAction, error) {
+	var out []*store.GtmAdAction
 	for _, a := range f.ads().actions {
-		if a.OrgID == orgID && a.AdID == adID && a.Kind == string(AdPressActivate) && (first == nil || a.DecidedAt.Before(*first)) {
-			at := a.DecidedAt
-			first = &at
+		if a.OrgID == orgID && a.AdID == adID {
+			c := *a
+			out = append(out, &c)
 		}
 	}
-	return first, nil
+	sort.SliceStable(out, func(i, j int) bool { return out[i].DecidedAt.Before(out[j].DecidedAt) })
+	return out, nil
 }
 
 func (f *fakeStore) UpsertAdResults(_ context.Context, rows []*store.GtmAdResult) error {

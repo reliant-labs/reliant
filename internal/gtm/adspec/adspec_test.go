@@ -455,7 +455,8 @@ func TestReadBackEndDate(t *testing.T) {
 
 // Activate holds a campaign to the caps by what the platform reports, never
 // by the draft: a daily budget raised on the platform, or an end date
-// removed or moved, is refused.
+// removed or moved, is refused; what earlier runs could have spent comes
+// off the lifetime cap first.
 func TestActivationBound(t *testing.T) {
 	daily := func(minor int64, end *time.Time) Observed {
 		o := Observed{Found: true, Paused: true, HasDaily: true, DailyMinor: minor}
@@ -464,31 +465,29 @@ func TestActivationBound(t *testing.T) {
 		}
 		return o
 	}
-	var never time.Time
 	cases := []struct {
 		name             string
 		p                Platform
 		obs              Observed
-		first            time.Time
 		spent            int64
 		blocked, message string
 	}{
-		{"daily within the cap to its end", GoogleAds, daily(100, day(4)), never, 0, "", ""},
-		{"daily raised on the platform", GoogleAds, daily(500, day(4)), never, 0, "x", "more than the 500"},
-		{"end date removed on the platform", GoogleAds, daily(100, nil), never, 0, "x", "did not include an end date"},
-		{"end date moved later on the platform", LinkedInAds, daily(100, day(30)), never, 0, "x", "31 days"},
-		{"synced spend leaves less", OpenAIAds, daily(100, day(4)), never, 200, "x", "the 300 the lifetime cap leaves"},
-		{"a restart counts the days since the first start", GoogleAds, daily(100, day(4)), *day(-3), 0, "x", "first start"},
-		{"a restart within the cap since the first start", GoogleAds, daily(50, day(4)), *day(-3), 0, "", ""},
-		{"already ended", GoogleAds, daily(100, day(-1)), never, 0, "x", "ended on"},
-		{"daily on a platform with no end date", MetaAds, daily(100, day(4)), never, 0, "x", "enforces no end date"},
-		{"lifetime only within the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 500}, never, 0, "", ""},
-		{"lifetime only above the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 501}, never, 0, "x", "one day"},
-		{"daily and lifetime", OpenAIAds, Observed{HasDaily: true, DailyMinor: 500, HasLifetime: true, LifetimeMinor: 500}, never, 0, "", ""},
+		{"daily within the cap to its end", GoogleAds, daily(100, day(4)), 0, "", ""},
+		{"daily raised on the platform", GoogleAds, daily(500, day(4)), 0, "x", "more than the 500"},
+		{"end date removed on the platform", GoogleAds, daily(100, nil), 0, "x", "did not include an end date"},
+		{"end date moved later on the platform", LinkedInAds, daily(100, day(30)), 0, "x", "31 days"},
+		{"earlier runs leave less", OpenAIAds, daily(100, day(4)), 200, "x", "the 300 the lifetime cap leaves"},
+		{"earlier runs leave enough", OpenAIAds, daily(60, day(4)), 200, "", ""},
+		{"already ended", GoogleAds, daily(100, day(-1)), 0, "x", "ended on"},
+		{"daily on a platform with no end date", MetaAds, daily(100, day(4)), 0, "x", "enforces no end date"},
+		{"lifetime only within the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 500}, 0, "", ""},
+		{"lifetime only above the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 501}, 0, "x", "one day"},
+		{"lifetime after earlier runs", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 400}, 200, "x", "the lifetime cap leaves"},
+		{"daily and lifetime", OpenAIAds, Observed{HasDaily: true, DailyMinor: 500, HasLifetime: true, LifetimeMinor: 500}, 0, "", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := ActivationBound(c.p, c.obs, today, c.first, 500, 500, c.spent)
+			got := ActivationBound(c.p, c.obs, today, 500, 500, c.spent)
 			if (got != "") != (c.blocked != "") || !strings.Contains(got, c.message) {
 				t.Fatalf("got %q", got)
 			}
