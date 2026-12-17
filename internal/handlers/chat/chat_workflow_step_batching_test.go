@@ -163,7 +163,7 @@ func seedWorkflowWithSteps(
 
 	for _, step := range steps {
 		step.WorkflowID = workflowID
-		require.NoError(t, repo.CreateStepExecution(ctx, step))
+		require.NoError(t, store.InsertStepExecution(ctx, repo.ORM(), step))
 	}
 }
 

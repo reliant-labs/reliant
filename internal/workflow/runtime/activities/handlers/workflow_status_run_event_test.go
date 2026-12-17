@@ -82,7 +82,7 @@ func (f *runEventFixture) finish(t *testing.T, status, outcome, errText string) 
 
 func (f *runEventFixture) events(t *testing.T) []*core.RunEvent {
 	t.Helper()
-	rows, err := f.h.Repo().ClaimRunEvents(context.Background(), time.Now().UTC(), time.Now().UTC().Add(time.Minute), 100)
+	rows, err := store.ClaimRunEvents(context.Background(), f.h.Repo().ORM(), time.Now().UTC(), time.Now().UTC().Add(time.Minute), 100)
 	require.NoError(t, err)
 	var mine []*core.RunEvent
 	for _, ev := range rows {

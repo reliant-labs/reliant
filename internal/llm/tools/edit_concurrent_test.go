@@ -131,7 +131,6 @@ func TestEditConcurrentSameFileRepeated(t *testing.T) {
 	const trials = 40
 
 	for _, n := range []int{2, 3, 4, 6, 8, 10} {
-		n := n
 		t.Run(fmt.Sprintf("n=%d", n), func(t *testing.T) {
 			trialsWithLoss, totalLost := 0, 0
 			for trial := 0; trial < trials; trial++ {

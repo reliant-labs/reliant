@@ -216,32 +216,32 @@ func TestShadowedChildrenIsSetOnlyAndSurvivesARootRecord(t *testing.T) {
 		return got
 	}
 
-	require.Error(t, repo.MarkRunShadowedChildren(ctx, uuid.NewString()), "a run with no row cannot record it")
+	require.Error(t, store.MarkWorkflowShadowedChildren(ctx, repo.ORM(), uuid.NewString()), "a run with no row cannot record it")
 
-	require.NoError(t, repo.MarkRunShadowedChildren(ctx, runID))
+	require.NoError(t, store.MarkWorkflowShadowedChildren(ctx, repo.ORM(), runID))
 	got := provenance()
 	require.True(t, got.ShadowedChildren)
 	require.False(t, got.Recorded, "no root source yet")
 
 	root := RunWorkflowSource{Kind: RunSourceMachine, Root: RunRootDefinition{Ref: "trader-bot", Source: "user", Shadowed: new(string)}}
-	changed, err := repo.RecordRunWorkflowSource(ctx, runID, root)
+	changed, err := recordRunSource(ctx, repo, runID, root)
 	require.NoError(t, err)
 	require.True(t, changed)
 	got = provenance()
 	require.True(t, got.Recorded)
 	require.True(t, got.ShadowedChildren, "recording the root keeps what a child load found")
-	stored, err := repo.GetRunWorkflowSource(ctx, runID)
+	stored, err := readRunSource(ctx, repo, runID)
 	require.NoError(t, err)
 	require.Equal(t, "trader-bot", stored.Root.Ref)
 	require.True(t, stored.ShadowedChildren)
 
-	changed, err = repo.RecordRunWorkflowSource(ctx, runID, root)
+	changed, err = recordRunSource(ctx, repo, runID, root)
 	require.NoError(t, err)
 	require.False(t, changed, "the same root again changes nothing")
-	require.NoError(t, repo.MarkRunShadowedChildren(ctx, runID), "marking twice is fine")
+	require.NoError(t, store.MarkWorkflowShadowedChildren(ctx, repo.ORM(), runID), "marking twice is fine")
 	require.True(t, provenance().ShadowedChildren)
 
-	_, err = repo.RecordRunWorkflowSource(ctx, runID, RunWorkflowSource{Kind: RunSourceUnion, Root: RunRootDefinition{Ref: "x", Source: "user"}})
+	_, err = recordRunSource(ctx, repo, runID, RunWorkflowSource{Kind: RunSourceUnion, Root: RunRootDefinition{Ref: "x", Source: "user"}})
 	require.NoError(t, err)
 	require.True(t, provenance().ShadowedChildren, "a root record never clears it")
 }

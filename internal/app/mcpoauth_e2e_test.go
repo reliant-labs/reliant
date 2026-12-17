@@ -438,6 +438,7 @@ func TestAttioMCPOAuthEndToEnd(t *testing.T) {
 	// The token is stored sealed: no secret row holds it in the clear.
 	rows, err := e.raw.Query(`SELECT field, ciphertext FROM connection_secrets WHERE connection_id=$1`, conn.ID)
 	require.NoError(t, err)
+	defer rows.Close()
 	fields := map[string]bool{}
 	for rows.Next() {
 		var field string
@@ -446,7 +447,7 @@ func TestAttioMCPOAuthEndToEnd(t *testing.T) {
 		fields[field] = true
 		assert.False(t, bytes.Contains(ciphertext, []byte(first)), "%s is stored in the clear", field)
 	}
-	require.NoError(t, rows.Close())
+	require.NoError(t, rows.Err())
 	assert.True(t, fields["access_token"] && fields["refresh_token"], "stored fields: %v", fields)
 
 	// An agent's tool call: the owner's connection is resolved from the run,

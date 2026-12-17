@@ -264,6 +264,11 @@ type RuntimeContext struct {
 	// tools run in a cgroup at it. Set by the runtime, never authored; 0 for
 	// none (the kernel's 100) and from a workflow that predates it.
 	CPUWeight int `json:"cpu_weight,omitempty"`
+	// CPUTier is the run's CPU tier (internal/cputier): the daemon starts
+	// every command this activity's tools run under the machine's cgroup
+	// for it. Set by the runtime, never authored; "" for none (the
+	// machine's default tier) and from a workflow that predates it.
+	CPUTier string `json:"cpu_tier,omitempty"`
 	// Attribution names who the run's charges belong to, for metering: the
 	// LLM gateway stamps it on every call's charge, and an Engine run reports
 	// its node executions under it. Set by the runtime, never authored; nil

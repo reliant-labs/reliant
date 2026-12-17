@@ -134,7 +134,7 @@ func TestListTriggerEvents_JoinsRunState(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 9)
 
-	runs, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	runs, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	wantState := map[string]RunDisplayState{}
 	for _, r := range runs {

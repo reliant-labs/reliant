@@ -164,7 +164,7 @@ func TestSendMessage_FailedRunQuestionAnswerStillResumesTheQuestion(t *testing.T
 	assert.Equal(t, []string{"signal.question." + questionID}, pause.signals,
 		"the message still answers the question its thread is parked on")
 	assert.False(t, resp.Msg.Queued)
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	assert.Equal(t, db.QuestionStatusResolved, q.Status)
 

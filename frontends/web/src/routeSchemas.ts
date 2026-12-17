@@ -1083,7 +1083,7 @@ export const forgeConsoleWorkloadSearchSchema = z.object({
 
 /**
  * Observability › Dashboards: which view (the Overview hub, or `all`: the
- * grouped list), the list's search box and its filters (group; source:
+ * grouped list), the list's search box and its filters (dashGroup; source:
  * release or workspace; owner: forge, repo or a person). The scope (`env`)
  * narrows the index server-side; these narrow it in place.
  */
@@ -1093,7 +1093,12 @@ export const forgeConsoleDashboardsSearchSchema = z.object({
   // Overview's). Still parsed so an old `?view=all` link stays valid; ignored.
   view: z.enum(["all"]).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
-  group: z.enum(DASHBOARD_GROUPS).optional().catch(undefined),
+  // The dashboard group. Never `group`: that is the shell's project group
+  // (PROJECTS_CARRIED), validated by the console layout, and parsing it here
+  // as a dashboard group dropped every project group's id from the URL, so
+  // Dashboards left the group. An old `?group=<dashboard group>` link is read
+  // by the page (DashboardsPages.tsx useListSearch).
+  dashGroup: z.enum(DASHBOARD_GROUPS).optional().catch(undefined),
   source: z.enum(["builtin", "repo", "custom", "release", "workspace"]).optional().catch(undefined),
   owner: z.string().optional().catch(undefined),
   // Several projects in the shell (U6c): which apps' dashboards the org-wide list shows.

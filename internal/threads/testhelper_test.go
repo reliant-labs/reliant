@@ -5,12 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -212,7 +211,7 @@ func (h *testHelper) createAttachment(id, filename, attachmentType string) *db.A
 		AttachmentType: attachmentType,
 		CreatedAt:      time.Now(),
 	}
-	if err := h.repo.CreateAttachment(ctx, att); err != nil {
+	if err := rowreads.Of(h.repo).CreateAttachment(ctx, att); err != nil {
 		h.t.Fatalf("failed to create attachment: %v", err)
 	}
 	return att

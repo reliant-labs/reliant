@@ -350,7 +350,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
 		Auth:                d.Auth,
-		Repo:                d.DB,
+		Repo:                rowreads.WithRepo(d.DB),
 		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
 		Router:              d.Router.NATSDaemonRouter,
 		OAuth:               d.Connections.OAuth,
@@ -1553,7 +1553,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		Daemons:          store.NewDaemonExtStore(d.DB.ORM()),
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
-		Observations:  d.DB,
+		Observations:  store.NewNodeObservationExtStore(d.DB.ORM()),
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)

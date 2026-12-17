@@ -208,6 +208,7 @@ A preview is an ordinary forge environment with an expiry marker, so `env deploy
 
 ## What this does not do
 
+- **The URL is public.** Anyone with the link to a hosted preview can open it, and the workflow above posts that link on the pull request. Access protection for hosted deployments is coming, but today nothing in front of the URL asks for a sign-in, and a protection setting is not yet enforced. Keep a preview private with your app's own sign-in, or run previews on a cluster behind your own access proxy ([Who can open a preview](/hosting/preview-environments#who-can-open-a-preview)). Do not point a preview at production data or real credentials.
 - **No data is copied.** A preview gets a new database with your migrations applied and no rows from staging or prod.
 - **Secrets are not copied.** Set them per preview with `reliant forge env secret set --env preview-pr-<n>` ([Secrets](/hosting/secrets)).
 - **CI uses a stored token.** There is no OIDC or other short-lived credential path from GitHub Actions to Reliant today. Give the token an expiry, and revoke it with `forge cloud token revoke`.

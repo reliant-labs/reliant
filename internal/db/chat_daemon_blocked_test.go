@@ -103,7 +103,7 @@ func TestListRuns_ReportsWaitingForMachine(t *testing.T) {
 	seedListRun(t, repo, listRunSeed{id: "plain", status: Active()})
 	require.NoError(t, repo.SetChatDaemonBlocked(ctx, "wait", true))
 
-	items, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	items, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	got := map[string]RunDisplayState{}
 	for _, it := range items {
@@ -112,7 +112,7 @@ func TestListRuns_ReportsWaitingForMachine(t *testing.T) {
 	assert.Equal(t, core.RunDisplayWaitingForMachine, got["wait"])
 	assert.Equal(t, RunDisplayRunning, got["plain"])
 
-	items, _, err = repo.ListRuns(ctx, RunListFilters{
+	items, _, err = store.ListRuns(ctx, repo.ORM(), RunListFilters{
 		UserID: "test-user", Limit: 50, DisplayStates: []RunDisplayState{RunDisplayWaitingForMachine},
 	})
 	require.NoError(t, err)

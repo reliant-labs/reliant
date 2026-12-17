@@ -98,6 +98,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggertools"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
+	"github.com/reliant-labs/reliant/internal/waits"
+	"github.com/reliant-labs/reliant/internal/waits/ghread"
+	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	webhooksender "github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
@@ -466,6 +469,9 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB.ORM()), Tagged: store.NewShareEventExtStore(d.DB.ORM())},
 		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
 		Plans:         plans,
+		// The worker delivers waits' results into their chats (DeliverWaitResult).
+		Waits:       store.NewWaitExtStore(d.DB.ORM()),
+		PersonTurns: store.NewChatExtStore(d.DB.ORM()),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -1381,9 +1387,15 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 		// which webhook delivery never waits on.
 		records.Pipeline, records.PRPipelines = pipelinestore.WithRepo(repo), store.NewPipelinePrExtStore(repo.ORM())
 	}
+	var prRecords webhook.DeliveryConsumer
 	if !records.Scope.Empty() || records.Pipeline != nil {
-		relay.WithDeliveryConsumer(webhook.PRRecordConsumer(prrecords.NewInstrumented(records)))
+		prRecords = webhook.PRRecordConsumer(prrecords.NewInstrumented(records))
 	}
+	// Waits' nudges always run, PR records or not: an event about a
+	// repository makes the waits watching it due now (waits.Consumer). They
+	// never fail a delivery, so they never retry the PR records' work.
+	relay.WithDeliveryConsumer(webhook.Consumers(prRecords,
+		webhook.WaitsConsumer(waits.NewConsumer(store.NewWaitExtStore(repo.ORM())))))
 	return &TriggerDeliveryRelay{relay: relay, membership: membership, policies: d.Policies}, nil
 }
 
@@ -1430,6 +1442,86 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 			return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
 		},
 	}), nil
+}
+
+// WaitReaderDeps is where a wait owner's GitHub token comes from, as for
+// GitHubAccessDeps: the control plane when hosted, the owner's saved
+// connection otherwise.
+type WaitReaderDeps struct {
+	ConnectionVault connectionvault.Service
+	DB              *db.Repo
+	Vault           vault.Service
+	ControlPlane    *configv1.ControlPlaneConfig
+	Integrations    *IntegrationSettings
+}
+
+// NewWaitReader builds the read-only GitHub reader waits' conditions are
+// evaluated through (internal/waits/ghread), every read as the wait's owner
+// with their own GitHub App user token. A control-plane URL without
+// INTERNAL_SERVICE_SECRET is a boot error, as for NewGitHubAccess.
+//
+//forge:root-only worker
+func NewWaitReader(d WaitReaderDeps) (*ghread.Reader, error) {
+	tokens, err := gitHubTokenSource(d.DB, d.ConnectionVault, d.Vault, d.ControlPlane, d.Integrations.Webhooks.OAuthClients)
+	if err != nil {
+		return nil, fmt.Errorf("waits: %w", err)
+	}
+	return ghread.New(tokens, ghread.Options{})
+}
+
+// WaitScannerDeps is what the waits' due scan needs.
+type WaitScannerDeps struct {
+	DB     *db.Repo
+	GitHub *ghread.Reader
+	// Chats delivers a resolved wait's result into its chat
+	// (chat.Service.DeliverWaitResult).
+	Chats      *WorkerChat
+	Membership *orgs.Resolver
+	Policies   *orgpolicy.Resolver
+}
+
+// NewWaitScanner is the worker's due scan of waits (internal/waits/scanner):
+// every worker runs one, and the scans split the due waits (SKIP LOCKED).
+// It runs whether or not the wait tools are offered: waits already open keep
+// being checked and delivered when the feature gate is turned off.
+//
+//forge:root-only worker
+func NewWaitScanner(d WaitScannerDeps) (waitscanner.Service, error) {
+	var membership authz.Membership = authz.NoOrgs{}
+	if d.Membership != nil {
+		membership = d.Membership
+	}
+	policies := d.Policies
+	return waitscanner.NewInstrumented(waitscanner.Deps{
+		Store:     store.NewWaitExtStore(d.DB.ORM()),
+		GitHub:    d.GitHub,
+		Deliverer: waitDeliverer{d.Chats.Service},
+		WithScan:  ghread.WithScan,
+		Scope: func(ctx context.Context) context.Context {
+			return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
+		},
+	}), nil
+}
+
+// waitDeliverer is the worker's chat service as the waits scanner's
+// Deliverer: a result delivered, or already read, is delivered; nothing
+// owed, or a chat archived meanwhile, is not.
+type waitDeliverer struct{ chats *chat.Service }
+
+func (d waitDeliverer) DeliverWaitResult(ctx context.Context, waitID string) (bool, error) {
+	got, err := d.chats.DeliverWaitResult(ctx, waitID)
+	return got != chat.WaitNothingOwed && got != chat.WaitCancelledArchived, err
+}
+
+// WaitLimits are the caps the wait_for tool admits waits under, from the
+// worker's config; a zero field is waits.DefaultLimits()'.
+func WaitLimits(c *configv1.WorkerConfig) waits.Limits {
+	return waits.Limits{
+		PerChat:       int(c.GetWaitMaxOpenPerChat()),
+		PerOrg:        int(c.GetWaitMaxOpenPerOrg()),
+		MaxConditions: int(c.GetWaitMaxConditions()),
+		MaxTimeout:    c.GetWaitMaxTimeout().AsDuration(),
+	}
 }
 
 // WorkflowCheckSyncerDeps is the GitHub-writing checks configuration and the
