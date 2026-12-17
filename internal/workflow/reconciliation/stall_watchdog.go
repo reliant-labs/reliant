@@ -525,7 +525,7 @@ func (r *Reconciler) recordStall(ctx context.Context, wf *db.Workflow, obs *stal
 		"reliant.workflow.name":           wf.WorkflowName,
 	})
 	events, _ := json.Marshal([]map[string]any{{"name": "reliant.reconciler.stall_" + outcome, "attributes": map[string]any{}}})
-	_, err = r.observations.RecordNodeObservation(ctx, &db.NodeObservation{
+	_, err = r.observations.InsertNodeObservation(ctx, &db.NodeObservation{
 		ID:         uuid.New().String(),
 		ChatID:     wf.ChatID,
 		WorkflowID: wf.ID,

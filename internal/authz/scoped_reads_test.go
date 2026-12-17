@@ -19,8 +19,6 @@ import (
 // filters these reads on their owner only, so owning a row is not enough to
 // see it: every one is classified here.
 const (
-	// readRepoChecks: the internal/db facade decides each row through authz.
-	readRepoChecks = "the repository decides each row through authz"
 	// readCallersFilter: every caller decides the rows (authz.Visible, a
 	// Can* per row, or the stream's org gate) before showing or acting on one.
 	readCallersFilter = "every caller decides the rows through authz"
@@ -39,11 +37,9 @@ const (
 // takes a user id or a *Filters struct. A new one fails
 // TestEveryUserScopedReadIsClassified until it is added here.
 var userScopedReads = map[string]string{
-	// A deprecated forwarder that still decides visibility through
-	// workflowdrafts. The other draft reads left the facade for
-	// workflowdrafts.Service (rowreads.Drafts serves them to the store roles),
-	// whose TestReads_AreScopedThroughAuthz pins their org scope.
-	"GetUsableWorkflowBySlug": readRepoChecks,
+	// The draft reads left the facade for workflowdrafts.Service
+	// (rowreads.Drafts serves them to the store roles), whose
+	// TestReads_AreScopedThroughAuthz pins their org scope.
 
 	// Deprecated chat read forwarders retain the store's owner scope; callers
 	// must decide each row's org visibility before showing or acting on it.
@@ -53,7 +49,6 @@ var userScopedReads = map[string]string{
 	"SearchChats":              readCallersFilter,
 	"ListMainWorktreesForUser": readCallersFilter,
 	"ListProjects":             readCallersFilter,
-	"ListRuns":                 readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -68,7 +63,6 @@ var userScopedReads = map[string]string{
 	// "Recently deleted": ProjectService decides each row again with
 	// authz.ProjectDelete (its owner, a live member; or an admin of its org,
 	// asked fresh, once the owner left).
-	"ListUnlaunchedTriggerEvents": readCallersFilter,
 	// The inbox passes each incident through authz.Visible (itemReads.incident:
 	// its chat and its project) before showing it.
 	"ListAttentionIncidents":       readCallersFilter,
@@ -76,11 +70,11 @@ var userScopedReads = map[string]string{
 	"GetProjectByPathAndUser":      readCallersFilter,
 	"GetProjectByRemoteURLAndUser": readCallersFilter,
 
-	// GetPresetBySlugAndProject and ListPresetsByTag left the facade for
-	// internal/rowreads (presets.go): still keyed by a project the caller
-	// authorized first, and owner-scoped there (TestPresetRowsAreTheirOwnersOnly).
-	"ListUserPresetsByProject": readParentAuthorized,
-	"ListWorktrees":            readParentAuthorized,
+	// GetPresetBySlugAndProject, ListPresetsByTag and ListUserPresetsByProject
+	// left the facade for internal/rowreads (presets.go): still keyed by a
+	// project the caller authorized first, and owner-scoped there
+	// (TestPresetRowsAreTheirOwnersOnly).
+	"ListWorktrees": readParentAuthorized,
 	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,
@@ -103,7 +97,6 @@ var userScopedReads = map[string]string{
 	"ListDaemonStorageState":            readOrgless,
 	"ListDaemonsByUserID":               readOrgless,
 	"ListFreshDaemonAttachmentsForUser": readOrgless,
-	"FiringsSinceLastSuccess":           readOrgless,
 }
 
 var (

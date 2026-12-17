@@ -20,7 +20,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
@@ -87,11 +86,6 @@ func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Mes
 	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
 }
 
-// Deprecated: use store.StepExecutionExtStore.ListStepExecutionRecordsForChat.
-func (r *Repo) ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*core.StepExecution, error) {
-	return store.ListStepExecutionRecordsForChat(ctx, r.ORM(), chatID, nodePath, limit)
-}
-
 func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 	if chat == nil {
 		return fmt.Errorf("chat cannot be nil")
@@ -121,37 +115,6 @@ func (r *Repo) DeleteChat(ctx context.Context, id string) error {
 		return fmt.Errorf("chat ID cannot be empty")
 	}
 	return store.RemoveChat(ctx, r.ORM(), id)
-}
-
-// ListRuns is the cross-cutting run list, scoped to filters.UserID.
-func (r *Repo) ListRuns(ctx context.Context, filters RunListFilters) ([]*RunListItem, bool, error) {
-	return store.ListRuns(ctx, r.ORM(), filters)
-}
-
-// ListUnlaunchedTriggerEvents is the run log's other half: the trigger
-// events that started no run, under the same filters and keyset as ListRuns.
-//
-// Deprecated: use store.RunListExtStore.ListUnlaunchedTriggerEvents; the run
-// handler reads it through Deps.RunLists.
-func (r *Repo) ListUnlaunchedTriggerEvents(ctx context.Context, filters RunListFilters) ([]*UnlaunchedTriggerEvent, bool, error) {
-	return store.ListUnlaunchedTriggerEvents(ctx, r.ORM(), filters)
-}
-
-// LastRunPerWorkflow is store.LastRunPerWorkflow.
-//
-// Deprecated: use store.RunListExtStore.LastRunPerWorkflow.
-func (r *Repo) LastRunPerWorkflow(ctx context.Context, filters RunListFilters) ([]*RunListItem, error) {
-	return store.LastRunPerWorkflow(ctx, r.ORM(), filters)
-}
-
-// LastRunPerWorkflowAndOrg is the newest run of each (workflow, org) pair:
-// LastRunPerWorkflow's candidates, before a caller drops the orgs a person
-// may no longer see (store.LastRunPerWorkflowAndOrg).
-//
-// Deprecated: use store.RunListExtStore.LastRunPerWorkflowAndOrg; the run
-// handler reads it through Deps.RunLists.
-func (r *Repo) LastRunPerWorkflowAndOrg(ctx context.Context, filters RunListFilters) ([]*RunListItem, error) {
-	return store.LastRunPerWorkflowAndOrg(ctx, r.ORM(), filters)
 }
 
 // ==================== Messages ====================
@@ -2476,61 +2439,7 @@ func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...O
 	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
 }
 
-// ClaimRunEvents leases up to max undispatched events until leaseUntil.
-//
-// Deprecated: use store.RunEventExtStore.ClaimRunEvents; the relay reads it
-// there, and only tests still call this.
-func (r *Repo) ClaimRunEvents(ctx context.Context, now, leaseUntil time.Time, max int) ([]*core.RunEvent, error) {
-	if max <= 0 {
-		return nil, nil
-	}
-	return store.ClaimRunEvents(ctx, r.ORM(), now, leaseUntil, max)
-}
-
-// FiringsSinceLastSuccess returns each trigger's firings since its newest
-// success, newest first, capped at perTrigger: the current failure episode.
-// The events carry no body (payload, sender, origin): an episode is counted.
-//
-// Deprecated: use store.TriggerEventExtStore.FiringsSinceLastSuccess.
-func (r *Repo) FiringsSinceLastSuccess(ctx context.Context, userID string, triggerIDs []string, perTrigger int) (map[string][]*core.TriggerEventWithRun, error) {
-	if userID == "" {
-		return nil, fmt.Errorf("user ID cannot be empty")
-	}
-	return store.FiringsSinceLastSuccess(ctx, r.ORM(), userID, triggerIDs, perTrigger)
-}
-
-// ClaimPendingTriggerEvent is store.ClaimPendingTriggerEvent.
-//
-// Deprecated: use store.TriggerEventExtStore.ClaimPendingTriggerEvent; a launch reads the
-// ledger through launch.Deps.TriggerEvents.
-func (r *Repo) ClaimPendingTriggerEvent(ctx context.Context, id string, payload map[string]any, def *core.TriggerEventDefinition) (bool, error) {
-	return store.ClaimPendingTriggerEvent(ctx, r.ORM(), id, payload, def)
-}
-
 // ==================== Step Executions ====================
-
-func (r *Repo) CreateStepExecution(ctx context.Context, exec *StepExecution) error {
-	if exec == nil {
-		return fmt.Errorf("step execution cannot be nil")
-	}
-
-	return store.InsertStepExecution(ctx, r.ORM(), exec)
-}
-
-func (r *Repo) GetBasicStepExecutionsForChat(ctx context.Context, chatID string) ([]*ChatStepExecution, error) {
-	return store.ListBasicChatStepExecutions(ctx, r.ORM(), chatID)
-}
-
-// GetStepExecutionsForChat is the FULL view: output only for user-facing
-// activities. model.InternalActivities crosses into SQL here and only here.
-func (r *Repo) GetStepExecutionsForChat(ctx context.Context, chatID string) ([]*ChatStepExecution, error) {
-	return store.ListChatStepExecutions(ctx, r.ORM(), chatID, model.InternalActivities)
-}
-
-// ListRunNodeExecutions returns bounded diagnostics for one workflow subtree.
-func (r *Repo) ListRunNodeExecutions(ctx context.Context, workflowID string, limit int) ([]*StepExecution, error) {
-	return store.ListRunNodeExecutions(ctx, r.ORM(), workflowID, limit)
-}
 
 func (r *Repo) ListWorkflowsByStatus(ctx context.Context, status WorkflowStatus) ([]*Workflow, error) {
 	return store.ListWorkflowsByStatus(ctx, r.ORM(), status)
@@ -2800,34 +2709,6 @@ var ErrWorkflowDraftVersionConflict = workflowdrafts.ErrVersionConflict
 // WorkflowDraftsBySlug is one user's drafts of a set of slugs
 // (workflowdrafts.DraftsBySlug).
 type WorkflowDraftsBySlug = workflowdrafts.DraftsBySlug
-
-// workflowDrafts is the drafts package over this Repo's database and
-// transactions: the Repo is its TxRunner, OrgLocks and UserUpdates.
-func (r *Repo) workflowDrafts() (workflowdrafts.Service, error) {
-	r.draftsOnce.Do(func() {
-		r.drafts, r.draftsErr = workflowdrafts.NewInstrumented(workflowdrafts.Deps{
-			Tx:      r,
-			Locks:   r,
-			Updates: r,
-			Drafts:  store.NewWorkflowDraftExtStore(r.ORM()),
-		})
-	})
-	return r.drafts, r.draftsErr
-}
-
-func (r *Repo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*WorkflowDraft, error) {
-	svc, err := r.workflowDrafts()
-	if err != nil {
-		return nil, err
-	}
-	return svc.GetUsableWorkflowBySlug(ctx, userID, slug)
-}
-
-// ==================== Preset Repository ====================
-
-func (r *Repo) ListUserPresetsByProject(ctx context.Context, userID, projectID string) ([]*Preset, error) {
-	return store.ListUserPresetsByProject(ctx, r.ORM(), userID, projectID)
-}
 
 // ==================== Workflow Scenario Repository ====================
 

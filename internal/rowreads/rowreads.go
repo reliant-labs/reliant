@@ -12,7 +12,7 @@
 // repo rows and their forge apps ride here too, writes included (repos.go),
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), and the tool-call rows
-// (tool_calls.go).
+// (tool_calls.go), and a run's step executions and the run list (runs.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -54,6 +54,10 @@ type Reads struct {
 	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
 	toolCalls       store.ToolCallExtStore
 	toolCallResults store.ToolCallResultExtStore
+	// stepExecutions and runLists serve a run's node attempts and the run
+	// log (runs.go).
+	stepExecutions store.StepExecutionExtStore
+	runLists       store.RunListExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -64,7 +68,8 @@ func New(db orm.Context) Reads {
 	}
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
-		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db)}
+		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
+		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that
