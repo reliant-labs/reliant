@@ -488,13 +488,13 @@ const ENV_NAME = "min-w-0 shrink-0 truncate text-ui font-medium text-ink";
 /**
  * Each app's health in the chosen environment, a cell of one line per app
  * (its tag, release, age and verdict), the cells a grid that fills the width
- * (`auto-fit`: more apps, more per row). Under `all`, each app's column
+ * (`auto-fill`: packed from the left, more per row on a wider screen). Under `all`, each app's column
  * lists its environments in the console's order under its tag. One app
  * shown: a cell per environment, under its name.
  */
 function BlendedEnvStrip({ scope, solo, hrefOf }: { scope: BlendScope; solo: boolean; hrefOf: (app: SeveralApp, env: string) => string }) {
   const all = scope.env === ENV_ALL;
-  const grid = "grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-x-6 border-b border-border pb-2";
+  const grid = "grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-x-6 border-b border-border pb-2";
   if (solo) {
     const app = scope.shown[0];
     return (
