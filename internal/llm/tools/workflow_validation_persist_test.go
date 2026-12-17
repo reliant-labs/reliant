@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -85,7 +86,7 @@ func assertUnchanged(t *testing.T, repo *db.Repo, before *db.WorkflowDraft) {
 	require.NotNil(t, stored)
 	assert.Equal(t, before.Definition, stored.Definition, "a rejected write must not persist the broken definition")
 	assert.Equal(t, db.WorkflowDraftStatusComplete, stored.Status)
-	usable, err := repo.GetUsableWorkflowBySlug(context.Background(), "test-user", before.Slug)
+	usable, err := rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(context.Background(), "test-user", before.Slug)
 	require.NoError(t, err)
 	assert.NotNil(t, usable, "the last valid version must stay loadable by ref:")
 }
@@ -178,7 +179,7 @@ func TestEditWorkflow_DraftIteratesThenCompleteGates(t *testing.T) {
 	assert.Contains(t, stored.Definition, "no-such-node")
 	assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
 
-	usable, err := repo.GetUsableWorkflowBySlug(context.Background(), "test-user", draft.Slug)
+	usable, err := rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(context.Background(), "test-user", draft.Slug)
 	assert.Nil(t, usable, "a draft is never runnable")
 	var notRunnable *db.WorkflowDraftNotRunnableError
 	assert.True(t, errors.As(err, &notRunnable), "got %v", err)
@@ -197,7 +198,7 @@ func TestEditWorkflow_DraftIteratesThenCompleteGates(t *testing.T) {
 	})
 	require.False(t, done.IsError, "%s", done.Content)
 	assert.Contains(t, done.Content, "Status: complete")
-	usable, err = repo.GetUsableWorkflowBySlug(context.Background(), "test-user", draft.Slug)
+	usable, err = rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(context.Background(), "test-user", draft.Slug)
 	require.NoError(t, err)
 	assert.NotNil(t, usable)
 }

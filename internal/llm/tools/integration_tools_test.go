@@ -11,8 +11,11 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
 func registryEntry(name string) (ToolDefinition, bool) {
@@ -230,4 +233,63 @@ func TestIntegrationToolCoercesAQuotedNumberToTheDeclaredInteger(t *testing.T) {
 			require.Error(t, err, "a string that is not a number is still refused")
 		})
 	}
+}
+
+// gmail__attachment_get only reads Gmail, but with save_to it writes the
+// user's disk (tool.file_write_params), so that call asks for approval.
+func TestFileWriteParamAsksForApproval(t *testing.T) {
+	tool := NewToolsFactory(nil).GetToolByName("gmail__attachment_get", nil)
+	require.NotNil(t, tool)
+	for input, want := range map[string]bool{
+		``:                                   false,
+		`{"message_id":"18c","part_id":"1"}`: false,
+		`{"message_id":"18c","part_id":"1","save_to":"  "}`:    false,
+		`{"message_id":"18c","part_id":"1","save_to":"a.pdf"}`: true,
+		`{"message_id":"18c","part_id":"1","saveTo":"a.pdf"}`:  true,
+		`{"message_id":"18c","part_id":"1","save-to":"a.pdf"}`: true,
+		`{"message_id":"18c","save_to":"a.pdf"}`:               true, // invalid: fail closed
+		`not json`:                                             true,
+	} {
+		needs, err := tool.RequiresPermission(nil, ToolCall{Input: input})
+		require.NoError(t, err)
+		assert.Equal(t, want, needs, input)
+	}
+}
+
+func TestFileWriteAliasPermissionMatchesExecution(t *testing.T) {
+	m, err := catalog.MustBuiltin().Manifest("gmail", 1)
+	require.NoError(t, err)
+	var action *reliantv1.ActionSpec
+	for _, a := range m.GetActions() {
+		if a.GetId() == "attachment.get" {
+			action = a
+		}
+	}
+	require.NotNil(t, action)
+	reg := httpaction.NewExecutorRegistry()
+	called := false
+	require.NoError(t, reg.Register("gmail.attachment_get", func(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
+		called = true
+		assert.Equal(t, "a.pdf", call.Params["save_to"])
+		assert.NotContains(t, call.Params, "saveTo")
+		path, err := call.Site.Files.Create(ctx, call.Params["save_to"].(string), []byte("pdf"))
+		require.NoError(t, err)
+		return &httpaction.Result{StatusCode: 200, Data: map[string]any{"saved_to": path}}, nil
+	}))
+	t.Cleanup(UseIntegrationRunner(httpaction.NewRunner(netguard.New()).WithExecutors(reg)))
+	tool := newIntegrationTool(m, action, &toolCredSource{}, nil, nil)
+	d := &fileDaemon{files: map[string][]byte{}}
+	tc := createTestContext(t, t.Name())
+	t.Cleanup(func() { ClearFileRecordsForThread(t.Name(), t.Name()) })
+	tc.Project = &rctx.Project{Checkout: "/home/workspace/worktrees/chat-1"}
+	tc = tc.WithDaemon(d)
+	call := ToolCall{ID: "save-alias", Name: tool.Name(), Input: `{"message_id":"18c","part_id":"1","saveTo":"a.pdf"}`}
+	needs, err := tool.RequiresPermission(tc, call)
+	require.NoError(t, err)
+	require.True(t, needs)
+	resp, err := tool.Run(tc, call)
+	require.NoError(t, err)
+	require.False(t, resp.IsError, resp.Content)
+	require.True(t, called)
+	assert.Equal(t, []byte("pdf"), d.files["/home/workspace/worktrees/chat-1/a.pdf"])
 }

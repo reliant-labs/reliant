@@ -77,6 +77,9 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge ci summarize`](#reliant-forge-ci-summarize) | Render forge --json documents as a Markdown job summary (for $GITHUB_STEP_SUMMARY) |
 | [`reliant forge ci test-budget`](#reliant-forge-ci-test-budget) | Fail when a test not marked slow took longer than the budget in a `go test -short -json` run (reads output; runs nothing) |
 | [`reliant forge ci validate-kcl`](#reliant-forge-ci-validate-kcl) | Validate that every environment renders manifests kubectl will accept |
+| [`reliant forge ci verdict`](#reliant-forge-ci-verdict) | Record and look up whole-gate verdicts by git tree, shared across machines in git notes |
+| [`reliant forge ci verdict record`](#reliant-forge-ci-verdict-record) | Record a gate's pass or fail on a tree in the notes, and with --push publish it |
+| [`reliant forge ci verdict show`](#reliant-forge-ci-verdict-show) | Print the latest verdict recorded for a tree and gate definition (exit 0 found, 1 none, 2 error) |
 | [`reliant forge ci verify-generated`](#reliant-forge-ci-verify-generated) | Verify generated code is pristine and up to date |
 | [`reliant forge ci verify-test-retry`](#reliant-forge-ci-verify-test-retry) | Verify recorded test retries against a checked Git tree and event artifacts |
 | [`reliant forge ci verify-test-run`](#reliant-forge-ci-verify-test-run) | Verify a `go test -json` run actually ran its tests (reads output; runs nothing) |
@@ -312,6 +315,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge fix operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`reliant forge fix pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`reliant forge fix taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`reliant forge fix taskfile-coverage-off-under-race`](#reliant-forge-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`reliant forge fix taskfile-forge-release-binary`](#reliant-forge-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`reliant forge fix taskfile-short-skip-summary`](#reliant-forge-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
@@ -357,6 +361,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge lint fix operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`reliant forge lint fix pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`reliant forge lint fix taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`reliant forge lint fix taskfile-coverage-off-under-race`](#reliant-forge-lint-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`reliant forge lint fix taskfile-forge-release-binary`](#reliant-forge-lint-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`reliant forge lint fix taskfile-short-skip-summary`](#reliant-forge-lint-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
@@ -407,6 +412,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs alerts check`](#reliant-forge-obs-alerts-check) | Evaluate the env's alert rules against the local ClickStack and print what would fire |
 | [`reliant forge obs alerts run`](#reliant-forge-obs-alerts-run) | Evaluate the env's alert rules continuously and deliver what fires through the local Alertmanager |
 | [`reliant forge obs blast-radius`](#reliant-forge-obs-blast-radius) | The ops a diff can change — rpcs and component methods — with the commits that changed each and its traffic |
+| [`reliant forge obs builds`](#reliant-forge-obs-builds) | A mobile app's crash-free sessions, users and exits per build |
 | [`reliant forge obs changes`](#reliant-forge-obs-changes) | What changed? Promotions, rollbacks, failed deploys and activity, newest first |
 | [`reliant forge obs check`](#reliant-forge-obs-check) | Did the deploy work? Judge a release by the window after it against the window before |
 | [`reliant forge obs checkin`](#reliant-forge-obs-checkin) | Report that a scheduled job ran, for its forge.Heartbeat (run a command and report how it ended) |
@@ -2479,6 +2485,7 @@ reliant forge ci [flags]
 | [`summarize`](#reliant-forge-ci-summarize) | Render forge --json documents as a Markdown job summary (for $GITHUB_STEP_SUMMARY) |
 | [`test-budget`](#reliant-forge-ci-test-budget) | Fail when a test not marked slow took longer than the budget in a `go test -short -json` run (reads output; runs nothing) |
 | [`validate-kcl`](#reliant-forge-ci-validate-kcl) | Validate that every environment renders manifests kubectl will accept |
+| [`verdict`](#reliant-forge-ci-verdict) | Record and look up whole-gate verdicts by git tree, shared across machines in git notes |
 | [`verify-generated`](#reliant-forge-ci-verify-generated) | Verify generated code is pristine and up to date |
 | [`verify-test-retry`](#reliant-forge-ci-verify-test-retry) | Verify recorded test retries against a checked Git tree and event artifacts |
 | [`verify-test-run`](#reliant-forge-ci-verify-test-run) | Verify a `go test -json` run actually ran its tests (reads output; runs nothing) |
@@ -2528,6 +2535,15 @@ tmp/ci/`<lane>`/`<check>`.log; the console shows start and finish lines and a fa
 On a committed tree, a check that PASSED on this exact tree before (any worktree of the
 repository, same forge and pinned tools) is not run again: its row reads
 `PASS (cached <sha>)`. CI_NO_CACHE=1 or --no-cache runs everything.
+
+Shared verdicts (off by default): --shared-verdicts[=`<remote>`] (or forge.yaml
+ci.gate.shared_verdicts) also reuses a PASS another machine published for this exact
+tree, from git notes on the tree (refs/notes/forge-ci-verdicts at origin by default):
+its row reads `PASS (shared <sha> @<host>)`. --publish-verdicts pushes this run's
+PASSes there. The shared key is the cache key without anything machine-local: forge is
+named by its clean source revision (a dirty or revision-less forge build does not share).
+Whoever can push that ref can assert a PASS for any tree: let only a trusted gate
+(main's, a release's) publish. `forge ci verdict` keeps whole-gate verdicts there too.
 
 On a branch, unit-tests runs only the Go packages the branch's changes reach (affected
 mode), and falls back to the whole suite when anything but Go source changed, on the
@@ -2584,7 +2600,9 @@ reliant forge ci gate [checks|test|integration|all|<lane>] [flags]
 | `--no-upload-tests` | `bool` | - | Upload no test run, even in CI |
 | `--only` | `stringSlice` | `[]` | Checks or groups to run, in addition to CI_ONLY (plus what they depend on) |
 | `--plan` | `bool` | - | Print the affected-mode decision (packages, build set, why each, per changed file) and exit without running anything |
+| `--publish-verdicts` | `bool` | - | Push the PASSes this run earned to the shared verdicts (implies --shared-verdicts; only a trusted gate should publish) |
 | `--report` | `string` | - | Also write the Markdown summary to this file (also CI_REPORT) |
+| `--shared-verdicts` | `` | - | Also reuse PASSes other machines published for this tree, from this git remote's notes (bare: ci.gate.shared_verdicts.remote, else origin; off: never) |
 | `--skip` | `stringSlice` | `[]` | Check names to skip, in addition to CI_SKIP (still listed, as SKIPPED) |
 | `--tests-event` | `string` | - | Mark the uploaded test runs: main, release, pr or local (default: what --event implies) |
 | `--tier` | `string` | - | Run the gate as one CI event's tier: pr, queue (alias merge), main or full (see Tiers above) |
@@ -2854,6 +2872,132 @@ reliant forge ci validate-kcl [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge ci verdict
+
+Record and look up whole-gate verdicts by git tree, shared across machines in git notes
+
+A gate's verdict depends on the tree it judged and on the gate's definition. When
+both are the same, the verdict is too: a commit whose tree was already judged (a
+re-run, a merge that changed nothing, the same tree on another machine) needs no
+second run. `forge ci verdict` keeps those verdicts in git notes ON THE TREE OBJECT
+(refs/notes/forge-ci-verdicts), so every clone that fetches the ref can reuse them.
+
+  forge ci verdict show   --tree HEAD --gate main --def @scripts/gate.sh --def "go1.27.4"
+  forge ci verdict record --tree HEAD --gate main --def @scripts/gate.sh --def "go1.27.4" \
+                          --result pass --push
+
+The key is the tree plus --gate and every --def (a literal, or @file for a file's
+content; hashed, in any order). Two rules make a reused verdict sound:
+  1. --tree is the tree of the commit judged (a commit or ref resolves to its tree).
+  2. --def names EVERYTHING outside the tree the verdict depends on: the gate scripts
+     when they live elsewhere, tool and toolchain pins, the runner image. What the tree
+     holds (its own scripts, go.mod, forge.yaml's forge pin) its hash already covers.
+Both pass and fail are recorded: a deterministic gate's red is as reusable as its green.
+
+--exclude `<pathspec>` (repeatable; default none, pure tree identity) keys the verdict on
+the tree with those paths removed, so a release commit that only touched CHANGELOG.md
+and version files reuses the verdict of the commit it was cut from. An exclude is a
+CLAIM that the gate never reads those paths; forge cannot check it, and the caller owns
+it. The exclude list joins the key (a verdict under one set never answers for another),
+and the record keeps the full tree and the excluded paths for audit.
+
+Trust: whoever can push the notes ref can assert a verdict for any tree. Let only a
+trusted gate (main's, a release's) record with --push; everything else reads.
+
+Record format: one JSON object per line in the tree's note (schema forge.ci.verdict/v1:
+kind, key, gate, tree, commit, result, at, judge `{forge, host}`, detail), kept
+sorted and unique so concurrent writers merge by union (cat_sort_uniq).
+
+```
+reliant forge ci verdict [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`record`](#reliant-forge-ci-verdict-record) | Record a gate's pass or fail on a tree in the notes, and with --push publish it |
+| [`show`](#reliant-forge-ci-verdict-show) | Print the latest verdict recorded for a tree and gate definition (exit 0 found, 1 none, 2 error) |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge ci verdict record
+
+Record a gate's pass or fail on a tree in the notes, and with --push publish it
+
+Adds one forge.ci.verdict/v1 record to the tree's note in the local notes ref;
+--push then publishes the ref to --remote, merging a concurrent writer's notes by
+union and retrying. Record only what the gate judged on exactly this tree: --tree
+must be the judged commit's tree (give the commit), and --def everything outside the
+tree the verdict depends on. Only a trusted gate should --push.
+
+--commit defaults to --tree when that is a commit. --detail attaches your own JSON
+(a literal or @file: the gate's steps and failures).
+
+Exit codes: 0 recorded (and pushed), 2 it could not be.
+
+```
+reliant forge ci verdict record [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--commit` | `string` | - | The commit judged (default: --tree, when it names a commit) |
+| `--def` | `stringArray` | `[]` | A part of the gate's definition outside the tree: a literal, or @file for the file's content (repeatable) |
+| `--detail` | `string` | - | JSON to attach: a literal, or @file |
+| `--exclude` | `stringArray` | `[]` | A git pathspec the gate never reads: the verdict is keyed on the tree without those paths (repeatable; a claim the caller owns) |
+| `--gate` | `string` | - | The gate's name (required) |
+| `--json` | `bool` | - | Print a JSON document on stdout |
+| `--push` | `bool` | - | Publish the notes ref to --remote |
+| `--ref` | `string` | `refs/notes/forge-ci-verdicts` | The notes ref |
+| `--remote` | `string` | `origin` | The git remote the notes are fetched from (and pushed to); "" keeps to the local notes |
+| `--result` | `string` | - | The verdict: pass or fail (required) |
+| `--tree` | `string` | `HEAD` | The tree judged: a commit or ref (its tree), or a tree id |
+
+---
+
+#### reliant forge ci verdict show
+
+Print the latest verdict recorded for a tree and gate definition (exit 0 found, 1 none, 2 error)
+
+Fetches the notes ref from --remote, then prints the latest verdict recorded on the
+tree under this --gate and --def set, as one line:
+
+  \<pass|fail> `<commit>` @`<host>` \<recorded at, RFC 3339>
+
+Exit codes: 0 a verdict is recorded (pass or fail: read the first word), 1 none is,
+2 it could not look (not a git repository, an unreadable --def, a failed fetch).
+--json prints a forge.ci.verdict.show/v1 document instead: found, tree, gate, key,
+verdict (the latest record, or null) and records (every match, oldest first).
+
+```
+reliant forge ci verdict show [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--def` | `stringArray` | `[]` | A part of the gate's definition outside the tree: a literal, or @file for the file's content (repeatable) |
+| `--exclude` | `stringArray` | `[]` | A git pathspec the gate never reads: the verdict is keyed on the tree without those paths (repeatable; a claim the caller owns) |
+| `--gate` | `string` | - | The gate's name (required) |
+| `--json` | `bool` | - | Print a JSON document on stdout |
+| `--ref` | `string` | `refs/notes/forge-ci-verdicts` | The notes ref |
+| `--remote` | `string` | `origin` | The git remote the notes are fetched from (and pushed to); "" keeps to the local notes |
+| `--tree` | `string` | `HEAD` | The tree judged: a commit or ref (its tree), or a tree id |
 
 ---
 
@@ -11828,6 +11972,7 @@ reliant forge fix [flags]
 | [`observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`taskfile-coverage-off-under-race`](#reliant-forge-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`taskfile-forge-release-binary`](#reliant-forge-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`taskfile-short-skip-summary`](#reliant-forge-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
@@ -12642,6 +12787,41 @@ project wrote itself is left alone.
 
 ```
 reliant forge fix pre-push-pushed-refs [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix taskfile-cacheable-test-lanes
+
+Drop -count=1 from task test, so unchanged packages replay Go's cached results
+
+Let the scaffolded unit lane (task test) replay Go's test cache.
+
+It ran 'go test -count=1', so every run re-ran every package, changed or not. A replay is sound once a test's result depends only on what Go's test
+cache keys it on (its binary, its flags, and the files and env vars the test
+process reads): since v1.35.0 testkit.Inputs and testkit.DeclareInputs open the
+files a test's child processes read, testkit.Uncached opts a test out (it reads
+FORGE_TEST_NONCE, which forge test capture sets afresh per run), forge lint
+--slow-tests reports a test that execs a child with none of them
+(forge-test-cache-unsound), and forge.yaml's ci.test.uncached runs the packages
+not yet clean with -count=1.
+
+This removes -count=1 from the 'go test' of the 'forge test capture' line
+recording lane unit, and adds the template's explanation under its coverage
+comment. test:integration and test:e2e keep -count=1: their tests talk to
+services and a running stack over the network, which the cache cannot see. A
+unit lane already without -count=1 is left alone.
+
+```
+reliant forge fix taskfile-cacheable-test-lanes [flags]
 ```
 
 **Flags:**
@@ -13999,7 +14179,7 @@ reliant forge lint [paths...] [flags]
 | `--seo` | `bool` | - | For each Next.js or Vite frontend an env publishes as a static site (forge.OnHosted / OnBucket / OnFirebase), run site insights' raw-HTML SEO rules (pkg/siteaudit) over its built public_dir, or, when it is not built, over the head its source declares (index.html, or the Next.js root layout's metadata). FAILS on error findings (a missing title, a canonical to another host, noindex where the site should be indexed; warn-first until the next minor); WARNS on the rest, each with its fix. Every other frontend gets an explicit "not applicable" line. The full audit (robots.txt, sitemaps, broken links, rendered DOM, accessibility) is forge site audit |
 | `--show-suppressed` | `bool` | - | List every suppression the project declares, with file:line, what it covers and the stated reason: forge.yaml lint.rules (off/warn) and contracts.exclude, //forge:exclude-contract markers, forge:lint-disable* and nolint directives, and the migration and optional-dep pragmas. Read-only: runs no linter and exits 0; combines with --json and --scope |
 | `--skip-frontends` | `bool` | - | Skip the whole frontend lane (eslint/stylelint + TypeScript typecheck + static-export) for a backend-only gate that needs no Node toolchain |
-| `--slow-tests` | `bool` | - | Fail on a Go test that does slow work without being marked slow — execs go/forge/kcl/node/npm/git/docker/…, drives containers, or dials an external host, with no testkit.Slow(t, why) or testing.Short() guard on its path — so it runs in the blocking -short tier, and a file its child process reads is invisible to the test cache |
+| `--slow-tests` | `bool` | - | Fail on a Go test that does slow work without being marked slow — execs go/forge/kcl/node/npm/git/docker/…, drives containers, or dials an external host, with no testkit.Slow(t, why) or testing.Short() guard on its path — so it runs in the blocking -short tier, and a file its child process reads is invisible to the test cache; and a test that execs a child process without testkit.Inputs, testkit.DeclareInputs or testkit.Uncached (forge-test-cache-unsound) |
 | `--static-export` | `bool` | - | For each Next.js frontend that must build to a static export (forge.yaml output: static, or bound to forge.OnHosted / OnBucket / OnFirebase in any env), report with file:line what the export cannot serve. FAILS on what next build refuses (a dynamic route without generateStaticParams, server actions, next/headers, next/image without images.unoptimized, a build that is not an export); WARNS on what it silently drops (middleware, non-GET route handlers, ungated rewrites/redirects/headers, a bucket-bound export without trailingSlash). For each Vite frontend bound to a static runtime, FAILS when vite build's outDir is not the env's public_dir or base does not match its base_path, and WARNS on a relative base with a path-based client router. Every other frontend gets an explicit "not applicable" line |
 | `--strict` | `bool` | - | Escalate advisory findings to errors so they fail the build / CI: RPCs missing a (forge.v1.method) auth-posture annotation, contract refusals in a tree with no forge.yaml, and an advisory lane's own could-not-run report (the typed-config guardrail when golangci-lint never reported). Not needed for a gating lane that could NOT run: that always fails, unless --allow-skip accepts it |
 | `--telemetry` | `bool` | - | Judge declared telemetry (forge.Telemetry) per env, with the KCL file:line: FAILS on a declared dashboard series whose metric no scrape of its system keeps (allow minus deny; a histogram x counts as x_bucket/_sum/_count); WARNS on a metrics scrape with no allow, a rate/increase over a name no counters or _total/_count/_sum marks as a counter, and a scrape that raises sample_limit or keeps every name without drop_labels. Runs in every forge lint |
@@ -14045,6 +14225,7 @@ reliant forge lint fix [flags]
 | [`observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`taskfile-coverage-off-under-race`](#reliant-forge-lint-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`taskfile-forge-release-binary`](#reliant-forge-lint-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`taskfile-short-skip-summary`](#reliant-forge-lint-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
@@ -14859,6 +15040,41 @@ project wrote itself is left alone.
 
 ```
 reliant forge lint fix pre-push-pushed-refs [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix taskfile-cacheable-test-lanes
+
+Drop -count=1 from task test, so unchanged packages replay Go's cached results
+
+Let the scaffolded unit lane (task test) replay Go's test cache.
+
+It ran 'go test -count=1', so every run re-ran every package, changed or not. A replay is sound once a test's result depends only on what Go's test
+cache keys it on (its binary, its flags, and the files and env vars the test
+process reads): since v1.35.0 testkit.Inputs and testkit.DeclareInputs open the
+files a test's child processes read, testkit.Uncached opts a test out (it reads
+FORGE_TEST_NONCE, which forge test capture sets afresh per run), forge lint
+--slow-tests reports a test that execs a child with none of them
+(forge-test-cache-unsound), and forge.yaml's ci.test.uncached runs the packages
+not yet clean with -count=1.
+
+This removes -count=1 from the 'go test' of the 'forge test capture' line
+recording lane unit, and adds the template's explanation under its coverage
+comment. test:integration and test:e2e keep -count=1: their tests talk to
+services and a running stack over the network, which the cache cannot see. A
+unit lane already without -count=1 is left alone.
+
+```
+reliant forge lint fix taskfile-cacheable-test-lanes [flags]
 ```
 
 **Flags:**
@@ -16514,6 +16730,7 @@ reliant forge obs [flags]
 |---------|-------------|
 | [`alerts`](#reliant-forge-obs-alerts) | Alert rules declared for an environment |
 | [`blast-radius`](#reliant-forge-obs-blast-radius) | The ops a diff can change — rpcs and component methods — with the commits that changed each and its traffic |
+| [`builds`](#reliant-forge-obs-builds) | A mobile app's crash-free sessions, users and exits per build |
 | [`changes`](#reliant-forge-obs-changes) | What changed? Promotions, rollbacks, failed deploys and activity, newest first |
 | [`check`](#reliant-forge-obs-check) | Did the deploy work? Judge a release by the window after it against the window before |
 | [`checkin`](#reliant-forge-obs-checkin) | Report that a scheduled job ran, for its forge.Heartbeat (run a command and report how it ended) |
@@ -16859,6 +17076,112 @@ reliant forge obs blast-radius [env] [flags]
 
 ---
 
+#### reliant forge obs builds
+
+A mobile app's crash-free sessions, users and exits per build
+
+Read a mobile app's (forge.ClientApp's) release health per build, newest first:
+its sessions and how many were crash-free, its users and how many were
+crash-free, its crash and error records, and, from MetricKit (iOS), its exits
+and how many were no crash. [env] defaults to dev; --since defaults to 7d.
+
+  cli forge obs builds prod --client corewake-ios
+  cli forge obs builds prod --client corewake-android --since 30d --json
+
+A build is the telemetry's app.build resource attribute (CFBundleVersion,
+versionCode), else its service.version. A session is a session.id on the app's
+records or spans (OpenTelemetry Android stamps one; opentelemetry-swift's
+Sessions instrumentation does); a user is app.installation.id, else user.id.
+A session is crashed when one of its log records is a crash: FATAL, or no
+severity with exception.type, or the app.crash / device.crash event. MetricKit's
+daily payloads count exits per build with no identity at all: crash exits are
+abnormal, bad-access, illegal-instruction and watchdog exits; memory-pressure
+and resource-limit kills are the system's and are not crashes.
+
+Newest first is by marketing version, then build, compared as numbers (10
+after 9, 1.4.10 after 1.4.9). The marketing version is the version's part
+before '+' (1.4.0+412 and MetricKit's 1.4.0 are both 1.4.0); the build is
+app.build (MetricKit's app_build_version), else the service.version's part
+after '+'. Each one's number is its leading digits joined by '.'; what follows
+a '.' after it is an over-the-air update (412.\<update id>), newer than the
+bare build with the same numbers. So an old build still in use never reads as newer than its
+successor. Updates of one build, and builds with no number, are ordered by
+when each was first seen: its first record in the 90 days before the range's
+end, which is first_seen (--json); a numbered build is newer than an
+unnumbered one. The counts are the range's.
+
+A rate is shown only when there is something to divide (CRASH-FREE "-" means
+no sessions, no user identity or no MetricKit exit for that build). Crashes
+are counted whatever their stack: forge does not symbolicate.
+
+JSON schema forge.obs.builds/v1. --fields takes dotted paths of:
+  app
+  app.app_id
+  app.name
+  app.platform
+  builds
+  builds.build
+  builds.crash_exits
+  builds.crash_free_exits
+  builds.crash_free_sessions
+  builds.crash_free_users
+  builds.crashed_sessions
+  builds.crashed_users
+  builds.crashes
+  builds.errors
+  builds.exits
+  builds.first_seen
+  builds.last_seen
+  builds.payloads
+  builds.sessions
+  builds.users
+  builds.version
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.instance
+  scope.instance.id
+  scope.instance.label
+  scope.instance.user
+  scope.services
+  scope.to
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+```
+reliant forge obs builds [env] --client <app> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-instances` | `bool` | - | read every dev instance of the env, not only this checkout's |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--client` | `string` | - | the app: its forge.ClientApp name (its service.name) |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it (a starting point for obs query --sql) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--filter` | `stringArray` | `[]` | attribute predicate key=value or key!=value (repeatable): an allowlisted key, or any attribute as span.attr.`<k>` (traces), log.attr.`<k>` (logs) or resource.attr.`<k>` |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--instance` | `string` | - | read this dev `instance` of a hosted-dev env: its id (scope.instance.id, the control plane's) or its label (alice/fix-login, or the branch alone) as forge env up recorded it on this machine (default: this checkout's) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--limit` | `int` | `20` | most items to return |
+| `--print-sql` | `bool` | - | alias of --explain |
+| `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
+| `--since` | `duration` | `168h0m0s` | how far back to read (ignored with --from) |
+| `--to` | `string` | - | range end, RFC 3339 (default now) |
+| `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
+
+---
+
 #### reliant forge obs changes
 
 What changed? Promotions, rollbacks, failed deploys and activity, newest first
@@ -16958,6 +17281,23 @@ Exit status:
      With --wait, an unavailable or timed-out control plane is asked again
      with a backoff; one that stays down for all of --timeout is exit 2.
 
+A MOBILE APP's build (--client `<app>`, a forge.ClientApp) has no promotion: a
+store rollout reaches users over days, beside the old build. It is judged by
+its adoption over --window (default 7d, ending now, at most 30d): its
+crash-free sessions, MetricKit's crash-free exits (iOS; each judged when it
+has min_sessions) and users against the app's release_health, and its crash-free
+rate against the build before it (findings crash_free_sessions,
+crash_free_users, crash_free_exits, crash_free_drop; all fail). --build picks
+the build (default: the newest seen); --threshold crash_free_sessions_min=,
+crash_free_users_min=, min_sessions= and max_drop= override the policy. The
+exit status is the same. INCONCLUSIVE low_adoption (fewer than min_sessions)
+is NOT final: adoption grows, so check again or --wait (it polls every 5m up
+to --timeout, then exits 8); no_client_telemetry and build_not_seen mean the
+app sent nothing for it. Crashes count whatever their stack: forge does not
+symbolicate.
+
+  cli forge obs check prod --client corewake-ios --build 412 --json
+
 Thresholds come from the env's release_health declaration (KCL); --threshold
 name=value overrides one for this call (max_error_rate_increase, max_p95_ratio, min_requests, new_issue_min_events, regressed_issue_min_events, require_baseline, error_rate_min_errors, baseline_window, alert_baseline_min_firings, changed_op_min_calls, changed_op_max_error_rate_increase, changed_op_min_errors, changed_op_max_p95_ratio, ai_min_calls, ai_max_error_rate_increase, ai_min_errors, ai_max_p95_ratio, ai_tool_max_error_rate_increase, inference_min_requests, inference_max_ttft_p95_ratio, inference_max_itl_p95_ratio, inference_max_e2e_p95_ratio, inference_max_error_rate_increase, inference_min_errors, inference_max_throughput_drop, inference_max_kv_cache_usage).
 The document says where each effective threshold came from: release_shape,
@@ -17046,6 +17386,22 @@ JSON schema forge.obs.check/v1. --fields takes dotted paths of:
   changed_ops.kind
   changed_ops.op
   changed_ops.service
+  client
+  client.app
+  client.app.app_id
+  client.app.name
+  client.app.platform
+  client.app.release_health
+  client.build
+  client.policy
+  client.policy.crash_free_sessions_min
+  client.policy.crash_free_users_min
+  client.policy.max_drop
+  client.policy.min_sessions
+  client.previous
+  client.range
+  client.range.from
+  client.range.to
   early_pass
   findings
   findings.alert
@@ -17139,6 +17495,8 @@ reliant forge obs check [env] [flags]
 | `--allow-inconclusive` | `bool` | - | exit 0 on INCONCLUSIVE instead of 2 |
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--build` | `string` | - | with --client: the build to judge (app.build, else service.version; default: the newest seen) |
+| `--client` | `string` | - | judge a build of this mobile app (its forge.ClientApp name) by its adoption, instead of a promotion |
 | `--early-pass` | `duration` | `0s` | with --wait: PASS before the after window finishes, once at least this much of it is observed with the new version serving all traffic, enough requests, and nothing found (no finding of any policy, issue, alert or restart); 0 waits for the whole window |
 | `--explain` | `bool` | - | local env only: print the compiled statements instead of running them |
 | `--fail-on` | `string` | - | comma-separated finding codes that fail the release (default: the env's release_health.fail_on): error_rate, latency, new_issue, regressed_issue, alert_firing, workload_restarts, browser_errors, browser_failed_requests, browser_page_load, probe_failed, probe_latency, changed_op_errors, changed_op_latency, seo_regressed, a11y_regressed, ai_error_rate, ai_latency, ai_tool_errors, inference_ttft, inference_itl, inference_e2e_latency, inference_error_rate, inference_throughput, inference_kv_cache, ai_cost, ai_score, ai_feedback |
@@ -19731,7 +20089,7 @@ reliant forge obs issues [env] [flags]
 | `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
 | `--limit` | `int` | `25` | most items to return |
 | `--page-token` | `string` | - | resume from a next_page_token |
-| `--platform` | `string` | - | server | browser |
+| `--platform` | `string` | - | server | browser | ios | android | react-native (a mobile platform lists the issues of the env's forge.ClientApps of it) |
 | `--print-sql` | `bool` | - | alias of --explain |
 | `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
 | `--since` | `duration` | `24h0m0s` | how far back to read (ignored with --from) |
@@ -22984,7 +23342,7 @@ service and a frontend, every env declares a managed database, which hosting
 provisions and bills. --disable migrations alone keeps it.
 
 Valid feature names: orm, codegen, migrations, ci, build, deploy,
-contracts, docs, frontend, observability, hot_reload, sign_in.
+contracts, docs, frontend, observability, hot_reload, sign_in, runbooks.
 
 --connect picks the connect-go major a service project's Go code targets:
 v2 (connectrpc.com/connect/v2, the default) or v1 (connectrpc.com/connect,
@@ -23082,7 +23440,7 @@ reliant forge project new [project-name] --mod [module-path] [flags]
 | `--buf-plugins` | `string` | `local` | Default proto plugin source: 'local' (resolved from PATH; no BSR auth needed) or 'remote' (BSR-hosted, requires login under load) |
 | `--claimable` | `bool` | - | Scaffold prod for an ANONYMOUS deploy: forge env deploy prod --claimable then publishes with no account and prints a claim link. prod declares control_plane = forge.ControlPlane `{claimable = True}` and sizes its hosted services and jobs to the claimable plan (125m / 128 MiB, request and limit) instead of the billed shape band. A static site needs nothing extra |
 | `--connect` | `string` | - | connect-go major of a service project: v2 (default; connectrpc.com/connect/v2) or v1 (connectrpc.com/connect). Chooses what go.mod requires; from then on forge generate reads the major from go.mod (a direct require of connectrpc.com/connect/v2 is v2). With --in-place and no --connect, the existing go.mod's major is kept |
-| `--disable` | `stringSlice` | `[]` | Features to leave out of the scaffold (comma-separated): orm, codegen, migrations, ci, build, deploy, contracts, frontend, observability, hot_reload, sign_in. Each is pinned off in forge.yaml's features: block (orm, which has no key, only steers this scaffold). |
+| `--disable` | `stringSlice` | `[]` | Features to leave out of the scaffold (comma-separated): orm, codegen, migrations, ci, build, deploy, contracts, frontend, observability, hot_reload, sign_in, runbooks. Each is pinned off in forge.yaml's features: block (orm, which has no key, only steers this scaffold). |
 | `--dry-run` | `bool` | - | Print the plan and write nothing. --kind app, site, observe and any print what was detected and every file with its content; a service, cli or library project lists every file it would write, keep or (--force) replace, and the steps a real run takes after |
 | `--envs` | `stringSlice` | `[]` | Environments a service project is born with (comma-separated): dev, plus any of staging and prod, each hosted on Reliant Cloud (forge.OnHosted). Default: dev,staging,prod. --envs dev scaffolds the local loop alone, for a project that deploys nowhere yet or deploys with its own tooling (a Helm chart, its own CI): no hosted bindings, and no deploy workflow with nothing to deploy. 'forge env new `<name>` --from dev' adds an env later. With --kind observe or --kind any: the envs the app is deployed to, any names (default prod) |
 | `--force` | `bool` | - | With --in-place: scaffold over an existing forge.yaml, and REPLACE every pre-existing file the scaffold writes (README.md, go.mod, Taskfile.yml, …) with forge's version. Without it, existing files are kept and listed. .gitignore is always merged, never replaced |
@@ -26799,6 +27157,10 @@ axe-core accessibility pass. Every finding names its fix. Scores are
 Lighthouse-compatible (Lighthouse's SEO and accessibility audits and weights),
 not Lighthouse itself.
 
+It does not score speed. How fast the site is for its real users (Core Web
+Vitals: LCP, INP and CLS p75 per page) is in the env's telemetry already:
+forge skill load observability/site-speed.
+
 What it audits:
 
   forge site audit              the project's site frontend, as built: its
@@ -27486,7 +27848,7 @@ reliant forge test begin [flags]
 Run a test lane's command unchanged and record its results (plumbing)
 
 Runs `<command>` exactly as given (no shell, stdin and environment passed
-through) and exits with its exit status: 128+n when signal n killed it, 127
+through, but for the test-cache variables below) and exits with its exit status: 128+n when signal n killed it, 127
 when it was not found. Signals sent to capture are forwarded to it. The one
 exception is a failure that was only quarantined tests' (below).
 
@@ -27503,6 +27865,17 @@ copied, scrubbed, into the lane directory after the command exits.
 The command sees FORGE_TEST_RUN (the run), FORGE_TEST_LANE and
 FORGE_TEST_LANE_DIR (where its coverage goes: a -coverprofile, a GOCOVERDIR, a
 Vitest reportsDirectory), and the lane directory exists before it starts.
+
+Go's test cache stays sound and useful across runs (no -count=1 needed):
+every command sees FORGE_TEST_NONCE, a fresh value per capture, which
+testkit.Uncached reads so its package never replays a cached result. A
+command that is `go test` does not inherit GITHUB_STEP_SUMMARY or CI_LOG_DIR,
+the calling run's own paths, which would key a test that reads them on a
+value no later run repeats. The packages forge.yaml's ci.test.uncached names
+run with -count=1 in a second `go test` after the rest (same flags; a
+-coverprofile of theirs goes beside the first, cover.uncached.out); a command
+capture cannot split by package runs whole with -count=1, and one that sets
+its own -count runs as given.
 After it exits, `<lane>`/capture.json (forge.test.lane/v1) records the command,
 its start, end and exit status, the results and the coverage files found.
 
@@ -28046,14 +28419,17 @@ and changes no exit code, unless --upload=required.
 they are, for a gate outside any CI provider (a main gate, a release lane).
 main, release and pr record them as CI runs, and main names the default
 branch when the run recorded none; local records them as local runs. The
-mark is the upload's "event" in --json and on its stderr line.
+mark is the upload's "event" in --json and on its stderr line, and goes up as
+the run's event, which --slow --event filters on (a control plane that
+predates the field ignores it and keeps the source and branch).
 
 --slow ranks the slowest top-level tests over a window instead of reporting
 runs: the runs seen, median, p90 and
 longest time of each, its failures in the window and its flake state
 (healthy, suspected, flaky, quarantined, fixed, removed). --since (default
-30d) is the window, --lane keeps one lane's runs, --top (default 20) is the
-list's length, --json prints a forge.test.slow/v1 document.
+30d) is the window, --lane keeps one lane's runs, --event main|release|pr|local
+keeps the runs uploaded with that mark, --top (default 20) is the list's
+length, --json prints a forge.test.slow/v1 document.
 
 The runs come from the project's control plane when this machine is signed
 in to it and it records test runs, else from the local record
@@ -28063,6 +28439,10 @@ is read in bounded steps: at most 200 lane runs (ListTestRuns, newest first),
 each run's 20 slowest tests as candidates (GetTestRun), and the 50 slowest
 candidates measured over their newest 50 runs (GetTest). The bounds are in
 --json's "bounds"; a test measured over fewer runs than it had is "sampled".
+--event reads the control plane only (the local record keeps no mark), and
+needs one that records the mark (TestRunSummary.event): an older one ignores
+the filter, so its runs, which carry no mark, are not counted, and a note says
+so. A test's times are of its runs of every mark: GetTest takes no filter.
 --slow reads; it names no runs and takes none of the report's other flags.
 
 --gate-json writes the same gate document `forge ci verify-test-run --gate-json`
@@ -28080,7 +28460,7 @@ reliant forge test report [<run>...] [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--base` | `string` | - | Revision diff coverage and the delta are measured against (default: the run's recorded base, else the merge base with the default branch) |
 | `--commit` | `string` | - | Report every clean-tree run of this commit |
-| `--event` | `string` | - | Mark the uploaded runs: main, release, pr or local (main, release and pr record them as CI runs; main also on the default branch when they name none) |
+| `--event` | `string` | - | Mark the uploaded runs: main, release, pr or local (main, release and pr record them as CI runs; main also on the default branch when they name none). With --slow: only the runs uploaded with this mark (read from a control plane that records it) |
 | `--format` | `string` | `text` | Output: text, json (forge.test.report/v1), lcov, cobertura or html |
 | `--gate-json` | `string` | - | Also write the verdict to `FILE` as a gate document (verify-test-run's shape), for `forge gate record` or `forge env deploy --gate` |
 | `--json` | `bool` | - | Same as --format json |
