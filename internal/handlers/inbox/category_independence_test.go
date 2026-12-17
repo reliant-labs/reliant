@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -35,7 +36,7 @@ func TestListInbox_HousekeepingDoesNotReadUnrelatedSections(t *testing.T) {
 		t.Run(section, func(t *testing.T) {
 			f := newInboxFixture(t)
 			daemonID := "d-" + uuid.NewString()
-			require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+			require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 			putCacheVolume(t, f, daemonID, 1<<30, true, 0)
 			if section == "pending" {
 				f.inbox.deps.Items = unavailableInboxPending{f.inbox.deps.Items}
