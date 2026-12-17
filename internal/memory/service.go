@@ -277,6 +277,12 @@ func (s *service) ListMemories(ctx context.Context, req ListRequest) (*ListResul
 // a candidate a person must approve. A personal fact cannot be written from a
 // chat another person can see.
 func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, error) {
+	return s.remember(ctx, req, "")
+}
+
+// remember optionally gives a dated note its own dedupe identity. Ordinary
+// facts still deduplicate by content; dated notes deduplicate only by date.
+func (s *service) remember(ctx context.Context, req RememberRequest, datedIdentity string) (*Memory, error) {
 	if s.deps.DB == nil {
 		return nil, ErrUnavailable
 	}
@@ -348,6 +354,9 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 	})
 	if err != nil {
 		return nil, err
+	}
+	if datedIdentity != "" {
+		w.Item.ContentHash = ContentHash("dated-note", datedIdentity)
 	}
 	w.Source = s.sourceRow(source, req.ChatID, req.ThreadID, req.MessageID, req.RunID, req.Excerpt)
 	var row *store.MemoryItem

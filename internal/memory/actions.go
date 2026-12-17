@@ -23,7 +23,7 @@ import (
 func ServerActions(svc Service) map[string]serveraction.Handler {
 	return map[string]serveraction.Handler{
 		serveraction.MemoryPrepareConsolidation: serveraction.HandlerFunc(func(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-			if err := trustedRun(req); err != nil {
+			if err := authorizeConsolidation(ctx, svc, req); err != nil {
 				return nil, err
 			}
 			var in PrepareConsolidationRequest
@@ -38,7 +38,7 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 			return result(batch, prepareSummary(batch))
 		}),
 		serveraction.MemoryApplyConsolidation: serveraction.HandlerFunc(func(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-			if err := trustedRun(req); err != nil {
+			if err := authorizeConsolidation(ctx, svc, req); err != nil {
 				return nil, err
 			}
 			var in ApplyConsolidationRequest
@@ -53,6 +53,25 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 			return result(rep, applySummary(rep))
 		}),
 	}
+}
+
+// authorizeConsolidation checks the destination as well as the trigger: source
+// thread isolation cannot protect personal data published into a shared run.
+func authorizeConsolidation(ctx context.Context, svc Service, req *serveraction.Request) error {
+	if err := trustedRun(req); err != nil {
+		return err
+	}
+	if req.Principal.ActingIdentity != "" || req.Invocation.ChatID == "" {
+		return serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
+	}
+	scope, err := svc.ScopeFor(ctx, ScopeRequest{ActorUserID: req.Principal.UserID, ChatID: req.Invocation.ChatID})
+	if err != nil {
+		return actionError(err)
+	}
+	if scope.Check() != nil || !scope.Personal() {
+		return serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
+	}
+	return nil
 }
 
 // trustedRun refuses a run a webhook delivery or a provider event (an email,

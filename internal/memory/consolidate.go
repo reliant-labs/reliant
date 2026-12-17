@@ -1064,11 +1064,12 @@ func (s *service) applyBriefWrites(ctx context.Context, actor string, req ApplyC
 	}
 	if n := req.DailyNote; n != nil {
 		exp := s.now().Add(DailyNoteTTL)
-		m, err := s.Remember(ctx, RememberRequest{
+		key := "brief:" + actor + ":" + n.LocalDate.String()
+		m, err := s.remember(ctx, RememberRequest{
 			ActorUserID: actor, RunID: req.RunID, Source: SourceBrief, Scope: ScopeUser, Namespace: NamespaceRoutine,
 			Kind: KindNote, Subject: n.Subject, Body: n.Body, Tags: append([]string{BriefDailyNoteTag}, n.Tags...),
-			ExpiresAt: &exp, IdempotencyKey: "brief:" + actor + ":" + n.LocalDate.String(),
-		})
+			ExpiresAt: &exp, IdempotencyKey: key,
+		}, key)
 		switch {
 		case notLearning(err):
 			return nil

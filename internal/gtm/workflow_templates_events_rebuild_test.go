@@ -205,6 +205,11 @@ func TestRebuildMixedRepositoryEnvironment(t *testing.T) {
 			if _, err := exec.Command("docker", "info").CombinedOutput(); err != nil {
 				t.Skip("container engine unavailable: " + err.Error())
 			}
+			// deploy_image runs under sysbox; an engine without that
+			// runtime cannot start the container at all.
+			if out, err := exec.Command("docker", "info", "--format", "{{json .Runtimes}}").Output(); err != nil || !strings.Contains(string(out), `"sysbox-runc"`) {
+				t.Skipf("container engine has no sysbox-runc runtime: %v: %s", err, out)
+			}
 			probe := `#!/bin/sh
 [ ! -r '` + filepath.Join(home, "credential") + `' ] || exit 11
 [ ! -S /var/run/docker.sock ] || exit 12

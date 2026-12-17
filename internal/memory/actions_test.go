@@ -24,6 +24,12 @@ func (r runAs) Resolve(context.Context, serveraction.Invocation, serveraction.Ru
 
 func memoryDispatcher(t *testing.T, svc memory.Service, trigger string) *serveraction.Dispatcher {
 	t.Helper()
+	if mock, ok := svc.(*memory.MockService); ok {
+		w := newWorld(t)
+		w.project("p", "ada", "", false, "")
+		w.chat("private", "ada", "p", "", false)
+		mock.ScopeForFunc = w.svc.ScopeFor
+	}
 	d, err := serveraction.NewDispatcher(serveraction.Config{
 		Groups: serveraction.DefaultGroups(), Handlers: memory.ServerActions(svc),
 		Resolver: runAs{principal: serveraction.Principal{UserID: "ada"}, provenance: serveraction.Provenance{
@@ -53,14 +59,14 @@ func TestServerActionsActForTheRunOwner(t *testing.T) {
 	ctx := context.Background()
 
 	out := d.Dispatch(ctx, serveraction.Call{Uses: serveraction.MemoryPrepareConsolidation,
-		Params: map[string]any{"local_date": "2026-12-17", "max_threads": 10}, Invocation: serveraction.Invocation{RunID: "run-9"}})
+		Params: map[string]any{"local_date": "2026-12-17", "max_threads": 10}, Invocation: serveraction.Invocation{RunID: "run-9", ChatID: "private"}})
 	require.Nil(t, out.Err)
 	require.Equal(t, memory.PrepareConsolidationRequest{ActorUserID: "ada", RunID: "run-9", LocalDate: briefDay, MaxThreads: 10}, prep)
 	require.Equal(t, "memcons:ada:2026-12-17:1", out.Result.Data["batch_id"])
 	require.Equal(t, "t1", out.Result.Data["threads"].([]any)[0].(map[string]any)["thread_id"])
 	require.Equal(t, "Memory: 1 chats to learn from, 2 facts due to expire", out.Result.Content)
 
-	out = d.Dispatch(ctx, serveraction.Call{Uses: serveraction.MemoryApplyConsolidation, Invocation: serveraction.Invocation{RunID: "run-9"},
+	out = d.Dispatch(ctx, serveraction.Call{Uses: serveraction.MemoryApplyConsolidation, Invocation: serveraction.Invocation{RunID: "run-9", ChatID: "private"},
 		Params: map[string]any{
 			"batch_id": "memcons:ada:2026-12-17:1", "model_cost_usd": 0.02, "review_shown_on": "2026-12-17",
 			"results": []any{map[string]any{"thread_id": "t1", "episode": map[string]any{"summary": "s"},
@@ -104,6 +110,46 @@ func TestServerActionsRefuseUntrustedRuns(t *testing.T) {
 	require.Empty(t, svc.ApplyConsolidationCalls())
 }
 
+func TestServerActionsRefuseSharedDestinations(t *testing.T) {
+	w := newWorld(t)
+	w.project("p", "ada", "org", false, "")
+	w.chat("shared", "ada", "p", "org", true)
+	w.chat("granted", "ada", "p", "org", false)
+	w.grant("granted", "bob", "view")
+	w.chat("other-owner", "bob", "p", "org", false)
+	// Real scope resolution must refuse the destination before either action
+	// can return threads, routine facts, review items, or a write report.
+	svc := &memory.MockService{ScopeForFunc: w.svc.ScopeFor}
+	w.chat("app-private", "ada", "p", "org", false)
+	for _, trigger := range []string{"manual", "schedule", "chat_start"} {
+		for _, chat := range []string{"shared", "granted", "other-owner", "", "app-private"} {
+			principal := serveraction.Principal{UserID: "ada"}
+			if chat == "app-private" {
+				principal.ActingIdentity = "app"
+			}
+			// Use the real scope resolver, not the mock's default private chat.
+			d, err := serveraction.NewDispatcher(serveraction.Config{
+				Groups: serveraction.DefaultGroups(), Handlers: memory.ServerActions(svc),
+				Resolver: runAs{principal: principal, provenance: serveraction.Provenance{Trigger: trigger}},
+			})
+			require.NoError(t, err)
+			for _, uses := range []string{serveraction.MemoryPrepareConsolidation, serveraction.MemoryApplyConsolidation} {
+				params := map[string]any{}
+				if uses == serveraction.MemoryPrepareConsolidation {
+					params["local_date"] = "2026-12-17"
+				}
+				out := d.Dispatch(w.agent(), serveraction.Call{Uses: uses,
+					Invocation: serveraction.Invocation{ChatID: chat}, Params: params})
+				require.NotNil(t, out.Err, "%s %s %s", trigger, chat, uses)
+				require.Contains(t, []string{serveraction.CodePermissionDenied, serveraction.CodeNotFound}, out.Err.Code)
+				require.Nil(t, out.Result)
+			}
+		}
+	}
+	require.Empty(t, svc.PrepareConsolidationCalls())
+	require.Empty(t, svc.ApplyConsolidationCalls())
+}
+
 // A service error the author should read keeps its code and message; any
 // other is internal and its cause is not recorded.
 func TestServerActionsMapErrors(t *testing.T) {
@@ -120,7 +166,7 @@ func TestServerActionsMapErrors(t *testing.T) {
 			return nil, tc.err
 		}}
 		out := memoryDispatcher(t, svc, "schedule").Dispatch(context.Background(),
-			serveraction.Call{Uses: serveraction.MemoryApplyConsolidation, Params: map[string]any{}})
+			serveraction.Call{Uses: serveraction.MemoryApplyConsolidation, Invocation: serveraction.Invocation{ChatID: "private"}, Params: map[string]any{}})
 		require.NotNil(t, out.Err)
 		require.Equal(t, tc.code, out.Err.Code, tc.err.Error())
 		if tc.msg != "" {

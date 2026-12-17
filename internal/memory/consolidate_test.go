@@ -72,6 +72,32 @@ func add(kind memory.Kind, subject, body, quote string) memory.CandidateDecision
 	return memory.CandidateDecision{Op: memory.OpAdd, Fact: memory.CandidateFact{Kind: kind, Subject: subject, Body: body, UserQuote: quote}}
 }
 
+func TestDailyNotesKeepPerDateIdentity(t *testing.T) {
+	w := newWorld(t)
+	write := func(day memory.Date, body string) string {
+		return w.apply("ada", memory.ApplyConsolidationRequest{DailyNote: &memory.DailyNote{
+			LocalDate: day, Subject: "Daily brief", Body: body,
+		}}).DailyNoteID
+	}
+	first := write(briefDay, "Nothing new")
+	w.clock.advance(24 * time.Hour)
+	secondDay := memory.Date{Year: 2026, Month: 12, Day: 18}
+	second := write(secondDay, "Nothing new")
+	require.NotEqual(t, first, second)
+	var expiry time.Time
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT expires_at FROM memory_items WHERE id = $1`, second).Scan(&expiry))
+	require.WithinDuration(t, w.clock.now().Add(memory.DailyNoteTTL), expiry, time.Microsecond)
+	w.clock.advance(time.Hour)
+	require.Equal(t, second, write(secondDay, "Updated on retry"))
+	var body, key string
+	var retriedExpiry time.Time
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT body, idempotency_key, expires_at FROM memory_items WHERE id = $1`, second).Scan(&body, &key, &retriedExpiry))
+	require.Equal(t, "Nothing new", body)
+	require.Equal(t, "brief:ada:2026-12-18", key)
+	require.True(t, expiry.Equal(retriedExpiry))
+	require.Equal(t, 2, w.count(`SELECT count(*) FROM memory_items WHERE owner_user_id = 'ada'`))
+}
+
 func TestPrepareConsolidationSelectsTheOwnersThreads(t *testing.T) {
 	w := newWorld(t)
 	w.project("pc", "ada", "", false, "")
