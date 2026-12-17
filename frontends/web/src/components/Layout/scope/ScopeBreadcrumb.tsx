@@ -35,9 +35,9 @@ import type { ConsoleScopeBarProps } from "../../Forge/Console/consoleScopeBar";
 import { consolePath, type ConsolePage } from "../../Forge/Console/paths";
 import { appDisplayName } from "../../Forge/Sample/sampleApp";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
-import { ProjectMark } from "../ProjectMark";
+import { ProjectMark, ProjectMarkScope } from "../ProjectMark";
 import { navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
-import { rowForRef, scopeProjectsOf, sectionsAppOf } from "../sidebar/shellProject";
+import { rowForRef, scopeProjectsOf, sectionsAppOf, useScopeMarkPeers } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
 import { GroupMark, TagMark, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
@@ -113,8 +113,10 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
   // A workload's own crumbs ("Overview › api") are the levels already.
   const pageCrumbs = page.kind === "workload" || page.kind === "service" ? [] : crumbs;
   const actions = useScopeActions(pathname);
+  // The scope's projects, so a project's mark here is the one the nav draws (ProjectMark.tsx).
+  const markPeers = useScopeMarkPeers();
 
-  return (
+  const bar = (
     <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5" data-testid="scope-breadcrumb">
       {levels.map((level, i) => (
         <React.Fragment key={`${level.kind}:${i}`}>
@@ -140,6 +142,7 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
       ))}
     </nav>
   );
+  return <ProjectMarkScope projects={markPeers}>{bar}</ProjectMarkScope>;
 }
 
 type Actions = ReturnType<typeof useScopeActions>;

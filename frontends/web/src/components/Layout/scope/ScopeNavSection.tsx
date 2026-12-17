@@ -21,7 +21,7 @@ import type { ProjectCatalogRow } from "@/services/projects/catalog";
 
 import { consolePageOf, consolePath } from "../../Forge/Console/paths";
 import { isSampleApp } from "../../Forge/Sample/sampleApp";
-import { ProjectMark, ProjectMarkScope } from "../ProjectMark";
+import { ProjectMark } from "../ProjectMark";
 import { SIDEBAR_HEADING_HOVER_ACTION, SidebarHeading, SidebarRow } from "../sidebar/primitives";
 import { scopeProjectsOf, sectionsAppOf, type ShellProject } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
@@ -69,11 +69,9 @@ export function ScopeNavSection({ shell, pathname, onNavigate }: { shell: ShellP
           In {resolved.name ?? "this group"}
         </SidebarHeading>
         <div className="space-y-0.5 px-2">
-          <ProjectMarkScope projects={rows}>
-            {rows.map((row) => (
-              <ScopeProjectRow key={row.project.id} row={row} current={row.project.id === zoomed} onOpen={() => actions.zoomInto(row)} />
-            ))}
-          </ProjectMarkScope>
+          {rows.map((row) => (
+            <ScopeProjectRow key={row.project.id} row={row} current={row.project.id === zoomed} onOpen={() => actions.zoomInto(row)} />
+          ))}
         </div>
       </section>
     );

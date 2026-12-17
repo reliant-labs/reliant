@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { MARK_FOREGROUND, MARK_HUES, markHue, markInitials, ProjectMark, ProjectMarkScope } from "./ProjectMark";
+import { MARK_FOREGROUND, MARK_HUES, markHue, markHues, markInitials, ProjectMark, ProjectMarkScope } from "./ProjectMark";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PALETTE_CSS = fs.readFileSync(path.resolve(here, "../../themes/chart-palette.css"), "utf-8");
@@ -65,6 +65,20 @@ describe("the mark's colour", () => {
     expect(dealt.size).toBe(MARK_HUES.length);
   });
 
+  it("never repeats a colour in a scope of five or fewer, whatever order it is drawn in", () => {
+    // The fixture group's ids: shop and billing hash to the same hue on their own.
+    const keys = ["gc-proj-shop", "gc-proj-billing", "gc-proj-search", "gc-proj-ledger"];
+    expect(markHue("gc-proj-shop")).toBe(markHue("gc-proj-billing"));
+    const hues = markHues(keys);
+    expect(new Set(hues.values()).size).toBe(keys.length);
+    expect(markHues([...keys].reverse())).toEqual(hues);
+    // The first by key keeps its own hue; only the later one moves.
+    expect(hues.get("gc-proj-billing")).toBe(markHue("gc-proj-billing"));
+    const many = Array.from({ length: 9 }, (_, i) => `p-${i}`);
+    expect(new Set(markHues(many.slice(0, 5)).values()).size).toBe(5);
+    expect(markHues(many).size).toBe(9);
+  });
+
   it("paints a known project in its hue, and stays a neutral wash for one it cannot key", () => {
     render(
       <>
@@ -87,6 +101,8 @@ describe("the mark's letters", () => {
     expect(markInitials("search", scope)).toBe("Se");
     expect(markInitials("billing", scope)).toBe("B");
     expect(markInitials("shop")).toBe("S");
+    // The group's own name is not one of its projects: one letter.
+    expect(markInitials("Storefront", scope)).toBe("S");
     expect(markInitials("  ")).toBe("?");
   });
 
@@ -105,6 +121,7 @@ describe("the mark's letters", () => {
     const [shop, search] = screen.getAllByTestId("project-mark");
     expect(shop).toHaveTextContent("Sh");
     expect(search).toHaveTextContent("Se");
-    expect(shop).toHaveAttribute("data-hue", markHue("proj-shop"));
+    expect(shop).toHaveAttribute("data-hue", markHues(["proj-shop", "proj-search"]).get("proj-shop"));
+    expect(shop!.getAttribute("data-hue")).not.toBe(search!.getAttribute("data-hue"));
   });
 });

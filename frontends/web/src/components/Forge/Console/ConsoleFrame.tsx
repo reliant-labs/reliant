@@ -24,7 +24,7 @@ import { useRouterState } from "@tanstack/react-router";
 import Link from "@/components/forge-ui/link";
 import { ProjectMarkScope } from "@/components/Layout/ProjectMark";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
-import { useShellLensName } from "@/components/Layout/sidebar/shellProject";
+import { useScopeMarkPeers, useShellLensName } from "@/components/Layout/sidebar/shellProject";
 
 import { LearnLink } from "@/lib/learnLinks";
 import { useApps } from "@/hooks/apps-queries";
@@ -73,8 +73,8 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   const { bar: ScopeBar, actions: ScopeActions } = useConsoleScopeBar();
   // The scope's one name (U14): the group's, as the sidebar and the facts say it.
   const lensName = useShellLensName();
-  // The apps on screen together, so their marks tell `shop` from `search` (Layout/ProjectMark.tsx).
-  const markPeers = useMemo(() => several?.apps.map((app) => ({ key: app.key, name: app.name })) ?? null, [several]);
+  // The apps in scope, so their marks tell `shop` from `search` as the nav's do (Layout/ProjectMark.tsx).
+  const markPeers = useScopeMarkPeers();
 
   return (
     <div className="forge-ui forge-console flex h-full min-h-0 w-full flex-col" data-testid="forge-console-frame">
