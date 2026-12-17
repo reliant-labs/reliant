@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 func TestWorkflowContextToTyped(t *testing.T) {
@@ -69,4 +71,36 @@ func TestWorkflowContextToTyped(t *testing.T) {
 		assert.Equal(t, "", typed.RunID)
 		assert.Equal(t, "", typed.WorktreePath)
 	})
+}
+
+// workflow.continuation comes from the run's execution context, which only
+// SendMessage marks (a reply after the chat's previous run closed). Every
+// context the run derives keeps it: it says how the run started, not where in
+// the graph a scope runs. A launch's context leaves it false.
+func TestWorkflowContinuationFollowsTheExecutionContext(t *testing.T) {
+	t.Parallel()
+	reply := NewExecutionContext("wf-1", "chat-1", "builtin://daily-brief", "wf-1")
+	reply.Continuation = true
+	launch := NewExecutionContext("wf-1", "chat-1", "builtin://daily-brief", "wf-1")
+
+	typed := func(ec *ExecutionContext) *model.WorkflowContext {
+		return workflowContextToTyped(buildWorkflowContext("wf-1", "builtin://daily-brief", "chat-1", map[string]interface{}{}, ec))
+	}
+	assert.True(t, typed(reply).Continuation)
+	assert.False(t, typed(launch).Continuation)
+	assert.False(t, typed(nil).Continuation, "no execution context is not a continuation")
+
+	for name, derived := range map[string]*ExecutionContext{
+		"clone":          reply.Clone(),
+		"loop iteration": reply.ForIteration(2, false),
+		"inline child":   reply.ForChild("qa", model.ThreadModeInherit, "builtin://autopilot-agent", false),
+		"child workflow": reply.ForChildWorkflow("wf-2", "qa", model.ThreadModeNew, "builtin://autopilot-agent", false),
+	} {
+		assert.True(t, typed(derived).Continuation, "%s keeps workflow.continuation", name)
+	}
+	assert.False(t, typed(launch.ForChild("qa", model.ThreadModeInherit, "x", false)).Continuation)
+
+	// The map form is what template contexts carry; a non-bool is ignored.
+	assert.True(t, workflowContextToTyped(map[string]interface{}{workflowContextKeyContinuation: true}).Continuation)
+	assert.False(t, workflowContextToTyped(map[string]interface{}{workflowContextKeyContinuation: "true"}).Continuation)
 }

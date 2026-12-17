@@ -88,6 +88,7 @@ func (w *linkWorld) link(app string) *linkRow {
 	require.NoError(w.t, err)
 	defer rows.Close()
 	if !rows.Next() {
+		require.NoError(w.t, rows.Err())
 		return nil
 	}
 	var l linkRow

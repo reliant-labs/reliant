@@ -264,7 +264,6 @@ func integrationToolDefinitions() []ToolDefinition {
 			if !a.GetTool().GetExpose() {
 				continue
 			}
-			m, a := m, a
 			defs = append(defs, ToolDefinition{
 				Name: manifest.ToolName(m, a),
 				Factory: func(f *ToolsFactory) Tool {
@@ -387,16 +386,20 @@ func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, call ToolCall)
 }
 
 // writesFile reports whether input sets one of the tool's file_write_params
-// to a non-blank string. Input that does not parse is not a write: the call
-// fails validation before anything runs.
+// to a non-blank string, after the same repair Run applies (including aliases).
+// If repair fails, ask for approval rather than assume the call cannot write.
 func (t *integrationTool) writesFile(input string) bool {
 	names := t.action.GetTool().GetFileWriteParams()
 	if len(names) == 0 || strings.TrimSpace(input) == "" {
 		return false
 	}
+	input, err := t.repairModelInput(input)
+	if err != nil {
+		return true
+	}
 	var params map[string]any
 	if json.Unmarshal([]byte(input), &params) != nil {
-		return false
+		return true
 	}
 	for _, n := range names {
 		if s, ok := params[n].(string); ok && strings.TrimSpace(s) != "" {

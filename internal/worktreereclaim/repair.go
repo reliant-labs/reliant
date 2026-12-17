@@ -406,7 +406,7 @@ func repairRegistration(ctx context.Context, adminDir string, opts RepairOptions
 	}
 	underRoot := opts.WorktreeRoot != "" && checkout != "" && within(opts.WorktreeRoot, checkout)
 
-	gone := false
+	var gone bool
 	if checkout == "" {
 		// A torn admin dir with no gitdir file: git cannot say whose it is.
 		// Old enough, and not mid-`worktree add` (locked "initializing" less

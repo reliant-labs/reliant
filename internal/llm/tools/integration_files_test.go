@@ -56,6 +56,29 @@ func TestIntegrationFilesReadThroughTheDaemon(t *testing.T) {
 	}
 }
 
+func TestIntegrationFilesCreateRefusesCancelledLockWait(t *testing.T) {
+	d := &fileDaemon{files: map[string][]byte{}}
+	tc := createTestContext(t, t.Name())
+	tc.Project = &rctx.Project{Checkout: "/home/workspace/worktrees/chat-1"}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	tc.Context = ctx
+	const path = "/home/workspace/worktrees/chat-1/locked.pdf"
+	lock := pathLockFor(path)
+	if err := lock.acquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer lock.release()
+
+	got, err := integrationFiles(tc.WithDaemon(d)).Create(ctx, "locked.pdf", []byte("ours"))
+	if err == nil || !strings.Contains(err.Error(), "Nothing was written") || got != "" {
+		t.Fatalf("Create with held lock = %q, %v", got, err)
+	}
+	if len(d.files) != 0 || len(d.writes) != 0 {
+		t.Fatal("a refused lock must not create a file")
+	}
+}
+
 func TestIntegrationFilesNeedADaemon(t *testing.T) {
 	if integrationFiles(nil) != nil || integrationFiles(createTestContext(t, t.Name())) != nil {
 		t.Fatal("no daemon, no files: a path param is then refused")

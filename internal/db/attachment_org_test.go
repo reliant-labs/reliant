@@ -49,16 +49,16 @@ func TestAttachmentOrgColumn(t *testing.T) {
 	assert.Contains(t, indexDef, "(user_id, org_id)")
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateAttachment(context.Background(), &Attachment{
+	require.NoError(t, store.InsertAttachment(context.Background(), repo.ORM(), &Attachment{
 		ID: "created", UserID: "u1", Filename: "b.png", Size: 1, MimeType: "image/png", FilePath: "u1/b.png",
 		AttachmentType: "image", OrgID: ptr.Of("org-1"), CreatedAt: now, UpdatedAt: now,
 	}))
-	got, err := repo.GetAttachment(context.Background(), "created")
+	got, err := store.GetAttachment(context.Background(), repo.ORM(), "created")
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, ptr.Of("org-1"), got.OrgID, "CreateAttachment records the org")
 
-	legacy, err := repo.GetAttachment(context.Background(), "legacy")
+	legacy, err := store.GetAttachment(context.Background(), repo.ORM(), "legacy")
 	require.NoError(t, err)
 	require.NotNil(t, legacy)
 	assert.Nil(t, legacy.OrgID, "a legacy row reads back with no org")
@@ -76,7 +76,7 @@ func TestGetAttachmentForUserInOrg(t *testing.T) {
 	now := time.Now().UTC()
 	seed := func(id, user string, org *string) {
 		t.Helper()
-		require.NoError(t, repo.CreateAttachment(ctx, &Attachment{
+		require.NoError(t, store.InsertAttachment(ctx, repo.ORM(), &Attachment{
 			ID: id, UserID: user, Filename: id + ".png", Size: 1, MimeType: "image/png", FilePath: user + "/" + id,
 			AttachmentType: "image", Content: []byte{1}, OrgID: org, CreatedAt: now, UpdatedAt: now,
 		}))

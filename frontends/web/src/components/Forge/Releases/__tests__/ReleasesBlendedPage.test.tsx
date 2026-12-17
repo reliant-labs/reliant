@@ -148,6 +148,8 @@ describe("ReleasesBlendedPage", () => {
     await screen.findByTestId("releases-blend-table");
     expect(rowsOf().map((row) => row.getAttribute("data-app"))).toEqual(["blog"]);
     expect(screen.queryByTestId("releases-pipeline-shop")).toBeNull();
+    // One app shown: neither the pipeline nor the list repeats its tag.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
     expect(state.across.at(-1)).toEqual(["blog"]);
   });
 

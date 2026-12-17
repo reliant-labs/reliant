@@ -7,6 +7,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/messageconv"
 )
 
@@ -29,7 +30,7 @@ func TestSaveMessage_ProviderAccountRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadCurrentMessages: %v", err)
 		}
-		converted, err := messageconv.DbMessagesToMessages(ctx, msgs, h.repo)
+		converted, err := messageconv.DbMessagesToMessages(ctx, msgs, rowreads.WithRepo(h.repo))
 		if err != nil {
 			t.Fatalf("convert: %v", err)
 		}

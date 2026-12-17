@@ -265,6 +265,9 @@ func TestPruneRunStartKeys(t *testing.T) {
 		}
 		left = append(left, k)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	if fmt.Sprint(left) != "[fresh old-leased]" {
 		t.Fatalf("keys left = %v, want [fresh old-leased]", left)
 	}

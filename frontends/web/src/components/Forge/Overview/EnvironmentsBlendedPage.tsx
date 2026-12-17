@@ -28,7 +28,7 @@ import type { AppEnv } from "@/services/forge/apps";
 import { verdictLabel } from "@/services/forge/topology";
 
 import { verdictBusy, verdictTone } from "../../Apps/appParts";
-import { AppTag, BlendHeader, blendApps, mergeTagged, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendApps, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendScope, type BlendedPageProps } from "../Console/blend";
 import { useForgeConsole } from "../Console/consoleContext";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath, withSearch } from "../Console/paths";
@@ -50,6 +50,7 @@ export function EnvironmentsBlendedPage({ page, apps, mode }: BlendedPageProps) 
   const grid = environmentsGrid(scope.shown);
   const declared = useFanOut(scope.shown, useDeclaredNotRecorded, { page, console: true });
   const unrecorded = mergeTagged(scope.shown, declared.results, (names) => names);
+  const tagged = blendTagged(scope);
   const attention = grid.rows.reduce((count, row) => count + [...row.cells.values()].filter((env) => env.verdict === "degraded" || env.verdict === "diverged").length, 0);
   return (
     <div className="min-w-0 space-y-6" data-testid="environments-blended">
@@ -66,7 +67,7 @@ export function EnvironmentsBlendedPage({ page, apps, mode }: BlendedPageProps) 
           None of these apps has an environment Reliant records yet.
         </p>
       ) : (
-        <EnvironmentsGridTable grid={grid} />
+        <EnvironmentsGridTable grid={grid} tagged={tagged} />
       )}
       {unrecorded.length > 0 && (
         <section className="space-y-2" data-testid="environments-blended-unrecorded">
@@ -75,7 +76,7 @@ export function EnvironmentsBlendedPage({ page, apps, mode }: BlendedPageProps) 
           <ul className="divide-y divide-border-subtle rounded-xl border border-border bg-surface">
             {unrecorded.map(({ app, item: name }) => (
               <li key={`${app.key}/${name}`} className="flex items-center gap-3 px-4 py-2.5" data-testid={`environments-unrecorded-${app.app}-${name}`}>
-                <AppTag app={app} href={consolePath(app.app, { kind: "environments" })} />
+                {tagged && <AppTag app={app} href={consolePath(app.app, { kind: "environments" })} />}
                 <CircleDashed className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
                 <Link href={consolePath(app.app, { kind: "environment", env: name })} className="no-color font-mono text-ui text-ink hover:underline">
                   {name}
@@ -92,15 +93,18 @@ export function EnvironmentsBlendedPage({ page, apps, mode }: BlendedPageProps) 
 const HEAD = "h-9 px-3 text-left text-meta font-medium text-ink-muted whitespace-nowrap";
 const CELL = "px-3 py-2.5 align-middle";
 
-function EnvironmentsGridTable({ grid }: { grid: EnvironmentsGrid }) {
+/** `tagged`: an App column first, only when there are several apps (blendTagged); one app is one row of cells. */
+function EnvironmentsGridTable({ grid, tagged }: { grid: EnvironmentsGrid; tagged: boolean }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-testid="environments-grid">
       <table className="w-full border-collapse text-ui text-ink" aria-label="Environments by app">
         <thead>
           <tr className="border-b border-border">
-            <th scope="col" className={HEAD}>
-              App
-            </th>
+            {tagged && (
+              <th scope="col" className={HEAD}>
+                App
+              </th>
+            )}
             {grid.columns.map((name) => (
               <th key={name} scope="col" className={HEAD}>
                 {name}
@@ -116,9 +120,11 @@ function EnvironmentsGridTable({ grid }: { grid: EnvironmentsGrid }) {
         <tbody>
           {grid.rows.map(({ app, cells, previews }) => (
             <tr key={app.key} className="border-b border-border-subtle last:border-b-0" data-testid={`environments-grid-row-${app.app}`}>
-              <th scope="row" className={`${CELL} text-left font-normal`}>
-                <AppTag app={app} href={consolePath(app.app, { kind: "environments" })} />
-              </th>
+              {tagged && (
+                <th scope="row" className={`${CELL} text-left font-normal`}>
+                  <AppTag app={app} href={consolePath(app.app, { kind: "environments" })} />
+                </th>
+              )}
               {grid.columns.map((name) => (
                 <td key={name} className={CELL}>
                   <EnvCell app={app.app} appName={app.name} env={cells.get(name)} />

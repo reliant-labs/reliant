@@ -77,7 +77,7 @@ func (f *daemonFiles) Create(ctx context.Context, path string, content []byte) (
 		return fmt.Errorf("%w: %s; nothing was replaced. Save to a new path instead", httpaction.ErrFileExists, resolved)
 	}
 	var createErr error
-	_, _ = withPathLock(f.tc, resolved, func() (ToolResponse, error) {
+	resp, err := withPathLock(f.tc, resolved, func() (ToolResponse, error) {
 		stat, err := f.tc.Daemon.StatFile(ctx, resolved)
 		if err != nil {
 			createErr = fmt.Errorf("could not check %s: %w", resolved, err)
@@ -106,6 +106,12 @@ func (f *daemonFiles) Create(ctx context.Context, path string, content []byte) (
 		}
 		return ToolResponse{}, nil
 	})
+	if err != nil {
+		return "", err
+	}
+	if resp.IsError {
+		return "", errors.New(resp.Content)
+	}
 	if createErr != nil {
 		return "", createErr
 	}

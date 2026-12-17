@@ -38,4 +38,22 @@ _memory_off = config_gen.daemonConfigEnvMap(config_gen.DaemonConfig {
 assert str(_memory_off["RELIANT_COMMANDS_MEMORY_HIGH"]) == "off"
 assert str(_memory_off["RELIANT_DAEMON_MEMORY_MIN"]) == "off"
 
+# CPU tiers remain default-off; every supported setting reaches the daemon verbatim.
+assert str(_default["RELIANT_CPU_TIERS"]) == ""
+
+_tiers_off = config_gen.daemonConfigEnvMap(config_gen.DaemonConfig {
+    cpu_tiers = "off"
+}, [])
+assert str(_tiers_off["RELIANT_CPU_TIERS"]) == "off"
+
+_tiers_on = config_gen.daemonConfigEnvMap(config_gen.DaemonConfig {
+    cpu_tiers = "on"
+}, [])
+assert str(_tiers_on["RELIANT_CPU_TIERS"]) == "on"
+
+_tiers_explicit = config_gen.daemonConfigEnvMap(config_gen.DaemonConfig {
+    cpu_tiers = "release=10000,gate=2500,pr=600"
+}, [])
+assert str(_tiers_explicit["RELIANT_CPU_TIERS"]) == "release=10000,gate=2500,pr=600"
+
 passed = True
