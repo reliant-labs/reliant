@@ -54,7 +54,7 @@ function env(name: string, overrides: Partial<RosterEnv> = {}, kind: LiveEnv["ki
 }
 
 describe("scopeOptions", () => {
-  it("puts prod first, then what Reliant runs, local, declared-only; previews in the menu", () => {
+  it("lists the pipeline dev → staging → prod, then the rest by name; previews in the menu", () => {
     const { long, previews } = scopeOptions([
       env("dev", {}, "local"),
       env("pr-9", {}, "preview"),
@@ -62,10 +62,21 @@ describe("scopeOptions", () => {
       env("staging-new", { source: "checkout", live: null }),
       env("prod", {}, "self_managed"),
       env("pr-10", {}, "preview"),
+      env("staging"),
     ]);
-    expect(long.map((option) => option.name)).toEqual(["prod", "e2e", "dev", "staging-new"]);
+    expect(long.map((option) => option.name)).toEqual(["dev", "staging", "prod", "e2e", "staging-new"]);
     expect(long.find((option) => option.name === "staging-new")?.recorded).toBe(false);
     expect(previews.map((option) => option.name)).toEqual(["pr-10", "pr-9"]);
+  });
+
+  it("puts an environment forge declares ephemeral after the long-lived ones", () => {
+    const { long } = scopeOptions([
+      env("scratch", { forge: { env: "scratch", lifecycle: "ephemeral" } as RosterEnv["forge"] }),
+      env("qa"),
+      env("prod"),
+    ]);
+    expect(long.map((option) => option.name)).toEqual(["prod", "qa", "scratch"]);
+    expect(long.find((option) => option.name === "scratch")?.ephemeral).toBe(true);
   });
 });
 
