@@ -87,13 +87,16 @@ var userScopedReads = map[string]string{
 	// (TestSettingRowsAreTheirOwnersOnly, TestPresetRowsAreTheirOwnersOnly).
 	"ListVisibilityOverrides": readPersonal,
 
-	// The machine-registry reads (ListDaemonsByMachineFingerprint, which the
-	// registration resolver authorizes match by match with CanWriteMachine,
-	// and the orgless IsDaemonAttached, ListAttachedDaemonIDsForUser,
-	// ListDaemonLocalModels, ListDaemonStorageState, ListDaemonsByUserID and
-	// ListFreshDaemonAttachmentsForUser) left the facade for internal/rowreads
-	// (daemons.go): still keyed by the caller's own user id, and owner-scoped
-	// there (TestDaemonRegistryReadsAreTheirOwnersOnly).
+	// The registration resolver authorizes each match with CanWriteMachine
+	// and additionally restricts adoption to the credential's org.
+	"ListDaemonsByMachineFingerprint": readCallersFilter,
+
+	"IsDaemonAttached":                  readOrgless,
+	"ListAttachedDaemonIDsForUser":      readOrgless,
+	"ListDaemonLocalModels":             readOrgless,
+	"ListDaemonStorageState":            readOrgless,
+	"ListDaemonsByUserID":               readOrgless,
+	"ListFreshDaemonAttachmentsForUser": readOrgless,
 }
 
 var (

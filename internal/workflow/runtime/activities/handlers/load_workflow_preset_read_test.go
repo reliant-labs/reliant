@@ -15,7 +15,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -66,7 +65,7 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 	ctx := context.Background()
 	now := time.Now().UTC()
 	userID, projectID, daemonID := "user-"+uuid.NewString(), "project-"+uuid.NewString(), uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

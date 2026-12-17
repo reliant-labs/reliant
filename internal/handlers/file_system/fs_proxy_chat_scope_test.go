@@ -14,7 +14,6 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // machineRecordingRouter records the machine every command went to.
@@ -97,7 +96,7 @@ func TestFileSystemProxy_DefaultResolutionIsPinnedToTheMachineThePathCameFrom(t 
 	repo, projectID, _ := seedFSProxyProject(t)
 	ctx := fsProxyContext()
 	resolved, other := "resolved-"+uuid.NewString(), "other-"+uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: resolved, UserID: fsProxyTestUser}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: resolved, UserID: fsProxyTestUser}))
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, resolved, "/srv/resolved/p", nil))
 
 	router := &shiftingDefaultRouter{resolves: resolved, delivers: other}
