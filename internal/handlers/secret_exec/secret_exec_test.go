@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
@@ -393,7 +394,7 @@ func TestStaleSweepClosesACLICardOnlyPastItsDeadline(t *testing.T) {
 	require.NoError(t, err)
 	id := resp.GetApprovalId()
 	wfID := uuid.NewString()
-	require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: wfID, ChatID: f.chatID, WorkflowName: "chat", Thread: "/main", Status: db.Active()}))
+	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: wfID, ChatID: f.chatID, WorkflowName: "chat", Thread: "/main", Status: db.Active()}))
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE workflows SET state=3, stop_reason=1 WHERE id=?`, wfID).Exec(ctx)
 	require.NoError(t, err)
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE chats SET workflow_id=? WHERE id=?`, wfID, f.chatID).Exec(ctx)

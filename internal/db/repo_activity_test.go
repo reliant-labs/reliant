@@ -68,7 +68,7 @@ func insertTestWorkflow(t *testing.T, repo *Repo, id, chatID, workflowName strin
 		Status:       status,
 		CreatedAt:    time.Now(),
 	}
-	if err := repo.CreateWorkflow(ctx, wf); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, wf); err != nil {
 		t.Fatalf("insertTestWorkflow: %v", err)
 	}
 }

@@ -190,7 +190,9 @@ describe("VulnerabilitiesBlendedPage", () => {
 
     cleanup();
     renderBlended(VulnerabilitiesBlendedPage, { kind: "vulnerabilities" }, "/forge/p/shop/security/vulnerabilities");
-    expect(await screen.findByTestId("blend-notes")).toHaveTextContent("Draft");
+    // Its pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(await screen.findByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(reads.summary).not.toContain("draft");
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
@@ -204,7 +206,9 @@ describe("SbomsBlendedPage", () => {
     expect(within(shop).getByTestId("app-tag-shop")).toBeInTheDocument();
     expect(within(blog).getByTestId("app-tag-blog")).toBeInTheDocument();
     expect(within(blog).getByRole("link", { name: "v0.9.0" })).toHaveAttribute("href", "/forge/p/blog/releases/v0.9.0");
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Draft");
+    // Its pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.getByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(reads.sboms).not.toContain("draft");
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });

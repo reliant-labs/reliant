@@ -473,6 +473,18 @@ export type ScenarioRpcHandlers =
     "reliant.v1.MCPService/MoveServerScope"?: (req: import("@/gen/reliant/v1/mcp_pb").MoveServerScopeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").MoveServerScopeResponseSchema>>;
   }
 
+  // forge:section reliant.v1.MemoryService
+  // forge:hash=a8e59871ff002f02aa9495c72f41e3039ce7b376b2d33c19318728231a5ec195
+  & {
+    "reliant.v1.MemoryService/Recall"?: (req: import("@/gen/reliant/v1/memory_pb").RecallMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").RecallMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/Remember"?: (req: import("@/gen/reliant/v1/memory_pb").RememberMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").RememberMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/Revise"?: (req: import("@/gen/reliant/v1/memory_pb").ReviseMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ReviseMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/ListMemories"?: (req: import("@/gen/reliant/v1/memory_pb").ListMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/ListReviewCandidates"?: (req: import("@/gen/reliant/v1/memory_pb").ListReviewCandidatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListReviewCandidatesResponseSchema>>;
+    "reliant.v1.MemoryService/ResolveReview"?: (req: import("@/gen/reliant/v1/memory_pb").ResolveReviewRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ResolveReviewResponseSchema>>;
+    "reliant.v1.MemoryService/MarkReviewShown"?: (req: import("@/gen/reliant/v1/memory_pb").MarkReviewShownRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").MarkReviewShownResponseSchema>>;
+  }
+
   // forge:section reliant.v1.MessageService
   // forge:hash=a23d35b2117a81386852c021625db60e14a4d7aefb5b4c00157b8c24d2abcf26
   & {
