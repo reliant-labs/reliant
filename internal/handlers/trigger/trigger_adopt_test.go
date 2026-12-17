@@ -64,7 +64,7 @@ func setupAdoption(t *testing.T) *adoptEnv {
 	e.bobProject = e.project(t, e.bobID, &acme)
 	e.globexBobPrj = e.project(t, e.bobID, &globex)
 	e.bobDaemon = uuid.NewString()
-	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: e.bobDaemon, UserID: e.bobID}))
+	require.NoError(t, env.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: e.bobDaemon, UserID: e.bobID}))
 	e.creatorWT = uuid.NewString()
 	require.NoError(t, rowreads.Of(env.repo).CreateWorktree(context.Background(), &db.Worktree{
 		ID: e.creatorWT, Name: "feature", Path: t.TempDir(), Branch: "feature", BaseBranch: "main",

@@ -7,7 +7,9 @@ import { cn } from "../../lib/utils";
 import { useChatStore } from "../../store/chatStore";
 import { resolveChat, useChat, useChatListWithWorkspaces } from "../../hooks/chat-queries";
 import { useChatSearch } from "../../hooks/chat-pull-queries";
-import { useShellOneProject } from "../../lib/urlState/shellScopeStore";
+import { chatScopeOf, groupSectionScopeOf, lensGroupOf, useShellLens, useShellScope } from "../../lib/urlState/shellScopeStore";
+import { useProjectGroups } from "../../hooks/project-group-queries";
+import { scopeListsGroupChat } from "../../lib/sidebarGroups";
 import { openChat as openChatInContext } from "../../store/openChat";
 import { toast } from "../../lib/toast-manager";
 import type { Chat, Message } from "../../api/client";
@@ -85,12 +87,22 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // History searches the sidebar's scope: the project filter, or every project.
-  const scope = useShellOneProject();
+  // History searches what the sidebar lists: its projects (one, several or
+  // every one), a group's lens's group chats with them, and by the sidebar's
+  // group rule — a group chat lives under its group, never in its primary
+  // project's scope (owner, 2026-12-16).
+  const shellScope = useShellScope();
+  const lens = useShellLens();
+  const { groups } = useProjectGroups();
+  const scope = chatScopeOf(shellScope);
+  const within = useMemo(() => {
+    const sections = groupSectionScopeOf(shellScope, lens);
+    return { groupId: lensGroupOf(shellScope, lens), listed: (chat: Chat) => scopeListsGroupChat(chat, groups, sections) };
+  }, [shellScope, lens, groups]);
   const { data: scopeList } = useChatListWithWorkspaces(scope);
   const chats = scopeList?.chats ?? NO_CHATS;
   // History mode: the most recent chats, or the matches for the query.
-  const chatSearch = useChatSearch(scope, query, isOpen && mode === "history");
+  const chatSearch = useChatSearch(scope, query, isOpen && mode === "history", within);
   const chatResults = useMemo<ChatSearchResult[]>(
     () => (mode === "history" ? chatSearch.results : []),
     [mode, chatSearch.results],

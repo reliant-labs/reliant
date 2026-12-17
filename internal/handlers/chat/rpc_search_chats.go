@@ -13,13 +13,24 @@ import (
 )
 
 // SearchChats searches the caller's chats by title and message content: in
-// one project, or in all of their projects when project_id is empty; in the
-// named org's chats (orgs.ListScope), or in every org's when it names none.
+// one project, in the union of project_id and project_ids, or in all of their
+// projects when both are empty; or in the chats started on one project group
+// (project_group_id, ListChats' group filter); in the named org's chats
+// (orgs.ListScope), or in every org's when it names none.
 func (s *Service) SearchChats(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SearchChatsRequest],
 ) (*connect.Response[reliantv1.SearchChatsResponse], error) {
 	userID := auth.MustGetUserID(ctx)
+	if err := validListProjectIDs(req.Msg.ProjectIds); err != nil {
+		return nil, err
+	}
+	group := req.Msg.GetProjectGroupId()
+	if group != "" && (req.Msg.ProjectId != "" || len(req.Msg.ProjectIds) > 0) {
+		// As ListChats: a group chat lives under its group, and its primary
+		// project is a v1 compatibility detail, so no project narrows a group.
+		return nil, svcerr.InvalidArgument("project_group_id cannot be combined with project_id or project_ids")
+	}
 
 	// Return empty results if no query
 	if req.Msg.Query == "" {
@@ -39,11 +50,13 @@ func (s *Service) SearchChats(
 		return nil, err
 	}
 	filters := db.ChatSearchFilters{
-		UserID:      userID,
-		ProjectID:   req.Msg.ProjectId,
-		SearchQuery: req.Msg.Query,
-		Org:         scope,
-		Limit:       limit,
+		UserID:         userID,
+		ProjectID:      req.Msg.ProjectId,
+		ProjectIDs:     req.Msg.ProjectIds,
+		ProjectGroupID: group,
+		SearchQuery:    req.Msg.Query,
+		Org:            scope,
+		Limit:          limit,
 	}
 
 	chats, err := s.chatLists().SearchChats(ctx, filters)

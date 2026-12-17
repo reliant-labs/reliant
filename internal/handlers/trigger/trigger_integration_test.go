@@ -101,7 +101,7 @@ func TestTriggerFiresEndToEnd(t *testing.T) {
 	}))
 	createMainWorktree(t, repo, projectID, now)
 	daemonID := uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	authCtx := context.WithValue(ctx, auth.UserIDContextKey, userID)
 
 	// A real 2s interval. The 1m floor exists because a whole agent run cannot
@@ -264,7 +264,7 @@ func TestCronTriggerFiresEndToEnd(t *testing.T) {
 	}))
 	createMainWorktree(t, repo, projectID, now)
 	daemonID := uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	authCtx := context.WithValue(ctx, auth.UserIDContextKey, userID)
 
 	created, err := svc.CreateTrigger(authCtx, connect.NewRequest(&reliantv1.CreateTriggerRequest{
@@ -353,7 +353,7 @@ func TestManualFireEndToEnd(t *testing.T) {
 	}))
 	createMainWorktree(t, repo, projectID, now)
 	daemonID := uuid.NewString()
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	authCtx := context.WithValue(ctx, auth.UserIDContextKey, userID)
 
 	// Created DISABLED, and fired anyway: the manual path must bypass the

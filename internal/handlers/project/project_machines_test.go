@@ -152,9 +152,9 @@ func newMachinesFixture(t *testing.T) *machinesFixture {
 	}
 	f.ctx = context.WithValue(context.Background(), auth.UserIDContextKey, f.userID)
 	for id, host := range map[string]string{f.laptop: "laptop.local", f.cloud: "cloud-box", f.desktop: "desktop.local"} {
-		require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &host}))
+		require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &host}))
 	}
-	require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.foreign, UserID: "someone-else"}))
+	require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.foreign, UserID: "someone-else"}))
 	f.disk = newMachinesDisk(f.laptop)
 	f.svc = newProjectService(t, rowreads.WithRepo(repo), f.disk)
 	return f

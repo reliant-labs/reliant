@@ -157,6 +157,20 @@ func (p pgStore) FindContactBySourceRef(ctx context.Context, orgID string, sourc
 	return one(rows, err, "gtm contact")
 }
 
+func (p pgStore) StoredContactSourceRefs(ctx context.Context, orgID string, source ProspectSource, refs []string) ([]string, error) {
+	var out []string
+	err := p.db.Bun().NewSelect().Model((*store.GtmContact)(nil)).Distinct().
+		Column(store.GtmContactFieldSourceRef).
+		Where("? = ?", bun.Ident(store.GtmContactFieldOrgID), orgID).
+		Where("? = ?", bun.Ident(store.GtmContactFieldSource), string(source)).
+		Where("? IN (?)", bun.Ident(store.GtmContactFieldSourceRef), bun.List(refs)).
+		Scan(ctx, &out)
+	if err != nil {
+		return nil, fmt.Errorf("stored gtm contact source refs: %w", err)
+	}
+	return out, nil
+}
+
 func (p pgStore) FindContactByName(ctx context.Context, orgID, accountID, name string) (*store.GtmContact, error) {
 	opts := []orm.QueryOption{orm.WhereEq(store.GtmContactFieldOrgID, orgID), sameName(store.GtmContactFieldName, name)}
 	if accountID == "" {
@@ -306,6 +320,8 @@ func classifyProspects(err error, op string) error {
 		return ErrAccountExists
 	case store.GtmContactConstraintOrgIDEmailKey:
 		return ErrContactExists
+	case store.GtmContactConstraintOrgIDSourceRefKey:
+		return ErrContactSourceRefExists
 	}
 	return classify(err, op)
 }
