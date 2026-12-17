@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction" // registers go:mcp, which the actions below run through
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -357,7 +358,7 @@ func (e *attioE2E) newRun(userID string) string {
 	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{ID: id, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(e.t, err)
-	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: "builtin://agent", Thread: id, Status: db.Active(), CreatedAt: now, OwnerUserID: &userID,
 	}))
 	return id

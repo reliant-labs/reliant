@@ -211,7 +211,7 @@ func (f *fireFixture) rootStatus(t *testing.T, chatID string) core.WorkflowStatu
 // root is the chat's root workflow row, failed-start stamp included.
 func (f *fireFixture) root(t *testing.T, chatID string) *core.Workflow {
 	t.Helper()
-	roots, err := f.repo.ListRootWorkflows(context.Background(), chatID)
+	roots, err := rowreads.WorkflowsOf(f.repo).ListRootWorkflows(context.Background(), chatID)
 	require.NoError(t, err)
 	require.NotEmpty(t, roots, "chat %s has no root workflow", chatID)
 	return roots[0]

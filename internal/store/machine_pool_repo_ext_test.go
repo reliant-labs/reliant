@@ -77,7 +77,7 @@ func TestMachinePoolQueries(t *testing.T) {
 		if err := env.Repo.CreateChat(ctx, chat); err != nil {
 			t.Fatalf("CreateChat %s: %v", id, err)
 		}
-		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "pr-review", Thread: id, Status: status, CreatedAt: now}); err != nil {
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "pr-review", Thread: id, Status: status, CreatedAt: now}); err != nil {
 			t.Fatalf("CreateWorkflow %s: %v", id, err)
 		}
 	}
@@ -95,7 +95,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	}
 	for i, st := range []core.WorkflowStatus{core.Pending(), core.Completed()} {
 		id := fmt.Sprintf("mp-b-rerun-%d", i)
-		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: "mp-b-rerun", WorkflowName: "release", Thread: id, Status: st, CreatedAt: now.Add(time.Duration(i) * time.Minute)}); err != nil {
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: "mp-b-rerun", WorkflowName: "release", Thread: id, Status: st, CreatedAt: now.Add(time.Duration(i) * time.Minute)}); err != nil {
 			t.Fatal(err)
 		}
 	}

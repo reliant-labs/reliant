@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -219,7 +220,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create workflow
 	workflowID := chatID
-	err = repo.CreateWorkflow(ctx, &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: "test-workflow",

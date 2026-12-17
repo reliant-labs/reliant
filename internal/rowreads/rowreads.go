@@ -156,6 +156,9 @@ type Repo struct {
 	*db.Repo
 	Reads
 	Drafts
+	// Workflows are the workflow rows, their checkpoints and the workflow
+	// writes that announce a chat's activity (workflows.go).
+	Workflows
 	catalogreads.Catalog
 }
 
@@ -170,5 +173,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

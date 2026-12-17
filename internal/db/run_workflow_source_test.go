@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A run's workflow source is what its latest root load recorded: recording
@@ -34,7 +35,7 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 		State: ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	runID := uuid.NewString()
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: runID, ChatID: chatID, WorkflowName: "release", Thread: runID, Status: Active(), CreatedAt: now,
 	}))
 
@@ -73,7 +74,7 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 	assert.True(t, svcerr.IsNotFound(err), "an unknown run is not found: %v", err)
 
 	// Listing a chat's runs never reads the source.
-	runs, err := repo.ListWorkflowsByChat(ctx, chatID)
+	runs, err := store.ListChatWorkflows(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
 }

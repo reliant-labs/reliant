@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -23,7 +24,7 @@ func seedRun(t *testing.T, env *storetest.Env, chatID string, status core.Workfl
 	if err := env.Repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "run " + chatID, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID, WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat(%s): %v", chatID, err)
 	}
-	if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: status}); err != nil {
+	if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: status}); err != nil {
 		t.Fatalf("CreateWorkflow(%s): %v", chatID, err)
 	}
 }

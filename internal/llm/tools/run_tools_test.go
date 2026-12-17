@@ -135,7 +135,7 @@ func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
 	if t != nil {
 		require.NoError(t, err)
 	}
-	err = repo.CreateWorkflow(ctx, &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: seed.id, ChatID: seed.id, WorkflowName: workflowName, Thread: seed.id,
 		Status: seed.status, CreatedAt: now,
 	})

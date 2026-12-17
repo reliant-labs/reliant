@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // SeededAt is the fixed time of every row a viewertest helper seeds after New.
@@ -65,7 +66,7 @@ func (f *Fixture) SeedResolvedStep(t *testing.T) ResolvedStep {
 		StepID:     "resolved-step-" + f.ChatID,
 		Secret:     "SECRET_FROM_AN_EARLIER_TOOL_RESULT=hunter2",
 	}
-	if err := f.Repo.CreateWorkflow(ctx, &db.Workflow{
+	if err := rowreads.WorkflowsOf(f.Repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: s.WorkflowID, ChatID: f.ChatID, WorkflowName: "builtin://agent", Thread: s.WorkflowID,
 		Status: db.Active(), CreatedAt: SeededAt,
 	}); err != nil {

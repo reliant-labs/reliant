@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -73,7 +74,7 @@ func (c *questionTree) thread(id string, parent *string) {
 	if parent != nil {
 		parentRun = &c.chatID
 	}
-	require.NoError(c.t, c.repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(c.t, rowreads.WorkflowsOf(c.repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: id, ParentID: parentRun, ChatID: c.chatID, WorkflowName: "builtin://agent",
 		Thread: id, Status: core.Active(), CreatedAt: time.Now(),
 	}))

@@ -52,7 +52,7 @@ func (e *triggerTestEnv) seedFiring(t *testing.T, triggerID string, at time.Time
 			done := at.Add(time.Minute)
 			wf.CompletedAt = &done
 		}
-		require.NoError(t, e.repo.CreateWorkflow(ctx, wf))
+		require.NoError(t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, wf))
 		ev.ChatID = &chatID
 	}
 	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, ev)
