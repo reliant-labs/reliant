@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -44,7 +45,7 @@ func (e *startDaemonEnv) namedDaemon(t *testing.T, hostname string) string {
 	t.Helper()
 	id := uuid.NewString()
 	selfHosted := "self_hosted"
-	require.NoError(t, e.repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(e.repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID: id, UserID: "test-user", Hostname: &hostname, DaemonType: &selfHosted,
 	}))
 	return id
@@ -96,7 +97,7 @@ func TestStartChatWithAnotherUsersWorkspaceNamesNoMachine(t *testing.T) {
 	foreignHost := "their-secret-host"
 	selfHosted := "self_hosted"
 	foreignDaemon := uuid.NewString()
-	require.NoError(t, e.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: foreignDaemon, UserID: otherUser, Hostname: &foreignHost, DaemonType: &selfHosted}))
+	require.NoError(t, rowreads.Of(e.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: foreignDaemon, UserID: otherUser, Hostname: &foreignHost, DaemonType: &selfHosted}))
 	foreign := &db.Worktree{
 		ID: uuid.NewString(), Name: "wt-" + uuid.NewString()[:8], Path: t.TempDir(),
 		Branch: "feature", ProjectID: foreignProject.ID, DaemonID: &foreignDaemon,
