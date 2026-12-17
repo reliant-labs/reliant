@@ -20,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/daemonplacement"
-
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -40,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
@@ -359,7 +358,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// project no machine of the user's holds. The local executor stands in
 	// for this machine.
 	machineID := "e2e-machine-" + shortID()
-	require.NoError(t, rowreads.Of(s.Repo).UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
+	require.NoError(t, s.Repo.UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
 	require.NoError(t, s.Repo.UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
 	require.NoError(t, s.Repo.CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
@@ -490,7 +489,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
+		Repo:      rowreads.WithRepo(s.Repo),
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),

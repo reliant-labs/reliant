@@ -92,7 +92,6 @@ func newCANSpawnEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSp
 		return map[string]interface{}{}, nil
 	}, activity.RegisterOptions{Name: "LoadPresetParams"})
 	for _, name := range []string{"WorkflowStatus", "Cleanup", "EmitThreadEvent", "WorkflowError", "ValidateThreadOwnership", "SaveMessage"} {
-		name := name
 		switch name {
 		case "ValidateThreadOwnership":
 			env.RegisterActivityWithOptions(func(_ context.Context, _ map[string]interface{}) (map[string]interface{}, error) {

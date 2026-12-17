@@ -115,7 +115,7 @@ func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatA
 			return fmt.Errorf("failed to get chat for activity event: %w", err)
 		}
 		update, err := s.deps.Updates.AppendUserUpdateBuiltUnderLock(txCtx, chat.UserID, func(lockedCtx context.Context) (*core.UserUpdate, error) {
-			state := core.ChatActivityState{}
+			var state core.ChatActivityState
 			if fixed != nil {
 				state = *fixed
 			} else {

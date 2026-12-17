@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -32,7 +33,7 @@ func TestAttachmentTenantIsolation(t *testing.T) {
 		t.Helper()
 		now := time.Now().UTC().Truncate(time.Second)
 		id := "att-" + uuid.NewString()[:8]
-		require.NoError(t, f.Repo.CreateAttachment(f.Owner, &db.Attachment{
+		require.NoError(t, rowreads.Of(f.Repo).CreateAttachment(f.Owner, &db.Attachment{
 			ID: id, UserID: f.OwnerID, Filename: "a.png", Size: 3, MimeType: "image/png",
 			AttachmentType: "image", Content: []byte{1, 2, 3}, CreatedAt: now, UpdatedAt: now,
 		}))
@@ -40,7 +41,7 @@ func TestAttachmentTenantIsolation(t *testing.T) {
 	}
 	exists := func(t *testing.T, f *viewertest.Fixture, id string) bool {
 		t.Helper()
-		a, err := f.Repo.GetAttachment(context.Background(), id)
+		a, err := rowreads.Of(f.Repo).GetAttachment(context.Background(), id)
 		return err == nil && a != nil
 	}
 
@@ -88,7 +89,6 @@ func TestAttachmentTenantIsolation(t *testing.T) {
 		{"GetAttachment", &pb.GetAttachmentRequest{}, &pb.GetAttachmentRequest{Id: "absent"}},
 		{"DeleteAttachment", &pb.DeleteAttachmentRequest{}, &pb.DeleteAttachmentRequest{Id: "absent"}},
 	} {
-		rpc := rpc
 		for _, who := range []viewertest.Who{viewertest.AsOwner, viewertest.AsOtherTenant} {
 			cases = append(cases,
 				viewertest.IsolationCase{Name: rpc.name + "/absent/" + string(who), Rpc: rpc.name, As: who, Want: absent,

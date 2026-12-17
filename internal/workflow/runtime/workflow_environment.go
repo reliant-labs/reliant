@@ -39,6 +39,7 @@ func addScopeEnvironment(context map[string]interface{}, execCtx *ExecutionConte
 	}
 	context[workflowContextKeyPath] = path
 	context[workflowContextKeyRunID] = runID
+	context[workflowContextKeyContinuation] = execCtx != nil && execCtx.Continuation
 
 	worktreePath, _ := inputs[inputKeyWorktreePath].(string)
 	if path == "" || worktreePath == "" || filepath.Clean(worktreePath) != filepath.Clean(path) {

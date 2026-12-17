@@ -74,7 +74,7 @@ func TestUpsertDaemonIdentity_CreatesNamedRowReadByBothReaders(t *testing.T) {
 	if !got.CreatedAt.Equal(created) {
 		t.Errorf("created_at = %v, want the control plane's %v", got.CreatedAt, created)
 	}
-	list, err := listDaemonsByUserID(ctx, repo, "u-owner")
+	list, err := repo.ListDaemonsByUserID(ctx, "u-owner")
 	if err != nil || len(list) != 1 || list[0].Name != "default" {
 		t.Fatalf("ListDaemonsByUserID = %+v, %v; want the named row", list, err)
 	}
@@ -129,7 +129,7 @@ func TestUpsertDaemonIdentity_NamesARowTheGatewayRegistered(t *testing.T) {
 	ctx := context.Background()
 	hostname := "ws-ws-2aab1465"
 	managed := "managed"
-	if err := upsertDaemon(ctx, repo, &Daemon{ID: "2aab1465", UserID: "u-owner", Hostname: &hostname, DaemonType: &managed}); err != nil {
+	if err := repo.UpsertDaemon(ctx, &Daemon{ID: "2aab1465", UserID: "u-owner", Hostname: &hostname, DaemonType: &managed}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
@@ -164,7 +164,7 @@ func TestRemoveDaemon_DeletesRowAndLease(t *testing.T) {
 	if _, err := daemonmirrortest.New(t, repo).UpsertDaemonIdentity(ctx, core.DaemonIdentity{DaemonID: "cda8a89b", UserID: "u-owner", Name: "default", DaemonType: "managed"}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
+	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
 		DaemonID: "cda8a89b", UserID: "u-owner", Source: DaemonAttachmentSourceInbound,
 		AttachedAt: time.Now().UTC(), LastStreamActivity: time.Now().UTC(),
 	}); err != nil {
@@ -246,6 +246,9 @@ func readMachineBindings(t *testing.T, rawDB *sql.DB, daemonID string) machineBi
 			t.Fatalf("scan user update: %v", err)
 		}
 		b.configUpdates = append(b.configUpdates, data)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read user updates: %v", err)
 	}
 	return b
 }
@@ -369,7 +372,7 @@ func TestApplyDaemonRegistrySnapshot_ReconcilesOneOwner(t *testing.T) {
 	seed("laptop", "u-owner", longAgo)
 	seed("just-registered", "u-owner", now)
 	seed("someone-else", "u-other", longAgo)
-	if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
+	if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
 		DaemonID: "laptop", UserID: "u-owner", Source: DaemonAttachmentSourceInbound,
 		AttachedAt: now, LastStreamActivity: now,
 	}); err != nil {
