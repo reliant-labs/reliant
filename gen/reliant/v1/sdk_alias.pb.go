@@ -310,6 +310,8 @@ type (
 	PlanStatus                               = sdk.PlanStatus
 	PreviewReplayRequest                     = sdk.PreviewReplayRequest
 	PreviewReplayResponse                    = sdk.PreviewReplayResponse
+	PreviewTriggerMatchesRequest             = sdk.PreviewTriggerMatchesRequest
+	PreviewTriggerMatchesResponse            = sdk.PreviewTriggerMatchesResponse
 	ProcessOutputChunkMessage                = sdk.ProcessOutputChunkMessage
 	ProcessOutputSubscribeMessage            = sdk.ProcessOutputSubscribeMessage
 	ProcessOutputUnsubscribeMessage          = sdk.ProcessOutputUnsubscribeMessage
@@ -466,6 +468,8 @@ type (
 	TriggerHealth                            = sdk.TriggerHealth
 	TriggerHealthStatus                      = sdk.TriggerHealthStatus
 	TriggerKind                              = sdk.TriggerKind
+	TriggerMatch                             = sdk.TriggerMatch
+	TriggerMatchStage                        = sdk.TriggerMatchStage
 	TriggerOverlapPolicy                     = sdk.TriggerOverlapPolicy
 	TriggerRateLimit                         = sdk.TriggerRateLimit
 	TriggerSender                            = sdk.TriggerSender
@@ -764,6 +768,15 @@ const (
 	TriggerKind_TRIGGER_KIND_UNSPECIFIED                                       = sdk.TriggerKind_TRIGGER_KIND_UNSPECIFIED
 	TriggerKind_TRIGGER_KIND_WEBHOOK                                           = sdk.TriggerKind_TRIGGER_KIND_WEBHOOK
 	TriggerKind_TRIGGER_KIND_WORKFLOW_EVENT                                    = sdk.TriggerKind_TRIGGER_KIND_WORKFLOW_EVENT
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_DEFINITION                           = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_DEFINITION
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_FILTER                               = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_FILTER
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_MATCH                                = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_MATCH
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_ORIGIN                               = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_ORIGIN
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_SCOPE                                = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_SCOPE
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_SENDER                               = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_SENDER
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_SETUP                                = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_SETUP
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_TYPE                                 = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_TYPE
+	TriggerMatchStage_TRIGGER_MATCH_STAGE_UNSPECIFIED                          = sdk.TriggerMatchStage_TRIGGER_MATCH_STAGE_UNSPECIFIED
 	TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_ALLOW                          = sdk.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_ALLOW
 	TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_SKIP                           = sdk.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_SKIP
 	TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_UNSPECIFIED                    = sdk.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_UNSPECIFIED
@@ -897,6 +910,8 @@ var (
 	TriggerHealthStatus_value            = sdk.TriggerHealthStatus_value
 	TriggerKind_name                     = sdk.TriggerKind_name
 	TriggerKind_value                    = sdk.TriggerKind_value
+	TriggerMatchStage_name               = sdk.TriggerMatchStage_name
+	TriggerMatchStage_value              = sdk.TriggerMatchStage_value
 	TriggerOverlapPolicy_name            = sdk.TriggerOverlapPolicy_name
 	TriggerOverlapPolicy_value           = sdk.TriggerOverlapPolicy_value
 	UnattendedFunding_name               = sdk.UnattendedFunding_name

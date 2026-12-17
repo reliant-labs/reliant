@@ -30,6 +30,7 @@ import {
 import { ConnectionAuthKind } from "../gen/reliant/v1/connection_pb";
 import { asJsonSchema, type JsonSchema } from "../lib/jsonSchema";
 import { integrationEventNaming, RAW_EVENT_NAMING, type IntegrationEventNaming } from "../lib/integrationEventNames";
+import { eventPatternMatches, mergeSchemas } from "../lib/platformEvents";
 import {
   authKindFromProto,
   authMethodFromProto,
@@ -318,4 +319,48 @@ export function useDeclaredTriggerRefState(
     }
   }
   return { ref: undefined, loading };
+}
+
+/**
+ * One integration's trigger types, for a picker of its events (Reliant
+ * Cloud's platform events, grouped by family). One search, shared with
+ * useDeclaredTriggerRef's cache.
+ */
+export function useIntegrationTriggerTypes(integration: string | undefined): { types: CatalogEntrySummary[]; loading: boolean } {
+  const search = useSearchCatalog(triggerTypesRequest(integration ?? ""), {
+    enabled: !!integration,
+    staleTime: CATALOG_ENTRY_STALE_MS,
+  });
+  const types = useMemo(() => triggerTypesOf(search.data) ?? [], [search.data]);
+  return { types, loading: !!integration && search.isLoading };
+}
+
+/**
+ * The `trigger.payload` schema of an integration trigger listening to
+ * `events`, for CEL completion of its filter: the union of the payload
+ * schemas of every trigger type of the integration the events select, as the
+ * server types a filter over several events. `ref` is the first such type,
+ * for the connection methods every type of the integration shares; both are
+ * undefined until the catalog answers, or when no type is selected.
+ */
+export function useEventsPayloadSchema(
+  integration: string | undefined,
+  events: readonly string[],
+): { ref: string | undefined; schema: JsonSchema | undefined; loading: boolean } {
+  const { types, loading } = useIntegrationTriggerTypes(integration);
+  const eventsKey = events.join("\u0000");
+  const selected = useMemo(
+    () => types.filter((t) => t.events.some((ev) => events.some((pattern) => eventPatternMatches(pattern, ev)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- events by value
+    [types, eventsKey],
+  );
+  const entries = useQueries({ queries: selected.map((t) => catalogEntryQuery(t.ref)) });
+  const schemas = entries.map((entry) => catalogEntryOf(entry.data)?.payloadSchema);
+  const signature = selected.map((t, i) => `${t.ref}:${schemas[i] ? 1 : 0}`).join("|");
+  const schema = useMemo(
+    () => mergeSchemas(schemas),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputed when a schema arrives or the selection moves
+    [signature],
+  );
+  return { ref: selected[0]?.ref, schema, loading: loading || entries.some((entry) => entry.isLoading) };
 }

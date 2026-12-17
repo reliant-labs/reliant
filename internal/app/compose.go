@@ -1550,6 +1550,12 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A trigger's match preview reads its source's recent events as the
+	// caller, and judges them with the receivers' own intake.
+	recent, err := newTriggerRecentEvents(in.Registry, g.Database(), g.CredentialsConnectionvault(), g.APIConnections().Tokens, g.ServerProcessConfig.GetControlPlane())
+	if err != nil {
+		return nil, err
+	}
 	return trigger.New(trigger.Deps{
 		Projects:       g.Projectaccess(),
 		Logger:         g.Log,
@@ -1570,6 +1576,8 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Sealer:         in.Vault,
 		Catalog:        in.Registry,
 		Intake:         in.Intake,
+		Matches:        triggerMatches(in),
+		RecentEvents:   recent,
 		Access:         triggerAccess(in),
 		Senders:        g.TriggerSenders(),
 		Options:        optionsChecker{svc: g.InputOptions()},

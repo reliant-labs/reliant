@@ -96,6 +96,14 @@ Inside templates and filters, `trigger.payload` is the event's data and `trigger
 
 For an integration trigger, validation also checks the filter, inputs and prompt against the payload the integration declares for its events, so a read that payload can never satisfy is an error before the trigger fires. For example, GitHub's `issue.labels` is a list of label names: write `!('wontfix' in trigger.payload.data.issue.labels)`, not `l.name`.
 
+### Write a filter in the app, and preview it
+
+An app event automation you make in the app (**New automation → When something happens in an app**) has a **Filter** field under the event. It is the same CEL bool as `filter:` above, and typing `trigger.payload.` completes the fields the chosen events declare. When you stop typing, the server checks the filter against that payload and lists anything it can never satisfy (a misspelled field, a comparison of the wrong type) under the field.
+
+For **Reliant Cloud** events (a release promoted, a failed health verdict, a new issue, an alert firing), the events are picked from every type Reliant Cloud records, grouped by family (Releases, Health, Issues & alerts, Security, Tests), and the dialog previews the automation before you save it: **Matches 12 of the last 50 events**. Each recent event of the chosen types is judged by the same code that judges a real delivery, through your own Reliant Cloud connection: the event type, the **Only when** attributes, then the filter. An event that would not start a run says which of those stopped it and why, for example `environment is "staging", not "prod"`. The preview records nothing and starts nothing. It does not apply a dedupe key, a rate limit or a concurrency cap, which depend on what else happened at the time.
+
+Once the automation exists, expanding its row in its workflow's **Triggers** list shows an **Events** tab beside **History**: the recent events of its types, each with what the automation did when it received it (the run it started, or why it skipped) and what its definition decides today. Other apps (GitHub, Slack, Gmail) keep no history Reliant can read back, so they get the filter check but no preview.
+
 ### One declaration, many activations: `trigger.activation`
 
 A filter, an `inputs` mapping and a `prompt` can also read the activation they fire for, so each activation carries its own settings and the declaration does not need them pasted in:

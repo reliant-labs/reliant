@@ -671,6 +671,57 @@ func ListTriggerEventsPage(ctx context.Context, db orm.Context, f core.TriggerEv
 	return events, hasMore, nil
 }
 
+// listTriggerEventsByDeliverySQL is the integration firings of one trigger
+// that recorded any of a set of source events: by the dedupe key a poll
+// records them under (trigger_events_kind_dedupe_key_key), or by the
+// delivery id in their payload for one whose declaration names its own key,
+// within the window those events happened in
+// (idx_trigger_events_trigger_occurred_id). user_id scopes the rows even
+// though the handler already checked ownership.
+var listTriggerEventsByDeliverySQL = `SELECT ` + columnsOf[TriggerEvent]("e") + `,
+	` + triggerFiringRunColumns + `
+FROM trigger_events e
+` + triggerFiringRunJoin + `
+WHERE e.trigger_id = ?0::text
+	AND e.user_id = ?1::text
+	AND e.kind = 'integration'
+	AND (e.dedupe_key = ANY(?2::text[])
+	     OR (e.occurred_at >= ?3::timestamptz AND e.payload->>'delivery_id' = ANY(?4::text[])))
+ORDER BY e.occurred_at DESC, e.id DESC
+LIMIT ?5`
+
+// ListTriggerEventsByDelivery returns the integration firings a trigger
+// recorded for any of a set of source events, each with the run it launched:
+// those whose dedupe key is one of dedupeKeys, and those since since whose
+// payload's delivery_id is one of deliveryIDs. A match preview joins them to
+// the events it judged, to show what the trigger actually did with each.
+func ListTriggerEventsByDelivery(ctx context.Context, db orm.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error) {
+	if triggerID == "" {
+		return nil, fmt.Errorf("trigger ID cannot be empty")
+	}
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	if len(dedupeKeys) == 0 && len(deliveryIDs) == 0 {
+		return nil, nil
+	}
+	// Never nil: = ANY(NULL) matches no row, which is right, but say so.
+	if dedupeKeys == nil {
+		dedupeKeys = []string{}
+	}
+	if deliveryIDs == nil {
+		deliveryIDs = []string{}
+	}
+	var rows []triggerFiringRow
+	err := db.Bun().NewRaw(listTriggerEventsByDeliverySQL,
+		triggerID, userID, pgdialect.Array(dedupeKeys), since, pgdialect.Array(deliveryIDs),
+		orm.Arg(len(dedupeKeys)+len(deliveryIDs))).Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list trigger events by delivery: %w", err)
+	}
+	return triggerFiringsToCore(rows)
+}
+
 // triggerEventBodyColumns are the trigger_events columns that hold what a
 // firing DELIVERED — the event body, who sent it, where it came from — rather
 // than what became of it. A webhook or provider-event body runs to tens of KB.

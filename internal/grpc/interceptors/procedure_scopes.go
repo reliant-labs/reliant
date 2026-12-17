@@ -33,7 +33,7 @@ import (
 // narrow token, which reaches nothing it was not explicitly granted,
 // including the trigger reads that have no narrow scope yet (GetTrigger,
 // ListTriggers, ListTriggerEvents, GetLaunchEvent, ResolveTriggerSenders,
-// ListReplayEvents, PreviewReplay) and DraftAutomation.
+// ListReplayEvents, PreviewReplay, PreviewTriggerMatches) and DraftAutomation.
 //
 // Choosing a row for a new rpc: reliant:api, unless a narrow scope forge
 // defines covers exactly what the call does. A narrow row widens what every
@@ -738,6 +738,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.TriggerServiceListTriggerEventsProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListTriggersProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServicePreviewReplayProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.TriggerServicePreviewTriggerMatchesProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceResetActivationCarryProcedure:  fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceResolveTriggerSendersProcedure: fat.ScopeReliantAPI,
 

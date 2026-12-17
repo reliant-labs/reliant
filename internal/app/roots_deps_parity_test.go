@@ -35,6 +35,8 @@ import (
 var rootDepsOnlySomeRoots = map[string]string{
 	"trigger.Alerting":             "api-only (NewWorkerTrigger: alerting, refresh loop and input-option check stay api-only)",
 	"trigger.Drafter":              "api-only (NewWorkerTrigger)",
+	"trigger.Matches":              "api-only: the match preview (PreviewTriggerMatches) is served by the api-server; the worker's activation tools never preview",
+	"trigger.RecentEvents":         "api-only: the match preview reads a source's recent events as the caller (NewWorkerTrigger)",
 	"trigger.Options":              "api-only: the input-option reachability check (NewWorkerTrigger)",
 	"trigger.OrgRollout":           "api-only (NewWorkerTrigger); pre-existing, to review",
 	"trigger.Orgs":                 "api-only (NewWorkerTrigger); pre-existing, to review",

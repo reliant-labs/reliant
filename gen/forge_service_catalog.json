@@ -81682,6 +81682,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.TriggerService/PreviewTriggerMatches",
+          "name": "PreviewTriggerMatches",
+          "input": "reliant.v1.PreviewTriggerMatchesRequest",
+          "output": "reliant.v1.PreviewTriggerMatchesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.TriggerService/ResetActivationCarry",
           "name": "ResetActivationCarry",
           "input": "reliant.v1.ResetActivationCarryRequest",
@@ -82158,6 +82168,28 @@
             "Description": "PreviewReplay maps a past event through a declared trigger's inputs and\nprompt, as a fire of that event would. Only the mapping applies: the\ntrigger's filter and origin_filter are not evaluated, because the person\nreplaying has decided the event is wanted.\n\nWith trigger_id, previews an owned inline or declared automation against\na sample payload using the actual event-fire mapping, including the full\nseeded user message. Works while paused and never enables it. Neither\npreview mode tests delivery, authentication, filters or workflow execution.\n\nIt only reads (nothing is fired or recorded), and says so with\nNO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders."
           },
           {
+            "Name": "PreviewTriggerMatches",
+            "InputType": "PreviewTriggerMatchesRequest",
+            "OutputType": "PreviewTriggerMatchesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.PreviewTriggerMatchesRequest",
+            "OutputTypeFQ": "reliant.v1.PreviewTriggerMatchesResponse",
+            "InputProtoFile": "reliant/v1/trigger.proto",
+            "OutputProtoFile": "reliant/v1/trigger.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "PreviewTriggerMatches judges an integration trigger against the newest\nevents its source keeps (\"matches 12 of the last 50 events\"), with the\ncaller's own connection: for each event, whether it would start a run,\nand if not which step stopped it and why. The judgement is the live\nintake's own code — routing on the trigger's events, match and input\nscope, then the definition, setup, origin guards and CEL filter — so a\npreview and a delivery cannot disagree. Whether an event repeats one\nalready recorded, the rate limit and concurrency caps are not judged.\n\nFor a stored trigger each event also carries what the trigger actually\ndid with it, when it received it: the trigger's events view.\n\nOnly sources that keep a readable history can be previewed: Reliant\nCloud's platform events. Another source answers with\nPreviewTriggerMatchesResponse.unavailable set, and the filter still\ntype-checked against the events' declared payload.\n\nIt only reads (nothing is fired or recorded), and says so with\nNO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders."
+          },
+          {
             "Name": "DraftAutomation",
             "InputType": "DraftAutomationRequest",
             "OutputType": "DraftAutomationResponse",
@@ -82604,6 +82636,72 @@
             },
             {
               "Name": "prompt",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "PreviewTriggerMatchesRequest": [
+            {
+              "Name": "trigger_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "source",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.IntegrationSource"
+            },
+            {
+              "Name": "filter",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "connection_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "sample_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "PreviewTriggerMatchesResponse": [
+            {
+              "Name": "events",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.TriggerMatch"
+            },
+            {
+              "Name": "matched",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "filter_problems",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "unavailable",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "complete",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "note",
               "ProtoType": "string",
               "IsOptional": false
             }
@@ -83222,6 +83320,67 @@
             },
             {
               "name": "prompt",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.PreviewTriggerMatchesRequest": [
+            {
+              "name": "trigger_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "source",
+              "kind": "message",
+              "type_name": "reliant.v1.IntegrationSource"
+            },
+            {
+              "name": "filter",
+              "kind": "string"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "sample_size",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "200"
+              }
+            }
+          ],
+          "reliant.v1.PreviewTriggerMatchesResponse": [
+            {
+              "name": "events",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerMatch",
+              "repeated": true
+            },
+            {
+              "name": "matched",
+              "kind": "int32"
+            },
+            {
+              "name": "filter_problems",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "unavailable",
+              "kind": "string"
+            },
+            {
+              "name": "complete",
+              "kind": "bool"
+            },
+            {
+              "name": "note",
               "kind": "string"
             }
           ],
@@ -84007,6 +84166,51 @@
               "repeated": true
             }
           ],
+          "reliant.v1.TriggerMatch": [
+            {
+              "name": "delivery_id",
+              "kind": "string"
+            },
+            {
+              "name": "event",
+              "kind": "string"
+            },
+            {
+              "name": "occurred_at",
+              "kind": "string"
+            },
+            {
+              "name": "attributes",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.TriggerEventOutcome"
+            },
+            {
+              "name": "stage",
+              "kind": "enum",
+              "type_name": "reliant.v1.TriggerMatchStage"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "payload",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "recorded",
+              "kind": "message",
+              "type_name": "reliant.v1.TriggerEvent",
+              "optional": true
+            }
+          ],
           "reliant.v1.TriggerSender": [
             {
               "name": "kind",
@@ -84266,6 +84470,8 @@
           "reliant.v1.ListTriggersResponse": "reliant/v1/trigger.proto",
           "reliant.v1.PreviewReplayRequest": "reliant/v1/trigger.proto",
           "reliant.v1.PreviewReplayResponse": "reliant/v1/trigger.proto",
+          "reliant.v1.PreviewTriggerMatchesRequest": "reliant/v1/trigger.proto",
+          "reliant.v1.PreviewTriggerMatchesResponse": "reliant/v1/trigger.proto",
           "reliant.v1.RecordDueSource": "reliant/v1/trigger.proto",
           "reliant.v1.ReplayCandidate": "reliant/v1/trigger.proto",
           "reliant.v1.ReplayEvent": "reliant/v1/chat.proto",
@@ -84290,6 +84496,7 @@
           "reliant.v1.TriggerFailure": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerFundingWarning": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerHealth": "reliant/v1/trigger.proto",
+          "reliant.v1.TriggerMatch": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerSender": "reliant/v1/trigger.proto",
           "reliant.v1.TriggerSetupIssue": "reliant/v1/trigger.proto",
           "reliant.v1.UpdateTriggerRequest": "reliant/v1/trigger.proto",
@@ -84354,6 +84561,17 @@
             "TRIGGER_HEALTH_STATUS_UNKNOWN",
             "TRIGGER_HEALTH_STATUS_BROKEN",
             "TRIGGER_HEALTH_STATUS_NEEDS_SETUP"
+          ],
+          "reliant.v1.TriggerMatchStage": [
+            "TRIGGER_MATCH_STAGE_UNSPECIFIED",
+            "TRIGGER_MATCH_STAGE_TYPE",
+            "TRIGGER_MATCH_STAGE_MATCH",
+            "TRIGGER_MATCH_STAGE_SCOPE",
+            "TRIGGER_MATCH_STAGE_SENDER",
+            "TRIGGER_MATCH_STAGE_DEFINITION",
+            "TRIGGER_MATCH_STAGE_SETUP",
+            "TRIGGER_MATCH_STAGE_ORIGIN",
+            "TRIGGER_MATCH_STAGE_FILTER"
           ],
           "reliant.v1.TriggerOverlapPolicy": [
             "TRIGGER_OVERLAP_POLICY_UNSPECIFIED",
@@ -84442,6 +84660,17 @@
             5,
             6
           ],
+          "reliant.v1.TriggerMatchStage": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
           "reliant.v1.TriggerOverlapPolicy": [
             0,
             1,
@@ -84500,6 +84729,10 @@
           "reliant.v1.TriggerHealthStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "TriggerHealthStatus"
+          },
+          "reliant.v1.TriggerMatchStage": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "TriggerMatchStage"
           },
           "reliant.v1.TriggerOverlapPolicy": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -102455,6 +102688,15 @@
     },
     {
       "consumer": "Trigger",
+      "field": "Matches",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.MatchPreviews",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Trigger",
       "field": "NamedConnections",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.NamedConnections",
       "methods": [],
@@ -102546,6 +102788,15 @@
         "Projectaccess"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
+      "field": "RecentEvents",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.RecentEventsSource",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Trigger",
@@ -104715,7 +104966,23 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Trigger.Matches",
+      "source": {
+        "path": "internal/handlers/trigger/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Trigger.OrgGitHubApps",
+      "source": {
+        "path": "internal/handlers/trigger/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Trigger.RecentEvents",
       "source": {
         "path": "internal/handlers/trigger/service.go",
         "symbol": "New"

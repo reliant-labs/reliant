@@ -110,6 +110,15 @@ type Deps struct {
 	Catalog IntegrationCatalog
 	// forge:optional-dep
 	Intake EventIntake
+	// Matches and RecentEvents preview an integration trigger against its
+	// source's newest events (PreviewTriggerMatches): RecentEvents reads them
+	// as the caller, Matches judges them with the intake's own code. Without
+	// either the preview reads no events and says so; the filter is still
+	// type-checked.
+	// forge:optional-dep
+	Matches MatchPreviews
+	// forge:optional-dep
+	RecentEvents RecentEventsSource
 	// Access holds the access refresher of each integration whose events
 	// are access-gated, keyed by integration id. A trigger of one needs no
 	// saved connection (its token may be delegated), and writing or

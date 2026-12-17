@@ -11,12 +11,23 @@
  * that is the connection the event arrives through.
  */
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { fetchCatalogEntry, useCatalogEntry, useDeclaredTriggerRef, type CatalogEntry, type CatalogEntrySummary } from "@/hooks/catalog-queries";
+import {
+  fetchCatalogEntry,
+  useCatalogEntry,
+  useDeclaredTriggerRef,
+  useEventsPayloadSchema,
+  type CatalogEntry,
+  type CatalogEntrySummary,
+} from "@/hooks/catalog-queries";
 import type { ActingIdentityKey } from "@/hooks/trigger-model";
+import { useTriggerMatches, type TriggerMatchQuery } from "@/hooks/trigger-queries";
 import { integrationOf, triggerFromCatalog } from "@/lib/declaredTriggers";
+import { PLATFORM_EVENTS_INTEGRATION } from "@/lib/platformEvents";
+import { CELInput } from "../../workflow/CELInput";
+import { TriggerPayloadCompletion } from "../../workflow/CELCompletionContext";
 import { TriggerSourceFields } from "../../workflow/config/DeclaredTriggerPanel";
 import { OnlyFromControl } from "../../workflow/config/OnlyFromControl";
 import { ConnectionPicker } from "../../workflow/connections/ConnectionPicker";
@@ -24,6 +35,8 @@ import { ConnectIntegrationDialog } from "../../workflow/connections/ConnectInte
 import { StepPalette } from "../../workflow/palette/StepPalette";
 import { errorTextClass, fieldClass, hintClass, labelClass } from "../../workflow/run/runFormStyles";
 import { ActingIdentityField } from "../ActingIdentityField";
+import { TriggerMatchPreview } from "../TriggerMatchPreview";
+import { Disclosure } from "./Disclosure";
 import { ScheduleSentence } from "./ScheduleSentence";
 import { withKind, type WhenKind, type WhenState } from "./whenModel";
 
@@ -45,8 +58,10 @@ export interface WhenFieldProps {
   onConnectionChange: (connectionId: string) => void;
   actingIdentity: ActingIdentityKey;
   onActingIdentityChange: (value: ActingIdentityKey) => void;
-  /** The stored trigger, for "Only from" lookups. */
+  /** The stored trigger, for "Only from" lookups and its match preview. */
   triggerId?: string;
+  /** The project it runs in, for the match preview. */
+  projectId?: string;
   /** Rendered under the WHEN: e.g. "Workflows that already handle this". */
   children?: ReactNode;
 }
@@ -61,6 +76,7 @@ export function WhenField({
   actingIdentity,
   onActingIdentityChange,
   triggerId,
+  projectId,
   children,
 }: WhenFieldProps) {
   const queryClient = useQueryClient();
@@ -71,7 +87,31 @@ export function WhenField({
 
   const integration = when.event ? integrationOf(when.event) : undefined;
   const resolvedRef = useDeclaredTriggerRef(integration?.integration, integration?.events ?? [], when.catalogRef);
-  const entry = useCatalogEntry(when.kind === "integration" ? resolvedRef : undefined).data;
+  // Several of an integration's trigger types (Reliant Cloud's platform
+  // events) are no one catalog entry: their payloads' union types the
+  // filter, and any one of them names the integration's connections.
+  const events = useEventsPayloadSchema(when.kind === "integration" ? integration?.integration : undefined, integration?.events ?? []);
+  const entry = useCatalogEntry(when.kind === "integration" ? (resolvedRef ?? events.ref) : undefined).data;
+  const payloadSchema = events.schema ?? entry?.payloadSchema;
+  const filter = when.event?.filter ?? "";
+  const platform = integration?.integration === PLATFORM_EVENTS_INTEGRATION;
+  const [filterOpen, setFilterOpen] = useState(filter.trim() !== "");
+  // One answer for both the filter's type-check and the preview: a source
+  // with no readable history (GitHub, Slack) is still type-checked.
+  const matchQuery = useDebounced<TriggerMatchQuery | undefined>(
+    when.kind === "integration" && integration?.integration && (platform || filter.trim() !== "")
+      ? {
+          triggerId,
+          source: { integration: integration.integration, events: integration.events, match: integration.match },
+          filter,
+          connectionId: connectionId || undefined,
+          projectId,
+        }
+      : undefined,
+    600,
+  );
+  const matches = useTriggerMatches(matchQuery);
+  const filterProblems = matchQuery?.filter === filter ? (matches.data?.filterProblems ?? []) : [];
 
   const chooseCatalog = async (summary: CatalogEntrySummary) => {
     setPaletteOpen(false);
@@ -170,6 +210,45 @@ export function WhenField({
             triggerId={triggerId}
             classes={{ label: labelClass, input: fieldClass, hint: hintClass }}
           />
+          <Disclosure
+            open={filterOpen}
+            onToggle={() => setFilterOpen((open) => !open)}
+            title="Filter"
+            summary={filter.trim() ? "set" : "every event"}
+            testId="when-filter"
+          >
+            <div>
+              <label htmlFor={id("filter")} className={labelClass}>
+                Only events where
+              </label>
+              <TriggerPayloadCompletion schema={payloadSchema}>
+                <CELInput
+                  id={id("filter")}
+                  value={filter}
+                  onChange={(next) => onChange({ ...when, event: { ...when.event!, filter: next } })}
+                  pureExpression
+                  hideCELHint
+                  placeholder={platform ? 'trigger.payload.data.verdict == "fail"' : "trigger.payload.data.action == 'opened'"}
+                />
+              </TriggerPayloadCompletion>
+              <p className={hintClass}>
+                A CEL expression over <code className="font-mono">trigger</code>; type <code className="font-mono">trigger.payload.</code> for the
+                event's fields. Events where it is false are recorded as skipped. Empty runs on every event.
+              </p>
+              {filterProblems.length > 0 && (
+                <ul role="alert" className="mt-1 space-y-0.5" data-testid="when-filter-problems">
+                  {filterProblems.map((problem) => (
+                    <li key={problem} className="text-xs text-warning-ink">
+                      {problem}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Disclosure>
+          {platform && (
+            <TriggerMatchPreview integration={integration.integration} preview={matches} idle={integration.events.length === 0} />
+          )}
         </div>
       )}
 
@@ -196,9 +275,9 @@ export function WhenField({
       />
       <ConnectIntegrationDialog
         target={
-          connectOpen && integration?.integration && resolvedRef
+          connectOpen && integration?.integration && (resolvedRef ?? events.ref)
             ? {
-                ref: resolvedRef,
+                ref: (resolvedRef ?? events.ref)!,
                 integrationId: integration.integration,
                 displayName: entry?.summary.integration.displayName ?? integration.integration,
                 icon: entry?.summary.integration.icon,
@@ -220,4 +299,17 @@ export function WhenField({
       />
     </div>
   );
+}
+
+/** value, once it has stopped changing for delayMs: a preview per pause in typing, not per keystroke. */
+function useDebounced<T>(value: T, delayMs: number): T {
+  const key = JSON.stringify(value ?? null);
+  const [settled, setSettled] = useState<{ key: string; value: T }>({ key, value });
+  useEffect(() => {
+    if (key === settled.key) return;
+    const timer = window.setTimeout(() => setSettled({ key, value }), delayMs);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value's content
+  }, [key, delayMs]);
+  return settled.value;
 }
