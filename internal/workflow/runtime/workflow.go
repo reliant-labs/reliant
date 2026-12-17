@@ -1291,6 +1291,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The run's CPU weight (placement.cpu_weight, run_cpu_weight.go): every
 	// command it starts on a machine runs at it.
 	ctx = withRunCPUWeight(ctx, wfWithPlaceholders, execCtx, parentWorkflowID == "")
+	// And its CPU tier (run_cpu_weight.go): the machine's cgroup its
+	// commands run under.
+	ctx = withRunCPUTier(ctx, wfWithPlaceholders, input, execCtx, parentWorkflowID == "")
 
 	// STEP 5.5: Validate and apply defaults from workflow input schemas
 	// This ensures all inputs with defaults are available for CEL evaluation
@@ -4343,8 +4346,10 @@ func prepareSpawnInline(
 		ExcludeAmbientMemory: excludesAmbientMemory(childInputs),
 		// A sub-agent is a run of its own on the parent's trace (run_telemetry.go).
 		Telemetry: spawnRunTelemetry(ctx, config.childWorkflowID, parentWorkflowID, targetWorkflow, config.presetName),
-		// A sub-agent's commands are its run's work: they run at its weight.
+		// A sub-agent's commands are its run's work: they run at its weight,
+		// in its tier.
 		CPUWeight: runCPUWeightFrom(ctx),
+		CPUTier:   runCPUTierFrom(ctx),
 		Parent: &ParentContext{
 			WorkflowID: parentWorkflowID,
 			StepPath:   "spawn_tool",
@@ -4973,6 +4978,7 @@ func relaunchCarriedSpawns(
 		prep := prepareSpawnRelaunch(config, handoff, chatID, projectPath, workflowInputs, makeThreadPauseCtrl)
 		prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, handoff.ParentWorkflowID, prep.targetWorkflow, config.presetName)
 		prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
+		prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 
 		rec := &detachedSpawnRecord{
 			ToolCallID:   handoff.ToolCallID,

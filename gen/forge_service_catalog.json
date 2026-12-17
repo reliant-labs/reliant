@@ -86295,6 +86295,10 @@
             {
               "name": "cpu_weight",
               "kind": "int32"
+            },
+            {
+              "name": "tier",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowRequirements": [
