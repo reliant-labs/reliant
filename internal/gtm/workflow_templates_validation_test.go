@@ -437,73 +437,107 @@ func TestGrowthReviewWeekKey(t *testing.T) {
 		assert.Equal(t, tc.this, week("monday", tc.now), tc.now)
 		assert.Equal(t, "gtm-growth-review:c1:"+tc.this, week("this_key", tc.now), tc.now)
 		assert.Equal(t, "gtm-growth-review:c1:"+tc.last, week("last_key", tc.now), tc.now)
+		assert.Equal(t, tc.last, week("last_monday", tc.now), tc.now)
 	}
 }
 
-// Growth review carries the key of the last question it asked and how many
-// weeks in a row the mode's exit condition has held (the two-week rule):
-// a skipped week still finds the last decision, a second run in the same
-// week starts from where the first started, and a run that failed before
-// the review keeps the count.
+// Growth review's carry, run by run: a run saves only once it has asked
+// the founder; the two-week rule's streak goes on only for the mode in
+// force (the founder's last decision), from the week right before; a
+// skipped week, a change of mode or an override starts it at 0; and a
+// first run that failed leaves nothing that stops the next.
 func TestGrowthReviewCarry(t *testing.T) {
 	seed, nodes := seedNodes(t, "growth-review")
 	var doc struct {
-		Carry       map[string]string `yaml:"carry"`
-		Concurrency map[string]any    `yaml:"concurrency"`
+		Carry        map[string]string `yaml:"carry"`
+		CarryVersion string            `yaml:"carry_version"`
+		Concurrency  map[string]any    `yaml:"concurrency"`
 	}
 	require.NoError(t, yaml.Unmarshal([]byte(seed.Definition), &doc))
 	assert.Equal(t, 1, doc.Concurrency["max_running"])
-	week := map[string]any{"monday": "2026-12-21", "this_key": "gtm-growth-review:c1:2026-12-21", "last_key": "gtm-growth-review:c1:2026-12-14"}
-	memory := func(previous map[string]any) map[string]any {
-		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous}, Nodes: map[string]any{"week": week}}
-		out := map[string]any{}
-		for _, k := range []string{"same_week", "last_key", "held_before"} {
-			out[k] = investorEval(t, nodes, "memory", k, ctx)
-		}
-		return out
-	}
-	// The first run: last week's Monday, nothing held.
-	first := memory(map[string]any{})
-	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", first["last_key"])
-	assert.EqualValues(t, 0, first["held_before"])
-	// Two weeks after the last run (a skipped week): that run's decision.
-	skipped := memory(map[string]any{"carry": map[string]any{"week": "2026-12-07", "decision_key": "gtm-growth-review:c1:2026-12-07", "held": 1, "held_before": 0}})
-	assert.Equal(t, "gtm-growth-review:c1:2026-12-07", skipped["last_key"])
-	assert.EqualValues(t, 1, skipped["held_before"])
-	// A second run this week: where the first started.
-	again := memory(map[string]any{"carry": map[string]any{"week": "2026-12-21", "decision_key": "gtm-growth-review:c1:2026-12-21", "last_key": "gtm-growth-review:c1:2026-12-14", "held": 2, "held_before": 1}})
-	assert.Equal(t, true, again["same_week"])
-	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", again["last_key"])
-	assert.EqualValues(t, 1, again["held_before"])
+	assert.Equal(t, "2", doc.CarryVersion, "v1 carries held a streak of any mode: none is read")
 
-	carry := func(nodesOut map[string]any, previous map[string]any) map[string]any {
+	weekOf := func(monday, last string) map[string]any {
+		return map[string]any{"monday": monday, "last_monday": last, "this_key": "gtm-growth-review:c1:" + monday, "last_key": "gtm-growth-review:c1:" + last}
+	}
+	eval := func(node, out string, ns map[string]any, previous map[string]any) any {
+		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous}, Nodes: ns}
+		return investorEval(t, nodes, node, out, ctx)
+	}
+	// run is one review: week, the founder's answer to the last question
+	// ("" for none), whether this week's exit condition held, and whether
+	// the run got as far as asking. It returns what it carries.
+	run := func(previous map[string]any, week map[string]any, answer string, held bool, asked bool) (map[string]any, map[string]any) {
+		ns := map[string]any{"week": week}
+		ns["memory"] = map[string]any{"same_week": eval("memory", "same_week", ns, previous), "last_key": eval("memory", "last_key", ns, previous)}
+		lw := map[string]any{"status": "not_found"}
+		if answer != "" {
+			lw = map[string]any{"status": "answered", "response": answer}
+		}
+		ns["last_week"] = lw
+		ns["streak"] = map[string]any{"in_force": eval("streak", "in_force", ns, previous), "held_before": eval("streak", "held_before", ns, previous)}
+		if asked {
+			ns["review"] = map[string]any{"completed": true, "response": map[string]any{"mode": "retention", "exit_condition_held": held}}
+			ns["ask"] = map[string]any{"status": "pending"}
+		}
 		ctx := &wfcel.NodeResolutionContext{Inputs: map[string]any{"campaign_id": "c1", wfcel.PreviousInputKey: previous,
-			wfcel.RunInputKey: map[string]any{"status": "completed"}}, Nodes: nodesOut}
+			wfcel.RunInputKey: map[string]any{"status": "completed"}}, Nodes: ns}
 		out := map[string]any{}
 		for k, expr := range doc.Carry {
 			v, err := wfcel.EvaluateTemplate(expr, ctx)
 			require.NoError(t, err, k)
 			out[k] = v
 		}
-		return out
+		return map[string]any{"carry": out, "week": week["monday"]}, ns
 	}
-	prev := map[string]any{"carry": map[string]any{"week": "2026-12-14", "decision_key": "gtm-growth-review:c1:2026-12-14", "mode": "activation", "held": 1, "held_before": 0}}
-	held := carry(map[string]any{"week": week, "memory": map[string]any{"last_key": "gtm-growth-review:c1:2026-12-14", "held_before": 1},
-		"review": map[string]any{"response": map[string]any{"mode": "retention", "exit_condition_held": true}}, "ask": map[string]any{"status": "pending"}}, prev)
-	assert.Equal(t, "gtm-growth-review:c1:2026-12-21", held["decision_key"])
-	assert.EqualValues(t, 2, held["held"], "held this week and the week before: the two-week rule is met")
-	assert.Equal(t, "retention", held["mode"])
-	assert.Equal(t, "2026-12-21", held["week"])
-	broke := carry(map[string]any{"week": week, "memory": map[string]any{"last_key": "k", "held_before": 1},
-		"review": map[string]any{"response": map[string]any{"mode": "activation", "exit_condition_held": false}}, "ask": map[string]any{"status": "pending"}}, prev)
-	assert.EqualValues(t, 0, broke["held"])
-	// The review failed: nothing asked, the count and the last decision kept.
-	failed := carry(map[string]any{"week": week, "memory": map[string]any{"last_key": "k", "held_before": 1}}, prev)
-	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", failed["decision_key"])
-	assert.EqualValues(t, 1, failed["held"])
-	assert.Equal(t, "activation", failed["mode"])
+	none := map[string]any{}
+	w1, w2, w3, w4 := weekOf("2026-12-07", "2026-11-30"), weekOf("2026-12-14", "2026-12-07"), weekOf("2026-12-21", "2026-12-14"), weekOf("2026-12-28", "2026-12-21")
+
+	// B1: the first run fails before asking: it carries nothing, and the
+	// next week starts from last week's Monday, not an empty key.
+	failed, _ := run(none, w1, "", false, false)
+	assert.Equal(t, "", failed["carry"].(map[string]any)["decision_key"])
+	assert.Equal(t, "", failed["carry"].(map[string]any)["week"])
+	_, ns := run(failed, w2, "", false, true)
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-07", ns["memory"].(map[string]any)["last_key"])
+
+	// The streak: activation in force, held in w2 and w3: 2 by w3.
+	r2, ns := run(none, w2, "Improve activation (Recommended)", true, true)
+	assert.Equal(t, "activation", ns["streak"].(map[string]any)["in_force"])
+	assert.EqualValues(t, 1, r2["carry"].(map[string]any)["held"])
+	r3, ns := run(r2, w3, "Improve activation", true, true)
+	assert.EqualValues(t, 1, ns["streak"].(map[string]any)["held_before"])
+	assert.EqualValues(t, 2, r3["carry"].(map[string]any)["held"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", ns["memory"].(map[string]any)["last_key"], "w2's question")
+
+	// B2: the founder moves to retention: its streak starts from 0, not
+	// activation's 2; an override the same.
+	_, ns = run(r3, w4, "Improve retention", true, true)
+	assert.Equal(t, "retention", ns["streak"].(map[string]any)["in_force"])
+	assert.EqualValues(t, 0, ns["streak"].(map[string]any)["held_before"])
+
+	// B3: a skipped week (w2, then w4): the streak starts from 0, though the
+	// last decision is still found.
+	_, ns = run(r2, w4, "Improve activation", true, true)
+	assert.EqualValues(t, 0, ns["streak"].(map[string]any)["held_before"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", ns["memory"].(map[string]any)["last_key"])
+
+	// A failed run keeps the whole tuple; a retry the same week starts from
+	// where the first run of the week started.
+	kept, _ := run(r3, w4, "Improve activation", true, false)
+	assert.Equal(t, r3["carry"], kept["carry"])
+	_, ns = run(r3, w3, "Improve activation", false, true)
+	assert.Equal(t, true, ns["memory"].(map[string]any)["same_week"])
+	assert.Equal(t, "gtm-growth-review:c1:2026-12-14", ns["memory"].(map[string]any)["last_key"], "the key w3's first run started from")
+	assert.EqualValues(t, 1, ns["streak"].(map[string]any)["held_before"])
+
+	// No decision recorded: nothing in force, no streak.
+	_, ns = run(r3, w4, "", true, true)
+	assert.Equal(t, "", ns["streak"].(map[string]any)["in_force"])
+	assert.EqualValues(t, 0, ns["streak"].(map[string]any)["held_before"])
+
 	review := nodes["review"]["thread"].(map[string]any)["inject"].(map[string]any)["content"].(string)
-	assert.Contains(t, review, "{{ nodes.memory.held_before }}")
+	assert.Contains(t, review, "{{ nodes.streak.held_before }}")
 	assert.Contains(t, review, "exit_condition_held")
 }
 

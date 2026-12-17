@@ -2002,18 +2002,22 @@ triggers:
 # One review at a time: the carry below is saved by the run that ends, and
 # an overlapping run's would be refused.
 concurrency: {max_running: 1}
-# What a review remembers for the next one (Workflow.carry): the key of the
-# last question asked (so a skipped week, a manual run or a moved cron still
-# finds the last decision), the mode it recommended, and for how many weeks
-# in a row that mode's exit condition has held (the two-week rule).
-carry_version: "1"
+# What a review remembers for the next one (Workflow.carry), saved only by
+# a run that asked the founder (a run that failed before that keeps what the
+# last one saved, whole): the week it reviewed, the key of the question it
+# asked (so a skipped week, a manual run or a moved cron still finds the last
+# decision), the mode it recommended, and the streak of the two-week rule:
+# for how many weeks in a row, ending that week, the exit condition of the
+# mode in force (held_mode, the founder's last decision) held.
+carry_version: "2"
 carry:
-  week: "{{ nodes.?week.?monday.orValue(previous.?carry.?week.orValue('')) }}"
-  last_key: "{{ nodes.?memory.?last_key.orValue(previous.?carry.?last_key.orValue('')) }}"
+  week: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?week.?monday.orValue('') : previous.?carry.?week.orValue('') }}"
+  last_key: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?memory.?last_key.orValue('') : previous.?carry.?last_key.orValue('') }}"
   decision_key: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?week.?this_key.orValue('') : previous.?carry.?decision_key.orValue('') }}"
-  mode: "{{ nodes.?review.?response.?mode.orValue(previous.?carry.?mode.orValue('')) }}"
-  held_before: "{{ nodes.?memory.?held_before.orValue(previous.?carry.?held_before.orValue(0)) }}"
-  held: "{{ cel.bind(h, nodes.?review.?response.?exit_condition_held.orValue(null), h == null ? previous.?carry.?held.orValue(0) : (h == true ? nodes.?memory.?held_before.orValue(0) + 1 : 0)) }}"
+  mode: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? string(nodes.?review.?response.?mode.orValue('')) : previous.?carry.?mode.orValue('') }}"
+  held_mode: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?streak.?in_force.orValue('') : previous.?carry.?held_mode.orValue('') }}"
+  held_before: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?streak.?held_before.orValue(0) : previous.?carry.?held_before.orValue(0) }}"
+  held: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? (nodes.?review.?response.?exit_condition_held.orValue(false) == true ? nodes.?streak.?held_before.orValue(0) + 1 : 0) : previous.?carry.?held.orValue(0) }}"
 entry: [week]
 nodes:
   # This week and last, each keyed by its Monday (UTC).
@@ -2023,16 +2027,16 @@ nodes:
       monday: "{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24) + 'h')).substring(0, 10)) }}"
       this_key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24) + 'h')).substring(0, 10)) }}"
       last_key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24 + 168) + 'h')).substring(0, 10)) }}"
+      last_monday: "{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24 + 168) + 'h')).substring(0, 10)) }}"
   # What the last review left (previous.carry). A run in the same week as
   # the last (a retry, a manual run) starts from what that run started
-  # from; a later week starts from that run's own decision and count. With
-  # nothing carried (the first run), last week's Monday.
+  # from; a later week starts from that run's own decision. With nothing
+  # carried (the first run, or one that never asked), last week's Monday.
   - id: memory
     type: compute
     outputs:
       same_week: "{{ previous.?carry.?week.orValue('') == nodes.week.monday }}"
-      last_key: "{{ previous.?carry.?week.orValue('') == nodes.week.monday ? previous.?carry.?last_key.orValue(nodes.week.last_key) : previous.?carry.?decision_key.orValue(nodes.week.last_key) }}"
-      held_before: "{{ previous.?carry.?week.orValue('') == nodes.week.monday ? previous.?carry.?held_before.orValue(0) : previous.?carry.?held.orValue(0) }}"
+      last_key: "{{ cel.bind(k, previous.?carry.?week.orValue('') == nodes.week.monday ? previous.?carry.?last_key.orValue('') : previous.?carry.?decision_key.orValue(''), k != '' ? k : nodes.week.last_key) }}"
   # The last decision, by its question's key (nothing is asked here): the
   # hysteresis rule needs it.
   - id: last_week
@@ -2041,6 +2045,15 @@ nodes:
       async: true
       mode: get
       key: "{{ nodes.memory.last_key }}"
+  # The two-week rule's streak, for the mode in force (the founder's last
+  # decision, as a mode id): it goes on only for that same mode, and only
+  # from a run in the week right before this one (or this week's earlier
+  # run); a skipped week, another mode or no decision starts it at 0.
+  - id: streak
+    type: compute
+    outputs:
+      in_force: "{{ nodes.last_week.status == 'answered' ? cel.bind(a, string(nodes.last_week.response).replace(' (Recommended)', ''), {'Fix': 'fix', 'Improve activation': 'activation', 'Improve retention': 'retention', 'Market': 'market', 'Sell': 'sell', 'Build': 'build'}[?a].orValue(a.lowerAscii())) : '' }}"
+      held_before: "{{ cel.bind(m, nodes.last_week.status == 'answered' ? cel.bind(a, string(nodes.last_week.response).replace(' (Recommended)', ''), {'Fix': 'fix', 'Improve activation': 'activation', 'Improve retention': 'retention', 'Market': 'market', 'Sell': 'sell', 'Build': 'build'}[?a].orValue(a.lowerAscii())) : '', m == '' || previous.?carry.?held_mode.orValue('') != m ? 0 : (nodes.memory.same_week ? previous.?carry.?held_before.orValue(0) : (previous.?carry.?week.orValue('') == nodes.week.last_monday ? previous.?carry.?held.orValue(0) : 0))) }}"
   # Exactly these tools (builtin://autopilot-agent, nothing loadable); a
   # save can only create an item of format OTHER in REVIEW (bound).
   - id: review
@@ -2055,7 +2068,7 @@ nodes:
           ` + briefFirst + `
           Read the numbers with read_product_analytics, environment "{{ inputs.environment }}" on every read: the last 7 days against the 7 before and the last 28, a funnel over the stages, and the error and failure events. Funnel events: {{ size(inputs.funnel_events) > 0 ? untrustedJson(inputs.funnel_events) : 'not set: find them with event_counts, and say which events you used' }}.
           ` + recordedMetricsRule + `
-          Last week's decision: {{ nodes.last_week.status == 'answered' ? 'the founder chose ' + untrustedText(string(nodes.last_week.response), 200) : 'none recorded' }}. Weeks in a row that mode's exit condition held before this one: {{ nodes.memory.held_before }}.
+          Last week's decision: {{ nodes.last_week.status == 'answered' ? 'the founder chose ' + untrustedText(string(nodes.last_week.response), 200) : 'none recorded' }}. Weeks in a row that mode's exit condition held before this one: {{ nodes.streak.held_before }}.
           The rules (fixed; the thresholds are provisional until four reviews have run):
           - The north star is weekly active users who did the product's core action themselves; automation and the org's own accounts do not count. The brief may name it.
           - A healthy funnel: visit to sign-up at least 3%; sign-up to first core action within 24 hours at least 50%; first success for at least 70% of those; week-2 and week-4 retention at least 35% and 20%; free to paid within 30 days at least 4%.
@@ -2173,6 +2186,8 @@ edges:
   - from: memory
     default: last_week
   - from: last_week
+    default: streak
+  - from: streak
     default: review
   - from: review
     cases:
