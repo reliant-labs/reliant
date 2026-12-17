@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
@@ -250,7 +251,7 @@ func (h *IdempotencyTestHelper) CreateTestWorkflow(ctx context.Context, workflow
 		Thread:       "/test",
 		Status:       db.Active(),
 	}
-	err := h.repo.CreateWorkflow(ctx, workflow)
+	err := rowreads.WorkflowsOf(h.repo).CreateWorkflow(ctx, workflow)
 	require.NoError(h.t, err)
 	return workflow
 }

@@ -1,0 +1,16 @@
+name: reply_without_an_answer_says_so
+description: >-
+  The agent runs out of turns without submitting an answer. The chat says so and points to Run now; no card is
+  raised.
+start_at: qa
+events:
+  - node: qa
+    black_box: true
+    output: {completed: false, stop_reason: tool_use, turns: 12}
+expect:
+  outcome: completed
+  completed: [qa_answer, qa_reply]
+  skipped: [act]
+  messages:
+    qa_reply:
+      content_contains: ["I could not finish an answer this time", "Run now"]
