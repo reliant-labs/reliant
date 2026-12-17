@@ -64,7 +64,7 @@ func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
 	if s.daemon != "" {
 		chat.ActiveDaemonID = &s.daemon
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), chat))
 	createTestRootThread(t, repo, s.id)
 	if !s.noRoot {
 		wf := &Workflow{

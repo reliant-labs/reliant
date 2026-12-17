@@ -215,7 +215,7 @@ func (f *placementFixture) chat(t *testing.T, userID, pinnedDaemonID, worktreeID
 	if worktreeID != "" {
 		c.WorktreeID = &worktreeID
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 

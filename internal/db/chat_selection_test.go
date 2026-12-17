@@ -22,7 +22,7 @@ func selectionTestChat(t *testing.T, repo *Repo, id string) {
 		ID: "p-" + id, UserID: "u1", Name: "P", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	wf := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: id, UserID: "u1", Title: "t", ProjectID: "p-" + id, State: ChatStateIdle,
 		WorkflowName: &wf, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -63,7 +63,7 @@ func TestChatSelection_RoundTripAndCascade(t *testing.T) {
 	assert.Equal(t, policy, withPolicy.Policy)
 	assert.Equal(t, patch, withPolicy.Params)
 
-	require.NoError(t, repo.DeleteChat(ctx, "c1"))
+	require.NoError(t, store.RemoveChat(ctx, repo.ORM(), "c1"))
 	gone, err := svc.Get(ctx, "c1")
 	require.NoError(t, err)
 	assert.Nil(t, gone, "the selection goes with its chat")

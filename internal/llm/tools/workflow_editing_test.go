@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -44,7 +45,7 @@ func createTestChat(t *testing.T, repo *db.Repo, chatID string) {
 	t.Helper()
 	workflowName := "test-workflow"
 	now := time.Now()
-	err := repo.CreateChat(context.Background(), &db.Chat{
+	err := rowreads.Of(repo).CreateChat(context.Background(), &db.Chat{
 		ID:           chatID,
 		Title:        "Test Chat",
 		ProjectID:    "test-project",

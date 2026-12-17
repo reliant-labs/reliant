@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
@@ -30,7 +31,7 @@ func connectionGrants(repo *db.Repo, pins catalogpin.Service) (*connectiongrants
 		Source:         catalogpin.WithRepo(repo, pins),
 		Pins:           pins,
 		Tx:             repo,
-		Cards:          repo,
+		Cards:          rowreads.WithRepo(repo),
 		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		Approvals:      store.NewApprovalExtStore(orm),
 		Logger:         slog.Default(),

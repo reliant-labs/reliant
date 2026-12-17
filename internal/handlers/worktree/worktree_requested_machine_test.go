@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A workspace made from the new-chat composer goes on the machine its "Runs
@@ -91,7 +92,7 @@ func TestCreateWorktree_RefusesARequestedMachineWithAnotherProjectsChat(t *testi
 		ID: otherProject, UserID: f.userID, Name: "Other", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	c := &db.Chat{ID: uuid.NewString(), UserID: f.userID, Title: "elsewhere", ProjectID: otherProject, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 
 	_, err := f.createWorktree(t, &reliantv1.CreateWorktreeRequest{ChatId: &c.ID, DaemonId: &machine})
 	require.Error(t, err)

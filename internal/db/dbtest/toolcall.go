@@ -19,6 +19,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ToolCall is what SeedToolCall created: a chat with one thread, one
@@ -46,7 +47,7 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 	toolCallID := "toolu_" + uuid.New().String()
 	toolName := "bash"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID:         chatID,
 		Title:      "durable status",
 		ProjectID:  "test-project",

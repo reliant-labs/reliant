@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -72,7 +73,7 @@ func (e *env) newRunInOrg(userID, orgID string) string {
 	now := fixedNow
 	chatID := uuid.NewString()
 	org := orgID
-	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: userID, OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

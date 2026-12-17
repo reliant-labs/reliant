@@ -96,7 +96,7 @@ func (s *scenario) writeAsRun(t *testing.T, workflow, action string, params map[
 		wfID := uuid.NewString()
 		now := time.Now().UTC()
 		name := workflow
-		require.NoError(t, s.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: workflow, ProjectID: s.trigger.ProjectID, UserID: s.userID, WorkflowName: &name, WorkflowID: &wfID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -358,7 +358,7 @@ func (s *scenario) recordPush(t *testing.T, workflow, triggerName, branch, headS
 	chatID, wfID := uuid.NewString(), uuid.NewString()
 	now := time.Now().UTC()
 	name := workflow
-	require.NoError(t, s.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: workflow, ProjectID: s.trigger.ProjectID, UserID: s.userID, WorkflowName: &name, WorkflowID: &wfID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

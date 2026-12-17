@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/stretchr/testify/assert"
@@ -145,7 +146,7 @@ func (e *shadowEnv) start(origin core.ChatOrigin, onMachine bool, rootRef string
 	if onMachine {
 		chat.ActiveDaemonID = &e.daemonID
 	}
-	require.NoError(e.t, e.repo.CreateChat(ctx, chat))
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, chat))
 	dbtest.SetChatOrigin(e.t, e.repo, chat.ID, origin)
 	_, err := e.repo.ORM().Bun().NewRaw(`DELETE FROM workflows WHERE id = ?`, shadowRunID).Exec(ctx)
 	require.NoError(e.t, err)

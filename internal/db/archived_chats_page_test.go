@@ -33,16 +33,16 @@ func TestListArchivedChatsPages(t *testing.T) {
 	// the tie. An archived automation run and a live chat are not listed.
 	for i := range 7 {
 		at := base.Add(time.Duration(i/2) * time.Minute)
-		require.NoError(t, repo.CreateChat(ctx, &Chat{
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 			ID: fmt.Sprintf("archived-%d", i), Title: "t", ProjectID: "p", UserID: "owner",
 			State: ChatStateArchived, CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
 	}
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: "automation-run", Title: "t", ProjectID: "p", UserID: "owner", Origin: core.ChatOriginAutomation,
 		State: ChatStateArchived, CreatedAt: base, UpdatedAt: base.Add(time.Hour), LastActive: base,
 	}))
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: "live", Title: "t", ProjectID: "p", UserID: "owner",
 		State: 2, CreatedAt: base, UpdatedAt: base.Add(time.Hour), LastActive: base,
 	}))
@@ -105,12 +105,12 @@ func TestListArchivedChatsPagesStayOwnerScoped(t *testing.T) {
 	for i := range 12 {
 		u := users[i%2]
 		at := base.Add(time.Duration(i/2) * time.Minute)
-		require.NoError(t, repo.CreateChat(ctx, &Chat{
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 			ID: fmt.Sprintf("%s-%02d", u, i), Title: "t", ProjectID: "p-" + u, UserID: u,
 			State: ChatStateArchived, CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
 	}
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: "bob-newest", Title: "t", ProjectID: "p-bob", UserID: "bob",
 		State: ChatStateArchived, CreatedAt: base, UpdatedAt: base.Add(time.Hour), LastActive: base,
 	}))

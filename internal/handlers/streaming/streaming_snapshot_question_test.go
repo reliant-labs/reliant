@@ -46,7 +46,7 @@ func seedQuestionChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC()
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "question flash", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 		WorkflowID: &chatID,
@@ -185,7 +185,7 @@ func TestTerminateChat_EmitsQuestionResolved(t *testing.T) {
 		Metadata: `{"type":"ask_user","questions":[{"question":"Ship it?"}]}`,
 	}))
 
-	runSvc := runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: &questionResolveTemporalClient{}, Pause: nil})
+	runSvc := runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: &questionResolveTemporalClient{}, Pause: nil})
 	require.NoError(t, runSvc.Terminate(ctx, chatID))
 
 	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)

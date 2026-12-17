@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -112,7 +113,7 @@ func TestWorkflowStatus_ArchiveLeavesPeoplesChatsAlone(t *testing.T) {
 		f := newStreakFixture(t, false)
 		ctx := context.Background()
 		chatID := uuid.NewString()
-		require.NoError(t, f.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
 		_, err := f.h.Repo().CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 		require.NoError(t, err)
 		require.NoError(t, f.h.Repo().CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active()}))
@@ -128,7 +129,7 @@ func TestWorkflowStatus_ArchiveLeavesPeoplesChatsAlone(t *testing.T) {
 	t.Run("an adopted run", func(t *testing.T) {
 		f := newStreakFixture(t, false)
 		chatID := f.launch(core.TriggerEventKindSchedule, db.Active())
-		owned, err := f.h.Repo().SetChatAdopted(context.Background(), chatID, f.userID, true)
+		owned, err := rowreads.WithRepo(f.h.Repo()).SetChatAdopted(context.Background(), chatID, f.userID, true)
 		require.NoError(t, err)
 		require.True(t, owned)
 		assert.NotEqual(t, db.ChatStateArchived, f.archiveState(chatID, "completed", "", true))

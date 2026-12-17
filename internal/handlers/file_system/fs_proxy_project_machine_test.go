@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // placingRouter is a router whose default resolution names def — project
@@ -73,7 +74,7 @@ func TestFileSystemProxy_AChatPinnedToAMachineWithoutTheCheckoutIsRefused(t *tes
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) // a fixture, not the wall clock
 	pinned := mac
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
 		ActiveDaemonID: &pinned, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	router := &placingRouter{def: mac}

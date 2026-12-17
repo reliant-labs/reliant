@@ -41,7 +41,7 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 	project := &db.Project{ID: uuid.NewString(), UserID: "test-user", Name: "force-proof", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, repo.CreateProject(ctx, project))
 	chat := &db.Chat{ID: uuid.NewString(), ProjectID: project.ID, UserID: "test-user", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 	rc := rctx.NewToolContext(ctx, chat.ID, chat.ID, &rctx.Project{ID: project.ID, Name: project.Name, Checkout: project.Path}, nil)
 	machine := &forceToolMachine{}
 	oldHeads := map[string]string{}

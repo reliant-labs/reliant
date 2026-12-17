@@ -42,7 +42,7 @@ func TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID(t *testing.T) {
 	childThreadID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "spawn live", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -123,7 +123,7 @@ func TestEnrichMessageUpdate_NonSpawnToolCallHasNoChildWorkflowID(t *testing.T) 
 	messageID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "plain tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

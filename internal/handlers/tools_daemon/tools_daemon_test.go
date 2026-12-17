@@ -653,7 +653,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "pr5 smoke",
 		ProjectID:  projectID,

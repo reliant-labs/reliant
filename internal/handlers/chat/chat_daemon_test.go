@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -43,7 +44,7 @@ func TestSetChatDaemon_SetAndClear(t *testing.T) {
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -152,7 +153,7 @@ func TestSetChatDaemon_WrongOwner(t *testing.T) {
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "user-a",
 		Title:     "User A Chat",

@@ -48,7 +48,7 @@ func TestResolveRunExecutorContext_PinsWorktreeDaemon(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID, WorktreeID: &worktreeID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -97,7 +97,7 @@ func TestResolveRunExecutorContext_NoWorktreeNoDaemonSelector(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -143,7 +143,7 @@ func TestResolveRunExecutorContext_WorktreeWithoutDaemon(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID, WorktreeID: &worktreeID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -195,7 +195,7 @@ func TestExecuteRunStep_ASessionPinFollowsTheChatsMove(t *testing.T) {
 	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
 	chatID := uuid.New().String()
 	moved := testMachine
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID,
 		ActiveDaemonID: &moved, // set-machine after the run launched on cicd
 		CreatedAt:      now, UpdatedAt: now, LastActive: now,
@@ -256,7 +256,7 @@ func TestExecuteRunStep_AStaleSessionPinRunsOnTheWorkspaceOwner(t *testing.T) {
 		DaemonID: &owner, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID, WorktreeID: &worktreeID,
 		ActiveDaemonID: &owner, // moved to the owner after the run started
 		CreatedAt:      now, UpdatedAt: now, LastActive: now,

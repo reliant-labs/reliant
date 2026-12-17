@@ -126,7 +126,7 @@ func TestListTriggerEvents_JoinsRunState(t *testing.T) {
 		id: "r-wait", title: "title of r-wait", status: Active(), launch: core.TriggerEventKindSchedule,
 		trigger: tr.ID, at: base.Add(time.Duration(i+1) * time.Minute),
 	})
-	require.NoError(t, repo.SetChatDaemonBlocked(ctx, "r-wait", true))
+	require.NoError(t, chatWrites(repo).SetChatDaemonBlocked(ctx, "r-wait", true))
 	// A skipped firing has no run, and a launched firing whose chat is gone has none either.
 	feedEvent(t, repo, "ev-skipped", tr.ID, "test-user", core.TriggerEventSkipped, base.Add(time.Hour))
 
@@ -260,7 +260,7 @@ func TestFiringsSinceLastSuccess_StopsAtTheNewestSuccessAndIsNotWindowed(t *test
 	// health window, so a window-based count would be wrong.
 	feedEvent(t, repo, "ev-old-fail", tr.ID, "test-user", core.TriggerEventFailed, base)
 	chatID := "chat-since-ok"
-	require.NoError(t, repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}))
 	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Completed()}))
 	ok := newTestTriggerEvent("ev-ok", tr.ID, "test-user", "dd-ev-ok", base.Add(time.Minute))
 	ok.Outcome = core.TriggerEventLaunched

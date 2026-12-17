@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	workflowpkg "github.com/reliant-labs/reliant/internal/workflow"
 )
@@ -89,7 +90,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	})
 	require.NoError(t, err)
 
-	err = repo.CreateChat(context.Background(), &db.Chat{
+	err = rowreads.Of(repo).CreateChat(context.Background(), &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: projectID,

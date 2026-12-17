@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -49,7 +50,7 @@ func TestCreateChatUpdateStampsUTC(t *testing.T) {
 
 	chatID := uuid.New().String()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "timestamp chat",
 		ProjectID:  "test-project",

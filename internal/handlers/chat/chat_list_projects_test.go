@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -51,7 +52,7 @@ func TestListChats_SeveralProjects(t *testing.T) {
 		p := projects[n%5]
 		id := uuid.NewString()
 		at := base.Add(time.Duration(n) * time.Minute)
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: fmt.Sprintf("chat %d", n), ProjectID: p, UserID: "test-user",
 			State: db.ChatStateIdle, CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
@@ -65,7 +66,7 @@ func TestListChats_SeveralProjects(t *testing.T) {
 		ID: othersProject, UserID: "other-user", Name: "theirs", Path: "/p/" + othersProject,
 		CreatedAt: base, UpdatedAt: base, LastActive: base,
 	}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: uuid.NewString(), Title: "theirs", ProjectID: othersProject, UserID: "other-user",
 		State: db.ChatStateIdle, CreatedAt: base, UpdatedAt: base, LastActive: base.Add(time.Hour),
 	}))

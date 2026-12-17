@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -231,7 +232,7 @@ func TestServerActionResolverPrincipalAndBuiltinProvenance(t *testing.T) {
 	projectID := "project-" + uuid.NewString()
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	org := "org-1"
 	rows := fakeRunRows{rows: map[string]*core.Workflow{"run-owned": {ID: "run-owned", OwnerUserID: &runOwner, OrgID: &org}}}
@@ -279,7 +280,7 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 		ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: now}, true, nil)
 	require.NoError(t, err)
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, ProjectID: projectID, Title: "c",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	loaded, err := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "pr"})
 	require.NoError(t, err)

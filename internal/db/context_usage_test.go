@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // TestGetContextUsage_AgreesWithTheGeneralWalk pins GetContextUsage's one-read
@@ -33,7 +34,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 	parentCW := uuid.New().String()
 	model := "claude-sonnet-4"
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "usage", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now,
 	}))

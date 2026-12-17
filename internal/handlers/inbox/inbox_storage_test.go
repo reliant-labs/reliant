@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/grpc/interceptors"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
@@ -454,13 +455,13 @@ func TestListInbox_ProcessLimitItemNamesTheTreesByAgent(t *testing.T) {
 	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("cloud")}))
 	now := time.Now().UTC()
 	wf, wid := "wf", "c-gate"
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: "c-gate", Title: "Release gate under 1h", ProjectID: f.project(), UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	otherCtx, otherUser, otherProject := f.otherUser(t)
 	owid := "c-theirs"
-	require.NoError(t, f.repo.CreateChat(otherCtx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(otherCtx, &db.Chat{
 		ID: "c-theirs", Title: "someone else's", ProjectID: otherProject, UserID: otherUser, WorkflowName: &wf, WorkflowID: &owid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

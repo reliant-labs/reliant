@@ -53,7 +53,7 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 		ID: src.worktreeID, Name: src.worktreeID, Path: t.TempDir(), Branch: "main",
 		ProjectID: storetest.SeedProjectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, env.Repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: src.chatID, UserID: storetest.SeedUserID, Title: "Orchestrator", ProjectID: storetest.SeedProjectID,
 		WorktreeID: &src.worktreeID, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now,
 	}))

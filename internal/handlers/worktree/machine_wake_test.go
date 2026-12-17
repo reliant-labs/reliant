@@ -206,7 +206,7 @@ func (f *asleepFixture) noMachineChat(t *testing.T) string {
 		ID: uuid.NewString(), UserID: f.userID, Title: "No machine", ProjectID: f.projectID,
 		State: db.ChatStateIdle, NoMachine: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 

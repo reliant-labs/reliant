@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
@@ -84,7 +85,7 @@ func createTestChat(t *testing.T, e *env) string {
 	t.Helper()
 	chatID := uuid.New().String()
 	now := time.Now()
-	require.NoError(t, e.repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, Title: "Test Chat", ProjectID: "test-project", UserID: "test-user",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

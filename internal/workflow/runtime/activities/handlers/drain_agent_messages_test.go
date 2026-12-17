@@ -853,7 +853,7 @@ func TestDrainAgentMessages_RunMessageIsTheSendingRuns(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	// The sending run: another chat, whose main thread shares its id.
-	require.NoError(t, h.Repo().CreateChat(ctx, &db.Chat{ID: prFixRun, ProjectID: projectID, UserID: userID}))
+	require.NoError(t, rowreads.Of(h.Repo()).CreateChat(ctx, &db.Chat{ID: prFixRun, ProjectID: projectID, UserID: userID}))
 	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: prFixRun, ChatID: prFixRun})
 	require.NoError(t, err)
 

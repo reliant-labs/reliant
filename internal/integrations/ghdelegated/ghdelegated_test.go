@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -97,7 +98,7 @@ func (e *env) newRun(userID string) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	id := uuid.NewString()
-	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{ID: id, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{ID: id, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID

@@ -42,7 +42,7 @@ func TestCreateWorkflowWithThread_NewThread(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -123,7 +123,7 @@ func TestCreateWorkflowWithThread_ForkedThread(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -205,7 +205,7 @@ func TestCreateWorkflowWithThread_ChildWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -375,7 +375,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -474,7 +474,7 @@ func TestCreateWorkflowWithThread_DoesNotAnnounceRootThread(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -528,7 +528,7 @@ func TestCreateWorkflowWithThread_DefaultThreadID(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",

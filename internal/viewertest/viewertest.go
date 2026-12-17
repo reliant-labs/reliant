@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/planningtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -118,7 +119,7 @@ func New(t *testing.T, repo *db.Repo) *Fixture {
 	}))
 	f.Transcript = dbtest.SeedTranscriptBodies(t, context.WithValue(ctx, auth.UserIDContextKey, f.OwnerID), repo, f.OwnerID)
 	f.ChatID = f.Transcript.ChatID
-	must("private chat", repo.CreateChat(ctx, &db.Chat{
+	must("private chat", rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: f.PrivateChatID, UserID: f.OwnerID, OrgID: &org, ProjectID: f.ProjectID, Title: "Private chat",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

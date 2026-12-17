@@ -35,7 +35,7 @@ func setupToolCallFixture(t *testing.T, repo *Repo) toolCallFixture {
 	cwID := uuid.New().String()
 	messageID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "tool call chat",
 		ProjectID:  "test-project",

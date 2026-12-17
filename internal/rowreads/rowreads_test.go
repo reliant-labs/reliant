@@ -79,7 +79,9 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"CreateStepExecution", "ListRunNodeExecutions", "GetStepExecutionsForChat", "GetBasicStepExecutionsForChat", "ListRuns",
 		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
 		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID",
-		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion"} {
+		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion",
+		"CreateChat", "UpdateChat", "DeleteChat", "RecordChatPersonTurn", "UpdateChatState", "MoveChatToProject", "PinChatDaemonIfUnset",
+		"SetChatAdopted", "SetChatDaemonBlocked", "SetChatQueuedForMachine", "QueueChatForMachine", "UpdateChatUnread"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}

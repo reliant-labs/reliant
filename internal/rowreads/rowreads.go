@@ -14,7 +14,8 @@
 // the settings and presets (settings.go, presets.go), the tool-call rows
 // (tool_calls.go), a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
-// and the question by id (questions.go).
+// the question by id (questions.go), and the chat row writes, the announced
+// ones over internal/chatwrite (chat_writes.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -67,6 +68,8 @@ type Reads struct {
 	visibility      store.VisibilityOverrideExtStore
 	itemDefaults    store.ItemDefaultExtStore
 	questions       store.QuestionExtStore
+	// chats serves the chat row's plain writes (chat_writes.go).
+	chats store.ChatExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -80,7 +83,8 @@ func New(db orm.Context) Reads {
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
-		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db)}
+		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
+		chats: store.NewChatExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that
@@ -168,6 +172,9 @@ type Repo struct {
 	*db.Repo
 	Reads
 	Drafts
+	// ChatWrites are the chat writes that announce themselves to clients
+	// (chat_writes.go).
+	ChatWrites
 	catalogreads.Catalog
 }
 
@@ -198,5 +205,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), ChatWrites: ChatWritesOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

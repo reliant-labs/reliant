@@ -246,7 +246,7 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 		{"c-globex-newer", "globex", at.Add(time.Hour)},
 	} {
 		workflow, workflowID, org := "wf", c.id, c.org
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: c.id, Title: c.id, ProjectID: "p-last", UserID: user, OrgID: &org,
 			WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 			CreatedAt: c.at, UpdatedAt: c.at, LastActive: c.at,

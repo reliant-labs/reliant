@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -60,7 +61,7 @@ func newFixture(t *testing.T) *fixture {
 	pub := &recorder{}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	chat := &db.Chat{ID: uuid.NewString(), Title: "t", ProjectID: "test-project", UserID: "owner-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateChat(context.Background(), chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(context.Background(), chat))
 	return &fixture{repo: repo, pub: pub, svc: chatupdates.NewFromORM(repo.ORM(), repo, pub), chatID: chat.ID, userID: chat.UserID}
 }
 

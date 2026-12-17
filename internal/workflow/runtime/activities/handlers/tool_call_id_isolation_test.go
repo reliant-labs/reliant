@@ -55,7 +55,7 @@ func (c *isolationChats) chat(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
 	chatID := uuid.New().String()
-	require.NoError(t, c.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: c.projectID, UserID: c.userID}))
+	require.NoError(t, rowreads.Of(c.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: c.projectID, UserID: c.userID}))
 	c.thread(t, chatID, chatID, nil)
 	return chatID
 }

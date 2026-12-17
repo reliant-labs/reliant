@@ -32,7 +32,7 @@ func seedRunningToolCall(t *testing.T, repo *db.Repo, ctx context.Context) (chat
 	messageID := uuid.New().String()
 	toolCallID = "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "background", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

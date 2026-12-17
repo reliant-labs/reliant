@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -55,7 +56,7 @@ func seedRuns(t *testing.T, env *storetest.Env, seeds []runSeed) {
 		if s.daemon != "" {
 			chat.ActiveDaemonID = ptr(s.daemon)
 		}
-		if err := env.Repo.CreateChat(ctx, chat); err != nil {
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, chat); err != nil {
 			t.Fatalf("seed chat %s: %v", s.id, err)
 		}
 		if !s.noRoot {

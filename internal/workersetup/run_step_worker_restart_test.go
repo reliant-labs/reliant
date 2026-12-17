@@ -204,7 +204,7 @@ func newRestartRig(t *testing.T) *restartRig {
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, rig.repo.UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
 	rig.chatID = uuid.NewString()
-	require.NoError(t, rig.repo.CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(rig.repo).CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now}))
 
 	// Temporal.

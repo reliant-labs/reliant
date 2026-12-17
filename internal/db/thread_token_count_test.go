@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,7 +53,7 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -99,7 +100,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -162,7 +163,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -269,7 +270,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -357,7 +358,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	forkOrdinal := int64(3)
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -446,7 +447,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	forkCAtOrdinal := int64(4)
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -579,7 +580,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	forkOrdinal := int64(3) // Fork at user message
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -704,7 +705,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	cwID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -775,7 +776,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -872,7 +873,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	forkOrdinal := int64(5)
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -990,7 +991,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	forkOrdinal := int64(3)
 
 	// Create parent chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        parentChatID,
 		Title:     "Parent Chat",
 		ProjectID: "test-project",
@@ -1001,7 +1002,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create child chat (different conversation)
-	err = repo.CreateChat(ctx, &Chat{
+	err = store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        childChatID,
 		Title:     "Child Chat",
 		ProjectID: "test-project",
@@ -1115,7 +1116,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -1177,7 +1178,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",

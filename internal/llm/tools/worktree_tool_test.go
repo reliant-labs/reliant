@@ -913,7 +913,7 @@ func TestWorktreeTool_Get_ShowsBoundChats(t *testing.T) {
 	chat, err := store.GetChat(ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.repo).UpdateChat(ctx, chat))
 
 	resp := f.call(t, WorktreeParams{Action: "get", Name: "branchy"})
 	require.False(t, resp.IsError, resp.Content)

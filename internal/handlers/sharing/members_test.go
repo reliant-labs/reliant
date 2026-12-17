@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
@@ -296,7 +297,7 @@ func TestChatMembersNeedAnOrg(t *testing.T) {
 		ID: "no-org-project-" + f.OwnerID, UserID: f.OwnerID, Name: "No org", Path: "/home/owner/no-org",
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	require.NoError(t, f.Repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(f.Repo).CreateChat(context.Background(), &db.Chat{
 		ID: "no-org-" + f.OwnerID, UserID: f.OwnerID, ProjectID: "no-org-project-" + f.OwnerID, Title: "No org",
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))

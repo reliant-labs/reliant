@@ -48,7 +48,7 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 		State: ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

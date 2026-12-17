@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -45,7 +46,7 @@ func Seed(t testing.TB, repo *db.Repo, userID, orgID, projectID string) Fixture 
 		VALUES (?, ?, NULLIF(?, ''), ?, ?, 'webhook', 'builtin://pr', ?)`, f.TriggerID, userID, orgID, projectID, "pr-"+f.TriggerID[len(f.TriggerID)-8:], f.PoolID)
 	f.DaemonID = Machine(t, repo, userID, f.PoolSelector)
 	now := time.Now().UTC()
-	if err := repo.CreateChat(ctx, &db.Chat{ID: f.ChatID, UserID: userID, ProjectID: projectID, Title: "pr",
+	if err := rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: f.ChatID, UserID: userID, ProjectID: projectID, Title: "pr",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 		t.Fatalf("grantstest: chat: %v", err)
 	}

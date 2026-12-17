@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -67,7 +68,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	installTestCheckout(t, repo, projectID, "test-user", "/tmp/test")
 
 	// Create chat
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		ProjectID:  projectID,
 		UserID:     "test-user",

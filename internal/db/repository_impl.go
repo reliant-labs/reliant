@@ -49,35 +49,11 @@ func (r *Repo) ListMessagesByIDs(ctx context.Context, ids []string) ([]*core.Mes
 	return store.ListMessagesByIDs(ctx, r.ORM(), ids)
 }
 
-func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
-	if chat == nil {
-		return fmt.Errorf("chat cannot be nil")
-	}
-	return store.InsertChat(ctx, r.ORM(), chat)
-}
-
 // GetLiveBoundThreadRunForWorktree returns a sub-agent thread bound to this
 // worktree whose latest run is still live (pending, active or paused), or nil
 // (store.GetLiveBoundThreadRunForWorktree).
 func (r *Repo) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
 	return store.GetLiveBoundThreadRunForWorktree(ctx, r.ORM(), worktreeID)
-}
-
-func (r *Repo) UpdateChat(ctx context.Context, chat *Chat) error {
-	if chat == nil {
-		return fmt.Errorf("chat cannot be nil")
-	}
-	if chat.ID == "" {
-		return fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.SaveChat(ctx, r.ORM(), chat)
-}
-
-func (r *Repo) DeleteChat(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.RemoveChat(ctx, r.ORM(), id)
 }
 
 // ==================== Messages ====================

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
@@ -36,7 +37,7 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 	newChat := func(endUserID, appID *string) string {
 		t.Helper()
 		id := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: app, ProjectID: projectID, Title: "run", State: db.ChatStateIdle, NoMachine: true,
 			EndUserID: endUserID, EngineAppID: appID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

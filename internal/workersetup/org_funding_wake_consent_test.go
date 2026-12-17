@@ -117,7 +117,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 	projectID := "project-" + uuid.NewString()
 	w.chatID = "chat-" + uuid.NewString()
 	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: w.member, Name: "p", Path: t.TempDir(), OrgID: &w.org}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: w.chatID, ProjectID: projectID, UserID: w.member, OrgID: &w.org}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: w.chatID, ProjectID: projectID, UserID: w.member, OrgID: &w.org}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: w.chatID, ChatID: w.chatID})
 	require.NoError(t, err)
 	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})

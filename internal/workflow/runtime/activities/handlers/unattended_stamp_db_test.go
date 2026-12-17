@@ -46,7 +46,7 @@ func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 
 	launch := func(chatID string, kind core.TriggerEventKind, trigger *string, payload map[string]any) {
 		t.Helper()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: user, ProjectID: projectID, OrgID: &org,
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: user, ProjectID: projectID, OrgID: &org,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), TriggerID: trigger, UserID: user, Kind: kind, DedupeKey: "fire-" + chatID,

@@ -20,7 +20,7 @@ func TestSetWorkflowOutcomeRoundTrips(t *testing.T) {
 	ctx := context.Background()
 
 	chatID := "chat-outcome"
-	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", Title: "t", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", Title: "t", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatalf("create chat: %v", err)
 	}
 	wf := &Workflow{ID: "wf-outcome", ChatID: chatID, WorkflowName: "builtin://forge-one-shot", Thread: "t-1", Status: Active(), CreatedAt: time.Now().UTC()}

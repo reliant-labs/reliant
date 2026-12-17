@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -72,9 +73,9 @@ func TestRunMachineWake_AStaleSessionPinWakesTheWorkspaceOwner(t *testing.T) {
 	require.NoError(t, base.CreateWorktree(ctx, &core.Worktree{ID: worktreeID, Name: "f", Path: "/tmp/wt/f",
 		Branch: "f", BaseBranch: "main", ProjectID: projectID, DaemonID: &owner, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, base.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(base).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
 		WorktreeID: &worktreeID, ActiveDaemonID: &owner, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now}))
-	repo := &markerRepo{Repo: base}
+	repo := &markerRepo{Repo: rowreads.WithRepo(base)}
 
 	stale := &activitytypes.DaemonSelector{ID: pin, Session: true} // the run's session_daemon_id
 	configured := &activitytypes.DaemonSelector{ID: "cicd"}

@@ -408,7 +408,7 @@ func TestGetChatProviderAccountNamesTheOrgKeyItRunsOn(t *testing.T) {
 		t.Helper()
 		n++
 		chatID = fmt.Sprintf("chat-org-chip-%d", n)
-		require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: "t", ProjectID: "test-project", UserID: user, OrgID: ptr(orgID),
 			CreatedAt: fixedNow, UpdatedAt: fixedNow, LastActive: fixedNow,
 		}))
@@ -483,7 +483,7 @@ func seedChat(t *testing.T, repo *db.Repo, user string) (chatID, rootThreadID st
 	ctx := as(user)
 	now := time.Now().UTC()
 	chatID = "chat-" + user
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

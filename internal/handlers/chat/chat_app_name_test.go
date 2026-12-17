@@ -111,7 +111,7 @@ func TestListChats_AppNameFilter(t *testing.T) {
 	}
 	seed := func(id, user string, org, app *string) string {
 		id += "-" + suffix
-		require.NoError(t, repo.CreateChat(alice, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(alice, &db.Chat{
 			ID: id, UserID: user, OrgID: org, AppName: app, Title: id, ProjectID: projects[user],
 			State: db.ChatStateIdle, Origin: db.ChatOriginUser, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -206,7 +206,7 @@ func TestChatsAppNameCheck(t *testing.T) {
 		ID: projectID, UserID: "test-user", Name: "p", Path: "/p/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	insert := func(app string) error {
-		return repo.CreateChat(ctx, &db.Chat{
+		return rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: uuid.NewString(), UserID: "test-user", ProjectID: projectID, AppName: proto.String(app),
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		})
