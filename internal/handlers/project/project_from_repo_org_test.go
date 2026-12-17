@@ -50,9 +50,9 @@ func TestCreateProjectFromRepo_AuthorizesTheMachineBeforeTheClone(t *testing.T) 
 	ctx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, userID), resolver)
 	globex := "globex"
 	globexMachine := "globex-machine-" + uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: globexMachine, UserID: userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: globexMachine, UserID: userID, OrgID: &globex}))
 	theirs := "their-machine-" + uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: theirs, UserID: "someone-else"}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: theirs, UserID: "someone-else"}))
 
 	clone := func(t *testing.T, r Repository, daemonID, org string) (*cloneStubControlPlane, error) {
 		t.Helper()

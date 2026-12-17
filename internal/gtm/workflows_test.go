@@ -324,13 +324,13 @@ func TestWorkflowTemplates(t *testing.T) {
 			"prospect-finder": false, "crm-sync": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false, "blog-publisher": false, "blog-pr-publisher": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
-			"event-finder": false, "event-follow-up": false, "signal-watch": false, "event-calendar": false, "rebuild-outreach": false, "investor-finder": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false, "event-calendar": false, "rebuild-outreach": false, "investor-finder": false,
 		}, mcp)
 		assert.Equal(t, map[string]bool{
 			"prospect-finder": false, "crm-sync": false, "blog-publisher": false, "blog-pr-publisher": false,
 			"drafter": false, "reply-watcher": false, "follow-up-sender": false,
 			"founder-reminders": false, "fundraising-research": false, "fundraising-review": false, "growth-review": false, "investor-update": false, "teardown-outreach": false, "video-shotlist": false, "deck-writer": false,
-			"event-finder": false, "event-follow-up": false, "signal-watch": false, "event-calendar": false, "investor-finder": false,
+			"event-finder": false, "event-follow-up": false, "signal-watch": false, "ads-results": false, "event-calendar": false, "investor-finder": false,
 			// It clones and builds the prospect's repository.
 			"rebuild-outreach": true,
 		}, machine)
@@ -479,14 +479,15 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 				if d.Purpose != WorkflowSignalWatch {
 					assert.Contains(t, d.DescriptionMD, "no campaign to set")
 				}
-			} else if d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
-				// The CRM sync drains the org's outbox and the blog publisher
-				// the org's hosted blog: they name no campaign.
+			} else if d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher && d.Key != "ads-results" {
+				// The CRM sync drains the org's outbox, the blog publisher
+				// the org's hosted blog and ads-results reads every ad of
+				// the org: they name no campaign.
 				assert.Contains(t, d.Definition, "{{ inputs.campaign_id }}")
 			}
 			// The CRM sync drains the org's outbox and the blog publisher
 			// publishes texts a person approved: no campaign's brief.
-			if !orgWide && d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher {
+			if !orgWide && d.Purpose != WorkflowCRMSync && d.Purpose != WorkflowBlogPublisher && d.Key != "ads-results" {
 				assert.Contains(t, d.Definition, "get_gtm_campaign_brief", "a run reads the brief first")
 			}
 			text := d.Definition + d.DescriptionMD

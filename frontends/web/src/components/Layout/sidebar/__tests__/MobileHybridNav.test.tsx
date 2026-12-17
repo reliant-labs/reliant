@@ -36,6 +36,8 @@ import { consolePath, obsOverviewPath } from "../../../Forge/Console/paths";
 vi.mock("../shellProject", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shellProject")>()),
   useShellProject: () => ({ mode: "one", ids: ["p1"], key: "p1", name: "shopfront", projectId: "p1", app: "shopfront", deployed: true, row: undefined, catalog: undefined }),
+  // One project: no scope for the marks to share (ProjectMark.tsx).
+  useScopeMarkPeers: () => null,
 }));
 vi.mock("../../../Forge/Console/useConsoleNavModel", () => ({
   useConsoleNavModel: () => ({ project: "shopfront", page: { kind: "overview" }, env: "prod", envs: [], alertsFiring: 0, starred: [], customDashboards: [] }),

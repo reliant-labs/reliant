@@ -319,7 +319,7 @@ func TestMcpLoadRules(t *testing.T) {
 		// 2. Endpoint and enums.
 		"url not https":       {sub(url, "url: http://mcp.acme.example/mcp"), "mcp.url"},
 		"url userinfo":        {sub(url, "url: https://u:p@mcp.acme.example/mcp"), "userinfo"},
-		"url templated":       {sub(url, `url: "https://mcp.acme.example/{{ params.x }}"`), "templated"},
+		"url templated":       {sub(url, `url: "https://mcp.acme.example/{{ params.x }}"`), "may be interpolated"},
 		"url host off-base":   {sub(url, "url: https://other.example/mcp"), `mcp.url host "other.example" is outside`},
 		"url any public host": {sub("  base_url: https://mcp.acme.example\n", "  allow_any_public_host: true\n", "  auth:\n    - mcp_oauth:\n        authorization_server: https://app.acme.example\n        scopes: [openid, offline_access, mcp]\n  probe: { mcp_tool: whoami, external_id: response.id }\n", ""), "allow_any_public_host"},
 		"transport":           {sub(include, include+"\n  transport: sse"), "mcp.transport"},

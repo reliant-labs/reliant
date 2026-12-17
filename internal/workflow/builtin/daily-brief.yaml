@@ -685,7 +685,7 @@ nodes:
 
   # ── Outside delivery, opt-in: a Slack direct message and a text. What leaves Reliant is the date, the
   # headline, the titles of the first three items and the link to this chat, nothing else: no detail, snippet,
-  # sender, check name, reason or prompt. Each title is cut to one plain line again with any URL scheme broken,
+  # sender, check name, reason or prompt. Each title is cut to one plain line again with link punctuation defanged,
   # so none reads as a link. Quiet hours (in quiet_hours.timezone, at the time the run fired) hold back only
   # these two, and a held-back message is skipped, not sent later: no step can wait for the hours to end. A
   # quiet day pushes nothing, as it sends no notice. A channel that is off sends nothing and says nothing; one
@@ -727,20 +727,26 @@ nodes:
            : nodes.outbound.window == 'quiet' ? 'quiet_hours'
            : inputs.sms_to == '' || inputs.sms_from == '' ? 'not_set_up'
            : 'send' }}
-      # One plain line each, cut again: brackets turned into parentheses and every URL scheme broken, so no
-      # title reads as a link and the chat's is the only one. Slack's mrkdwn control characters are & < >:
+      # One plain line each, cut again: brackets become parentheses; dots, @ and colons become words,
+      # breaking bare domains (including IDNA dot variants), email addresses, IP literals and schemes,
+      # not just ://. Phone-like digit runs are redacted too. Numbering is trusted and added afterward.
+      # The chat's is the only link. Slack's mrkdwn control characters are & < >:
       # untrustedText has turned < and > into guillemets (no <!channel>, no <url|text>), and & is escaped.
       slack_text: >-
-        {{ cel.bind(plain, [nodes.doc.headline] + nodes.doc.shown.filter(x, x.n <= 3).map(x, string(x.n) + '. ' + x.title),
-           cel.bind(lines, lists.range(size(plain)).map(i, untrustedText(plain[i], i == 0 ? 90 : 104)
-               .replace('[', '(').replace(']', ')').replace('://', ':⁄⁄').replace('&', '&amp;')),
+        {{ cel.bind(plain, [nodes.doc.headline] + nodes.doc.shown.filter(x, x.n <= 3).map(x, x.title),
+           cel.bind(lines, lists.range(size(plain)).map(i, (i == 0 ? '' : string(i) + '. ') + untrustedText(regex.replace(plain[i], '[+]?[0-9][0-9 ()-]{5,}[0-9]', '(number)'), i == 0 ? 90 : 101)
+               .replace('[', '(').replace(']', ')').replace('://', ':⁄⁄')
+               .replace('.', ' (dot) ').replace('。', ' (dot) ').replace('．', ' (dot) ').replace('｡', ' (dot) ')
+               .replace('@', ' (at) ').replace(':', ' (colon) ').replace('&', '&amp;')),
            '*Daily brief, ' + nodes.route.label + '*\n' + lines.join('\n')
            + '\nOpen the brief: ' + inputs.app_url + '/workflows/runs/' + workflow.chat_id)) }}
       # At most 300 characters: the words are cut to fit, the link never is.
       sms_body: >-
-        {{ cel.bind(plain, [nodes.doc.headline] + nodes.doc.shown.filter(x, x.n <= 3).map(x, string(x.n) + '. ' + x.title),
-           cel.bind(lines, lists.range(size(plain)).map(i, untrustedText(plain[i], i == 0 ? 90 : 104)
-               .replace('[', '(').replace(']', ')').replace('://', ':⁄⁄')),
+        {{ cel.bind(plain, [nodes.doc.headline] + nodes.doc.shown.filter(x, x.n <= 3).map(x, x.title),
+           cel.bind(lines, lists.range(size(plain)).map(i, (i == 0 ? '' : string(i) + '. ') + untrustedText(regex.replace(plain[i], '[+]?[0-9][0-9 ()-]{5,}[0-9]', '(number)'), i == 0 ? 90 : 101)
+               .replace('[', '(').replace(']', ')').replace('://', ':⁄⁄')
+               .replace('.', ' (dot) ').replace('。', ' (dot) ').replace('．', ' (dot) ').replace('｡', ' (dot) ')
+               .replace('@', ' (at) ').replace(':', ' (colon) ')),
            cel.bind(link, inputs.app_url + '/workflows/runs/' + workflow.chat_id,
            cel.bind(text, 'Daily brief, ' + nodes.route.label + ': ' + lines.join('\n'),
            cel.bind(room, math.greatest(40, 299 - size(link)),

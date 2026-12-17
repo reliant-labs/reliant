@@ -108,7 +108,7 @@ func TestDailyBrief_OnlyTheDeliveryStepsWriteOutside(t *testing.T) {
 // What `deliver` composes holds the date, the headline, the first three
 // titles and the link to the chat: no detail, snippet, reason, sender, source
 // URL or prompt, and no title past the third. Each title is one plain line
-// whose URL scheme is broken, so the chat's link is the only link.
+// whose link punctuation is defanged, so the chat's link is the only link.
 func TestDailyBrief_OutsideMessagesCarryTitlesAndTheLinkOnly(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
@@ -127,9 +127,9 @@ func TestDailyBrief_OutsideMessagesCarryTitlesAndTheLinkOnly(t *testing.T) {
 		"route":  map[string]any{"label": "Wed 16 Dec"},
 		"render": map[string]any{"quiet": false},
 		"doc": map[string]any{
-			"headline": "Two things & a <!channel> " + hostile,
+			"headline": "Two things & a <!channel> https://evil.example",
 			"shown": []any{
-				item(1, "Fix the [build](https://evil.example/a) "+hostile),
+				item(1, "Fix the [build](https://evil.example/a) <b>`now`</b>\u202e\u200b"),
 				item(2, "<https://evil.example|Reset your password> now"),
 				item(3, strings.Repeat("long title ", 30)),
 				item(4, "FOURTH-SENTINEL"),
@@ -149,19 +149,68 @@ func TestDailyBrief_OutsideMessagesCarryTitlesAndTheLinkOnly(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(s, "://"), "%s links only to the chat", field)
 		assert.True(t, strings.HasSuffix(s, link), "%s ends with the chat's link: %q", field, s)
 		assert.Contains(t, s, "Wed 16 Dec")
-		assert.Contains(t, s, "1. Fix the (build)(https:⁄⁄evil.example/a)")
-		assert.Contains(t, s, "2. ‹https:⁄⁄evil.example|Reset")
+		assert.Contains(t, s, "1. Fix the (build)(https (colon) ⁄⁄evil (dot) example/a)")
+		assert.Contains(t, s, "2. ‹https (colon) ⁄⁄evil (dot) example|Reset")
 		for _, line := range strings.Split(s, "\n") {
 			assert.LessOrEqual(t, utf8.RuneCountInString(line), 300, "%s line", field)
 		}
 		if field == "slack_text" {
 			assert.Contains(t, s, "Two things &amp; a ‹!channel›", "Slack's control characters are inert")
-			assert.Contains(t, s, "2. ‹https:⁄⁄evil.example|Reset your password› now")
+			assert.Contains(t, s, "2. ‹https (colon) ⁄⁄evil (dot) example|Reset your password› now")
 			assert.Contains(t, s, "3. long title")
 		} else {
 			assert.LessOrEqual(t, utf8.RuneCountInString(s), 300, "a text is at most 300 characters")
 			assert.Contains(t, s, "Two things & a ‹!channel›")
 		}
+	}
+}
+
+// Exercise the same untrusted value as both a model headline and an item title.
+// Do not rely on counting ://: bare domains, email and phone destinations have none.
+func TestDailyBrief_OutsideTextDefangsAutoLinkDestinations(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	outs := mapAt(t, nodeByID(t, doc, "deliver"), "outputs")
+	for _, tc := range []struct{ input, want string }{
+		{"Reset at evil.com", "Reset at evil (dot) com"},
+		{"Reset at www.evil.com", "Reset at www (dot) evil (dot) com"},
+		{"Email help@evil.com", "Email help (at) evil (dot) com"},
+		{"mailto:help@evil.com", "mailto (colon) help (at) evil (dot) com"},
+		{"https://evil.com/reset", "https (colon) ⁄⁄evil (dot) com/reset"},
+		{"Visit 192.0.2.1", "Visit 192 (dot) 0 (dot) 2 (dot) 1"},
+		{"http://[2001:db8::1]", "http (colon) ⁄⁄(2001 (colon) db8 (colon)  (colon) 1)"},
+		{"www。evil．com", "www (dot) evil (dot) com"},
+		{"evil｡com", "evil (dot) com"},
+		{"Call +1 (555) 123-4567", "Call (number)"},
+		{"tel:+15551234567", "tel (colon) (number)"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			nodes := map[string]any{
+				"route": map[string]any{"label": "Wed 16 Dec"},
+				"doc": map[string]any{"headline": tc.input, "shown": []any{
+					map[string]any{"n": int64(1), "title": tc.input},
+				}},
+			}
+			for _, field := range []string{"slack_text", "sms_body"} {
+				v, err := deliveryEval(t, outs[field].(string), deliveryInputs(t, doc, nil), nodes)
+				require.NoError(t, err)
+				s := v.(string)
+				const link = "https://app.reliantlabs.io/workflows/runs/c-1"
+				require.True(t, strings.HasSuffix(s, link), field)
+				body := strings.TrimSuffix(s, link)
+				assert.Contains(t, body, tc.want, field)
+				assert.Contains(t, body, "\n1. "+tc.want, field)
+				// Only the trusted item marker may contain a dot. No punctuation
+				// remains that could join a domain, email, IP or URI scheme.
+				body = strings.ReplaceAll(body, "\n1. ", "\n")
+				body = strings.TrimPrefix(body, "Daily brief, Wed 16 Dec: ")
+				body = strings.TrimSuffix(body, "Open the brief: ")
+				assert.NotContains(t, body, tc.input, field)
+				assert.NotContains(t, body, ".", field)
+				assert.NotContains(t, body, "@", field)
+				assert.NotContains(t, body, ":", field)
+			}
+		})
 	}
 }
 

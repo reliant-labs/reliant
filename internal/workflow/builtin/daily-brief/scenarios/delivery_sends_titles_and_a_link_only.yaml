@@ -62,6 +62,6 @@ expect:
     deliver:
       slack: send
       sms: send
-      slack_text: "*Daily brief, Wed 16 Dec*\nReset your password &amp; stay safe\n1. (Reset)(https:⁄⁄evil.example/reset) ‹b›now‹/b›\nOpen the brief: https://app.reliantlabs.io/workflows/runs/"
-      sms_body: "Daily brief, Wed 16 Dec: Reset your password & stay safe\n1. (Reset)(https:⁄⁄evil.example/reset) ‹b›now‹/b›\nhttps://app.reliantlabs.io/workflows/runs/"
+      slack_text: "*Daily brief, Wed 16 Dec*\nReset your password &amp; stay safe\n1. (Reset)(https (colon) ⁄⁄evil (dot) example/reset) ‹b›now‹/b›\nOpen the brief: https://app.reliantlabs.io/workflows/runs/"
+      sms_body: "Daily brief, Wed 16 Dec: Reset your password & stay safe\n1. (Reset)(https (colon) ⁄⁄evil (dot) example/reset) ‹b›now‹/b›\nhttps://app.reliantlabs.io/workflows/runs/"
     delivered: {slack: sent, sms: sent}

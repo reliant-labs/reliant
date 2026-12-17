@@ -137,7 +137,7 @@ func TestCompactionAtomicSeams_SaveReloadThenSecondCompaction(t *testing.T) {
 				} else {
 					assert.Contains(t, out.GetSkippedReason(), "compaction skipped")
 					assert.Equal(t, before, after, "an oversized indivisible previous handoff must not be fragmented")
-					seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+					seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 					require.NoError(t, err)
 					assert.Equal(t, 1, seq, "second compaction must not save another window")
 				}

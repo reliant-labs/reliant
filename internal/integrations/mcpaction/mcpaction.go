@@ -32,6 +32,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
 	"github.com/reliant-labs/reliant/internal/mcp/serverclient"
 	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/internal/version"
@@ -76,12 +77,16 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 	if call.Runner == nil {
 		return nil, fmt.Errorf("%s/%s: no runner", m.GetId(), a.GetId())
 	}
+	ep, err := endpoint(backend, call.Credential)
+	if err != nil {
+		return nil, fmt.Errorf("%s/%s: %w", m.GetId(), a.GetId(), err)
+	}
 	x := &execution{
 		provider: providerName(m),
 		toolName: manifest.ToolName(m, a),
 		m:        m,
 		client:   newCaller(call.Runner.Client().Transport),
-		ep:       endpoint(backend),
+		ep:       ep,
 		creds:    []httpaction.Credential{call.Credential},
 	}
 	// The hash binds a vendor's requestState to the call (bindState). It is
@@ -376,16 +381,29 @@ func (x *execution) scrubData(data map[string]any) map[string]any {
 	return clean
 }
 
-// endpoint is the manifest's mcp block as a serverclient Endpoint.
-func endpoint(b *reliantv1.McpBackend) serverclient.Endpoint {
+// endpoint is the manifest's mcp block as a serverclient Endpoint, its url
+// rendered with the connection's params. A templated url needs a credential:
+// a connection is what holds the params it names.
+func endpoint(b *reliantv1.McpBackend, cred httpaction.Credential) (serverclient.Endpoint, error) {
+	var params map[string]string
+	if tmpl.HasExpr(b.GetUrl()) {
+		if cred == nil {
+			return serverclient.Endpoint{}, fmt.Errorf("mcp.url names connection params, and the call has no connection")
+		}
+		params = cred.Params()
+	}
+	u, err := manifest.McpURL(b, params)
+	if err != nil {
+		return serverclient.Endpoint{}, err
+	}
 	return serverclient.Endpoint{
-		URL:              b.GetUrl(),
+		URL:              u,
 		Elicitation:      b.GetElicitation() != ElicitationNone,
 		Timeout:          time.Duration(b.GetTimeoutSeconds()) * time.Second,
 		MaxResponseBytes: b.GetMaxResponseBytes(),
 		ClientName:       serverclient.DefaultClientName,
 		ClientVersion:    version.Version,
-	}
+	}, nil
 }
 
 // arguments are the call's params without the connection reference, which

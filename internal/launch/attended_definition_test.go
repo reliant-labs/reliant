@@ -70,7 +70,7 @@ nodes:
 		{launchTestUserID, projectID, ownDaemon, ownYAML},
 		{foreignUser, foreignProject, foreignDaemon, foreignYAML},
 	} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: tenant.daemon, UserID: tenant.user}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: tenant.daemon, UserID: tenant.user}))
 		db.HoldProjectOnMachineForTest(t, repo, tenant.project, tenant.daemon)
 		push(tenant.project, tenant.daemon, tenant.content, at)
 		require.NoError(t, store.InsertWorkflowDraft(ctx, repo.ORM(), &core.WorkflowDraft{
@@ -159,7 +159,7 @@ nodes:
   args: {role: assistant, content: done}
 `
 	daemon := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: launchTestUserID}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemon)
 	push := func(t *testing.T, content string, at time.Time) {
 		t.Helper()
