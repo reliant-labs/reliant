@@ -220,7 +220,7 @@ describe("Services across several apps", () => {
     expect(within(screen.getByTestId("services-row-shop-shop-api")).getByTestId("app-tag-shop")).toHaveAttribute("href", "/forge/p/shop/services");
     expect(within(screen.getByTestId("services-row-blog-blog-api")).getByTestId("app-tag-blog")).toBeInTheDocument();
     expect(screen.getByTestId("blend-notes")).toHaveTextContent("No prod: Lab · Not deployed: Docs");
-    expect(screen.getByTestId("blend-facts")).toHaveTextContent("2 apps in prod");
+    expect(screen.getByTestId("blend-facts")).toHaveTextContent("2 of 4 apps in prod");
     expectNoPickOne();
   });
 

@@ -184,8 +184,14 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	triggerOnly := triggerOnlyIDs(cat.Manifests())
 	assert.True(t, triggerOnly["reliant_cloud"], "reliant_cloud only delivers vulnerability.found")
 	var want []string
+	gated := map[string]bool{}
+	for _, m := range cat.Manifests() {
+		gated[m.GetId()] = m.GetFeature() != ""
+	}
 	for id := range idx.integrations {
-		if !connectionOnly[id] && !triggerOnly[id] {
+		// A feature-gated integration (cogny) is listed only to a caller
+		// entitled to its feature; this query names none.
+		if !connectionOnly[id] && !triggerOnly[id] && !gated[id] {
 			want = append(want, id)
 		}
 	}

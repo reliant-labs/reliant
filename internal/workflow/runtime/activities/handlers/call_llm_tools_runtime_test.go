@@ -668,7 +668,7 @@ func branchAtLatestMessage(t *testing.T, repo *db.Repo, source *db.Chat, branchI
 	})
 	require.NoError(t, err)
 	parentCW := forkPoint.ContextWindowID
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: branch.ID + ":" + branch.ID + ":0", ThreadID: branch.ID,
 		ParentContextWindowID: &parentCW, ForkAtMessageID: &forkPoint.ID,
 	})

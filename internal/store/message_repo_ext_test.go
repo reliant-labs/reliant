@@ -55,7 +55,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 		id, thread string
 		seq        int
 	}{{chatID + ":cw0", f.main, 0}, {chatID + ":cw1", f.main, 1}, {chatID + ":node", f.node, 0}, {chatID + ":spawn", f.spawn, 0}} {
-		if _, err := env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cw.id, ThreadID: cw.thread, Sequence: cw.seq, CreatedAt: t0}); err != nil {
+		if _, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: cw.id, ThreadID: cw.thread, Sequence: cw.seq, CreatedAt: t0}); err != nil {
 			t.Fatalf("context window %s: %v", cw.id, err)
 		}
 	}
@@ -389,7 +389,7 @@ func TestSeedSeqCounterForFork_ClearsInheritedForkHistory(t *testing.T) {
 	if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, ParentContextWindowID: &f.mainCW1, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertContextWindow(ctx, f.env.Repo.ORM(), &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, ParentContextWindowID: &f.mainCW1, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	// Seeding the branch's counter from its parent's: monotonic, repeatable.
