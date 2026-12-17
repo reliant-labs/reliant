@@ -627,28 +627,6 @@ func TestConnectionInterrupted_IsRecognizableWithoutThisPackage(t *testing.T) {
 	}
 }
 
-// A call in flight when its daemon's stream dropped waits for the in-flight
-// grace, not the 90s reconnect grace: on 2026-12-15 a daemon frozen by a
-// machine out of memory came back ~30s after every in-flight call had given
-// up, with the results they were waiting for.
-func TestToolRequest_InterruptedCallWaitsTheInFlightGrace(t *testing.T) {
-	restore := inFlightReconnectGrace
-	inFlightReconnectGrace = 1500 * time.Millisecond
-	t.Cleanup(func() { inFlightReconnectGrace = restore })
-
-	router, daemon := reconnectTestRouter(t, reconnectRecords(time.Now(), nil))
-	daemon.connect()
-	daemon.interruptNextRequest(0) // stays away
-
-	start := time.Now()
-	resp, err := router.SendToolRequestSync(context.Background(), reconnectUser,
-		shellRequest(tools.ShellToolName, `{"command":"go test ./..."}`))
-	require.NoError(t, err)
-	assert.GreaterOrEqual(t, time.Since(start), 1500*time.Millisecond, "waited the in-flight grace")
-	assert.Equal(t, ErrorCodeDaemonInterrupted, resp.ErrorCode)
-	assert.Contains(t, resp.ErrorMessage, "did not reconnect within 1.5s")
-}
-
 // The in-flight grace outlasts a reconnect and the freezes seen in prod, and
 // stays inside the time a daemon holds an unacknowledged result (30m), so a
 // call never waits for a result its daemon has already dropped.

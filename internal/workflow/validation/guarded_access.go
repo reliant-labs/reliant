@@ -630,6 +630,8 @@ func classifyAccess(segs []string, scope *nodeOrderScope, typeCtx *WorkflowTypeC
 		if scope != nil && scope.outputNode != "" && segs[1] == "response_data" {
 			risks = append(risks, responseToolRisks(scope.outputNode, segs[:2], segs[2:], typeCtx)...)
 		}
+	case string(wfcel.CELPrevious):
+		risks = append(risks, previousRisk(segs)...)
 	}
 	return risks
 }

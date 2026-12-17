@@ -1490,6 +1490,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	var threadBoundToMain bool
 	var effectiveWorktree *string
 	var worktreeThreadBound bool
+	chatPrimary := project
 	if !chat.GeneralChat {
 		effectiveWorktree, worktreeThreadBound, err = effectiveWorktreeID(ctx, a.repo, chat, thread)
 		if err != nil {
@@ -1500,6 +1501,13 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		worktree, err := a.repo.GetWorktree(ctx, *effectiveWorktree)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load worktree %s for chat %s thread %s: %w", *effectiveWorktree, chat.ID, thread, err)
+		}
+		// Resolve the thread's home before main clears branch routing state:
+		// an attached project's main row still belongs to that project.
+		if worktreeThreadBound {
+			if home := threadHome(ctx, a.repo, chat, project, worktree.ID); home != nil {
+				project = home
+			}
 		}
 		// The main worktree row mirrors projects.path, the creating
 		// machine's: the main checkout is resolved on this turn's machine.
@@ -1822,7 +1830,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// (chat_group_folder.go): that folder is the working directory the
 	// prompt states. A chat with one project gets exactly the tools and
 	// prompt it always did (the prompt prefix is cached).
-	projects := chatProjects(ctx, a.chatProjects, a.repo, chat, project)
+	projects := homedAt(chatProjects(ctx, a.chatProjects, a.repo, chat, chatPrimary), project.ID)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
 	var scope groupScope

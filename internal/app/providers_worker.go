@@ -49,6 +49,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
@@ -163,7 +164,7 @@ func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error
 	repo := d.DB
 	// A tool call that finds its machine away waits for it from when a
 	// gateway dropped its stream, too (toolexec.WithStreamDropWatch).
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(rowreads.Of(repo)), toolexec.WithStreamDropWatch()}
 	var cpService controlplane.Service
 	cpURL := ""
 	if cp := ControlPlaneEndpoint(d.ControlPlane); cp.Hosted() {
@@ -461,7 +462,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Temporal:          d.Temporal.Client,
 		Pause:             d.Pause,
 		Router:            d.Router,
-		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(d.DB), store.NewModelEndpointExtStore(d.DB.ORM())),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
 		// A chat started on a project group, as the api's chat service.
 		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
@@ -503,6 +504,7 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 		ChatRows:  store.NewChatExtStore(d.DB.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		Chats:     d.Chats.Service,
+		CarryRuns: store.NewWorkflowCarryExtStore(d.DB.ORM()),
 		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(d.DB.ORM())}),
 	})
 	if err != nil {
@@ -604,7 +606,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Repo:             catalogpin.WithRepo(repo, d.CatalogPins),
 		Chats:            store.NewChatExtStore(repo.ORM()),
 		Firings:          store.NewTriggerEventExtStore(repo.ORM()),
-		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
+		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Carries: store.NewWorkflowCarryExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
 		Owners:         d.Owners,
 		Projects:       projectaccess.NewFromORM(repo.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(repo.ORM()),
@@ -821,7 +823,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		MachineObserver: runMachine,
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
-		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
+		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
 			WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(repo)}),
 		// The GTM tools execute here, as an agent for the calling chat's
 		// user and org; they are feature-gated, and the domain re-checks
@@ -924,7 +926,9 @@ type TemporalWorkerDeps struct {
 	CatalogPins catalogpin.Service
 	// Checks is the record-only workflowcheck the fire and run activities
 	// report to; the WorkflowCheckSyncer writes GitHub.
-	Checks          *RecordOnlyChecks
+	Checks *RecordOnlyChecks
+	// Carries reads and saves workflows' activation carry (workflowcarry).
+	Carries         workflowcarry.Service
 	ConnectionVault connectionvault.Service
 	DB              *db.Repo
 	// Updates writes refetch signals and publishes them to the hubs.
@@ -1256,6 +1260,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,
 		Checks:                 d.Checks,
+		Carries:                d.Carries,
 		ProviderAccounts:       d.ProviderAccounts,
 		Connections:            d.ConnectionVault,
 		OrgAccounts:            d.OrgAccounts,

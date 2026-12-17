@@ -4,12 +4,15 @@ package activities
 import (
 	"reflect"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
@@ -318,13 +321,15 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	var approvals handlers.ApprovalResolveStore
+	var approvalWrites handlers.ApprovalWriter
 	var runEvents runevents.Store
 	if deps.Repo != nil {
 		approvals = approvalclose.NewFromRepo(deps.Repo)
+		approvalWrites = approvalwrite.NewFromRepo(deps.Repo, db.ChatActivity(deps.Repo))
 		runEvents = runevents.NewStore(deps.Repo.ORM())
 	}
 
-	v2.RegisterActivity(registry, handlers.NewApprovalCreateActivity(handlers.ApprovalCreateDeps{Repo: deps.Repo, Approvals: approvalsLookup, RunEvents: runEvents}))
+	v2.RegisterActivity(registry, handlers.NewApprovalCreateActivity(handlers.ApprovalCreateDeps{Repo: deps.Repo, ApprovalWrites: approvalWrites, Approvals: approvalsLookup, RunEvents: runEvents}))
 	v2.RegisterActivity(registry, handlers.NewAutomationApprovalActivity(deps.ToolsFactory).WithExecutionStore(repoRows, workspaceRows))
 	v2.RegisterActivity(registry, handlers.NewApprovalResolveActivity(approvals))
 
@@ -395,7 +400,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	}
 	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: tools.WithChats(deps.Repo), ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewEmitStreamFinalizedActivity(deps.Repo))
-	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, repoRows, workflowRuns))
+	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, repoRows, workflowRuns).WithChatProjects(chatProjects, repoRows))
 
 	// ========================================================================
 	// UTILITY ACTIVITIES

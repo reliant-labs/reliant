@@ -509,7 +509,7 @@ func (o *ActivityObserver) events(ctx context.Context, key string, w *activityWa
 		select {
 		case <-ctx.Done():
 			return
-		case <-w.errors:
+		case <-w.errors: //nolint:errcheck // any coverage loss ends the observation, whatever its cause
 			// Coverage is no longer trustworthy. Require explicit Start after stopping,
 			// rather than pretending one subsequent status poll repairs an overflow.
 			return
@@ -627,14 +627,14 @@ func (o *ActivityObserver) observe(ctx context.Context, root string, persist boo
 	// Drain queued watcher errors before issuing any complete evidence. A later
 	// overflow still invalidates the epoch in the event loop.
 	select {
-	case <-w.errors:
-		scanErr = errors.New("activity watcher coverage lost")
+	case err := <-w.errors:
+		scanErr = fmt.Errorf("activity watcher coverage lost: %w", err)
 		w.cancel()
 	default:
 	}
 	select {
-	case <-w.injectedErrors:
-		scanErr = errors.New("activity watcher coverage lost")
+	case err := <-w.injectedErrors:
+		scanErr = fmt.Errorf("activity watcher coverage lost: %w", err)
 		w.cancel()
 	default:
 	}

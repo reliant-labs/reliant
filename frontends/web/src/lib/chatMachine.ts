@@ -130,18 +130,31 @@ export function defaultMachineDaemon<
  *
  * Among several, the one most like the offline machine: the same kind
  * (self-hosted or managed), then the user's default, then by name.
+ *
+ * `workspaceOwner` is the machine that owns the chat's branch workspace
+ * (Worktree.daemon_id), when it is in one: that checkout exists on no other
+ * disk, so SetChatDaemon moves such a chat only to its owner
+ * (checkWorkspaceMachine). The project's main checkout has no owner — it is on
+ * every machine the project is installed on — so a chat there can move to any
+ * of them. Refusing every chat with a worktree id hid this offer from main
+ * checkout chats, which is nearly all of them (prod 2026-12-16).
  */
 export function chatMoveTarget<
   T extends Pick<DaemonInfo, "status" | "daemonId" | "hostname"> &
     Partial<Pick<DaemonInfo, "daemonType" | "isDefault" | "name">>,
->(daemons: ReadonlyArray<T>, fromDaemonId: string | undefined, installedOn: ReadonlySet<string> | undefined, worktreeId?: string): T | undefined {
-  // SetChatDaemon cannot transfer a branch workspace to another machine.
-  if (worktreeId || !fromDaemonId || !installedOn) return undefined;
+>(
+  daemons: ReadonlyArray<T>,
+  fromDaemonId: string | undefined,
+  installedOn: ReadonlySet<string> | undefined,
+  workspaceOwner?: string,
+): T | undefined {
+  if (!fromDaemonId || !installedOn) return undefined;
   const from = daemons.find((d) => d.daemonId === fromDaemonId);
   if (!from || (from.status !== DaemonStatus.DISCONNECTED && from.status !== DaemonStatus.FAILED)) return undefined;
   const rank = (d: T) => (d.daemonType === from.daemonType ? 0 : 2) + (d.isDefault ? 0 : 1);
   return daemons
     .filter((d) => d.daemonId !== fromDaemonId && installedOn.has(d.daemonId) && isAwakeMachine(d))
+    .filter((d) => !workspaceOwner || d.daemonId === workspaceOwner)
     .sort((a, b) => rank(a) - rank(b) || daemonLabel(a, a.daemonId).localeCompare(daemonLabel(b, b.daemonId)))[0];
 }
 

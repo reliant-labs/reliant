@@ -33,6 +33,7 @@ import {
   Boxes,
   Bug,
   ChartLine,
+  ClipboardCheck,
   CircleHelp,
   Cpu,
   Flame,
@@ -318,6 +319,7 @@ const OBS_VIEW_ICONS: Record<ObsNavView, typeof Activity> = {
   logs: ScrollText,
   traces: Waypoints,
   ai: Bot,
+  review: ClipboardCheck,
   metrics: ChartLine,
   profiles: Flame,
   dashboards: LayoutGrid,
@@ -392,6 +394,7 @@ export const performanceRows: readonly NavItem[] = [
   runbooksRow,
   obsRow("traces"),
   obsRow("ai"),
+  obsRow("review"),
   siteInsights,
   sessionsRow,
 ];

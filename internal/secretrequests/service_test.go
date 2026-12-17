@@ -171,7 +171,7 @@ func (f *fake) orgAdmin(_ context.Context, userID, orgID string) error {
 func newService(t *testing.T, f *fake) *Service {
 	t.Helper()
 	svc, err := New(Deps{
-		Minter: f, ControlPlane: f, Cards: f, Approvals: f, Tx: f, Runs: f, Chats: f, Sources: f, Drafts: f,
+		Minter: f, ControlPlane: f, Cards: f, ApprovalWrites: f, Approvals: f, Tx: f, Runs: f, Chats: f, Sources: f, Drafts: f,
 		OrgAdmin: f.orgAdmin, Now: func() time.Time { return now },
 	})
 	require.NoError(t, err)

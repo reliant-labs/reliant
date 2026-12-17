@@ -12,7 +12,7 @@ import (
 // Main already created the wait tables. This allocated migration must remain
 // a no-op, including when upgrading a database that already has those tables.
 func TestWaitsReconciliationHasNoSchemaChanges(t *testing.T) {
-	src, err := fs.ReadFile(Source(), SourceDir+"/20261216190600_waits.up.sql")
+	src, err := fs.ReadFile(Source(), SourceDir+"/20261217044005_waits.up.sql")
 	require.NoError(t, err)
 	require.Contains(t, string(src), "-- forge:backward-compatible")
 	var statements []string

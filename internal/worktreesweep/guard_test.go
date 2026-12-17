@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -38,7 +39,7 @@ func TestSweep_DiskGuardEpisodeRechecksHeldRowsOnce(t *testing.T) {
 		}}, prev, time.Now())
 		raw, err := diskwatch.Encode(rep)
 		require.NoError(t, err)
-		require.NoError(t, e.repo.SetDaemonStorageState(e.ctx, e.daemon, raw))
+		require.NoError(t, rowreads.Of(e.repo).SetDaemonStorageState(e.ctx, e.daemon, raw))
 		return rep
 	}
 

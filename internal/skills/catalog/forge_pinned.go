@@ -49,6 +49,10 @@ type pinnedForgeEntry struct {
 	mu     sync.Mutex
 	list   []forgeskills.Skill
 	bodies map[string]string
+	// keywords are each skill's `keywords:` search phrases, from a pinned
+	// forge that lists them (forge#3710 and later). forgeskills.Skill has no
+	// field for them, so they are kept beside it, as the bodies are.
+	keywords map[string][]string
 }
 
 // pinnedForgeFor reports the forge the project at baseDir pins when it is not
@@ -58,7 +62,7 @@ func pinnedForgeFor(baseDir string) (fpin.Forge, bool, error) {
 }
 
 func pinnedEntry(key string) *pinnedForgeEntry {
-	e, _ := pinnedForgeCache.LoadOrStore(key, &pinnedForgeEntry{bodies: map[string]string{}})
+	e, _ := pinnedForgeCache.LoadOrStore(key, &pinnedForgeEntry{bodies: map[string]string{}, keywords: map[string][]string{}})
 	return e.(*pinnedForgeEntry)
 }
 
@@ -97,6 +101,8 @@ func (e *pinnedForgeEntry) loadList(pf fpin.Forge, baseDir string) ([]forgeskill
 		Emit        string  `json:"emit"`
 		Relevance   string  `json:"relevance"`
 		Body        *string `json:"body"`
+		// Keywords is absent from a forge older than forge#3710.
+		Keywords []string `json:"keywords"`
 	}
 	if err := json.Unmarshal(raw, &listed); err != nil {
 		return nil, fmt.Errorf("%s: `agent skill list --json`: %w", pf.Want, err)
@@ -110,23 +116,27 @@ func (e *pinnedForgeEntry) loadList(pf fpin.Forge, baseDir string) ([]forgeskill
 		if s.Body != nil {
 			e.bodies[s.Path] = *s.Body
 		}
+		if kw := cleanKeywords(s.Keywords); kw != nil {
+			e.keywords[s.Path] = kw
+		}
 	}
 	e.list = skills
 	return skills, nil
 }
 
-// pinnedSkillBody is the body the pinned forge's catalog lists for path.
-func pinnedSkillBody(pf fpin.Forge, baseDir, path string) (string, error) {
+// pinnedSkillBody is the body the pinned forge's catalog lists for path, and
+// its keywords (nil from a forge that lists none).
+func pinnedSkillBody(pf fpin.Forge, baseDir, path string) (string, []string, error) {
 	e := pinnedEntry(pf.Key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if _, err := e.loadList(pf, baseDir); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if body, ok := e.bodies[path]; ok {
-		return body, nil
+		return body, e.keywords[path], nil
 	}
-	return "", fmt.Errorf("%s ships no skill %q", pf.Want, path)
+	return "", nil, fmt.Errorf("%s ships no skill %q", pf.Want, path)
 }
 
 // shippedSkillsFor returns the forge-shipped skills baseDir's agents should
@@ -216,25 +226,26 @@ func pinnedForgeUnavailable(baseDir, source string, cause error) Definition {
 
 // pinnedBodyFor is the body of the forge skill at forgePath in baseDir when the
 // project pins another forge and the skill is that forge's (not one of the
-// user's, which shadow it): handled reports whether it applies.
-func pinnedBodyFor(baseDir, forgePath string) (body string, handled bool, err error) {
+// user's, which shadow it), with its keywords: handled reports whether it
+// applies.
+func pinnedBodyFor(baseDir, forgePath string) (body string, keywords []string, handled bool, err error) {
 	if _, err := os.Stat(filepath.Join(baseDir, "forge.yaml")); err != nil {
-		return "", false, nil
+		return "", nil, false, nil
 	}
 	if embedded, err := forgeskills.ListSkills(baseDir); err == nil {
 		for _, s := range embedded {
 			if s.Path == forgePath && s.Scope != "forge" {
-				return "", false, nil // the user's file
+				return "", nil, false, nil // the user's file
 			}
 		}
 	}
 	pf, ok, err := pinnedForgeFor(baseDir)
 	if err != nil {
-		return "", true, err
+		return "", nil, true, err
 	}
 	if !ok {
-		return "", false, nil
+		return "", nil, false, nil
 	}
-	body, err = pinnedSkillBody(pf, baseDir, forgePath)
-	return body, true, err
+	body, keywords, err = pinnedSkillBody(pf, baseDir, forgePath)
+	return body, keywords, true, err
 }

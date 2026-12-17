@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Repository is the slice of *db.Repo the run handlers use.
@@ -41,6 +42,11 @@ type Repository interface {
 
 // RunLists reads the run log's other halves: the trigger events that started
 // no run, and each workflow's newest run. store.RunListExtStore satisfies it.
+// CarryRuns reads one run's activation carry record (Workflow.carry).
+type CarryRuns interface {
+	GetCarryRun(ctx context.Context, runID string) (store.CarryRun, bool, error)
+}
+
 type RunLists interface {
 	ListUnlaunchedTriggerEvents(ctx context.Context, f db.RunListFilters) ([]*db.UnlaunchedTriggerEvent, bool, error)
 	LastRunPerWorkflowAndOrg(ctx context.Context, f db.RunListFilters) ([]*db.RunListItem, error)
