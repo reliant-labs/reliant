@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
@@ -78,7 +79,7 @@ func TestSendMessage_FailedRunAnswersTheTargetThreadsQuestion(t *testing.T) {
 
 	assert.Equal(t, []string{"signal.question." + questionID}, pause.signals,
 		"the message is the answer to the question its own thread is parked on")
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	assert.Equal(t, db.QuestionStatusResolved, q.Status)
 }
@@ -93,7 +94,7 @@ func TestSendMessage_FailedRunLeavesAnotherThreadsQuestionToItsThread(t *testing
 
 	assert.Empty(t, pause.signals, "a message to the main thread is no answer to a sub-agent's question")
 	assert.Equal(t, 1, pause.interruptResumes, "the run is resumed by reset-and-replay instead")
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	assert.Equal(t, db.QuestionStatusPending, q.Status,
 		"the sub-agent's question stays pending: the replayed run re-parks on it, for the user to answer there")

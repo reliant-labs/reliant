@@ -7,6 +7,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/messageconv"
 )
 
@@ -38,7 +39,7 @@ func TestSaveMessage_PhaseRoundTrip(t *testing.T) {
 			if block.BlockType != reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT {
 				continue
 			}
-			part := messageconv.ContentBlockToPart(ctx, h.chatID, block, h.repo)
+			part := messageconv.ContentBlockToPart(ctx, h.chatID, block, rowreads.WithRepo(h.repo))
 			text, ok := part.(message.TextContent)
 			if !ok {
 				t.Fatalf("text block converted to %T, want message.TextContent", part)

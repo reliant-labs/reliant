@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -25,7 +26,7 @@ func TestGetAttachmentReturnsItsURLAndBytes(t *testing.T) {
 		ID: "att-url-" + f.ChatID, UserID: f.OwnerID, Filename: "notes.txt", Size: 5, MimeType: "text/plain",
 		AttachmentType: "file", Content: []byte("hello"), CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateAttachment(f.Owner, att))
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(f.Owner, att))
 
 	svc := NewTestAttachment(t, WithAttachmentDeps(RealDeps(repo)))
 	got, err := svc.GetAttachment(f.Owner, connect.NewRequest(&reliantv1.GetAttachmentRequest{Id: att.ID}))
