@@ -141,6 +141,19 @@
 # The go part records each package's `go test` seconds (go_seconds); the
 # assembled record carries them all, for the next run's shard split.
 #
+# Every step is also a lane of forge's test record (forge test begin in the
+# private checkout, joining the caller's FORGE_TEST_RUN when it set one), so
+# each one's duration and CPU reach the control plane's test reporting: the
+# test steps as test lanes (unit, frontend, integration, e2e), the hotfix
+# gate's merge step as the merge gate's phases, and npm, generate, docs,
+# lint, build, webbuild, vet and test-electron as lanes with no test results
+# (`forge test capture --format none`; a pinned forge without it records only
+# the test lanes). Lanes are stable, a fixed set
+# (tools/test-affected/gate_record_test.go): a part, a shard or an attempt is
+# never a lane of its own; one that finds its lane already in a shared run
+# records it into a run beside it (record_step, go_test_run). The record
+# never changes a step's result.
+#
 # Records: <git-common-dir>/release-gate/<sha>.{json,md} (outside every tree,
 # shared by every worktree of the clone), and a git note on the commit under
 # refs/notes/release-gate, pushed to origin so a release cut from another
@@ -177,7 +190,9 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # This gate's own forge resolver (FORGE_BIN, a forge on PATH at the pin,
 # `reliant forge`, or `go run …@<pin>`), run in the private checkout: the pin
 # is that commit's, the resolver this one, which a checkout older than it lacks.
-forge_sh=$PWD/scripts/forge.sh
+# (RG_FORGE_SH: a step recorded as a forge test lane re-enters this script in
+# the private checkout, record_step, and keeps this resolver.)
+forge_sh=${RG_FORGE_SH:-$PWD/scripts/forge.sh}
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 records="$common/release-gate"
 mkdir -p "$records"
@@ -446,20 +461,29 @@ cmd_run() {
   echo "release-gate: private checkout $snap, logs $L (queued ${slot_wait}s for a heavy slot)"
   steps_json="[]"
   mapfile -t steps <<<"$selected"
-  # The test steps record into ONE run of forge's test record in the private
-  # checkout (.forge/tests/runs/<id>/: test-go as lane unit, test-web as
-  # frontend, integration, e2e; scripts/test-capture.sh). The record never
+  # Every step records into ONE run of forge's test record in the private
+  # checkout (.forge/tests/runs/<id>/), or into $FORGE_TEST_RUN when the
+  # caller began one (forge test begin joins it): the test steps as test
+  # lanes (test-go as unit, test-web as frontend, integration, e2e;
+  # scripts/test-capture.sh), the merge step as the merge gate's phases, and
+  # the rest as lanes with no test results (record_step). The record never
   # changes a step's result. On main, ci.yml's test-upload job sends the
   # parts' runs to the control plane (forge test report --upload).
-  local test_run=""
-  if [ "${FORGE_TESTS:-}" != off ] && [[ " ${steps[*]} " =~ \ (test-go|test-web|integration|e2e|merge)\  ]]; then
+  local test_run="" none_lanes=0
+  if [ "${FORGE_TESTS:-}" != off ]; then
     test_run=$(cd "$snap" && "$forge_sh" test begin 2>/dev/null) && [ -d "$test_run" ] || test_run=""
-    [ -z "$test_run" ] || echo "release-gate: test lanes record into $test_run"
+    # A lane with no test results needs the private checkout's pinned forge
+    # to record one (`forge test capture --format none`); an older pin runs
+    # those steps unrecorded, as before.
+    # grep -c, not -q: -q stops reading, and under pipefail the help's SIGPIPE
+    # would read as "no".
+    [ -n "$test_run" ] && (cd "$snap" && "$forge_sh" test capture --help 2>&1) | grep -c -- '--format.*none' >/dev/null && none_lanes=1
+    [ -z "$test_run" ] || echo "release-gate: steps record into $test_run$([ "$none_lanes" = 1 ] || echo " (test lanes only: this forge records no lane without test results)")"
   fi
   for step in "${steps[@]}"; do
     s=$(date +%s)
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
-    (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && run_step "$step") >"$L/$step.log" 2>&1
+    (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && record_step "$step") >"$L/$step.log" 2>&1
     rc=$?; e=$(date +%s)
     # A step's result: PASS, FAIL, or (exit 3) UNJUDGED: the coverage step
     # when a Go package timed out, so the floor had no whole run to judge, or
@@ -746,6 +770,39 @@ hotfix_packages() {
   git diff --name-only "$RG_HOTFIX_BASE" HEAD -- '*.go' | xargs -r -n1 dirname | sort -u \
     | while read -r d; do [ -d "$d" ] && printf './%s\n' "$d"; done \
     | xargs -r go list -f '{{.Dir}}' 2>/dev/null | sed "s|^$PWD|.|" | sort -u
+}
+
+# none_lane <step>: the lane a step with no test results records as, or
+# nothing for a step that records itself (the test steps' lanes, the merge
+# gate's phases) or reads this run's own state (coverage: $L, the run's
+# profiles; seconds). The step's own name: lanes are stable (header).
+none_lane() {
+  case "$1" in
+    npm|generate|docs|lint|build|webbuild|vet|test-electron) echo "$1" ;;
+  esac
+}
+
+# none_run <lane>: the run a none lane records into: this run, unless the
+# lane is already in it, then the run beside it named for this part (and
+# shard), <run>-<part>[-<I>of<N>] (all: no part). npm runs in every part,
+# and a caller's FORGE_TEST_RUN may hold several parts, at once or one after
+# another; a run holds one capture per lane (a second one replaces the
+# first). The claim is atomic (scripts/test-capture.sh claim).
+none_run() {
+  bash scripts/test-capture.sh claim "$test_run" "$1" "${part:-all}${shard:+-${shard%/*}of${shard#*/}}"
+}
+
+# record_step <step>: run_step, in the private checkout, recorded as a lane
+# with no test results of this run when the forge records one (none_lanes):
+# `forge test capture --format none` runs this script again (_step), which
+# runs the step with the environment it has unrecorded. Capture passes the
+# output through and exits with the step's status, so the step's result,
+# log and reason are the same either way.
+record_step() {
+  local lane=""
+  [ "${none_lanes:-0}" = 1 ] && lane=$(none_lane "$1")
+  [ -n "$lane" ] || { run_step "$1"; return; }
+  RG_FORGE_SH=$forge_sh "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
 }
 
 run_step() {
@@ -1104,6 +1161,9 @@ case "$sub" in
     cmd_run --hotfix-base "$2" "$3" ;;
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
+  # record_step's re-entry: one step in the private checkout (the working
+  # directory), as run unrecorded, without the variables capture adds.
+  _step) unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
   *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac
