@@ -22,6 +22,7 @@
  *       /observability/dashboards, /observability/dashboards/$kind/$key
  *       /observability/runbooks, /observability/runbooks/$
  *                                           Runbooks (`?alert=&env=` an alert's pages); one page by its slash-path name
+ *       /observability/status-page          Uptime & Status page: the scope's status page and its incidents (`?incident=`)
  *       /storage                            the storage browser (the scope's buckets; buckets only, U6e)
  *       /data                               the database's home and the data browser (U6e)
  *       /auth, /auth/$tab                   Auth: who can sign in to the scope, and how (U6d)
@@ -85,6 +86,7 @@ import {
   forgeConsoleRunbookSearchSchema,
   forgeConsoleRunbooksSearchSchema,
   forgeConsoleSearchSchema,
+  forgeConsoleStatusPageSearchSchema,
   forgeConsoleUsageSearchSchema,
   forgeConsoleEnvironmentsSearchSchema,
   forgeConsoleSbomsSearchSchema,
@@ -110,6 +112,7 @@ import {
   forgeConsoleCheckoutSearchSchema,
 } from './routeSchemas'
 import { registerSecurityNav } from './components/Forge/Security/registerSecurityNav'
+import { registerStatusPageNav } from './components/Forge/Observability/StatusPage/registerStatusPageNav'
 
 // Security ▾'s rows (Vulnerabilities, SBOMs) join the nav from here, the
 // module that mounts the console's routes, before the nav first renders
@@ -117,6 +120,8 @@ import { registerSecurityNav } from './components/Forge/Security/registerSecurit
 // this file on main; this branch predates them, so until it is rebased on
 // main the rows link to /security/… pages that are not mounted yet.
 registerSecurityNav()
+// Observability › Uptime & Status page joins the Observability drill-in the same way, beside its route below.
+registerStatusPageNav()
 
 export interface ForgeConsoleComponents {
   /** The pathless `_forge` layout. */
@@ -165,6 +170,8 @@ export interface ForgeConsoleComponents {
   /** Observability › Runbooks: the project's runbook pages, and one page. Optional: a host without them leaves the routes empty. */
   runbooks?: RouteComponent
   runbook?: RouteComponent
+  /** Observability › Uptime & Status page: one environment's status page and its incidents. Optional, as Runbooks. */
+  statusPage?: RouteComponent
   /** Security › Vulnerabilities: the findings of the scope's releases. */
   vulnerabilities: RouteComponent
   /** One advisory in the project. */
@@ -403,6 +410,14 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     path: 'observability/runbooks/$',
     validateSearch: forgeConsoleRunbookSearchSchema,
     component: components.runbook,
+  })
+  // Observability › Uptime & Status page (components/Forge/Observability/StatusPage). Static, so it
+  // wins over observability/$view; its nav row registers into Observability (registerStatusPageNav).
+  const statusPageRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'observability/status-page',
+    validateSearch: forgeConsoleStatusPageSearchSchema,
+    component: components.statusPage,
   })
   // The storage browser: the scoped environment's buckets (components/Forge/Storage).
   const storageRoute = createRoute({
@@ -681,6 +696,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       dashboardRoute,
       runbooksRoute,
       runbookRoute,
+      statusPageRoute,
       storageRoute,
       dataRoute,
       usersRoute,

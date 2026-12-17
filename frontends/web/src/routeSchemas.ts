@@ -1152,6 +1152,18 @@ export const forgeConsoleRunbookSearchSchema = z.object({
 });
 
 /**
+ * Observability › Uptime & Status page (Observability/StatusPage): the
+ * incident open in its detail (`incident`, an id) and whether the incidents
+ * list includes resolved ones (`resolved`). `env` is the scope: a status page
+ * is one environment's.
+ */
+export const forgeConsoleStatusPageSearchSchema = z.object({
+  env: envScopeParam,
+  incident: z.string().optional().catch(undefined),
+  resolved: z.boolean().optional().catch(undefined),
+});
+
+/**
  * One dashboard: everything Share puts in the link — the time window, the
  * service variable, the comparison, the auto-refresh, full screen — plus an
  * older version (workspace) or the release it shipped in (release). The

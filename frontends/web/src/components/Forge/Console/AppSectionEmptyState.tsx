@@ -75,6 +75,8 @@ function describe(page: ConsolePage): { title: string; shows: string } {
     case "runbooks":
     case "runbook":
       return { title: "Runbooks", shows: PAGE_SUBTITLES.runbooks };
+    case "status-page":
+      return { title: "Uptime & Status page", shows: PAGE_SUBTITLES["status-page"] };
     case "extension": {
       const label = consoleNavEntries().find((entry) => entry.id === page.id)?.label ?? page.segment;
       return { title: label, shows: `${label} for your app` };

@@ -20,6 +20,7 @@ export const forgeConsolePages: ForgeConsoleComponents = {
   dashboard: lazyRoute(() => import('./components/Forge/Observability/Dashboards/DashboardsPages'), 'DashboardPage'),
   runbooks: lazyRoute(() => import('./components/Forge/Observability/Runbooks/RunbooksPages'), 'RunbooksPage'),
   runbook: lazyRoute(() => import('./components/Forge/Observability/Runbooks/RunbooksPages'), 'RunbookPage'),
+  statusPage: lazyRoute(() => import('./components/Forge/Observability/StatusPage/StatusPagePage'), 'StatusPagePage'),
   storage: lazyRoute(() => import('./components/Forge/Storage/StoragePage'), 'StoragePage'),
   environments: lazyRoute(() => import('./components/Forge/Overview/EnvironmentsPage'), 'EnvironmentsPage'),
   environment: lazyRoute(() => import('./components/Forge/EnvPage/ForgeEnvPage'), 'ForgeEnvPage'),

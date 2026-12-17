@@ -44,6 +44,7 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   storage: "Your app's object storage buckets: files, uploads and assets",
   experiments: "Turn things on for some people, and compare versions",
   runbooks: "What your team knows about each alert, service and dependency",
+  "status-page": "What your users see when something breaks: each component's state, and the incidents you post",
 };
 
 /**
@@ -147,6 +148,8 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
         { label: "Runbooks", href: href({ kind: "runbooks" }) },
         { label: page.name },
       ];
+    case "status-page":
+      return [{ label: "Observability", href: href({ kind: "obs-view", view: OBS_NAV_VIEWS[0] }) }, { label: "Uptime & Status page" }];
   }
 }
 
