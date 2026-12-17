@@ -16,7 +16,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
@@ -74,6 +73,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/readguard"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -87,6 +87,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/videojobs"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
@@ -1056,7 +1057,9 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 // TriggerInboundDeps is what the inbound receivers record events in, start
 // fires through, and verify deliveries with.
 type TriggerInboundDeps struct {
-	DB           *db.Repo
+	DB *db.Repo
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins  catalogpin.Service
 	Temporal     *TemporalClient
 	Pollers      *webhook.Registry
 	Vault        vault.Service
@@ -1080,7 +1083,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	ws := webhook.NewStores(repo)
 	in := webhook.NewInbound(ws,
 		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}).
+			WithWorkflows(launchWorkflows(repo, d.CatalogPins)).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
@@ -1374,8 +1377,10 @@ type TriggerReconciler struct{ reconciler *triggers.Reconciler }
 // TriggerReconcilerDeps is the triggers table, the syncer, and the alert
 // receivers it sweeps.
 type TriggerReconcilerDeps struct {
-	DB     *db.Repo
-	Syncer *triggers.Syncer
+	DB *db.Repo
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Syncer      *triggers.Syncer
 	// nil without a control plane.
 	// forge:optional-dep
 	Alerting *triggers.Alerting
@@ -1386,7 +1391,7 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: rowreads.WithRepo(repo)}, d.Syncer).WithAlerting(d.Alerting)}, nil
+	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), launchWorkflows(repo, d.CatalogPins), d.Syncer).WithAlerting(d.Alerting)}, nil
 }
 
 // Run reconciles until ctx ends.
@@ -1460,6 +1465,8 @@ type WorkflowReconciler struct{ reconciler *reconciliation.Reconciler }
 // WorkflowReconcilerDeps is everything a pass reads and repairs through.
 type WorkflowReconcilerDeps struct {
 	DB *db.Repo
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
 	// Messages is the transactional writer for reconciler recovery notes.
 	Messages   messagewrite.Service
 	Temporal   *TemporalClient
@@ -1530,7 +1537,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:            rowreads.WithRepo(d.DB),
+		Store:            catalogpin.WithRepo(d.DB, d.CatalogPins),
 		Messages:         d.Messages,
 		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),

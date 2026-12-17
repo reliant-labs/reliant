@@ -44,8 +44,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 )
 
 // Event is the uniform envelope every trigger source produces.
@@ -139,7 +139,7 @@ type Spec struct {
 	// generated id.
 	ClientMessageID string
 
-	// CatalogPin is the workflow catalog snapshot (db.Repo.PinProjectCatalog)
+	// CatalogPin is the workflow catalog snapshot (catalogpin.Service.PinProjectCatalog)
 	// this launch was decided against: a trigger pins the catalog when it
 	// fires, records the definition it read there, and launches on the same
 	// snapshot, so admission, inputs and every load of the run read exactly
@@ -484,6 +484,6 @@ func (e *InternalError) Is(target error) bool { return target == ErrInternal }
 // repository with its row and catalog reads (rowreads.Repo).
 
 var (
-	_ Store         = rowreads.Repo{}
+	_ Store         = catalogpin.Repo{}
 	_ ThreadCreator = (*threads.Service)(nil)
 )

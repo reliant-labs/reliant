@@ -91,7 +91,7 @@ type ExecutionContext struct {
 	UserJWT string
 
 	// CatalogPin is the project workflow catalog the run started with (the
-	// root load's, db.Repo.PinProjectCatalog). It rides the root's context
+	// root load's, catalogpin.Service.PinProjectCatalog). It rides the root's context
 	// across continue-as-new and a position-resume, so the successor of a
 	// long run keeps loading the definitions it started with; a fresh run
 	// (a late wake) pins anew. Every load reads it from the workflow

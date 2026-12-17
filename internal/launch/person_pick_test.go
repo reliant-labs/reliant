@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -16,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A start records its root model as the chat's person pick (chat_person_picks)
@@ -24,7 +23,7 @@ import (
 // (recordStartSelection). Every other start records none.
 func TestRecordStartSelection_PersonPickMatrix(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
-	l, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	l, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	userCtx := context.WithValue(ctx, auth.UserIDContextKey, launchTestUserID)
 	rootModel := map[string]*structpb.Value{"model": structpb.NewStructValue(&structpb.Struct{Fields: map[string]*structpb.Value{
 		"id": structpb.NewStringValue("gpt-5.6-sol@codex"),

@@ -9,15 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // fullConfigRowReads records every read of the WHOLE project config record,
@@ -26,10 +25,7 @@ import (
 // presets column. getSpawnTool alone (every orchestrating turn) was 3.3 GB of
 // worker allocation per 22 minutes.
 type fullConfigRowReads struct {
-	*db.Repo
-	catalogreads.Catalog
-	rowreads.Reads
-	rowreads.Drafts
+	catalogpin.Repo
 
 	mu      sync.Mutex
 	callers []string
@@ -61,7 +57,7 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 		ProjectID: "test-project", DaemonID: "daemon-1",
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
-	spy := &fullConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Drafts: rowreads.DraftsOf(repo)}
+	spy := &fullConfigRowReads{Repo: catalogpintest.Repo(t, repo)}
 
 	// CallLLM: the spawn tool's description lists the project preset's own.
 	spawn := (&CallLLMActivity{repo: spy}).getSpawnTool(ctx, spawnPresetSource{projectID: "test-project"}, &SpawnConfig{Presets: []string{"project-reviewer"}})

@@ -1079,7 +1079,7 @@ func (m *MockPlans) CopyChatPlansToThreadCalls() []MockPlansCopyChatPlansToThrea
 var _ Plans = (*MockPlans)(nil)
 
 // forge:section MockRepository
-// forge:hash=705f4dd062762fc1e818a055aca3f62b36f3ef44052e4ffd9868db5b464fdd11
+// forge:hash=2a7d32b348e1cb03384801bf8a282e02a8fb35a6de72fcfa7e164e1fd3e904bc
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1174,6 +1174,7 @@ type MockRepository struct {
 	CountMessagesInChatFunc                                  func(context.Context, string) (int, error)
 	CreateChatFunc                                           func(context.Context, *db.Chat) error
 	CreateUserUpdateFunc                                     func(context.Context, *db.UserUpdate) error
+	GetPinnedProjectCatalogFunc                              func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetPresetBySlugFunc                                      func(context.Context, string, string) (*db.Preset, error)
 	GetPresetBySlugAndProjectFunc                            func(context.Context, string, string, string) (*db.Preset, error)
 	GetProjectMachinePresetsJSONFunc                         func(context.Context, string, string) (*string, bool, error)
@@ -1186,6 +1187,7 @@ type MockRepository struct {
 	ListWorktreesFunc                                        func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error)
 	LockUserOrgsSharedFunc                                   func(context.Context, string, ...db.OrgRead) error
 	MarkWorkflowStartFailedFunc                              func(context.Context, string) (bool, error)
+	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
 	SaveMessageToThreadFunc                                  func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
 	SaveMessageToThreadOnceFunc                              func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
 	UpdateWorkflowNameFunc                                   func(context.Context, string, string) error
@@ -1954,6 +1956,15 @@ func (m *MockRepository) CreateUserUpdate(ctx context.Context, update *db.UserUp
 	return contractkit.MockNotSet("MockRepository", "CreateUserUpdate")
 }
 
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockRepository) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockRepository", "GetPinnedProjectCatalog")
+}
+
 // GetPresetBySlug records the call and delegates to GetPresetBySlugFunc when set.
 func (m *MockRepository) GetPresetBySlug(ctx context.Context, userID string, slug string) (*db.Preset, error) {
 	m.Recorder.Record("GetPresetBySlug", ctx, userID, slug)
@@ -2060,6 +2071,15 @@ func (m *MockRepository) MarkWorkflowStartFailed(ctx context.Context, id string)
 		return m.MarkWorkflowStartFailedFunc(ctx, id)
 	}
 	return false, contractkit.MockNotSet("MockRepository", "MarkWorkflowStartFailed")
+}
+
+// PinProjectCatalog records the call and delegates to PinProjectCatalogFunc when set.
+func (m *MockRepository) PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error) {
+	m.Recorder.Record("PinProjectCatalog", ctx, scope)
+	if m.PinProjectCatalogFunc != nil {
+		return m.PinProjectCatalogFunc(ctx, scope)
+	}
+	return "", contractkit.MockNotSet("MockRepository", "PinProjectCatalog")
 }
 
 // SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
@@ -3924,6 +3944,26 @@ func (m *MockRepository) CreateUserUpdateCalls() []MockRepositoryCreateUserUpdat
 	return out
 }
 
+// MockRepositoryGetPinnedProjectCatalogCall is one recorded call of MockRepository.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockRepositoryGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockRepository) GetPinnedProjectCatalogCalls() []MockRepositoryGetPinnedProjectCatalogCall {
+	var out []MockRepositoryGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockRepositoryGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryGetPresetBySlugCall is one recorded call of MockRepository.GetPresetBySlug, one
 // field per parameter.
 type MockRepositoryGetPresetBySlugCall struct {
@@ -4179,6 +4219,26 @@ func (m *MockRepository) MarkWorkflowStartFailedCalls() []MockRepositoryMarkWork
 		var r MockRepositoryMarkWorkflowStartFailedCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryPinProjectCatalogCall is one recorded call of MockRepository.PinProjectCatalog, one
+// field per parameter.
+type MockRepositoryPinProjectCatalogCall struct {
+	Ctx   context.Context
+	Scope db.CatalogPinScope
+}
+
+// PinProjectCatalogCalls returns every recorded PinProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PinProjectCatalog").
+func (m *MockRepository) PinProjectCatalogCalls() []MockRepositoryPinProjectCatalogCall {
+	var out []MockRepositoryPinProjectCatalogCall
+	for _, c := range m.Recorder.Calls("PinProjectCatalog") {
+		var r MockRepositoryPinProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Scope, _ = c.Args[1].(db.CatalogPinScope)
 		out = append(out, r)
 	}
 	return out

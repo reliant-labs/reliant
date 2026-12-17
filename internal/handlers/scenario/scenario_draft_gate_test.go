@@ -11,7 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
@@ -44,7 +44,7 @@ nodes:
 		Status: db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
 
-	_, err := createScenarioWorkflowLoader(rowreads.WithRepo(repo), ctx, "test-user", projectID)("gate-draft")
+	_, err := createScenarioWorkflowLoader(catalogpintest.Repo(t, repo), ctx, "test-user", projectID)("gate-draft")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "is a draft")
 }
