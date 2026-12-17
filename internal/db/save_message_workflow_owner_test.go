@@ -42,11 +42,11 @@ func TestSaveMessageToThread_UsesThreadsOwnWorkflow(t *testing.T) {
 		Origin: ThreadOriginSpawn, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: parentWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: parentWorkflowID, Status: Active(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: spawnThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: spawnThreadID, Status: Active(), CreatedAt: now,
 	}))
@@ -82,7 +82,7 @@ func TestSaveMessageToThread_MainThreadKeepsCallerWorkflow(t *testing.T) {
 	}))
 	_, err := repo.CreateThread(ctx, &Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: mainThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: mainThreadID, Status: Active(), CreatedAt: now,
 	}))

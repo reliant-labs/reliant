@@ -123,7 +123,7 @@ func TestUsageLimitWait_MarkerDrivesChatActivity(t *testing.T) {
 	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	if err := repo.CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Active()}); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Active()}); err != nil {
 		t.Fatalf("CreateWorkflow: %v", err)
 	}
 	activity := func() int {
@@ -214,7 +214,7 @@ func TestUsageLimitWait_SubAgentDoesNotParkTheChatAndStopReleasesAll(t *testing.
 	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	if err := repo.CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Active()}); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Active()}); err != nil {
 		t.Fatalf("CreateWorkflow: %v", err)
 	}
 
@@ -267,7 +267,7 @@ func TestUsageLimitWait_DeadRunDoesNotLeaveChatWaiting(t *testing.T) {
 	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	if err := repo.CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Cancelled()}); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Cancelled()}); err != nil {
 		t.Fatalf("CreateWorkflow: %v", err)
 	}
 	if err := providerbackofftest.New(t, repo).RecordUsageLimitWait(ctx, chatID, chatID, "Anthropic", false, now.Add(time.Hour), now); err != nil {

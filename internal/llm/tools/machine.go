@@ -110,6 +110,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolRequestMachine: {},
 	// Database reads and a Sentry event.
 	ToolReportBug: {},
+	// Memory (internal/memory): database reads and writes for the chat's
+	// owner.
+	ToolRecall: {}, ToolRemember: {}, ToolReviseMemory: {},
 	// One row in the run owner's Inbox.
 	ToolNotify: {},
 	// The user's machines are acted on through the control plane, not by

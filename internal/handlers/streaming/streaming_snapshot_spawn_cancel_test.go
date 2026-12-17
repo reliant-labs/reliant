@@ -78,7 +78,7 @@ func TestChatSnapshot_ThreadUpdateCarriesSpawnedByToolCallID(t *testing.T) {
 
 	// The durable link the spawn path writes: the parent's spawn tool call
 	// names the child workflow, and the child workflow names the thread.
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: spawnWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: spawnThreadID, CreatedAt: now,
 	}))
@@ -172,7 +172,7 @@ func TestChatSnapshot_ResumedSpawnUsesNewestToolCallID(t *testing.T) {
 		{firstWorkflowID, oldToolCallID, now.Add(-2 * time.Hour)},
 		{uuid.New().String(), newToolCallID, now.Add(-1 * time.Minute)},
 	} {
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: dispatch.workflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: spawnThreadID, CreatedAt: dispatch.at,
 		}))
@@ -243,7 +243,7 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredSpawnedByToolCallID(t *testing.T) {
 		WorkflowID: &spawnWorkflowID, Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: spawnWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: spawnThreadID, CreatedAt: now,
 	}))
