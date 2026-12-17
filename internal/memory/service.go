@@ -7,9 +7,9 @@
 // never instead of — the human-written rule files (reliant.md, global and
 // repo memory), which internal/config and call_llm keep injecting as before.
 //
-// PR1 is unwired: this package, its schema and account purge. Nothing
-// calls it yet; the RPC (PR2), the agent tools (PR3), the namespace policy
-// plumbing (PR4) and core injection (PR5) do.
+// call_llm injects the core memory block (CoreBlock) into every turn not
+// excluded from ambient memory, under the run's namespace policy
+// (internal/memory/mempolicy); the RPC and the agent tools bind to the rest.
 //
 // Access control lives in ScopeFor, the only constructor of a ReadScope, and
 // in the one SQL predicate the store applies it with: no caller can read

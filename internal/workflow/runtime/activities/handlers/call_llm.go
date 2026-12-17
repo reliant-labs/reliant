@@ -234,6 +234,9 @@ type CallLLMActivity struct {
 	gate featuregate.Gate
 	// entitlements keeps the gate's answers briefly (entitledFeatures).
 	entitlements *entitlementCache
+	// coreMemory builds the core memory block (memory_core.go); nil injects
+	// none.
+	coreMemory CoreMemory
 }
 
 // WithFeatureGate wires the gate that decides which feature-gated tools the
@@ -1970,6 +1973,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		}
 		if len(omitted) > 0 {
 			repoMemoryOmissions.warn(chat.ProjectID, omitted, budget)
+		}
+	}
+	// Core memory (L1): the facts Reliant remembers for this person, project
+	// and org, after the rule files and under the same exclusion. It is
+	// chosen once per context window, so these bytes do not change between
+	// the window's turns and the prompt cache holds.
+	if !excludeAmbientMemory {
+		if core := a.coreMemoryMessage(ctx, chat, thread, rtx, ceiling); core != nil {
+			prefix = append(prefix, *core)
 		}
 	}
 	if len(prefix) > 0 {

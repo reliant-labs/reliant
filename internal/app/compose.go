@@ -763,6 +763,8 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the feature gate call_llm decides gated tools with.
 		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
+		// ... and the memory store call_llm reads its core memory block from.
+		Memory: g.Memory(),
 		// ... and the token authority whose grants say which orgs' runs
 		// are metered as Engine runs.
 		Authority: g.TokenAuthority(),
@@ -2865,8 +2867,8 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 }
 
 // newMemory constructs the memory package (internal/memory): Reliant's
-// scoped memory store. It is unwired: nothing calls it yet;
-// the memory RPC, the agent tools and the daily brief bind to it.
+// scoped memory store. The worker's call_llm reads its core memory block
+// from it; the memory RPC, the agent tools and the daily brief bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,
