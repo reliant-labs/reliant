@@ -25,7 +25,7 @@ nodes:
 // Every exposed tool may be a node, and a templated tool is the runtime's to
 // check.
 func TestInvokeToolValidation_ExposedToolsAreClean(t *testing.T) {
-	for _, tool := range []string{"generate_image", "get_run", "send_to_run", "report_bug", "record_gtm_reply", `"{{ inputs.tool }}"`} {
+	for _, tool := range []string{"generate_image", "get_run", "send_to_run", "list_runs", "start_run", "report_bug", "record_gtm_reply", `"{{ inputs.tool }}"`} {
 		t.Run(tool, func(t *testing.T) {
 			errs := computeFindings(t, invokeToolWorkflow(tool))
 			assert.False(t, hasFinding(errs, "cannot run as an invoke_tool node"), "unexpected finding: %v", messages(errs))
@@ -36,7 +36,7 @@ func TestInvokeToolValidation_ExposedToolsAreClean(t *testing.T) {
 // A tool that did not opt in is refused at save time, naming what may be
 // written instead: the runtime would refuse it on every attempt.
 func TestInvokeToolValidation_UnexposedToolIsRefused(t *testing.T) {
-	for _, tool := range []string{"shell_output", "start_run", "no_such_tool"} {
+	for _, tool := range []string{"shell_output", "control_run", "no_such_tool"} {
 		t.Run(tool, func(t *testing.T) {
 			errs := computeFindings(t, invokeToolWorkflow(tool))
 			assert.True(t, hasFinding(errs, fmt.Sprintf("tool %q cannot run as an invoke_tool node", tool)), "want a refusal: %v", messages(errs))

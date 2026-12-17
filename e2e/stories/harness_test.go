@@ -20,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/daemonplacement"
-
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -40,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
@@ -407,8 +406,8 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// One catalog-pins service, as in production: the launcher and the worker
 	// share its cache.
 	pins := catalogpintest.New(t, s.Repo)
-	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
-	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
+	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: rowreads.WithRepo(s.Repo), Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
+	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(s.Repo), Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
@@ -490,7 +489,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
+		Repo:      rowreads.WithRepo(s.Repo),
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),

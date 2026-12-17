@@ -12,7 +12,9 @@
  * A page registers itself with one entry below, keyed by its ConsolePage kind.
  * severalModeOf (../severalProjects.tsx) then answers "blended" for that
  * kind, and ConsoleLayout renders it through AggregateHost in place of the
- * route's Outlet. Every entry is its own chunk, loaded only when shown.
+ * route's Outlet. Every entry is its own chunk, loaded only when shown. A
+ * scope that shows one app (a group of one deployed app, `?only=`) never
+ * mounts one: that app's own page stands in (severalProjects.tsx oneAppOf).
  *
  * An aggregate page takes everything it reads as props (AggregatePageProps),
  * never the focused project's console context, which the URL's project

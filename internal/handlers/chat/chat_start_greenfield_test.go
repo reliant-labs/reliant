@@ -101,7 +101,7 @@ func TestStartChatDoesNotWaitOnTheGreenfieldProbe(t *testing.T) {
 			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(e.repo.ORM()), Announcer: e.repo.UpdateWriter()}),
 			AgentMessages: store.NewAgentMessageExtStore(e.repo.ORM()),
 		}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(e.repo), Messages: store.NewMessageExtStore(e.repo.ORM()), Senders: store.NewThreadExtStore(e.repo.ORM())}),
-		runs: runs.New(runs.Deps{Repo: e.repo, Resolver: questions.NewFromRepo(e.repo), Chats: store.NewChatsWithActivityExtStore(e.repo.ORM()), Workflows: store.NewWorkflowExtStore(e.repo.ORM()), Questions: store.NewQuestionExtStore(e.repo.ORM()), Temporal: e.temporal, Pause: nil}),
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(e.repo), Resolver: questions.NewFromRepo(e.repo), Chats: store.NewChatsWithActivityExtStore(e.repo.ORM()), Workflows: store.NewWorkflowExtStore(e.repo.ORM()), Questions: store.NewQuestionExtStore(e.repo.ORM()), Temporal: e.temporal, Pause: nil}),
 	}
 
 	type outcome struct {
@@ -166,13 +166,20 @@ func (c *sendRecordingTemporal) lastInput(t *testing.T) v2.WorkflowInput {
 // that never answers the code-presence probe.
 func newFirstTurnSendFixture(t *testing.T) (*Service, *codePresenceHangingRouter, *sendRecordingTemporal, *db.Repo, context.Context, absorbFixture) {
 	t.Helper()
+	return newClosedRunSendFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+}
+
+// newClosedRunSendFixture is a started chat whose run closed with status,
+// which Temporal reports as temporalStatus.
+func newClosedRunSendFixture(t *testing.T, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *codePresenceHangingRouter, *sendRecordingTemporal, *db.Repo, context.Context, absorbFixture) {
+	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
+	ctx, fx := setupAbsorbFixture(t, repo, "test-user", status)
 
 	router := newCodePresenceHangingRouter(t, &wakeRecordingRouter{Recorder: &toolexectest.Recorder{}})
 	temporal := &sendRecordingTemporal{absorbTestTemporalClient: absorbTestTemporalClient{
-		exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_COMPLETED,
+		exists: true, status: temporalStatus,
 	}}
 	svc := &Service{
 		deps: Deps{
@@ -184,7 +191,7 @@ func newFirstTurnSendFixture(t *testing.T) (*Service, *codePresenceHangingRouter
 			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
 	}
 	return svc, router, temporal, repo, ctx, fx
 }

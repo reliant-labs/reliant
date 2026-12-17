@@ -251,7 +251,7 @@ func (h *IdempotencyTestHelper) CreateTestWorkflow(ctx context.Context, workflow
 		Thread:       "/test",
 		Status:       db.Active(),
 	}
-	err := h.repo.CreateWorkflow(ctx, workflow)
+	err := rowreads.WorkflowsOf(h.repo).CreateWorkflow(ctx, workflow)
 	require.NoError(h.t, err)
 	return workflow
 }

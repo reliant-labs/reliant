@@ -407,6 +407,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceRemoveSuppressionProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRenderDeckProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceReorderCampaignStepsProcedure:       fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceResetWorkAttemptProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceResolveItemSendProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRestorePositioningRevisionProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceRetryCrmSyncProcedure:               fat.ScopeReliantAPI,
@@ -466,6 +467,17 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.MCPServiceSetServerEnabledProcedure:   fat.ScopeReliantAPI,
 	reliantv1connect.MCPServiceUninstallServerProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.MCPServiceUpdateServerConfigProcedure: fat.ScopeReliantAPI,
+
+	// reliant.v1.MemoryService: the caller's own memory, as the Memory page
+	// reads it. Approving and review decisions are a person's
+	// (auth.RequirePerson in the handler), whatever the token's scopes.
+	reliantv1connect.MemoryServiceListMemoriesProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceListReviewCandidatesProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceMarkReviewShownProcedure:      fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceRecallProcedure:               fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceRememberProcedure:             fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceResolveReviewProcedure:        fat.ScopeReliantAPI,
+	reliantv1connect.MemoryServiceReviseProcedure:               fat.ScopeReliantAPI,
 
 	// reliant.v1.MessageService
 	reliantv1connect.MessageServiceGetMessageProcedure: fat.ScopeReliantAPI,

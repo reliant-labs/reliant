@@ -96,9 +96,11 @@ describe("ActivityBlendedPage", () => {
     expect(read.find((scope) => scope.projectId === "shop")!.envIds).toEqual(["shop-prod"]);
   });
 
-  it("names the undeployed app and never asks to select one project", async () => {
+  it("names the undeployed app on its pill and never asks to select one project", async () => {
     render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
-    expect(await screen.findByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // A muted pill that says so (Console/severalProjects.tsx ProjectFilter), not a notes line repeating it.
+    expect(await screen.findByTestId("project-filter-docs")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
 
@@ -107,6 +109,9 @@ describe("ActivityBlendedPage", () => {
     render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
     await screen.findByTestId("activity-blend-feed");
     expect(idsOf()).toEqual(["activity-b1", "activity-org-1"]);
+    // One app shown: its events carry no app tag; the organization's still say whose they are.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
+    expect(screen.getByTestId("activity-blend-org")).toBeInTheDocument();
     expect(state.scopes.filter(Boolean).every((scope) => (scope as { projectId: string }).projectId === "blog")).toBe(true);
   });
 });

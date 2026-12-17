@@ -1204,6 +1204,7 @@ rejected while it has errors. YAML that does not parse is rejected either way.
 - name: (optional) Workflow name. A random name is generated if omitted.
 - content: (optional) Complete workflow YAML. The default agent template is used if omitted.
 - complete: (optional) true to mark it complete (runnable). Default: draft.
+- gtm_template: (optional, instead of content) a GTM workflow template's key: the workflow starts from its whole definition, read on the server. Tailor it after with edit_workflow.
 
 **Response:**
 The resulting status and every current validation error and warning, plus
@@ -2486,7 +2487,7 @@ Start a GitHub Actions workflow run on a branch or tag. The workflow file must d
 
 **Tags:** `integration`
 
-Download an attachment of a message and save it as a chat attachment; its bytes never pass through the conversation. Name the message by message_id and the attachment by part_id (attachments[].partId from gmail__get_message, part_id from Get email), or by attachment_id (attachments[].id, or Get email's attachment_id); prefer part_id, since Gmail changes attachment ids on every read. Returns the chat attachment_id with the filename, mime_type and size. Pass that attachment_id to read_attachment to read the file, to save_attachment to write it to disk, or as attachments[].attachment_id of gmail__send_message, gmail__create_draft, gmail__update_draft, gmail__reply or gmail__forward to attach it to an email. Use it whenever the content of an attachment is needed: listing a message's attachments returns only their names. Runs only in a chat, and only for attachments up to 25 MiB (Gmail's own limit).
+Download an attachment of a message and save it as a chat attachment; its bytes never pass through the conversation. Name the message by message_id and the attachment by part_id (attachments[].partId from gmail__get_message, part_id from Get email), or by attachment_id (attachments[].id, or Get email's attachment_id); prefer part_id, since Gmail changes attachment ids on every read. Returns the chat attachment_id with the filename, mime_type and size. Give save_to to also write the file to that path on the chat's machine (a new file: an existing one is never replaced), with no save_attachment call needed. Pass that attachment_id to read_attachment to read the file, to save_attachment to write it to disk, or as attachments[].attachment_id of gmail__send_message, gmail__create_draft, gmail__update_draft, gmail__reply or gmail__forward to attach it to an email. Use it whenever the content of an attachment is needed: listing a message's attachments returns only their names. Runs only in a chat, and only for attachments up to 25 MiB (Gmail's own limit).
 
 ---
 

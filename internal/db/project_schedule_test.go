@@ -569,7 +569,7 @@ func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 	require.NoError(t, f.repo.CreateChat(f.ctx, &Chat{ID: elsewhere, UserID: f.owner, ProjectID: other, Title: "elsewhere",
 		CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock}))
 	existingRun := &Workflow{ID: "run-" + uuid.NewString()[:8], ChatID: f.chat, WorkflowName: "agent", Thread: "main", CreatedAt: deleteClock}
-	require.NoError(t, f.repo.CreateWorkflow(f.ctx, existingRun))
+	require.NoError(t, workflowWrites(f.repo).CreateWorkflow(f.ctx, existingRun))
 
 	_, err := f.purges.ScheduleProjectDeletion(f.ctx, f.project, f.owner, deleteClock.Add(core.ProjectDeleteWindow), f.decided())
 	require.NoError(t, err)
@@ -584,7 +584,7 @@ func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 				Branch: "b", ProjectID: f.project, CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new run": func() error {
-			return f.repo.CreateWorkflow(f.ctx, &Workflow{ID: "run-" + uuid.NewString()[:8], ChatID: f.chat, WorkflowName: "agent", Thread: "t2", CreatedAt: deleteClock})
+			return workflowWrites(f.repo).CreateWorkflow(f.ctx, &Workflow{ID: "run-" + uuid.NewString()[:8], ChatID: f.chat, WorkflowName: "agent", Thread: "t2", CreatedAt: deleteClock})
 		},
 		"a chat moved into it": func() error {
 			_, err := f.repo.MoveChatToProject(f.ctx, ChatMove{UserID: f.owner, ChatID: elsewhere, FromProjectID: other, ToProjectID: f.project})
@@ -597,7 +597,7 @@ func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 	for name, write := range writes {
 		assert.ErrorIs(t, write(), core.ErrProjectScheduledForDeletion, "%s is refused", name)
 	}
-	require.NoError(t, f.repo.CreateWorkflow(f.ctx, existingRun), "a retried insert of a run that exists stays a no-op")
+	require.NoError(t, workflowWrites(f.repo).CreateWorkflow(f.ctx, existingRun), "a retried insert of a run that exists stays a no-op")
 
 	_, err = f.purges.RestoreProject(f.ctx, f.project, f.decided())
 	require.NoError(t, err)

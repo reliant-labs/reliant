@@ -185,7 +185,7 @@ func TestSaveWorkflow_CompleteWorkflowCannotBeMadeInvalid(t *testing.T) {
 	asDraft := saveWorkflow(t, ctx, svc, projectID, routerSkipWorkflow, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_DRAFT)
 	require.True(t, asDraft.Success, asDraft.Message)
 	assert.Equal(t, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_DRAFT, asDraft.Status)
-	usable, err := repo.GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
+	usable, err := rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
 	assert.Nil(t, usable, "a draft is never runnable")
 	var notRunnable *db.WorkflowDraftNotRunnableError
 	assert.True(t, errors.As(err, &notRunnable), "a draft looked up for running reports it is a draft, got %v", err)
@@ -269,7 +269,7 @@ func TestSetWorkflowStatus_MarkCompleteIsGatedByValidation(t *testing.T) {
 	accepted := markComplete()
 	require.True(t, accepted.Success, "%s %v", accepted.Message, accepted.ValidationErrors)
 	assert.Equal(t, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_COMPLETE, accepted.Status)
-	usable, err := repo.GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
+	usable, err := rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
 	require.NoError(t, err)
 	require.NotNil(t, usable, "a complete workflow is runnable")
 

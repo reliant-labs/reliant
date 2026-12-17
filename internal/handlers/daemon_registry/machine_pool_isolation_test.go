@@ -62,7 +62,7 @@ func TestMachinePoolQueueTenantIsolation(t *testing.T) {
 		if err := env.Repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: owner, ProjectID: project, Title: chatID, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 			t.Fatal(err)
 		}
-		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: "run-" + owner, ChatID: chatID, WorkflowName: "workflow-" + owner, Thread: chatID, Status: core.Active(), CreatedAt: now}); err != nil {
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: "run-" + owner, ChatID: chatID, WorkflowName: "workflow-" + owner, Thread: chatID, Status: core.Active(), CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		for _, w := range []core.MachinePoolWaiter{

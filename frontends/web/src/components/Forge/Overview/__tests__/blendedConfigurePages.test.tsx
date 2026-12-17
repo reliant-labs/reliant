@@ -228,6 +228,9 @@ describe("Services across several apps", () => {
     state.search = { env: "prod", only: "shop" };
     renderPage(<ServicesAcrossProjects apps={APPS} mode="many" />);
     expect(rowIds("services-row-")).toEqual(["services-row-shop-shop-api"]);
+    // One app shown: no App column.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "App" })).toBeNull();
   });
 });
 
@@ -257,7 +260,9 @@ describe("EnvironmentsBlendedPage", () => {
     expect(cell).toHaveTextContent("v3.0.0");
     expect(within(screen.getByTestId("environments-grid-row-shop")).getByTestId("app-tag-shop")).toBeInTheDocument();
     expect(within(screen.getByTestId("environments-grid-row-lab")).queryByTestId("environments-grid-cell-lab-prod")).toBeNull();
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // Docs's pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
+    expect(screen.getByTestId("project-filter-docs")).toHaveAttribute("data-deployed", "false");
     // Below: what shop's code declares that Reliant does not record.
     const unrecorded = await screen.findByTestId("environments-unrecorded-shop-qa");
     expect(within(unrecorded).getByTestId("app-tag-shop")).toBeInTheDocument();
@@ -319,7 +324,9 @@ describe("DomainsBlendedPage", () => {
     expect(within(shop).getByTestId("app-tag-shop")).toBeInTheDocument();
     expect(shop).toHaveTextContent("web in prod");
     expect(screen.getByTestId("domains-blended-unbound")).toHaveTextContent("spare.example.com");
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // Docs's pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
+    expect(screen.getByTestId("project-filter-docs")).toHaveAttribute("data-deployed", "false");
     expectNoPickOne();
   });
 

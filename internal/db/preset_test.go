@@ -405,7 +405,7 @@ func TestPresetProjectScope(t *testing.T) {
 
 	t.Run("ListUserPresetsByProject", func(t *testing.T) {
 		// List presets for specific project
-		presets, err := repo.ListUserPresetsByProject(ctx, userID, projectID)
+		presets, err := store.ListUserPresetsByProject(ctx, repo.ORM(), userID, projectID)
 		if err != nil {
 			t.Fatalf("ListUserPresetsByProject failed: %v", err)
 		}

@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -89,6 +90,39 @@ type Wait struct {
 	DeliveredAt        *time.Time
 	DeliveredMessageID string
 	DeliverAttempts    int
+}
+
+// WaitedFor is how long the wait lasted: from its registration to its
+// resolution, or to now while it is still open.
+func (w *Wait) WaitedFor(now time.Time) time.Duration {
+	end := now
+	if w.ResolvedAt != nil {
+		end = *w.ResolvedAt
+	}
+	if d := end.Sub(w.CreatedAt); d > 0 {
+		return d
+	}
+	return 0
+}
+
+// FormatWaited renders how long a wait lasted the way its result reads it:
+// the two largest units, "1d3h", "2h5m", "4m10s", "12s".
+func FormatWaited(d time.Duration) string {
+	total := int64(d.Round(time.Second) / time.Second)
+	days := total / 86400
+	hours := total % 86400 / 3600
+	minutes := total % 3600 / 60
+	seconds := total % 60
+	switch {
+	case days > 0:
+		return fmt.Sprintf("%dd%dh", days, hours)
+	case hours > 0:
+		return fmt.Sprintf("%dh%dm", hours, minutes)
+	case minutes > 0:
+		return fmt.Sprintf("%dm%ds", minutes, seconds)
+	default:
+		return fmt.Sprintf("%ds", seconds)
+	}
 }
 
 // WaitWatch is one event routing key of a wait: events of Family on

@@ -35,6 +35,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
@@ -93,6 +94,7 @@ import (
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
+	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
@@ -169,6 +171,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
 	"github.com/reliant-labs/reliant/internal/vault"
+	"github.com/reliant-labs/reliant/internal/waits/ghread"
+	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
@@ -799,6 +803,23 @@ func (g *Graph) newRecordDueScanner() (recorddue.Service, error) {
 	})
 }
 
+func (g *Graph) newWaitReader() (*ghread.Reader, error) {
+	return NewWaitReader(WaitReaderDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Vault:           g.Vault(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Integrations:    g.IntegrationSettings(),
+		DB:              g.Database(),
+	})
+}
+
+func (g *Graph) newWaitScanner() (waitscanner.Service, error) {
+	return NewWaitScanner(WaitScannerDeps{
+		DB: g.Database(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
+		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
+	})
+}
+
 func (g *Graph) newMergeQueue() (*MergeQueue, error) {
 	return NewMergeQueue(MergeQueueDeps{
 		DB:     g.Database(),
@@ -1247,6 +1268,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
+		Memories:              g.Memories(),
 	})
 }
 
@@ -1422,6 +1444,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
 		GroupMembers:  g.projectGroupResolver(),
 		Plans:         plans,
+		// A run started for a wait's result acts as the run that waited.
+		Waits:       store.NewWaitExtStore(g.Database().ORM()),
+		PersonTurns: store.NewChatExtStore(g.Database().ORM()),
 	})
 }
 
@@ -1783,7 +1808,7 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 		Refetch:   g.chatUpdates(),
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Resolver:  questions.NewFromRepo(g.Database()), Questions: store.NewQuestionExtStore(g.Database().ORM()),
@@ -2841,6 +2866,23 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 	})
 }
 
+// newMemory constructs the memory package (internal/memory): Reliant's
+// scoped memory store. It is unwired: nothing calls it yet;
+// the memory RPC, the agent tools and the daily brief bind to it.
+func (g *Graph) newMemory() (memory.Service, error) {
+	svc, err := memory.New(memory.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		DB:     g.ORM(),
+		Now:    time.Now,                                      // framework clock
+		NewID:  func() string { return ulid.Make().String() }, // framework id generator
+	})
+	if err != nil {
+		return nil, err
+	}
+	return memory.NewServiceWithForgeMiddleware(svc), nil
+}
+
 // newWorkflowcarry constructs the workflowcarry package (internal/workflowcarry).
 func (g *Graph) newWorkflowcarry() (workflowcarry.Service, error) {
 	return workflowcarry.NewServiceWithForgeMiddleware(workflowcarry.New(workflowcarry.Deps{
@@ -2860,5 +2902,16 @@ func (g *Graph) newWait() (*wait.Service, error) {
 	return wait.New(wait.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
+	})
+}
+
+// newMemories constructs the memories handler (internal/handlers/memories):
+// reliant.v1.MemoryService over the memory store.
+func (g *Graph) newMemories() (*memories.Service, error) {
+	return memories.New(memories.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Memory: g.Memory(),
+		Chats:  store.NewChatExtStore(g.Database().ORM()),
 	})
 }

@@ -303,6 +303,9 @@ func TestAdmitRunStart_PrunesDeadRows(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("list rows: %v", err)
+	}
 	want := []string{live, latest}
 	if fmt.Sprint(ids) != fmt.Sprint(want) {
 		t.Fatalf("rows = %v, want %v (the live run's and the newest)", ids, want)

@@ -264,7 +264,6 @@ func integrationToolDefinitions() []ToolDefinition {
 			if !a.GetTool().GetExpose() {
 				continue
 			}
-			m, a := m, a
 			defs = append(defs, ToolDefinition{
 				Name: manifest.ToolName(m, a),
 				Factory: func(f *ToolsFactory) Tool {
@@ -376,9 +375,38 @@ func (t *integrationTool) ParamSchema() *jsonschema.Schema {
 // RequiresPermission asks for approval exactly when the manifest says the
 // action changes external state, unless the confirm policy applies: its
 // approval card is that action's permission prompt, so the user is not asked
-// twice (integration_confirm.go).
-func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, _ ToolCall) (bool, error) {
-	return t.action.GetMutates() && !confirmsEveryCall(t.action), nil
+// twice (integration_confirm.go). A call that sets one of the tool's
+// file_write_params writes to the user's disk, so it is asked too, whatever
+// the action does elsewhere (save_attachment's rule).
+func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, call ToolCall) (bool, error) {
+	if t.action.GetMutates() && !confirmsEveryCall(t.action) {
+		return true, nil
+	}
+	return t.writesFile(call.Input), nil
+}
+
+// writesFile reports whether input sets one of the tool's file_write_params
+// to a non-blank string, after the same repair Run applies (including aliases).
+// If repair fails, ask for approval rather than assume the call cannot write.
+func (t *integrationTool) writesFile(input string) bool {
+	names := t.action.GetTool().GetFileWriteParams()
+	if len(names) == 0 || strings.TrimSpace(input) == "" {
+		return false
+	}
+	input, err := t.repairModelInput(input)
+	if err != nil {
+		return true
+	}
+	var params map[string]any
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return true
+	}
+	for _, n := range names {
+		if s, ok := params[n].(string); ok && strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // repairModelInput gives integration tools the same input repair every
@@ -449,6 +477,8 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		// The chat's owner's attachments, never the request identity's:
 		// ForChat reads the owner from the chat at call time.
 		Attachments: chatattach.ForChat(t.attachments, rc.ChatID),
+		// The chat's machine, for a param that names a file by path.
+		Files: integrationFiles(rc),
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {

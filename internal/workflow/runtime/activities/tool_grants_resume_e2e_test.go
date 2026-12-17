@@ -93,7 +93,8 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 		*db.Repo
 		store.ToolCallExtStore
 		catalogpin.Service
-	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo)}, chatID, chatID)
+		rowreads.Workflows
+	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo), rowreads.WorkflowsOf(repo)}, chatID, chatID)
 	require.Equal(t, "agent_loop", resume.NodeID, "the checkpoint run 1 wrote")
 	require.Equal(t, 1, resume.LoopIteration, "turn N+1's iteration")
 
@@ -250,7 +251,7 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 			return model, nil
 		},
 	}
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())})
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
 	RegisterAll(registry, deps)
 
 	stubbed := map[string]bool{"ActivityLoadWorkflow": true, "WorkflowStatus": true, "CallLLM": callLLMTurns > 0}

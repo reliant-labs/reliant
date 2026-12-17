@@ -48,7 +48,7 @@ func TestWorkflowOwnerUserID_RoundTrips(t *testing.T) {
 	chatID := seedChatForRun(t, repo, ctx, owner)
 
 	runID := uuid.New().String()
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID:           runID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",
@@ -81,7 +81,7 @@ func TestWorkflowOwnerUserID_NilIsAllowed(t *testing.T) {
 	chatID := seedChatForRun(t, repo, ctx, "user-"+uuid.New().String())
 
 	runID := uuid.New().String()
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID:           runID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",

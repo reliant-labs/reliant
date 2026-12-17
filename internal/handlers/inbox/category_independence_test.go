@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 type unavailableInboxPending struct{ Items }
@@ -60,7 +61,7 @@ func TestListInbox_PausedRunAfterSuccessIsNews(t *testing.T) {
 	f.runFiring(t, "paused-news-failure", "trg-paused-news", base, true)
 	f.runFiring(t, "paused-news-success", "trg-paused-news", base.Add(time.Hour), false)
 	f.launched(t, "paused-news-launch", "chat-paused-news", "trg-paused-news", base.Add(2*time.Hour), db.Paused())
-	require.NoError(t, f.repo.CreateStepExecution(f.ctx, &db.StepExecution{
+	require.NoError(t, store.InsertStepExecution(f.ctx, f.repo.ORM(), &db.StepExecution{
 		ID: "paused-news-step", WorkflowID: "chat-paused-news", StepID: "gate", ActivityName: "ExecuteRunStep",
 		ErrorMessage: ptr.Of("new failure"), CreatedAt: base.Add(2*time.Hour + time.Minute),
 	}))
