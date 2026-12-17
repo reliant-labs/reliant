@@ -48,9 +48,11 @@ export interface CommitTimelineCardProps {
   now: number;
   /** The list has more pages: the timeline draws only what is loaded. */
   partial?: boolean;
+  /** Additional Runs filters can exclude lanes from each gate. */
+  filtered?: boolean;
 }
 
-export function CommitTimelineCard({ runs, runHref, now, partial }: CommitTimelineCardProps) {
+export function CommitTimelineCard({ runs, runHref, now, partial, filtered }: CommitTimelineCardProps) {
   const timeline = commitTimeline(runs, now);
   if (timeline.groups.length === 0 && timeline.undated.length === 0) return null;
   const several = timeline.groups.length > 1;
@@ -74,10 +76,11 @@ export function CommitTimelineCard({ runs, runHref, now, partial }: CommitTimeli
         </span>
       </div>
       {timeline.groups.map((group) => (
-        <GateTimeline key={group.key} group={group} runHref={runHref} now={now} />
+        <GateTimeline key={group.key} group={group} runHref={runHref} now={now} incomplete={!!(filtered || partial || timeline.undated.length)} />
       ))}
-      {(partial || timeline.undated.length > 0) && (
+      {(filtered || partial || timeline.undated.length > 0) && (
         <div className="space-y-1 border-t border-border-subtle px-4 py-2 text-meta text-ink-muted">
+          {filtered && <p data-testid="tests-timeline-filtered">Filtered subset: only matching runs are drawn, not the complete gate. Clear lane, status, source, branch and environment filters to see every lane.</p>}
           {partial && <p data-testid="tests-timeline-partial">Only the runs loaded below are drawn: load more runs to complete the timeline.</p>}
           {timeline.undated.length > 0 && (
             <p data-testid="tests-timeline-undated">
@@ -90,7 +93,7 @@ export function CommitTimelineCard({ runs, runHref, now, partial }: CommitTimeli
   );
 }
 
-function GateTimeline({ group, runHref, now }: { group: TimelineGroup; runHref: (run: TestRun) => string; now: number }) {
+function GateTimeline({ group, runHref, now, incomplete }: { group: TimelineGroup; runHref: (run: TestRun) => string; now: number; incomplete: boolean }) {
   const parallel = group.spanMs > 0 ? group.sumWallMs / group.spanMs : null;
   const name = `${eventWords(group.event)} of ${shortSha(group.gitCommit)}`;
   return (
@@ -105,7 +108,7 @@ function GateTimeline({ group, runHref, now }: { group: TimelineGroup; runHref: 
         </p>
         <p className="text-meta text-ink-muted">started {formatWhen(group.startMs, now)}</p>
       </div>
-      <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-ui" data-testid="tests-timeline-summary">
+      {!incomplete && <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-ui" data-testid="tests-timeline-summary">
         <div className="flex gap-1.5">
           <dt className="text-ink-muted">Span</dt>
           <dd className="font-medium tabular-nums text-ink" data-testid="tests-timeline-span">
@@ -126,7 +129,7 @@ function GateTimeline({ group, runHref, now }: { group: TimelineGroup; runHref: 
             {group.lastRow.label}
           </dd>
         </div>
-      </dl>
+      </dl>}
       <div className={cn(GRID, "pb-1 text-meta text-ink-muted")} aria-hidden="true">
         <span>Lane</span>
         <span className="relative h-4">

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	forgeskills "github.com/reliant-labs/forge/pkg/skills"
+
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
@@ -506,20 +508,22 @@ func (t *skillTool) searchSkills(query string) (ToolResponse, error) {
 		return NewTextResponse("No skills available to search."), nil
 	}
 
-	// forge's scorer (skillscore.SearchSkills), so an agent here ranks skills
-	// as `reliant forge skill search` does.
-	entries := make([]skillscore.SearchEntry, len(t.skills))
+	// forge's own scorer (forgeskills.Search, the one `reliant forge skill
+	// search` calls), so an agent here ranks skills exactly as forge does.
+	entries := make([]forgeskills.SearchEntry, len(t.skills))
 	for i, def := range t.skills {
-		entries[i] = skillscore.SearchEntry{
+		entries[i] = forgeskills.SearchEntry{
 			Path:        def.SkillPath,
 			Name:        def.Name,
 			Description: def.Description,
 			Keywords:    def.Keywords,
 			Body:        def.Body,
-			Migration:   isForgeMigrationNote(def),
+		}
+		if isForgeMigrationNote(def) {
+			entries[i].Relevance = forgeSkillRelevanceMigration
 		}
 	}
-	results := skillscore.SearchSkills(entries, query)
+	results := forgeskills.Search(entries, query)
 
 	if len(results) == 0 {
 		return NewTextResponse(fmt.Sprintf("No skills found matching query: %s\n\nUse action='list' to see all available skills.", query)), nil
@@ -537,6 +541,10 @@ func (t *skillTool) searchSkills(query string) (ToolResponse, error) {
 
 	return NewTextResponse(sb.String()), nil
 }
+
+// forgeSkillRelevanceMigration is forge's relevance for a one-time migration
+// note (forgeskills.Skill.Relevance), which forgeskills.Search ranks last.
+const forgeSkillRelevanceMigration = "migration"
 
 // isForgeMigrationNote reports whether a skill is one of forge's one-time
 // migration notes, which search ranks after every live skill. forge marks

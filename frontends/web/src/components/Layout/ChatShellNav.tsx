@@ -2102,7 +2102,7 @@ export function ChatShellNav({
             group.groupId ? (
               <GroupMark className="size-4 [&>svg]:size-3" />
             ) : isProject ? (
-              <ProjectMark name={group.worktreeName} />
+              <ProjectMark name={group.worktreeName} id={group.projectId} />
             ) : (
               <GitBranch className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             )

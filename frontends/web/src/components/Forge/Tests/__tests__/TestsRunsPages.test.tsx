@@ -17,7 +17,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { forgeConsoleTestsRunsSearchSchema } from "@/routeSchemas";
 
 import { FIXTURE_COMMIT, FIXTURE_NOW, FIXTURE_PROJECT, fixtureTests, type FixtureTests, type TestsScenario } from "../fixtures";
-import { FIXTURE_PR_BRANCH, FIXTURE_PREVIEW_ENV_ID, FIXTURE_RUN_IDS } from "../runFlakeFixtures";
+import { FIXTURE_PR_BRANCH, FIXTURE_PR_COMMIT, FIXTURE_PREVIEW_ENV_ID, FIXTURE_RUN_IDS } from "../runFlakeFixtures";
 import { TestsRunPage, TestsRunView } from "../TestsRunPage";
 import { TestsRunsPage } from "../TestsRunsPage";
 import { renderRoutedPage, renderWithTests } from "./testsTestUtils";
@@ -181,6 +181,23 @@ describe("Tests › Runs: filters held in the URL", () => {
     const without = renderRuns("report", "?lane=unit");
     await waitFor(() => expect(without.container.querySelector('[data-testid="tests-runs-list"]')).not.toBeNull());
     expect(without.container.querySelector('[data-testid="tests-timeline"]')).toBeNull();
+  });
+
+  it.each([
+    [FIXTURE_COMMIT, "lane=unit", { lane: "unit" }],
+    [FIXTURE_PR_COMMIT, "status=failed", { outcome: "failed" }],
+    [FIXTURE_COMMIT, "source=ci", { source: "ci" }],
+    [FIXTURE_COMMIT, "branch=main", { branch: "main" }],
+    [FIXTURE_PR_COMMIT, "environment=pr-88", { environmentId: FIXTURE_PREVIEW_ENV_ID }],
+  ])("marks commit results narrowed by %s / %s as a subset, without a gate summary", async (commit, query, filters) => {
+    const { api } = renderRuns("report", `?commit=${commit}&${query}`);
+    const timeline = await screen.findByTestId("tests-timeline");
+    expect(lastRunsRequest(api).filters).toEqual({ gitCommit: commit, ...filters });
+    expect(within(timeline).getByTestId("tests-timeline-filtered")).toHaveTextContent("Filtered subset");
+    expect(within(timeline).queryByTestId("tests-timeline-summary")).not.toBeInTheDocument();
+    expect(within(timeline).queryByTestId("tests-timeline-span")).not.toBeInTheDocument();
+    expect(within(timeline).queryByTestId("tests-timeline-critical")).not.toBeInTheDocument();
+    expect(within(timeline).getAllByTestId(/^tests-timeline-row-/).length).toBeGreaterThan(0);
   });
 
   it("says when filters match nothing, and clears them", async () => {

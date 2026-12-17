@@ -174,7 +174,15 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
       ) : (
         <>
           {/* One commit's runs (a commit, or the commit a release was cut from): its gates lane by lane on a time axis. */}
-          {(search.commit || search.release) && <CommitTimelineCard runs={rows} runHref={(run) => runHref(run.runId)} now={now ?? Date.now()} partial={!!list.hasNextPage} />}
+          {(search.commit || search.release) && (
+            <CommitTimelineCard
+              runs={rows}
+              runHref={(run) => runHref(run.runId)}
+              now={now ?? Date.now()}
+              partial={!!list.hasNextPage}
+              filtered={!!(search.lane || search.status || search.source || search.branch || search.environment)}
+            />
+          )}
           <RunsTable
             rows={rows}
             envName={envName}

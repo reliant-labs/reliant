@@ -177,6 +177,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | `frontends/web/e2e/**` | nothing (Playwright is separate) |
 | `electron/**` | the electron lane |
 | `docs/**`, `**/*.md`, `.github/**`, `research/**`, lint config | nothing, unless a test names the file |
+| `ci/quarantine/**` (the flake quarantine) | nothing, unless a test names the file: an entry only adds to the `-skip` every gate's go test applies (`scripts/quarantine.sh`) |
 | `go.mod`, `go.sum`, `tools/tools.go` | **Go: full** (`go.mod`/`go.sum` also run forge-generate and docs-generate when a generator can see the change, above), unless the diff is a forge pin move alone (next row) |
 | a forge pin move alone: `go.mod`'s forge require, forge's `go.sum` lines, `forge.yaml`'s `forge_version`, and nothing else in those three files | Go: the packages that contain (or, under `-reach direct`, import) a forge package whose build changed between the two forge versions, and what names the files; forge-generate and docs-generate: full (below) |
 | `package.json`, lockfiles at the root | **web and electron: full** |

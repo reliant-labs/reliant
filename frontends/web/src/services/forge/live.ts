@@ -725,6 +725,16 @@ export interface LiveEnv {
    * is queued — the ordinary case. See LiveHold.
    */
   holds: LiveHold[];
+
+  /**
+   * The environments this one's releases come through first: its declared
+   * `delivery_policy.health_gate.after` (DeployLiveEnvironment.pipeline_after),
+   * whatever the gate's mode. The console orders environments by it
+   * (Console/envOrder.ts). Empty when none is declared, and from a control
+   * plane older than the field, which then lists environments by name.
+   * Optional only so older fixtures type-check; toLiveEnv always sets it.
+   */
+  pipelineAfter?: string[];
 }
 
 /** Declared by a render, and nothing promoted to it yet. A normal state. */
@@ -815,6 +825,7 @@ export function toLiveEnv(msg: DeployLiveEnvironment): LiveEnv | null {
     }),
 
     holds: (environment.holds ?? []).map(toLiveHold),
+    pipelineAfter: (msg.pipelineAfter ?? []).filter((name) => name !== ""),
   };
 }
 

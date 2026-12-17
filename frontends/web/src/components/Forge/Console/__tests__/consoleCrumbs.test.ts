@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { consoleCrumbs, groupedCrumbs, PAGE_SUBTITLES } from "../consoleCrumbs";
+import { consoleCrumbs, groupedCrumbs, PAGE_SUBTITLES, scopeRootLabel } from "../consoleCrumbs";
 import { OBS_NAV_VIEWS } from "../paths";
 
 const HUB = { open: { kind: "dashboard", dashKind: "release", key: "users" } as const, keys: ["users", "product", "acquisition"] };
@@ -61,5 +61,14 @@ describe("groupedCrumbs", () => {
 describe("PAGE_SUBTITLES", () => {
   it("has a plain line for every Observability view", () => {
     for (const view of OBS_NAV_VIEWS) expect(PAGE_SUBTITLES[view]).toBeTruthy();
+  });
+});
+
+describe("scopeRootLabel", () => {
+  it("names the scope as the sidebar does: the group, All projects only for all of them", () => {
+    expect(scopeRootLabel({ mode: "many", count: 4, lensName: "Storefront" })).toBe("Storefront");
+    expect(scopeRootLabel({ mode: "all", count: 4, lensName: null })).toBe("All projects");
+    // A choice of several with no name (or a group still loading) counts them.
+    expect(scopeRootLabel({ mode: "many", count: 4, lensName: null })).toBe("4 projects");
   });
 });

@@ -80,6 +80,7 @@ describe("CommitTimelineCard", () => {
     render(<CommitTimelineCard runs={all} runHref={runHref} now={FIXTURE_GATE_NOW} partial />);
     expect(screen.getByTestId("tests-timeline-partial")).toBeInTheDocument();
     expect(screen.getByTestId("tests-timeline-undated")).toHaveTextContent("1 run has no start time");
+    expect(screen.queryByTestId("tests-timeline-summary")).not.toBeInTheDocument();
   });
 
   it("draws two gates of one commit apart, and nothing without runs", () => {

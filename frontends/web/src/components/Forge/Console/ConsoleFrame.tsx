@@ -22,13 +22,15 @@ import { useMemo, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 
 import Link from "@/components/forge-ui/link";
+import { ProjectMarkScope } from "@/components/Layout/ProjectMark";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
+import { useScopeMarkPeers, useShellLensName } from "@/components/Layout/sidebar/shellProject";
 
 import { LearnLink } from "@/lib/learnLinks";
 import { useApps } from "@/hooks/apps-queries";
 
 import { appDisplayName } from "../Sample/sampleApp";
-import { consoleCrumbs, type Crumb } from "./consoleCrumbs";
+import { consoleCrumbs, scopeRootLabel, type Crumb } from "./consoleCrumbs";
 import { learnSectionOf } from "./consoleLearn";
 import { useConsoleNavExtras } from "./consoleNavExtras";
 import { useConsoleScopeBar } from "./consoleScopeBar";
@@ -71,6 +73,10 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   const blended = !!several && (severalModeOf(page) === "blended" || severalModeOf(page) === "self");
   // The host's scope levels (the app's breadcrumb zoom bar: consoleScopeBar.ts), else the console's own trail.
   const { bar: ScopeBar, actions: ScopeActions } = useConsoleScopeBar();
+  // The scope's one name (U14): the group's, as the sidebar and the facts say it.
+  const lensName = useShellLensName();
+  // The apps in scope, so their marks tell `shop` from `search` as the nav's do (Layout/ProjectMark.tsx).
+  const markPeers = useScopeMarkPeers();
 
   return (
     <div className="forge-ui forge-console flex h-full min-h-0 w-full flex-col" data-testid="forge-console-frame">
@@ -103,12 +109,12 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
             project={project}
             env={env}
             crumbs={crumbs}
-            across={across && several ? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`) : null}
+            across={across && several ? scopeRootLabel({ mode: several.mode, count: several.apps.length, lensName }) : null}
           />
         )}
       </ShellPageHeader>
       <PageMain className="relative min-h-0 flex-1 overflow-y-auto px-8 pb-12 pt-6 max-md:px-4 max-md:pt-4" data-testid="forge-console-page">
-        {children}
+        <ProjectMarkScope projects={markPeers}>{children}</ProjectMarkScope>
       </PageMain>
     </div>
   );

@@ -14,7 +14,8 @@
 // the settings and presets (settings.go, presets.go), the tool-call rows
 // (tool_calls.go), a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
-// and the question by id (questions.go).
+// the question by id (questions.go), and the machine registry: the daemons
+// rows and their attachment leases, writes included (daemons.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -40,11 +41,13 @@ var ErrNoDatabase = errors.New("rowreads: no database")
 // Reads is the by-id row reads over one database handle. The zero value reads
 // nothing.
 type Reads struct {
-	daemons   store.DaemonExtStore
-	repos     store.RepoExtStore
-	threads   store.ThreadExtStore
-	projects  store.ProjectExtStore
-	worktrees store.WorktreeExtStore
+	daemons store.DaemonExtStore
+	// attachments serves the daemons' attachment leases (daemons.go).
+	attachments store.DaemonAttachmentExtStore
+	repos       store.RepoExtStore
+	threads     store.ThreadExtStore
+	projects    store.ProjectExtStore
+	worktrees   store.WorktreeExtStore
 	// forgeApps serves the forge apps recorded in a project's repos (repos.go).
 	forgeApps store.RepoForgeAppExtStore
 	// triggerEvents serves the trigger_events ledger rows (trigger_events.go).
@@ -79,7 +82,8 @@ func New(db orm.Context) Reads {
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
-		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db)}
+		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
+		attachments: store.NewDaemonAttachmentExtStore(db)}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that
@@ -167,6 +171,9 @@ type Repo struct {
 	*db.Repo
 	Reads
 	Drafts
+	// Workflows are the workflow rows, their checkpoints and the workflow
+	// writes that announce a chat's activity (workflows.go).
+	Workflows
 	catalogreads.Catalog
 }
 
@@ -181,5 +188,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

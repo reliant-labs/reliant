@@ -210,7 +210,7 @@ export function NewChatScopeChip({
               open && "border-border bg-foreground/5",
             )}
           >
-            {scope.kind === "group" ? <GroupMark /> : <ProjectMark name={name} />}
+            {scope.kind === "group" ? <GroupMark /> : <ProjectMark name={name} id={currentProject?.id} />}
             <span className="font-normal text-muted-foreground">{kindLabel}</span>
             <span className="max-w-[180px] truncate">{name}</span>
             <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
@@ -301,7 +301,7 @@ export function NewChatScopeChip({
                     className={cn(ROW, "h-8", on && "bg-foreground/5")}
                   >
                     <RadioDot on={on} />
-                    <ProjectMark name={project.name} />
+                    <ProjectMark name={project.name} id={project.id} />
                     <span className="min-w-0 flex-1 truncate">{project.name}</span>
                     <LabelText label={label} testId={`scope-project-label-${project.id}`} />
                   </button>
