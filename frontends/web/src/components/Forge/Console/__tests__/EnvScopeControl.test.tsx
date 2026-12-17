@@ -32,12 +32,25 @@ describe("EnvScopeControl", () => {
     const segments = within(screen.getByTestId("env-scope"))
       .getAllByRole("button")
       .filter((button) => button.dataset.testid !== "env-scope-all");
-    expect(segments.map((button) => button.textContent)).toEqual(["dev", "e2e", "staging", "prod"]);
+    expect(segments.map((button) => button.textContent)).toEqual(["dev", "e2e", "prod", "staging"]);
     expect(screen.getByTestId("env-scope-prod")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("env-scope-dev")).toHaveAttribute("aria-pressed", "false");
     const select = screen.getByTestId<HTMLSelectElement>("env-scope-select");
     expect(select.value).toBe("prod");
-    expect([...select.options].map((option) => option.value)).toEqual(["dev", "e2e", "staging", "prod", "all"]);
+    expect([...select.options].map((option) => option.value)).toEqual(["dev", "e2e", "prod", "staging", "all"]);
+  });
+
+  it("follows a release pipeline its options declare", () => {
+    const given = [
+      { name: "prod", recorded: true, after: ["staging"] },
+      { name: "dev", recorded: true },
+      { name: "staging", recorded: true, after: ["dev"] },
+      { name: "demo", recorded: true },
+    ];
+    render(<EnvScopeControl value="staging" long={given} previews={[]} onChange={vi.fn()} />);
+    const select = screen.getByTestId<HTMLSelectElement>("env-scope-select");
+    expect([...select.options].map((option) => option.value)).toEqual(["dev", "staging", "prod", "demo", "all"]);
+    expect(select.value).toBe("staging");
   });
 
   it("lets a host's explicit order lead", () => {

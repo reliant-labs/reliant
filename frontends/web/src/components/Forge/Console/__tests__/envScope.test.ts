@@ -54,7 +54,7 @@ function env(name: string, overrides: Partial<RosterEnv> = {}, kind: LiveEnv["ki
 }
 
 describe("scopeOptions", () => {
-  it("lists the pipeline dev → e2e → staging → prod, then the rest by name; previews in the menu", () => {
+  it("lists the long-lived environments by name, a declared-only one too; previews in the menu", () => {
     const { long, previews } = scopeOptions([
       env("dev", {}, "local"),
       env("pr-9", {}, "preview"),
@@ -64,7 +64,7 @@ describe("scopeOptions", () => {
       env("pr-10", {}, "preview"),
       env("staging"),
     ]);
-    expect(long.map((option) => option.name)).toEqual(["dev", "e2e", "staging", "prod", "staging-new"]);
+    expect(long.map((option) => option.name)).toEqual(["dev", "e2e", "prod", "staging", "staging-new"]);
     expect(long.find((option) => option.name === "staging-new")?.recorded).toBe(false);
     expect(previews.map((option) => option.name)).toEqual(["pr-10", "pr-9"]);
   });
@@ -75,7 +75,7 @@ describe("scopeOptions", () => {
       env("qa"),
       env("prod"),
     ]);
-    expect(long.map((option) => option.name)).toEqual(["qa", "prod", "scratch"]);
+    expect(long.map((option) => option.name)).toEqual(["prod", "qa", "scratch"]);
     expect(long.find((option) => option.name === "scratch")?.ephemeral).toBe(true);
   });
 });

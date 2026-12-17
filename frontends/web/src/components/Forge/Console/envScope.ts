@@ -73,13 +73,19 @@ export interface ScopeOption {
   recorded: boolean;
   /** Declared short-lived (forge's `ephemeral` lifecycle): it sorts after the long-lived ones (envOrder.ts). */
   ephemeral?: boolean;
+  /**
+   * The environments its releases come through first, when a release
+   * pipeline is declared (envOrder.ts). The roster carries no declaration
+   * yet, so nothing sets it today and the order is alphabetical.
+   */
+  after?: readonly string[];
 }
 
 /**
  * The scope control's choices: the long-lived environments in the segment,
- * in the console's environment order (envOrder.ts: dev → staging → prod,
- * then the rest, a declared-ephemeral one last), and previews collapsed into
- * one menu, because there can be dozens and each lives for one pull request.
+ * in the console's environment order (envOrder.ts: a declared release
+ * pipeline first, then by name, a declared-ephemeral one last), and previews
+ * collapsed into one menu, because there can be dozens and each lives for one pull request.
  */
 export function scopeOptions(envs: readonly RosterEnv[]): { long: ScopeOption[]; previews: ScopeOption[] } {
   const long = orderEnvsBy(

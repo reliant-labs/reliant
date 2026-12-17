@@ -3,33 +3,30 @@
 /**
  * THE ENVIRONMENT ORDER: one order for every place the console lists
  * environments — the top bar's scope switch, env strips, grids, matrices and
- * pickers — so a reader scanning for prod finds it in the same place on every
+ * pickers — so a reader scanning for one finds it in the same place on every
  * page.
  *
- *   1. The promotion pipeline, in `PIPELINE_ORDER`: dev → qa/e2e → staging →
- *      preprod → canary → prod. It reads left to right as a release travels.
+ * Users name environments whatever they like, so no name means anything here:
+ *
+ *   1. Environments in a DECLARED release pipeline, in its order: each key's
+ *      `after` names the environments its releases come through first
+ *      (forge's `delivery_policy.health_gate.after` is one such declaration).
+ *      The graph is walked topologically; environments ready at the same step
+ *      go by name, and the members of a cycle follow by name.
  *   2. Every other long-lived environment, by name.
  *   3. Ephemeral and preview environments, by name: there can be dozens, and
  *      each lives for one pull request.
  *
- * Prod-first instead is a one-line change: reverse `PIPELINE_ORDER`.
+ * With nothing declared this is alphabetical, previews last.
  */
-
-/** The promotion pipeline's stages, in the order the console lists them; names sharing a stage sort by name. */
-export const PIPELINE_ORDER: readonly (readonly string[])[] = [["dev"], ["qa", "e2e"], ["staging"], ["preprod"], ["canary"], ["prod"]];
-
-/** Common spellings of the pipeline's stages, ranked as the stage. */
-const ALIASES: Readonly<Record<string, string>> = {
-  development: "dev",
-  stage: "staging",
-  production: "prod",
-};
 
 /** What the order reads of one environment. */
 export interface EnvOrderKey {
   name: string;
   /** A preview or other short-lived environment: it sorts after every long-lived one. */
   ephemeral?: boolean;
+  /** The environments this one's releases come through first, as declared. Names not being ordered are ignored. */
+  after?: readonly string[];
 }
 
 export interface EnvOrderOptions {
@@ -40,28 +37,62 @@ export interface EnvOrderOptions {
   lead?: readonly string[];
 }
 
-function rank({ name, ephemeral }: EnvOrderKey, lead: readonly string[]): [number, number] {
-  const led = lead.indexOf(name);
-  if (led >= 0) return [0, led];
-  if (ephemeral) return [3, 0];
-  const key = name.toLowerCase();
-  const stage = PIPELINE_ORDER.findIndex((names) => names.includes(ALIASES[key] ?? key));
-  return stage >= 0 ? [1, stage] : [2, 0];
-}
+const byName = (a: string, b: string) => a.localeCompare(b);
 
-/** The console's environment order as a comparator (`Array.prototype.sort`). */
-export function compareEnvs(a: EnvOrderKey, b: EnvOrderKey, { lead = [] }: EnvOrderOptions = {}): number {
-  const [groupA, indexA] = rank(a, lead);
-  const [groupB, indexB] = rank(b, lead);
-  return groupA - groupB || indexA - indexB || a.name.localeCompare(b.name);
+/** Long-lived names in pipeline order: the declared graph's members first, then the rest by name. */
+function pipelineOrder(keys: readonly EnvOrderKey[]): string[] {
+  const names = new Set(keys.map((key) => key.name));
+  const next = new Map<string, Set<string>>();
+  const inbound = new Map<string, number>();
+  const member = new Set<string>();
+  for (const key of keys) {
+    for (const from of key.after ?? []) {
+      if (from === key.name || !names.has(from)) continue;
+      const out = next.get(from) ?? new Set<string>();
+      if (out.has(key.name)) continue;
+      next.set(from, out.add(key.name));
+      inbound.set(key.name, (inbound.get(key.name) ?? 0) + 1);
+      member.add(from).add(key.name);
+    }
+  }
+
+  const ordered: string[] = [];
+  const ready = [...member].filter((name) => !inbound.get(name));
+  while (ready.length > 0) {
+    ready.sort(byName);
+    const name = ready.shift()!;
+    ordered.push(name);
+    for (const to of next.get(name) ?? []) {
+      const left = (inbound.get(to) ?? 0) - 1;
+      inbound.set(to, left);
+      if (left === 0) ready.push(to);
+    }
+  }
+  const cyclic = [...member].filter((name) => !ordered.includes(name)).sort(byName);
+  const undeclared = [...names].filter((name) => !member.has(name)).sort(byName);
+  return [...ordered, ...cyclic, ...undeclared];
 }
 
 /** `items` in the console's environment order, read through `keyOf`. A new array; `items` is untouched. */
-export function orderEnvsBy<T>(items: readonly T[], keyOf: (item: T) => EnvOrderKey, options?: EnvOrderOptions): T[] {
-  return [...items].sort((a, b) => compareEnvs(keyOf(a), keyOf(b), options));
+export function orderEnvsBy<T>(items: readonly T[], keyOf: (item: T) => EnvOrderKey, { lead = [] }: EnvOrderOptions = {}): T[] {
+  const keyed = items.map((item) => ({ item, key: keyOf(item) }));
+  const rest = keyed.filter(({ key }) => !lead.includes(key.name)).map(({ key }) => key);
+  const names = [
+    ...lead,
+    ...pipelineOrder(rest.filter((key) => !key.ephemeral)),
+    ...rest.filter((key) => key.ephemeral).map((key) => key.name).sort(byName),
+  ];
+  const rank = new Map<string, number>();
+  for (const name of names) if (!rank.has(name)) rank.set(name, rank.size);
+  return keyed
+    .sort((a, b) => (rank.get(a.key.name) ?? 0) - (rank.get(b.key.name) ?? 0))
+    .map(({ item }) => item);
 }
 
-/** Environment names in the console's order. Names alone carry no lifecycle, so none is taken as ephemeral. */
-export function orderEnvs(names: readonly string[], options?: EnvOrderOptions): string[] {
-  return orderEnvsBy(names, (name) => ({ name }), options);
+/** Environment names in the console's order; `after` maps a name to its declared pipeline predecessors, when known. */
+export function orderEnvs(
+  names: readonly string[],
+  { after = {}, ...options }: EnvOrderOptions & { after?: Readonly<Record<string, readonly string[]>> } = {}
+): string[] {
+  return orderEnvsBy(names, (name) => ({ name, after: after[name] }), options);
 }
