@@ -50,6 +50,10 @@ import (
 // project, and a call to a project runs in its branch workspace when it has
 // one.
 //
+// A branch workspace whose directory went missing is recreated where it was,
+// from its branch, before a call runs there; one that cannot be is reported,
+// never replaced with a main checkout for an edit (chat_branch_repair.go).
+//
 // Only calls that name their project are routed by it, so a shell command
 // cannot make a branch: one run in the folder runs wherever the folder's
 // link for that project points, which is why the prompt tells the model to
@@ -300,7 +304,46 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 	}
 	logging.InfoContext(ctx, "[ChatBranches] Made the group chat's branch workspace of a project on its first edit",
 		"chatID", chatID, "projectID", target.project.ID, "worktreeID", wt.ID, "branch", wt.Branch, "path", wt.Path)
+	if target.primary {
+		a.announceChatWorktree(ctx, tec.chat, wt)
+	}
 	return wt, chatBranchMadeNote(target, wt), nil
+}
+
+// chatUserUpdater writes a user update and, once it commits, sends it to the
+// user's clients. rowreads.Repo has it (db.Repo's CreateUserUpdate).
+type chatUserUpdater interface {
+	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
+}
+
+// announceChatWorktree tells the chat owner's clients that the chat's
+// worktree (chats.worktree_id) is now wt, bound mid-run: the
+// CHAT_CONFIG_CHANGED with `worktree_id` that a chat's other moves send
+// (MoveChatToProject), so an open chat's header and file tree follow it
+// without a reload. Best effort, as every chat announcement is: the row is
+// bound either way, and a reload reads it.
+func (a *ExecuteToolsActivity) announceChatWorktree(ctx context.Context, chat *db.Chat, wt *db.Worktree) {
+	updates, ok := a.repo.(chatUserUpdater)
+	if !ok || chat == nil || wt == nil || chat.UserID == "" {
+		return
+	}
+	data, err := json.Marshal(map[string]string{"chat_id": chat.ID, "worktree_id": wt.ID})
+	if err != nil {
+		return
+	}
+	projectID, worktreeID, chatID := chat.ProjectID, wt.ID, chat.ID
+	if err := updates.CreateUserUpdate(ctx, &db.UserUpdate{
+		UserID:     chat.UserID,
+		ProjectID:  &projectID,
+		WorktreeID: &worktreeID,
+		ChatID:     &chatID,
+		UpdateType: db.UserUpdateChatConfigChanged,
+		EntityType: db.EntityTypeChat,
+		EntityID:   chat.ID,
+		Data:       data,
+	}); err != nil {
+		logging.WarnContext(ctx, "[ChatBranches] Could not announce the chat's new worktree", "chatID", chat.ID, "worktreeID", wt.ID, "error", err)
+	}
 }
 
 // createChatBranch makes the workspace req describes, settled ACTIVE. A
@@ -439,7 +482,12 @@ func (a *ExecuteToolsActivity) bindCreatedWorktree(ctx context.Context, tec *too
 		logging.WarnContext(ctx, "[ChatBranches] Could not read the worktree the worktree tool created", "chatID", tec.chat.ID, "name", name, "error", err)
 		return result
 	}
-	_, stale := a.chatBranchBinding(ctx, tec.chat, *target)
+	current, stale := a.chatBranchBinding(ctx, tec.chat, *target)
+	if current != nil && batchBranchRepairsFrom(ctx).lostReason(current.ID) != "" {
+		// Its directory is gone and could not be recreated this batch
+		// (chat_branch_repair.go): the new worktree replaces it.
+		stale = current.ID
+	}
 	bound, err := a.branches.BindChatBranch(ctx, tec.chat.ID, target.project.ID, wt.ID, stale)
 	var note string
 	switch {
@@ -450,6 +498,7 @@ func (a *ExecuteToolsActivity) bindCreatedWorktree(ctx context.Context, tec *too
 		if target.primary {
 			id := wt.ID
 			tec.chat.WorktreeID = &id
+			a.announceChatWorktree(ctx, tec.chat, wt)
 		}
 		note = fmt.Sprintf("[Branch workspace] %q is now this chat's branch workspace of %q (branch `%s`): the chat works on branches, one per project. "+
 			"Its calls to %q run there, the group folder links it in place of the project's main checkout, and the first edit in each other project makes that project's branch workspace with the same branch name.\n\n",
