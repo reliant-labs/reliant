@@ -995,9 +995,8 @@ export function AttentionRow({
 }) {
   const suspect = suspectOf(item, envs);
   const target = rollback?.targets.get(item.envName);
-  // Two lines in one cell: what is wrong, then where (its app, its
-  // environment) and why. The title gets the whole row bar the actions, so a
-  // narrow card truncates the detail, never the title, and never overflows.
+  // The subject, then where (its app, its environment) and why. Metadata
+  // wraps within the cell, independently of the viewport and action widths.
   const where = tag || showEnv || item.detail || suspect;
   return (
     <tr
@@ -1019,16 +1018,16 @@ export function AttentionRow({
           <span className="font-medium">{item.subject}</span> {item.what}
         </Link>
         {where && (
-          <div className="mt-1 flex min-w-0 items-center gap-2 text-meta text-ink-muted">
-            {tag}
-            {showEnv && <Tag>{item.envName}</Tag>}
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-meta text-ink-muted">
+            {tag && <span className="inline-flex min-w-0 max-w-full [&>*]:max-w-full">{tag}</span>}
+            {showEnv && <Tag className="min-w-0 max-w-full" title={item.envName}><span className="truncate">{item.envName}</span></Tag>}
             {item.detail && (
               <span className="min-w-0 truncate" title={item.detail}>
                 {item.detail}
               </span>
             )}
             {suspect && (
-              <span className="shrink-0 whitespace-nowrap" data-testid={`attention-suspect-${testKey}`}>
+              <span className="min-w-0 max-w-full break-words" data-testid={`attention-suspect-${testKey}`}>
                 started {formatAge(suspect.afterMs)} after{" "}
                 <Link href={releaseHref(suspect.release, { tab: "health", env: item.envName })} className={INK_LINK} title={`${suspect.release}: its health before and after`}>
                   {shortVersion(suspect.release)}

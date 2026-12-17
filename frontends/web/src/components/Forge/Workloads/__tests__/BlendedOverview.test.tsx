@@ -77,7 +77,7 @@ vi.mock("../blend/overviewProbes", async () => {
     detail: "since 5m",
     workload: kind === "alert" ? null : subject,
   });
-  const envs = (app: string, release: string) => [{ id: `${app}-prod`, name: "prod", release, promotedBy: "", preview: false, placed: true, declared: [] }];
+  const envs = (app: string, release: string) => [{ id: `${app}-prod`, name: "prod", release, promotedAt: new Date(Date.now() - 60_000).toISOString(), promotedBy: "", preview: false, placed: true, declared: [] }];
   const attention = (app: string, items: unknown[], release: string, previous: string) => ({
     items,
     envs: envs(app, release),
@@ -209,6 +209,27 @@ describe("the blended Overview", () => {
     // Each app's Tests rows, under its tag.
     expect(within(list).getByTestId("overview-attention-tests-shop")).toHaveTextContent("shop flaky test");
     expect(screen.getByTestId("overview-header")).toHaveTextContent("3 need attention");
+  });
+
+  it("contains metadata in a narrow card with app, environment, suspect and rollback", async () => {
+    renderAt("/forge/p/shop?env=all");
+    const row = await screen.findByTestId("attention-blog-w-worker");
+    const card = screen.getByTestId("overview-attention");
+    card.style.width = "280px";
+    const tag = within(row).getByTestId("app-tag-blog");
+    const suspect = within(row).getByTestId("attention-suspect-blog-w-worker");
+    const metadata = suspect.parentElement!;
+    // JSDOM has no layout: assert the width-independent containment contract,
+    // not fabricated bounding boxes. Each item may occupy its own wrapped line.
+    expect(metadata).toHaveClass("flex-wrap", "min-w-0");
+    expect(tag.parentElement).toHaveClass("min-w-0", "max-w-full", "[&>*]:max-w-full");
+    expect(within(metadata).getByTitle("prod")).toHaveClass("min-w-0", "max-w-full");
+    expect(suspect).toHaveClass("min-w-0", "max-w-full", "break-words");
+    expect(suspect).not.toHaveClass("whitespace-nowrap", "shrink-0");
+    expect(within(suspect).getByRole("link", { name: "v2.0.0" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Ask Reliant about worker in blog" })).toBeInTheDocument();
+    await userEvent.click(within(row).getByTestId("attention-rollback-blog-w-worker"));
+    expect(spies.rollback.blog).toHaveBeenCalledWith({ env: "prod", current: "v2.0.0", previous: "v1.9.0" });
   });
 
   it("rolls each row back through its own app's targets and promote flow", async () => {
