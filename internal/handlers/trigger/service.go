@@ -54,6 +54,10 @@ type Deps struct {
 	// TriggerWrites inserts and replaces a trigger's definition (the
 	// generated TriggerWritesExtStore).
 	TriggerWrites TriggerWrites
+	// Carries reads and resets an activation's carry (Workflow.carry; the
+	// generated WorkflowCarryExtStore). Nil answers its rpcs Unavailable.
+	// forge:optional-dep
+	Carries ActivationCarries
 	// Projects reads a project the caller may write (owner and org decided
 	// together: projectaccess).
 	Projects projectaccess.Service

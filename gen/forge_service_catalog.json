@@ -645,6 +645,7 @@
         "MergeQueue",
         "Messagewrite",
         "NATSConn",
+        "ORM",
         "OrgMoves",
         "OrgPolicyResolver",
         "OrgPolicyWatcher",
@@ -695,6 +696,8 @@
         "WorkflowCatalogpin",
         "WorkflowCheckSyncer",
         "WorkflowEventRelay",
+        "Workflowcarry",
+        "WorkflowcarryPgcarry",
         "Workflowdrafts",
         "WriteLedgerPrune",
         "WriteLedgerStore"
@@ -63683,6 +63686,12 @@
               "Name": "nodes_truncated",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "carry",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.RunCarry"
             }
           ],
           "InterruptRunRequest": [
@@ -64022,6 +64031,11 @@
             {
               "name": "nodes_truncated",
               "kind": "bool"
+            },
+            {
+              "name": "carry",
+              "kind": "message",
+              "type_name": "reliant.v1.RunCarry"
             }
           ],
           "reliant.v1.InputMessage": [
@@ -64353,6 +64367,43 @@
               "type_name": "reliant.v1.RunOutcome"
             }
           ],
+          "reliant.v1.RunCarry": [
+            {
+              "name": "trigger_id",
+              "kind": "string"
+            },
+            {
+              "name": "carry_in",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "revision_in",
+              "kind": "int64"
+            },
+            {
+              "name": "carry_out",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "outcome",
+              "kind": "string"
+            },
+            {
+              "name": "revision_out",
+              "kind": "int64"
+            },
+            {
+              "name": "note",
+              "kind": "string"
+            },
+            {
+              "name": "saved_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.RunNodeExecution": [
             {
               "name": "id",
@@ -64563,6 +64614,7 @@
           "reliant.v1.ResumeRunRequest": "reliant/v1/run.proto",
           "reliant.v1.ResumeRunResponse": "reliant/v1/run.proto",
           "reliant.v1.Run": "reliant/v1/run.proto",
+          "reliant.v1.RunCarry": "reliant/v1/run.proto",
           "reliant.v1.RunNodeExecution": "reliant/v1/run.proto",
           "reliant.v1.SignalRunRequest": "reliant/v1/run.proto",
           "reliant.v1.SignalRunResponse": "reliant/v1/run.proto",
@@ -77962,6 +78014,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.TriggerService/GetActivationCarry",
+          "name": "GetActivationCarry",
+          "input": "reliant.v1.GetActivationCarryRequest",
+          "output": "reliant.v1.GetActivationCarryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.TriggerService/GetLaunchEvent",
           "name": "GetLaunchEvent",
           "input": "reliant.v1.GetLaunchEventRequest",
@@ -78019,6 +78081,16 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.TriggerService/ResetActivationCarry",
+          "name": "ResetActivationCarry",
+          "input": "reliant.v1.ResetActivationCarryRequest",
+          "output": "reliant.v1.ResetActivationCarryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
           "auth_required": true
         },
         {
@@ -78258,6 +78330,53 @@
               "Mutating": false
             },
             "Description": "ListTriggerEvents returns a trigger's firings, newest first, paged by a\nkeyset cursor. Each launched firing carries the state of the run it started."
+          },
+          {
+            "Name": "GetActivationCarry",
+            "InputType": "GetActivationCarryRequest",
+            "OutputType": "GetActivationCarryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetActivationCarryRequest",
+            "OutputTypeFQ": "reliant.v1.GetActivationCarryResponse",
+            "InputProtoFile": "reliant/v1/trigger.proto",
+            "OutputProtoFile": "reliant/v1/trigger.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetActivationCarry returns what an owned trigger's runs carry from one\nrun to the next (Workflow.carry): the values its last run saved. A\nperson's read: an agent is refused."
+          },
+          {
+            "Name": "ResetActivationCarry",
+            "InputType": "ResetActivationCarryRequest",
+            "OutputType": "ResetActivationCarryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ResetActivationCarryRequest",
+            "OutputTypeFQ": "reliant.v1.ResetActivationCarryResponse",
+            "InputProtoFile": "reliant/v1/trigger.proto",
+            "OutputProtoFile": "reliant/v1/trigger.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "reset_carry",
+              "TargetKind": "trigger",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ResetActivationCarry empties an owned trigger's carry at the revision\nread, so its next run starts with no `previous`. A person's act: an\nagent is refused. Recorded in the trigger's configuration history."
           },
           {
             "Name": "GetLaunchEvent",
@@ -78670,6 +78789,21 @@
               "IsOptional": false
             }
           ],
+          "GetActivationCarryRequest": [
+            {
+              "Name": "trigger_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetActivationCarryResponse": [
+            {
+              "Name": "carry",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ActivationCarry"
+            }
+          ],
           "GetLaunchEventRequest": [
             {
               "Name": "chat_id",
@@ -78821,6 +78955,26 @@
               "IsOptional": false
             }
           ],
+          "ResetActivationCarryRequest": [
+            {
+              "Name": "trigger_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_revision",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "ResetActivationCarryResponse": [
+            {
+              "Name": "carry",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ActivationCarry"
+            }
+          ],
           "ResolveTriggerSendersRequest": [
             {
               "Name": "integration",
@@ -78923,6 +79077,52 @@
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.ActivationCarry": [
+            {
+              "name": "trigger_id",
+              "kind": "string"
+            },
+            {
+              "name": "values",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "revision",
+              "kind": "int64"
+            },
+            {
+              "name": "carry_version",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "run_status",
+              "kind": "string"
+            },
+            {
+              "name": "finished_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "reset_by",
+              "kind": "string"
+            },
+            {
+              "name": "reset_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.AutomationDraft": [
             {
               "name": "definition",
@@ -79156,6 +79356,22 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GetActivationCarryRequest": [
+            {
+              "name": "trigger_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetActivationCarryResponse": [
+            {
+              "name": "carry",
+              "kind": "message",
+              "type_name": "reliant.v1.ActivationCarry"
+            }
+          ],
           "reliant.v1.GetLaunchEventRequest": [
             {
               "name": "chat_id",
@@ -79369,6 +79585,26 @@
               "name": "payload",
               "kind": "message",
               "type_name": "google.protobuf.Struct"
+            }
+          ],
+          "reliant.v1.ResetActivationCarryRequest": [
+            {
+              "name": "trigger_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "expected_revision",
+              "kind": "int64"
+            }
+          ],
+          "reliant.v1.ResetActivationCarryResponse": [
+            {
+              "name": "carry",
+              "kind": "message",
+              "type_name": "reliant.v1.ActivationCarry"
             }
           ],
           "reliant.v1.ResolveTriggerSendersRequest": [
@@ -80321,6 +80557,7 @@
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.ActivationCarry": "reliant/v1/run.proto",
           "reliant.v1.AutomationDraft": "reliant/v1/trigger.proto",
           "reliant.v1.CreateTriggerRequest": "reliant/v1/trigger.proto",
           "reliant.v1.CreateTriggerResponse": "reliant/v1/trigger.proto",
@@ -80334,6 +80571,8 @@
           "reliant.v1.EnableWorkflowResponse": "reliant/v1/trigger.proto",
           "reliant.v1.FireTriggerRequest": "reliant/v1/trigger.proto",
           "reliant.v1.FireTriggerResponse": "reliant/v1/trigger.proto",
+          "reliant.v1.GetActivationCarryRequest": "reliant/v1/trigger.proto",
+          "reliant.v1.GetActivationCarryResponse": "reliant/v1/trigger.proto",
           "reliant.v1.GetLaunchEventRequest": "reliant/v1/trigger.proto",
           "reliant.v1.GetLaunchEventResponse": "reliant/v1/trigger.proto",
           "reliant.v1.GetTriggerRequest": "reliant/v1/trigger.proto",
@@ -80350,6 +80589,8 @@
           "reliant.v1.RecordDueSource": "reliant/v1/trigger.proto",
           "reliant.v1.ReplayCandidate": "reliant/v1/trigger.proto",
           "reliant.v1.ReplayEvent": "reliant/v1/chat.proto",
+          "reliant.v1.ResetActivationCarryRequest": "reliant/v1/trigger.proto",
+          "reliant.v1.ResetActivationCarryResponse": "reliant/v1/trigger.proto",
           "reliant.v1.ResolveTriggerSendersRequest": "reliant/v1/trigger.proto",
           "reliant.v1.ResolveTriggerSendersResponse": "reliant/v1/trigger.proto",
           "reliant.v1.ResolvedTriggerSender": "reliant/v1/trigger.proto",
@@ -85621,6 +85862,16 @@
               "name": "approval",
               "kind": "message",
               "type_name": "reliant.v1.WorkflowApprovalPolicy"
+            },
+            {
+              "name": "carry",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "string"
+            },
+            {
+              "name": "carry_version",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowApprovalPolicy": [
@@ -92350,6 +92601,80 @@
       "implementation_candidates": []
     },
     {
+      "id": "Workflowcarry",
+      "name": "Workflowcarry",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/workflowcarry.Service",
+      "source": {
+        "path": "internal/workflowcarry/activities.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcarry.MockService",
+          "source": {
+            "path": "internal/workflowcarry/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcarry.activities",
+          "source": {
+            "path": "internal/workflowcarry/activities.go",
+            "symbol": "activities"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcarry.forgeMiddlewareService",
+          "source": {
+            "path": "internal/workflowcarry/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "WorkflowcarryPgcarry",
+      "name": "WorkflowcarryPgcarry",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry.Service",
+      "source": {
+        "path": "internal/workflowcarry/pgcarry/pgcarry.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry.MockService",
+          "source": {
+            "path": "internal/workflowcarry/pgcarry/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry.forgeMiddlewareService",
+          "source": {
+            "path": "internal/workflowcarry/pgcarry/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry.pgStore",
+          "source": {
+            "path": "internal/workflowcarry/pgcarry/pgcarry.go",
+            "symbol": "pgStore"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Workflowcatalog",
       "name": "Workflowcatalog",
       "kind": "component",
@@ -96239,6 +96564,17 @@
     },
     {
       "consumer": "Run",
+      "field": "CarryRuns",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/run.CarryRuns",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Run",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.ChatRows",
       "methods": [],
@@ -97125,6 +97461,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Carries",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcarry.Service",
+      "methods": [],
+      "candidates": [
+        "Workflowcarry"
+      ],
+      "providers": [
+        "Workflowcarry"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "CatalogPins",
       "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
       "methods": [],
@@ -97559,6 +97908,17 @@
       ],
       "providers": [
         "CredentialsAutomationtokens"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
+      "field": "Carries",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.ActivationCarries",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -98686,6 +99046,32 @@
       ],
       "providers": [
         "QueuedDeliverer"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Workflowcarry",
+      "field": "Store",
+      "interface": "github.com/reliant-labs/reliant/internal/workflowcarry.Store",
+      "methods": [],
+      "candidates": [
+        "WorkflowcarryPgcarry"
+      ],
+      "providers": [
+        "WorkflowcarryPgcarry"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowcarryPgcarry",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },

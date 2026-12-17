@@ -272,6 +272,7 @@ func populateCELNamespaces() {
 		{"thread", "Current thread context (token_count, message_count)"},
 		{"failure", "What failed, inside a workflow's on_failure and finally handlers only (failure.node_id, failure.node_path, failure.error, failure.error_code, failure.attempt; in finally every key is empty unless run.status is 'failed'). Undeclared everywhere else"},
 		{"run", "How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else"},
+		{"previous", "What the activation's previous run saved with the workflow's carry: (previous.carry.<key>, previous.run_id, previous.status, previous.finished_at, previous.revision). Declared only in a workflow that declares carry; every field may be absent (a first run, a reset, a chat run), so guard reads: previous.?carry.?key.orValue(...)"},
 	}
 
 	for _, dn := range dynamicNamespaces {
