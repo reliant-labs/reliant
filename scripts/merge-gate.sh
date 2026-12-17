@@ -56,8 +56,10 @@
 #              fails it (-test-budget auto). Each Go package it selects
 #              that scripts/go-test-budgets.txt lists runs in a step of its
 #              own under that -timeout, the rest under 5m. Recorded (-capture)
-#              as lanes short (short-budget-<n>) and web-affected of one forge
-#              test run, which never changes the verdict (scripts/test-capture.sh)
+#              as lanes short and web-affected of one forge test run (a
+#              budgeted package's step as lane short of a run beside it,
+#              <run>-budget-<n>), which never changes the verdict
+#              (scripts/test-capture.sh)
 #   typecheck  scripts/web-typecheck.sh: frontends/web's `tsgo -b` (app, tests,
 #              gen, node configs), incremental on state this checkout wrote,
 #              when the web lane is selected or anything under
@@ -85,14 +87,17 @@
 #              mode, so it reads the amended tree (lint reads generated files
 #              such as gen/forge_descriptor.json)
 #   migsafety  forge lint --migration-safety, only when a migration or forge.yaml changed
-#   projectlint forge lint --graph --closed-sets --proto-format, unscoped, in every
+#   projectlint forge lint "${projectlint_lanes[@]}", unscoped, in every
 #              tier: the whole-project lanes that take seconds. --graph: every
 #              provider reached by a root (#3483). --closed-sets: a CHECK declared
 #              forge:closed-set lists exactly the set the pinned forge carries (a pin
 #              bump that grew accesstoken.AllScopes merged without the widening
 #              migration, #3382). --proto-format: buf format is a no-op (#3397,
-#              #3480). It replaced the closedsets phase, which ran only on a
-#              migration, go.mod or forge.yaml change.
+#              #3480). Since 2026-12-17 also every other gating default lane of
+#              the release gate's lint that has a flag (config-deps, idempotency,
+#              crud-ownership, secrets, scaffolds, runbooks, test-waits,
+#              caller-paths, telemetry). It replaced the closedsets
+#              phase, which ran only on a migration, go.mod or forge.yaml change.
 #   migorder   every migration is versioned above origin/main's newest (fetched
 #              first, fail closed), only when a migration changed
 # When the gate may rewrite the tree it judges (--amend, or a dirty tree),
@@ -642,6 +647,30 @@ build_procs=$gate_cpus
 lint_lanes=(--contract --conventions --generated-drift --go-markers --proto-markers
   --create-nullability --computed-fields --read-only-fields --db-grants
   --column-markers --tracing --guarded-fields --optional-deps-guard)
+# The projectlint phase: forge lint's whole-project lanes that take seconds,
+# unscoped, in every tier. The scoped lint above skips a lane it cannot scope,
+# and each of these judges files the diff need not touch, so before they ran
+# here a PR could break one and main found it in the release gate's unscoped
+# `forge lint`. --graph: every provider reached by a root (#3483's
+# unreachable internal/planning). --closed-sets: a forge:closed-set CHECK
+# lists exactly the pinned forge's set (#3382's pin bump). --proto-format: buf
+# format leaves every .proto alone (#3397, #3480). Then every other default
+# lane of the release gate's lint that can gate and has a flag of its own
+# (2026-12-17): --config-deps and the idempotency and crud-ownership rules
+# forge.yaml does not hold at warn, --secrets, --scaffolds, --runbooks,
+# --test-waits, --caller-paths and --telemetry, 0.6-4.5s each alone. The
+# first three took 42s, these twelve 49-59s, at
+# GOMAXPROCS=3 and load 70-90 on 48 CPUs. Left to the release gate: golangci
+# over the module (minutes), the frontends, and the lanes forge lint has no
+# flag for (kubernetes inventory, pdb-blocks-drain, flux-safe,
+# hosted-image-base, identity-*, shellbuild-tokens, the sign-up lanes,
+# no-dotenv, commit-policy) or that only warn (time-bucketing, fixture-drift,
+# component-drift, check-workarounds). control-plane's pr check
+# (scripts/pr/check.sh) runs the projectlint phase too; it reads this array,
+# as it reads lint_lanes, once it stops naming the first three itself.
+projectlint_lanes=(--graph --closed-sets --proto-format --config-deps
+  --idempotency --crud-ownership --secrets --scaffolds --runbooks
+  --test-waits --caller-paths --telemetry)
 # The whole vitest suite (1033 files, ~20 min on a loaded host) is a release
 # blocker, not a merge blocker (owner, 2026-10-28: slow suites gate releases;
 # the merge gate aims at five minutes). A full web fallback (a package.json or
@@ -733,15 +762,9 @@ if [ "$fail" = 0 ]; then
     # Reliant bot on the owner's instruction (scripts/check-compat.sh).
     phase migsafety env CI_BASE="$base" CI_QUEUE_ENTRY="$queue" bash -c '"$@" && scripts/check-compat.sh migrations' _ "${forge[@]}" lint --migration-safety --no-fix & pids+=($!)
   fi
-  # forge lint's whole-project lanes that take seconds, in every tier: the
-  # scoped lint above skips a lane that cannot be scoped, and each of these
-  # judges files the diff need not touch. --graph: every provider reached by
-  # a root (#3483's unreachable internal/planning). --closed-sets: a
-  # forge:closed-set CHECK lists exactly the pinned forge's set (#3382's pin
-  # bump). --proto-format: buf format leaves every .proto alone (#3397,
-  # #3480). 12-24s together at load 270 on 48 CPUs; the other whole-project
-  # lanes (golangci over the module, the frontends) stay in the release gate.
-  phase projectlint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends --graph --closed-sets --proto-format & pids+=($!)
+  # forge lint's whole-project lanes that take seconds, in every tier
+  # (projectlint_lanes, above, says which and why).
+  phase projectlint env GOMAXPROCS="$quarter" "${forge[@]}" lint --quiet --no-fix --skip-frontends "${projectlint_lanes[@]}" & pids+=($!)
   # A migration below main's newest is never applied and reliant's migrator
   # refuses to start on it (reliant#1399). The check fetches origin/main
   # itself, so it judges main as it is now, not as this clone last saw it.

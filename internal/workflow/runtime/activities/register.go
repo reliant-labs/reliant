@@ -212,7 +212,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// MESSAGE PROCESSING ACTIVITIES
 	// ========================================================================
 
-	saveMessage := handlers.NewSaveMessageActivity(handlers.SaveMessageDeps{Store: deps.Repo, Threads: deps.Threads})
+	saveMessage := handlers.NewSaveMessageActivity(handlers.SaveMessageDeps{Store: repoRows, Threads: deps.Threads})
 	v2.RegisterActivity(registry, saveMessage)
 	// A node's save_message is written by the worker that executes the node,
 	// through the same write path as the SaveMessage activity.
@@ -334,7 +334,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	v2.RegisterActivity(registry, handlers.NewQuestionCreateActivity(deps.Repo, questionWriter, questionsByStep, runEvents).WithUpdates(userRefetcher(updates)))
-	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(deps.Repo, questionWriter))
+	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(repoRows, questionWriter))
 	v2.RegisterActivity(registry, handlers.NewQuestionAsyncActivity(handlers.QuestionAsyncDeps{
 		Store:     deps.Repo,
 		Writer:    asyncQuestionWriter,

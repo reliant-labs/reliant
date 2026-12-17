@@ -54,7 +54,7 @@ func TestSaveUserMessage(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID:  chatID,
@@ -123,7 +123,7 @@ func TestSaveAssistantMessageWithText(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID:  chatID,
@@ -185,7 +185,7 @@ func TestSaveAssistantMessageWithToolCalls(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID: chatID,
@@ -271,7 +271,7 @@ func TestSaveAssistantMessageWithTextAndToolCalls(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID:  chatID,
@@ -347,7 +347,7 @@ func TestSaveToolMessage(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID: chatID,
@@ -431,7 +431,7 @@ func TestSaveMessageIdempotency(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := SaveMessageInput{
 		ChatID:  chatID,
@@ -502,7 +502,7 @@ func TestSaveMessagePassesThroughToolCalls(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Tool calls are passed through in output for workflow routing", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -582,7 +582,7 @@ func TestSaveAssistantMessageWithTokens(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Stores token count for assistant message", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -686,7 +686,7 @@ func TestSaveMessageValidation(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Missing chat_id returns error", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -832,7 +832,7 @@ func TestSaveMessageOrdinalSequencing(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Messages in same thread have sequential ordinals", func(t *testing.T) {
 		// Create first message
@@ -921,7 +921,7 @@ func TestSaveMessageTransactionAtomicity(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	// Create activity
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	t.Run("Message and content blocks created atomically", func(t *testing.T) {
 		input := SaveMessageInput{
@@ -996,7 +996,7 @@ func TestSaveMessageWithInjectImageFile(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	pngData := []byte("fake-png-binary-data")
 	input := buildInjectFileInput(chatID, "0", "user", "Check this image", []*reliantv1.InjectFileMsg{
@@ -1030,7 +1030,7 @@ func TestSaveMessageWithInjectImageFile(t *testing.T) {
 		assert.NotEmpty(t, attachmentID)
 
 		// Verify the attachment in the DB
-		att, err := h.Repo().GetAttachment(ctx, attachmentID)
+		att, err := rowreads.Of(h.Repo()).GetAttachment(ctx, attachmentID)
 		require.NoError(t, err)
 		assert.Equal(t, "screenshot.png", att.Filename)
 		assert.Equal(t, "image/png", att.MimeType)
@@ -1055,7 +1055,7 @@ func TestSaveMessageWithInjectDocumentFile(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	pdfData := []byte("%PDF-1.4 fake pdf content")
 	input := buildInjectFileInput(chatID, "0", "user", "Review this PDF", []*reliantv1.InjectFileMsg{
@@ -1087,7 +1087,7 @@ func TestSaveMessageWithInjectDocumentFile(t *testing.T) {
 		assert.NotEmpty(t, attachmentID)
 
 		// Verify the attachment in the DB
-		att, err := h.Repo().GetAttachment(ctx, attachmentID)
+		att, err := rowreads.Of(h.Repo()).GetAttachment(ctx, attachmentID)
 		require.NoError(t, err)
 		assert.Equal(t, "report.pdf", att.Filename)
 		assert.Equal(t, "application/pdf", att.MimeType)
@@ -1112,7 +1112,7 @@ func TestSaveMessageWithInjectFilesAndText(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	input := buildInjectFileInput(chatID, "0", "user", "Here are two files", []*reliantv1.InjectFileMsg{
 		{Filename: "photo.jpg", MimeType: "image/jpeg", Data: []byte("jpeg-data")},
@@ -1139,7 +1139,7 @@ func TestSaveMessageWithInjectFilesAndText(t *testing.T) {
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, blocks[1].BlockType)
 		assert.Equal(t, 1, blocks[1].Position)
 		require.NotNil(t, blocks[1].Content)
-		att1, err := h.Repo().GetAttachment(ctx, *blocks[1].Content)
+		att1, err := rowreads.Of(h.Repo()).GetAttachment(ctx, *blocks[1].Content)
 		require.NoError(t, err)
 		assert.Equal(t, "photo.jpg", att1.Filename)
 		assert.Equal(t, "image", att1.AttachmentType)
@@ -1148,7 +1148,7 @@ func TestSaveMessageWithInjectFilesAndText(t *testing.T) {
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT, blocks[2].BlockType)
 		assert.Equal(t, 2, blocks[2].Position)
 		require.NotNil(t, blocks[2].Content)
-		att2, err := h.Repo().GetAttachment(ctx, *blocks[2].Content)
+		att2, err := rowreads.Of(h.Repo()).GetAttachment(ctx, *blocks[2].Content)
 		require.NoError(t, err)
 		assert.Equal(t, "spec.pdf", att2.Filename)
 		assert.Equal(t, "document", att2.AttachmentType)
@@ -1170,11 +1170,11 @@ func TestSaveMessageWithInjectFileMixed(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	activity := NewSaveMessageActivity(SaveMessageDeps{Store: h.Repo(), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 
 	// Pre-create a regular attachment (image) to use alongside inject files
 	regularAttID := uuid.New().String()
-	err := h.Repo().CreateAttachment(ctx, &db.Attachment{
+	err := rowreads.Of(h.Repo()).CreateAttachment(ctx, &db.Attachment{
 		ID:             regularAttID,
 		Filename:       "existing.png",
 		Size:           100,
@@ -1219,7 +1219,7 @@ func TestSaveMessageWithInjectFileMixed(t *testing.T) {
 		// Verify the injected attachment was created in the DB
 		injectedAttID := *blocks[2].Content
 		assert.NotEqual(t, regularAttID, injectedAttID, "Injected file should get a new attachment ID")
-		att, err := h.Repo().GetAttachment(ctx, injectedAttID)
+		att, err := rowreads.Of(h.Repo()).GetAttachment(ctx, injectedAttID)
 		require.NoError(t, err)
 		assert.Equal(t, "injected.png", att.Filename)
 		assert.Equal(t, "image", att.AttachmentType)

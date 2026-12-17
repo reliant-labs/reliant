@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	dbstore "github.com/reliant-labs/reliant/internal/store"
@@ -89,7 +88,7 @@ func newNestedAgentFixture(t *testing.T, noMachine bool) *nestedAgentFixture {
 		CreatedAt: time.Now().UTC(),
 	})
 	require.NoError(t, err)
-	_, err = store.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{ID: chat.ID + ":" + nested + ":0", ThreadID: nested, Sequence: 0})
+	_, err = dbstore.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{ID: chat.ID + ":" + nested + ":0", ThreadID: nested, Sequence: 0})
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, nested)
 

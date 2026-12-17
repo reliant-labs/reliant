@@ -35,7 +35,7 @@ import type { MetricCatalogEntry } from "@/services/controlPlane/observability/m
 import type { ObsScope, Panel } from "@/services/controlPlane/observability/types";
 import { RANGE_LABELS, RANGE_PRESETS, type RangePreset } from "@/services/controlPlane/observability/window";
 
-import { AppTag, BlendHeader, GroupLink, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps, type BlendScope } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, GroupLink, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps, type BlendScope } from "../Console/blend";
 import { ANALYTICS_TAB_LABELS, ANALYTICS_TABS, consolePath, SITE_INSIGHTS_VIEW_LABELS, SITE_INSIGHTS_VIEWS, type AnalyticsTab, type ConsolePage, type SiteInsightsView } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
 import { builtinPageRef } from "../Observability/Dashboards/dashboardModel";
@@ -225,7 +225,8 @@ function DashboardBlend({ dashKey, scope }: { dashKey: string; scope: BlendScope
         <RangeSelect range={range} scope={scope} id="analytics-blend-range" />
       </div>
       <PanelGrid panels={split.headline} scope={group.scope} range={range} dashboardId={dashKey} testId="analytics-blend-headline" />
-      {figures.length > 0 && <FigureBreakdown panels={figures} scope={scope} range={range} dashboardId={dashKey} />}
+      {/* With one app, a row per app would repeat the headline. */}
+      {figures.length > 0 && blendTagged(scope) && <FigureBreakdown panels={figures} scope={scope} range={range} dashboardId={dashKey} />}
       {split.notCombined.length > 0 && (
         <Note testId="analytics-blend-not-combined">
           Not combined across apps: {split.notCombined.map((panel) => panel.title).join(", ")}. A funnel follows one journey through one product, so each app&apos;s page keeps its own.
@@ -336,6 +337,7 @@ function EventsBody({ scope, page }: { scope: BlendScope; page: ConsolePage }) {
   const metricsFan = useFanOut(scope.shown, useAppMetrics, { page });
   const metrics = useMemo(() => mergeTagged(scope.shown, metricsFan.results, (result) => result.metrics, (a, b) => a.name.localeCompare(b.name)), [scope.shown, metricsFan.results]);
   const metricsLoading = metricsFan.pending > 0 || [...metricsFan.results.values()].some((result) => result.loading);
+  const tagged = blendTagged(scope);
 
   return (
     <>
@@ -360,7 +362,7 @@ function EventsBody({ scope, page }: { scope: BlendScope; page: ConsolePage }) {
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border">
-                  <th className={TH}>App</th>
+                  {tagged && <th className={TH}>App</th>}
                   <th className={TH}>Event</th>
                   <th className={`${TH} text-right`}>Events</th>
                   <th className={`${TH} text-right`} title="Distinct users of the app, added across its environments in scope">
@@ -372,9 +374,11 @@ function EventsBody({ scope, page }: { scope: BlendScope; page: ConsolePage }) {
               <tbody>
                 {rows.map((row) => (
                   <tr key={`${row.app.app}|${row.event}`} className="border-b border-border-subtle last:border-b-0" data-testid={`event-row-${row.app.app}-${row.event}`}>
-                    <td className={TD}>
-                      <AppTag app={row.app} href={consolePath(row.app.app, { kind: "events" })} />
-                    </td>
+                    {tagged && (
+                      <td className={TD}>
+                        <AppTag app={row.app} href={consolePath(row.app.app, { kind: "events" })} />
+                      </td>
+                    )}
                     <td className={`${TD} font-mono text-code text-ink`}>{row.event}</td>
                     <td className={`${TD} text-right`}>{row.events === null ? "—" : formatCount(row.events)}</td>
                     <td className={`${TD} text-right text-ink-muted`}>{row.users === null ? "—" : formatCount(row.users)}</td>
@@ -403,7 +407,7 @@ function EventsBody({ scope, page }: { scope: BlendScope; page: ConsolePage }) {
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-border">
-                  <th className={TH}>App</th>
+                  {tagged && <th className={TH}>App</th>}
                   <th className={TH}>Metric</th>
                   <th className={TH}>Kind</th>
                   <th className={TH}>Services</th>
@@ -413,9 +417,11 @@ function EventsBody({ scope, page }: { scope: BlendScope; page: ConsolePage }) {
               <tbody>
                 {metrics.map(({ app, item: m }) => (
                   <tr key={`${app.app}|${m.name}`} className="border-b border-border-subtle last:border-b-0" data-testid={`metric-row-${app.app}-${m.name}`}>
-                    <td className={TD}>
-                      <AppTag app={app} />
-                    </td>
+                    {tagged && (
+                      <td className={TD}>
+                        <AppTag app={app} />
+                      </td>
+                    )}
                     <td className={`${TD} font-mono text-code text-ink`}>{m.name}</td>
                     <td className={`${TD} text-ink-muted`}>
                       {m.kind}
@@ -570,10 +576,14 @@ function SpeedBody({ scope }: { scope: BlendScope }) {
         pct={pct}
         loading={routes.isLoading}
         failed={!!routes.error && !routes.data}
-        appTag={(row) => {
-          const app = appByName.get(row.app ?? "");
-          return app ? <AppTag app={app} href={consolePath(app.app, { kind: "site-insights" })} /> : null;
-        }}
+        appTag={
+          blendTagged(scope)
+            ? (row) => {
+                const app = appByName.get(row.app ?? "");
+                return app ? <AppTag app={app} href={consolePath(app.app, { kind: "site-insights" })} /> : null;
+              }
+            : undefined
+        }
       />
     </>
   );
@@ -646,6 +656,7 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
   const loading = fan.pending > 0 || entries.some(({ result }) => result.sitesLoading || result.auditLoading);
   const viewPage = (app: SeveralApp) => consolePath(app.app, { kind: "site-insights", view: category });
   const label = SITE_INSIGHTS_VIEW_LABELS[category];
+  const tagged = blendTagged(scope);
 
   return (
     <>
@@ -669,7 +680,7 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-border">
-                    <th className={TH}>App</th>
+                    {tagged && <th className={TH}>App</th>}
                     <th className={TH}>Site</th>
                     <th className={`${TH} text-right`}>Score</th>
                     <th className={`${TH} text-right`}>Since last release</th>
@@ -683,9 +694,11 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
                     const delta = scoreDelta(score, categoryScore(result.audit?.previous ?? null, category));
                     return (
                       <tr key={app.key} className="border-b border-border-subtle last:border-b-0" data-testid={`site-audit-site-${app.app}`}>
-                        <td className={TD}>
-                          <AppTag app={app} />
-                        </td>
+                        {tagged && (
+                          <td className={TD}>
+                            <AppTag app={app} />
+                          </td>
+                        )}
                         <td className={`${TD} text-ink`}>
                           {result.frontend} <span className="text-meta text-ink-muted">{result.envName}</span>
                         </td>
@@ -715,7 +728,7 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b border-border">
-                      <th className={TH}>App</th>
+                      {tagged && <th className={TH}>App</th>}
                       <th className={TH}>Route</th>
                       <th className={`${TH} text-right`}>Score</th>
                       <th className={`${TH} text-right`}>Status</th>
@@ -724,9 +737,11 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
                   <tbody>
                     {pages.map(({ app, item }) => (
                       <tr key={`${app.app}|${item.route}`} className="border-b border-border-subtle last:border-b-0" data-testid={`site-audit-page-${app.app}-${item.route}`}>
-                        <td className={TD}>
-                          <AppTag app={app} href={viewPage(app)} />
-                        </td>
+                        {tagged && (
+                          <td className={TD}>
+                            <AppTag app={app} href={viewPage(app)} />
+                          </td>
+                        )}
                         <td className={`${TD} max-w-0 truncate font-mono text-code text-ink`}>{item.route || "/"}</td>
                         <td className={`${TD} text-right`}>
                           <ScoreCell score={pageScore(item, category)} />
