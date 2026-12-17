@@ -287,6 +287,10 @@ const (
 	// feature-gated: to a caller not entitled to GTM it is not a tag at all
 	// (Capabilities.HidesTag), so it is never listed among the known tags.
 	TagGTM ToolTag = "gtm"
+	// TagMemory marks the memory tools (memory_tools.go): recall, remember
+	// and revise_memory over internal/memory. A thread that excludes ambient
+	// memory is not handed them (Capabilities.ExcludeAmbientMemory).
+	TagMemory ToolTag = "memory"
 	// TagIntegration (integration_tools.go) marks tools generated from integration manifests.
 
 	// Curated — a product's editorial bundles. Namespaced so no bundle can
@@ -327,6 +331,7 @@ var TagDescriptions = map[ToolTag]string{
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
 	TagGTM:         "The go-to-market workspace: ideas, strategies, campaigns, calendar, channels, positioning, claims, analytics and email",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
+	TagMemory:      "Reliant's memory: recall facts and past chats, remember new facts, revise them",
 
 	TagCodingDefault: "The coding agent's starting bundle — one product's editorial grouping, granted only when named",
 	TagCodingPlan:    "Tools the coding agent's plan mode starts with",
@@ -973,6 +978,17 @@ func GetToolRegistry() []ToolDefinition {
 		// node, or an agent's tools: list). Server-placed: it writes one row
 		// for the run's owner.
 		{ToolNotify, (*ToolsFactory).Notify, []ToolTag{}, PlacementServer, false},
+
+		// Memory (memory_tools.go): Reliant's scoped memory store, as an
+		// agent for the chat's owner. Server-placed, so they work in
+		// no-machine runs, and not feature-gated: memory is on for everyone.
+		// recall and remember are in the coding bundle (an agent that must
+		// first discover memory does not use it); revise_memory is loaded
+		// when a recalled fact needs it. A thread that excludes ambient
+		// memory is handed none of them (Capabilities.ExcludeAmbientMemory).
+		{ToolRecall, (*ToolsFactory).Recall, []ToolTag{TagMemory, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+		{ToolRemember, (*ToolsFactory).Remember, []ToolTag{TagMemory, TagCodingDefault}, PlacementServer, false},
+		{ToolReviseMemory, (*ToolsFactory).ReviseMemory, []ToolTag{TagMemory}, PlacementServer, false},
 
 		// Component tools
 		{ToolComponentLibrary, (*ToolsFactory).ComponentLibrary, []ToolTag{TagReadOnly, TagCodingPlan}, PlacementAny, false},

@@ -97,6 +97,16 @@ else
   source_desc="${target}"
 fi
 
+# ls-remote cannot expand an abbreviated commit ID. Let Go resolve it (and
+# reject ambiguous IDs), so tagged commits are compared by their full identity.
+if [[ "${sha}" =~ ^[0-9a-fA-F]{1,39}$ ]]; then
+  sha="$(go list -m -f '{{.Origin.Hash}}' "${FORGE_MOD}@${sha}")"
+  if [[ ! "${sha}" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo "error: could not resolve ${source_desc} to a full commit ID" >&2
+    exit 1
+  fi
+fi
+
 echo "==> pinning forge to ${source_desc} (${sha})"
 
 # ── ONE module ───────────────────────────────────────────────────────────
