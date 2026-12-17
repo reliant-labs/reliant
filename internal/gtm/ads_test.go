@@ -574,7 +574,7 @@ func TestSyncAdResults(t *testing.T) {
 		require.NoError(t, err)
 		ad, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 		require.NoError(t, err)
-		ad, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+		_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 		require.NoError(t, err)
 
 		day := f.now.AddDate(0, 0, -1).Format(time.DateOnly)
