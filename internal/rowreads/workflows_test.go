@@ -36,7 +36,7 @@ func TestWorkflowRows(t *testing.T) {
 	ctx := context.Background()
 	w := WorkflowsOf(repo)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: "p1", UserID: "u1", Name: "p", Path: "/p/1", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, Of(repo).CreateProject(ctx, &db.Project{ID: "p1", UserID: "u1", Name: "p", Path: "/p/1", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	root := "chat-1"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: root, ProjectID: "p1", UserID: "u1", WorkflowID: &root, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	for _, th := range []string{root, "spawn-1"} {
