@@ -21,6 +21,7 @@ import (
 	provider_account "github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -337,7 +338,7 @@ func TestGetChatProviderAccountFollowsTheAccountThatServedTheLastReply(t *testin
 	require.NoError(t, err)
 	reply := func(id, accountID string) {
 		t.Helper()
-		_, err := e.repo.SaveMessageAtomic(ctx, db.AtomicMessageWrite{
+		_, err := messagewrite.Over(e.repo).SaveMessageAtomic(ctx, db.AtomicMessageWrite{
 			MessageID: id, ChatID: chat, ThreadID: root, ContextWindowID: cw.ID,
 			Role: pb.MessageRole_MESSAGE_ROLE_ASSISTANT, CreatedAt: time.Now().UTC(), ProviderAccountID: ptr(accountID),
 			ChatUpdateData: func(_, _, _ int64) (string, error) { return "{}", nil },

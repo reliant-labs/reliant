@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
@@ -87,7 +88,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		seq++
 		ordinals[threadID]++
 		msgID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: chatID, Ordinal: ordinals[threadID], Seq: seq, ThreadID: threadID,
 			ContextWindowID: cwByThread[threadID], Role: role,
 			CreatedAt: now, UpdatedAt: now,
@@ -101,7 +102,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		block.ID = uuid.New().String()
 		block.MessageID = msgID
 		block.CreatedAt, block.UpdatedAt = now, now
-		require.NoError(t, repo.CreateContentBlock(ctx, block))
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, block))
 		return msgID
 	}
 

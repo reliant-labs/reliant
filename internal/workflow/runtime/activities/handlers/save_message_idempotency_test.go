@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -286,7 +287,7 @@ func TestSaveMessageActivity_CleansUpOnRetry(t *testing.T) {
 
 	// Create incomplete content block (no content - simulating crash)
 	blockID := uuid.New().String()
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        blockID,
 		MessageID: incompleteMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,

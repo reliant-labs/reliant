@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -53,7 +54,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 
 	message := func(ordinal int64, role reliantv1.MessageRole) string {
 		id := uuid.NewString()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: id, ChatID: chatID, ThreadID: threadID, ContextWindowID: cwID,
 			Role: role, Ordinal: ordinal, Seq: ordinal, CreatedAt: branchNoteForkTime,
 		}))

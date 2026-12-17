@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -44,12 +45,12 @@ func createChatWithMessages(t *testing.T, repo *db.Repo, n int) (ctx context.Con
 
 	for i := 1; i <= n; i++ {
 		msgID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: chatID, Ordinal: int64(i), Seq: int64(i), ThreadID: threadID,
 			ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_USER,
 			CreatedAt: now, UpdatedAt: now,
 		}))
-		require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID: uuid.New().String(), MessageID: msgID, Position: 0,
 			BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
 			Content:   ptr.Of("msg"),
@@ -148,12 +149,12 @@ func TestListMessages_Bounded_MainThreadWithSiblings(t *testing.T) {
 
 	addMsg := func(threadID, cwID string, seq int64) string {
 		msgID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: chatID, Ordinal: seq, Seq: seq, ThreadID: threadID,
 			ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_USER,
 			CreatedAt: now, UpdatedAt: now,
 		}))
-		require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID: uuid.New().String(), MessageID: msgID, Position: 0,
 			BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
 			Content:   ptr.Of("msg"),
@@ -222,11 +223,11 @@ func siblingChat(t *testing.T, repo *db.Repo) (ctx context.Context, chatID strin
 			threadID, cwID = mainThreadID, mainCWID
 		}
 		msgID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: chatID, Ordinal: seq, Seq: seq, ThreadID: threadID,
 			ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, CreatedAt: now, UpdatedAt: now,
 		}))
-		require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID: uuid.New().String(), MessageID: msgID, Position: 0,
 			BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("msg"), CreatedAt: now, UpdatedAt: now,
 		}))

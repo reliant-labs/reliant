@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -38,7 +39,7 @@ func addBlock(t *testing.T, repo *db.Repo, msgID string, pos int, b *db.MessageC
 	now := time.Now().UTC()
 	b.ID, b.MessageID, b.Position = uuid.New().String(), msgID, pos
 	b.Version, b.CreatedAt, b.UpdatedAt = ptr.Of(1), now, now
-	require.NoError(t, repo.CreateContentBlock(context.Background(), b))
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(context.Background(), b))
 	return b.ID
 }
 
@@ -136,7 +137,7 @@ func TestGetContentBlockBodies(t *testing.T) {
 		f := dbtest.SeedTranscriptBodies(t, ctx, repo, "test-user")
 		now := time.Now().UTC()
 		hiddenID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: hiddenID, ChatID: f.ChatID, Ordinal: 3, Seq: 3, ThreadID: f.ThreadID, ContextWindowID: f.ContextWindowID,
 			Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, DisplayStyle: ptr.Of(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
 			CreatedAt: now, UpdatedAt: now,

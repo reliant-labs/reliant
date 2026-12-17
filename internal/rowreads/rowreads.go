@@ -176,6 +176,9 @@ type Repo struct {
 	Reads
 	Drafts
 	catalogreads.Catalog
+	// MessageWrites are the message writes the facade gave up
+	// (message_writes.go).
+	MessageWrites
 }
 
 // GetChat retains the computed chat read moved out of the facade on main.
@@ -189,5 +192,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Catalog: catalogreads.Over(repo.ORM()), MessageWrites: MessageWritesOf(repo)}
 }

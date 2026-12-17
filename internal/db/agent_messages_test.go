@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -47,7 +48,7 @@ func seedDeliveredMessage(t *testing.T, repo *Repo, ctx context.Context, chatID,
 	messageID := uuid.New().String()
 	_, err := repo.CreateContextWindow(ctx, &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_USER,
 		CreatedAt: now, UpdatedAt: now,

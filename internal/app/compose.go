@@ -2475,6 +2475,7 @@ func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
 		Updates:     g.Database(),
+		Publisher:   g.Database(),
 	})
 	if err != nil {
 		return nil, err

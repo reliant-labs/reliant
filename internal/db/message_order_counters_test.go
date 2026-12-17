@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // Every message and context-window number comes from message_order_counters
@@ -108,7 +109,7 @@ func TestAllocateMessageOrder_ConcurrentWritersGetUniqueIncreasingNumbers(t *tes
 	var mu sync.Mutex
 	ordinals := map[int64]int64{}
 	seqs := allocateConcurrently(t, repo, func(ctx context.Context) (int64, error) {
-		ordinal, seq, err := repo.AllocateMessageOrder(ctx, chatID, chatID)
+		ordinal, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, chatID, chatID)
 		mu.Lock()
 		ordinals[seq] = ordinal
 		mu.Unlock()
@@ -139,7 +140,7 @@ func TestCreateMessage_RaisesTheCountersToTheRowsNumbers(t *testing.T) {
 	cwID := createCounterTestWindow(t, repo, chatID, 0)
 
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID: uuid.NewString(), ChatID: chatID, ThreadID: chatID, ContextWindowID: cwID, Ordinal: 6, Seq: 9,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -153,7 +154,7 @@ func TestCreateMessage_RaisesTheCountersToTheRowsNumbers(t *testing.T) {
 		ID: uuid.NewString(), ChatID: chatID, ThreadID: chatID, ContextWindowID: cwID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateNumberedMessage(ctx, numbered))
+	require.NoError(t, messagewrite.Over(repo).CreateNumberedMessage(ctx, numbered))
 	assert.Equal(t, int64(8), numbered.Ordinal)
 	assert.Equal(t, int64(11), numbered.Seq)
 }

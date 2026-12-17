@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -74,11 +75,11 @@ func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *s
 func (c *isolationChats) assistantMessage(t *testing.T, chatID, thread string) string {
 	t.Helper()
 	ctx := context.Background()
-	ordinal, seq, err := c.h.Repo().AllocateMessageOrder(ctx, thread, chatID)
+	ordinal, seq, err := messagewrite.Over(c.h.Repo()).AllocateMessageOrder(ctx, thread, chatID)
 	require.NoError(t, err)
 	id := uuid.New().String()
 	now := time.Now().UTC()
-	require.NoError(t, c.h.Repo().CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(c.h.Repo()).CreateMessage(ctx, &db.Message{
 		ID: id, ChatID: chatID, ThreadID: thread, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		Ordinal: ordinal, Seq: seq, ContextWindowID: chatID + ":" + thread + ":0", CreatedAt: now, UpdatedAt: now,
 	}))

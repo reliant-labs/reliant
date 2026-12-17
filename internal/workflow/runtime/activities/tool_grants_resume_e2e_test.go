@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -198,16 +199,16 @@ func seedGrantsChat(t *testing.T, repo *db.Repo) string {
 	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
 	require.NoError(t, err)
 
-	ordinal, seq, err := repo.AllocateMessageOrder(ctx, chatID, chatID)
+	ordinal, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, chatID, chatID)
 	require.NoError(t, err)
 	msgID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, ThreadID: chatID, ContextWindowID: contextWindowID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: ordinal, Seq: seq,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.NewString(), MessageID: msgID, Position: 0,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrTo("search the repo"),
 		CreatedAt: now, UpdatedAt: now,

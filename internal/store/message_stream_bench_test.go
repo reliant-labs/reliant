@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -75,7 +76,7 @@ func BenchmarkP1SaveMessageAtomic(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := env.Repo.SaveMessageAtomic(ctx, benchWrite("chat-p1-save", cw, fmt.Sprintf("s%d", n.Add(1)), 3)); err != nil {
+		if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, benchWrite("chat-p1-save", cw, fmt.Sprintf("s%d", n.Add(1)), 3)); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -86,7 +87,7 @@ func BenchmarkP1AppendDelta(b *testing.B) {
 	env := storetest.New(b)
 	ctx := context.Background()
 	cw := seedBenchChat(b, env, "chat-p1-append")
-	if _, err := env.Repo.SaveMessageAtomic(ctx, benchWrite("chat-p1-append", cw, "bap", 1)); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, benchWrite("chat-p1-append", cw, "bap", 1)); err != nil {
 		b.Fatal(err)
 	}
 	// Every append rewrites the whole (growing) text value, so each run
@@ -112,7 +113,7 @@ func BenchmarkP1ListBlocks(b *testing.B) {
 	ids := make([]string, 20)
 	for i := range ids {
 		ids[i] = fmt.Sprintf("ls%d", i)
-		if _, err := env.Repo.SaveMessageAtomic(ctx, benchWrite("chat-p1-list", cw, ids[i], 3)); err != nil {
+		if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, benchWrite("chat-p1-list", cw, ids[i], 3)); err != nil {
 			b.Fatal(err)
 		}
 	}

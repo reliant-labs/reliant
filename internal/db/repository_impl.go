@@ -107,55 +107,6 @@ func (r *Repo) DeleteChat(ctx context.Context, id string) error {
 
 // ==================== Messages ====================
 
-// CreateMessage creates a message record in the database.
-//
-// WARNING: Prefer SaveMessageToThread for most use cases outside workflow activities,
-// and CreateNumberedMessage for a message you build yourself. This low-level
-// function writes the Ordinal and Seq you set, which must come from
-// AllocateMessageOrder (never from the highest number already written); it
-// raises the counters to them, so a counter is never behind a row.
-func (r *Repo) CreateMessage(ctx context.Context, msg *Message) error {
-	if msg == nil {
-		return fmt.Errorf("message cannot be nil")
-	}
-	if msg.ID == "" {
-		return fmt.Errorf("message ID cannot be empty")
-	}
-	if msg.ChatID == "" {
-		return fmt.Errorf("message ChatID cannot be empty")
-	}
-	// One transaction: the insert raises the ordinal and seq counters to the
-	// row's numbers, and the two must not land apart.
-	return r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return store.InsertMessage(ctx, r.ORM(), msg)
-	})
-}
-
-// CreateMessageOnce creates a message record unless a row already holds its id,
-// and reports which happened. Unlike CreateMessageIfNotExists the caller is
-// told, because a caller that lost the race must not go on to write the rest
-// of the message (content blocks, the chat_update) a second time.
-//
-// WARNING: Same caveats as CreateMessage - prefer SaveMessageToThreadOnce.
-func (r *Repo) CreateMessageOnce(ctx context.Context, msg *Message) (bool, error) {
-	if msg == nil {
-		return false, fmt.Errorf("message cannot be nil")
-	}
-	if msg.ID == "" {
-		return false, fmt.Errorf("message ID cannot be empty")
-	}
-	if msg.ChatID == "" {
-		return false, fmt.Errorf("message ChatID cannot be empty")
-	}
-	var created bool
-	err := r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		var err error
-		created, err = store.InsertMessageOnce(ctx, r.ORM(), msg)
-		return err
-	})
-	return created, err
-}
-
 // SaveMessageToThread atomically creates a message with text and optional image content blocks.
 // This is the PREFERRED method for saving messages outside of workflow activities.
 // It automatically handles:
@@ -327,7 +278,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 			// serialization error and the retry above finds the row already
 			// visible. DO NOTHING covers the row that was visible from the
 			// start.
-			ok, err := r.CreateMessageOnce(txCtx, msg)
+			ok, err := store.InsertMessageOnce(txCtx, r.ORM(), msg)
 			if err != nil {
 				return fmt.Errorf("failed to create message: %w", err)
 			}
@@ -335,7 +286,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 				created = false
 				return nil
 			}
-		} else if err := r.CreateMessage(txCtx, msg); err != nil {
+		} else if err := store.InsertMessage(txCtx, r.ORM(), msg); err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
 		}
 
@@ -351,7 +302,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 				Content:   &content,
 			}
 
-			if err := r.CreateContentBlock(txCtx, block); err != nil {
+			if err := store.InsertContentBlock(txCtx, r.ORM(), block); err != nil {
 				return fmt.Errorf("failed to create text content block: %w", err)
 			}
 			position++
@@ -394,7 +345,7 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 				Content:   &attID,
 			}
 
-			if err := r.CreateContentBlock(txCtx, block); err != nil {
+			if err := store.InsertContentBlock(txCtx, r.ORM(), block); err != nil {
 				return fmt.Errorf("failed to create attachment content block: %w", err)
 			}
 			attachmentBlocks = append(attachmentBlocks, attachmentBlockDescriptor{id: attID, blockType: blockType})
@@ -490,44 +441,6 @@ func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, r
 	return savedMsg, created, nil
 }
 
-// AllocateMessageOrder takes the next ordinal of threadID and the next seq of
-// chatID from their counters (store.AllocateMessageOrder), for a message the
-// caller writes with CreateMessage. In the caller's transaction the numbers
-// follow commit order and a rollback returns them; outside one they are spent
-// as soon as they are taken.
-func (r *Repo) AllocateMessageOrder(ctx context.Context, threadID, chatID string) (ordinal, seq int64, err error) {
-	if threadID == "" {
-		return 0, 0, fmt.Errorf("thread ID cannot be empty")
-	}
-	if chatID == "" {
-		return 0, 0, fmt.Errorf("chat ID cannot be empty")
-	}
-	err = r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		ordinal, seq, err = store.AllocateMessageOrder(ctx, r.ORM(), threadID, chatID)
-		return err
-	})
-	return ordinal, seq, err
-}
-
-// CreateNumberedMessage writes msg as the next message of its thread and chat:
-// it allocates msg.Ordinal and msg.Seq (AllocateMessageOrder) and inserts the
-// row in one transaction, joining the caller's when ctx carries one. It is
-// how a writer outside SaveMessageAtomic and SaveMessageToThread (a repair, a
-// denial) appends a message it builds itself.
-func (r *Repo) CreateNumberedMessage(ctx context.Context, msg *Message) error {
-	if msg == nil {
-		return fmt.Errorf("message cannot be nil")
-	}
-	return r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		ordinal, seq, err := r.AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
-		if err != nil {
-			return err
-		}
-		msg.Ordinal, msg.Seq = ordinal, seq
-		return r.CreateMessage(ctx, msg)
-	})
-}
-
 func (r *Repo) getMaxContextSequenceInThread(ctx context.Context, threadID string) (int, error) {
 	if threadID == "" {
 		return 0, fmt.Errorf("thread ID cannot be empty")
@@ -579,27 +492,6 @@ func (r *Repo) getMaxContextSequenceInThread(ctx context.Context, threadID strin
 }
 
 // ==================== Content Blocks ====================
-
-func (r *Repo) CreateContentBlock(ctx context.Context, block *MessageContentBlock) error {
-	if block == nil {
-		return fmt.Errorf("content block cannot be nil")
-	}
-	if block.ID == "" {
-		return fmt.Errorf("content block ID cannot be empty")
-	}
-	if block.MessageID == "" {
-		return fmt.Errorf("content block MessageID cannot be empty")
-	}
-	return store.InsertContentBlock(ctx, r.ORM(), block)
-}
-
-// DeleteMessage deletes a message and cascades to content blocks (ON DELETE CASCADE)
-func (r *Repo) DeleteMessage(ctx context.Context, messageID string) error {
-	if messageID == "" {
-		return fmt.Errorf("message ID cannot be empty")
-	}
-	return store.RemoveMessage(ctx, r.ORM(), messageID)
-}
 
 // ==================== Approval Methods ====================
 

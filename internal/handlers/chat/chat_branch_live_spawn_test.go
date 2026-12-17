@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -67,7 +68,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 	require.NoError(t, err)
 
 	userMsgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              userMsgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -80,7 +81,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 
 	// The assistant message that requested the spawn.
 	assistantMsgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              assistantMsgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -93,7 +94,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 
 	toolCallID := "toolu_" + uuid.NewString()
 	toolName := "spawn"
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  assistantMsgID,
 		Position:   0,
@@ -318,7 +319,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.NewString(),
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -330,7 +331,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	}))
 
 	assistantMsgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              assistantMsgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -345,7 +346,7 @@ func TestBranchChat_DeadToolCall_StillRepaired(t *testing.T) {
 	// before recording anything. Nothing will ever answer it.
 	toolCallID := "toolu_" + uuid.NewString()
 	toolName := "bash"
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  assistantMsgID,
 		Position:   0,

@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -83,7 +84,7 @@ func TestContentBlocks_RoundTripAcrossLayers(t *testing.T) {
 			all = append(all, b)
 			var err error
 			if (i+p)%2 == 0 {
-				err = f.env.Repo.CreateContentBlock(ctx, b)
+				err = messagewrite.Over(f.env.Repo).CreateContentBlock(ctx, b)
 			} else {
 				err = store.InsertContentBlock(ctx, o, b)
 			}
@@ -254,7 +255,7 @@ func TestSaveMessageAtomic_InterleavesAcrossLayers(t *testing.T) {
 		var r *store.AtomicMessageResult
 		var err error
 		if i%2 == 0 {
-			r, err = f.env.Repo.SaveMessageAtomic(ctx, atomicWrite(f, id, 3))
+			r, err = messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, atomicWrite(f, id, 3))
 		} else {
 			r, err = store.SaveMessageAtomic(ctx, f.env.ORM, atomicWrite(f, id, 3))
 		}
@@ -304,7 +305,7 @@ func TestSaveMessageAtomic_ThinkingLevel(t *testing.T) {
 	for id, level := range map[string]*string{"t-high": sp("high"), "t-empty": sp(""), "t-none": nil} {
 		w := atomicWrite(f, id, 1)
 		w.ThinkingLevel = level
-		if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); err != nil {
+		if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); err != nil {
 			t.Fatalf("save %s: %v", id, err)
 		}
 	}
@@ -332,7 +333,7 @@ func TestSaveMessageAtomic_RollsBack(t *testing.T) {
 	boom := errors.New("boom")
 	w := atomicWrite(f, "rb", 2)
 	w.ChatUpdateData = func(int64, int64, int64) (string, error) { return "", boom }
-	if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); !errors.Is(err, boom) {
+	if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); !errors.Is(err, boom) {
 		t.Fatalf("Repo.SaveMessageAtomic = %v; want boom", err)
 	}
 	if _, err := store.SaveMessageAtomic(ctx, f.env.ORM, w); !errors.Is(err, boom) {
@@ -368,7 +369,7 @@ func TestSaveMessageAtomic_ConcurrentWritersAcrossLayers(t *testing.T) {
 				id := fmt.Sprintf("cc-%d-%d", w, i)
 				var seq, upd int64
 				if w%2 == 0 {
-					r, err := f.env.Repo.SaveMessageAtomic(context.Background(), atomicWrite(f, id, 2))
+					r, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(context.Background(), atomicWrite(f, id, 2))
 					if err != nil {
 						t.Errorf("repo %s: %v", id, err)
 						return

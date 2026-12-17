@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -104,7 +105,7 @@ func (tc *testContext) createContextWindow(threadID string, sequence int, parent
 // createMessage creates a message in a context window
 func (tc *testContext) createMessage(chatID, threadID, cwID string, ordinal int64, role reliantv1.MessageRole) *db.Message {
 	tc.t.Helper()
-	_, seq, err := tc.repo.AllocateMessageOrder(tc.ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(tc.repo).AllocateMessageOrder(tc.ctx, threadID, chatID)
 	require.NoError(tc.t, err)
 	msg := &db.Message{
 		ID:              uuid.New().String(),
@@ -117,7 +118,7 @@ func (tc *testContext) createMessage(chatID, threadID, cwID string, ordinal int6
 		CreatedAt:       time.Now(),
 		UpdatedAt:       time.Now(),
 	}
-	err = tc.repo.CreateMessage(tc.ctx, msg)
+	err = messagewrite.Over(tc.repo).CreateMessage(tc.ctx, msg)
 	require.NoError(tc.t, err)
 	return msg
 }

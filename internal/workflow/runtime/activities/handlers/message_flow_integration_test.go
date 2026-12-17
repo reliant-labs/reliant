@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -669,7 +670,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 
 	toolName := "Read"
 	toolInput := `{"file_path": "/nonexistent/file.txt"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  assistantMsgID,
 		Position:   0,

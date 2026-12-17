@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -63,7 +64,7 @@ func TestListMessages_ScrollBackPagesCountOnlyTranscriptRows(t *testing.T) {
 		if hide {
 			msg.DisplayStyle = &hidden
 		}
-		require.NoError(t, repo.CreateMessage(ctx, msg))
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, msg))
 		seqOf[id] = seq
 	}
 	hiddenRun := func(n int) {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -55,10 +56,10 @@ func (f *fetchResultFixture) saveAssistant(t *testing.T, text *string, toolName 
 
 	contextWindowID := f.chatID + ":" + f.threadID + ":0"
 	msgID := uuid.New().String()
-	ordinal, seq, err := f.h.Repo().AllocateMessageOrder(ctx, f.threadID, f.chatID)
+	ordinal, seq, err := messagewrite.Over(f.h.Repo()).AllocateMessageOrder(ctx, f.threadID, f.chatID)
 	require.NoError(t, err)
 
-	require.NoError(t, f.h.Repo().CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(f.h.Repo()).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          f.chatID,
 		Role:            reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
@@ -72,7 +73,7 @@ func (f *fetchResultFixture) saveAssistant(t *testing.T, text *string, toolName 
 
 	position := 0
 	if text != nil {
-		require.NoError(t, f.h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		require.NoError(t, messagewrite.Over(f.h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:        uuid.New().String(),
 			MessageID: msgID,
 			BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -86,7 +87,7 @@ func (f *fetchResultFixture) saveAssistant(t *testing.T, text *string, toolName 
 	if toolName != "" {
 		// A tool_use block with NULL content — exactly what an `edit` call
 		// writes, and what joinTextBlocks correctly contributes nothing for.
-		require.NoError(t, f.h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		require.NoError(t, messagewrite.Over(f.h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:        uuid.New().String(),
 			MessageID: msgID,
 			BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
