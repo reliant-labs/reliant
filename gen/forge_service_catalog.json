@@ -642,9 +642,11 @@
         "InternalControlPlane",
         "LedgerRetention",
         "MachineController",
+        "Memory",
         "MergeQueue",
         "Messagewrite",
         "NATSConn",
+        "ORM",
         "OrgMoves",
         "OrgPolicyResolver",
         "OrgPolicyWatcher",
@@ -97210,6 +97212,19 @@
       ],
       "providers": [
         "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
       ],
       "resolution": "composition_expression"
     },

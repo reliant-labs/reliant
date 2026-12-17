@@ -62,6 +62,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/netguard"
@@ -981,6 +982,11 @@ type TemporalWorkerDeps struct {
 	// built for a test).
 	// forge:optional-dep
 	Vault vault.Service
+	// Memory implements the memory group's server actions (the daily brief's
+	// consolidation step, memory.ServerActions); nil leaves them unbound, so
+	// the dispatcher refuses them as unavailable on this worker.
+	// forge:optional-dep
+	Memory memory.Service
 }
 
 // webhookDeliveryActivities are the webhook delivery workflow's activities:
@@ -1153,18 +1159,20 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 // only when the pipeline switch is. Its handlers are bound by
 // NewTemporalWorker (workerServerActionHandlers); the dispatcher refuses
 // every call in a group that is off, bound or not. A group outside the
-// pipeline (none yet) is switched on its own here, in Config.Groups. The
-// dispatcher's resolver is workersetup's, over the worker's database.
+// pipeline is switched on its own here, in Config.Groups: memory's
+// (serveraction.DefaultGroups) is on for everyone. The dispatcher's resolver
+// is workersetup's, over the worker's database.
 func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
 	enabled := pipeline.GetEnabled()
 	if enabled {
 		slog.Default().Info("Reliant server actions are ON (pipeline.enabled)")
 	}
-	return serveraction.Config{Enabled: enabled}
+	return serveraction.Config{Enabled: enabled, Groups: serveraction.DefaultGroups()}
 }
 
-// workerServerActionHandlers binds the pipeline's server actions this
-// worker implements: the pr.* actions (internal/pipeline/practions), with
+// workerServerActionHandlers binds the server actions this worker
+// implements: memory's (memory.ServerActions, when the worker has memory),
+// and the pipeline's: the pr.* actions (internal/pipeline/practions), with
 // pr.verdict's approve check and reliant/pipeline.request_grant@1 over the
 // capability grants (internal/pipeline/grants), over
 // the worker's database, GitHub through the integration catalog with the
@@ -1205,6 +1213,11 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 	handlers := actions.Handlers()
 	for name, h := range capabilityGrants.Handlers() {
 		handlers[name] = h
+	}
+	if d.Memory != nil {
+		for name, h := range memory.ServerActions(d.Memory) {
+			handlers[name] = h
+		}
 	}
 	return handlers, nil
 }

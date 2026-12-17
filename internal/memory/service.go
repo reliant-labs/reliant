@@ -7,9 +7,10 @@
 // never instead of — the human-written rule files (reliant.md, global and
 // repo memory), which internal/config and call_llm keep injecting as before.
 //
-// PR1 is unwired: this package, its schema and account purge. Nothing
-// calls it yet; the RPC (PR2), the agent tools (PR3), the namespace policy
-// plumbing (PR4) and core injection (PR5) do.
+// Its first caller is the daily brief's consolidation step, through the
+// memory server actions (consolidate.go, actions.go). The RPC (PR2), the
+// agent tools (PR3), the namespace policy plumbing (PR4) and core injection
+// (PR5) follow. There is no feature gate: memory is on for everyone.
 //
 // Access control lives in ScopeFor, the only constructor of a ReadScope, and
 // in the one SQL predicate the store applies it with: no caller can read
@@ -43,6 +44,7 @@ const (
 	MaxSubjectLen      = 200
 	MaxBodyLen         = 2000
 	MaxTags            = 16
+	MaxTagLen          = 100
 	MaxExcerptLen      = 500
 	// recallCandidates is how many full-text hits are ranked before the
 	// limit: ranking folds in recency, confidence and namespace, which the
@@ -295,7 +297,16 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 		return nil, svcerr.InvalidArgument("scope is user, project, repo or org")
 	case req.ValidFrom != nil && req.ValidTo != nil && !req.ValidTo.After(*req.ValidFrom):
 		return nil, svcerr.InvalidArgument("valid_to is after valid_from")
+	case req.ExpiresAt != nil && !req.ExpiresAt.After(s.now()):
+		// An expiry is when a fact stops being served (a snooze's end): one
+		// already past would write a fact no read ever returns.
+		return nil, svcerr.InvalidArgument("expires_at is in the future")
 	}
+	tags, err := cleanTags(req.Tags)
+	if err != nil {
+		return nil, err
+	}
+	req.Tags = tags
 	source := req.Source
 	if source == "" {
 		source = SourceTool
@@ -365,6 +376,23 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 		return nil, err
 	}
 	return m, nil
+}
+
+// cleanTags trims each tag and drops repeats, keeping the first order. A tag
+// is a key the daily brief matches on ("brief:snooze",
+// "brief-item:<key>"), so an empty or overlong one is refused, not dropped.
+func cleanTags(tags []string) ([]string, error) {
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		t = trimmed(t)
+		if t == "" || len(t) > MaxTagLen {
+			return nil, svcerr.InvalidArgument("a tag is 1 to 100 characters")
+		}
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 // agentPath is a write an agent made in a chat (the remember tool), as

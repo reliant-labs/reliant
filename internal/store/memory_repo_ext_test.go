@@ -380,25 +380,27 @@ func TestMemorySearchUsesTheFTSIndex(t *testing.T) {
 // there is no unscoped list or search of memory.
 func TestMemoryRepoExtTakesAReadScope(t *testing.T) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "memory_repo_ext.go", nil, parser.SkipObjectResolution)
-	require.NoError(t, err)
 	var missing, checked []string
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || !fn.Name.IsExported() {
-			continue
-		}
-		checked = append(checked, fn.Name.Name)
-		found := false
-		for _, p := range fn.Type.Params.List {
-			if sel, ok := p.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ReadScope" {
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "memscope" {
-					found = true
+	for _, file := range []string{"memory_repo_ext.go", "memory_consolidate_repo_ext.go"} {
+		f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
+		require.NoError(t, err)
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !fn.Name.IsExported() {
+				continue
+			}
+			checked = append(checked, fn.Name.Name)
+			found := false
+			for _, p := range fn.Type.Params.List {
+				if sel, ok := p.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ReadScope" {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "memscope" {
+						found = true
+					}
 				}
 			}
-		}
-		if !found {
-			missing = append(missing, fn.Name.Name)
+			if !found {
+				missing = append(missing, fn.Name.Name)
+			}
 		}
 	}
 	sort.Strings(missing)
