@@ -56,6 +56,19 @@ const enableInProject = " Enable it in a GTM project you own. Create one if you 
 // defaultWorkflowTemplates are the seeds, by key.
 var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 	{
+		Key:           "ads-results",
+		Name:          "Ads results",
+		Purpose:       WorkflowOther,
+		NeedsMCP:      false,
+		NeedsMachine:  false,
+		RequiredTools: []string{"sync_gtm_ad_results"},
+		Version:       1,
+		DescriptionMD: "Every morning, reads each ad's daily spend, impressions and clicks from its platform through the org's Cogny connection (read tools only) into GTM, so a campaign's Results show what its ads spent next to the visitors and signups they brought. " +
+			"It runs with no model and no machine (no_machine). It changes nothing on a platform except the one pause a person's Activate pre-approved, when an ad's synced spend reaches its lifetime cap; when an ad nears or passes a cap, or a read fails, it asks the enabling person about it once in the Inbox. " +
+			"Each run makes one Cogny MCP call per ad with a campaign: Cogny's Free plan allows only 15 agent MCP calls a month, so move to a plan with unmetered MCP calls before enabling it." + enableInProject,
+		Definition: adsResultsYAML,
+	},
+	{
 		Key:           "blog-pr-publisher",
 		Name:          "Blog pull requests",
 		Purpose:       WorkflowBlogPublisher,
@@ -1575,6 +1588,77 @@ edges:
     default: list
   - from: list
     default: sync
+`
+
+// adsResultsYAML reads the org's ads' results, org-wide (no campaign), with
+// no machine and no model: one node, sync_gtm_ad_results, reads each ad's
+// days with the platform's read tools and runs only the pause a person's
+// Activate pre-approved; an ad that needs a person gets one async question
+// in the run owner's Inbox per day.
+const adsResultsYAML = `name: gtm-ads-results
+title: GTM ads results
+description: Every morning, reads what each ad spent from its platform (read tools only) into GTM campaign results; it pauses only what a person's Activate pre-approved, at the lifetime cap.
+inputs:
+` + campaignInput + `  days:
+    type: integer
+    default: 7
+    min: 1
+    max: 30
+    description: How many past days each run reads again (platforms correct recent days).
+triggers:
+  - name: daily
+    schedule:
+      cron: ["30 6 * * *"]
+      timezone: UTC
+      overlap: skip
+    prompt: Read the ads' results.
+entry: [sync]
+nodes:
+  # No model: the reads are deterministic.
+  - id: sync
+    type: invoke_tool
+    tool: sync_gtm_ad_results
+    params:
+      days: "{{ inputs.days }}"
+  - id: alert
+    type: ask_question
+    args:
+      async: true
+      key: "gtm-ads-results:{{ now().substring(0, 10) }}"
+      metadata: >-
+        {{ toJson({'type': 'ask_user', 'questions': [{
+          'question': 'Ads need a look (GTM, campaign Ads): ' + untrustedText(string(nodes.sync.data.summary), 2000) + 'lifetime_80: spend reached 80% of the lifetime cap; lifetime_100: it reached the cap (an armed pause ran when it says so); daily_exceeded: two days over the daily cap.',
+          'options': [
+            {'label': 'I will check them', 'description': 'You open the ads in GTM and pause or adjust them on their platform.'},
+            {'label': 'Leave them', 'description': 'Nothing changes; tomorrow asks again if they still need a look.'}]}]}) }}
+  - id: done
+    type: save_message
+    outcome: success
+    args:
+      role: assistant
+      display_style: success
+      content: |
+        ## Ads results
+
+        Read {{ string(size(nodes.sync.data.ads)) }} ad(s).
+        {{ nodes.sync.data.alerts > 0 ? untrustedText(string(nodes.sync.data.summary), 2000) : 'No ad needs a look.' }}
+  - id: failed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: "The ads were not read: {{ untrustedText(string(nodes.sync.content), 300) }}. Nothing changed."
+edges:
+  - from: sync
+    cases:
+      - to: failed
+        condition: nodes.sync.is_error
+      - to: alert
+        condition: nodes.sync.data.alerts > 0
+    default: done
+  - from: alert
+    default: done
 `
 
 // blogPublisherYAML publishes the org's approved long posts to its hosted

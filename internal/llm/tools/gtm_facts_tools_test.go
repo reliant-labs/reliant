@@ -531,7 +531,9 @@ func TestGTMFactTools_Guidance(t *testing.T) {
 // Every gtm-gated tool runs with no machine, so a no-machine automation that
 // names one is never refused, and carries the gtm tag once it is new.
 func TestGTMGatedTools_AreServerSafe(t *testing.T) {
-	for name, f := range FeatureGatedTools() {
+	// The registry's gated tools: an integration gated by its manifest's
+	// feature (cogny__*) is a server-placed catalog action, not one of them.
+	for name, f := range featureGatedTools {
 		if f != featuregate.GTM {
 			continue
 		}

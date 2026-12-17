@@ -1,0 +1,775 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Cogny: ad platforms (Google, Meta, OpenAI, X, LinkedIn and Reddit Ads),
+# Google Analytics 4 and Search Console through Cogny's hosted MCP server
+# (https://cogny.com/docs/mcp), as agent tools only, for GTM (feature: gtm).
+#
+# A connection is ONE Cogny workspace. Its MCP endpoint is the workspace's
+# own, https://app.cogny.com/mcp/w/<id>: the user gives the id
+# (connection.params.workspace) and mcp.url renders it per connection. The
+# id identifies the account, so it is the probe's external_id too. No
+# workspace id is checked in: the snapshot's header names the generic
+# endpoint, https://app.cogny.com/mcp.
+#
+# Sign-in: mcp_oauth at app.cogny.com (RFC 9728/8414 discovery, DCR at
+# /api/mcp/oauth/register, PKCE S256, public clients), scopes read and
+# write. Cogny's tickets:* scopes are not requested.
+#
+# Safety (design-mcp-approval-and-ads.md §2, D3):
+#   - include names every exposed tool; it is never "*". The Cogny admin,
+#     automation, ticket, YOLO, transfer, token, custom-MCP and site tools
+#     are not included, nor in the snapshot (cogny_test.go pins it). No delete_, remove_ or archive_ tool of an ad platform is
+#     included. GA4 and Search Console expose their reads only.
+#   - trust_annotations is false: a tool is a read only when read_tools
+#     lists it, a reviewed list (get_/list_/search_ verbs and the named
+#     report tools, each also annotated readOnlyHint and not
+#     destructiveHint). Everything else is a write, and confirm: mutating
+#     puts every write on the approval card.
+#   - call_integration_tool reaches any tool of a connected integration by
+#     name. It is a write at load; a call skips the card only when its
+#     `tool` argument names a tool read_tools lists (dispatch_param).
+#     call_integration_write_tool is always confirmed.
+#   - Three vendor descriptions are over 4,096 characters and are curated
+#     below: the header and the budget, units and status sentences kept
+#     whole, other arguments to their first sentence. Like every curated
+#     write description they end with the decline guidance.
+#
+# Action ids: a platform tool mcp__<Platform>__tool_<verb> is the action
+# <platform lower-cased>_<verb> (google_ads_get_performance_report), the
+# agent tool cogny__<id>. Cogny-level tools keep their names.
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=cogny -- -url
+# <your workspace endpoint> -source https://app.cogny.com/mcp --oauth` (or
+# -from-file with a saved tools/list answer); a refresh is a reviewed PR.
+# Keep only the tools named here, and re-review read_tools.
+id: cogny
+version: 1
+display_name: Cogny
+description: >-
+  Ad platforms (Google, Meta, OpenAI, X, LinkedIn and Reddit Ads), Google
+  Analytics 4 and Search Console through Cogny's hosted MCP server. Reads run
+  freely; every change is confirmed on a card first.
+category: marketing
+keywords: [cogny, ads, advertising, google ads, meta ads, openai ads, x ads, linkedin ads, reddit ads, campaigns, ga4, analytics, search console, gtm]
+feature: gtm
+
+connection:
+  base_url: https://app.cogny.com
+  connection_params:
+    - name: workspace
+      display_name: Workspace id
+      description: >-
+        The id at the end of your workspace's MCP URL,
+        https://app.cogny.com/mcp/w/<id> (Cogny: Settings → MCP).
+      pattern: "[A-Za-z0-9_-]{1,128}"
+  auth:
+    - mcp_oauth:
+        authorization_server: https://app.cogny.com
+        scopes: [read, write]
+        client_registration: [dcr]
+  # cogny_status answers in markdown, so it proves the token reaches the
+  # workspace (an error result fails the probe) and the workspace id names
+  # the account.
+  probe:
+    mcp_tool: cogny_status
+    external_id: connection.params.workspace
+    label: "'Cogny workspace ' + connection.params.workspace"
+
+mcp:
+  url: "https://app.cogny.com/mcp/w/{{ connection.params.workspace }}"
+  confirm: mutating
+  trust_annotations: false
+  snapshot: { $ref: mcp_tools.yaml }
+
+  include:
+    # Cogny
+    - cogny_status
+    - list_integrations
+    - list_integration_tools
+    - call_integration_tool
+    - call_integration_write_tool
+    - get_integration_task
+    - search_targeting
+    - browse_targeting
+    # Google_Ads
+    - mcp__Google_Ads__tool_add_asset_to_asset_group
+    - mcp__Google_Ads__tool_add_audience_to_ad_group
+    - mcp__Google_Ads__tool_add_audience_to_campaign
+    - mcp__Google_Ads__tool_add_campaign_proximity_target
+    - mcp__Google_Ads__tool_add_keywords_to_ad_group
+    - mcp__Google_Ads__tool_add_keywords_to_negative_keyword_list
+    - mcp__Google_Ads__tool_add_negative_keyword_list_to_campaign
+    - mcp__Google_Ads__tool_add_negative_keywords_to_ad_group
+    - mcp__Google_Ads__tool_add_negative_keywords_to_campaign
+    - mcp__Google_Ads__tool_add_placements_to_ad_group
+    - mcp__Google_Ads__tool_add_webpage_target_to_ad_group
+    - mcp__Google_Ads__tool_assign_campaign_budget
+    - mcp__Google_Ads__tool_create_ad_group
+    - mcp__Google_Ads__tool_create_app_ad
+    - mcp__Google_Ads__tool_create_asset_group
+    - mcp__Google_Ads__tool_create_asset_group_signal
+    - mcp__Google_Ads__tool_create_bidding_data_exclusion
+    - mcp__Google_Ads__tool_create_campaign
+    - mcp__Google_Ads__tool_create_campaign_budget
+    - mcp__Google_Ads__tool_create_conversion_action
+    - mcp__Google_Ads__tool_create_experiment
+    - mcp__Google_Ads__tool_create_negative_keyword_list
+    - mcp__Google_Ads__tool_create_portfolio_bidding_strategy
+    - mcp__Google_Ads__tool_create_responsive_display_ad
+    - mcp__Google_Ads__tool_create_responsive_search_ad
+    - mcp__Google_Ads__tool_end_experiment
+    - mcp__Google_Ads__tool_execute_gaql
+    - mcp__Google_Ads__tool_generate_keyword_ideas
+    - mcp__Google_Ads__tool_get_experiment
+    - mcp__Google_Ads__tool_get_gaql_doc
+    - mcp__Google_Ads__tool_get_performance_report
+    - mcp__Google_Ads__tool_get_reporting_view_doc
+    - mcp__Google_Ads__tool_graduate_experiment
+    - mcp__Google_Ads__tool_link_asset_to_ad_group
+    - mcp__Google_Ads__tool_link_asset_to_campaign
+    - mcp__Google_Ads__tool_link_asset_to_customer
+    - mcp__Google_Ads__tool_list_accessible_accounts
+    - mcp__Google_Ads__tool_list_audience_segments
+    - mcp__Google_Ads__tool_promote_experiment
+    - mcp__Google_Ads__tool_schedule_experiment
+    - mcp__Google_Ads__tool_search_geo_targets
+    - mcp__Google_Ads__tool_set_asset_group_listing_groups
+    - mcp__Google_Ads__tool_set_campaign_goal_config_level
+    - mcp__Google_Ads__tool_set_campaign_targeting_setting
+    - mcp__Google_Ads__tool_set_shopping_product_groups
+    - mcp__Google_Ads__tool_update_ad_group_ad_rotation
+    - mcp__Google_Ads__tool_update_ad_group_cpc_bid
+    - mcp__Google_Ads__tool_update_ad_group_status
+    - mcp__Google_Ads__tool_update_ad_group_target_roas
+    - mcp__Google_Ads__tool_update_ad_status
+    - mcp__Google_Ads__tool_update_app_campaign_setting
+    - mcp__Google_Ads__tool_update_asset_group
+    - mcp__Google_Ads__tool_update_audience_bid_modifier
+    - mcp__Google_Ads__tool_update_bidding_data_exclusion
+    - mcp__Google_Ads__tool_update_campaign_ad_rotation
+    - mcp__Google_Ads__tool_update_campaign_ad_schedule
+    - mcp__Google_Ads__tool_update_campaign_bidding_strategy
+    - mcp__Google_Ads__tool_update_campaign_budget
+    - mcp__Google_Ads__tool_update_campaign_conversion_goal
+    - mcp__Google_Ads__tool_update_campaign_device_bid_modifier
+    - mcp__Google_Ads__tool_update_campaign_geo_target_type
+    - mcp__Google_Ads__tool_update_campaign_language_targets
+    - mcp__Google_Ads__tool_update_campaign_location_bid_modifier
+    - mcp__Google_Ads__tool_update_campaign_location_targets
+    - mcp__Google_Ads__tool_update_campaign_schedule_dates
+    - mcp__Google_Ads__tool_update_campaign_status
+    - mcp__Google_Ads__tool_update_campaign_tracking_settings
+    - mcp__Google_Ads__tool_update_conversion_action
+    - mcp__Google_Ads__tool_update_customer_conversion_goal
+    - mcp__Google_Ads__tool_update_customer_tracking_settings
+    - mcp__Google_Ads__tool_update_keyword_cpc_bid
+    - mcp__Google_Ads__tool_update_keyword_status
+    - mcp__Google_Ads__tool_update_portfolio_bidding_strategy
+    - mcp__Google_Ads__tool_update_responsive_search_ad
+    - mcp__Google_Ads__tool_update_sitelink_asset
+    - mcp__Google_Ads__tool_upload_asset
+    # Google_Analytics_4
+    - mcp__Google_Analytics_4__tool_get_metadata
+    - mcp__Google_Analytics_4__tool_get_property
+    - mcp__Google_Analytics_4__tool_list_account_summaries
+    - mcp__Google_Analytics_4__tool_list_audiences
+    - mcp__Google_Analytics_4__tool_list_conversion_events
+    - mcp__Google_Analytics_4__tool_list_custom_dimensions
+    - mcp__Google_Analytics_4__tool_list_custom_metrics
+    - mcp__Google_Analytics_4__tool_list_data_streams
+    - mcp__Google_Analytics_4__tool_list_google_ads_links
+    - mcp__Google_Analytics_4__tool_run_realtime_report
+    - mcp__Google_Analytics_4__tool_run_report
+    # Google_Search_Console
+    - mcp__Google_Search_Console__tool_get_search_analytics
+    - mcp__Google_Search_Console__tool_get_sitemaps
+    - mcp__Google_Search_Console__tool_get_striking_distance_queries
+    - mcp__Google_Search_Console__tool_inspect_url
+    - mcp__Google_Search_Console__tool_list_properties
+    # LinkedIn_Ads
+    - mcp__LinkedIn_Ads__tool_create_campaign
+    - mcp__LinkedIn_Ads__tool_create_campaign_group
+    - mcp__LinkedIn_Ads__tool_create_conversion
+    - mcp__LinkedIn_Ads__tool_create_creative
+    - mcp__LinkedIn_Ads__tool_get_analytics
+    - mcp__LinkedIn_Ads__tool_get_audience_counts
+    - mcp__LinkedIn_Ads__tool_get_campaign
+    - mcp__LinkedIn_Ads__tool_get_campaign_groups
+    - mcp__LinkedIn_Ads__tool_get_campaigns
+    - mcp__LinkedIn_Ads__tool_get_company_engagement
+    - mcp__LinkedIn_Ads__tool_get_conversions
+    - mcp__LinkedIn_Ads__tool_get_creative_posts
+    - mcp__LinkedIn_Ads__tool_get_creatives
+    - mcp__LinkedIn_Ads__tool_get_media_download_urls
+    - mcp__LinkedIn_Ads__tool_get_targeting_facets
+    - mcp__LinkedIn_Ads__tool_list_ad_accounts
+    - mcp__LinkedIn_Ads__tool_search_targeting_entities
+    - mcp__LinkedIn_Ads__tool_update_campaign_budget
+    - mcp__LinkedIn_Ads__tool_update_campaign_delivery_settings
+    - mcp__LinkedIn_Ads__tool_update_campaign_group_status
+    - mcp__LinkedIn_Ads__tool_update_campaign_political_intent
+    - mcp__LinkedIn_Ads__tool_update_campaign_status
+    - mcp__LinkedIn_Ads__tool_update_campaign_targeting
+    - mcp__LinkedIn_Ads__tool_update_creative_status
+    - mcp__LinkedIn_Ads__tool_upload_image
+    - mcp__LinkedIn_Ads__tool_upload_video
+    # Meta_Ads
+    - mcp__Meta_Ads__tool_create_ad
+    - mcp__Meta_Ads__tool_create_ad_creative
+    - mcp__Meta_Ads__tool_create_ad_set
+    - mcp__Meta_Ads__tool_create_campaign
+    - mcp__Meta_Ads__tool_create_lookalike_audience
+    - mcp__Meta_Ads__tool_create_website_custom_audience
+    - mcp__Meta_Ads__tool_get_ad_preview
+    - mcp__Meta_Ads__tool_get_ad_sets
+    - mcp__Meta_Ads__tool_get_ads
+    - mcp__Meta_Ads__tool_get_campaigns
+    - mcp__Meta_Ads__tool_get_custom_audiences
+    - mcp__Meta_Ads__tool_get_facebook_pages
+    - mcp__Meta_Ads__tool_get_insights
+    - mcp__Meta_Ads__tool_get_pixels
+    - mcp__Meta_Ads__tool_get_targeting_options
+    - mcp__Meta_Ads__tool_get_video
+    - mcp__Meta_Ads__tool_get_video_thumbnails
+    - mcp__Meta_Ads__tool_list_ad_accounts
+    - mcp__Meta_Ads__tool_resolve_partnership_ad_code
+    - mcp__Meta_Ads__tool_update_ad
+    - mcp__Meta_Ads__tool_update_ad_creative
+    - mcp__Meta_Ads__tool_update_ad_set_budget
+    - mcp__Meta_Ads__tool_update_ad_set_custom_audiences
+    - mcp__Meta_Ads__tool_update_ad_set_placements
+    - mcp__Meta_Ads__tool_update_ad_set_status
+    - mcp__Meta_Ads__tool_update_ad_set_targeting
+    - mcp__Meta_Ads__tool_update_ad_set_url_tags
+    - mcp__Meta_Ads__tool_update_ad_status
+    - mcp__Meta_Ads__tool_update_campaign_bid_strategy
+    - mcp__Meta_Ads__tool_update_campaign_budget
+    - mcp__Meta_Ads__tool_update_campaign_status
+    - mcp__Meta_Ads__tool_upload_ad_image
+    # OpenAI_Ads
+    - mcp__OpenAI_Ads__tool_add_custom_audience_members
+    - mcp__OpenAI_Ads__tool_create_ad
+    - mcp__OpenAI_Ads__tool_create_ad_group
+    - mcp__OpenAI_Ads__tool_create_campaign
+    - mcp__OpenAI_Ads__tool_create_conversion_event_setting
+    - mcp__OpenAI_Ads__tool_create_custom_audience
+    - mcp__OpenAI_Ads__tool_create_pixel
+    - mcp__OpenAI_Ads__tool_get_ad
+    - mcp__OpenAI_Ads__tool_get_ad_account
+    - mcp__OpenAI_Ads__tool_get_ad_group
+    - mcp__OpenAI_Ads__tool_get_ad_groups
+    - mcp__OpenAI_Ads__tool_get_ads
+    - mcp__OpenAI_Ads__tool_get_campaign
+    - mcp__OpenAI_Ads__tool_get_campaigns
+    - mcp__OpenAI_Ads__tool_get_conversion_insights
+    - mcp__OpenAI_Ads__tool_get_custom_audience
+    - mcp__OpenAI_Ads__tool_get_insights
+    - mcp__OpenAI_Ads__tool_get_pixel_events
+    - mcp__OpenAI_Ads__tool_list_conversion_event_settings
+    - mcp__OpenAI_Ads__tool_list_custom_audiences
+    - mcp__OpenAI_Ads__tool_list_pixels
+    - mcp__OpenAI_Ads__tool_preview_ad
+    - mcp__OpenAI_Ads__tool_search_geo_locations
+    - mcp__OpenAI_Ads__tool_update_ad
+    - mcp__OpenAI_Ads__tool_update_ad_group
+    - mcp__OpenAI_Ads__tool_update_ad_group_status
+    - mcp__OpenAI_Ads__tool_update_ad_status
+    - mcp__OpenAI_Ads__tool_update_campaign
+    - mcp__OpenAI_Ads__tool_update_campaign_status
+    - mcp__OpenAI_Ads__tool_upload_image
+    # Reddit_Ads
+    - mcp__Reddit_Ads__tool_create_ad
+    - mcp__Reddit_Ads__tool_create_ad_group
+    - mcp__Reddit_Ads__tool_create_campaign
+    - mcp__Reddit_Ads__tool_create_custom_audience
+    - mcp__Reddit_Ads__tool_get_ad_groups
+    - mcp__Reddit_Ads__tool_get_ads
+    - mcp__Reddit_Ads__tool_get_campaigns
+    - mcp__Reddit_Ads__tool_get_conversion_events
+    - mcp__Reddit_Ads__tool_get_custom_audiences
+    - mcp__Reddit_Ads__tool_get_reporting
+    - mcp__Reddit_Ads__tool_get_targeting_options
+    - mcp__Reddit_Ads__tool_list_ad_accounts
+    - mcp__Reddit_Ads__tool_list_funding_instruments
+    - mcp__Reddit_Ads__tool_update_ad_group_bid
+    - mcp__Reddit_Ads__tool_update_ad_group_budget
+    - mcp__Reddit_Ads__tool_update_ad_group_status
+    - mcp__Reddit_Ads__tool_update_ad_group_targeting
+    - mcp__Reddit_Ads__tool_update_ad_status
+    - mcp__Reddit_Ads__tool_update_campaign_budget
+    - mcp__Reddit_Ads__tool_update_campaign_funding
+    - mcp__Reddit_Ads__tool_update_campaign_status
+    # X_Ads
+    - mcp__X_Ads__tool_add_targeting_criteria
+    - mcp__X_Ads__tool_appeal_promoted_tweet
+    - mcp__X_Ads__tool_create_campaign
+    - mcp__X_Ads__tool_create_card
+    - mcp__X_Ads__tool_create_line_item
+    - mcp__X_Ads__tool_create_promoted_tweet
+    - mcp__X_Ads__tool_create_tailored_audience
+    - mcp__X_Ads__tool_create_tweet
+    - mcp__X_Ads__tool_get_analytics
+    - mcp__X_Ads__tool_get_campaigns
+    - mcp__X_Ads__tool_get_card
+    - mcp__X_Ads__tool_get_cards
+    - mcp__X_Ads__tool_get_funding_instruments
+    - mcp__X_Ads__tool_get_line_items
+    - mcp__X_Ads__tool_get_promoted_tweet
+    - mcp__X_Ads__tool_get_promoted_tweets
+    - mcp__X_Ads__tool_get_tailored_audiences
+    - mcp__X_Ads__tool_get_targeting_criteria
+    - mcp__X_Ads__tool_get_tweets
+    - mcp__X_Ads__tool_get_web_event_tags
+    - mcp__X_Ads__tool_list_ad_accounts
+    - mcp__X_Ads__tool_pause_promoted_tweet
+    - mcp__X_Ads__tool_search_conversations
+    - mcp__X_Ads__tool_search_events
+    - mcp__X_Ads__tool_search_locations
+    - mcp__X_Ads__tool_update_campaign
+    - mcp__X_Ads__tool_update_campaign_status
+    - mcp__X_Ads__tool_update_card
+    - mcp__X_Ads__tool_update_line_item
+    - mcp__X_Ads__tool_update_line_item_status
+    - mcp__X_Ads__tool_update_tailored_audience
+    - mcp__X_Ads__tool_update_tweet
+    - mcp__X_Ads__tool_upload_media
+  read_tools:
+    # Cogny
+    - cogny_status
+    - list_integrations
+    - list_integration_tools
+    - get_integration_task
+    - search_targeting
+    - browse_targeting
+    # Google_Ads
+    - mcp__Google_Ads__tool_execute_gaql
+    - mcp__Google_Ads__tool_generate_keyword_ideas
+    - mcp__Google_Ads__tool_get_experiment
+    - mcp__Google_Ads__tool_get_gaql_doc
+    - mcp__Google_Ads__tool_get_performance_report
+    - mcp__Google_Ads__tool_get_reporting_view_doc
+    - mcp__Google_Ads__tool_list_accessible_accounts
+    - mcp__Google_Ads__tool_list_audience_segments
+    - mcp__Google_Ads__tool_search_geo_targets
+    # Google_Analytics_4
+    - mcp__Google_Analytics_4__tool_get_metadata
+    - mcp__Google_Analytics_4__tool_get_property
+    - mcp__Google_Analytics_4__tool_list_account_summaries
+    - mcp__Google_Analytics_4__tool_list_audiences
+    - mcp__Google_Analytics_4__tool_list_conversion_events
+    - mcp__Google_Analytics_4__tool_list_custom_dimensions
+    - mcp__Google_Analytics_4__tool_list_custom_metrics
+    - mcp__Google_Analytics_4__tool_list_data_streams
+    - mcp__Google_Analytics_4__tool_list_google_ads_links
+    - mcp__Google_Analytics_4__tool_run_realtime_report
+    - mcp__Google_Analytics_4__tool_run_report
+    # Google_Search_Console
+    - mcp__Google_Search_Console__tool_get_search_analytics
+    - mcp__Google_Search_Console__tool_get_sitemaps
+    - mcp__Google_Search_Console__tool_get_striking_distance_queries
+    - mcp__Google_Search_Console__tool_inspect_url
+    - mcp__Google_Search_Console__tool_list_properties
+    # LinkedIn_Ads
+    - mcp__LinkedIn_Ads__tool_get_analytics
+    - mcp__LinkedIn_Ads__tool_get_audience_counts
+    - mcp__LinkedIn_Ads__tool_get_campaign
+    - mcp__LinkedIn_Ads__tool_get_campaign_groups
+    - mcp__LinkedIn_Ads__tool_get_campaigns
+    - mcp__LinkedIn_Ads__tool_get_company_engagement
+    - mcp__LinkedIn_Ads__tool_get_conversions
+    - mcp__LinkedIn_Ads__tool_get_creative_posts
+    - mcp__LinkedIn_Ads__tool_get_creatives
+    - mcp__LinkedIn_Ads__tool_get_media_download_urls
+    - mcp__LinkedIn_Ads__tool_get_targeting_facets
+    - mcp__LinkedIn_Ads__tool_list_ad_accounts
+    - mcp__LinkedIn_Ads__tool_search_targeting_entities
+    # Meta_Ads
+    - mcp__Meta_Ads__tool_get_ad_preview
+    - mcp__Meta_Ads__tool_get_ad_sets
+    - mcp__Meta_Ads__tool_get_ads
+    - mcp__Meta_Ads__tool_get_campaigns
+    - mcp__Meta_Ads__tool_get_custom_audiences
+    - mcp__Meta_Ads__tool_get_facebook_pages
+    - mcp__Meta_Ads__tool_get_insights
+    - mcp__Meta_Ads__tool_get_pixels
+    - mcp__Meta_Ads__tool_get_targeting_options
+    - mcp__Meta_Ads__tool_get_video
+    - mcp__Meta_Ads__tool_get_video_thumbnails
+    - mcp__Meta_Ads__tool_list_ad_accounts
+    # OpenAI_Ads
+    - mcp__OpenAI_Ads__tool_get_ad
+    - mcp__OpenAI_Ads__tool_get_ad_account
+    - mcp__OpenAI_Ads__tool_get_ad_group
+    - mcp__OpenAI_Ads__tool_get_ad_groups
+    - mcp__OpenAI_Ads__tool_get_ads
+    - mcp__OpenAI_Ads__tool_get_campaign
+    - mcp__OpenAI_Ads__tool_get_campaigns
+    - mcp__OpenAI_Ads__tool_get_conversion_insights
+    - mcp__OpenAI_Ads__tool_get_custom_audience
+    - mcp__OpenAI_Ads__tool_get_insights
+    - mcp__OpenAI_Ads__tool_get_pixel_events
+    - mcp__OpenAI_Ads__tool_list_conversion_event_settings
+    - mcp__OpenAI_Ads__tool_list_custom_audiences
+    - mcp__OpenAI_Ads__tool_list_pixels
+    - mcp__OpenAI_Ads__tool_search_geo_locations
+    # Reddit_Ads
+    - mcp__Reddit_Ads__tool_get_ad_groups
+    - mcp__Reddit_Ads__tool_get_ads
+    - mcp__Reddit_Ads__tool_get_campaigns
+    - mcp__Reddit_Ads__tool_get_conversion_events
+    - mcp__Reddit_Ads__tool_get_custom_audiences
+    - mcp__Reddit_Ads__tool_get_reporting
+    - mcp__Reddit_Ads__tool_get_targeting_options
+    - mcp__Reddit_Ads__tool_list_ad_accounts
+    - mcp__Reddit_Ads__tool_list_funding_instruments
+    # X_Ads
+    - mcp__X_Ads__tool_get_analytics
+    - mcp__X_Ads__tool_get_campaigns
+    - mcp__X_Ads__tool_get_card
+    - mcp__X_Ads__tool_get_cards
+    - mcp__X_Ads__tool_get_funding_instruments
+    - mcp__X_Ads__tool_get_line_items
+    - mcp__X_Ads__tool_get_promoted_tweet
+    - mcp__X_Ads__tool_get_promoted_tweets
+    - mcp__X_Ads__tool_get_tailored_audiences
+    - mcp__X_Ads__tool_get_targeting_criteria
+    - mcp__X_Ads__tool_get_tweets
+    - mcp__X_Ads__tool_get_web_event_tags
+    - mcp__X_Ads__tool_list_ad_accounts
+    - mcp__X_Ads__tool_search_conversations
+    - mcp__X_Ads__tool_search_events
+    - mcp__X_Ads__tool_search_locations
+  tools:
+    call_integration_tool: { dispatch_param: tool }
+    call_integration_write_tool: { dispatch_param: tool, confirm: always, mutates: true }
+    mcp__Google_Ads__tool_add_asset_to_asset_group: { id: google_ads_add_asset_to_asset_group }
+    mcp__Google_Ads__tool_add_audience_to_ad_group: { id: google_ads_add_audience_to_ad_group }
+    mcp__Google_Ads__tool_add_audience_to_campaign: { id: google_ads_add_audience_to_campaign }
+    mcp__Google_Ads__tool_add_campaign_proximity_target: { id: google_ads_add_campaign_proximity_target }
+    mcp__Google_Ads__tool_add_keywords_to_ad_group: { id: google_ads_add_keywords_to_ad_group }
+    mcp__Google_Ads__tool_add_keywords_to_negative_keyword_list: { id: google_ads_add_keywords_to_negative_keyword_list }
+    mcp__Google_Ads__tool_add_negative_keyword_list_to_campaign: { id: google_ads_add_negative_keyword_list_to_campaign }
+    mcp__Google_Ads__tool_add_negative_keywords_to_ad_group: { id: google_ads_add_negative_keywords_to_ad_group }
+    mcp__Google_Ads__tool_add_negative_keywords_to_campaign: { id: google_ads_add_negative_keywords_to_campaign }
+    mcp__Google_Ads__tool_add_placements_to_ad_group: { id: google_ads_add_placements_to_ad_group }
+    mcp__Google_Ads__tool_add_webpage_target_to_ad_group: { id: google_ads_add_webpage_target_to_ad_group }
+    mcp__Google_Ads__tool_assign_campaign_budget: { id: google_ads_assign_campaign_budget }
+    mcp__Google_Ads__tool_create_ad_group: { id: google_ads_create_ad_group }
+    mcp__Google_Ads__tool_create_app_ad: { id: google_ads_create_app_ad }
+    mcp__Google_Ads__tool_create_asset_group: { id: google_ads_create_asset_group }
+    mcp__Google_Ads__tool_create_asset_group_signal: { id: google_ads_create_asset_group_signal }
+    mcp__Google_Ads__tool_create_bidding_data_exclusion: { id: google_ads_create_bidding_data_exclusion }
+    mcp__Google_Ads__tool_create_campaign:
+      id: google_ads_create_campaign
+      description: |-
+        [Google Ads] Create a new campaign with a budget.
+
+        Acts live on the Google Ads account and can change spend immediately: call it only after the user has confirmed this exact change.
+
+        This creates both a campaign budget and the campaign itself, with optional geo and language targeting. Also supports App campaigns (MULTI_CHANNEL), standard Shopping campaigns (linked to a Merchant Center account with merchant_id) and Performance Max with Brand Guidelines (business name and logo assets linked in one atomic call).
+
+        Args (curated; the vendor schema has every field):
+        - customer_id: The customer ID, e.g. "1234567890" (dashes are fine).
+        - name: The name for the new campaign (max 255 characters).
+        - budget_amount_micros: Daily budget in micros (1,000,000 micros = 1 currency unit). Example: 10000000 = $10.00 USD / 10.00 SEK
+        - advertising_channel_type: SEARCH (default), DISPLAY, SHOPPING, VIDEO, MULTI_CHANNEL (App campaigns: needs app_id, app_store, advertising_channel_sub_type, app_campaign_bidding_strategy_goal_type), PERFORMANCE_MAX or DEMAND_GEN.
+        - status: Initial status - "ENABLED" or "PAUSED". Default is "PAUSED" so the campaign does not start spending before review. Pass "ENABLED" explicitly to launch immediately.
+        - bidding_strategy_type: MANUAL_CPC, MAXIMIZE_CLICKS (default), MAXIMIZE_CONVERSIONS, MAXIMIZE_CONVERSION_VALUE, TARGET_CPA (requires target_cpa_micros) or TARGET_ROAS (requires target_roas). Performance Max and App campaigns only run on the last four: any other value, including the MAXIMIZE_CLICKS default, is refused before anything is created, so pass one explicitly. On Search and Performance Max, TARGET_CPA is written as Maximize conversions with that target CPA and TARGET_ROAS as Maximize conversion value with that target ROAS; the result's `bidding_strategy_type` names the strategy written and `requested_bidding_strategy_type` the one asked for.
+        - target_cpa_micros: (Required if bidding_strategy_type is TARGET_CPA) Target CPA in micros. Example: 5000000 = $5.00 target CPA. Optional with MAXIMIZE_CONVERSIONS.
+        - target_roas: (Required if bidding_strategy_type is TARGET_ROAS) Target ROAS as a float. Example: 3.0 = 300% ROAS target.
+        - cpc_bid_ceiling_micros: (Optional, MAXIMIZE_CLICKS only) Maximum CPC bid limit in micros. Example: 50000 = 0.05 in the account currency. Omit for no ceiling.
+        - geo_target_country_codes, geo_target_ids: (Optional) Countries (["SE"]) and geo target constant ids (from search_geo_targets) to target.
+        - geo_target_type: "PRESENCE" (default) targets people physically in the locations. Avoid "PRESENCE_OR_INTEREST" unless intended: it serves out-of-area interest traffic and leaks budget. Also "SEARCH_INTEREST".
+        - language_codes: (Optional) Language codes to target, e.g. ["en", "sv"].
+        - network_settings: (Optional) Search campaigns, e.g. {"target_google_search": true, "target_search_network": false}.
+        - start_date, end_date: (Optional) 'YYYY-MM-DD' in the account's timezone. Omit start to start as soon as enabled; omit end for no end date.
+        - ad_serving_optimization_status: (Optional) OPTIMIZE (default), CONVERSION_OPTIMIZE, ROTATE or ROTATE_INDEFINITELY (even rotation for A/B tests; affects live serving).
+        - login_customer_id: (Optional) The MCC account ID if accessing via manager.
+        - business_name_asset_resource_name, logo_asset_resource_name, landscape_logo_asset_resource_name: (Optional) Brand Guidelines assets from upload_asset; the first two go together.
+        - merchant_id, campaign_priority (0-2), feed_label, enable_local, ignore_brand_exclusion_in_shopping_ads: standard Shopping campaigns. merchant_id and campaign_priority are required for SHOPPING; the Merchant Center account must be linked to the Google Ads account before the campaign can serve.
+
+        Returns: the created campaign's details, including campaign_id.
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+    mcp__Google_Ads__tool_create_campaign_budget: { id: google_ads_create_campaign_budget }
+    mcp__Google_Ads__tool_create_conversion_action: { id: google_ads_create_conversion_action }
+    mcp__Google_Ads__tool_create_experiment: { id: google_ads_create_experiment }
+    mcp__Google_Ads__tool_create_negative_keyword_list: { id: google_ads_create_negative_keyword_list }
+    mcp__Google_Ads__tool_create_portfolio_bidding_strategy: { id: google_ads_create_portfolio_bidding_strategy }
+    mcp__Google_Ads__tool_create_responsive_display_ad: { id: google_ads_create_responsive_display_ad }
+    mcp__Google_Ads__tool_create_responsive_search_ad: { id: google_ads_create_responsive_search_ad }
+    mcp__Google_Ads__tool_end_experiment: { id: google_ads_end_experiment }
+    mcp__Google_Ads__tool_execute_gaql: { id: google_ads_execute_gaql }
+    mcp__Google_Ads__tool_generate_keyword_ideas: { id: google_ads_generate_keyword_ideas }
+    mcp__Google_Ads__tool_get_experiment: { id: google_ads_get_experiment }
+    mcp__Google_Ads__tool_get_gaql_doc: { id: google_ads_get_gaql_doc }
+    mcp__Google_Ads__tool_get_performance_report: { id: google_ads_get_performance_report }
+    mcp__Google_Ads__tool_get_reporting_view_doc: { id: google_ads_get_reporting_view_doc }
+    mcp__Google_Ads__tool_graduate_experiment: { id: google_ads_graduate_experiment }
+    mcp__Google_Ads__tool_link_asset_to_ad_group: { id: google_ads_link_asset_to_ad_group }
+    mcp__Google_Ads__tool_link_asset_to_campaign: { id: google_ads_link_asset_to_campaign }
+    mcp__Google_Ads__tool_link_asset_to_customer: { id: google_ads_link_asset_to_customer }
+    mcp__Google_Ads__tool_list_accessible_accounts: { id: google_ads_list_accessible_accounts }
+    mcp__Google_Ads__tool_list_audience_segments: { id: google_ads_list_audience_segments }
+    mcp__Google_Ads__tool_promote_experiment: { id: google_ads_promote_experiment }
+    mcp__Google_Ads__tool_schedule_experiment: { id: google_ads_schedule_experiment }
+    mcp__Google_Ads__tool_search_geo_targets: { id: google_ads_search_geo_targets }
+    mcp__Google_Ads__tool_set_asset_group_listing_groups: { id: google_ads_set_asset_group_listing_groups }
+    mcp__Google_Ads__tool_set_campaign_goal_config_level: { id: google_ads_set_campaign_goal_config_level }
+    mcp__Google_Ads__tool_set_campaign_targeting_setting: { id: google_ads_set_campaign_targeting_setting }
+    mcp__Google_Ads__tool_set_shopping_product_groups: { id: google_ads_set_shopping_product_groups }
+    mcp__Google_Ads__tool_update_ad_group_ad_rotation: { id: google_ads_update_ad_group_ad_rotation }
+    mcp__Google_Ads__tool_update_ad_group_cpc_bid: { id: google_ads_update_ad_group_cpc_bid }
+    mcp__Google_Ads__tool_update_ad_group_status: { id: google_ads_update_ad_group_status }
+    mcp__Google_Ads__tool_update_ad_group_target_roas: { id: google_ads_update_ad_group_target_roas }
+    mcp__Google_Ads__tool_update_ad_status: { id: google_ads_update_ad_status }
+    mcp__Google_Ads__tool_update_app_campaign_setting: { id: google_ads_update_app_campaign_setting }
+    mcp__Google_Ads__tool_update_asset_group: { id: google_ads_update_asset_group }
+    mcp__Google_Ads__tool_update_audience_bid_modifier: { id: google_ads_update_audience_bid_modifier }
+    mcp__Google_Ads__tool_update_bidding_data_exclusion: { id: google_ads_update_bidding_data_exclusion }
+    mcp__Google_Ads__tool_update_campaign_ad_rotation: { id: google_ads_update_campaign_ad_rotation }
+    mcp__Google_Ads__tool_update_campaign_ad_schedule: { id: google_ads_update_campaign_ad_schedule }
+    mcp__Google_Ads__tool_update_campaign_bidding_strategy: { id: google_ads_update_campaign_bidding_strategy }
+    mcp__Google_Ads__tool_update_campaign_budget: { id: google_ads_update_campaign_budget }
+    mcp__Google_Ads__tool_update_campaign_conversion_goal: { id: google_ads_update_campaign_conversion_goal }
+    mcp__Google_Ads__tool_update_campaign_device_bid_modifier: { id: google_ads_update_campaign_device_bid_modifier }
+    mcp__Google_Ads__tool_update_campaign_geo_target_type: { id: google_ads_update_campaign_geo_target_type }
+    mcp__Google_Ads__tool_update_campaign_language_targets: { id: google_ads_update_campaign_language_targets }
+    mcp__Google_Ads__tool_update_campaign_location_bid_modifier: { id: google_ads_update_campaign_location_bid_modifier }
+    mcp__Google_Ads__tool_update_campaign_location_targets: { id: google_ads_update_campaign_location_targets }
+    mcp__Google_Ads__tool_update_campaign_schedule_dates: { id: google_ads_update_campaign_schedule_dates }
+    mcp__Google_Ads__tool_update_campaign_status: { id: google_ads_update_campaign_status }
+    mcp__Google_Ads__tool_update_campaign_tracking_settings: { id: google_ads_update_campaign_tracking_settings }
+    mcp__Google_Ads__tool_update_conversion_action: { id: google_ads_update_conversion_action }
+    mcp__Google_Ads__tool_update_customer_conversion_goal: { id: google_ads_update_customer_conversion_goal }
+    mcp__Google_Ads__tool_update_customer_tracking_settings: { id: google_ads_update_customer_tracking_settings }
+    mcp__Google_Ads__tool_update_keyword_cpc_bid: { id: google_ads_update_keyword_cpc_bid }
+    mcp__Google_Ads__tool_update_keyword_status: { id: google_ads_update_keyword_status }
+    mcp__Google_Ads__tool_update_portfolio_bidding_strategy: { id: google_ads_update_portfolio_bidding_strategy }
+    mcp__Google_Ads__tool_update_responsive_search_ad: { id: google_ads_update_responsive_search_ad }
+    mcp__Google_Ads__tool_update_sitelink_asset: { id: google_ads_update_sitelink_asset }
+    mcp__Google_Ads__tool_upload_asset: { id: google_ads_upload_asset }
+    mcp__Google_Analytics_4__tool_get_metadata: { id: google_analytics_4_get_metadata }
+    mcp__Google_Analytics_4__tool_get_property: { id: google_analytics_4_get_property }
+    mcp__Google_Analytics_4__tool_list_account_summaries: { id: google_analytics_4_list_account_summaries }
+    mcp__Google_Analytics_4__tool_list_audiences: { id: google_analytics_4_list_audiences }
+    mcp__Google_Analytics_4__tool_list_conversion_events: { id: google_analytics_4_list_conversion_events }
+    mcp__Google_Analytics_4__tool_list_custom_dimensions: { id: google_analytics_4_list_custom_dimensions }
+    mcp__Google_Analytics_4__tool_list_custom_metrics: { id: google_analytics_4_list_custom_metrics }
+    mcp__Google_Analytics_4__tool_list_data_streams: { id: google_analytics_4_list_data_streams }
+    mcp__Google_Analytics_4__tool_list_google_ads_links: { id: google_analytics_4_list_google_ads_links }
+    mcp__Google_Analytics_4__tool_run_realtime_report: { id: google_analytics_4_run_realtime_report }
+    mcp__Google_Analytics_4__tool_run_report: { id: google_analytics_4_run_report }
+    mcp__Google_Search_Console__tool_get_search_analytics: { id: google_search_console_get_search_analytics }
+    mcp__Google_Search_Console__tool_get_sitemaps: { id: google_search_console_get_sitemaps }
+    mcp__Google_Search_Console__tool_get_striking_distance_queries: { id: google_search_console_get_striking_distance_queries }
+    mcp__Google_Search_Console__tool_inspect_url: { id: google_search_console_inspect_url }
+    mcp__Google_Search_Console__tool_list_properties: { id: google_search_console_list_properties }
+    mcp__LinkedIn_Ads__tool_create_campaign: { id: linkedin_ads_create_campaign }
+    mcp__LinkedIn_Ads__tool_create_campaign_group: { id: linkedin_ads_create_campaign_group }
+    mcp__LinkedIn_Ads__tool_create_conversion: { id: linkedin_ads_create_conversion }
+    mcp__LinkedIn_Ads__tool_create_creative: { id: linkedin_ads_create_creative }
+    mcp__LinkedIn_Ads__tool_get_analytics: { id: linkedin_ads_get_analytics }
+    mcp__LinkedIn_Ads__tool_get_audience_counts: { id: linkedin_ads_get_audience_counts }
+    mcp__LinkedIn_Ads__tool_get_campaign: { id: linkedin_ads_get_campaign }
+    mcp__LinkedIn_Ads__tool_get_campaign_groups: { id: linkedin_ads_get_campaign_groups }
+    mcp__LinkedIn_Ads__tool_get_campaigns: { id: linkedin_ads_get_campaigns }
+    mcp__LinkedIn_Ads__tool_get_company_engagement: { id: linkedin_ads_get_company_engagement }
+    mcp__LinkedIn_Ads__tool_get_conversions: { id: linkedin_ads_get_conversions }
+    mcp__LinkedIn_Ads__tool_get_creative_posts: { id: linkedin_ads_get_creative_posts }
+    mcp__LinkedIn_Ads__tool_get_creatives: { id: linkedin_ads_get_creatives }
+    mcp__LinkedIn_Ads__tool_get_media_download_urls: { id: linkedin_ads_get_media_download_urls }
+    mcp__LinkedIn_Ads__tool_get_targeting_facets: { id: linkedin_ads_get_targeting_facets }
+    mcp__LinkedIn_Ads__tool_list_ad_accounts: { id: linkedin_ads_list_ad_accounts }
+    mcp__LinkedIn_Ads__tool_search_targeting_entities: { id: linkedin_ads_search_targeting_entities }
+    mcp__LinkedIn_Ads__tool_update_campaign_budget: { id: linkedin_ads_update_campaign_budget }
+    mcp__LinkedIn_Ads__tool_update_campaign_delivery_settings: { id: linkedin_ads_update_campaign_delivery_settings }
+    mcp__LinkedIn_Ads__tool_update_campaign_group_status: { id: linkedin_ads_update_campaign_group_status }
+    mcp__LinkedIn_Ads__tool_update_campaign_political_intent: { id: linkedin_ads_update_campaign_political_intent }
+    mcp__LinkedIn_Ads__tool_update_campaign_status: { id: linkedin_ads_update_campaign_status }
+    mcp__LinkedIn_Ads__tool_update_campaign_targeting: { id: linkedin_ads_update_campaign_targeting }
+    mcp__LinkedIn_Ads__tool_update_creative_status: { id: linkedin_ads_update_creative_status }
+    mcp__LinkedIn_Ads__tool_upload_image: { id: linkedin_ads_upload_image }
+    mcp__LinkedIn_Ads__tool_upload_video: { id: linkedin_ads_upload_video }
+    mcp__Meta_Ads__tool_create_ad:
+      id: meta_ads_create_ad
+      description: |-
+        [Meta Ads] Create a new ad within an ad set.
+
+        IMPORTANT - You must provide either: 1. An existing creative_id, OR 2. page_id + creative content (message, link, image/video)
+
+        To get page_id: Call get_facebook_pages(account_id=ad_account_id) first, then use the 'id' from the response. If that list is empty, ask the user for the Page id shown under the Page in Meta Business Settings → Accounts → Pages. Do NOT use the number from a facebook.com/profile.php?id=61… URL — that is a New Pages Experience profile id, not a Page id; this tool rejects it before calling Meta. Without page_id (and without creative_id), ad creation will fail.
+
+        Supports both image ads (image_hash/image_url) and video ads (video_id/video_url).
+
+        Args (curated; the vendor schema has every field):
+        - ad_account_id: The ad account ID (with or without 'act_' prefix).
+        - ad_set_id: The parent ad set ID.
+        - name: The ad name.
+        - creative_id: Existing creative ID to use (if provided, page_id not needed).
+        - page_id: Facebook Page ID - REQUIRED if no creative_id.
+        - message: Primary text/message for the ad.
+        - link: Website URL for the ad (click destination).
+        - image_hash: Hash of uploaded image (from upload_ad_image).
+        - image_url: URL of image to use (alternative to image_hash).
+        - video_id: ID of an uploaded video.
+        - video_url: URL of video to upload and use (for video/reel ads).
+        - thumbnail_url: URL of the poster frame (the image shown before a video plays).
+        - headline: Headline text (shown below image/video).
+        - description: Description text.
+        - call_to_action_type: CTA button type …
+        - status: Initial status - 'ACTIVE' or 'PAUSED' (default: PAUSED).
+        - instagram_user_id: Instagram account for Instagram placements (omit to use the Page's linked IG account).
+        - placement_assets: Placement Asset Customization — show different media per placement inside ONE ad.
+        - asset_feed_spec: Raw Meta asset_feed_spec with your own asset_customization_rules, for what placement_assets can't express.
+        - url_tags: URL parameters appended to the click URL, with Meta's dynamic macros, e.g. "utm_source=meta&utm_campaign={{campaign.name}}&utm_content={{ad.name}}".
+
+        Returns: Dictionary with created ad details including ad_id.
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+    mcp__Meta_Ads__tool_create_ad_creative:
+      id: meta_ads_create_ad_creative
+      description: |-
+        [Meta Ads] Create a reusable ad creative.
+
+        Three types: image/link, video, and partnership / branded-content ads (Meta's equivalent of TikTok Spark Ads — promote a creator's existing organic Instagram post).
+
+        For a PARTNERSHIP AD: pass source_instagram_media_id (the creator's IG post) and/or partnership_ad_ad_code (the creator-shared 'adcode-...'). Resolve a code to its media id first with resolve_partnership_ad_code. page_id is then treated as the sponsor (brand) Page for the "Paid partnership" label.
+
+        Args (curated; the vendor schema has every field):
+        - ad_account_id: The ad account ID (with or without 'act_' prefix).
+        - name: The creative name (for internal reference).
+        - page_id: Facebook Page ID (posting Page for standard ads; sponsor Page for partnership ads).
+        - message: Primary text/message for the ad.
+        - link: Website URL / click destination.
+        - image_hash: Hash of uploaded image.
+        - image_url: URL of image to use.
+        - video_id: ID of an uploaded video (for video creatives).
+        - video_url: URL of video to upload and use (for video creatives).
+        - thumbnail_url: URL of the poster frame (the image shown before a video plays).
+        - headline: Headline text (shown below image/video).
+        - description: Description text.
+        - call_to_action_type: CTA button type (LEARN_MORE, SHOP_NOW, SIGN_UP, etc.).
+        - source_instagram_media_id: Partnership ads — the creator's organic IG post to promote.
+        - instagram_user_id: The IG account the ad runs under (standard creatives …
+        - partnership_ad_ad_code: Partnership ads — the creator-shared code ('adcode-...') granting permission to promote their post.
+        - placement_assets: Placement Asset Customization — show different media per placement inside ONE ad.
+        - asset_feed_spec: Raw Meta asset_feed_spec with your own asset_customization_rules, for what placement_assets can't express.
+        - url_tags: URL parameters appended to the click URL, with Meta's dynamic macros, e.g. "utm_source=meta&utm_campaign={{campaign.name}}&utm_content={{ad.name}}".
+
+        Returns: Dictionary with created creative details including creative_id.
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+    mcp__Meta_Ads__tool_create_ad_set: { id: meta_ads_create_ad_set }
+    mcp__Meta_Ads__tool_create_campaign: { id: meta_ads_create_campaign }
+    mcp__Meta_Ads__tool_create_lookalike_audience: { id: meta_ads_create_lookalike_audience }
+    mcp__Meta_Ads__tool_create_website_custom_audience: { id: meta_ads_create_website_custom_audience }
+    mcp__Meta_Ads__tool_get_ad_preview: { id: meta_ads_get_ad_preview }
+    mcp__Meta_Ads__tool_get_ad_sets: { id: meta_ads_get_ad_sets }
+    mcp__Meta_Ads__tool_get_ads: { id: meta_ads_get_ads }
+    mcp__Meta_Ads__tool_get_campaigns: { id: meta_ads_get_campaigns }
+    mcp__Meta_Ads__tool_get_custom_audiences: { id: meta_ads_get_custom_audiences }
+    mcp__Meta_Ads__tool_get_facebook_pages: { id: meta_ads_get_facebook_pages }
+    mcp__Meta_Ads__tool_get_insights: { id: meta_ads_get_insights }
+    mcp__Meta_Ads__tool_get_pixels: { id: meta_ads_get_pixels }
+    mcp__Meta_Ads__tool_get_targeting_options: { id: meta_ads_get_targeting_options }
+    mcp__Meta_Ads__tool_get_video: { id: meta_ads_get_video }
+    mcp__Meta_Ads__tool_get_video_thumbnails: { id: meta_ads_get_video_thumbnails }
+    mcp__Meta_Ads__tool_list_ad_accounts: { id: meta_ads_list_ad_accounts }
+    mcp__Meta_Ads__tool_resolve_partnership_ad_code: { id: meta_ads_resolve_partnership_ad_code }
+    mcp__Meta_Ads__tool_update_ad: { id: meta_ads_update_ad }
+    mcp__Meta_Ads__tool_update_ad_creative: { id: meta_ads_update_ad_creative }
+    mcp__Meta_Ads__tool_update_ad_set_budget: { id: meta_ads_update_ad_set_budget }
+    mcp__Meta_Ads__tool_update_ad_set_custom_audiences: { id: meta_ads_update_ad_set_custom_audiences }
+    mcp__Meta_Ads__tool_update_ad_set_placements: { id: meta_ads_update_ad_set_placements }
+    mcp__Meta_Ads__tool_update_ad_set_status: { id: meta_ads_update_ad_set_status }
+    mcp__Meta_Ads__tool_update_ad_set_targeting: { id: meta_ads_update_ad_set_targeting }
+    mcp__Meta_Ads__tool_update_ad_set_url_tags: { id: meta_ads_update_ad_set_url_tags }
+    mcp__Meta_Ads__tool_update_ad_status: { id: meta_ads_update_ad_status }
+    mcp__Meta_Ads__tool_update_campaign_bid_strategy: { id: meta_ads_update_campaign_bid_strategy }
+    mcp__Meta_Ads__tool_update_campaign_budget: { id: meta_ads_update_campaign_budget }
+    mcp__Meta_Ads__tool_update_campaign_status: { id: meta_ads_update_campaign_status }
+    mcp__Meta_Ads__tool_upload_ad_image: { id: meta_ads_upload_ad_image }
+    mcp__OpenAI_Ads__tool_add_custom_audience_members: { id: openai_ads_add_custom_audience_members }
+    mcp__OpenAI_Ads__tool_create_ad: { id: openai_ads_create_ad }
+    mcp__OpenAI_Ads__tool_create_ad_group: { id: openai_ads_create_ad_group }
+    mcp__OpenAI_Ads__tool_create_campaign: { id: openai_ads_create_campaign }
+    mcp__OpenAI_Ads__tool_create_conversion_event_setting: { id: openai_ads_create_conversion_event_setting }
+    mcp__OpenAI_Ads__tool_create_custom_audience: { id: openai_ads_create_custom_audience }
+    mcp__OpenAI_Ads__tool_create_pixel: { id: openai_ads_create_pixel }
+    mcp__OpenAI_Ads__tool_get_ad: { id: openai_ads_get_ad }
+    mcp__OpenAI_Ads__tool_get_ad_account: { id: openai_ads_get_ad_account }
+    mcp__OpenAI_Ads__tool_get_ad_group: { id: openai_ads_get_ad_group }
+    mcp__OpenAI_Ads__tool_get_ad_groups: { id: openai_ads_get_ad_groups }
+    mcp__OpenAI_Ads__tool_get_ads: { id: openai_ads_get_ads }
+    mcp__OpenAI_Ads__tool_get_campaign: { id: openai_ads_get_campaign }
+    mcp__OpenAI_Ads__tool_get_campaigns: { id: openai_ads_get_campaigns }
+    mcp__OpenAI_Ads__tool_get_conversion_insights: { id: openai_ads_get_conversion_insights }
+    mcp__OpenAI_Ads__tool_get_custom_audience: { id: openai_ads_get_custom_audience }
+    mcp__OpenAI_Ads__tool_get_insights: { id: openai_ads_get_insights }
+    mcp__OpenAI_Ads__tool_get_pixel_events: { id: openai_ads_get_pixel_events }
+    mcp__OpenAI_Ads__tool_list_conversion_event_settings: { id: openai_ads_list_conversion_event_settings }
+    mcp__OpenAI_Ads__tool_list_custom_audiences: { id: openai_ads_list_custom_audiences }
+    mcp__OpenAI_Ads__tool_list_pixels: { id: openai_ads_list_pixels }
+    mcp__OpenAI_Ads__tool_preview_ad: { id: openai_ads_preview_ad }
+    mcp__OpenAI_Ads__tool_search_geo_locations: { id: openai_ads_search_geo_locations }
+    mcp__OpenAI_Ads__tool_update_ad: { id: openai_ads_update_ad }
+    mcp__OpenAI_Ads__tool_update_ad_group: { id: openai_ads_update_ad_group }
+    mcp__OpenAI_Ads__tool_update_ad_group_status: { id: openai_ads_update_ad_group_status }
+    mcp__OpenAI_Ads__tool_update_ad_status: { id: openai_ads_update_ad_status }
+    mcp__OpenAI_Ads__tool_update_campaign: { id: openai_ads_update_campaign }
+    mcp__OpenAI_Ads__tool_update_campaign_status: { id: openai_ads_update_campaign_status }
+    mcp__OpenAI_Ads__tool_upload_image: { id: openai_ads_upload_image }
+    mcp__Reddit_Ads__tool_create_ad: { id: reddit_ads_create_ad }
+    mcp__Reddit_Ads__tool_create_ad_group: { id: reddit_ads_create_ad_group }
+    mcp__Reddit_Ads__tool_create_campaign: { id: reddit_ads_create_campaign }
+    mcp__Reddit_Ads__tool_create_custom_audience: { id: reddit_ads_create_custom_audience }
+    mcp__Reddit_Ads__tool_get_ad_groups: { id: reddit_ads_get_ad_groups }
+    mcp__Reddit_Ads__tool_get_ads: { id: reddit_ads_get_ads }
+    mcp__Reddit_Ads__tool_get_campaigns: { id: reddit_ads_get_campaigns }
+    mcp__Reddit_Ads__tool_get_conversion_events: { id: reddit_ads_get_conversion_events }
+    mcp__Reddit_Ads__tool_get_custom_audiences: { id: reddit_ads_get_custom_audiences }
+    mcp__Reddit_Ads__tool_get_reporting: { id: reddit_ads_get_reporting }
+    mcp__Reddit_Ads__tool_get_targeting_options: { id: reddit_ads_get_targeting_options }
+    mcp__Reddit_Ads__tool_list_ad_accounts: { id: reddit_ads_list_ad_accounts }
+    mcp__Reddit_Ads__tool_list_funding_instruments: { id: reddit_ads_list_funding_instruments }
+    mcp__Reddit_Ads__tool_update_ad_group_bid: { id: reddit_ads_update_ad_group_bid }
+    mcp__Reddit_Ads__tool_update_ad_group_budget: { id: reddit_ads_update_ad_group_budget }
+    mcp__Reddit_Ads__tool_update_ad_group_status: { id: reddit_ads_update_ad_group_status }
+    mcp__Reddit_Ads__tool_update_ad_group_targeting: { id: reddit_ads_update_ad_group_targeting }
+    mcp__Reddit_Ads__tool_update_ad_status: { id: reddit_ads_update_ad_status }
+    mcp__Reddit_Ads__tool_update_campaign_budget: { id: reddit_ads_update_campaign_budget }
+    mcp__Reddit_Ads__tool_update_campaign_funding: { id: reddit_ads_update_campaign_funding }
+    mcp__Reddit_Ads__tool_update_campaign_status: { id: reddit_ads_update_campaign_status }
+    mcp__X_Ads__tool_add_targeting_criteria: { id: x_ads_add_targeting_criteria }
+    mcp__X_Ads__tool_appeal_promoted_tweet: { id: x_ads_appeal_promoted_tweet }
+    mcp__X_Ads__tool_create_campaign: { id: x_ads_create_campaign }
+    mcp__X_Ads__tool_create_card: { id: x_ads_create_card }
+    mcp__X_Ads__tool_create_line_item: { id: x_ads_create_line_item }
+    mcp__X_Ads__tool_create_promoted_tweet: { id: x_ads_create_promoted_tweet }
+    mcp__X_Ads__tool_create_tailored_audience: { id: x_ads_create_tailored_audience }
+    mcp__X_Ads__tool_create_tweet: { id: x_ads_create_tweet }
+    mcp__X_Ads__tool_get_analytics: { id: x_ads_get_analytics }
+    mcp__X_Ads__tool_get_campaigns: { id: x_ads_get_campaigns }
+    mcp__X_Ads__tool_get_card: { id: x_ads_get_card }
+    mcp__X_Ads__tool_get_cards: { id: x_ads_get_cards }
+    mcp__X_Ads__tool_get_funding_instruments: { id: x_ads_get_funding_instruments }
+    mcp__X_Ads__tool_get_line_items: { id: x_ads_get_line_items }
+    mcp__X_Ads__tool_get_promoted_tweet: { id: x_ads_get_promoted_tweet }
+    mcp__X_Ads__tool_get_promoted_tweets: { id: x_ads_get_promoted_tweets }
+    mcp__X_Ads__tool_get_tailored_audiences: { id: x_ads_get_tailored_audiences }
+    mcp__X_Ads__tool_get_targeting_criteria: { id: x_ads_get_targeting_criteria }
+    mcp__X_Ads__tool_get_tweets: { id: x_ads_get_tweets }
+    mcp__X_Ads__tool_get_web_event_tags: { id: x_ads_get_web_event_tags }
+    mcp__X_Ads__tool_list_ad_accounts: { id: x_ads_list_ad_accounts }
+    mcp__X_Ads__tool_pause_promoted_tweet: { id: x_ads_pause_promoted_tweet }
+    mcp__X_Ads__tool_search_conversations: { id: x_ads_search_conversations }
+    mcp__X_Ads__tool_search_events: { id: x_ads_search_events }
+    mcp__X_Ads__tool_search_locations: { id: x_ads_search_locations }
+    mcp__X_Ads__tool_update_campaign: { id: x_ads_update_campaign }
+    mcp__X_Ads__tool_update_campaign_status: { id: x_ads_update_campaign_status }
+    mcp__X_Ads__tool_update_card: { id: x_ads_update_card }
+    mcp__X_Ads__tool_update_line_item: { id: x_ads_update_line_item }
+    mcp__X_Ads__tool_update_line_item_status: { id: x_ads_update_line_item_status }
+    mcp__X_Ads__tool_update_tailored_audience: { id: x_ads_update_tailored_audience }
+    mcp__X_Ads__tool_update_tweet: { id: x_ads_update_tweet }
+    mcp__X_Ads__tool_upload_media: { id: x_ads_upload_media }
