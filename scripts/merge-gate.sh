@@ -56,8 +56,10 @@
 #              fails it (-test-budget auto). Each Go package it selects
 #              that scripts/go-test-budgets.txt lists runs in a step of its
 #              own under that -timeout, the rest under 5m. Recorded (-capture)
-#              as lanes short (short-budget-<n>) and web-affected of one forge
-#              test run, which never changes the verdict (scripts/test-capture.sh)
+#              as lanes short and web-affected of one forge test run (a
+#              budgeted package's step as lane short of a run beside it,
+#              <run>-budget-<n>), which never changes the verdict
+#              (scripts/test-capture.sh)
 #   typecheck  scripts/web-typecheck.sh: frontends/web's `tsgo -b` (app, tests,
 #              gen, node configs), incremental on state this checkout wrote,
 #              when the web lane is selected or anything under

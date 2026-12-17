@@ -505,14 +505,19 @@ timing out on a loaded runner. Now `test-go` (`test_go` in
 
 A package that really needs more than 300s declares its own budget in
 `scripts/go-test-budgets.txt` (import path, seconds, why), and `test-go` runs
-it alone under that `-timeout` (`task test TEST_LANE=<lane> -- -timeout <s>s
-<pkg>`). The global budget never moves for one package. A budget is not a
+it alone under that `-timeout` (`task test TEST_LANE=unit -- -timeout <s>s
+<pkg>`), recorded as lane `unit` of a run beside the step's
+(`<run>-budget-<n>`; a rerun's is `<run>-rerun-<n>`). Lanes are stable: a
+budgeted package is a shard of lane `unit` and a rerun an attempt of it, never
+a lane of its own, because a commit's merged coverage grows with its lanes
+(control-plane#5335), and a rerun recorded as `unit` that passes is the
+control plane's same-tree flake signal on `unit`. The global budget never moves for one package. A budget is not a
 fix: its entry names the measurement and the work making the package fast.
 
 The merge gate's Go lane honours the same file (2026-12-15): every listed
 package the plan selects, a FULL lane's `./...` included, runs in a
 `go test -short` step of its own under `-timeout <s>s`, recorded as lane
-`short-budget-<n>`; everything else keeps the lane's 5m. One format, two
+`short` of a run beside the gate's (`<run>-budget-<n>`); everything else keeps the lane's 5m. One format, two
 readers: `tools/test-affected/pkgtimeouts.go` parses it exactly as
 `release-gate.sh`'s `go_budgets` awk does, and a test runs that awk to hold
 them equal. Before this, `internal/store` (368s under `-short` alone at load
