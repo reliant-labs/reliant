@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -151,12 +152,12 @@ func sendMessageRequest(t *testing.T, chatID, content string) *connect.Request[r
 // transcript renders (queries in messages.sql all ORDER BY seq).
 func transcriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
 	t.Helper()
-	msgs, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 
 	bodies := make([]string, 0, len(msgs))
 	for _, m := range msgs {
-		blocks, err := repo.ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

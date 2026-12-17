@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -192,7 +193,7 @@ func TestGetChatUpdatesToolBodies(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	f := dbtest.SeedTranscriptBodies(t, ctx, repo, "test-user")
 	for _, msgID := range []string{f.AssistantMessageID, f.ToolMessageID} {
-		blocks, err := repo.ListContentBlocks(ctx, msgID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 		require.NoError(t, err)
 		data, err := json.Marshal(map[string]any{"id": msgID, "content_blocks": db.ContentBlockPayloadsWithToolCalls(blocks, nil)})
 		require.NoError(t, err)

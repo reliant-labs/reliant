@@ -12,7 +12,9 @@
 // repo rows and their forge apps ride here too, writes included (repos.go),
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), the tool-call rows
-// (tool_calls.go), a run's step executions and the run list (runs.go),
+// (tool_calls.go), a thread's messages, their content blocks and its context
+// usage (messages.go, context_usage.go), a run's step executions and the run
+// list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
 // and the question by id (questions.go).
 //
@@ -56,6 +58,11 @@ type Reads struct {
 	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
 	toolCalls       store.ToolCallExtStore
 	toolCallResults store.ToolCallResultExtStore
+	// messages, contentBlocks and contextWindows serve a thread's messages,
+	// their blocks and its context usage (messages.go, context_usage.go).
+	messages       store.MessageExtStore
+	contentBlocks  store.MessageContentBlockExtStore
+	contextWindows store.ContextWindowExtStore
 	// stepExecutions and runLists serve a run's node attempts and the run
 	// log (runs.go).
 	stepExecutions store.StepExecutionExtStore
@@ -77,6 +84,7 @@ func New(db orm.Context) Reads {
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
+		messages: store.NewMessageExtStore(db), contentBlocks: store.NewMessageContentBlockExtStore(db), contextWindows: store.NewContextWindowExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db)}

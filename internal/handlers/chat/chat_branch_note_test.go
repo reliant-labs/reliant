@@ -93,11 +93,11 @@ func branchNote(t *testing.T, repo *db.Repo, ctx context.Context, sourceChatID, 
 	require.NoError(t, err)
 	branchThread := resp.Msg.Chat.Id
 
-	count, err := repo.CountMessagesInThread(ctx, branchThread)
+	count, err := rowreads.Of(repo).CountMessagesInThread(ctx, branchThread)
 	require.NoError(t, err)
 	require.Equal(t, 1, count, "a fresh branch holds exactly one message of its own: the branch note")
 
-	note, err := repo.GetLatestMessageInThread(ctx, branchThread)
+	note, err := rowreads.Of(repo).GetLatestMessageInThread(ctx, branchThread)
 	require.NoError(t, err)
 	require.NotNil(t, note, "the branch must start with a note explaining what a branch is")
 	require.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, note.Role)
@@ -105,7 +105,7 @@ func branchNote(t *testing.T, repo *db.Repo, ctx context.Context, sourceChatID, 
 	require.Equal(t, reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN, *note.DisplayStyle,
 		"the note is for the model; the user's transcript must not show it")
 
-	blocks, err := repo.ListContentBlocks(ctx, note.ID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, note.ID)
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 	require.NotNil(t, blocks[0].Content)

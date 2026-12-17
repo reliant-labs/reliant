@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Delta identity: producers without a Temporal workflow (e.g. streaming producers)
@@ -32,7 +33,7 @@ func TestSaveMessageToThreadWithID(t *testing.T) {
 		if msg.ID != fixedID {
 			t.Errorf("message ID = %q, want %q", msg.ID, fixedID)
 		}
-		got, err := repo.GetMessage(ctx, fixedID)
+		got, err := store.FindMessage(ctx, repo.ORM(), fixedID)
 		if err != nil || got == nil {
 			t.Fatalf("message not persisted under fixed id: %v", err)
 		}

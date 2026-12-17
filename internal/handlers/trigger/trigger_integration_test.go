@@ -198,12 +198,12 @@ func TestTriggerFiresEndToEnd(t *testing.T) {
 
 	// The seed messages reached the thread: the prompt, plus the hidden note
 	// telling the agent nobody is watching.
-	messages, err := repo.ListMessages(ctx, chat.ID, core.MessageListOptions{})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chat.ID, core.MessageListOptions{})
 	require.NoError(t, err)
 	var sawPrompt, sawUnattendedNote bool
 	for _, m := range messages {
 		// Content lives in blocks, not on the message row.
-		blocks, err := repo.ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil && *b.Content == "Sweep the dependency tree." {

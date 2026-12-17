@@ -582,7 +582,7 @@ func TestUserMessageRoundTrip_ContextWindowIDConsistency(t *testing.T) {
 	require.NoError(t, err)
 
 	// Load the assistant message to check its CW
-	msg2, err := repo.GetMessage(ctx, result.MessageID)
+	msg2, err := rowreads.Of(repo).GetMessage(ctx, result.MessageID)
 	require.NoError(t, err)
 
 	// Both messages should be in the same context window

@@ -133,7 +133,7 @@ func (f *moveFixture) row(chatID string) *db.Chat {
 func (f *moveFixture) hiddenNotes(chatID string) []string {
 	f.t.Helper()
 	thread := chatID
-	messages, err := f.repo.ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(f.t, err)
 	var notes []string
 	for _, m := range messages {
@@ -141,7 +141,7 @@ func (f *moveFixture) hiddenNotes(chatID string) []string {
 			*m.DisplayStyle != reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(f.t, err)
 		require.Len(f.t, blocks, 1)
 		require.NotNil(f.t, blocks[0].Content)

@@ -437,14 +437,14 @@ func TestOrgFunding_LiveLeaseEndsWhenAnOrgKeyIsResumed(t *testing.T) {
 // notices are the chat's system notices, in order.
 func (w *orgFundingWorld) notices() []string {
 	w.t.Helper()
-	msgs, err := w.repo.ListMessages(w.ctx, w.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(w.repo).ListMessages(w.ctx, w.chatID, db.MessageListOptions{})
 	require.NoError(w.t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := w.repo.ListContentBlocks(w.ctx, m.ID)
+		blocks, err := rowreads.Of(w.repo).ListContentBlocks(w.ctx, m.ID)
 		require.NoError(w.t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

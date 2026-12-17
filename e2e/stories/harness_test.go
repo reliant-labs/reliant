@@ -501,7 +501,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	approvalSvc, err := approval.New(approval.Deps{
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
-		Repo:           s.Repo,
+		Repo:           rowreads.WithRepo(s.Repo),
 		Approvals:      store.NewApprovalExtStore(s.Repo.ORM()),
 		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
@@ -933,11 +933,11 @@ type MessageWithBlocks struct {
 
 func (h *Harness) Messages(chatID, thread string) []MessageWithBlocks {
 	h.T.Helper()
-	msgs, err := h.Stack.Repo.ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
+	msgs, err := rowreads.Of(h.Stack.Repo).ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(h.T, err, "list messages")
 	out := make([]MessageWithBlocks, 0, len(msgs))
 	for _, m := range msgs {
-		blocks, err := h.Stack.Repo.ListContentBlocks(h.Ctx, m.ID)
+		blocks, err := rowreads.Of(h.Stack.Repo).ListContentBlocks(h.Ctx, m.ID)
 		require.NoError(h.T, err, "list content blocks for %s", m.ID)
 		out = append(out, MessageWithBlocks{Message: m, Blocks: blocks})
 	}

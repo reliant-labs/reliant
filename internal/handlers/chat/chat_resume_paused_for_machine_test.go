@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/stretchr/testify/assert"
@@ -85,13 +86,13 @@ func (f pausedFixture) isMarked(t *testing.T) bool {
 func (f pausedFixture) systemNotes(t *testing.T) int {
 	t.Helper()
 	n := 0
-	msgs, err := f.repo.ListMessages(f.ctx, f.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(f.repo).ListMessages(f.ctx, f.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil && *b.Content == machineBackNote {

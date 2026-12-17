@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -214,7 +215,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify the tool_call block exists
-	blocks, err := repo.ListContentBlocks(ctx, msgID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 	require.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, blocks[0].BlockType)

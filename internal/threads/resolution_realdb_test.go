@@ -78,7 +78,7 @@ func (tc *testContext) createContextWindow(threadID string, sequence int, parent
 	tc.t.Helper()
 	var forkAtMessageID *string
 	if forkAtOrdinal != nil {
-		msgs, err := tc.repo.GetMessagesByContextWindow(tc.ctx, *parentCWID, nil)
+		msgs, err := rowreads.Of(tc.repo).GetMessagesByContextWindow(tc.ctx, *parentCWID, nil)
 		require.NoError(tc.t, err)
 		for _, m := range msgs {
 			if m.Ordinal == *forkAtOrdinal {

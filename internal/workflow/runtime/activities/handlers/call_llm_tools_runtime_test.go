@@ -656,7 +656,7 @@ func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) 
 func branchAtLatestMessage(t *testing.T, repo *db.Repo, source *db.Chat, branchID string) *db.Chat {
 	t.Helper()
 	ctx := context.Background()
-	forkPoint, err := repo.GetLatestMessageInThread(ctx, source.ID)
+	forkPoint, err := rowreads.Of(repo).GetLatestMessageInThread(ctx, source.ID)
 	require.NoError(t, err)
 
 	branch := &db.Chat{ID: branchID, ProjectID: source.ProjectID, UserID: source.UserID}

@@ -8,6 +8,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,13 +35,13 @@ func TestContinueChatInProjectCopiesTextWithoutStartingRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, db.Pending(), workflow.Status)
 	thread := result.Msg.Chat.Id
-	messages, err := f.repo.ListMessages(f.ctx, thread, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, thread, db.MessageListOptions{Thread: &thread})
 	require.NoError(t, err)
 	require.Len(t, messages, 3)
-	blocks, err := f.repo.ListContentBlocks(f.ctx, messages[0].ID)
+	blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, messages[0].ID)
 	require.NoError(t, err)
 	require.Equal(t, "hello", *blocks[0].Content)
-	blocks, err = f.repo.ListContentBlocks(f.ctx, messages[1].ID)
+	blocks, err = rowreads.Of(f.repo).ListContentBlocks(f.ctx, messages[1].ID)
 	require.NoError(t, err)
 	require.Equal(t, "hello back", *blocks[0].Content)
 	require.Equal(t, sourceProject, f.row(sourceID).ProjectID)
@@ -80,11 +81,11 @@ func TestContinueChatInProjectCopiesTranscriptAcrossCompactions(t *testing.T) {
 	result, err := f.service.ContinueChatInProject(f.ctx, connect.NewRequest(&pb.ContinueChatInProjectRequest{ChatId: sourceID, ProjectId: destination}))
 	require.NoError(t, err)
 	thread := result.Msg.Chat.Id
-	messages, err := f.repo.ListMessages(f.ctx, thread, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, thread, db.MessageListOptions{Thread: &thread})
 	require.NoError(t, err)
 	require.Len(t, messages, 5) // Four visible turns and the hidden continuation note.
 	for i, want := range []string{"first question", "first answer", "second question", "second answer"} {
-		blocks, err := f.repo.ListContentBlocks(f.ctx, messages[i].ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, messages[i].ID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		require.Equal(t, want, *blocks[0].Content)

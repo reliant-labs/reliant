@@ -102,7 +102,7 @@ func TestRedactedThinkingCiphertextNeverReachesAClient(t *testing.T) {
 	})
 
 	t.Run("the provider replay reads the stored ciphertext whole", func(t *testing.T) {
-		msg, err := repo.GetMessage(ctx, f.AssistantMessageID)
+		msg, err := rowreads.Of(repo).GetMessage(ctx, f.AssistantMessageID)
 		require.NoError(t, err)
 		history, err := messageconv.DbMessagesToMessages(ctx, []*db.Message{msg}, rowreads.WithRepo(repo))
 		require.NoError(t, err)
