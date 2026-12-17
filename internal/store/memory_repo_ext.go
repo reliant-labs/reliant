@@ -512,7 +512,7 @@ func ImportMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadSc
 		q := &memQ{}
 		text := "SELECT " + columnsOf[MemoryItem]("m") + " FROM memory_items m WHERE m.owner_user_id = " + q.arg(it.OwnerUserID) +
 			" AND m.legacy_ref = " + q.arg(*it.LegacyRef) + " AND " + memoryScopePredicate(scope, q) +
-			" ORDER BY (m.status IN ('candidate', 'active')) DESC, m.created_at DESC, m.id DESC LIMIT 1"
+			" ORDER BY (m.status IN ('candidate', 'active')) DESC, m.created_at DESC, m.id DESC LIMIT 1 FOR UPDATE"
 		var rows []*MemoryItem
 		if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("memory import lookup: %w", err)
@@ -526,8 +526,12 @@ func ImportMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadSc
 			out, outcome = prev, MemoryImportUnchanged
 			return nil
 		case prev != nil && (prev.Status == MemoryStatusCandidate || prev.Status == MemoryStatusActive):
-			if _, err := db.Exec(ctx, `UPDATE memory_items SET status = 'superseded', retired_at = now(), updated_at = now() WHERE id = $1`, prev.ID); err != nil {
+			res, err := db.Exec(ctx, `UPDATE memory_items SET status = 'superseded', retired_at = now(), updated_at = now() WHERE id = $1 AND status IN ('candidate', 'active')`, prev.ID)
+			if err != nil {
 				return fmt.Errorf("supersede imported memory: %w", err)
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrMemoryConflict
 			}
 			stored, _, err := insertMemoryItemTx(ctx, db, scope, w)
 			if err != nil {

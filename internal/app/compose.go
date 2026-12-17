@@ -2523,6 +2523,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
+		WriteLedger:     g.IntegrationsWriteledger(),
 	})
 }
 

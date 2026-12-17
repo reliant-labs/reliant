@@ -32,13 +32,18 @@ var fileMemoryHome = os.UserHomeDir
 // snapshot's version hash, so an edit is pushed.
 func collectFileMemories(projectPath string) ([]*reliantv1.FileMemory, []byte) {
 	projectDir := filepath.Join(projectPath, ".claude", "memory")
-	out := readFileMemoryDir(projectDir, reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT)
+	origin := reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT
+	var homeDir string
 	if home, err := fileMemoryHome(); err == nil && strings.TrimSpace(home) != "" {
-		// A project at the home directory reads that directory once, as
-		// the project's.
-		if homeDir := filepath.Join(home, ".claude", "memory"); filepath.Clean(homeDir) != filepath.Clean(projectDir) {
-			out = append(out, readFileMemoryDir(homeDir, reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME)...)
+		homeDir = filepath.Join(home, ".claude", "memory")
+		if filepath.Clean(homeDir) == filepath.Clean(projectDir) {
+			// Global memories remain personal even when home is a project.
+			origin = reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME
 		}
+	}
+	out := readFileMemoryDir(projectDir, origin)
+	if homeDir != "" && origin != reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME {
+		out = append(out, readFileMemoryDir(homeDir, reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME)...)
 	}
 	if len(out) == 0 {
 		return nil, nil

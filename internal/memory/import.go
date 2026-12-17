@@ -4,6 +4,7 @@ package memory
 
 import (
 	"context"
+	"net/url"
 	"path"
 	"strings"
 	"unicode/utf8"
@@ -31,8 +32,8 @@ const (
 // YAML frontmatter with a type (user, feedback, project or reference) and a
 // description, then the fact.
 type ImportFile struct {
-	// Path is the file's absolute path on the machine that read it; the
-	// fact's legacy_ref is "file:" + Path.
+	// Path is the file's absolute path on the machine that read it.
+	// Together with MachineID it identifies the fact's file source.
 	Path    string
 	Content string
 	Origin  FileOrigin
@@ -44,6 +45,9 @@ type ImportRequest struct {
 	// ActorUserID is the person whose machine read the files: the author of
 	// every fact imported.
 	ActorUserID string
+	// MachineID identifies the source machine independently of its file paths.
+	// Empty retains the legacy identity for callers predating machine scoping.
+	MachineID string
 	// ProjectID is the project whose snapshot carried them.
 	ProjectID string
 	Files     []ImportFile
@@ -112,6 +116,9 @@ func (s *service) ImportFiles(ctx context.Context, req ImportRequest) (*ImportRe
 	seen := map[string]bool{}
 	for _, f := range req.Files {
 		fact, ok := parseFileMemory(f)
+		if machine := trimmed(req.MachineID); machine != "" {
+			fact.ref = LegacyRefFile + "//" + url.PathEscape(machine) + "/" + url.PathEscape(trimmed(f.Path))
+		}
 		if !ok || seen[fact.ref] {
 			out.Skipped++
 			continue

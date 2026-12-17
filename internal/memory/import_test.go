@@ -231,6 +231,46 @@ func TestImportFilesRespectsMemorySettings(t *testing.T) {
 	}
 }
 
+func TestImportFilesSeparatesMachines(t *testing.T) {
+	w := newWorld(t)
+	w.project("machines", "ada", "", false, "")
+	f := memory.ImportFile{Path: "/home/ada/.claude/memory/style.md", Origin: memory.FileOriginHome}
+	importFrom := func(machine, body string) *memory.ImportResult {
+		f.Content = memFile("user", "Style", body)
+		res, err := w.svc.ImportFiles(w.agent(), memory.ImportRequest{ActorUserID: "ada", MachineID: machine, ProjectID: "machines", Files: []memory.ImportFile{f}})
+		require.NoError(t, err)
+		return res
+	}
+	require.Equal(t, 1, importFrom("laptop", "Short answers").Imported)
+	require.Equal(t, 1, importFrom("desktop", "Long answers").Imported)
+	require.Equal(t, 1, importFrom("laptop", "Short answers").Unchanged)
+	require.Equal(t, 1, importFrom("desktop", "Detailed answers").Superseded)
+	var active, superseded int
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT count(*) FILTER (WHERE status = 'active'), count(*) FILTER (WHERE status = 'superseded') FROM memory_items`).Scan(&active, &superseded))
+	require.Equal(t, 2, active)
+	require.Equal(t, 1, superseded)
+}
+
+func TestImportHomeProjectMemoriesRemainPersonal(t *testing.T) {
+	w := newWorld(t)
+	w.orgs.set("home-org", "ada", "member")
+	w.orgs.set("home-org", "bob", "member")
+	w.project("home", "ada", "home-org", true, "")
+	w.chat("shared-home", "ada", "home", "home-org", true)
+	for _, typ := range []string{"project", "reference"} {
+		f := memory.ImportFile{Path: "/home/ada/.claude/memory/" + typ + ".md", Origin: memory.FileOriginHome, Content: memFile(typ, "Private "+typ, "Personal global knowledge")}
+		require.Equal(t, 1, w.importFiles(w.agent(), "ada", "home", f).Imported)
+		rows := w.imported(memory.LegacyRefFile + f.Path)
+		require.Len(t, rows, 1)
+		require.Equal(t, "user", rows[0].scope)
+		require.Nil(t, rows[0].project)
+		require.Nil(t, rows[0].org)
+	}
+	require.Empty(t, w.list(w.person(), "bob", "home"))
+	require.Len(t, w.list(w.person(), "ada", "home"), 2)
+	require.Empty(t, w.recall(w.person(), "ada", "shared-home", "Private"))
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""

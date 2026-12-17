@@ -24,7 +24,7 @@ func (s *Service) importSnapshotFileMemories(ctx context.Context, conn *daemonCo
 	if s.deps.Memories == nil || len(files) == 0 || project == nil || conn == nil {
 		return
 	}
-	req := memory.ImportRequest{ActorUserID: conn.userID, ProjectID: project.ID, Files: make([]memory.ImportFile, 0, len(files))}
+	req := memory.ImportRequest{ActorUserID: conn.userID, MachineID: conn.daemonID, ProjectID: project.ID, Files: make([]memory.ImportFile, 0, len(files))}
 	for _, f := range files {
 		var origin memory.FileOrigin
 		switch f.GetOrigin() {

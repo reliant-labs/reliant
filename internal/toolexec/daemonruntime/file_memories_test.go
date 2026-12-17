@@ -69,5 +69,5 @@ func TestCollectFileMemoriesProjectAtHomeReadsOnce(t *testing.T) {
 
 	files, _ := collectFileMemories(home)
 	require.Len(t, files, 1)
-	require.Equal(t, reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT, files[0].GetOrigin())
+	require.Equal(t, reliantv1.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME, files[0].GetOrigin())
 }

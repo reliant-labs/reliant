@@ -57,6 +57,8 @@ func TestConfigSnapshot_FileMemoriesAreImportedForTheMachineOwner(t *testing.T) 
 	calls := imp.calls()
 	require.Len(t, calls, 1)
 	require.Equal(t, f.userID, calls[0].ActorUserID)
+	require.Equal(t, f.conn.daemonID, calls[0].MachineID)
+	require.NotEmpty(t, calls[0].MachineID)
 	require.Equal(t, f.projectID, calls[0].ProjectID)
 	require.Equal(t, []memory.ImportFile{
 		{Path: f.path + "/.claude/memory/a.md", Content: "a", Origin: memory.FileOriginProject},
