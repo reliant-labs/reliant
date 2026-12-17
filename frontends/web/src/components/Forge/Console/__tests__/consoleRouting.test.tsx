@@ -178,12 +178,14 @@ vi.mock("@/hooks/dashboard-queries", () => ({
 const several = vi.hoisted(() => ({ value: null as null | { mode: "many" | "all"; apps: { key: string; name: string; app: string; deployed?: boolean }[] } }));
 vi.mock("../severalProjects", async (importOriginal) => {
   const real = await importOriginal<typeof import("../severalProjects")>();
-  const { useSearch } = await import("@tanstack/react-router");
+  const { useLocation, useSearch } = await import("@tanstack/react-router");
+  const { consolePageOf } = await import("../paths");
   const useSeveralScope = () => {
+    const { pathname } = useLocation();
     const search = useSearch({ strict: false }) as { only?: string };
     if (!several.value) return null;
     const only = several.value.apps.some((candidate) => candidate.app === search.only) ? search.only : undefined;
-    return { ...several.value, one: real.oneAppOf(several.value.apps, only), only };
+    return { ...several.value, one: real.oneAppOf(several.value.apps, only, consolePageOf(pathname)?.page), only };
   };
   return {
     ...real,
@@ -199,6 +201,16 @@ vi.mock("../../Workloads/blend/BlendedOverview", () => ({
     <div data-testid="aggregate-probe" data-page={page.kind} data-apps={apps.map((app) => app.app).join(",")} data-mode={mode} />
   ),
 }));
+
+// Test data is independent of deployment: the undeployed Alpha has a CI failure.
+vi.mock("../../Tests/blend/TestsBlendedPages", () => {
+  const Probe = ({ apps }: { apps: { app: string }[] }) => (
+    <div data-testid="tests-aggregate-probe" data-apps={apps.map((app) => app.app).join(",")}>
+      {apps.some((app) => app.app === "alpha") && "Alpha CI failure"}
+    </div>
+  );
+  return { TestsBlendedOverviewPage: Probe, TestsBlendedCoveragePage: Probe, TestsBlendedRunsPage: Probe, TestsBlendedFlakyPage: Probe };
+});
 
 // The org pages (slice D) are covered on their own; here they are stubs that
 // say which one rendered, so the routes' choices are what is under test.
@@ -766,6 +778,23 @@ describe("several projects in the shell: a page's aggregate", () => {
     expect(screen.queryByTestId("aggregate-host")).toBeNull();
     // Not narrowed by `?only=`: nothing to show all of.
     expect(screen.queryByTestId("show-all-apps")).toBeNull();
+  });
+
+  it.each(["tests", "tests/coverage", "tests/runs", "tests/flaky"])("keeps undeployed apps' CI results on %s", async (path) => {
+    several.value = { mode: "many", apps: [{ key: "project-a", name: "Alpha", app: "alpha", deployed: false }, { key: "project-b", name: "Beta", app: "barkshop", deployed: true }] };
+    const router = renderAt(`/forge/p/alpha/${path}?env=prod&group=g1`);
+    expect(await screen.findByTestId("tests-aggregate-probe")).toHaveAttribute("data-apps", "alpha,barkshop");
+    expect(screen.getByText("Alpha CI failure")).toBeInTheDocument();
+    await landsOn(router, `/forge/p/alpha/${path}`, { env: "prod", group: "g1" });
+    expect(screen.queryByTestId("page")).toBeNull();
+  });
+
+  it.each(["tests", "tests/coverage", "tests/runs", "tests/flaky"])("still explicitly narrows %s with ?only=", async (path) => {
+    several.value = { mode: "many", apps: [{ key: "project-a", name: "Alpha", app: "alpha", deployed: false }, { key: "project-b", name: "Beta", app: "barkshop", deployed: true }] };
+    const router = renderAt(`/forge/p/barkshop/${path}?env=prod&only=alpha`);
+    expect(await screen.findByTestId("page")).toHaveAttribute("data-project", "alpha");
+    await landsOn(router, `/forge/p/alpha/${path}`, { env: "prod", only: "alpha" });
+    expect(screen.queryByTestId("tests-aggregate-probe")).toBeNull();
   });
 
   it("leaves a page about one object where it is", async () => {

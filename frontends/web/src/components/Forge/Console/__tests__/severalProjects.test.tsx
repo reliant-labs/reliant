@@ -41,6 +41,13 @@ describe("oneAppOf", () => {
     expect(oneAppOf([LEDGER])).toBe(LEDGER);
   });
 
+  it.each(["tests", "tests-coverage", "tests-runs", "tests-flaky", "tests-cost"] as const)("does not infer a single app from deployments on %s", (kind) => {
+    const page = { kind };
+    expect(oneAppOf([LEDGER, BILLING], undefined, page)).toBeNull();
+    expect(oneAppOf([LEDGER, BILLING], "ledger", page)).toBe(LEDGER);
+    expect(oneAppOf([LEDGER], undefined, page)).toBe(LEDGER);
+  });
+
   it("is none while several are deployed, or may be", () => {
     expect(oneAppOf([SHOP, BILLING, LEDGER])).toBeNull();
     expect(oneAppOf([SHOP, BILLING], "elsewhere")).toBeNull();

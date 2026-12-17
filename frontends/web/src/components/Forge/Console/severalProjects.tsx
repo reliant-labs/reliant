@@ -32,11 +32,12 @@
  * a lens with one deployed app, a scope of one project, or `?only=<app>`
  * (oneAppOf). Every page then answers "one" and ConsoleLayout opens that
  * app's own page in its console context: no app tags, no per-app tables, no
- * filter. The breadcrumb keeps the group, and ShowAllApps clears `?only=`.
+ * filter. Tests never collapse based on deployment status alone: CI results
+ * need no deploy. The breadcrumb keeps the group, and ShowAllApps clears `?only=`.
  */
 
 import { useEffect, useMemo } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 
 import Tooltip, { type TooltipTriggerProps } from "@/components/forge-ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,7 @@ import { cn } from "@/lib/utils";
 import { ProjectMark } from "../../Layout/ProjectMark";
 import { deployedAppOf, sectionsAppOf, useShellSeveral } from "../../Layout/sidebar/shellProject";
 import { hasAggregatePage } from "./aggregate/registry";
-import { carriedObsSearch, orgPath, withSearch, type ConsolePage, type ObsNavView } from "./paths";
+import { carriedObsSearch, consolePageOf, isTestsPage, orgPath, withSearch, type ConsolePage, type ObsNavView } from "./paths";
 
 export type SeveralMode = "blended" | "self" | "sections" | "one";
 
@@ -108,10 +109,12 @@ export interface SeveralScope {
  * one, as long as the others are known to have nothing deployed (a group
  * whose only live app is control-plane is control-plane's console).
  */
-export function oneAppOf(apps: readonly SeveralApp[], only?: string): SeveralApp | null {
+export function oneAppOf(apps: readonly SeveralApp[], only?: string, page?: ConsolePage): SeveralApp | null {
   const named = only ? apps.find((candidate) => candidate.app === only) : undefined;
   if (named) return named;
   if (apps.length === 1) return apps[0];
+  // CI records tests before a deploy: deployment status cannot narrow these pages.
+  if (page && isTestsPage(page)) return null;
   const deployed = apps.filter((candidate) => candidate.deployed !== false);
   return deployed.length === 1 ? deployed[0] : null;
 }
@@ -142,13 +145,14 @@ export function useShellSeveralApps(): { mode: "many" | "all"; apps: SeveralApp[
  */
 export function useSeveralScope(): SeveralScope | null {
   const shell = useShellSeveralApps();
+  const { pathname } = useLocation();
   const search = useSearch({ strict: false }) as { only?: unknown };
   const named = typeof search.only === "string" ? search.only : undefined;
   return useMemo(() => {
     if (!shell) return null;
     const only = shell.apps.some((candidate) => candidate.app === named) ? named : undefined;
-    return { ...shell, one: oneAppOf(shell.apps, only), only };
-  }, [shell, named]);
+    return { ...shell, one: oneAppOf(shell.apps, only, consolePageOf(pathname)?.page), only };
+  }, [shell, named, pathname]);
 }
 
 /**
