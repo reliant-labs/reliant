@@ -4,6 +4,7 @@ package gtm
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -75,4 +76,46 @@ func TestPGStoreAds(t *testing.T) {
 	assert.Equal(t, int64(200), gotCaps.MaxDailyMinor)
 	caps.MaxLifetimeMinor = 1
 	require.Error(t, st.PutAdCaps(ctx, caps))
+}
+
+// A sync reads every eligible ad, however many: an ACTIVE ad created after
+// more than a page of older PAUSED ones is still synced and held to its
+// caps.
+func TestPGStoreAdsToSyncPages(t *testing.T) {
+	env := storetest.New(t)
+	st := NewStore(env.ORM)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	svc := New(Deps{Store: st, Gate: allowGate(orgA, orgB), Clock: &MockClock{NowFunc: func() time.Time { return at }}})
+	item, err := svc.CreateItem(ctx, person, CreateItemInput{Format: FormatAd, Title: "Ad", BodyMD: "Try it", Status: ItemReview})
+	require.NoError(t, err)
+	ad, err := svc.SaveAdDraft(ctx, agent, metaDraft(item.ID))
+	require.NoError(t, err)
+	base, err := st.GetAdSpec(ctx, orgA, ad.ID)
+	require.NoError(t, err)
+	base.Status, base.PlatformCampaignID = string(AdPaused), "c-0"
+	require.NoError(t, st.UpdateAdSpec(ctx, base, base.Revision))
+	for i := 1; i <= MaxAdsPerSync+1; i++ {
+		it, err := svc.CreateItem(ctx, person, CreateItemInput{Format: FormatAd, Title: fmt.Sprintf("Ad %d", i), BodyMD: "Try it"})
+		require.NoError(t, err)
+		row := *base
+		row.ID, row.ItemID, row.PlatformCampaignID = fmt.Sprintf("ad-%03d", i), it.ID, fmt.Sprintf("c-%d", i)
+		row.CreatedAt = base.CreatedAt.Add(time.Duration(i/2) * time.Second) // ties too, ordered by id
+		if i == MaxAdsPerSync+1 {
+			row.Status = string(AdActive)
+		}
+		require.NoError(t, st.CreateAdSpec(ctx, &row))
+	}
+	rows, err := st.ListAdSpecsToSync(ctx, orgA, at)
+	require.NoError(t, err)
+	require.Len(t, rows, MaxAdsPerSync+2, "every eligible ad, past the first page")
+	seen := map[string]bool{}
+	for _, r := range rows {
+		assert.False(t, seen[r.ID], "no ad twice")
+		seen[r.ID] = true
+	}
+	assert.True(t, seen[fmt.Sprintf("ad-%03d", MaxAdsPerSync+1)], "the ACTIVE ad beyond the first page")
+	other, err := st.ListAdSpecsToSync(ctx, orgB, at)
+	require.NoError(t, err)
+	assert.Empty(t, other)
 }

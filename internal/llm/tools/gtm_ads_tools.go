@@ -115,6 +115,7 @@ const saveGtmAdDraftDescription = "Draft an ad: the platform campaign an AD item
 	"Give the platform (" + gtmAdPlatformHelpText + "), its account, the exact arguments of the platform's create_campaign tool " +
 	"(read the tool's schema with load_tool first; Reliant always creates it paused), the currency and the caps. " +
 	"Reliant checks the budget against the caps and the organization's ad caps after converting the platform's unit, and refuses what it cannot check. " +
+	"Both caps must be limits the platform itself enforces: a daily budget needs a lifetime budget too, or ends_on where the platform takes one (Google, LinkedIn, OpenAI) with daily × days within the lifetime cap; a lifetime-only budget must be within the daily cap. " +
 	"Nothing is created: a person presses Create paused, then Activate, on the ad's card. Use the platform's read tools (cogny__*_get_*, *_list_*) to find accounts and ids first."
 
 func saveGtmAdDraft(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmAdDraftParams) ToolResponse {

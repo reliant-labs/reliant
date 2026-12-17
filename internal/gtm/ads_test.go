@@ -65,7 +65,7 @@ func adsFixture(t *testing.T) (*fixture, *fakeAdCalls, *string) {
 	calls := &fakeAdCalls{answers: map[string]func(AdCallInput) (AdCallResult, error){
 		metaCreate: func(AdCallInput) (AdCallResult, error) { return AdCallResult{Text: `{"id":"c-1"}`}, nil },
 		metaRead: func(AdCallInput) (AdCallResult, error) {
-			return AdCallResult{Text: fmt.Sprintf(`[{"id":"c-1","status":%q,"daily_budget":"5000"}]`, status)}, nil
+			return AdCallResult{Text: fmt.Sprintf(`[{"id":"c-1","status":%q,"lifetime_budget":"5000"}]`, status)}, nil
 		},
 		metaStatus: func(in AdCallInput) (AdCallResult, error) {
 			status, _ = in.Args["status"].(string)
@@ -92,7 +92,7 @@ func adItem(t *testing.T, f *fixture, status ItemStatus) Item {
 func metaDraft(itemID string) SaveAdDraftInput {
 	return SaveAdDraftInput{
 		ItemID: itemID, Platform: AdPlatformMetaAds, AccountID: "act_42", ConnectionID: "conn-cogny",
-		CreateArgs: map[string]any{"name": "Launch", "objective": "OUTCOME_TRAFFIC", "daily_budget": float64(5000), "status": "ACTIVE"},
+		CreateArgs: map[string]any{"name": "Launch", "objective": "OUTCOME_TRAFFIC", "lifetime_budget": float64(5000), "status": "ACTIVE"},
 		Currency:   "USD", DailyCapMinor: 5000, LifetimeCapMinor: 50000,
 	}
 }
@@ -123,7 +123,7 @@ func TestSaveAdDraft(t *testing.T) {
 		f, _, _ := adsFixture(t)
 		it := adItem(t, f, ItemDraft)
 		in := metaDraft(it.ID)
-		in.CreateArgs["daily_budget"] = float64(5001)
+		in.CreateArgs["lifetime_budget"] = float64(5001)
 		_, err := f.svc.SaveAdDraft(ctx(), agent, in)
 		var v *ValidationError
 		require.ErrorAs(t, err, &v)
@@ -214,13 +214,40 @@ func TestAdPresses(t *testing.T) {
 		ad, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 		require.NoError(t, err)
 		calls.answers[metaRead] = func(AdCallInput) (AdCallResult, error) {
-			return AdCallResult{Text: `[{"id":"c-1","status":"PAUSED","daily_budget":"9000"}]`}, nil
+			return AdCallResult{Text: `[{"id":"c-1","status":"PAUSED","lifetime_budget":"60000"}]`}, nil
 		}
 		_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 		var refused *AdRefusedError
 		require.ErrorAs(t, err, &refused)
 		assert.Contains(t, refused.Reason, "above the ad's caps")
 		assert.Empty(t, calls.called(metaStatus), "nothing was started")
+	})
+
+	// The caps are limits the platform enforces before anything spends:
+	// the results sync's pause reports a day late and may be disabled.
+	t.Run("activate refuses a read-back whose budget the platform does not hold to the caps", func(t *testing.T) {
+		for name, budget := range map[string]string{
+			"a daily budget with no lifetime limit":      `"daily_budget":"5000"`,
+			"a lifetime-only budget above the daily cap": `"lifetime_budget":"9000"`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				f, calls, _ := adsFixture(t)
+				setCaps(t, f)
+				it := adItem(t, f, ItemReview)
+				ad, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
+				require.NoError(t, err)
+				ad, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+				require.NoError(t, err)
+				calls.answers[metaRead] = func(AdCallInput) (AdCallResult, error) {
+					return AdCallResult{Text: `[{"id":"c-1","status":"PAUSED",` + budget + `}]`}, nil
+				}
+				_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
+				var refused *AdRefusedError
+				require.ErrorAs(t, err, &refused)
+				assert.Contains(t, refused.Reason, "was not started")
+				assert.Empty(t, calls.called(metaStatus), "nothing was started")
+			})
+		}
 	})
 
 	t.Run("an answer that does not say whether the campaign was made is not a refusal", func(t *testing.T) {

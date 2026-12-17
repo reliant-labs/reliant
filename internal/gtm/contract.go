@@ -1133,7 +1133,7 @@ type Store interface {
 	ListAdSpecs(ctx context.Context, orgID string, campaignID, itemID *string, limit int) ([]*store.GtmAdSpec, error)
 	// ListAdSpecsToSync returns orgID's ads with a platform campaign whose
 	// results a sync reads: PAUSED, UPDATING, ACTIVE or FAILED, and ENDED
-	// ones updated since endedSince.
+	// ones updated since endedSince; all of them, however many.
 	ListAdSpecsToSync(ctx context.Context, orgID string, endedSince time.Time) ([]*store.GtmAdSpec, error)
 	// CreateAdSpec inserts an ad; one for the item already is
 	// ErrRevisionConflict.

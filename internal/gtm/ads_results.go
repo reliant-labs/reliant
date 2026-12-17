@@ -56,6 +56,8 @@ func (s *service) SyncAdResults(ctx context.Context, actor Actor, in SyncAdResul
 	if err != nil {
 		return SyncAdResultsResult{}, err
 	}
+	// Spending ads first, so a sync cut short still held them to their caps.
+	sort.SliceStable(rows, func(i, j int) bool { return adSyncRank(rows[i]) < adSyncRank(rows[j]) })
 	today := s.today()
 	from, to := today.AddDate(0, 0, -days), today.AddDate(0, 0, -1)
 	out := SyncAdResultsResult{Ads: make([]AdSyncOutcome, 0, len(rows))}
@@ -63,6 +65,15 @@ func (s *service) SyncAdResults(ctx context.Context, actor Actor, in SyncAdResul
 		out.Ads = append(out.Ads, s.syncAd(ctx, actor, row, from, to))
 	}
 	return out, nil
+}
+
+// adSyncRank orders a sync: ads that may be spending (ACTIVE, UPDATING)
+// before the rest.
+func adSyncRank(row *store.GtmAdSpec) int {
+	if st := AdStatus(row.Status); st == AdActive || st == AdUpdating {
+		return 0
+	}
+	return 1
 }
 
 // syncAd reads and stores one ad's days, then holds its spend to its caps.

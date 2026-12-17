@@ -1,6 +1,7 @@
 package adspec
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -69,14 +70,36 @@ func ActivationBlock(p Platform, hasEndDate bool) string {
 	return ""
 }
 
+// SpendBoundBlock says why a campaign's budgets leave a cap enforced only by
+// Reliant's delayed results sync rather than by the platform, or "" when
+// both are platform limits: a daily budget bounds a day only when it is
+// set, or when a lifetime-only budget is itself within the daily cap; a
+// lifetime budget, or a daily budget with an end date the platform
+// enforces, bounds the whole run. dailyMinor and lifetimeMinor are 0 when
+// absent. Prepare checks the end date's arithmetic; Activate applies this
+// to what the platform reads back.
+func SpendBoundBlock(p Platform, dailyMinor, lifetimeMinor int64, hasEndDate bool, dailyCapMinor int64) string {
+	if dailyMinor == 0 && lifetimeMinor > dailyCapMinor {
+		return fmt.Sprintf("a lifetime-only budget of %d exceeds the daily cap %d, and all of it could be spent in one day: set a daily budget too where the platform allows it, or a lifetime budget within the daily cap", lifetimeMinor, dailyCapMinor)
+	}
+	if lifetimeMinor == 0 && (!hasEndDate || !EnforcesEndDate(p)) {
+		if EnforcesEndDate(p) {
+			return "a daily budget alone has no limit " + p.DisplayName() + " enforces within the lifetime cap: set an end date (ends_on) or a lifetime budget"
+		}
+		return "a daily budget alone has no limit " + p.DisplayName() + " enforces within the lifetime cap: use a lifetime budget within the daily cap instead"
+	}
+	return ""
+}
+
 // Prepare validates d at today (a date) and returns what is stored and
 // sent. Every refusal is an *Error naming the field.
 //
 // Budgets are converted to minor units of d.Currency rounding up, then
-// checked against the caps. A campaign with only a daily budget must fit
-// daily × days within the lifetime cap when it has an end date; without
-// one it is accepted, because the ads-results sync pauses the campaign
-// once its spend reaches the lifetime cap.
+// checked against the caps. Both caps must be limits the platform itself
+// enforces (SpendBoundBlock), never only the ads-results sync's pause,
+// which reports a day late: a campaign with only a daily budget needs an
+// end date with daily × days within the lifetime cap, and one with only a
+// lifetime budget needs that budget within the daily cap.
 //
 // Dates: Google and LinkedIn take start_date/end_date as "YYYY-MM-DD";
 // OpenAI takes start_time/end_time as unix seconds, filled here as UTC
@@ -198,6 +221,18 @@ func Prepare(d Draft, today time.Time) (Prepared, error) {
 	}
 	if out.LifetimeMinor > d.LifetimeCapMinor {
 		return Prepared{}, refuse(fLifeCap, "the lifetime budget %d exceeds the lifetime cap %d (minor units of %s)", out.LifetimeMinor, d.LifetimeCapMinor, d.Currency)
+	}
+	if reason := SpendBoundBlock(d.Platform, out.DailyMinor, out.LifetimeMinor, d.EndsOn != nil, d.DailyCapMinor); reason != "" {
+		field := fCreate
+		switch {
+		case out.DailyMinor == 0:
+			field = fDailyCap
+		case EnforcesEndDate(d.Platform):
+			field = fEnds
+		case d.Platform == RedditAds:
+			field = fBudget
+		}
+		return Prepared{}, refuse(field, "%s", reason)
 	}
 	if out.LifetimeMinor == 0 && d.EndsOn != nil {
 		start := today

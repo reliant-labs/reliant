@@ -46,17 +46,28 @@ func (p pgStore) ListAdSpecs(ctx context.Context, orgID string, campaignID, item
 	return store.ListGtmAdSpec(ctx, p.db, opts...)
 }
 
+// ListAdSpecsToSync reads every eligible ad, MaxAdsPerSync rows a page in
+// (created_at, id) order, so no ad is ever left out of a sync.
 func (p pgStore) ListAdSpecsToSync(ctx context.Context, orgID string, endedSince time.Time) ([]*store.GtmAdSpec, error) {
-	var rows []*store.GtmAdSpec
-	err := p.db.Bun().NewSelect().Model(&rows).
-		Where("org_id = ?", orgID).
-		Where("platform_campaign_id <> ''").
-		Where("(status IN (?, ?, ?, ?) OR (status = ? AND updated_at >= ?))",
-			string(AdPaused), string(AdUpdating), string(AdActive), string(AdFailed), string(AdEnded), endedSince).
-		OrderExpr("created_at, id").
-		Limit(MaxAdsPerSync).
-		Scan(ctx)
-	return rows, err
+	var out []*store.GtmAdSpec
+	for {
+		var page []*store.GtmAdSpec
+		q := p.db.Bun().NewSelect().Model(&page).
+			Where("org_id = ?", orgID).
+			Where("platform_campaign_id <> ''").
+			Where("(status IN (?, ?, ?, ?) OR (status = ? AND updated_at >= ?))",
+				string(AdPaused), string(AdUpdating), string(AdActive), string(AdFailed), string(AdEnded), endedSince)
+		if n := len(out); n > 0 {
+			q = q.Where("(created_at, id) > (?, ?)", out[n-1].CreatedAt, out[n-1].ID)
+		}
+		if err := q.OrderExpr("created_at, id").Limit(MaxAdsPerSync).Scan(ctx); err != nil {
+			return nil, err
+		}
+		out = append(out, page...)
+		if len(page) < MaxAdsPerSync {
+			return out, nil
+		}
+	}
 }
 
 func (p pgStore) CreateAdSpec(ctx context.Context, row *store.GtmAdSpec) error {

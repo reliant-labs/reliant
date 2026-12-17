@@ -23,18 +23,22 @@ func baseDraft(p Platform) Draft {
 	case GoogleAds:
 		d.AccountID = "123-456-7890"
 		d.CreateArgs = map[string]any{"name": "c", "budget_amount_micros": float64(50_000_000), "status": "ENABLED"}
+		d.EndsOn = day(19) // 20 days of the daily cap: the lifetime cap
 	case MetaAds:
 		d.AccountID = "act_42"
-		d.CreateArgs = map[string]any{"name": "c", "objective": "OUTCOME_TRAFFIC", "daily_budget": float64(5000), "status": "ACTIVE"}
+		d.CreateArgs = map[string]any{"name": "c", "objective": "OUTCOME_TRAFFIC", "lifetime_budget": float64(5000), "status": "ACTIVE"}
 	case OpenAIAds:
 		d.CreateArgs = map[string]any{"name": "camp", "daily_spend_limit_micros": "50000000", "status": "active"}
+		d.EndsOn = day(19)
 	case XAds:
-		d.CreateArgs = map[string]any{"name": "c", "funding_instrument_id": "f", "daily_budget_amount_local_micro": float64(50_000_000), "entity_status": "ACTIVE"}
+		d.CreateArgs = map[string]any{"name": "c", "funding_instrument_id": "f", "daily_budget_amount_local_micro": float64(50_000_000),
+			"total_budget_amount_local_micro": float64(1_000_000_000), "entity_status": "ACTIVE"}
 	case LinkedInAds:
 		d.CreateArgs = map[string]any{"name": "c", "campaign_group_id": "g", "objective_type": "WEBSITE_VISIT", "daily_budget_amount": "50.00", "status": "ACTIVE"}
+		d.EndsOn = day(19)
 	case RedditAds:
 		d.CreateArgs = map[string]any{"name": "c", "objective": "CLICKS", "status": "ACTIVE"}
-		d.BudgetArgs = map[string]any{"daily_budget_micro": float64(50_000_000)}
+		d.BudgetArgs = map[string]any{"lifetime_budget_micro": float64(50_000_000)}
 	}
 	return d
 }
@@ -79,7 +83,7 @@ func TestBudgetRoundingAcrossPlatforms(t *testing.T) {
 			case GoogleAds:
 				d.CreateArgs["budget_amount_micros"] = "49990001"
 			case MetaAds:
-				d.CreateArgs["daily_budget"] = "5000"
+				d.CreateArgs["lifetime_budget"] = "5000"
 			case OpenAIAds:
 				d.CreateArgs["daily_spend_limit_micros"] = "49990001"
 			case XAds:
@@ -87,10 +91,14 @@ func TestBudgetRoundingAcrossPlatforms(t *testing.T) {
 			case LinkedInAds:
 				d.CreateArgs["daily_budget_amount"] = "49.99001"
 			case RedditAds:
-				d.BudgetArgs["daily_budget_micro"] = "49990001"
+				d.BudgetArgs["lifetime_budget_micro"] = "49990001"
 			}
 			got, err := Prepare(d, today)
-			if err != nil || got.DailyMinor != 5000 {
+			amount := got.DailyMinor
+			if amount == 0 { // a lifetime-only budget within the daily cap
+				amount = got.LifetimeMinor
+			}
+			if err != nil || amount != 5000 {
 				t.Fatal(got, err)
 			}
 			d.DailyCapMinor = 4999
@@ -115,7 +123,14 @@ func TestPrepareHappyForcesPaused(t *testing.T) {
 			if got.CreateArgs[status[p][0]] != status[p][1] {
 				t.Fatalf("status = %v", got.CreateArgs[status[p][0]])
 			}
-			if got.DailyMinor != 5000 || got.LifetimeMinor != 0 {
+			want := [2]int64{5000, 0}
+			switch p {
+			case MetaAds, RedditAds:
+				want = [2]int64{0, 5000}
+			case XAds:
+				want = [2]int64{5000, 100000}
+			}
+			if got.DailyMinor != want[0] || got.LifetimeMinor != want[1] {
 				t.Fatalf("budget = %d/%d", got.DailyMinor, got.LifetimeMinor)
 			}
 			if k := specs[p].accountKey; k != "" && got.CreateArgs[k] != d.AccountID {
@@ -141,23 +156,46 @@ func TestPrepareRefusals(t *testing.T) {
 		{"unknown key", fCreate, "no argument bogus", GoogleAds, func(d *Draft) { d.CreateArgs["bogus"] = 1 }},
 		{"missing required", fCreate, "objective_type", LinkedInAds, func(d *Draft) { delete(d.CreateArgs, "objective_type") }},
 		{"google no budget", fCreate, "budget_amount_micros", GoogleAds, func(d *Draft) { delete(d.CreateArgs, "budget_amount_micros") }},
-		{"meta no budget", fCreate, "no budget", MetaAds, func(d *Draft) { delete(d.CreateArgs, "daily_budget") }},
+		{"meta no budget", fCreate, "no budget", MetaAds, func(d *Draft) { delete(d.CreateArgs, "lifetime_budget") }},
 		{"openai no budget", fCreate, "no budget", OpenAIAds, func(d *Draft) { delete(d.CreateArgs, "daily_spend_limit_micros") }},
-		{"x no budget", fCreate, "no budget", XAds, func(d *Draft) { delete(d.CreateArgs, "daily_budget_amount_local_micro") }},
+		{"x no budget", fCreate, "no budget", XAds, func(d *Draft) {
+			delete(d.CreateArgs, "daily_budget_amount_local_micro")
+			delete(d.CreateArgs, "total_budget_amount_local_micro")
+		}},
 		{"reddit no budget", fBudget, "no budget", RedditAds, func(d *Draft) { d.BudgetArgs = nil }},
 		{"google over cap by one after round up", fDailyCap, "5001", GoogleAds, func(d *Draft) { d.CreateArgs["budget_amount_micros"] = float64(50_000_001) }},
 		{"x over cap by one after round up", fDailyCap, "5001", XAds, func(d *Draft) { d.CreateArgs["daily_budget_amount_local_micro"] = "50000001" }},
 		{"linkedin 50.005 rounds up", fDailyCap, "5001", LinkedInAds, func(d *Draft) { d.CreateArgs["daily_budget_amount"] = "50.005" }},
 		{"linkedin float refused", fCreate, "decimal string", LinkedInAds, func(d *Draft) { d.CreateArgs["daily_budget_amount"] = 50.0 }},
 		{"linkedin other currency", fCreate, "daily_budget_currency", LinkedInAds, func(d *Draft) { d.CreateArgs["daily_budget_currency"] = "EUR" }},
-		{"meta over cap", fDailyCap, "exceeds", MetaAds, func(d *Draft) { d.CreateArgs["daily_budget"] = float64(5001) }},
+		{"meta over cap", fDailyCap, "exceeds", MetaAds, func(d *Draft) { d.CreateArgs["lifetime_budget"] = float64(5001) }},
 		{"meta use_campaign_budget false", fCreate, "ad sets", MetaAds, func(d *Draft) { d.CreateArgs["use_campaign_budget"] = false }},
-		{"meta both budgets", fCreate, "only one", MetaAds, func(d *Draft) { d.CreateArgs["lifetime_budget"] = float64(10000) }},
-		{"meta fraction", fCreate, "whole", MetaAds, func(d *Draft) { d.CreateArgs["daily_budget"] = 10.5 }},
+		{"meta both budgets", fCreate, "only one", MetaAds, func(d *Draft) { d.CreateArgs["daily_budget"] = float64(1000) }},
+		{"meta fraction", fCreate, "whole", MetaAds, func(d *Draft) { d.CreateArgs["lifetime_budget"] = 10.5 }},
 		{"negative", fCreate, "non-negative", OpenAIAds, func(d *Draft) { d.CreateArgs["daily_spend_limit_micros"] = float64(-1) }},
 		{"absurd", fCreate, "out of range", OpenAIAds, func(d *Draft) { d.CreateArgs["lifetime_spend_limit_micros"] = "9999999999999999" }},
 		{"x line item", fCreate, "LINE_ITEM", XAds, func(d *Draft) { d.CreateArgs["budget_optimization"] = "LINE_ITEM" }},
-		{"reddit both budgets", fBudget, "exactly one", RedditAds, func(d *Draft) { d.BudgetArgs["lifetime_budget_micro"] = float64(1e8) }},
+		{"reddit both budgets", fBudget, "exactly one", RedditAds, func(d *Draft) { d.BudgetArgs["daily_budget_micro"] = float64(1e7) }},
+		// Both caps are limits the platform enforces, never only the results
+		// sync's pause, which reports a day late.
+		{"google daily with no end", fEnds, "set an end date", GoogleAds, func(d *Draft) { d.EndsOn = nil }},
+		{"linkedin daily with no end", fEnds, "set an end date", LinkedInAds, func(d *Draft) { d.EndsOn = nil }},
+		{"meta daily only", fCreate, "lifetime budget within the daily cap", MetaAds, func(d *Draft) {
+			delete(d.CreateArgs, "lifetime_budget")
+			d.CreateArgs["daily_budget"] = float64(5000)
+		}},
+		{"x daily only", fCreate, "no limit X Ads enforces", XAds, func(d *Draft) { delete(d.CreateArgs, "total_budget_amount_local_micro") }},
+		{"reddit daily only", fBudget, "no limit Reddit Ads enforces", RedditAds, func(d *Draft) {
+			d.BudgetArgs = map[string]any{"daily_budget_micro": float64(50_000_000)}
+		}},
+		{"meta lifetime only above the daily cap", fDailyCap, "could be spent in one day", MetaAds, func(d *Draft) { d.CreateArgs["lifetime_budget"] = float64(50000) }},
+		{"reddit lifetime only above the daily cap", fDailyCap, "could be spent in one day", RedditAds, func(d *Draft) {
+			d.BudgetArgs["lifetime_budget_micro"] = float64(500_000_000)
+		}},
+		{"openai lifetime only above the daily cap", fDailyCap, "could be spent in one day", OpenAIAds, func(d *Draft) {
+			delete(d.CreateArgs, "daily_spend_limit_micros")
+			d.CreateArgs["lifetime_spend_limit_micros"] = float64(1_000_000_000)
+		}},
 		{"reddit float budget", fBudget, "exact", RedditAds, func(d *Draft) { d.BudgetArgs = map[string]any{"daily_budget": 25.0} }},
 		{"reddit goal_value_micro", fBudget, "exact", RedditAds, func(d *Draft) { d.BudgetArgs = map[string]any{"goal_value_micro": 1.0} }},
 		{"reddit campaign id", fBudget, "filled by Reliant", RedditAds, func(d *Draft) { d.BudgetArgs["campaign_id"] = "x" }},
@@ -238,13 +276,13 @@ func TestPrepareAccepts(t *testing.T) {
 	})
 	t.Run("reddit budget args", func(t *testing.T) {
 		d := baseDraft(RedditAds)
-		d.BudgetArgs = map[string]any{"lifetime_budget_micro": "90000000"}
+		d.BudgetArgs = map[string]any{"lifetime_budget_micro": "45000000"}
 		got, err := Prepare(d, today)
-		if err != nil || got.LifetimeMinor != 9000 || got.DailyMinor != 0 {
+		if err != nil || got.LifetimeMinor != 4500 || got.DailyMinor != 0 {
 			t.Fatal(got, err)
 		}
 		action, args, ok := BudgetCall(RedditAds, "acc", "c1", got.BudgetArgs)
-		want := map[string]any{"lifetime_budget_micro": "90000000", "ad_account_id": "acc", "campaign_id": "c1"}
+		want := map[string]any{"lifetime_budget_micro": "45000000", "ad_account_id": "acc", "campaign_id": "c1"}
 		if !ok || action != "cogny/reddit_ads_update_campaign_budget@1" || !reflect.DeepEqual(args, want) {
 			t.Fatal(action, args)
 		}
@@ -255,10 +293,17 @@ func TestPrepareAccepts(t *testing.T) {
 			t.Fatal("meta has no budget call")
 		}
 	})
-	t.Run("daily with no end accepted", func(t *testing.T) {
-		d := baseDraft(GoogleAds)
-		d.StartsOn = day(1)
-		if _, err := Prepare(d, today); err != nil {
+	t.Run("daily and lifetime budgets need no end date", func(t *testing.T) {
+		d := baseDraft(OpenAIAds)
+		d.EndsOn = nil
+		d.CreateArgs["lifetime_spend_limit_micros"] = float64(1_000_000_000)
+		got, err := Prepare(d, today)
+		if err != nil || got.DailyMinor != 5000 || got.LifetimeMinor != 100000 {
+			t.Fatal(got, err)
+		}
+	})
+	t.Run("a lifetime-only budget within the daily cap needs no end date", func(t *testing.T) {
+		if _, err := Prepare(baseDraft(MetaAds), today); err != nil {
 			t.Fatal(err)
 		}
 	})
