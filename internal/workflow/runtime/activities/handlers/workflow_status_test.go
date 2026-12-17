@@ -334,7 +334,7 @@ func TestWorkflowStatus_FailureOutcomeMarksTheDeclaringNode(t *testing.T) {
 	} {
 		row.ID, row.WorkflowID, row.CreatedAt = uuid.New().String(), workflowID, now.Add(time.Duration(i)*time.Millisecond)
 		row.Success = ptr.Of(true)
-		require.NoError(t, h.Repo().CreateStepExecution(ctx, row))
+		require.NoError(t, store.InsertStepExecution(ctx, h.Repo().ORM(), row))
 	}
 	input := WorkflowStatusInput{ChatID: chatID, WorkflowID: workflowID, WorkflowName: "pr-review", Status: "completed",
 		Thread: chatID, Outcome: "failure", OutcomeNode: "stopped"}
@@ -343,7 +343,7 @@ func TestWorkflowStatus_FailureOutcomeMarksTheDeclaringNode(t *testing.T) {
 		var output WorkflowStatusOutput
 		require.NoError(t, h.ExecuteActivity(activity.Execute, input, &output))
 	}
-	rows, err := h.Repo().ListRunNodeExecutions(ctx, workflowID, 20)
+	rows, err := store.ListRunNodeExecutions(ctx, h.Repo().ORM(), workflowID, 20)
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "the -save companion is not a node")
 	require.Equal(t, "Node stopped failed: declared the run's outcome: failure: Review did not finish: incomplete", rundiagnostics.Failure(rows))

@@ -89,7 +89,6 @@ func TestAttachmentTenantIsolation(t *testing.T) {
 		{"GetAttachment", &pb.GetAttachmentRequest{}, &pb.GetAttachmentRequest{Id: "absent"}},
 		{"DeleteAttachment", &pb.DeleteAttachmentRequest{}, &pb.DeleteAttachmentRequest{Id: "absent"}},
 	} {
-		rpc := rpc
 		for _, who := range []viewertest.Who{viewertest.AsOwner, viewertest.AsOtherTenant} {
 			cases = append(cases,
 				viewertest.IsolationCase{Name: rpc.name + "/absent/" + string(who), Rpc: rpc.name, As: who, Want: absent,

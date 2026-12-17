@@ -35,6 +35,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
@@ -1454,7 +1455,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 	return run.New(run.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Repo:      g.Database(),
+		Repo:      rowreads.WithRepo(g.Database()),
 		RunLists:  store.NewRunListExtStore(g.Database().ORM()),
 		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
 		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
@@ -2862,6 +2863,23 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 		Config: g.Cfg,
 		Usage:  g.Engineusage(),
 	})
+}
+
+// newMemory constructs the memory package (internal/memory): Reliant's
+// scoped memory store. It is unwired: nothing calls it yet;
+// the memory RPC, the agent tools and the daily brief bind to it.
+func (g *Graph) newMemory() (memory.Service, error) {
+	svc, err := memory.New(memory.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		DB:     g.ORM(),
+		Now:    time.Now,                                      // framework clock
+		NewID:  func() string { return ulid.Make().String() }, // framework id generator
+	})
+	if err != nil {
+		return nil, err
+	}
+	return memory.NewServiceWithForgeMiddleware(svc), nil
 }
 
 // newWorkflowcarry constructs the workflowcarry package (internal/workflowcarry).

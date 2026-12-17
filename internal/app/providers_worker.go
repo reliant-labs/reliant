@@ -498,7 +498,7 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 	svc, err := run.New(run.Deps{
 		Logger:    d.Logger,
 		Config:    d.Config,
-		Repo:      d.DB,
+		Repo:      rowreads.WithRepo(d.DB),
 		RunLists:  store.NewRunListExtStore(d.DB.ORM()),
 		Workflows: store.NewWorkflowExtStore(d.DB.ORM()),
 		ChatRows:  store.NewChatExtStore(d.DB.ORM()),

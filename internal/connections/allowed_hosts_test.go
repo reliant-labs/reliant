@@ -439,7 +439,6 @@ func TestLegacyUnpinned_NotScheduledByDefault(t *testing.T) {
 		time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC),
 		time.Date(2040, 1, 1, 0, 0, 0, 0, time.UTC),
 	} {
-		now := now
 		e, conn := legacyEnv(t, connections.UnpinnedRefuseAfter, &now)
 		got, err := e.resolvePinned("alice", conn.ID)
 		require.NoError(t, err, "empty means never refuse, at %s", now)

@@ -42,7 +42,7 @@ func newRunListFixture(t *testing.T) *runListFixture {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	// The harness stubs Chats: listing never reaches the chat service.
-	svc := NewTestRun(t, WithRunDeps(Deps{Repo: repo, RunLists: store.NewRunListExtStore(repo.ORM())}))
+	svc := NewTestRun(t, WithRunDeps(Deps{Repo: rowreads.WithRepo(repo), RunLists: store.NewRunListExtStore(repo.ORM())}))
 	return &runListFixture{svc: svc, repo: repo, ctx: ctx, userID: userID}
 }
 

@@ -9778,7 +9778,20 @@ type WorkflowPlacement struct {
 	// the default. Applied where the daemon gives each command a cgroup of its
 	// own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
 	// ignored.
-	CpuWeight     int32 `protobuf:"varint,2,opt,name=cpu_weight,json=cpuWeight,proto3" json:"cpu_weight,omitempty"`
+	CpuWeight int32 `protobuf:"varint,2,opt,name=cpu_weight,json=cpuWeight,proto3" json:"cpu_weight,omitempty"`
+	// Tier is the CPU tier every command this workflow's runs start on a
+	// machine runs in: release, gate, pr, automation, chat, or another name
+	// of lowercase letters, digits, '-' and '_' (internal/cputier). A machine
+	// that configures CPU tiers (daemon setting cpu_tiers) runs each tier's
+	// commands under one cgroup with the machine's weight for the tier, so a
+	// tier's share of a busy machine does not grow with how many commands it
+	// runs; cpu_weight then divides the tier's share among the run's
+	// commands and the tier's other commands. It is the root workflow's, like
+	// cpu_weight. Unset: "chat" for an interactive agent chat, "automation"
+	// for any other run. A tier the machine does not configure runs in its
+	// "default" tier; a machine without tiers, or a daemon older than the
+	// field, ignores it.
+	Tier          string `protobuf:"bytes,3,opt,name=tier,proto3" json:"tier,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9825,6 +9838,13 @@ func (x *WorkflowPlacement) GetCpuWeight() int32 {
 		return x.CpuWeight
 	}
 	return 0
+}
+
+func (x *WorkflowPlacement) GetTier() string {
+	if x != nil {
+		return x.Tier
+	}
+	return ""
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted
@@ -11582,11 +11602,12 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"2\n" +
 	"\x16WorkflowApprovalPolicy\x12\x18\n" +
-	"\adecider\x18\x01 \x01(\tR\adecider\"N\n" +
+	"\adecider\x18\x01 \x01(\tR\adecider\"b\n" +
 	"\x11WorkflowPlacement\x12\x1a\n" +
 	"\bpriority\x18\x01 \x01(\tR\bpriority\x12\x1d\n" +
 	"\n" +
-	"cpu_weight\x18\x02 \x01(\x05R\tcpuWeight\"\x90\x01\n" +
+	"cpu_weight\x18\x02 \x01(\x05R\tcpuWeight\x12\x12\n" +
+	"\x04tier\x18\x03 \x01(\tR\x04tier\"\x90\x01\n" +
 	"\rWorkflowCheck\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +

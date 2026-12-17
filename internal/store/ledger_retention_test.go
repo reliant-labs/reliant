@@ -382,6 +382,9 @@ func retainedStepIDs(t *testing.T, env *storetest.Env) map[string]bool {
 		}
 		out[id] = true
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 

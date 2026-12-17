@@ -175,7 +175,6 @@ func TestServerSide_NoDirectFilesystemAccess(t *testing.T) {
 	repoRoot := root(t)
 
 	for _, pkg := range serverSidePackageDirs(t, repoRoot) {
-		pkg := pkg
 		t.Run(pkg, func(t *testing.T) {
 			pkgDir := filepath.Join(repoRoot, pkg)
 			entries, err := os.ReadDir(pkgDir)

@@ -94,7 +94,6 @@ func (f *chatMachineRecovery) serve(t *testing.T, id, user string) func() {
 	require.NoError(t, err)
 	subs := []*nats.Subscription{status}
 	for _, prefix := range []string{"tools.request.sync.", "daemon.command.", "tools.online."} {
-		prefix := prefix
 		sub, err := f.nc.Subscribe(prefix+user+"."+id, func(m *nats.Msg) {
 			if prefix == "tools.online." {
 				_ = m.Respond([]byte("true"))
