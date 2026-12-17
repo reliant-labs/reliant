@@ -523,7 +523,7 @@ cmd_run() {
     # of this part's file goes first, so a part that recorded none leaves none.
     rm -f "${pf%.json}.cover.out"
     local -a profiles=()
-    [ -z "$test_run" ] || mapfile -t profiles < <(ls "$test_run"/*/cover.out 2>/dev/null)
+    [ -z "$test_run" ] || mapfile -t profiles < <(cover_profiles "$test_run")
     if [ "${#profiles[@]}" -gt 0 ]; then
       if (cd "$snap" && bash scripts/coverage-floor.sh merge "${profiles[@]}") >"${pf%.json}.cover.out"; then
         echo "release-gate: Go cover profile ${pf%.json}.cover.out (${#profiles[@]} lane(s))"
@@ -797,7 +797,8 @@ run_step() {
     e2e) task test:e2e ;;
     coverage)
       # Every Go lane this run recorded (scripts/test-capture.sh: test-go's
-      # unit, integration, e2e), unioned and held to the floor (header).
+      # unit, integration, e2e), and test-go's runs beside it (go_test_run),
+      # unioned and held to the floor (header).
       local -a profiles=()
       # A package that timed out wrote no profile: the union is partial, and
       # the floor judges only a whole run. Unjudged (exit 3), never a drop;
@@ -806,7 +807,7 @@ run_step() {
         echo "coverage: UNJUDGED: $(paste -sd, "$L/go-timeouts") timed out in test-go, so this run measured no coverage for it; the floor judges a complete run only (the failure is test-go's timeout, a host/budget failure, not a coverage drop)"
         return 3
       fi
-      [ -z "${test_run:-}" ] || mapfile -t profiles < <(ls "$test_run"/*/cover.out 2>/dev/null)
+      [ -z "${test_run:-}" ] || mapfile -t profiles < <(cover_profiles "$test_run")
       if [ "${#profiles[@]}" -eq 0 ]; then
         echo "coverage: no Go cover profile in this run's test record${test_run:+ ($test_run)}: the test lanes ran unrecorded (FORGE_TESTS=off, or \`forge test begin\` failed), so nothing was measured"
         return 1
@@ -896,16 +897,39 @@ go_failures_text() {
   jq -r 'to_entries | map(.key + (if (.value | length) > 0 then " (" + (.value[:10] | join(", ")) + (if (.value | length) > 10 then ", …" else "" end) + ")" else "" end)) | join("; ")'
 }
 
-# go_test_lane <lane> <timeout or ""> <package>...: `task test` into lane
-# <lane> of this run's test record. -vet=off (GO_TEST_VET, Taskfile.yml): the
-# vet step's `vet.sh ./...` vets every root-module package these test, test
-# files included, and a record needs every step. A hotfix gate has no vet
+# go_test_run <attempt>: the run of forge's test record one `task test` of
+# test_go records into, always as lane unit. "" is the step's own run,
+# $FORGE_TEST_RUN; budget-<n> (the n-th package run alone under its budget)
+# and rerun-<n> (the n-th rerun) are runs of their own beside it,
+# $FORGE_TEST_RUN-budget-<n> and $FORGE_TEST_RUN-rerun-<n> (forge test begin
+# makes a run of a directory $FORGE_TEST_RUN names that has none yet). Lanes
+# are stable: a budgeted package is a shard of lane unit and a rerun an
+# attempt of it, never a lane of their own, since a commit's merged coverage
+# grows with its lanes (control-plane#5335: up to 27 lanes a commit
+# OOM-killed its workers). A run holds one capture per lane (a second one
+# replaces the first), so each extra capture of unit goes into a run of its
+# own. The control plane merges a commit's runs by lane, and a rerun that
+# passes where the first attempt failed, on the same tree, is a flake signal
+# on unit. No $FORGE_TEST_RUN (FORGE_TESTS=off): "", each `task test`
+# unrecorded as before.
+go_test_run() { [ -z "${FORGE_TEST_RUN:-}" ] || echo "$FORGE_TEST_RUN${1:+-$1}"; }
+# cover_profiles <run>: the Go cover profiles of <run>'s lanes and of the
+# runs test_go recorded beside it (go_test_run).
+cover_profiles() { ls "$1"/*/cover.out "$1"-*/*/cover.out 2>/dev/null; }
+
+# go_test_lane <run> <timeout or ""> <package>...: `task test` into lane unit
+# of <run> (go_test_run; "" leaves $FORGE_TEST_RUN as it is). -vet=off
+# (GO_TEST_VET, Taskfile.yml): the vet step's `vet.sh ./...` vets every
+# root-module package these test, test files included, and a record needs
+# every step. A hotfix gate has no vet
 # step, but its merge step's vet phase covers every package with a changed
 # .go file. Not integration or e2e: their build tags select files ./...
 # never vets. A <timeout> after `--` overrides the task's -timeout 300s.
 go_test_lane() {
-  local lane=$1 to=$2; shift 2
-  GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE="$lane" GOTESTRACE="${RG_RACE:+-race}" -- ${to:+-timeout "$to"} "$@"
+  local run=$1 to=$2; shift 2
+  # shellcheck disable=SC2030 # the run of this one `task test`, on purpose
+  ( [ -z "$run" ] || export FORGE_TEST_RUN="$run"
+    GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE=unit GOTESTRACE="${RG_RACE:+-race}" -- ${to:+-timeout "$to"} "$@" )
 }
 
 # test_go <package>...: the test-go step.
@@ -930,7 +954,7 @@ go_test_lane() {
 test_go() {
   local p s i=0 rc=0 rest=() resolved
   local -A budget=()
-  local -a alone=() lanes=()
+  local -a alone=() runs=()
   while read -r p s; do budget[$p]=$s; done < <(go_budgets)
   if [ "${#budget[@]}" -gt 0 ] && resolved=$(go list "$@" 2>/dev/null); then
     for p in $resolved; do
@@ -941,19 +965,19 @@ test_go() {
   # failing included: go test reports the error itself).
   [ "${#alone[@]}" -gt 0 ] || rest=("$@")
   if [ "${#rest[@]}" -gt 0 ]; then
-    go_test_lane unit "" "${rest[@]}" || rc=1
-    lanes+=(unit)
+    go_test_lane "$(go_test_run)" "" "${rest[@]}" || rc=1
+    runs+=("")
   fi
   for p in "${alone[@]}"; do
     i=$((i + 1))
     echo "test-go: $p runs alone under its declared ${budget[$p]}s budget (scripts/go-test-budgets.txt)"
-    go_test_lane "unit-budget-$i" "${budget[$p]}s" "$p" || rc=1
-    lanes+=("unit-budget-$i")
+    go_test_lane "$(go_test_run "budget-$i")" "${budget[$p]}s" "$p" || rc=1
+    runs+=("budget-$i")
   done
   [ "$rc" != 0 ] || return 0
   [ -n "${FORGE_TEST_RUN:-}" ] || return 1
   local -a dirs=() timed=() lost=() budget_hit=() failed=() rerun=() unexplained=()
-  for p in "${lanes[@]}"; do dirs+=("$FORGE_TEST_RUN/$p"); done
+  for p in "${runs[@]}"; do dirs+=("$(go_test_run "$p")/unit"); done
   mapfile -t timed < <(timed_out_packages "${dirs[@]}")
   mapfile -t failed < <(failed_packages "${dirs[@]}")
   mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "${dirs[@]}") | comm -23 - <(printf '%s\n' "${timed[@]}") | grep -v '^$')
@@ -967,17 +991,17 @@ test_go() {
   [ "${#timed[@]}" -eq 0 ] || echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
   [ "${#lost[@]}" -eq 0 ] || echo "test-go: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
   [ "${#budget_hit[@]}" -eq 0 ] || echo "test-go: A SCENARIO RAN OUT OF ITS WALL-CLOCK BUDGET (host time, not a test failure): ${budget_hit[*]}"
-  local reruns='{}' r to left=()
+  local reruns='{}' r to run left=()
   i=0
   for p in "${rerun[@]}"; do
-    i=$((i + 1)); to="${budget[$p]:-300}s"
+    i=$((i + 1)); to="${budget[$p]:-300}s"; run=$(go_test_run "rerun-$i")
     echo "test-go: rerunning $p once, alone, under ${to}"
-    if go_test_lane "unit-rerun-$i" "$to" "$p"; then
+    if go_test_lane "$run" "$to" "$p"; then
       r=PASS; echo "test-go: $p passed its one rerun"
-    elif [ -n "$(timed_out_packages "$FORGE_TEST_RUN/unit-rerun-$i")" ]; then
+    elif [ -n "$(timed_out_packages "$run/unit")" ]; then
       r=TIMEOUT; left+=("$p"); echo "test-go: $p timed out again on its rerun: give it a budget in scripts/go-test-budgets.txt or make it fast"
     else
-      r=FAIL; unexplained+=("$p"); dirs+=("$FORGE_TEST_RUN/unit-rerun-$i"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
+      r=FAIL; unexplained+=("$p"); dirs+=("$run/unit"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
     fi
     reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
   done
