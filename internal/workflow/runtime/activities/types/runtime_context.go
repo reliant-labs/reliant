@@ -227,7 +227,7 @@ type RuntimeContext struct {
 	InterruptedTurn bool `json:"interrupted_turn,omitempty"`
 
 	// CatalogPin is the workflow catalog the run started with
-	// (db.Repo.PinProjectCatalog). call_llm reads the presets its spawn tool
+	// (catalogpin.Service.PinProjectCatalog). call_llm reads the presets its spawn tool
 	// describes from it, so the model is offered the presets a spawn then
 	// loads. Set on call_llm nodes; empty for a run with no pin.
 	CatalogPin string `json:"catalog_pin,omitempty"`

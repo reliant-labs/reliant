@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 )
 
 // The chat that made BranchChat fail in prod (trace
@@ -103,7 +104,7 @@ func branchCopyService(probe *storetest.TxProbe) *Service {
 	repo, orm := probe.Repo, probe.ORM
 	return &Service{
 		deps: Deps{
-			Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Chats: chataccesstest.For(repo),
+			Writer: testMessageWriter(repo), Repo: catalogpin.WithRepo(repo, mustPins(repo)), Projects: projectaccesstest.For(repo), Chats: chataccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(orm),
 			Worktrees:   store.NewWorktreeExtStore(orm),
 			ProjectRows: store.NewProjectExtStore(orm), TriggerEvents: store.NewTriggerEventExtStore(orm),
@@ -372,4 +373,13 @@ func requireBranchCopiedPlansCount(t *testing.T, env *storetest.Env, ctx context
 		tasks += len(ts)
 	}
 	return len(list), tasks
+}
+
+// mustPins is a catalogpin.Service over repo's database.
+func mustPins(repo *db.Repo) catalogpin.Service {
+	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
+	if err != nil {
+		panic(err)
+	}
+	return pins
 }

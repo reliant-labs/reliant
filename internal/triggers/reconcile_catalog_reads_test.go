@@ -15,14 +15,15 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // machineCatalogCountingRepo is the real store, counting reads of a
 // machine's synced workflow catalog.
 type machineCatalogCountingRepo struct {
-	rowreads.Repo
+	catalogpin.Repo
 	machineReads atomic.Int64
 }
 
@@ -58,8 +59,8 @@ func TestReconcilePassReadsEachMachineCatalogOnce(t *testing.T) {
 		}))
 	}
 
-	repo := &machineCatalogCountingRepo{Repo: rowreads.WithRepo(p.repo)}
-	report, err := NewReconciler(NewStores(p.repo), LaunchWorkflows{Repo: repo}, nil).ReconcileAll(p.ctx)
+	repo := &machineCatalogCountingRepo{Repo: catalogpintest.Repo(t, p.repo)}
+	report, err := NewReconciler(NewStores(p.repo), LaunchWorkflows{Repo: repo, Pinner: repo}, nil).ReconcileAll(p.ctx)
 	require.NoError(t, err)
 	// The fixture's own "release" activation, which this catalog no longer
 	// carries, is checked too (and found broken).

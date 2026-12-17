@@ -24,8 +24,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -137,7 +137,7 @@ func TestInboxApprovalIsTheOnlyApprovalTheDaemonActsOn(t *testing.T) {
 	// The Inbox lists it on the machine's item.
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	inboxSvc, err := inbox.New(inbox.Deps{
-		Logger: logger, Config: config.Defaults(), Repo: rowreads.WithRepo(repo),
+		Logger: logger, Config: config.Defaults(), Repo: catalogpintest.Repo(t, repo),
 		OrgKeys:       db.TestOrgAccounts(t, repo),
 		Chats:         store.NewChatsWithActivityExtStore(repo.ORM()),
 		ProjectRows:   store.NewProjectExtStore(repo.ORM()),

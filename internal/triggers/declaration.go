@@ -129,8 +129,8 @@ type LaunchWorkflows struct {
 	Repo       launch.WorkflowResolver
 	CatalogPin string
 	// Pinner snapshots the catalog a firing decides against
-	// (FiringDefinition, db.Repo.PinProjectCatalog); nil pins through Repo
-	// when Repo can.
+	// (FiringDefinition, catalogpin.Service). Nil describes the live catalog
+	// and records no pin.
 	Pinner catalogPinner
 }
 
@@ -144,9 +144,6 @@ type LaunchWorkflows struct {
 func (w LaunchWorkflows) ForOneFire() LaunchWorkflows {
 	if w.Repo == nil {
 		return w
-	}
-	if w.Pinner == nil {
-		w.Pinner, _ = w.Repo.(catalogPinner)
 	}
 	w.Repo = launch.NewRequestResolver(w.Repo)
 	return w

@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // runAs runs one batch of calls in the chat, as thread, on machine, with
@@ -378,7 +379,7 @@ func TestChatProjectsNote_ASubAgentAtHomeInAnAttachedProject(t *testing.T) {
 	assert.Equal(t, "api", homeValue(projects))
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: "/srv/app"}}, {main: projectcheckout.Target{Path: "/srv/api"}}}
 	f, _ := groupChat(t)
-	act := &CallLLMActivity{repo: rowreads.WithRepo(f.h.Repo())}
+	act := &CallLLMActivity{repo: catalogpintest.Repo(t, f.h.Repo())}
 
 	note := act.chatProjectsNote(context.Background(), projects, checkouts, nil, groupInBranch, true)
 	assert.Contains(t, note, "your working directory above is a workspace of the project api alone")
