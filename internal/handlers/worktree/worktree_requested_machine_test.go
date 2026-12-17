@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A workspace made from the new-chat composer goes on the machine its "Runs
@@ -22,7 +23,7 @@ import (
 func (f *placementFixture) ownedDaemon(t *testing.T, userID string) string {
 	t.Helper()
 	id := "daemon-" + uuid.NewString()[:8]
-	require.NoError(t, f.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
 	require.NoError(t, f.repo.UpsertProjectDaemon(context.Background(), f.projectID, id, f.projectPath, nil))
 	return id
 }

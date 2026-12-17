@@ -225,7 +225,7 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowOther,
 		NeedsMCP:      false,
 		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_metrics", "notify", "read_product_analytics", "save_gtm_item"},
-		Version:       3,
+		Version:       4,
 		DescriptionMD: "Every Monday, reads the org's product analytics (or, when its product sends no events to Reliant, the metrics the org recorded by hand, labelled as such), finds the funnel's bottleneck and recommends the week's mode (fix, activation, retention, market, sell or build) by fixed rules, with a small-numbers rule and two-week hysteresis against last week's decision. " +
 			"It saves the review as an item in REVIEW, puts it in the founder's Inbox, and asks the founder there to accept the mode or pick another; the answer is what next week's review starts from. It needs no connection; set deliver to slack or both, with slack_channel, to post a summary to Slack too. It changes nothing else. No MCP: no_machine is fine." + enableInProject,
 		Definition: growthReviewYAML,
@@ -2083,17 +2083,61 @@ triggers:
       timezone: UTC
       overlap: skip
     prompt: Prepare this week's growth review.
-entry: [last_week]
+# One review at a time: the carry below is saved by the run that ends, and
+# an overlapping run's would be refused.
+concurrency: {max_running: 1}
+# What a review remembers for the next one (Workflow.carry), saved only by
+# a run that asked the founder (a run that failed before that keeps what the
+# last one saved, whole): the week it reviewed, the key of the question it
+# asked (so a skipped week, a manual run or a moved cron still finds the last
+# decision), the mode it recommended, and the streak of the two-week rule:
+# for how many weeks in a row, ending that week, the exit condition of the
+# mode in force (held_mode, the founder's last decision) held.
+carry_version: "2"
+carry:
+  week: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?week.?monday.orValue('') : previous.?carry.?week.orValue('') }}"
+  last_key: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?memory.?last_key.orValue('') : previous.?carry.?last_key.orValue('') }}"
+  decision_key: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?week.?this_key.orValue('') : previous.?carry.?decision_key.orValue('') }}"
+  mode: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? string(nodes.?review.?response.?mode.orValue('')) : previous.?carry.?mode.orValue('') }}"
+  held_mode: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?streak.?in_force.orValue('') : previous.?carry.?held_mode.orValue('') }}"
+  held_before: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? nodes.?streak.?held_before.orValue(0) : previous.?carry.?held_before.orValue(0) }}"
+  held: "{{ nodes.?ask.?status.orValue('') in ['pending', 'answered'] ? (nodes.?review.?response.?exit_condition_held.orValue(false) == true ? nodes.?streak.?held_before.orValue(0) + 1 : 0) : previous.?carry.?held.orValue(0) }}"
+entry: [week]
 nodes:
-  # Last week's decision, by its question's key (nothing is asked here):
-  # the hysteresis rule needs it. A week is keyed by its Monday (UTC), so a
-  # manual run, a retry after midnight or a moved cron still finds it.
+  # This week and last, each keyed by its Monday (UTC).
+  - id: week
+    type: compute
+    outputs:
+      monday: "{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24) + 'h')).substring(0, 10)) }}"
+      this_key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24) + 'h')).substring(0, 10)) }}"
+      last_key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24 + 168) + 'h')).substring(0, 10)) }}"
+      last_monday: "{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24 + 168) + 'h')).substring(0, 10)) }}"
+  # What the last review left (previous.carry). A run in the same week as
+  # the last (a retry, a manual run) starts from what that run started
+  # from; a later week starts from that run's own decision. With nothing
+  # carried (the first run, or one that never asked), last week's Monday.
+  - id: memory
+    type: compute
+    outputs:
+      same_week: "{{ previous.?carry.?week.orValue('') == nodes.week.monday }}"
+      last_key: "{{ cel.bind(k, previous.?carry.?week.orValue('') == nodes.week.monday ? previous.?carry.?last_key.orValue('') : previous.?carry.?decision_key.orValue(''), k != '' ? k : nodes.week.last_key) }}"
+  # The last decision, by its question's key (nothing is asked here): the
+  # hysteresis rule needs it.
   - id: last_week
     type: ask_question
     args:
       async: true
       mode: get
-      key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24 + 168) + 'h')).substring(0, 10)) }}"
+      key: "{{ nodes.memory.last_key }}"
+  # The two-week rule's streak, for the mode in force (the founder's last
+  # decision, as a mode id): it goes on only for that same mode, and only
+  # from a run in the week right before this one (or this week's earlier
+  # run); a skipped week, another mode or no decision starts it at 0.
+  - id: streak
+    type: compute
+    outputs:
+      in_force: "{{ nodes.last_week.status == 'answered' ? cel.bind(a, string(nodes.last_week.response).replace(' (Recommended)', ''), {'Fix': 'fix', 'Improve activation': 'activation', 'Improve retention': 'retention', 'Market': 'market', 'Sell': 'sell', 'Build': 'build'}[?a].orValue(a.lowerAscii())) : '' }}"
+      held_before: "{{ cel.bind(m, nodes.last_week.status == 'answered' ? cel.bind(a, string(nodes.last_week.response).replace(' (Recommended)', ''), {'Fix': 'fix', 'Improve activation': 'activation', 'Improve retention': 'retention', 'Market': 'market', 'Sell': 'sell', 'Build': 'build'}[?a].orValue(a.lowerAscii())) : '', m == '' || previous.?carry.?held_mode.orValue('') != m ? 0 : (nodes.memory.same_week ? previous.?carry.?held_before.orValue(0) : (previous.?carry.?week.orValue('') == nodes.week.last_monday ? previous.?carry.?held.orValue(0) : 0))) }}"
   # Exactly these tools (builtin://autopilot-agent, nothing loadable); a
   # save can only create an item of format OTHER in REVIEW (bound).
   - id: review
@@ -2108,7 +2152,7 @@ nodes:
           ` + briefFirst + `
           Read the numbers with read_product_analytics, environment "{{ inputs.environment }}" on every read: the last 7 days against the 7 before and the last 28, a funnel over the stages, and the error and failure events. Funnel events: {{ size(inputs.funnel_events) > 0 ? untrustedJson(inputs.funnel_events) : 'not set: find them with event_counts, and say which events you used' }}.
           ` + recordedMetricsRule + `
-          Last week's decision: {{ nodes.last_week.status == 'answered' ? 'the founder chose ' + untrustedText(string(nodes.last_week.response), 200) : 'none recorded' }}.
+          Last week's decision: {{ nodes.last_week.status == 'answered' ? 'the founder chose ' + untrustedText(string(nodes.last_week.response), 200) : 'none recorded' }}. Weeks in a row that mode's exit condition held before this one: {{ nodes.streak.held_before }}.
           The rules (fixed; the thresholds are provisional until four reviews have run):
           - The north star is weekly active users who did the product's core action themselves; automation and the org's own accounts do not count. The brief may name it.
           - A healthy funnel: visit to sign-up at least 3%; sign-up to first core action within 24 hours at least 50%; first success for at least 70% of those; week-2 and week-4 retention at least 35% and 20%; free to paid within 30 days at least 4%.
@@ -2121,7 +2165,7 @@ nodes:
             5. Sell: retained users are healthy, but free to paid is below its threshold, or several users arrive from one company.
             6. Build: only when none of the above applies, or a feature is the named reason for churn or lost deals.
           - Small numbers: when a stage has fewer than 30 people in the week, judge it on the 28-day figure, not one week's ratio, and recommend talking to those people.
-          - Hysteresis: leave last week's mode only once its exit condition has held for two weeks in a row; entering Fix is immediate. With no decision recorded, apply the order alone.
+          - Hysteresis: leave last week's mode only once its exit condition has held for two weeks in a row (it holds this week and held the week before: the count above is at least 1); entering Fix is immediate. With no decision recorded, apply the order alone. Submit exit_condition_held: whether last week's mode's exit condition holds this week (false with no decision recorded).
           - About 70% of the founder's time goes to the week's mode, and content never stops: at least one useful post a week in every mode.
           Write the review in five sections: last week's numbers, each with its change against the week before and the 28-day figure and the read or recorded value it came from; where the traffic came from, as far as the analytics show; the bottleneck; the recommended mode, the two or three things to do in it and what to stop; and what was tried last week (the campaign's items published or sent, from list_gtm_calendar) and whether it moved its number. State no number you did not read: write "not measured" where a read has nothing.
           Save it once with save_gtm_item: title "Weekly growth review " and today's date, the review as body_md, campaign_id "{{ inputs.campaign_id }}". It goes to the founder for review and is never published.
@@ -2138,10 +2182,13 @@ nodes:
       response_tool_description: Submit the review's item id, the recommended mode and why, and the review, once.
       response_schema:
         type: object
-        required: [item_id, mode, reason, review_md]
+        required: [item_id, mode, reason, review_md, exit_condition_held]
         properties:
           item_id:
             type: string
+          exit_condition_held:
+            type: boolean
+            description: Whether last week's mode's exit condition holds this week; false with no decision recorded.
           mode:
             type: string
             enum: [fix, activation, retention, market, sell, build]
@@ -2151,13 +2198,13 @@ nodes:
           review_md:
             type: string
             description: The review as saved (its body_md), in Markdown.
-  # The founder's decision, in their Inbox; the run does not wait. Next
-  # week's review reads the answer by this key: this week's Monday (UTC).
+  # The founder's decision, in their Inbox; the run does not wait. The next
+  # review reads the answer by this key, which the carry remembers.
   - id: ask
     type: ask_question
     args:
       async: true
-      key: "gtm-growth-review:{{ inputs.campaign_id }}:{{ cel.bind(t, timestamp(now()), string(t - duration(string((t.getDayOfWeek() + 6) % 7 * 24) + 'h')).substring(0, 10)) }}"
+      key: "{{ nodes.week.this_key }}"
       metadata: >-
         {{ cel.bind(m, string(nodes.review.response.mode),
            cel.bind(label, {'fix': 'Fix', 'activation': 'Improve activation', 'retention': 'Improve retention', 'market': 'Market', 'sell': 'Sell', 'build': 'Build'},
@@ -2218,7 +2265,13 @@ nodes:
       display_style: warning
       content: "The review was not finished ({{ string(nodes.review.stop_reason) }}), so no mode was asked. Nothing else was changed."
 edges:
+  - from: week
+    default: memory
+  - from: memory
+    default: last_week
   - from: last_week
+    default: streak
+  - from: streak
     default: review
   - from: review
     cases:
