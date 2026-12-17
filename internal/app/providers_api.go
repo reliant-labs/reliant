@@ -551,7 +551,7 @@ type APIDaemonRouterDeps struct {
 //
 //forge:root-only api
 func NewAPIDaemonRouter(d APIDaemonRouterDeps) (*APIDaemonRouter, error) {
-	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(rowreads.Of(d.DB), d.ControlPlane)...)
+	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(d.DB, d.ControlPlane)...)
 	logging.Info("Using NATS daemon router — daemon services run in separate daemon-gateway process")
 	return &APIDaemonRouter{router}, nil
 }
@@ -1280,7 +1280,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	o := database.ORM()
 	worktrees := store.NewWorktreeExtStore(o)
 	chats := store.NewChatExtStore(o)
-	return worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(database), worktrees), d.Router.NATSDaemonRouter).
+	return worktreesweep.New(worktreesweep.NewStores(database, worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
@@ -1553,7 +1553,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		Daemons:          store.NewDaemonExtStore(d.DB.ORM()),
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
-		Observations:  d.DB,
+		Observations:  store.NewNodeObservationExtStore(d.DB.ORM()),
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)

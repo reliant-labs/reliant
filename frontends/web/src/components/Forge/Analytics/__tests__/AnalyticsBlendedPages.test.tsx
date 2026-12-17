@@ -180,9 +180,9 @@ describe("AnalyticsBlendedPage", () => {
 
   it("narrows to one app with ?only=", async () => {
     renderBlended(AnalyticsBlendedPage, { kind: "analytics" }, "/forge/p/shop/analytics?only=shop");
-    const byApp = await screen.findByTestId("analytics-blend-by-app");
-    expect(within(byApp).getByTestId("analytics-blend-app-shop")).toBeInTheDocument();
-    expect(within(byApp).queryByTestId("analytics-blend-app-blog")).toBeNull();
+    expect(await screen.findByTestId("analytics-blend-panel-visitors")).toBeInTheDocument();
+    // One app: a row per app would repeat the headline, so there is none.
+    expect(screen.queryByTestId("analytics-blend-by-app")).toBeNull();
   });
 });
 

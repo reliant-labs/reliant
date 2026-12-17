@@ -96,7 +96,6 @@ func TestValidateSpawnRefsLoadable_TemplateSpawnWorkflowNameExpressionMustBeDire
 	}
 
 	for _, filter := range tests {
-		filter := filter
 		t.Run(filter, func(t *testing.T) {
 			node := makeCallLLMNode("call_llm", []string{filter})
 

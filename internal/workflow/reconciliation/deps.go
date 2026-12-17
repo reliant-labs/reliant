@@ -117,9 +117,10 @@ type RunTerminator interface {
 }
 
 // StallRecorder writes the stall watchdog's durable record of a stalled
-// run, one row per run, streak and outcome. *db.Repo satisfies it.
+// run, one row per run, streak and outcome. store.NodeObservationExtStore
+// satisfies it.
 type StallRecorder interface {
-	RecordNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
+	InsertNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
 }
 
 // ToolCallLists lists the tool-call rows the stranded-spawn and

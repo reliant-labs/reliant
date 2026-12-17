@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -62,7 +63,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		UpdatedAt:       now,
 	}))
 
-	require.NoError(t, repo.CreateAttachment(ctx, &Attachment{
+	require.NoError(t, store.InsertAttachment(ctx, repo.ORM(), &Attachment{
 		ID:             attachmentID,
 		UserID:         "test-user",
 		Filename:       "payload.json",

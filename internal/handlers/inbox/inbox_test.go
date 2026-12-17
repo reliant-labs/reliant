@@ -480,7 +480,7 @@ func TestListInbox_PausedAutomationRunNamesTheRunAndTheCause(t *testing.T) {
 	failedAt := at.Add(5 * time.Minute)
 	cause := "failed to execute command: daemon transport failure (DAEMON_ERROR): no result came back, the command may have run"
 	for i, msg := range []string{"an earlier failure", cause} {
-		require.NoError(t, f.repo.CreateStepExecution(f.ctx, &db.StepExecution{
+		require.NoError(t, store.InsertStepExecution(f.ctx, f.repo.ORM(), &db.StepExecution{
 			ID: fmt.Sprintf("se-%d", i), WorkflowID: "chat-paused", StepID: "gate", ActivityName: "ExecuteRunStep",
 			ErrorMessage: ptr.Of(msg),
 			CreatedAt:    failedAt.Add(time.Duration(i-1) * time.Minute),

@@ -23,6 +23,7 @@ var voicedTemplates = map[string]int32{
 	"investor-update":   3,
 	"event-follow-up":   3,
 	"deck-writer":       2,
+	"rebuild-outreach":  1,
 }
 
 // voiceTestInputs adds banned_phrases' default to a check's inputs.

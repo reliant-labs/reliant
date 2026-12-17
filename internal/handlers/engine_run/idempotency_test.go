@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -55,7 +56,7 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	}}
 	runs, err := run.New(run.Deps{
 		Logger: testkit.Logger(t), Config: &config.Config{},
-		Repo:      env.Repo,
+		Repo:      rowreads.WithRepo(env.Repo),
 		RunLists:  store.NewRunListExtStore(env.ORM),
 		Workflows: store.NewWorkflowExtStore(env.ORM),
 		ChatRows:  store.NewChatExtStore(env.ORM),

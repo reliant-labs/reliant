@@ -68,10 +68,11 @@ vars:
   # drops the race detector for one run; leave it set otherwise.
   GOTESTRACE: '-race'
   # TEST_LANE names `task test`'s Go lane in the forge test record (default
-  # unit). Lane names are unique within a run, so a gate that runs `task test`
-  # more than once into one run names each extra invocation: the release
-  # gate's per-package budgets and its one rerun of a timed-out package
-  # (scripts/release-gate.sh test-go).
+  # unit). Lanes are stable: a run holds one capture per lane, so a gate that
+  # runs `task test` more than once records each extra invocation as the same
+  # lane in a run of its own beside its run ($FORGE_TEST_RUN-<attempt>), never
+  # as a lane of its own: the release gate's per-package budgets and its one
+  # rerun of a timed-out package (scripts/release-gate.sh go_test_run).
   TEST_LANE: 'unit'
   # GO_TEST_VET is every Go test lane's vet switch, empty by default: go test
   # runs its built-in vet subset (atomic, bool, buildtags, directive,

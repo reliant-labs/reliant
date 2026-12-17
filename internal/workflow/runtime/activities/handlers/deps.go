@@ -469,14 +469,15 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
-// RunSourceRecorder records where a run's definitions came from (db.Repo).
-// LoadWorkflowActivity records through it when its store has it; a store
-// without it (a scenario's, a test's) records nothing.
-type RunSourceRecorder interface {
-	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
-	// MarkRunShadowedChildren records, set-only, that a definition the run
-	// loaded after its root shadowed a same-named one.
-	MarkRunShadowedChildren(ctx context.Context, workflowID string) error
+// RunSourceStore records and reads where a run's definitions came from: the
+// db.RunWorkflowSource JSON on the run's workflows row (its Encode and
+// db.DecodeRunWorkflowSource). store.WorkflowExtStore satisfies it.
+type RunSourceStore interface {
+	RecordWorkflowSource(ctx context.Context, id, sourceJSON string) (changed bool, err error)
+	GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error)
+	// MarkWorkflowShadowedChildren records, set-only, that a definition the
+	// run loaded after its root shadowed a same-named one.
+	MarkWorkflowShadowedChildren(ctx context.Context, id string) error
 }
 
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
@@ -663,6 +664,11 @@ type WorkflowStatusDeps struct {
 	// Pauser pauses a trigger whose unattended run an org policy ended. Nil
 	// pauses nothing: the next refused run records the failure only.
 	Pauser TriggerPauser
+	// Sources records the run's workflow source on "started". Nil (a
+	// scenario's, a test's) records nothing.
+	//
+	// forge:optional-dep
+	Sources RunSourceStore
 }
 
 type runRecords struct {
@@ -791,6 +797,16 @@ type DrainAgentMessagesDeps struct {
 	Mailbox MailboxQueue
 	// Threads saves the envelope message.
 	Threads MessageSaver
+	// Waits reads the wait a WAIT_RESULT row reports on, for its envelope
+	// attribution; nil attributes it without the wait's id and outcome.
+	Waits WaitResults
+}
+
+// WaitResults reads the wait a chat's wait_for call registered: what a
+// WAIT_RESULT mailbox row names (its tool_call_id). store.WaitExtStore
+// satisfies it.
+type WaitResults interface {
+	GetWaitByToolCall(ctx context.Context, chatID, toolCallID string) (*core.Wait, error)
 }
 
 // MailboxReader peeks at whether a thread has queued mail.

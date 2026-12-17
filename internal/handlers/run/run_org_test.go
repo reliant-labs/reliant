@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	run "github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -256,7 +257,7 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 			ID: c.id, ChatID: c.id, WorkflowName: workflow, Thread: c.id, Status: db.Completed(), CreatedAt: c.at,
 		}))
 	}
-	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: repo, RunLists: store.NewRunListExtStore(repo.ORM()), Orgs: resolver}))
+	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: rowreads.WithRepo(repo), RunLists: store.NewRunListExtStore(repo.ORM()), Orgs: resolver}))
 
 	got, err := svc.LastRunPerWorkflow(ctx, connect.NewRequest(&pb.LastRunPerWorkflowRequest{}))
 	require.NoError(t, err)
