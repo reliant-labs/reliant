@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -264,7 +263,7 @@ func TestCallLLM_ExcludeAmbientMemoryDurableRecovery(t *testing.T) {
 	childID := uuid.NewString()
 	_, err = h.Repo().CreateThread(ctx, &db.Thread{ID: childID, ChatID: chat.ID, ParentThreadID: &parentID, Status: db.ThreadStatusFailed})
 	require.NoError(t, err)
-	_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: chat.ID + ":" + childID + ":0", ThreadID: childID, Sequence: 0})
+	_, err = store.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{ID: chat.ID + ":" + childID + ":0", ThreadID: childID, Sequence: 0})
 	require.NoError(t, err)
 	h.CreateTestUserMessageWithText(ctx, chat.ID, childID, approvedBriefCanary)
 	require.NoError(t, h.ExecuteActivity(freshHandler().Execute, callLLMInput(chat.ID, childID, "mock-model"), &out))

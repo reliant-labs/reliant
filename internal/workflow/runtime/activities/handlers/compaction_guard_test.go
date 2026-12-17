@@ -105,7 +105,7 @@ func TestCompact_SkipsCompactionThatCannotShrinkTheContext(t *testing.T) {
 	}
 
 	assert.Zero(t, driver.calls.Load(), "a compaction that cannot shrink the context must not call the summarizer")
-	seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+	seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 	require.NoError(t, err)
 	assert.Zero(t, seq, "no new context window may be opened")
 
@@ -170,7 +170,7 @@ func TestCompact_CompactsWhenHistoryIsReclaimable(t *testing.T) {
 	require.NotNil(t, out.GetMessage())
 	assert.Contains(t, out.GetMessage().GetText(), "Mock response")
 	assert.EqualValues(t, 1, driver.calls.Load())
-	seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+	seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 	require.NoError(t, err)
 	assert.Equal(t, 1, seq, "compaction opens the next context window")
 	assert.Empty(t, captured.skips)

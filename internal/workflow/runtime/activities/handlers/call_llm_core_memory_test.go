@@ -134,7 +134,7 @@ func TestCallLLM_CoreMemoryProviderBoundary(t *testing.T) {
 				thread = uuid.NewString()
 				_, err = w.h.Repo().CreateThread(ctx, &db.Thread{ID: thread, ChatID: w.chat.ID, ParentThreadID: &parent})
 				require.NoError(t, err)
-				_, err = w.h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: w.chat.ID + ":" + thread + ":0", ThreadID: thread, Sequence: 0})
+				_, err = store.InsertContextWindow(ctx, w.h.Repo().ORM(), &db.ContextWindow{ID: w.chat.ID + ":" + thread + ":0", ThreadID: thread, Sequence: 0})
 				require.NoError(t, err)
 				w.h.CreateTestUserMessageWithText(ctx, w.chat.ID, thread, approvedBriefCanary)
 			}
