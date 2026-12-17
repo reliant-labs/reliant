@@ -426,7 +426,7 @@ func TestReadBack(t *testing.T) {
 // bound: a daily budget with a zero lifetime budget is daily-only, so it
 // needs an end date the platform enforces.
 func TestReadBackZeroBudgetIsUnset(t *testing.T) {
-	meta := Result{Text: `[{"id":"2","status":"PAUSED","daily_budget":"100","lifetime_budget":"0"}]`}
+	meta := Result{Text: `[{"id":"2","status":"PAUSED","daily_budget":"100","lifetime_budget":"0","currency":"USD"}]`}
 	o := ReadBack(MetaAds, "2", "USD", meta)
 	if !o.HasDaily || o.HasLifetime {
 		t.Fatalf("%+v", o)
@@ -434,7 +434,7 @@ func TestReadBackZeroBudgetIsUnset(t *testing.T) {
 	if got := ActivationBound(MetaAds, o, today, "USD", 500, 500, 0); !strings.Contains(got, "enforces no end date") {
 		t.Fatalf("a zero lifetime budget bounded a Meta daily budget: %q", got)
 	}
-	google := Result{Data: []any{map[string]any{"campaign.id": "5", "campaign_budget.amount_micros": "1000000", "campaign.end_date": day(4).Format(dateLayout)}}}
+	google := Result{Data: []any{map[string]any{"campaign.id": "5", "campaign_budget.amount_micros": "1000000", "campaign.end_date": day(4).Format(dateLayout), "customer.currency_code": "USD"}}}
 	o = ReadBack(GoogleAds, "5", "USD", google)
 	if got := ActivationBound(GoogleAds, o, today, "USD", 500, 500, 0); got != "" {
 		t.Fatalf("a daily budget with an end date the platform enforces: %q", got)
@@ -475,8 +475,9 @@ func TestReadBackEndDate(t *testing.T) {
 			}
 		})
 	}
-	if _, args := ReadBackCall(GoogleAds, "1", "555"); !strings.Contains(args["query"].(string), "campaign.end_date_time") {
-		t.Fatal("the Google read-back must ask for the end date")
+	if _, args := ReadBackCall(GoogleAds, "1", "555"); !strings.Contains(args["query"].(string), "campaign.end_date_time") ||
+		!strings.Contains(args["query"].(string), "customer.currency_code") {
+		t.Fatal("the Google read-back must ask for the end date and the currency")
 	}
 }
 
@@ -486,7 +487,7 @@ func TestReadBackEndDate(t *testing.T) {
 // off the lifetime cap first.
 func TestActivationBound(t *testing.T) {
 	daily := func(minor int64, end *time.Time) Observed {
-		o := Observed{Found: true, Paused: true, HasDaily: true, DailyMinor: minor}
+		o := Observed{Found: true, Paused: true, HasDaily: true, DailyMinor: minor, Currency: "USD"}
 		if end != nil {
 			o.EndsOn, o.HasEnd = *end, true
 		}
@@ -507,13 +508,13 @@ func TestActivationBound(t *testing.T) {
 		{"earlier runs leave enough", OpenAIAds, daily(60, day(4)), 200, "", ""},
 		{"already ended", GoogleAds, daily(100, day(-1)), 0, "x", "ended on"},
 		{"daily on a platform with no end date", MetaAds, daily(100, day(4)), 0, "x", "enforces no end date"},
-		{"lifetime only within the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 500}, 0, "", ""},
-		{"lifetime only above the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 501}, 0, "x", "one day"},
-		{"lifetime after earlier runs", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 400}, 200, "x", "the lifetime cap leaves"},
-		{"daily and lifetime", OpenAIAds, Observed{HasDaily: true, DailyMinor: 500, HasLifetime: true, LifetimeMinor: 500}, 0, "", ""},
-		{"no budget above zero", GoogleAds, Observed{Found: true, Paused: true}, 0, "x", "no budget above zero"},
+		{"lifetime only within the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 500, Currency: "USD"}, 0, "", ""},
+		{"lifetime only above the daily cap", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 501, Currency: "USD"}, 0, "x", "one day"},
+		{"lifetime after earlier runs", MetaAds, Observed{HasLifetime: true, LifetimeMinor: 400, Currency: "USD"}, 200, "x", "the lifetime cap leaves"},
+		{"daily and lifetime", OpenAIAds, Observed{HasDaily: true, DailyMinor: 500, HasLifetime: true, LifetimeMinor: 500, Currency: "USD"}, 0, "", ""},
+		{"no budget above zero", GoogleAds, Observed{Found: true, Paused: true, Currency: "USD"}, 0, "x", "no budget above zero"},
 		{"budget in another currency", GoogleAds, func() Observed { o := daily(100, day(4)); o.Currency = "EUR"; return o }(), 0, "x", "in EUR, not the USD"},
-		{"budget in the caps' currency", GoogleAds, func() Observed { o := daily(100, day(4)); o.Currency = "USD"; return o }(), 0, "", ""},
+		{"budget currency not reported", GoogleAds, func() Observed { o := daily(100, day(4)); o.Currency = ""; return o }(), 0, "x", "did not say which currency"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

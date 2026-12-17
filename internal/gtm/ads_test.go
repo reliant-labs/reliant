@@ -65,7 +65,7 @@ func adsFixture(t *testing.T) (*fixture, *fakeAdCalls, *string) {
 	calls := &fakeAdCalls{answers: map[string]func(AdCallInput) (AdCallResult, error){
 		metaCreate: func(AdCallInput) (AdCallResult, error) { return AdCallResult{Text: `{"id":"c-1"}`}, nil },
 		metaRead: func(AdCallInput) (AdCallResult, error) {
-			return AdCallResult{Text: fmt.Sprintf(`[{"id":"c-1","status":%q,"lifetime_budget":"5000"}]`, status)}, nil
+			return AdCallResult{Text: fmt.Sprintf(`[{"id":"c-1","status":%q,"lifetime_budget":"5000","currency":"USD"}]`, status)}, nil
 		},
 		metaStatus: func(in AdCallInput) (AdCallResult, error) {
 			status, _ = in.Args["status"].(string)
@@ -214,7 +214,7 @@ func TestAdPresses(t *testing.T) {
 		ad, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 		require.NoError(t, err)
 		calls.answers[metaRead] = func(AdCallInput) (AdCallResult, error) {
-			return AdCallResult{Text: `[{"id":"c-1","status":"PAUSED","lifetime_budget":"60000"}]`}, nil
+			return AdCallResult{Text: `[{"id":"c-1","status":"PAUSED","lifetime_budget":"60000","currency":"USD"}]`}, nil
 		}
 		_, err = f.svc.ActivateAd(ctx(), admin, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 		var refused *AdRefusedError
@@ -227,10 +227,11 @@ func TestAdPresses(t *testing.T) {
 	// the results sync's pause reports a day late and may be disabled.
 	t.Run("activate refuses a read-back whose budget the platform does not hold to the caps", func(t *testing.T) {
 		for name, budget := range map[string]string{
-			"a daily budget with no lifetime limit":      `"daily_budget":"5000"`,
-			"a lifetime-only budget above the daily cap": `"lifetime_budget":"9000"`,
-			"a daily budget and a zero lifetime budget":  `"daily_budget":"100","lifetime_budget":"0"`,
-			"a budget in another currency":               `"lifetime_budget":"5000","currency":"EUR"`,
+			"a daily budget with no lifetime limit":      `"daily_budget":"5000","currency":"USD"`,
+			"a lifetime-only budget above the daily cap": `"lifetime_budget":"9000","currency":"USD"`,
+			"a daily budget and a zero lifetime budget":  `"daily_budget":"100","lifetime_budget":"0","currency":"USD"`,
+			"a budget in another currency":               `"lifetime_budget":"5000","currency":"SEK"`,
+			"a budget whose currency is not reported":    `"lifetime_budget":"5000"`,
 		} {
 			t.Run(name, func(t *testing.T) {
 				f, calls, _ := adsFixture(t)
@@ -366,7 +367,8 @@ func TestAdActivationPlatformBound(t *testing.T) {
 		row.EndsOn = &end
 		budget, endsOn, status := int64(3000), end.Format(time.DateOnly), "PAUSED"
 		calls.answers[googleRead] = func(AdCallInput) (AdCallResult, error) {
-			camp := map[string]any{"campaign.id": "c-1", "campaign.status": status, "campaign_budget.amount_micros": fmt.Sprint(budget * 10_000)}
+			camp := map[string]any{"campaign.id": "c-1", "campaign.status": status, "campaign_budget.amount_micros": fmt.Sprint(budget * 10_000),
+				"customer.currency_code": "USD"}
 			if endsOn != "" {
 				camp["campaign.end_date_time"] = endsOn + " 23:59:59"
 			}

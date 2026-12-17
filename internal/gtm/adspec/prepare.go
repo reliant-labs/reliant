@@ -97,8 +97,9 @@ func SpendBoundBlock(p Platform, dailyMinor, lifetimeMinor int64, hasEndDate boo
 // draft's, so a budget raised or an end date removed or moved on the
 // platform is caught. spentMinor is the most the campaign may already have
 // spent (its earlier runs' bound, or its synced spend when that is more);
-// A budget reported in another currency than the caps', or none above
-// zero (a zero budget is an unset limit), is refused. What the lifetime cap
+// A budget whose currency the read-back does not state, or states as
+// another than the caps', or none above zero (a zero budget is an unset
+// limit), is refused. What the lifetime cap
 // leaves after spentMinor must hold this run: a lifetime
 // budget within it, or a daily budget times the days from today to the end
 // date the platform reports. A lifetime-only budget must also be within the
@@ -107,7 +108,9 @@ func SpendBoundBlock(p Platform, dailyMinor, lifetimeMinor int64, hasEndDate boo
 func ActivationBound(p Platform, obs Observed, today time.Time, currency string, dailyCapMinor, lifetimeCapMinor, spentMinor int64) string {
 	left := max(lifetimeCapMinor-spentMinor, 0)
 	switch {
-	case obs.Currency != "" && obs.Currency != currency:
+	case obs.Currency == "":
+		return p.DisplayName() + "'s answer did not say which currency the budget is in, so Reliant could not check it against caps in " + currency
+	case obs.Currency != currency:
 		return fmt.Sprintf("%s reports its budget in %s, not the %s its caps are in", p.DisplayName(), obs.Currency, currency)
 	case !obs.HasDaily && !obs.HasLifetime:
 		return "it reports no budget above zero, so nothing on the platform limits what it spends"
