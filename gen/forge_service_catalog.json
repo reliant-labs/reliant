@@ -652,6 +652,7 @@
         "InternalControlPlane",
         "LedgerRetention",
         "MachineController",
+        "Memory",
         "MergeQueue",
         "Messagewrite",
         "NATSConn",
@@ -87210,6 +87211,10 @@
             {
               "name": "no_control_plane",
               "kind": "bool"
+            },
+            {
+              "name": "exclude_ambient_memory",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -100645,6 +100650,19 @@
       ],
       "providers": [
         "MachineController"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
       ],
       "resolution": "composition_expression"
     },
