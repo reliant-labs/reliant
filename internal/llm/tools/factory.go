@@ -158,6 +158,16 @@ type ToolsOptions struct {
 	// owner's card (internal/gtm/email's Approver). Optional: nil refuses
 	// every send.
 	GTMEmail GTMEmailSender
+	// Memory is the memory store (memory.Service) behind recall, remember
+	// and revise_memory, which act on it as an agent for the calling chat's
+	// owner. Optional: nil means they report memory is unavailable here (the
+	// daemon runtime).
+	Memory MemoryService
+	// MemoryToolHistory tells remember whether the calling thread has run a
+	// tool whose output is outside text (store.ToolCallExtStore). Optional:
+	// nil treats every thread as having read outside text, so every fact an
+	// agent writes is unconfirmed until a person approves it.
+	MemoryToolHistory MemoryToolHistory
 	// ConnectionProposer checks a propose_connection call (the chat's org,
 	// the person's org role, an identical proposal already waiting) and reads
 	// back the connection the person made. Optional: nil means the tool
@@ -333,6 +343,22 @@ func (f *ToolsFactory) refetch() Refetcher {
 		return nil
 	}
 	return f.opts.Refetch
+}
+
+// memory is Memory, a nil interface when there is none.
+func (f *ToolsFactory) memory() MemoryService {
+	if f.opts == nil || f.opts.Memory == nil {
+		return nil
+	}
+	return f.opts.Memory
+}
+
+// memoryToolHistory is MemoryToolHistory, a nil interface when there is none.
+func (f *ToolsFactory) memoryToolHistory() MemoryToolHistory {
+	if f.opts == nil || f.opts.MemoryToolHistory == nil {
+		return nil
+	}
+	return f.opts.MemoryToolHistory
 }
 
 // inboxNotices is InboxNotices, a nil interface when there is none.

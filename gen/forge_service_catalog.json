@@ -85746,6 +85746,10 @@
             {
               "name": "no_control_plane",
               "kind": "bool"
+            },
+            {
+              "name": "exclude_ambient_memory",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ToolResultMsg": [

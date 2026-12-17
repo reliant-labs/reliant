@@ -93,6 +93,11 @@ const (
 	// Inbox notices: a workflow tells the run's owner something in the Inbox
 	ToolNotify = "notify"
 
+	// Memory: an agent's reads and writes of Reliant's memory (internal/memory)
+	ToolRecall       = "recall"
+	ToolRemember     = "remember"
+	ToolReviseMemory = "revise_memory"
+
 	// Media tools
 	ToolGenerateImage = "generate_image"
 
@@ -312,6 +317,7 @@ var AllToolNames = []string{
 	ToolMetadataWriter,
 	ToolReportBug,
 	ToolNotify,
+	ToolRecall, ToolRemember, ToolReviseMemory,
 	ToolComponentLibrary,
 	// Workflow editing
 	ToolCreateWorkflow, ToolEditWorkflow, ToolWriteWorkflow,
@@ -385,7 +391,7 @@ var AllToolNames = []string{
 // comment in registry.go.
 var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
-	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration",
+	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration", "memory",
 	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
 	"gtm",
