@@ -36,7 +36,7 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	push := func(daemonID string, at time.Time, mode string, workflows []config.StoredWorkflow) {
 		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{
@@ -109,7 +109,7 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	now := time.Now().UTC()
 	for daemonID, presets := range map[string][]config.StoredPreset{
@@ -155,7 +155,7 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 func TestResolveProviderPolicyKeepsTheRunsPolicyWhenAPresetIsGone(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: launchTestUserID}))
 	pj, err := config.EncodeCatalogJSON([]config.StoredPreset{{
 		Name: "guarded", RelativePath: ".reliant/presets/guarded.yaml",
 		YAMLContent: "name: guarded\ntag: agent\nproviders:\n  prefer: [\"claude:work@acme.com\"]\n  on_limit: wait\n",
@@ -214,7 +214,7 @@ func TestLaunchUnpinnedPendingChatReadsTheMachineItWillBePinnedTo(t *testing.T) 
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	now := time.Now().UTC()
 	for daemonID, push := range map[string]struct {
@@ -259,7 +259,7 @@ func TestLaunchPendingNoMachineBranchStartedOnAMachineReadsThatMachine(t *testin
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	deploy := func(inputs string) *string {
 		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",

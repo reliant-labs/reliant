@@ -133,10 +133,12 @@ EOF
 chmod +x "$W/wbin/npm"
 echo 'import { appendFileSync } from "node:fs"; appendFileSync(process.env.RG_TEST_LOG, "verify " + process.argv.slice(2).join(" ") + "\n");' >"$W/.github/scripts/verify-bundle.mjs"
 # webtask <case> [VAR=value...]: the task's exit code; what it ran in $T/<case>.log.
+# Uncoloured: under FORCE_COLOR (the release gate's environment) task ends its
+# command echo with a colour reset at the start of the command's first line.
 webtask() {
   local c=$1; shift
   : >"$RG_TEST_LOG"
-  (cd "$W" && env PATH="$W/wbin:$PATH" "$@" "$REAL_TASK" build:web:verify) >"$T/$c.out" 2>&1
+  (cd "$W" && env -u FORCE_COLOR -u CLICOLOR_FORCE NO_COLOR=1 PATH="$W/wbin:$PATH" "$@" "$REAL_TASK" build:web:verify) >"$T/$c.out" 2>&1
   local rc=$?
   cp "$RG_TEST_LOG" "$T/$c.log"
   echo "$rc"
