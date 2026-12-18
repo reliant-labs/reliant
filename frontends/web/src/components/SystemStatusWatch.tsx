@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { runtimeFixtures } from "@/lib/fixturesConfig";
 import { useSurface } from "@/lib/surfaceContext";
 import {
+  clearStatusDismissed,
   dismissedStatusKey,
   rememberStatusDismissed,
   statusNoticeFor,
@@ -133,6 +134,9 @@ export function SystemStatusWatch({
       fetchSummary: () => fetchSummary(summaryUrl),
       onSummary: (summary) => {
         const notice = statusNoticeFor(summary);
+        if (!notice && summary.status === "operational" && summary.components.every((c) => c.status === "operational")) {
+          clearStatusDismissed();
+        }
         if (!notice || notice.key === dismissedStatusKey()) {
           hide();
           return;

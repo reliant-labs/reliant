@@ -173,19 +173,32 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	}
 
 	// A connection-only manifest (google) holds the grant its consumers
-	// (google_drive, google_docs) connect through with connection.use; it has
-	// no actions, so it is the one kind of integration a browse leaves out.
+	// (google_drive, google_docs, google_slides, google_tasks, google_chat)
+	// connect through with connection.use; it has no actions, so it is the
+	// one kind of integration a browse leaves out.
+	// Its consumers are listed: their MCP tools are actions.
 	cat, err := catalog.Builtin()
 	require.NoError(t, err)
 	connectionOnly := connectionOnlyIDs(cat.Manifests())
-	assert.True(t, connectionOnly["google"], "google holds the grant Drive and Docs use")
-	// A trigger-only manifest (reliant_cloud: a polled feed, no actions) is
-	// left out of an action browse too, and listed in a trigger browse.
+	assert.True(t, connectionOnly["google"], "google holds the grant its products use")
+	for _, product := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"} {
+		assert.Contains(t, ids, product)
+	}
+	// A trigger-only manifest (triggers, no actions) is left out of an action
+	// browse too, and listed in a trigger browse. reliant_cloud was one until
+	// it gained its read actions: it is now in both.
 	triggerOnly := triggerOnlyIDs(cat.Manifests())
-	assert.True(t, triggerOnly["reliant_cloud"], "reliant_cloud only delivers vulnerability.found")
+	assert.False(t, triggerOnly["reliant_cloud"], "reliant_cloud has read actions beside vulnerability.found")
+	assert.Contains(t, ids, "reliant_cloud")
 	var want []string
+	gated := map[string]bool{}
+	for _, m := range cat.Manifests() {
+		gated[m.GetId()] = m.GetFeature() != ""
+	}
 	for id := range idx.integrations {
-		if !connectionOnly[id] && !triggerOnly[id] {
+		// A feature-gated integration (cogny) is listed only to a caller
+		// entitled to its feature; this query names none.
+		if !connectionOnly[id] && !triggerOnly[id] && !gated[id] {
 			want = append(want, id)
 		}
 	}
@@ -194,6 +207,7 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	for id := range triggerOnly {
 		assert.Contains(t, triggers, id)
 	}
+	assert.Contains(t, triggers, "reliant_cloud")
 }
 
 // triggerOnlyIDs names the manifests with triggers and no actions in any

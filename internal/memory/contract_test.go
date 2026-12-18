@@ -4,6 +4,7 @@ package memory_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/tdd"
@@ -39,6 +40,14 @@ func TestContract(t *testing.T) {
 			}},
 		{Name: "MarkReviewShown without a database", WantErr: memory.ErrUnavailable,
 			Call: func() (any, error) { return nil, svc.MarkReviewShown(ctx, "ada", date) }},
+		{Name: "PrepareConsolidation without a database", WantErr: memory.ErrUnavailable,
+			Call: func() (any, error) {
+				return svc.PrepareConsolidation(ctx, memory.PrepareConsolidationRequest{ActorUserID: "ada", LocalDate: date})
+			}},
+		{Name: "ApplyConsolidation without a database", WantErr: memory.ErrUnavailable,
+			Call: func() (any, error) {
+				return svc.ApplyConsolidation(ctx, memory.ApplyConsolidationRequest{ActorUserID: "ada"})
+			}},
 	}
 	svc, err := memory.New(memory.Deps{})
 	if err != nil {
@@ -101,6 +110,33 @@ func TestContractRefusesBadInput(t *testing.T) {
 			Call: func() (any, error) { return w.svc.ListReviewCandidates(ctx, memory.ReviewRequest{ActorUserID: "ada"}) }},
 		{Name: "MarkReviewShown without an actor", WantErr: svcerr.ErrInvalidArgument,
 			Call: func() (any, error) { return nil, w.svc.MarkReviewShown(ctx, "", date) }},
+		{Name: "Remember with an expiry already past", WantErr: svcerr.ErrInvalidArgument,
+			Call: func() (any, error) {
+				past := w.clock.now().Add(-time.Minute)
+				return w.svc.Remember(ctx, memory.RememberRequest{ActorUserID: "ada", Kind: memory.KindNote, Subject: "s", Body: "b", ExpiresAt: &past})
+			}},
+		{Name: "Remember an empty tag", WantErr: svcerr.ErrInvalidArgument,
+			Call: func() (any, error) {
+				return w.svc.Remember(ctx, memory.RememberRequest{ActorUserID: "ada", Kind: memory.KindNote, Subject: "s", Body: "b", Tags: []string{" "}})
+			}},
+		{Name: "PrepareConsolidation without a date", WantErr: svcerr.ErrInvalidArgument,
+			Call: func() (any, error) {
+				return w.svc.PrepareConsolidation(ctx, memory.PrepareConsolidationRequest{ActorUserID: "ada"})
+			}},
+		{Name: "ApplyConsolidation of a batch id that is not one", WantErr: svcerr.ErrInvalidArgument,
+			Call: func() (any, error) {
+				return w.svc.ApplyConsolidation(ctx, memory.ApplyConsolidationRequest{ActorUserID: "ada", BatchID: "memcons:nope"})
+			}},
+		{Name: "ApplyConsolidation of results with no batch", WantErr: svcerr.ErrInvalidArgument,
+			Call: func() (any, error) {
+				return w.svc.ApplyConsolidation(ctx, memory.ApplyConsolidationRequest{ActorUserID: "ada",
+					Results: []memory.ThreadResult{{ThreadID: "t"}}})
+			}},
+		{Name: "ApplyConsolidation of a routine fact that is not a note or preference", WantErr: svcerr.ErrInvalidArgument,
+			Call: func() (any, error) {
+				return w.svc.ApplyConsolidation(ctx, memory.ApplyConsolidationRequest{ActorUserID: "ada",
+					RoutineFacts: []memory.RoutineFact{{Kind: memory.KindFact, Subject: "s", Body: "b"}}})
+			}},
 	}
 	tdd.TableContract(t, w.svc, cases)
 }

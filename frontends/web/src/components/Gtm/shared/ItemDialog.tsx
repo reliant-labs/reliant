@@ -93,6 +93,7 @@ import { AssetPanel } from "./Assets";
 import { DeckPreview } from "./DeckPreview";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
+import { ItemAd } from "./AdCard";
 import { HostedBlogStep } from "./HostedBlogStep";
 import { ItemSavedContext } from "./itemSaved";
 import {
@@ -292,6 +293,8 @@ function OpenItemDialog({
         />
 
         {blogStepApplies(item, channel) && <HostedBlogStep item={item} />}
+
+        {item.format === GtmItemFormat.AD && <ItemAd itemId={item.id} />}
 
         {postsByHand(item, channel) &&
           channel &&

@@ -24,6 +24,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/publichealth"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -74,6 +76,10 @@ type DaemonListenerDeps struct {
 	Membership *orgs.Resolver
 	// Policies is the org policy resolver every request carries (orgpolicy).
 	Policies *orgpolicy.Resolver
+	// Readiness is the process's readiness (publichealth.ReadinessCheck over
+	// its probe surface), which the public /healthz answers from; nil
+	// answers 503.
+	Readiness publichealth.Check
 }
 
 // NewDaemonListener is the address daemons dial (TOOLS_DAEMON_PORT on
@@ -90,6 +96,14 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 		Logger:      d.Logger,
 		Membership:  d.Membership,
 		Policies:    d.Policies,
+		// The status page's daemon-gateway component: this replica's
+		// readiness (bound, not draining, NATS and the database up),
+		// cached and terse.
+		Health: publichealth.New(publichealth.Config{
+			Name:  "daemon-gateway",
+			Check: d.Readiness,
+			TTL:   10 * time.Second,
+		}),
 	})
 }
 
@@ -168,7 +182,7 @@ type StateDerivationDeps struct {
 // ListDaemons reports, so it tells the owner's web clients to refetch rather
 // than leaving them to poll for it.
 func NewStateDerivation(d StateDerivationDeps) (*StateDerivation, error) {
-	derivation := daemonstate.NewDerivation(d.NATS.Conn, d.DB, d.Mirror)
+	derivation := daemonstate.NewDerivation(d.NATS.Conn, rowreads.Of(d.DB), d.Mirror)
 	derivation.NotifyLifecycleApplied(d.ToolsDaemon.PublishDaemonListChanged)
 	return &StateDerivation{d: derivation}, nil
 }
@@ -454,5 +468,5 @@ type FlowHealthDeps struct {
 // NewFlowHealth builds the handler; its compose method serves it on the probe
 // surface.
 func NewFlowHealth(d FlowHealthDeps) (*FlowHealth, error) {
-	return &FlowHealth{Handler: servergateway.FlowHealthHandler(d.DB, d.ToolsDaemon)}, nil
+	return &FlowHealth{Handler: servergateway.FlowHealthHandler(rowreads.Of(d.DB), d.ToolsDaemon)}, nil
 }

@@ -78,7 +78,7 @@ func TestSaveUserMessage(t *testing.T) {
 		assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, msg.Role)
 		// Thread is now accessed via context window
 		assert.NotEmpty(t, msg.ContextWindowID, "Message should have context window ID")
-		cw, err := h.Repo().GetContextWindow(ctx, msg.ContextWindowID)
+		cw, err := store.GetContextWindow(ctx, h.Repo().ORM(), msg.ContextWindowID)
 		require.NoError(t, err)
 		assert.Equal(t, "0", cw.ThreadID, "Message should be in the thread specified in input")
 		assert.Equal(t, int64(0), msg.Ordinal, "First message should have ordinal 0")
@@ -824,7 +824,7 @@ func TestSaveMessageOrdinalSequencing(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create context window for thread "0.0"
-	_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{
 		ID:       chatID + ":0.0:0",
 		ThreadID: "0.0",
 		Sequence: 0,

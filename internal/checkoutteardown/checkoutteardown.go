@@ -4,9 +4,9 @@
 // checkout on a machine from what the machine acknowledges (reliant#2429,
 // design 1).
 //
-// The server records each teardown before sending it (db.BeginCheckoutTeardown)
+// The server records each teardown before sending it (rowreads BeginCheckoutTeardown)
 // and holds back workspace creation on that checkout while it is pending
-// (db.Repo.CreateWorktree). The command carries the row's id; a daemon that
+// (rowreads CreateWorktree). The command carries the row's id; a daemon that
 // knows ids journals the op before deleting anything, runs it at most once per
 // id, and answers its state (op_state) — on the command's reply, and to
 // git.teardown_status at any later time, including after a restart. A status

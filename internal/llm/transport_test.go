@@ -157,8 +157,10 @@ func TestResilientHTTPClient(t *testing.T) {
 	require.NotNil(t, client)
 	require.NotNil(t, client.Transport)
 
-	_, ok := client.Transport.(*otelhttp.Transport)
-	assert.True(t, ok, "transport should be *otelhttp.Transport wrapping resilient transport")
+	// otelhttp v0.73 unexported its transport type; compare against the type
+	// NewTransport returns.
+	assert.IsType(t, otelhttp.NewTransport(nil), client.Transport,
+		"transport should be otelhttp's transport wrapping the resilient transport")
 }
 
 // TestResilientTransportHealthChecksHTTP2Connections pins the ping settings:

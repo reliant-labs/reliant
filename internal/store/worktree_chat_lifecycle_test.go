@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ func boundFixture(t *testing.T, env *storetest.Env, id string, main bool) *core.
 	t.Helper()
 	ctx := context.Background()
 	wt := &core.Worktree{ID: id, ProjectID: storetest.SeedProjectID, Name: id, Path: "/tmp/" + id, Branch: id, IsMain: main}
-	require.NoError(t, env.Repo.CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, wt))
 	c := convChat("chat-"+id, time.Now().UTC())
 	c.WorktreeID = &wt.ID
 	require.NoError(t, env.Repo.CreateChat(ctx, c))
@@ -59,11 +60,11 @@ func TestListWorktreeIDsWithRunningChat(t *testing.T) {
 	} {
 		if status == nil {
 			wt := &core.Worktree{ID: id, ProjectID: storetest.SeedProjectID, Name: id, Path: "/tmp/" + id, Branch: id}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, wt))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, wt))
 			continue
 		}
 		c := boundFixture(t, env, id, false)
-		require.NoError(t, env.Repo.CreateWorkflow(ctx, newWorkflow("wf-"+id, c.ID, nil, *status, now)))
+		require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, newWorkflow("wf-"+id, c.ID, nil, *status, now)))
 	}
 	got, err := store.ListWorktreeIDsWithRunningChat(ctx, env.Repo.ORM(), []string{"active", "pending", "done", "paused", "nochat", "missing"})
 	require.NoError(t, err)
@@ -85,15 +86,15 @@ func TestRunningChatExcludesSpawnedThreadWorkspaceOverride(t *testing.T) {
 			ctx := context.Background()
 			chat := boundFixture(t, env, "chat-workspace-a", false)
 			child := &core.Worktree{ID: "thread-workspace-b", ProjectID: storetest.SeedProjectID, Name: "child", Path: "/tmp/child", Branch: "child"}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, child))
-			require.NoError(t, env.Repo.CreateWorkflow(ctx, newWorkflow("wf-parent", chat.ID, nil, status, time.Now().UTC())))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
+			require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, newWorkflow("wf-parent", chat.ID, nil, status, time.Now().UTC())))
 			mustExecConv(t, env, `INSERT INTO threads (id, chat_id, created_at, origin, status, worktree_id) VALUES ('spawn-child', $1, NOW(), 'spawn', 2, $2)`, chat.ID, child.ID)
 			got, err := store.ListWorktreeIDsWithRunningChat(ctx, env.Repo.ORM(), []string{*chat.WorktreeID, child.ID})
 			require.NoError(t, err)
 			require.Equal(t, map[string]bool{*chat.WorktreeID: true}, got, "the parent chat's run holds only the chat's workspace")
 
 			wf := newWorkflow("spawn-child", chat.ID, ptr("wf-parent"), status, time.Now().UTC())
-			require.NoError(t, env.Repo.CreateWorkflow(ctx, wf))
+			require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, wf))
 			got, err = store.ListWorktreeIDsWithRunningChat(ctx, env.Repo.ORM(), []string{*chat.WorktreeID, child.ID})
 			require.NoError(t, err)
 			require.Equal(t, map[string]bool{*chat.WorktreeID: true, child.ID: true}, got, "the spawned thread's own run holds its workspace")

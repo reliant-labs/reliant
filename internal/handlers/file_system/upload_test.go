@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -110,7 +111,7 @@ func newUploadEnv(t *testing.T) uploadEnv {
 
 func (e uploadEnv) service(t *testing.T, router *uploadRouter, api *config.ApiServerConfig) *Service {
 	t.Helper()
-	return NewTestFileSystem(t, WithFileSystemDeps(Deps{Logger: slog.Default(), Config: config.Defaults(), Router: router, Repo: e.repo, Placement: daemonplacement.NewRecords(e.repo.ORM()), API: api}))
+	return NewTestFileSystem(t, WithFileSystemDeps(Deps{Logger: slog.Default(), Config: config.Defaults(), Router: router, Repo: store.NewChatsWithActivityExtStore(e.repo.ORM()), Placement: daemonplacement.NewRecords(e.repo.ORM()), API: api}))
 }
 
 func TestBeginFileUpload_OpensASessionOnTheMachine(t *testing.T) {

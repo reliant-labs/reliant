@@ -158,6 +158,16 @@ type ToolsOptions struct {
 	// owner's card (internal/gtm/email's Approver). Optional: nil refuses
 	// every send.
 	GTMEmail GTMEmailSender
+	// Memory is the memory store (memory.Service) behind recall, remember
+	// and revise_memory, which act on it as an agent for the calling chat's
+	// owner. Optional: nil means they report memory is unavailable here (the
+	// daemon runtime).
+	Memory MemoryService
+	// MemoryToolHistory tells remember whether the calling thread has run a
+	// tool whose output is outside text (store.ToolCallExtStore). Optional:
+	// nil treats every thread as having read outside text, so every fact an
+	// agent writes is unconfirmed until a person approves it.
+	MemoryToolHistory MemoryToolHistory
 	// ConnectionProposer checks a propose_connection call (the chat's org,
 	// the person's org role, an identical proposal already waiting) and reads
 	// back the connection the person made. Optional: nil means the tool
@@ -333,6 +343,22 @@ func (f *ToolsFactory) refetch() Refetcher {
 		return nil
 	}
 	return f.opts.Refetch
+}
+
+// memory is Memory, a nil interface when there is none.
+func (f *ToolsFactory) memory() MemoryService {
+	if f.opts == nil || f.opts.Memory == nil {
+		return nil
+	}
+	return f.opts.Memory
+}
+
+// memoryToolHistory is MemoryToolHistory, a nil interface when there is none.
+func (f *ToolsFactory) memoryToolHistory() MemoryToolHistory {
+	if f.opts == nil || f.opts.MemoryToolHistory == nil {
+		return nil
+	}
+	return f.opts.MemoryToolHistory
 }
 
 // inboxNotices is InboxNotices, a nil interface when there is none.
@@ -1003,6 +1029,8 @@ Before asking, call list_pending_questions if you may have asked already: never 
 
 Each question stands on its own: the user may see it alone in their inbox, without this chat. Name what it is about (the issue, PR, file or system, not a bare id: "PR #123, retrying on daemon reconnect", not "#123"), why you are asking now, and what you will do by default. No internal shorthand, no "above" or "earlier". Each option's description says what choosing it means in practice and its main trade-off, never the label again.
 
+Markdown renders, in the chat and the inbox: a question, a to-do and an option's description as Markdown (lists, `+"`code`"+`, code blocks, links), an option's label as inline Markdown only (bold, `+"`code`"+`, links). Use it where it helps the reader scan; raw HTML and images are not shown.
+
 Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they", "the agent" or "we"; name anyone else ("the PR author", "the sub-agent fixing the build"). Every option names who acts, the same party in its label and its description: "I…" when you will do it once it is picked, "You…" when the reader must do it. A bare verb ("Apply it") is ambiguous.
 - Good: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in; you do nothing more."
 - Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
@@ -1021,7 +1049,7 @@ The user can always answer in free text. List the option you recommend first, wi
 						"properties": map[string]interface{}{
 							"question": map[string]interface{}{
 								"type":        "string",
-								"description": "The question, able to stand alone (the user may see it without this chat): what it is about, why now, and your default. 'I' is you, the agent; 'you' is the reader.",
+								"description": "The question, able to stand alone (the user may see it without this chat): what it is about, why now, and your default. 'I' is you, the agent; 'you' is the reader. Rendered as Markdown.",
 							},
 							"options": map[string]interface{}{
 								"type":        "array",
@@ -1033,11 +1061,11 @@ The user can always answer in free text. List the option you recommend first, wi
 									"properties": map[string]interface{}{
 										"label": map[string]interface{}{
 											"type":        "string",
-											"description": "1-5 words naming who acts: 'I…' (you, the agent, once picked) or 'You…' (the reader must), the same party as the description.",
+											"description": "1-5 words naming who acts: 'I…' (you, the agent, once picked) or 'You…' (the reader must), the same party as the description. Rendered as inline Markdown.",
 										},
 										"description": map[string]interface{}{
 											"type":        "string",
-											"description": "What choosing it means in practice and its main trade-off, not the label again; names the same actor as the label.",
+											"description": "What choosing it means in practice and its main trade-off, not the label again; names the same actor as the label. Rendered as Markdown.",
 										},
 										"preview": map[string]interface{}{
 											"type":        "string",

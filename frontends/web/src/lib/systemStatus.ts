@@ -160,6 +160,15 @@ export function rememberStatusDismissed(key: string): void {
   }
 }
 
+/** An observed recovery ends the dismissed outage, even if the next one has the same key. */
+export function clearStatusDismissed(): void {
+  try {
+    localStorage.removeItem(DISMISSED_KEY);
+  } catch {
+    // Storage unavailable: do not interrupt status polling.
+  }
+}
+
 // ── The poll ────────────────────────────────────────────────────────────────
 
 /** Every 3 minutes: the summary is rebuilt at most once a minute, and an outage is not news by the second. */

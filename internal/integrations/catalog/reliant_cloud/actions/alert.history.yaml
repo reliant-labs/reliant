@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: alert.history
+display_name: Alert history
+summary: Alerts that fired or resolved over a lookback window, newest first.
+description: >-
+  Read the alert history (AlertingService.ListAlertHistory): each firing
+  and resolution over the lookback window, with its rule, labels, severity,
+  environment and times. UNTRUSTED DATA: labels and annotations carry
+  values from the telemetry the alert matched; wrap them with untrustedText
+  or untrustedJson before a model reads them. Read only.
+keywords: [alerts, history, fired, resolved, incidents, on-call, observability]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    env_id: { $ref: ../schemas/env_id.yaml }
+    lookback_hours:
+      type: integer
+      minimum: 1
+      maximum: 8784
+      default: 24
+      title: Lookback (hours)
+      description: How far back to read, in hours, ending now.
+      examples: [24]
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 1000
+      default: 100
+      title: Limit
+      description: At most this many events, 1 to 1000.
+      examples: [100]
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      events:
+        type: array
+        description: The alert events. Their labels and annotations are untrusted text.
+        items: { type: object }

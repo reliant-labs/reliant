@@ -133,6 +133,37 @@ describe("SystemStatusWatch", () => {
     expect(await screen.findByText("Service outage")).toBeTruthy();
   });
 
+  it.each([DEGRADED, OUTAGE])("notifies again after a dismissed state recovers, even across reloads (%s)", async (state) => {
+    current = state;
+    const view = mount();
+    expect(await screen.findByTestId("system-status-notice")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    await waitFor(() => expect(screen.queryByTestId("system-status-notice")).toBeNull());
+
+    current = OPERATIONAL;
+    await poll();
+    view.unmount();
+    current = state;
+    mount();
+    expect(await screen.findByTestId("system-status-notice")).toBeTruthy();
+  });
+
+  it("does not forget a dismissal when the status is unknown or unreadable", async () => {
+    current = OUTAGE;
+    mount();
+    expect(await screen.findByText("Service outage")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    await waitFor(() => expect(screen.queryByText("Service outage")).toBeNull());
+
+    for (const unavailable of [UNKNOWN, null]) {
+      current = unavailable;
+      await poll();
+      current = OUTAGE;
+      await poll();
+      expect(screen.queryByText("Service outage")).toBeNull();
+    }
+  });
+
   it("keeps the last notice when a read fails", async () => {
     current = DEGRADED;
     mount();

@@ -89,7 +89,7 @@ func seedResumption(
 	toolCallID = "toolu_" + uuid.New().String()
 	workflowID = "wf-" + uuid.New().String()
 
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: workflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, Status: db.Active(), CreatedAt: requestedAt,
 	}))

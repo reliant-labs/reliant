@@ -100,7 +100,7 @@ func TestAgentActivationApprovalOnCapabilityChange(t *testing.T) {
 	// A new machine widens too.
 	newMachine := uuid.NewString()
 	hostname := "cicd"
-	require.NoError(t, env.repo.UpsertDaemon(env.ctx, &db.Daemon{ID: newMachine, UserID: env.userID, Name: "cicd", Hostname: &hostname}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: newMachine, UserID: env.userID, Name: "cicd", Hostname: &hostname}))
 	move, err := env.svc.PrepareActivation(env.ctx, env.userID, tools.ToolUpdateTriggerActivation, tools.ActivationParams{TriggerID: created.ID, MachineID: &newMachine})
 	require.NoError(t, err)
 	require.True(t, move.CardRequired)

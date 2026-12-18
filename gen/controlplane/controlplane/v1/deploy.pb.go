@@ -5052,9 +5052,22 @@ type DeployPromoteRefusal struct {
 	// For `below_rollback_floor`: the environment's active rollback floors the
 	// target fails, one sentence each in `detail`. Lower or lift the floor
 	// (an audited act with a reason), or roll forward; waiting fixes nothing.
-	Floors        []*DeployRollbackFloor `protobuf:"bytes,9,rep,name=floors,proto3" json:"floors,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Floors []*DeployRollbackFloor `protobuf:"bytes,9,rep,name=floors,proto3" json:"floors,omitempty"`
+	// For `vuln_gate_unscanned`: true when WAITING can change the answer — every
+	// artifact the gate could not judge has an SBOM whose scan is queued or
+	// running (the vuln_scan worker starts one within seconds of the upload),
+	// so the same promote, retried once the scans land, is judged on findings.
+	// False when any artifact has no SBOM, its newest scan failed, or the
+	// findings come from a vulnerability database older than five days: the
+	// same promote would be refused again, so a caller must not wait for it.
+	//
+	// The reason stays `vuln_gate_unscanned` either way (one vocabulary with
+	// forge's own gate); this is the bit that tells the two apart without
+	// reading `detail`. Unset on every other reason, and from a control plane
+	// older than the field, which reads as "do not wait".
+	VulnScanPending bool `protobuf:"varint,10,opt,name=vuln_scan_pending,json=vulnScanPending,proto3" json:"vuln_scan_pending,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DeployPromoteRefusal) Reset() {
@@ -5141,6 +5154,13 @@ func (x *DeployPromoteRefusal) GetFloors() []*DeployRollbackFloor {
 		return x.Floors
 	}
 	return nil
+}
+
+func (x *DeployPromoteRefusal) GetVulnScanPending() bool {
+	if x != nil {
+		return x.VulnScanPending
+	}
+	return false
 }
 
 // DeployPromotion is one entry in the append-only ledger: this environment ran
@@ -7813,7 +7833,13 @@ type DeployLiveEnvironment struct {
 	Timings *DeployRolloutTimings `protobuf:"bytes,11,opt,name=timings,proto3" json:"timings,omitempty"`
 	// How the bundle's trees stand against the current promotion, counted.
 	// Unset when no tree has been observed, which is not "all healthy".
-	TreeHealth    *DeployTreeHealth `protobuf:"bytes,13,opt,name=tree_health,json=treeHealth,proto3" json:"tree_health,omitempty"`
+	TreeHealth *DeployTreeHealth `protobuf:"bytes,13,opt,name=tree_health,json=treeHealth,proto3" json:"tree_health,omitempty"`
+	// The environments this one's releases come through first: its declared
+	// shape's `delivery_policy.health_gate.after`, whatever the gate's mode (an
+	// `off` gate still declares the order). Empty when the environment declares
+	// none, or has no declared shape. A client orders the environments it lists
+	// by it (the release pipeline) and never infers one from names.
+	PipelineAfter []string `protobuf:"bytes,14,rep,name=pipeline_after,json=pipelineAfter,proto3" json:"pipeline_after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7900,6 +7926,13 @@ func (x *DeployLiveEnvironment) GetTimings() *DeployRolloutTimings {
 func (x *DeployLiveEnvironment) GetTreeHealth() *DeployTreeHealth {
 	if x != nil {
 		return x.TreeHealth
+	}
+	return nil
+}
+
+func (x *DeployLiveEnvironment) GetPipelineAfter() []string {
+	if x != nil {
+		return x.PipelineAfter
 	}
 	return nil
 }
@@ -9026,7 +9059,7 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\vfinished_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x12\x10\n" +
 	"\x03url\x18\b \x01(\tR\x03url\x12\x18\n" +
-	"\asummary\x18\t \x01(\tR\asummary\"\xc9\x03\n" +
+	"\asummary\x18\t \x01(\tR\asummary\"\xf5\x03\n" +
 	"\x14DeployPromoteRefusal\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12A\n" +
 	"\x1dexpected_current_promotion_id\x18\x02 \x01(\tR\x1aexpectedCurrentPromotionId\x12)\n" +
@@ -9035,7 +9068,9 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\factual_phase\x18\x05 \x01(\x0e2#.controlplane.v1.DeployRolloutPhaseR\vactualPhase\x12\x16\n" +
 	"\x06detail\x18\x06 \x01(\tR\x06detail\x12>\n" +
 	"\fcurrent_plan\x18\b \x01(\v2\x1b.controlplane.v1.DeployPlanR\vcurrentPlan\x12<\n" +
-	"\x06floors\x18\t \x03(\v2$.controlplane.v1.DeployRollbackFloorR\x06floorsJ\x04\b\a\x10\b\"\xeb\r\n" +
+	"\x06floors\x18\t \x03(\v2$.controlplane.v1.DeployRollbackFloorR\x06floors\x12*\n" +
+	"\x11vuln_scan_pending\x18\n" +
+	" \x01(\bR\x0fvulnScanPendingJ\x04\b\a\x10\b\"\xeb\r\n" +
 	"\x0fDeployPromotion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1d\n" +
@@ -9279,7 +9314,7 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\x05class\x18\x02 \x01(\tR\x05class\x12\x18\n" +
 	"\asection\x18\x03 \x01(\tR\asection\x12\x18\n" +
 	"\asubject\x18\x04 \x01(\tR\asubject\x12\x16\n" +
-	"\x06detail\x18\x05 \x01(\tR\x06detail\"\xfd\x04\n" +
+	"\x06detail\x18\x05 \x01(\tR\x06detail\"\xa4\x05\n" +
 	"\x15DeployLiveEnvironment\x12D\n" +
 	"\venvironment\x18\x01 \x01(\v2\".controlplane.v1.DeployEnvironmentR\venvironment\x12M\n" +
 	"\x11current_promotion\x18\x02 \x01(\v2 .controlplane.v1.DeployPromotionR\x10currentPromotion\x12Z\n" +
@@ -9289,7 +9324,8 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\x05drift\x18\t \x01(\v2\x1c.controlplane.v1.DeployDriftR\x05drift\x12?\n" +
 	"\atimings\x18\v \x01(\v2%.controlplane.v1.DeployRolloutTimingsR\atimings\x12B\n" +
 	"\vtree_health\x18\r \x01(\v2!.controlplane.v1.DeployTreeHealthR\n" +
-	"treeHealthJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\b\x10\tJ\x04\b\n" +
+	"treeHealth\x12%\n" +
+	"\x0epipeline_after\x18\x0e \x03(\tR\rpipelineAfterJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\b\x10\tJ\x04\b\n" +
 	"\x10\vR\x0fcurrent_releaseR\x0ecurrent_bundleR\x05trees\"\xef\x01\n" +
 	"\x13DeployBundleSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
