@@ -12,6 +12,8 @@
  *
  *   /forge-admin-actions-preview                      the list
  *   …?view=runs                                       the runs, one waiting for approval
+ *   (the list)                                        also the runs waiting for approval, a batch among them
+ *   …?view=bulk                                       Refund order over staging's orders (BulkActionDialog)
  *   …?action=/orders.v1.OrderService/RefundOrder       one action's form (Run it: the fake answers)
  *   …&case=off|not-served|none|keys|blocked           the states
  *   …&dark=1&scheme=pure-black
@@ -27,9 +29,11 @@ import {
   AdminActionConfirm,
   AdminActionReason,
   AdminActionRunStatus,
+  AdminActionSchema,
   AdminActionsService,
   AdminActionUnavailableReason,
 } from "@/gen/controlplane/services/admin_actions/v1/admin_actions_pb";
+import { create } from "@bufbuild/protobuf";
 import { answering } from "@/fixtures/overlay";
 import { SHOP_SERVE, shopPack } from "@/fixtures/shop";
 import { DEMO_ENVS } from "@/fixtures/shop/handlers/scope";
@@ -40,6 +44,12 @@ import { ConsolePreviewFrame } from "../../__preview__/PreviewShellFrame";
 import type { AdminActionHrefs } from "../AdminActionBits";
 import { AdminActionPanel } from "../AdminActionPanel";
 import { AdminActionsList } from "../AdminActionsList";
+import { AdminApprovalsSection } from "../AdminApprovalsSection";
+import { BulkActionDialog } from "../BulkActionDialog";
+import { createFixtureReader, FixtureReaderProvider } from "../../AuditedAccess/readerSession";
+import { mapAction } from "@/services/controlPlane/adminActions/adminActionsApi";
+import type { DbTable } from "@/services/controlPlane/observability/appDatabaseApi";
+import { DEMO_DB_TABLES } from "@/fixtures/shop/shopStory";
 import { AdminRunsList } from "../AdminRunsList";
 
 const BASE = "/forge-admin-actions-preview";
@@ -83,12 +93,13 @@ const ACTIONS = [
     fromRow: { order_id: "id" },
     hiddenFields: ["order_id"],
     supportsDryRun: true,
+    bulkMaxRows: 500,
     requiresApproval: true,
     approvalsRequired: 1,
     roles: ["billing"],
     requestSchemaJson: schema(
       {
-        order_id: { type: "string", description: "The order to refund.", pattern: "^ord_[a-z0-9]+$", examples: ["ord_8f2k"] },
+        order_id: { type: "string", description: "The order to refund.", examples: ["ord_8f2k"] },
         amount_cents: { type: "integer", description: "How much to refund, in cents. At most the order's total.", minimum: 1 },
         note: { type: "string", description: "Shown to the customer in the refund email." },
         notify: { type: "boolean", description: "Email the customer.", default: true },
@@ -121,6 +132,36 @@ const RUNS = [
   { id: "01JF8PREVIEW0004", procedure: ACTIONS[2].procedure, label: "Delete user", status: AdminActionRunStatus.FAILED, reason: "GDPR erasure request", connectCode: "failed_precondition", errorMessage: "user has an open subscription", ago: 180 },
 ].map(({ ago, ...run }) => ({ ...run, environmentId: "env-prod", releaseId: "rel-42", workload: "api", via: "console", actor: { kind: "user", id: "u1", name: "ana@acme.test" }, createdAt: ts(Date.now() - ago * 60_000) }));
 
+/** A batch of three refunds waiting for one approval that already has one of two. */
+const BATCH_RUNS = [1, 2, 3].map((n) => ({
+  id: `01JF8PREVIEWB00${n}`,
+  environmentId: "env-prod",
+  releaseId: "rel-42",
+  workload: "api",
+  procedure: ACTIONS[0].procedure,
+  label: "Refund order",
+  status: AdminActionRunStatus.PENDING_APPROVAL,
+  reason: "Refunds for the orders the checkout outage double-charged (INC-231)",
+  batchId: "batch-preview",
+  via: "console",
+  actor: { kind: "user", id: "u2", name: "ben@acme.test" },
+  approval: { id: "a3", required: 2, status: "pending", expiresAt: ts(Date.now() + 20 * 3600_000), decisions: [{ userId: "u3", email: "cy@acme.test", decision: 1, reason: "Matches the incident list" }] },
+  createdAt: ts(Date.now() - 12 * 60_000),
+}));
+
+/** The shop database's orders, as DescribeDatabase would answer it. */
+const ORDERS_TABLE: DbTable = {
+  schema: "public",
+  name: "orders",
+  kind: "table",
+  estimatedRows: -1,
+  comment: "",
+  columns: DEMO_DB_TABLES.find((t) => t.name === "orders")!.columns.map(([name, pgType]) => ({ name, pgType, nullable: false, comment: "", isPrimaryKey: name === "id" })),
+  primaryKey: ["id"],
+  foreignKeys: [],
+  referencedBy: [],
+};
+
 function overlay(caseId: string): FixturePack {
   const m = AdminActionsService.method;
   if (caseId === "not-served") {
@@ -129,7 +170,22 @@ function overlay(caseId: string): FixturePack {
     });
   }
   let seq = 0;
-  return answering("admin-actions", [m.listAdminActions, m.listAdminActionRuns, m.invokeAdminAction], (method, request) => {
+  const batches = new Map<string, number>();
+  return answering("admin-actions", [m.listAdminActions, m.listAdminActionRuns, m.invokeAdminAction, m.invokeAdminActionBatch, m.decideAdminActionRun, m.cancelAdminActionRun], (method, request) => {
+    if (method === m.invokeAdminActionBatch) {
+      const r = request as { procedure: string; items: { idempotencyKey: string }[]; dryRun: boolean; reason: string };
+      const batchId = `batch-${++seq}`;
+      batches.set(batchId, r.items.length);
+      return {
+        batchId,
+        runs: r.items.map((item, i) => ({ id: `${batchId}-${i}`, environmentId: "env-staging", procedure: r.procedure, label: "Refund order", status: AdminActionRunStatus.QUEUED, dryRun: r.dryRun, reason: r.reason, batchId, idempotencyKey: item.idempotencyKey })),
+      };
+    }
+    if (method === m.decideAdminActionRun || method === m.cancelAdminActionRun) {
+      const r = request as { runId: string; decision?: number };
+      const run = [...RUNS, ...BATCH_RUNS].find((candidate) => candidate.id === r.runId)!;
+      return { run: { ...run, status: method === m.cancelAdminActionRun ? AdminActionRunStatus.CANCELLED : r.decision === 2 ? AdminActionRunStatus.DECLINED : AdminActionRunStatus.SUCCEEDED }, responseJson: "" };
+    }
     if (method === m.listAdminActions) {
       const enabled = caseId !== "off";
       const actions = caseId === "none" ? [] : caseId === "blocked" ? ACTIONS.map((a) => ({ ...a, invocable: false, whyNot: AdminActionUnavailableReason.NO_GRANT })) : ACTIONS;
@@ -142,8 +198,23 @@ function overlay(caseId: string): FixturePack {
       };
     }
     if (method === m.listAdminActionRuns) {
-      const r = request as { procedure?: string; statuses: number[] };
-      return { runs: RUNS.filter((run) => (!r.procedure || run.procedure === r.procedure) && (r.statuses.length === 0 || r.statuses.includes(run.status))) };
+      const r = request as { procedure?: string; batchId?: string; statuses: number[] };
+      if (r.batchId) {
+        // The background executor, done at once: one row in nine fails.
+        return {
+          runs: Array.from({ length: batches.get(r.batchId) ?? 0 }, (_, i) => ({
+            id: `${r.batchId}-${i}`,
+            environmentId: "env-staging",
+            procedure: ACTIONS[0].procedure,
+            label: "Refund order",
+            batchId: r.batchId,
+            status: i % 9 === 4 ? AdminActionRunStatus.FAILED : AdminActionRunStatus.SUCCEEDED,
+            connectCode: i % 9 === 4 ? "failed_precondition" : "",
+            errorMessage: i % 9 === 4 ? "order already refunded" : "",
+          })),
+        };
+      }
+      return { runs: [...BATCH_RUNS, ...RUNS].filter((run) => (!r.procedure || run.procedure === r.procedure) && (r.statuses.length === 0 || r.statuses.includes(run.status))) };
     }
     const r = request as { procedure: string; dryRun: boolean; reason: string };
     const target = ACTIONS.find((a) => a.procedure === r.procedure)!;
@@ -176,6 +247,8 @@ export default function AdminActionsPreview() {
   const env = DEMO_ENVS[2];
   // One overlay per case: a new one is a new transport and cache, which remounts everything.
   const fixtures = useMemo(() => overlay(caseId), [caseId]);
+  // The bulk view reads the view's rows as a reader would: a synthetic one, never the session's.
+  const reader = useMemo(() => createFixtureReader(), []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -234,7 +307,26 @@ export default function AdminActionsPreview() {
               activeTab={search.view === "runs" ? "runs" : "actions"}
               onChange={(id) => go({ view: id === "runs" ? "runs" : undefined })}
             />
-            {search.view === "runs" ? <AdminRunsList env={env} hrefs={hrefs} /> : <AdminActionsList env={env} hrefs={hrefs} />}
+            {search.view === "runs" ? (
+              <AdminRunsList env={env} hrefs={hrefs} />
+            ) : search.view === "bulk" ? (
+              <FixtureReaderProvider reader={reader}>
+                <BulkActionDialog
+                  env={DEMO_ENVS[1]}
+                  database="shop"
+                  table={ORDERS_TABLE}
+                  search={{ db: "shop", table: "public.orders" }}
+                  actions={ACTIONS.filter((a) => a.subject === "orders" || a.dangerous).map((a) => mapAction(create(AdminActionSchema, a as never)))}
+                  releaseId="rel-42"
+                  onClose={() => go({ view: undefined })}
+                />
+              </FixtureReaderProvider>
+            ) : (
+              <>
+                <AdminApprovalsSection env={env} />
+                <AdminActionsList env={env} hrefs={hrefs} />
+              </>
+            )}
           </>
         )}
       </div>

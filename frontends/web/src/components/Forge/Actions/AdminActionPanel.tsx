@@ -40,6 +40,7 @@ import { ActionPolicyTags, type AdminActionHrefs } from "./AdminActionBits";
 import { AdminActionConfirmDialog, type ConfirmAnswers } from "./AdminActionConfirmDialog";
 import { adminActionForm, formErrors, initialValues, newIdempotencyKey, requestJson } from "./adminActionForm";
 import { invokeFailure, serviceName, whyNotText, type InvokeFailure } from "./adminActionsModel";
+import { prefilledFromRow } from "./rowActionsModel";
 import type { AdminEnv } from "./AdminActionsList";
 import { AdminActionsError, AdminActionsOff } from "./AdminActionsStates";
 import { AdminRunResult } from "./AdminRunResult";
@@ -88,7 +89,7 @@ export function AdminActionPanel({ env, procedure, hrefs }: { env: AdminEnv; pro
     );
   }
   return (
-    <ActionForm
+    <AdminActionForm
       // A new release (or a changed schema) is a new form: nothing typed for the old one is sent to the new one.
       key={`${listing.data.releaseId}/${action.schemaDigest}`}
       env={env}
@@ -104,25 +105,40 @@ export function AdminActionPanel({ env, procedure, hrefs }: { env: AdminEnv; pro
   );
 }
 
-type Outcome = { kind: "result"; result: AdminInvokeResult } | { kind: "failure"; failure: InvokeFailure } | null;
+/** What the last attempt came to: the run (and its response), or why it was refused. */
+export type AdminActionOutcome = { kind: "result"; result: AdminInvokeResult } | { kind: "failure"; failure: InvokeFailure } | null;
+type Outcome = AdminActionOutcome;
 
-function ActionForm({
+/**
+ * An action's form, confirmation and result. On its page (AdminActionPanel)
+ * it has the way back and the action's runs; `embedded` (a data-browser row's
+ * dialog, RowActionDialog.tsx) it is only the action, and `row` is the
+ * subject row it runs on: its `from_row` fields are filled from it, the
+ * hidden ones left out of the form and listed as what the row gives.
+ */
+export function AdminActionForm({
   env,
   action,
   releaseId,
   hrefs,
   outcome,
   onOutcome,
+  row,
+  embedded = false,
 }: {
   env: AdminEnv;
   action: AdminActionView;
   releaseId: string;
-  hrefs: AdminActionHrefs;
+  /** The page's links; without them (embedded) there is no way back and no runs list. */
+  hrefs?: AdminActionHrefs;
   outcome: Outcome;
   onOutcome: (outcome: Outcome) => void;
+  row?: Record<string, unknown>;
+  embedded?: boolean;
 }) {
-  const form = useMemo(() => adminActionForm(action), [action]);
-  const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(form));
+  const form = useMemo(() => adminActionForm(action, row), [action, row]);
+  const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(form, row));
+  const fromRow = useMemo(() => (row ? prefilledFromRow(action, row) : []), [action, row]);
   const [touched, setTouched] = useState(false);
   const [dryRun, setDryRun] = useState(action.supportsDryRun);
   const [confirming, setConfirming] = useState(false);
@@ -172,12 +188,14 @@ function ActionForm({
 
   return (
     <div className="max-w-[var(--form-max)] space-y-5" data-testid="admin-action-panel">
-      <Link href={hrefs.list()} className="no-color inline-flex items-center gap-1 text-ui text-ink-muted hover:text-ink" data-testid="admin-action-back">
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        Admin actions
-      </Link>
+      {!embedded && hrefs && (
+        <Link href={hrefs.list()} className="no-color inline-flex items-center gap-1 text-ui text-ink-muted hover:text-ink" data-testid="admin-action-back">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Admin actions
+        </Link>
+      )}
       <header className="space-y-2">
-        <h2 className="text-title text-ink">{action.label}</h2>
+        {!embedded && <h2 className="text-title text-ink">{action.label}</h2>}
         <p className="font-mono text-meta text-ink-muted">
           {serviceName(action.service)}.{action.method}
           {action.workload && <> · served by {action.workload}</>}
@@ -185,6 +203,22 @@ function ActionForm({
         <ActionPolicyTags action={action} />
         {action.help && <p className="whitespace-pre-line text-ui text-ink" data-testid="admin-action-help">{action.help}</p>}
       </header>
+
+      {fromRow.length > 0 && (
+        <div className="space-y-1" data-testid="admin-action-from-row">
+          <p className="text-meta text-ink-muted">From the row</p>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-ui">
+            {fromRow.map((entry) => (
+              <div key={entry.field} className="contents">
+                <dt className="font-mono text-ink-muted">{entry.field}</dt>
+                <dd className="min-w-0 truncate font-mono text-ink" title={entry.value} data-testid={`admin-action-from-row-${entry.field}`}>
+                  {entry.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
 
       {action.dangerous && (
         <p className="flex items-start gap-2 text-ui text-danger-ink" data-testid="admin-action-dangerous">
@@ -261,12 +295,14 @@ function ActionForm({
       )}
       {outcome?.kind === "result" && <AdminRunResult action={action} result={outcome.result} env={env.name} />}
 
-      <section className="space-y-2" aria-labelledby="admin-action-runs-heading">
-        <h3 id="admin-action-runs-heading" className="text-section text-ink">
-          Recent runs
-        </h3>
-        <AdminRunsList env={env} hrefs={hrefs} procedure={action.procedure} />
-      </section>
+      {!embedded && hrefs && (
+        <section className="space-y-2" aria-labelledby="admin-action-runs-heading">
+          <h3 id="admin-action-runs-heading" className="text-section text-ink">
+            Recent runs
+          </h3>
+          <AdminRunsList env={env} hrefs={hrefs} procedure={action.procedure} />
+        </section>
+      )}
 
       {confirming && (
         <AdminActionConfirmDialog

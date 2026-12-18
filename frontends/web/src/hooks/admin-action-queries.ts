@@ -12,18 +12,40 @@
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
+import { useQuery } from "@tanstack/react-query";
 
-import { useInvokeAdminAction, useListAdminActionRuns, useListAdminActions } from "@/hooks/controlplane/admin-actions-service-hooks_gen";
 import {
+  adminActionsServiceKeys,
+  adminActionsServiceQueries,
+  useCancelAdminActionRun,
+  useDecideAdminActionRun,
+  useInvokeAdminAction,
+  useInvokeAdminActionBatch,
+  useListAdminActionRuns,
+  useListAdminActions,
+} from "@/hooks/controlplane/admin-actions-service-hooks_gen";
+import { adminActionsUIEnabled } from "@/lib/adminActionsFeature";
+import {
+  cancelAdminActionRunRequest,
+  decideAdminActionRunRequest,
+  invokeAdminActionBatchRequest,
   invokeAdminActionRequest,
   listAdminActionRunsRequest,
   listAdminActionsRequest,
+  toBatchResult,
+  toCancelResult,
+  toDecideResult,
   toInvokeResult,
   toListing,
   toRunsPage,
+  type AdminActionView,
+  type AdminBatchInput,
+  type AdminBatchResult,
+  type AdminDecisionKind,
   type AdminInvokeInput,
   type AdminInvokeResult,
   type AdminRunsFilter,
+  type AdminRunView,
 } from "@/services/controlPlane/adminActions/adminActionsApi";
 
 /**
@@ -58,5 +80,97 @@ export function useRunAdminAction() {
   return {
     ...mutation,
     run: (input: AdminInvokeInput): Promise<AdminInvokeResult> => mutation.mutateAsync(invokeAdminActionRequest(input)).then(toInvokeResult),
+  };
+}
+
+/**
+ * The environment's actions for the data browser to offer on rows (it keeps
+ * those whose subject is the table: Actions/rowActionsModel.ts), with the
+ * release they were read from. Empty, and nothing is asked of the control
+ * plane, while the console hides admin actions (ADMIN_ACTIONS_UI) or `wanted`
+ * is false; empty, too, while the list loads or when it cannot be read: a
+ * table's rows never wait on, or fail with, admin actions.
+ */
+export function useOfferedAdminActions(environmentId: string, wanted = true) {
+  const enabled = wanted && !!environmentId && adminActionsUIEnabled();
+  const listing = useListAdminActions(listAdminActionsRequest(environmentId), { ...READ, select: toListing, enabled });
+  const data = enabled && listing.data?.enabled ? listing.data : null;
+  return { actions: data?.actions ?? NO_ACTIONS, releaseId: data?.releaseId ?? "" };
+}
+
+const NO_ACTIONS: AdminActionView[] = [];
+
+/** Run one action once per request, as one batch. */
+export function useRunAdminActionBatch() {
+  const mutation = useInvokeAdminActionBatch({ meta: { silenceErrorToast: true } });
+  return {
+    ...mutation,
+    run: (input: AdminBatchInput): Promise<AdminBatchResult> => mutation.mutateAsync(invokeAdminActionBatchRequest(input)).then(toBatchResult),
+  };
+}
+
+/** How often a batch's runs are read again while any has not ended. */
+export const ADMIN_BATCH_POLL_MS = 2000;
+/** The most runs one ListAdminActionRuns page carries. */
+const RUNS_MAX_PAGE = 200;
+/** A batch carries at most 1000 runs: five full pages. */
+const BATCH_MAX_PAGES = 5;
+
+/**
+ * Every run of one batch, read again every ADMIN_BATCH_POLL_MS until
+ * `settled` says nothing more will move without a person (every run ended,
+ * or waiting for approval). Pages through the server's cursor: a batch can
+ * hold more runs than one page.
+ */
+export function useAdminBatchRuns(environmentId: string, batchId: string, settled: (runs: readonly AdminRunView[]) => boolean) {
+  return useQuery({
+    queryKey: [...adminActionsServiceKeys.all, "batch-runs", environmentId, batchId],
+    queryFn: async (context): Promise<AdminRunView[]> => {
+      const runs: AdminRunView[] = [];
+      let cursor = "";
+      for (let page = 0; page < BATCH_MAX_PAGES; page++) {
+        const res = await context.client.fetchQuery({
+          ...adminActionsServiceQueries.listAdminActionRuns(listAdminActionRunsRequest(environmentId, { batchId }, cursor, RUNS_MAX_PAGE)),
+          staleTime: 0,
+        });
+        const mapped = toRunsPage(res);
+        runs.push(...mapped.runs);
+        if (!mapped.nextCursor) break;
+        cursor = mapped.nextCursor;
+      }
+      return runs;
+    },
+    enabled: !!environmentId && !!batchId,
+    retry: adminActionsRetry,
+    refetchInterval: (query) => (query.state.data && settled(query.state.data) ? false : ADMIN_BATCH_POLL_MS),
+    meta: { silenceErrorToast: true },
+  });
+}
+
+/** The environment's runs waiting for approval, newest first (the first page: a person decides the recent ones). */
+export function usePendingAdminRuns(environmentId: string) {
+  return useListAdminActionRuns(listAdminActionRunsRequest(environmentId, { statuses: ["pending_approval"] }, "", RUNS_MAX_PAGE), {
+    ...READ,
+    select: toRunsPage,
+    enabled: !!environmentId,
+  });
+}
+
+/** Approve or decline a run waiting for approval (for a batch, any of its runs: the decision covers the batch). */
+export function useDecideAdminRun() {
+  const mutation = useDecideAdminActionRun({ meta: { silenceErrorToast: true } });
+  return {
+    ...mutation,
+    decide: (runId: string, decision: AdminDecisionKind, reason: string): Promise<AdminInvokeResult> =>
+      mutation.mutateAsync(decideAdminActionRunRequest(runId, decision, reason)).then(toDecideResult),
+  };
+}
+
+/** Withdraw a run (or a batch) still waiting for approval: its requester's way out. */
+export function useCancelAdminRun() {
+  const mutation = useCancelAdminActionRun({ meta: { silenceErrorToast: true } });
+  return {
+    ...mutation,
+    cancel: (runId: string, reason: string): Promise<AdminRunView | null> => mutation.mutateAsync(cancelAdminActionRunRequest(runId, reason)).then(toCancelResult),
   };
 }
