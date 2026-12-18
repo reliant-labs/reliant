@@ -47,7 +47,7 @@ func newOrgsFixture(t *testing.T) *machinesFixture {
 	resolver := orgs.New(twoOrgs{userID: f.userID})
 	f.ctx = authz.WithMembership(f.ctx, resolver)
 	globex := "globex"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.cloud, UserID: f.userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.cloud, UserID: f.userID, OrgID: &globex}))
 	f.svc = NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Router: f.disk, Orgs: resolver})))
 	t.Cleanup(f.svc.WaitForCheckoutFacts)
 	return f
@@ -117,7 +117,7 @@ func TestCreateProject_NamedMachine_IgnoresAnotherOrgsProjectAtThePath(t *testin
 	path := "/home/workspace/projects/dbpwathces-" + uuid.NewString()
 	acme, err := f.create(t, path, "acme", nil)
 	require.NoError(t, err)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, acme.Project.Id, f.cloud, path, nil)) // the stale cross-org record
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, acme.Project.Id, f.cloud, path, nil)) // the stale cross-org record
 	f.disk.folder(f.cloud, path, "")
 
 	globex, err := f.create(t, path, "globex", &f.cloud)
@@ -164,7 +164,7 @@ func TestAttachProjectToDaemon_AnotherOrgsMachine_Refused(t *testing.T) {
 func TestCreateProject_DefaultMachineOfAnotherOrg_RefusedBeforeAnyCommand(t *testing.T) {
 	f := newOrgsFixture(t)
 	globex := "globex"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: f.laptop, UserID: f.userID, OrgID: &globex}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: f.laptop, UserID: f.userID, OrgID: &globex}))
 	path := "/home/workspace/projects/z-" + uuid.NewString()
 
 	_, err := f.create(t, path, "acme", nil)
@@ -172,7 +172,7 @@ func TestCreateProject_DefaultMachineOfAnotherOrg_RefusedBeforeAnyCommand(t *tes
 	assert.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 	assert.Contains(t, err.Error(), "organization globex")
 	assert.Empty(t, f.disk.callsTo(f.laptop), "a command reached the machine of another org")
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
 	require.NoError(t, err)
 	for _, p := range projects {
 		assert.NotEqual(t, path, p.Path, "the project was created")

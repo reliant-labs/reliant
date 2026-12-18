@@ -45,7 +45,7 @@ func TestWithRepoReadsAMachine(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 	ctx := context.Background()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "d1", UserID: "u1"}))
+	require.NoError(t, Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "d1", UserID: "u1"}))
 
 	got, err := WithRepo(repo).GetDaemon(ctx, "d1")
 	require.NoError(t, err)
@@ -75,6 +75,21 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"GetSettingValue", "CreateSetting", "GetSetting", "ListSettings", "ListSettingsByKey", "UpdateSetting", "DeleteSetting",
 		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
 		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat",
+		"CreateProject", "ListProjectsByIDs", "GetProjectByPathAndUser", "GetProjectByRemoteURLAndUser", "AssignUnassignedOrg",
+		"ListProjects", "UpdateProject", "SetProjectForgeName", "TouchProject", "DeleteProject", "EnsureGeneralChatProject",
+		"UpsertProjectDaemon", "RecordObservedProjectDaemonInScope", "UpsertQueuedProjectDaemon", "MarkProjectDaemonInstalledInScope",
+		"FailProjectDaemonInstallInScope", "SettleProjectDaemonFromNestedReposInScope", "RecordFailedProjectDaemonRestoreInScope",
+		"ListProjectDaemonsForProject", "ListProjectDaemonsForProjects", "DeleteProjectDaemon",
+		"EnsureMainWorktree", "CreateWorktree", "GetLiveWorktreeByName", "ListWorktreesByBranch", "ListFailedWorktreesForDaemon",
+		"ListWorktrees", "ListWorktreesByIDs", "ListMainWorktreesForUser", "UpdateWorktree", "UpdateWorktreeCleanupMetadata",
+		"MergeWorktreeCleanupMetadata", "AdoptWorktreeDaemon", "ArchiveWorktree", "UnarchiveWorktree", "GetLiveChatIDForWorktree",
+		"ListWorktreeIDsWithRunningChat", "GetLiveBoundThreadRunForWorktree", "BeginCheckoutTeardown", "SettleCheckoutTeardown",
+		"CreateContextWindow", "AllocateContextWindowSequence", "GetContextWindow", "GetLatestContextWindow",
+		"GetContextWindowBySequence", "ListForkedThreadIDs", "GetMaxSequenceForThread", "SetCompactionSummaryMessage",
+		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
+		"UpsertDaemonAttachment", "ListDaemonLocalModels", "SetDaemonStorageState", "GetDaemonStorageState", "ListDaemonStorageState",
+		"DaemonLastSeenAt", "DeleteStaleDaemonAttachments", "IsDaemonAttached", "ClaimOfflineDaemon", "IsDaemonIDAttached",
+		"ListAllDaemonAttachments", "ListFreshDaemonAttachmentsForUser", "ListAttachedDaemonIDsForUser",
 		"GetUsableWorkflowBySlug", "ListUserPresetsByProject",
 		"CreateStepExecution", "ListRunNodeExecutions", "GetStepExecutionsForChat", "GetBasicStepExecutionsForChat", "ListRuns",
 		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
@@ -85,6 +100,7 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"GetLatestMessageInThread", "ThreadAwaitsReply", "GetLatestMessageWithTokensInThread", "GetMessagesByContextWindow",
 		"GetContentBlockByToolCallID", "ListContentBlocks", "ListContentBlocksForMessages", "ListContentBlocksByIDs",
 		"GetThreadTokenCount", "GetContextUsage",
+		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion",
 		"CreateMessage", "CreateMessageOnce", "AllocateMessageOrder", "CreateNumberedMessage", "CreateContentBlock",
 		"DeleteMessage", "SaveMessageAtomic", "SeedSeqCounterForFork"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)

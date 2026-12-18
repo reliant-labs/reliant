@@ -396,7 +396,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           {item.row.kind === "app" ? (
             <AppWindow className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-label="App without code here" />
           ) : (
-            <ProjectMark name={item.row.name} className="size-5 text-meta" />
+            <ProjectMark name={item.row.name} id={item.row.key} className="size-5 text-meta" />
           )}
           <span className="min-w-0 flex-1 truncate text-foreground">{item.row.name}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">

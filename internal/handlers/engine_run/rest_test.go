@@ -17,7 +17,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 // restServer serves f's EngineRunService as the API listener does: Connect on

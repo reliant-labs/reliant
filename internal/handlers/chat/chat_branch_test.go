@@ -43,7 +43,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Test Project",
@@ -57,7 +57,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	// Create two worktrees
 	worktreeID1 := "wt-1-" + uuid.NewString()
 	worktreeID2 := "wt-2-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID1,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -67,7 +67,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 		UpdatedAt:  now,
 		LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID2,
 		Name:       "feature-x",
 		Path:       t.TempDir(),
@@ -206,7 +206,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-same-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Same Chat Project",
@@ -218,7 +218,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	}))
 
 	worktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -312,7 +312,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-daemon-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Daemon Project",
@@ -324,7 +324,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 
 	daemonID := "daemon-owning-branch"
 	worktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID,
 		Name:       "feature",
 		Path:       t.TempDir(),
@@ -406,13 +406,13 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-inherit-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Inherit Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	mainWorktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: mainWorktreeID, Name: "main", Path: t.TempDir(), Branch: "main", ProjectID: projectID,
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -474,7 +474,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-multithread-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Multi-Thread Project",
@@ -523,7 +523,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 		CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        spawnCWID,
 		ThreadID:  spawnThreadID,
 		Sequence:  0,

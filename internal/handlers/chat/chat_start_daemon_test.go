@@ -83,7 +83,7 @@ func newStartDaemonEnv(t *testing.T) *startDaemonEnv {
 				ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 				Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Router: router,
 			}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
-			runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
+			runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
 		},
 		repo: repo, ctx: ctx, router: router, temporal: temporal, projectID: projectID,
 	}
@@ -92,7 +92,7 @@ func newStartDaemonEnv(t *testing.T) *startDaemonEnv {
 func (e *startDaemonEnv) daemon(t *testing.T, userID string) string {
 	t.Helper()
 	id := uuid.NewString()
-	require.NoError(t, e.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
+	require.NoError(t, rowreads.Of(e.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: id, UserID: userID}))
 	return id
 }
 
@@ -162,7 +162,7 @@ func TestStartChatRejectsADaemonTheProjectIsNotInstalledOn(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	installedOn := e.daemon(t, "test-user")
 	elsewhere := e.daemon(t, "test-user")
-	require.NoError(t, e.repo.UpsertProjectDaemon(context.Background(), e.projectID, installedOn, "/work/project", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(context.Background(), e.projectID, installedOn, "/work/project", nil))
 
 	_, err := e.start(t, func(r *reliantv1.StartChatRequest) { r.DaemonId = ptr.Of(elsewhere) })
 	require.Error(t, err)

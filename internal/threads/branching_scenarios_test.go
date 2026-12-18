@@ -7,9 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/messagewrite"
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -17,7 +14,9 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -75,7 +74,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 	})
 	require.NoError(e.t, err)
 
-	_, err = e.repo.CreateContextWindow(e.ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(e.ctx, e.repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -136,7 +135,7 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 	e.t.Helper()
 
 	// Get current CW to link as parent
-	currentCW, err := e.repo.GetLatestContextWindow(e.ctx, threadID)
+	currentCW, err := store.GetLatestContextWindow(e.ctx, e.repo.ORM(), threadID)
 	require.NoError(e.t, err)
 
 	newSeq := currentCW.Sequence + 1
@@ -160,14 +159,14 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 		ParentContextWindowID: &currentCW.ID,
 		CreatedAt:             time.Now(),
 	}
-	_, err = e.repo.CreateContextWindow(e.ctx, newCW)
+	_, err = store.InsertContextWindow(e.ctx, e.repo.ORM(), newCW)
 	require.NoError(e.t, err)
 
 	// Now create summary message in the new CW
 	summaryMsg := e.addMessage(chatID, threadID, newCWID, maxOrdinal+1, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM)
 
 	// Update CW with summary message ID
-	cw, err := e.repo.SetCompactionSummaryMessage(e.ctx, newCWID, summaryMsg.ID)
+	cw, err := store.SetCompactionSummaryMessage(e.ctx, e.repo.ORM(), newCWID, summaryMsg.ID)
 	require.NoError(e.t, err)
 	return cw
 }
@@ -223,11 +222,11 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	require.NoError(e.t, err)
 
 	// Get parent CW sequence for inheritance
-	parentCW, err := e.repo.GetContextWindow(e.ctx, parentCWID)
+	parentCW, err := store.GetContextWindow(e.ctx, e.repo.ORM(), parentCWID)
 	require.NoError(e.t, err)
 
 	// Create child context window with link to parent
-	_, err = e.repo.CreateContextWindow(e.ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(e.ctx, e.repo.ORM(), &db.ContextWindow{
 		ID:                    childCWID,
 		ThreadID:              childThreadID,
 		Sequence:              parentCW.Sequence, // Inherit sequence

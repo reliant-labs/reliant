@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/guardedhttp"
 	"github.com/reliant-labs/reliant/internal/netguard"
-	"github.com/reliant-labs/reliant/pkg/guardedhttp"
-	"github.com/reliant-labs/reliant/pkg/secretredact"
+	"github.com/reliant-labs/reliant/internal/secretredact"
 )
 
 // Endpoint authorizes one exact escaped path and method. Prefixes and globs
@@ -228,9 +228,17 @@ type credential struct {
 	redactor *secretredact.Redactor
 }
 
-func (*credential) ConnectionID() string      { return "" }
+// ConnectionID is empty: a hosted call authenticates with the policy's API
+// key, not a saved connection.
+func (*credential) ConnectionID() string { return "" }
+
+// Params is nil: the hosted credential has no connection parameters.
 func (*credential) Params() map[string]string { return nil }
-func (c *credential) Scrub(s string) string   { return c.redactor.Scrub(s) }
+
+// Scrub removes the API key from s.
+func (c *credential) Scrub(s string) string { return c.redactor.Scrub(s) }
+
+// Apply validates req against the policy and sets the API key header.
 func (c *credential) Apply(req *http.Request) error {
 	if req == nil || req.URL == nil {
 		return errors.New("hosted HTTP request is missing")
@@ -244,8 +252,15 @@ func (c *credential) Apply(req *http.Request) error {
 	req.Header.Set("X-API-Key", c.value)
 	return nil
 }
-func (*credential) String() string               { return "hostedhttp.credential{redacted}" }
-func (c *credential) GoString() string           { return c.String() }
+
+// String, GoString and Format print a redacted placeholder, so no verb of
+// fmt can leak the API key.
+func (*credential) String() string { return "hostedhttp.credential{redacted}" }
+
+// GoString is String, for %#v.
+func (c *credential) GoString() string { return c.String() }
+
+// Format writes String for every verb.
 func (c *credential) Format(s fmt.State, _ rune) { _, _ = s.Write([]byte(c.String())) }
 
 var _ guardedhttp.Credential = (*credential)(nil)

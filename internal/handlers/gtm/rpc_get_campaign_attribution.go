@@ -55,11 +55,20 @@ func attributionOut(r gtmsvc.CampaignAttribution) *pb.GetCampaignAttributionResp
 			ItemId: row.ItemID, ItemTitle: row.ItemTitle, ItemFormat: enumOut[pb.GtmItemFormat](row.ItemFormat, pb.GtmItemFormat_value),
 			EmailStep: count32(row.EmailStep), ChannelId: row.ChannelID,
 			VisitorDays: row.VisitorDays, VisitorDaysHidden: row.VisitorDaysHidden, Signups: row.Signups, SignupsHidden: row.SignupsHidden,
+			SpendMinor: row.SpendMinor, Currency: row.Currency,
 		})
 	}
 	for _, ch := range r.Channels {
 		out.Channels = append(out.Channels, &pb.GtmAttributionChannel{
 			UtmSource: ch.UTMSource, ChannelId: ch.ChannelID, VisitorDays: ch.VisitorDays, Signups: ch.Signups, Partial: ch.Partial,
+			SpendMinor: ch.SpendMinor,
+		})
+	}
+	out.SpendMinor, out.SpendCurrency, out.CostPerSignupMinor = r.SpendMinor, r.SpendCurrency, r.CostPerSignupMinor
+	for _, a := range r.AdSpend {
+		out.AdSpend = append(out.AdSpend, &pb.GtmAttributionAdSpend{
+			ItemId: a.ItemID, ItemTitle: a.ItemTitle, Platform: enumOut[pb.GtmAdPlatform](a.Platform, pb.GtmAdPlatform_value),
+			SpendMinor: a.SpendMinor, Currency: a.Currency, Impressions: a.Impressions, Clicks: a.Clicks,
 		})
 	}
 	return out

@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -229,7 +230,7 @@ func TestServerActionResolverPrincipalAndBuiltinProvenance(t *testing.T) {
 	now := time.Now().UTC()
 	chatOwner, runOwner := "user-"+uuid.NewString(), "user-"+uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := "chat-" + uuid.NewString()
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
@@ -263,8 +264,8 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	userID, projectID, daemonID := "user-"+uuid.NewString(), "project-"+uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	const sha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
 	pr := "name: pr\ndescription: d\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "pr", Name: "pr", RelativePath: "api/.reliant/workflows/pr.yaml", YAMLContent: pr}})

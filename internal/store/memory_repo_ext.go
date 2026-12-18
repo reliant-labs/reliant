@@ -70,6 +70,9 @@ type MemorySearch struct {
 	// Tags are all required (tags @> Tags).
 	Tags  []string
 	Since *time.Time
+	// Before keeps facts created at or before it: the core block of a
+	// context window is chosen from what existed when the window opened.
+	Before *time.Time
 	// OwnerOnly narrows to the scope actor's own facts.
 	OwnerOnly bool
 	Limit     int
@@ -276,6 +279,9 @@ func MemorySearchQuery(scope memscope.ReadScope, f MemorySearch) (string, []any,
 	}
 	if f.Since != nil {
 		where = append(where, "m.created_at >= "+q.arg(*f.Since))
+	}
+	if f.Before != nil {
+		where = append(where, "m.created_at <= "+q.arg(*f.Before))
 	}
 	if f.OwnerOnly {
 		where = append(where, "m.owner_user_id = "+q.arg(scope.Actor()))
@@ -625,6 +631,68 @@ WHERE m.id = ANY(` + q.arr(ids) + `) AND ` + memoryScopePredicate(scope, q) + ` 
 	return nil
 }
 
+// ListMemoryCoreUses is the core block a context window already chose
+// (memory_uses how='core'): recorded reports whether it chose one at all, and
+// items are those of its facts the scope still reads live (active,
+// unexpired). A chosen block is never re-chosen inside its window, so the
+// prompt prefix stays byte-stable for the prompt cache; a fact retired or
+// deleted meanwhile just drops out.
+func ListMemoryCoreUses(ctx context.Context, db orm.Context, scope memscope.ReadScope, chatID, contextWindowID string) (items []*MemoryItem, recorded bool, err error) {
+	if err := scope.Check(); err != nil {
+		return nil, false, err
+	}
+	var ids []string
+	if err := db.Bun().NewRaw(`SELECT memory_id FROM memory_uses WHERE how = 'core' AND context_window_id = ? AND chat_id = ?`,
+		contextWindowID, chatID).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, fmt.Errorf("list core memory uses: %w", err)
+	}
+	if len(ids) == 0 {
+		return nil, false, nil
+	}
+	q := &memQ{}
+	text := "SELECT " + columnsOf[MemoryItem]("m") + " FROM memory_items m WHERE m.id = ANY(" + q.arr(ids) + ") AND m.status = 'active' AND " +
+		memoryLiveAndUnexpired + " AND " + memoryScopePredicate(scope, q)
+	if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &items); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, true, fmt.Errorf("read core memory: %w", err)
+	}
+	return items, true, nil
+}
+
+// RecordMemoryCore records the facts a context window's core block chose
+// (memory_uses how='core', one row per fact and window) and counts each as
+// used. A fact the window already recorded is not counted again, so a retried
+// turn changes nothing. Facts the scope cannot read are skipped.
+func RecordMemoryCore(ctx context.Context, db orm.Context, scope memscope.ReadScope, ids []string, chatID, threadID, contextWindowID string, newID func() string) error {
+	if err := scope.Check(); err != nil {
+		return err
+	}
+	if len(ids) == 0 || chatID == "" || threadID == "" || contextWindowID == "" {
+		return nil
+	}
+	q := &memQ{}
+	text := `SELECT m.id, m.scope FROM memory_items m WHERE m.id = ANY(` + q.arr(ids) + `) AND ` + memoryScopePredicate(scope, q)
+	var readable []memoryUsed
+	if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &readable); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("record core memory: %w", err)
+	}
+	for _, u := range readable {
+		var inserted []string
+		if err := db.Bun().NewRaw(`INSERT INTO memory_uses (id, chat_id, thread_id, context_window_id, memory_id, how, personal)
+VALUES (?, ?, ?, ?, ?, 'core', ?)
+ON CONFLICT (context_window_id, memory_id) WHERE how = 'core' AND context_window_id IS NOT NULL DO NOTHING
+RETURNING memory_id`, newID(), chatID, threadID, contextWindowID, u.ID, u.Scope == "user").Scan(ctx, &inserted); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("record core memory use: %w", err)
+		}
+		if len(inserted) == 0 {
+			continue
+		}
+		if _, err := db.Exec(ctx, `UPDATE memory_items SET last_used_at = now(), use_count = use_count + 1 WHERE id = $1`, u.ID); err != nil {
+			return fmt.Errorf("count core memory use: %w", err)
+		}
+	}
+	return nil
+}
+
 type memoryUsed struct {
 	ID    string `bun:"id"`
 	Scope string `bun:"scope"`
@@ -935,6 +1003,89 @@ ON CONFLICT (user_id) DO UPDATE SET
                     THEN now() ELSE memory_user_settings.updated_at END`,
 		scope.Actor(), day.Format(time.DateOnly)); err != nil {
 		return fmt.Errorf("mark memory review shown: %w", err)
+	}
+	return nil
+}
+
+// MemoryNamespaceCount is how many live facts a scope reads in one namespace.
+type MemoryNamespaceCount struct {
+	Namespace string `bun:"namespace"`
+	Count     int    `bun:"count"`
+}
+
+// CountMemoryNamespaces counts the live, unexpired facts the scope may read,
+// per namespace: the Memory page's namespace switcher.
+func CountMemoryNamespaces(ctx context.Context, db orm.Context, scope memscope.ReadScope) ([]MemoryNamespaceCount, error) {
+	if err := scope.Check(); err != nil {
+		return nil, err
+	}
+	q := &memQ{}
+	text := "SELECT COALESCE(m.namespace, 'general') AS namespace, count(*)::int AS count FROM memory_items m" +
+		" WHERE m.status IN ('candidate', 'active') AND " + memoryLiveAndUnexpired + " AND " + memoryScopePredicate(scope, q) +
+		" GROUP BY 1 ORDER BY 1"
+	var rows []MemoryNamespaceCount
+	if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("count memory namespaces: %w", err)
+	}
+	return rows, nil
+}
+
+// ListMemoryItemsLearnedInChat returns the live facts the scope may read that
+// were learned in chatID: any source of that chat but a review decision made
+// there (the brief's chat decides about facts it did not teach). Oldest
+// first, at most 500. Pass the last row's created_at and id to advance, even
+// when rows in that page were kept rather than retired. An empty afterID starts
+// at the beginning.
+func ListMemoryItemsLearnedInChat(ctx context.Context, db orm.Context, scope memscope.ReadScope, chatID string, afterCreatedAt time.Time, afterID string) ([]*MemoryItem, error) {
+	if err := scope.Check(); err != nil {
+		return nil, err
+	}
+	q := &memQ{}
+	text := "SELECT " + columnsOf[MemoryItem]("m") + " FROM memory_items m WHERE m.status IN ('candidate', 'active')" +
+		" AND EXISTS (SELECT 1 FROM memory_sources s WHERE s.memory_id = m.id AND s.chat_id = " + q.arg(chatID) +
+		" AND s.source_kind <> 'review') AND " + memoryScopePredicate(scope, q)
+	if afterID != "" {
+		text += " AND (m.created_at, m.id) > (" + q.arg(afterCreatedAt) + ", " + q.arg(afterID) + ")"
+	}
+	text += " ORDER BY m.created_at, m.id LIMIT 500"
+	var rows []*MemoryItem
+	if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list memory learned in chat: %w", err)
+	}
+	return rows, nil
+}
+
+// MemoryUserSettingsWrite is a person's change to their own memory switches;
+// a nil field keeps its value (or the column default, for a first write).
+type MemoryUserSettingsWrite struct {
+	Mode          *string
+	ReviewEnabled *bool
+	ReviewWeekday *int
+	UnusedDays    *int
+	MaxItems      *int
+}
+
+// SetMemoryUserSettings writes the scope actor's own memory switches. It
+// takes the scope for its actor alone, so only a person ScopeFor resolved
+// changes their own row; an empty scope (memory turned off) is accepted, or
+// memory could never be turned back on. The review's delivery date is never
+// touched here (MarkMemoryReviewShown).
+func SetMemoryUserSettings(ctx context.Context, db orm.Context, scope memscope.ReadScope, w MemoryUserSettingsWrite) error {
+	if err := scope.Check(); err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO memory_user_settings
+  (user_id, mode, review_enabled, review_weekday, review_unused_days, review_max_items)
+VALUES ($1, COALESCE($2, 'on'), COALESCE($3, true), COALESCE($4::smallint, 1), COALESCE($5::int, 45), COALESCE($6::int, 7))
+ON CONFLICT (user_id) DO UPDATE SET
+  mode = COALESCE($2, memory_user_settings.mode),
+  review_enabled = COALESCE($3, memory_user_settings.review_enabled),
+  review_weekday = COALESCE($4::smallint, memory_user_settings.review_weekday),
+  review_unused_days = COALESCE($5::int, memory_user_settings.review_unused_days),
+  review_max_items = COALESCE($6::int, memory_user_settings.review_max_items),
+  updated_at = now()`,
+		scope.Actor(), w.Mode, w.ReviewEnabled, w.ReviewWeekday, w.UnusedDays, w.MaxItems); err != nil {
+		return fmt.Errorf("set memory settings: %w", err)
 	}
 	return nil
 }

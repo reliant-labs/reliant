@@ -1,0 +1,23 @@
+name: reply_fix_declined_starts_nothing
+description: >-
+  The person declines the card for an investigate chat. start_run never runs, and the chat says nothing started.
+start_at: qa
+events:
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "A card below shows the prompt for #3."
+        actions:
+          - {kind: investigate, number: 3, item_key: "run:r-fail", prompt: "Investigate why my Reliant run r-fail failed: read it with get_run, find the cause, and tell me the fix before changing anything."}
+  - node: act.approve
+    output: {status: denied}
+expect:
+  outcome: completed
+  completed: [qa_reply, act, act.show, act.approve, act.declined]
+  skipped: [act_remember]
+  not_reached: [act.start, act.started]
+  messages:
+    act.declined:
+      content_contains: ["Nothing started for #3: the card was declined."]

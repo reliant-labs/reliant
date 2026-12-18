@@ -137,7 +137,7 @@ func newBranchTestProject(t *testing.T, repo *db.Repo, ctx context.Context) stri
 	t.Helper()
 	now := time.Now().UTC()
 	projectID := "test-project-live-spawn-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Live Spawn Branch Project",

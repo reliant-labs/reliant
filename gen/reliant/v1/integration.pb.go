@@ -197,8 +197,11 @@ func (x *IntegrationManifest) GetFeature() string {
 type McpBackend struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Url is the https streamable-HTTP endpoint. Its host must be covered by
-	// connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC
-	// 8707 resource.
+	// connection.base_url or allowed_hosts. Path segments may interpolate
+	// declared connection params, {{ connection.params.<name> }} (a
+	// per-connection workspace), rendered with each connection's params; the
+	// host stays literal. For mcp_oauth the rendered url is also the RFC 8707
+	// resource.
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
 	// Transport is "streamable_http" (the default and only value).
 	Transport string `protobuf:"bytes,2,opt,name=transport,proto3" json:"transport,omitempty"`
@@ -379,7 +382,15 @@ type McpToolOverride struct {
 	// array's items ("attachments[].content"). The agent sees the rewritten
 	// schema, and the go:mcp executor turns what the agent sent back into what
 	// the vendor takes before calling it.
-	Params        map[string]*McpParamOverride `protobuf:"bytes,10,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Params map[string]*McpParamOverride `protobuf:"bytes,10,rep,name=params,proto3" json:"params,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// DispatchParam names the argument carrying the full vendor name of
+	// another snapshot tool the call dispatches to (a vendor's generic
+	// call-tool). Per call, such an action is a read only when that argument
+	// names a snapshot tool that this backend classifies as a read; any other
+	// value (an unknown tool, a write, a missing or non-string argument)
+	// leaves it a write. Its load-time class stays a write (fail closed). The
+	// argument must be a string property of the tool's input schema.
+	DispatchParam string `protobuf:"bytes,11,opt,name=dispatch_param,json=dispatchParam,proto3" json:"dispatch_param,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -482,6 +493,13 @@ func (x *McpToolOverride) GetParams() map[string]*McpParamOverride {
 		return x.Params
 	}
 	return nil
+}
+
+func (x *McpToolOverride) GetDispatchParam() string {
+	if x != nil {
+		return x.DispatchParam
+	}
+	return ""
 }
 
 // McpParamOverride rewrites one property of an MCP tool's input. Exactly one
@@ -2196,8 +2214,15 @@ func (x *BasicAuth) GetUsernameParam() string {
 // registers with the connections layer; no connection row is stored. A
 // deployment that registered none lists the method as unavailable.
 type DelegatedAuth struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Broker        string                 `protobuf:"bytes,1,opt,name=broker,proto3" json:"broker,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Broker string                 `protobuf:"bytes,1,opt,name=broker,proto3" json:"broker,omitempty"`
+	// Scopes are the access scopes the authority grants ("obs:read"). Empty:
+	// it stands in for a connection to the whole integration, triggers and
+	// pickers included (GitHub's). Set: it serves ONLY the actions whose
+	// required_scopes it covers, and is not a way to connect: the
+	// integration's connect methods, its triggers and every other action
+	// resolve and show exactly as though it were not declared.
+	Scopes        []string `protobuf:"bytes,2,rep,name=scopes,proto3" json:"scopes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2237,6 +2262,13 @@ func (x *DelegatedAuth) GetBroker() string {
 		return x.Broker
 	}
 	return ""
+}
+
+func (x *DelegatedAuth) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
 }
 
 // ConnectionParam is one non-secret per-connection setting.
@@ -2356,7 +2388,9 @@ type IdentityProbe struct {
 	SenderId string `protobuf:"bytes,9,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
 	// McpTool, for mcp_oauth only, names a no-argument tool of the MCP server
 	// whose result identifies the account; ok, external_id and label are then
-	// CEL over that result instead of an HTTP response.
+	// CEL over that result instead of an HTTP response, with
+	// `connection.params` the connection's params (an mcp.url that names the
+	// account, as a workspace segment, may be identified by its param).
 	McpTool       string `protobuf:"bytes,10,opt,name=mcp_tool,json=mcpTool,proto3" json:"mcp_tool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2508,9 +2542,14 @@ type ActionSpec struct {
 	// through an approval card before every call). Hand-written actions may
 	// set it; the loader sets it on derived actions from mcp.confirm and
 	// tools[name].confirm.
-	Confirm       string `protobuf:"bytes,16,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Confirm string `protobuf:"bytes,16,opt,name=confirm,proto3" json:"confirm,omitempty"`
+	// RequiredScopes are the access scopes the action needs ("obs:read"). A
+	// delegated method that declares scopes serves the action only when they
+	// cover every one; an action that names none is never served by such a
+	// method.
+	RequiredScopes []string `protobuf:"bytes,17,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ActionSpec) Reset() {
@@ -2653,6 +2692,13 @@ func (x *ActionSpec) GetConfirm() string {
 		return x.Confirm
 	}
 	return ""
+}
+
+func (x *ActionSpec) GetRequiredScopes() []string {
+	if x != nil {
+		return x.RequiredScopes
+	}
+	return nil
 }
 
 // ToolSpec controls exposing an action to agents as a tool.
@@ -3570,7 +3616,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.reliant.v1.McpToolOverrideR\x05value:\x028\x01B\x14\n" +
-	"\x12_trust_annotations\"\xac\x03\n" +
+	"\x12_trust_annotations\"\xd3\x03\n" +
 	"\x0fMcpToolOverride\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12\x1d\n" +
@@ -3582,7 +3628,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04tags\x18\b \x03(\tR\x04tags\x12\x18\n" +
 	"\aconfirm\x18\t \x01(\tR\aconfirm\x12?\n" +
 	"\x06params\x18\n" +
-	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x1aW\n" +
+	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x12%\n" +
+	"\x0edispatch_param\x18\v \x01(\tR\rdispatchParam\x1aW\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\v2\x1c.reliant.v1.McpParamOverrideR\x05value:\x028\x01B\n" +
@@ -3738,9 +3785,10 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\tBasicAuth\x12%\n" +
 	"\x0eusername_label\x18\x01 \x01(\tR\rusernameLabel\x12%\n" +
 	"\x0epassword_label\x18\x02 \x01(\tR\rpasswordLabel\x12%\n" +
-	"\x0eusername_param\x18\x03 \x01(\tR\rusernameParam\"'\n" +
+	"\x0eusername_param\x18\x03 \x01(\tR\rusernameParam\"?\n" +
 	"\rDelegatedAuth\x12\x16\n" +
-	"\x06broker\x18\x01 \x01(\tR\x06broker\"\xa9\x01\n" +
+	"\x06broker\x18\x01 \x01(\tR\x06broker\x12\x16\n" +
+	"\x06scopes\x18\x02 \x03(\tR\x06scopes\"\xa9\x01\n" +
 	"\x0fConnectionParam\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
@@ -3762,7 +3810,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	" \x01(\tR\amcpTool\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x97\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc0\x04\n" +
 	"\n" +
 	"ActionSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -3782,7 +3830,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\vparam_order\x18\x0e \x03(\tR\n" +
 	"paramOrder\x12\x19\n" +
 	"\bmcp_tool\x18\x0f \x01(\tR\amcpTool\x12\x18\n" +
-	"\aconfirm\x18\x10 \x01(\tR\aconfirm\"\x96\x01\n" +
+	"\aconfirm\x18\x10 \x01(\tR\aconfirm\x12'\n" +
+	"\x0frequired_scopes\x18\x11 \x03(\tR\x0erequiredScopes\"\x96\x01\n" +
 	"\bToolSpec\x12\x16\n" +
 	"\x06expose\x18\x01 \x01(\bR\x06expose\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +

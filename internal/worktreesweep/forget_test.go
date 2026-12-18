@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -57,22 +58,22 @@ func TestForget_AWorkspaceNoConnectedMachineHasIsForgottenOnceAllHaveAnswered(t 
 	first, second := "d-"+uuid.NewString(), "d-"+uuid.NewString()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: "/home/u/proj", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	for _, id := range []string{first, second} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
 	connect := func(id string) {
-		require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: id, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: id, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 	}
 	connect(first)
 
 	// Its machine was removed: RemoveDaemon left the row with no owner.
 	wtID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: wtID, Name: "old-spike", Path: "/home/u/.reliant/worktrees/proj/old-spike", Branch: "feat/x", BaseBranch: "main",
 		ProjectID: project.ID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.ArchiveWorktree(ctx, wtID))
+	require.NoError(t, rowreads.Of(repo).ArchiveWorktree(ctx, wtID))
 
 	sender := &folderlessSender{asked: map[string]int{}}
 	s := New(stores(repo), sender)
@@ -137,16 +138,16 @@ func TestForget_RefusesARowAMachineClaimed(t *testing.T) {
 	daemon := "d-" + uuid.NewString()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: "/home/u/proj", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: userID}))
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemon, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 	wtID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: wtID, Name: "claimed", Path: "/home/u/.reliant/worktrees/proj/claimed", Branch: "feat/y", BaseBranch: "main",
 		ProjectID: project.ID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.ArchiveWorktree(ctx, wtID))
-	require.NoError(t, repo.UpdateWorktreeCleanupMetadata(ctx, wtID, &db.CleanupMetadata{
+	require.NoError(t, rowreads.Of(repo).ArchiveWorktree(ctx, wtID))
+	require.NoError(t, rowreads.Of(repo).UpdateWorktreeCleanupMetadata(ctx, wtID, &db.CleanupMetadata{
 		HeldReason: string(worktreereclaim.ReasonNoMachine), AbsentOn: []string{daemon},
 	}))
 	recorded, err := store.NewWorktreeExtStore(repo.ORM()).AdoptWorktreeDaemon(ctx, wtID, daemon)

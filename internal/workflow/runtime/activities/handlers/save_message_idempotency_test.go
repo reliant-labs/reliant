@@ -591,7 +591,7 @@ func TestSaveMessageActivity_OrdinalIncrement(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create context window for thread "0.0"
-	_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{
 		ID:       chatID + ":0.0:0",
 		ThreadID: "0.0",
 		Sequence: 0,

@@ -135,11 +135,11 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 	// registry's, and its phase is the control plane's lifecycle, mirrored.
 	managed := "managed"
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{
 		ID: daemonID, UserID: userID, DaemonType: &managed, CreatedAt: now, UpdatedAt: now,
 	}))
 	suspendedAt := now
-	applied, err := repo.ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{
+	applied, err := rowreads.Of(repo).ApplyDaemonLifecycle(ctx, db.DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: string(daemonwire.LifecyclePhaseSuspended), ChangedAt: suspendedAt,
 	})
 	require.NoError(t, err)
@@ -165,12 +165,12 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 	require.NoError(t, nc.Flush())
 
 	router := toolexec.NewNATSDaemonRouter(nc,
-		toolexec.WithDatabase(repo),
+		toolexec.WithDatabase(rowreads.Of(repo)),
 		toolexec.WithDaemonResumer(controlplane.New(controlplane.Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: cpSrv.URL}})),
 		toolexec.WithControlPlaneCredentials(automationcred.New(automationcred.Deps{Keys: tokens})))
 
 	projectID, chatID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
 		CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	chat := &db.Chat{ID: chatID, UserID: userID, Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}
@@ -235,7 +235,7 @@ func (h *automationHarness) attach(t *testing.T) {
 // resumed machine is back up — newer than the suspension, so it wins.
 func (h *automationHarness) markReady(t *testing.T) {
 	t.Helper()
-	applied, err := h.repo.ApplyDaemonLifecycle(context.Background(), db.DaemonLifecycleUpdate{
+	applied, err := rowreads.Of(h.repo).ApplyDaemonLifecycle(context.Background(), db.DaemonLifecycleUpdate{
 		DaemonID: h.daemonID, Phase: string(daemonwire.LifecyclePhaseReady), ChangedAt: h.suspendedAt.Add(time.Second),
 	})
 	require.NoError(t, err)

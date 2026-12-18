@@ -163,7 +163,7 @@ type ScopeOptions = ReturnType<typeof scopeOptions>;
 function markOf(value: string, label: string) {
   if (value.startsWith("group:")) return { mark: <GroupMark className="size-5" />, kind: "Group" };
   if (value.startsWith("tag:")) return { mark: <TagMark className="size-5" />, kind: "Tag" };
-  if (value.startsWith("project:")) return { mark: <ProjectMark name={label} className="size-5 text-meta" />, kind: "Project" };
+  if (value.startsWith("project:")) return { mark: <ProjectMark name={label} id={value.slice("project:".length)} className="size-5 text-meta" />, kind: "Project" };
   return { mark: <LayoutGrid className="size-4 text-muted-foreground" aria-hidden="true" />, kind: "" };
 }
 

@@ -106,7 +106,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		Name:   "Test Project",
 		Path:   "/tmp/test-project",
 	}
-	err := repo.CreateProject(ctx, project)
+	err := rowreads.Of(repo).CreateProject(ctx, project)
 	require.NoError(t, err)
 
 	chat := &db.Chat{
@@ -158,7 +158,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.Equal(t, int64(0), userMsg.Ordinal, "First message should be ordinal 0")
 		// Thread is now accessed via context window
 		assert.NotEmpty(t, userMsg.ContextWindowID, "Message should have context window ID")
-		cw, err := repo.GetContextWindow(ctx, userMsg.ContextWindowID)
+		cw, err := store.GetContextWindow(ctx, repo.ORM(), userMsg.ContextWindowID)
 		require.NoError(t, err)
 		assert.Equal(t, chatID, cw.ThreadID, "Message should be in root thread (equals chat ID)")
 
@@ -614,7 +614,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 		Name:   "Test Project",
 		Path:   "/tmp/test-project",
 	}
-	err := repo.CreateProject(ctx, project)
+	err := rowreads.Of(repo).CreateProject(ctx, project)
 	require.NoError(t, err)
 
 	chat := &db.Chat{

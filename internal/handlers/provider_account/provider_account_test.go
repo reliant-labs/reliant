@@ -334,7 +334,7 @@ func TestGetChatProviderAccountFollowsTheAccountThatServedTheLastReply(t *testin
 	codex := e.oauthAccount(user, "codex", "carol")
 	chat, root := seedChat(t, e.repo, user)
 
-	cw, err := e.repo.CreateContextWindow(ctx, &db.ContextWindow{ID: "cw-" + chat, ThreadID: root, Sequence: 1, CreatedAt: time.Now().UTC()})
+	cw, err := store.InsertContextWindow(ctx, e.repo.ORM(), &db.ContextWindow{ID: "cw-" + chat, ThreadID: root, Sequence: 1, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	reply := func(id, accountID string) {
 		t.Helper()

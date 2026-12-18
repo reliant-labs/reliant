@@ -191,7 +191,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
                 }}
                 data-testid={`experiments-pick-${app.app}`}
               >
-                <ProjectMark name={app.name} />
+                <ProjectMark name={app.name} id={app.key} />
                 {app.name}
               </button>
             </li>

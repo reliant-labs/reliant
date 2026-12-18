@@ -267,6 +267,21 @@ message SessionSummary {
   // carries the build: a frontend built outside the release (a bucket or
   // Firebase site, a desktop app) has none.
   string release = 19;
+  // The recording's own span: the timestamps of the first and last replay
+  // event stored for the session. Unset when nothing was recorded. A recording
+  // often starts well after the session did (the recorder starts on a sampled
+  // page load) and is shorter than it, so this, not started_at..ended_at, is
+  // the replay's length and where it sits in the session.
+  google.protobuf.Timestamp replay_started_at = 20;
+  google.protobuf.Timestamp replay_ended_at = 21;
+  // Whether the stored replay holds a complete full snapshot (every chunk of an
+  // rrweb FullSnapshot event), so GetSessionReplay serves something a player
+  // can draw. has_replay without replay_playable is a recording whose every
+  // full snapshot lost a chunk (the tab closed mid-upload): there is nothing to
+  // play. Set by every server that knows it; for a session stored before the
+  // platform recorded event types it equals has_replay. A client reading a
+  // server that predates the field (unset) falls back to has_replay.
+  optional bool replay_playable = 22;
 }
 
 message ListSessionsRequest {
@@ -294,6 +309,13 @@ message ListSessionsRequest {
   optional string device_type = 10 [(buf.validate.field).string.max_len = 16];
   // Only sessions of this frontend build (SessionSummary.service_version).
   optional string frontend_version = 11 [(buf.validate.field).string.max_len = 256];
+  // Only sessions whose replay can be played (SessionSummary.replay_playable):
+  // has_replay, minus the recordings whose every full snapshot lost a chunk.
+  bool replay_playable = 12;
+  // Leave out sessions whose client the platform typed a bot
+  // (ClientContext.device_type "bot"): a crawler rendering the page is no
+  // visitor. A session stored before the platform recorded clients is kept.
+  bool exclude_bots = 13;
 }
 
 message ListSessionsResponse {

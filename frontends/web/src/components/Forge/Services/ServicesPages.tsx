@@ -101,11 +101,11 @@ function ProjectServicesPage() {
               <span data-testid="services-counts">
                 {rows.length} running in {all ? "all environments" : env}
               </span>
-              {attention > 0 && <Status tone="warning" label={`${attention} need${attention === 1 ? "s" : ""} attention`} />}
               {listed.data && <ObsAsOf updatedAt={listed.dataUpdatedAt} />}
             </>
           )
         }
+        attention={loading ? undefined : attention}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs variant="pills" ariaLabel="Services view" tabs={SERVICES_VIEWS} activeTab={charts ? "charts" : "table"} onChange={(id) => setSearch({ view: id === "charts" ? "charts" : undefined })} />
@@ -355,13 +355,11 @@ export function ServicesAcrossProjects({ apps, mode }: { apps: readonly SeveralA
         meta={
           loading ? undefined : (
             <>
-              <span className="text-ui text-ink-muted" data-testid="services-counts">
-                {rows.length} running
-              </span>
-              {attention > 0 && <Status tone="warning" label={`${attention} need${attention === 1 ? "s" : ""} attention`} />}
+              <span data-testid="services-counts">{rows.length} running</span>
             </>
           )
         }
+        attention={loading ? undefined : attention}
         controls={
           <VariableSelect
             id="services-range"

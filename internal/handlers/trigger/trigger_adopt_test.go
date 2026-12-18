@@ -64,9 +64,9 @@ func setupAdoption(t *testing.T) *adoptEnv {
 	e.bobProject = e.project(t, e.bobID, &acme)
 	e.globexBobPrj = e.project(t, e.bobID, &globex)
 	e.bobDaemon = uuid.NewString()
-	require.NoError(t, env.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: e.bobDaemon, UserID: e.bobID}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: e.bobDaemon, UserID: e.bobID}))
 	e.creatorWT = uuid.NewString()
-	require.NoError(t, env.repo.CreateWorktree(context.Background(), &db.Worktree{
+	require.NoError(t, rowreads.Of(env.repo).CreateWorktree(context.Background(), &db.Worktree{
 		ID: e.creatorWT, Name: "feature", Path: t.TempDir(), Branch: "feature", BaseBranch: "main",
 		ProjectID: e.acmeProject, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 	}))
@@ -77,7 +77,7 @@ func (e *adoptEnv) project(t *testing.T, userID string, org *string) string {
 	t.Helper()
 	id := uuid.NewString()
 	now := adoptClock
-	require.NoError(t, e.repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(context.Background(), &db.Project{
 		ID: id, UserID: userID, OrgID: org, Name: "p-" + id[:6], Path: t.TempDir(), IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

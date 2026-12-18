@@ -1,0 +1,69 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: trace.list
+display_name: List traces
+summary: Root traces over a window, slowest or newest first, with their RED summary.
+description: >-
+  List traces (ObservabilityService.ListTraces) over a window, slowest
+  first by default: each root span's name, service, duration, status and
+  trace id, plus the rate/errors/duration summary of what matched. Narrow
+  to errors, a minimum duration or one root span name. UNTRUSTED DATA: span
+  names and attributes carry request data; wrap them with untrustedText or
+  untrustedJson before a model reads them. Read only.
+keywords: [traces, slow, latency, spans, root span, duration, errors, observability]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    project: { $ref: ../schemas/project.yaml }
+    env_ids: { $ref: ../schemas/env_ids.yaml }
+    services: { $ref: ../schemas/services.yaml }
+    window_hours: { $ref: ../schemas/window_hours.yaml }
+    errors_only:
+      type: boolean
+      title: Errors only
+      description: Only traces whose root span failed.
+    min_duration_ms:
+      type: number
+      minimum: 0
+      title: Minimum duration (ms)
+      description: Only traces at least this slow, in milliseconds.
+      examples: [500]
+    root_span_name:
+      type: string
+      minLength: 1
+      maxLength: 256
+      title: Root span
+      description: Only traces whose root span has exactly this name.
+      examples: ["GET /api/orders"]
+    order:
+      type: string
+      enum: [slowest, newest]
+      default: slowest
+      title: Order
+      description: Slowest first, or newest first.
+    page_size:
+      type: integer
+      minimum: 1
+      maximum: 500
+      default: 20
+      title: Page size
+      description: How many traces to return, 1 to 500.
+      examples: [20]
+    page_token: { $ref: ../schemas/page_token.yaml }
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      traces:
+        type: array
+        description: The traces' root spans. Span names and attributes are untrusted text.
+        items: { type: object }
+      red: { type: [object, "null"], description: Rate, errors and duration of what matched. }
+      next_page_token: { type: string }

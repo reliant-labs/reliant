@@ -11,9 +11,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { GtmAttributionChannelSchema, GtmAttributionRowSchema, GtmChannelSchema, GtmItemFormat } from "@/gen/reliant/v1/gtm_pb";
+import { GtmAdPlatform } from "@/gen/reliant/v1/gtm_ads_pb";
+import { GtmAttributionAdSpendSchema, GtmAttributionChannelSchema, GtmAttributionRowSchema, GtmChannelSchema, GtmItemFormat } from "@/gen/reliant/v1/gtm_pb";
 
 import { renderGtm } from "../../shared/__tests__/gtmHarness";
+import { formatMinor } from "../../shared/money";
 import { conversionText, countText, ResultsPanel, rowLabel } from "../Results";
 
 afterEach(() => cleanup());
@@ -53,9 +55,49 @@ describe("ResultsPanel", () => {
     expect(screen.getByTestId("gtm-results-caveat")).toHaveTextContent(`${caveat} 2 small groups are hidden or withheld (fewer than 3).`);
   });
 
+  it("shows the ad spend, the cost per sign-up and each ad's spend", async () => {
+    render({
+      response: {
+        caveat,
+        spendMinor: 12_000n,
+        spendCurrency: "USD",
+        costPerSignupMinor: 4_000n,
+        adSpend: [create(GtmAttributionAdSpendSchema, { itemId: "it-ad", itemTitle: "Search ad", platform: GtmAdPlatform.GOOGLE_ADS, spendMinor: 12_000n, currency: "USD", impressions: 900n, clicks: 40n })],
+        rows: [create(GtmAttributionRowSchema, { utmCampaign: "launch", utmContent: "it-ad", utmSource: "google", itemId: "it-ad", itemTitle: "Search ad", itemFormat: GtmItemFormat.AD, visitorDays: 30n, signups: 3n, spendMinor: 12_000n, currency: "USD" })],
+        channels: [create(GtmAttributionChannelSchema, { utmSource: "google", visitorDays: 30n, signups: 3n, spendMinor: 12_000n })],
+      },
+    });
+    const spend = await screen.findByTestId("gtm-results-ad-spend");
+    expect(spend).toHaveTextContent(`Ad spend: ${formatMinor(12_000n, "USD")}`);
+    expect(spend).toHaveTextContent(`Cost per sign-up: ${formatMinor(4_000n, "USD")}`);
+    const ads = screen.getByRole("table", { name: "Ad spend" });
+    expect(within(within(ads).getByText("Search ad").closest("tr")!).getByText(formatMinor(12_000n, "USD"))).toBeInTheDocument();
+    const byItem = screen.getByRole("table", { name: "By item" });
+    expect(within(byItem).getByRole("columnheader", { name: "Spend" })).toBeInTheDocument();
+    expect(screen.getByTestId("gtm-results-caveat")).toHaveTextContent(caveat);
+  });
+
+  it("leaves out the cost per sign-up when it is 0", async () => {
+    render({ response: { caveat, spendMinor: 500n, spendCurrency: "USD", rows: [], channels: [] } });
+    expect(await screen.findByTestId("gtm-results-ad-spend")).not.toHaveTextContent("Cost per sign-up");
+  });
+
   it("says how tagging starts for a campaign never tagged", async () => {
     render({ response: { notTagged: true } });
     expect(await screen.findByTestId("gtm-results-not-tagged")).toHaveTextContent("None of this campaign's links has been tagged yet.");
+  });
+
+  it("still shows a campaign's ad spend when none of its links is tagged", async () => {
+    render({
+      response: {
+        notTagged: true,
+        spendMinor: 12_000n,
+        spendCurrency: "USD",
+        adSpend: [create(GtmAttributionAdSpendSchema, { itemId: "it-ad", itemTitle: "Search ad", platform: GtmAdPlatform.GOOGLE_ADS, spendMinor: 12_000n, currency: "USD", impressions: 900n, clicks: 40n })],
+      },
+    });
+    expect(await screen.findByTestId("gtm-results-not-tagged")).toBeInTheDocument();
+    expect(screen.getByTestId("gtm-results-ad-spend")).toHaveTextContent("$120.00");
   });
 
   it("says so when nothing came in", async () => {

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // TestGetContextUsage_AgreesWithTheGeneralWalk pins GetContextUsage's one-read
@@ -41,7 +42,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 	}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: parent, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
 	require.NoError(t, err)
 	for i := 1; i <= 4; i++ {
 		tokens := 1000 * i
@@ -62,7 +63,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		ForkAtMessageID: messageIDAtOrdinal(t, ctx, repo, parentCW, 3), CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: uuid.New().String(), ThreadID: child, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: uuid.New().String(), ThreadID: child, CreatedAt: now})
 	require.NoError(t, err)
 
 	for _, tc := range []struct {

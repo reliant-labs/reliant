@@ -53,17 +53,25 @@ import (
 // InsertContextWindow stores a new context window and returns it as stored.
 // It first raises the thread's context_window counter to the window's
 // sequence, so a counter is never behind a window and the thread's next
-// sequence is AllocateContextWindowSequence's to hand out. Run it in a
-// transaction (Repo.CreateContextWindow opens one).
+// sequence is AllocateContextWindowSequence's to hand out. Both writes run in
+// one transaction: the caller's when ctx carries one, else its own.
 func InsertContextWindow(ctx context.Context, db orm.Context, cw *core.ContextWindow) (*core.ContextWindow, error) {
-	if err := raiseCounter(ctx, db, CounterContextWindow, cw.ThreadID, int64(cw.Sequence)); err != nil {
+	var created *core.ContextWindow
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := raiseCounter(ctx, db, CounterContextWindow, cw.ThreadID, int64(cw.Sequence)); err != nil {
+			return err
+		}
+		row := contextWindowToRow(cw)
+		if err := CreateContextWindow(ctx, db, row); err != nil {
+			return fmt.Errorf("failed to create context window: %w", err)
+		}
+		created = contextWindowFromRow(row)
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	row := contextWindowToRow(cw)
-	if err := CreateContextWindow(ctx, db, row); err != nil {
-		return nil, fmt.Errorf("failed to create context window: %w", err)
-	}
-	return contextWindowFromRow(row), nil
+	return created, nil
 }
 
 // GetContextWindow returns the context window; a miss is a wrapped

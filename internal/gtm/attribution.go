@@ -55,6 +55,10 @@ type AttributionRow struct {
 	VisitorDaysHidden bool
 	Signups           int64
 	SignupsHidden     bool
+	// SpendMinor and Currency are an AD item's synced spend over the
+	// window (ads_results.go); 0 and "" for any other row.
+	SpendMinor int64
+	Currency   string
 }
 
 // AttributionChannel is a campaign's results summed per utm_source, over
@@ -66,6 +70,8 @@ type AttributionChannel struct {
 	VisitorDays int64
 	Signups     int64
 	Partial     bool
+	// SpendMinor is its rows' spend.
+	SpendMinor int64
 }
 
 // CampaignAttribution is a campaign's results.
@@ -84,6 +90,15 @@ type CampaignAttribution struct {
 	HiddenGroups int
 	Truncated    bool
 	Caveat       string
+	// SpendMinor and SpendCurrency are the campaign's ads' spend over the
+	// window; 0 and "" with none, or in more than one currency.
+	SpendMinor    int64
+	SpendCurrency string
+	// CostPerSignupMinor is SpendMinor over the signups shown, rounded up;
+	// 0 when there is no spend or signup, or a signup count was withheld.
+	CostPerSignupMinor int64
+	// AdSpend is each AD item's spend over the window.
+	AdSpend []AttributionAdSpend
 }
 
 // GetCampaignAttribution reads what the campaign's tagged links brought.
@@ -113,6 +128,9 @@ func (s *service) GetCampaignAttribution(ctx context.Context, actor Actor, in Ge
 	}
 	if len(keys) == 0 {
 		out.NotTagged = true
+		if err := s.addAdSpend(ctx, actor.OrgID, in.CampaignID, from, to, &out); err != nil {
+			return CampaignAttribution{}, err
+		}
 		return out, nil
 	}
 	res, err := s.ReadProductAnalytics(ctx, actor, AnalyticsQuery{
@@ -168,6 +186,9 @@ func (s *service) GetCampaignAttribution(ctx context.Context, actor Actor, in Ge
 		}
 		return a.UTMSource < b.UTMSource
 	})
+	if err := s.addAdSpend(ctx, actor.OrgID, in.CampaignID, out.From, out.To, &out); err != nil {
+		return CampaignAttribution{}, err
+	}
 	return out, nil
 }
 

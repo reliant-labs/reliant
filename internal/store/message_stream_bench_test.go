@@ -40,7 +40,7 @@ func seedBenchChat(tb testing.TB, env *storetest.Env, chatID string) string {
 	if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now}); err != nil {
 		tb.Fatalf("seed thread %s: %v", chatID, err)
 	}
-	cw, err := env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: "cw-" + chatID, ThreadID: chatID, CreatedAt: now})
+	cw, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: "cw-" + chatID, ThreadID: chatID, CreatedAt: now})
 	if err != nil {
 		tb.Fatalf("seed context window %s: %v", chatID, err)
 	}

@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -83,7 +84,7 @@ func (e *env) newRun(userID string) string {
 	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
-	require.NoError(e.t, e.repo.CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active(), CreatedAt: now, OwnerUserID: &owner}))
+	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active(), CreatedAt: now, OwnerUserID: &owner}))
 	return chatID
 }
 
@@ -357,7 +358,7 @@ func (e *env) trigger(userID, integration string, connID *string) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "proj-" + uuid.NewString()
-	require.NoError(e.t, e.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: e.t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(e.t, rowreads.Of(e.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: e.t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	cfg, err := json.Marshal(core.IntegrationConfig{Integration: integration, Events: []string{"x"}})
 	require.NoError(e.t, err)
 	id := "trg-" + uuid.NewString()

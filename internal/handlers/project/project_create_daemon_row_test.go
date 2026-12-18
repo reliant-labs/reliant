@@ -87,7 +87,7 @@ func TestCreateProjectRecordsProjectDaemonRow_ConnectedDaemon(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	rows, err := repo.ListProjectDaemonsForProject(ctx, resp.Msg.Project.Id)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, resp.Msg.Project.Id)
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "connected daemon must get a project_daemons row at creation")
 	assert.Equal(t, "daemon-abc", rows[0].DaemonID)
@@ -117,7 +117,7 @@ func TestCreateProjectSkipsProjectDaemonRow_PendingDaemon(t *testing.T) {
 	require.NoError(t, err, "creation must still succeed when the daemon is pending")
 	require.Positive(t, router.enqueued, "mkdir should be enqueued for the pending daemon")
 
-	rows, err := repo.ListProjectDaemonsForProject(ctx, resp.Msg.Project.Id)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, resp.Msg.Project.Id)
 	require.NoError(t, err)
 	assert.Empty(t, rows, "pending daemon must NOT get a project_daemons row (reconcile heals it)")
 }

@@ -93,7 +93,7 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 
 	userID := "greenfield-user"
 	projectID := "greenfield-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Greenfield", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -112,7 +112,7 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 		ChatID:   chatID,
 	})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID,
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build me a landing page", &chatID, nil, nil)
 	require.NoError(t, err)
 

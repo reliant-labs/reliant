@@ -43,13 +43,13 @@ func TestCreateProjectNoCheckout(t *testing.T) {
 	assert.Empty(t, router.unpinned, "no machine is asked anything")
 	router.mu.Unlock()
 
-	stored, err := repo.GetProjectByPathAndUser(ctx, p.GetPath(), userID)
+	stored, err := rowreads.Of(repo).GetProjectByPathAndUser(ctx, p.GetPath(), userID)
 	require.NoError(t, err)
 	assert.True(t, stored.NoCheckout, "read back from the row")
-	mains, err := repo.ListMainWorktreesForUser(ctx, userID, []string{p.GetId()})
+	mains, err := rowreads.Of(repo).ListMainWorktreesForUser(ctx, userID, []string{p.GetId()})
 	require.NoError(t, err)
 	require.Len(t, mains, 1, "the main worktree a no-machine chat binds to")
-	daemons, err := repo.ListProjectDaemonsForProject(ctx, p.GetId())
+	daemons, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.GetId())
 	require.NoError(t, err)
 	assert.Empty(t, daemons, "on no machine")
 
@@ -96,7 +96,7 @@ func TestNoCheckoutRefusesInstallation(t *testing.T) {
 				_, err = s.MarkProjectInstalled(ctx, connect.NewRequest(&reliantv1.MarkProjectInstalledRequest{ProjectId: id, DaemonId: "daemon-1", Path: "/tmp/project"}))
 			}
 			require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(svcerr.ToConnect(err)))
-			checkouts, err := repo.ListProjectDaemonsForProject(ctx, id)
+			checkouts, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, id)
 			require.NoError(t, err)
 			assert.Empty(t, checkouts)
 		})

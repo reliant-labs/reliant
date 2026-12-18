@@ -20,6 +20,7 @@ import (
 type RepoWithChats struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Workflows
 	catalogreads.Catalog
 	rowreads.MessageWrites
 }
@@ -27,7 +28,7 @@ type RepoWithChats struct {
 // WithChats wraps repo for a caller that builds a tool's role itself.
 func WithChats(repo *db.Repo) RepoWithChats {
 	rows := rowreads.WithRepo(repo)
-	return RepoWithChats{Repo: repo, Reads: rows.Reads, Catalog: rows.Catalog, MessageWrites: rows.MessageWrites}
+	return RepoWithChats{Repo: repo, Reads: rows.Reads, Workflows: rows.Workflows, Catalog: rows.Catalog, MessageWrites: rows.MessageWrites}
 }
 
 // GetChat reads the chat id with its computed state.

@@ -45,7 +45,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -142,7 +142,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
