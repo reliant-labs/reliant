@@ -309,6 +309,13 @@ function BriefDelivery({
 }
 
 function BriefTimeFields({ value, onChange, disabled }: { value: BriefTime; onChange: (next: BriefTime) => void; disabled?: boolean }) {
+  // The time is saved when the field is left, not on every keystroke of a half-typed time.
+  const [time, setTime] = useState(value.time);
+  const [shown, setShown] = useState(value.time);
+  if (shown !== value.time) {
+    setShown(value.time);
+    setTime(value.time);
+  }
   const zones = useMemo<ComboboxOption[]>(() => {
     const options = zoneOptions().map((z) => ({ value: z.zone, label: z.label, keywords: [z.zone] }));
     return options.some((o) => o.value === value.timezone) ? options : [{ value: value.timezone, label: value.timezone }, ...options];
@@ -319,9 +326,10 @@ function BriefTimeFields({ value, onChange, disabled }: { value: BriefTime; onCh
         <span className="block font-medium">Time</span>
         <input
           type="time"
-          value={value.time}
+          value={time}
           disabled={disabled}
-          onChange={(e) => e.target.value && onChange({ ...value, time: e.target.value })}
+          onChange={(e) => setTime(e.target.value)}
+          onBlur={() => time && time !== value.time && onChange({ ...value, time })}
           className={settingSelectClass}
         />
       </label>

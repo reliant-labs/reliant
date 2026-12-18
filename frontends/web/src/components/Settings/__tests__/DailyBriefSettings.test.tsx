@@ -152,6 +152,8 @@ describe("DailyBriefSettings", () => {
     const time = screen.getByLabelText("Time");
     expect(time).toHaveValue("07:30");
     fireEvent.change(time, { target: { value: "09:15" } });
+    expect(state.update).not.toHaveBeenCalled();
+    fireEvent.blur(time);
 
     await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1));
     const { id, input } = state.update.mock.calls[0][0] as { id: string; input: TriggerDefinitionInput };
