@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -139,7 +140,7 @@ func TestAccountRouting_RealWiring_FailsOverToTheSecondAccountWithANotice(t *tes
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: chatID + ":" + chatID + ":0", ThreadID: chatID})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
 	require.NoError(t, err)
 	applied, err := db.TestAccounts(t, repo).SetThreadAssignment(ctx, core.Assignment{ThreadID: chatID, Provider: "claude", AccountID: alice.ID, AssignedAt: time.Now(), Reason: "initial"}, "")
 	require.NoError(t, err)

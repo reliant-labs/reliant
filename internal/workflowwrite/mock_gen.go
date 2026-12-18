@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=7064ccb870afd09ef64ad3bf7e73965bdb09384ad46f6a682b7bada1b53642db
+// forge:hash=95a87d5425b6a052ef26abcee3f4b6120cdbda89cbe92a450fd090b963a577f2
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,11 +28,12 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	CreateWorkflowFunc              func(context.Context, *core.Workflow) error
-	AbandonFailedWorkflowStartFunc  func(context.Context, string) (bool, error)
-	PauseRunningWorkflowsByChatFunc func(context.Context, string) error
-	ResumeWorkflowsByChatFunc       func(context.Context, string) error
-	CancelStoppedSpawnFunc          func(context.Context, string) (bool, error)
+	CreateWorkflowFunc               func(context.Context, *core.Workflow) error
+	AbandonFailedWorkflowStartFunc   func(context.Context, string) (bool, error)
+	PauseRunningWorkflowsByChatFunc  func(context.Context, string) error
+	ResumeWorkflowsByChatFunc        func(context.Context, string) error
+	CompareAndSwapWorkflowStatusFunc func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
+	CancelStoppedSpawnFunc           func(context.Context, string) (bool, error)
 }
 
 // CreateWorkflow records the call and delegates to CreateWorkflowFunc when set.
@@ -69,6 +70,15 @@ func (m *MockService) ResumeWorkflowsByChat(ctx context.Context, chatID string) 
 		return m.ResumeWorkflowsByChatFunc(ctx, chatID)
 	}
 	return contractkit.MockNotSet("MockService", "ResumeWorkflowsByChat")
+}
+
+// CompareAndSwapWorkflowStatus records the call and delegates to CompareAndSwapWorkflowStatusFunc when set.
+func (m *MockService) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus core.WorkflowStatus, expectedStatus core.WorkflowStatus) (bool, error) {
+	m.Recorder.Record("CompareAndSwapWorkflowStatus", ctx, id, newStatus, expectedStatus)
+	if m.CompareAndSwapWorkflowStatusFunc != nil {
+		return m.CompareAndSwapWorkflowStatusFunc(ctx, id, newStatus, expectedStatus)
+	}
+	return false, contractkit.MockNotSet("MockService", "CompareAndSwapWorkflowStatus")
 }
 
 // CancelStoppedSpawn records the call and delegates to CancelStoppedSpawnFunc when set.
@@ -160,6 +170,30 @@ func (m *MockService) ResumeWorkflowsByChatCalls() []MockServiceResumeWorkflowsB
 	return out
 }
 
+// MockServiceCompareAndSwapWorkflowStatusCall is one recorded call of MockService.CompareAndSwapWorkflowStatus, one
+// field per parameter.
+type MockServiceCompareAndSwapWorkflowStatusCall struct {
+	Ctx            context.Context
+	ID             string
+	NewStatus      core.WorkflowStatus
+	ExpectedStatus core.WorkflowStatus
+}
+
+// CompareAndSwapWorkflowStatusCalls returns every recorded CompareAndSwapWorkflowStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CompareAndSwapWorkflowStatus").
+func (m *MockService) CompareAndSwapWorkflowStatusCalls() []MockServiceCompareAndSwapWorkflowStatusCall {
+	var out []MockServiceCompareAndSwapWorkflowStatusCall
+	for _, c := range m.Recorder.Calls("CompareAndSwapWorkflowStatus") {
+		var r MockServiceCompareAndSwapWorkflowStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.NewStatus, _ = c.Args[2].(core.WorkflowStatus)
+		r.ExpectedStatus, _ = c.Args[3].(core.WorkflowStatus)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceCancelStoppedSpawnCall is one recorded call of MockService.CancelStoppedSpawn, one
 // field per parameter.
 type MockServiceCancelStoppedSpawnCall struct {
@@ -233,7 +267,7 @@ func (m *MockTx) RunTxCalls() []MockTxRunTxCall {
 var _ Tx = (*MockTx)(nil)
 
 // forge:section MockWorkflows
-// forge:hash=99f71e08b84c80a8ed7378d0a025780a41d544a6375abc59426013c07a5f6ef3
+// forge:hash=24b9dabc2757908c28011b907474ab8c89e5653a0eff007b2836ff995b094bba
 
 // MockWorkflows is a test mock for the Workflows interface.
 //
@@ -244,11 +278,12 @@ var _ Tx = (*MockTx)(nil)
 // canonical "MockWorkflows.<Method>Func not set" error.
 type MockWorkflows struct {
 	contractkit.Recorder
-	InsertWorkflowIfAbsentFunc      func(context.Context, *core.Workflow) error
-	LoadWorkflowFunc                func(context.Context, string) (*core.Workflow, error)
-	AbandonFailedWorkflowStartFunc  func(context.Context, string) (bool, error)
-	PauseRunningWorkflowsByChatFunc func(context.Context, string) error
-	ResumeWorkflowsByChatFunc       func(context.Context, string) error
+	InsertWorkflowIfAbsentFunc       func(context.Context, *core.Workflow) error
+	LoadWorkflowFunc                 func(context.Context, string) (*core.Workflow, error)
+	AbandonFailedWorkflowStartFunc   func(context.Context, string) (bool, error)
+	CompareAndSwapWorkflowStatusFunc func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
+	PauseRunningWorkflowsByChatFunc  func(context.Context, string) error
+	ResumeWorkflowsByChatFunc        func(context.Context, string) error
 }
 
 // InsertWorkflowIfAbsent records the call and delegates to InsertWorkflowIfAbsentFunc when set.
@@ -276,6 +311,15 @@ func (m *MockWorkflows) AbandonFailedWorkflowStart(ctx context.Context, id strin
 		return m.AbandonFailedWorkflowStartFunc(ctx, id)
 	}
 	return false, contractkit.MockNotSet("MockWorkflows", "AbandonFailedWorkflowStart")
+}
+
+// CompareAndSwapWorkflowStatus records the call and delegates to CompareAndSwapWorkflowStatusFunc when set.
+func (m *MockWorkflows) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus core.WorkflowStatus, expected core.WorkflowStatus) (bool, error) {
+	m.Recorder.Record("CompareAndSwapWorkflowStatus", ctx, id, newStatus, expected)
+	if m.CompareAndSwapWorkflowStatusFunc != nil {
+		return m.CompareAndSwapWorkflowStatusFunc(ctx, id, newStatus, expected)
+	}
+	return false, contractkit.MockNotSet("MockWorkflows", "CompareAndSwapWorkflowStatus")
 }
 
 // PauseRunningWorkflowsByChat records the call and delegates to PauseRunningWorkflowsByChatFunc when set.
@@ -351,6 +395,30 @@ func (m *MockWorkflows) AbandonFailedWorkflowStartCalls() []MockWorkflowsAbandon
 		var r MockWorkflowsAbandonFailedWorkflowStartCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowsCompareAndSwapWorkflowStatusCall is one recorded call of MockWorkflows.CompareAndSwapWorkflowStatus, one
+// field per parameter.
+type MockWorkflowsCompareAndSwapWorkflowStatusCall struct {
+	Ctx       context.Context
+	ID        string
+	NewStatus core.WorkflowStatus
+	Expected  core.WorkflowStatus
+}
+
+// CompareAndSwapWorkflowStatusCalls returns every recorded CompareAndSwapWorkflowStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CompareAndSwapWorkflowStatus").
+func (m *MockWorkflows) CompareAndSwapWorkflowStatusCalls() []MockWorkflowsCompareAndSwapWorkflowStatusCall {
+	var out []MockWorkflowsCompareAndSwapWorkflowStatusCall
+	for _, c := range m.Recorder.Calls("CompareAndSwapWorkflowStatus") {
+		var r MockWorkflowsCompareAndSwapWorkflowStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.NewStatus, _ = c.Args[2].(core.WorkflowStatus)
+		r.Expected, _ = c.Args[3].(core.WorkflowStatus)
 		out = append(out, r)
 	}
 	return out
@@ -447,7 +515,7 @@ func (m *MockActivity) EmitChatActivityIfChangedCalls() []MockActivityEmitChatAc
 var _ Activity = (*MockActivity)(nil)
 
 // forge:section MockStatuses
-// forge:hash=61caa7f4d55501464d231987076cd5b7c463a99114015c3c7d7035d637fe7f50
+// forge:hash=67f008e718b1d7c9442e7f125ebf53380c73cff8f70dbbef6e09bedd52158fdb
 
 // MockStatuses is a test mock for the Statuses interface.
 //
@@ -458,18 +526,8 @@ var _ Activity = (*MockActivity)(nil)
 // canonical "MockStatuses.<Method>Func not set" error.
 type MockStatuses struct {
 	contractkit.Recorder
-	CompareAndSwapWorkflowStatusFunc         func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
 	CascadeTerminalStatusToDescendantsFunc   func(context.Context, string, core.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtreeFunc func(context.Context, string, core.WorkflowStopReason) error
-}
-
-// CompareAndSwapWorkflowStatus records the call and delegates to CompareAndSwapWorkflowStatusFunc when set.
-func (m *MockStatuses) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus core.WorkflowStatus, expectedStatus core.WorkflowStatus) (bool, error) {
-	m.Recorder.Record("CompareAndSwapWorkflowStatus", ctx, id, newStatus, expectedStatus)
-	if m.CompareAndSwapWorkflowStatusFunc != nil {
-		return m.CompareAndSwapWorkflowStatusFunc(ctx, id, newStatus, expectedStatus)
-	}
-	return false, contractkit.MockNotSet("MockStatuses", "CompareAndSwapWorkflowStatus")
 }
 
 // CascadeTerminalStatusToDescendants records the call and delegates to CascadeTerminalStatusToDescendantsFunc when set.
@@ -488,30 +546,6 @@ func (m *MockStatuses) CascadeTerminalStatusToThreadSubtree(ctx context.Context,
 		return m.CascadeTerminalStatusToThreadSubtreeFunc(ctx, workflowID, reason)
 	}
 	return contractkit.MockNotSet("MockStatuses", "CascadeTerminalStatusToThreadSubtree")
-}
-
-// MockStatusesCompareAndSwapWorkflowStatusCall is one recorded call of MockStatuses.CompareAndSwapWorkflowStatus, one
-// field per parameter.
-type MockStatusesCompareAndSwapWorkflowStatusCall struct {
-	Ctx            context.Context
-	ID             string
-	NewStatus      core.WorkflowStatus
-	ExpectedStatus core.WorkflowStatus
-}
-
-// CompareAndSwapWorkflowStatusCalls returns every recorded CompareAndSwapWorkflowStatus call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CompareAndSwapWorkflowStatus").
-func (m *MockStatuses) CompareAndSwapWorkflowStatusCalls() []MockStatusesCompareAndSwapWorkflowStatusCall {
-	var out []MockStatusesCompareAndSwapWorkflowStatusCall
-	for _, c := range m.Recorder.Calls("CompareAndSwapWorkflowStatus") {
-		var r MockStatusesCompareAndSwapWorkflowStatusCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.NewStatus, _ = c.Args[2].(core.WorkflowStatus)
-		r.ExpectedStatus, _ = c.Args[3].(core.WorkflowStatus)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockStatusesCascadeTerminalStatusToDescendantsCall is one recorded call of MockStatuses.CascadeTerminalStatusToDescendants, one

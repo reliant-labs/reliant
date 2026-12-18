@@ -11,7 +11,8 @@
 // excluded from ambient memory, under the run's namespace policy
 // (internal/memory/mempolicy). The daily brief's consolidation step reaches
 // it through the memory server actions (consolidate.go, actions.go); the RPC
-// and the agent tools bind to the rest.
+// and the agent tools bind to the rest. There is no feature gate: memory is
+// on for everyone.
 //
 // Access control lives in ScopeFor, the only constructor of a ReadScope, and
 // in the one SQL predicate the store applies it with: no caller can read
@@ -351,7 +352,7 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 		actor: actor, chatID: req.ChatID, projectID: req.ProjectID, scope: req.Scope, namespace: ns, kind: req.Kind,
 		repoKey: req.RepoKey, subject: subject, body: body, tags: req.Tags, citations: req.Citations,
 		byPerson: req.ByPerson, source: source, untrusted: req.Untrusted, validFrom: req.ValidFrom, validTo: req.ValidTo,
-		expiresAt: req.ExpiresAt, idempotencyKey: req.IdempotencyKey,
+		expiresAt: req.ExpiresAt, neverExpires: req.neverExpires, idempotencyKey: req.IdempotencyKey,
 	})
 	if err != nil {
 		return nil, err
@@ -451,6 +452,7 @@ type writeInput struct {
 	untrusted                bool
 	validFrom, validTo       *time.Time
 	expiresAt                *time.Time
+	neverExpires             bool
 	idempotencyKey           string
 	// keep* carry an existing fact's identity through a move.
 	keepAuthor   AuthorKind
@@ -540,7 +542,7 @@ func (s *service) newWrite(ctx context.Context, scope ReadScope, in writeInput) 
 	case in.untrusted:
 		e := now.Add(UntrustedFactTTL)
 		it.ExpiresAt = &e
-	case author != AuthorUser:
+	case author != AuthorUser && !in.neverExpires:
 		e := now.Add(AgentFactTTL)
 		it.ExpiresAt = &e
 	}
@@ -930,7 +932,7 @@ func (r *reviser) move(ctx context.Context, m *store.MemoryItem, ns string) (*st
 	w, err := r.s.newWrite(ctx, r.all, writeInput{
 		actor: r.actor, namespace: ns, kind: Kind(m.Kind), subject: m.Subject, body: m.Body, tags: m.Tags,
 		byPerson: false, source: r.source, untrusted: m.UntrustedSource, validFrom: m.ValidFrom, validTo: m.ValidTo,
-		expiresAt: m.ExpiresAt, keepAuthor: AuthorKind(m.AuthorKind), keepApproved: m, keepScope: m,
+		expiresAt: m.ExpiresAt, neverExpires: m.ExpiresAt == nil, keepAuthor: AuthorKind(m.AuthorKind), keepApproved: m, keepScope: m,
 	})
 	if err != nil {
 		return nil, err

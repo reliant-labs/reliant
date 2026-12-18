@@ -4,7 +4,7 @@ description: >-
   snoozed review request is hidden until its snooze ends, while an expired snooze no longer hides the failed run;
   a dismissed email stays hidden while its fingerprint is unchanged, but a dismissed pull request is back because
   its head moved (it is red at a new commit), and the last brief's note says it changed. A run waiting on the
-  person that the last brief showed is gone, so it counts as resolved; a chat started for the waiting run is
+  person that the last brief showed is absent from the bounded list, so no resolution is claimed; a chat started for the waiting run is
   named. The memory review is built from memory's own items, never by the model. After delivery the dated note
   is written, the review is marked shown, the chat is learned from (the model's invented decision kind is
   dropped) and the batch is applied.
@@ -126,7 +126,7 @@ expect:
   not_reached: [qa, qa_remember, act_remember]
   node_outputs:
     memory: {status: ok, since: "2026-12-15T08:00:05Z"}
-    facts: {resolved: ["run:r-gone"], hidden: {snoozed: 1, dismissed: 1}}
+    facts: {resolved: [], hidden: {snoozed: 1, dismissed: 1}}
     order:
       keys: ["run:r-wait", "pr:acme/app#7", "run:r-fail"]
   messages:
@@ -140,8 +140,8 @@ expect:
         - "**🧠 Memory review** (3): 3 unused"
         - "- unused: \"Prefers tabs\" — not used in 63 days"
         - "And 2 more. Keep, retire or edit each in Settings → Memory → Review"
-        - "Since the last brief: 1 resolved · 1 snoozed · 1 dismissed"
-      content_not_contains: ["Rate limit the search API", "Contract renewal"]
+        - "Since the last brief: 1 snoozed · 1 dismissed"
+      content_not_contains: ["Rate limit the search API", "Contract renewal", "resolved"]
     save_facts:
       count: 1
       content_contains: ["\"fp\":\"red-3f2a1c0d9e8b\"", "\"memory\":\"ok\"", "\"since_last_brief\":\"changed\""]

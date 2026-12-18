@@ -161,6 +161,38 @@ func TestDailyBrief_SnoozeIsPersistedAsARoutineFactWithExpiry(t *testing.T) {
 	assert.NotContains(t, less, "expires_at", "a preference stays until the person removes it")
 }
 
+func TestDailyBrief_ResolutionRequiresCheckedCoverage(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	prs := make([]any, 0, 11)
+	for n := 1; n <= 11; n++ {
+		prs = append(prs, map[string]any{"is_pull_request": true, "repository_url": "https://api.github.com/repos/a/b", "number": n})
+	}
+	nodes := map[string]any{"prs_mine": map[string]any{"data": map[string]any{"items": prs}}}
+	checked := briefEvalRun(t, mapAt(t, nodeByID(t, doc, "lists"), "outputs")["prs"].(string), nodes).([]any)
+	require.Len(t, checked, 10)
+	nodes["lists"] = map[string]any{"prs": checked}
+	nodes["parts"] = map[string]any{"work": []any{}, "prs": []any{}, "email": []any{}}
+	nodes["sources"] = map[string]any{"status": map[string]any{"github": "ok", "work": "ok"}}
+	nodes["memory"] = map[string]any{"prev": map[string]any{"entries": []any{
+		map[string]any{"key": "pr:a/b#11", "fp": "red-still-failing"},
+		map[string]any{"key": "run:outside-bound", "fp": "waiting"},
+		map[string]any{"key": "pr:a/b#1", "fp": "red-fixed"},
+		map[string]any{"key": "pr:a/b#2", "fp": "dirty-fixed"},
+		map[string]any{"key": "pr:a/b#3", "fp": "red-unchecked"},
+		map[string]any{"key": "pr:a/b#4", "fp": "dirty-unknown"},
+	}}}
+	nodes["pr_checks"] = map[string]any{"_results": map[string]any{
+		"a/b#1": map[string]any{"ok": true, "checks_ok": true, "state": "clean", "failed": []any{}},
+		"a/b#2": map[string]any{"ok": true, "checks_ok": true, "state": "clean", "failed": []any{}},
+		"a/b#3": map[string]any{"ok": true, "checks_ok": false, "state": "clean", "failed": []any{}},
+		"a/b#4": map[string]any{"ok": true, "checks_ok": true, "state": "unknown", "failed": []any{}},
+	}}
+	got := briefEvalRun(t, mapAt(t, nodeByID(t, doc, "facts"), "outputs")["resolved"].(string), nodes)
+	assert.Equal(t, []any{"pr:a/b#1", "pr:a/b#2"}, got,
+		"neither a still-red eleventh PR nor an absent run is resolved by an ok source status")
+}
+
 // The brief reads its routine facts back: a snooze hides its item only until
 // it expires, and the last brief's note gives "since" and what it showed.
 func TestDailyBrief_RoutineFactsAreReadWithTheirExpiry(t *testing.T) {

@@ -513,9 +513,9 @@ nodes:
            cel.bind(ranked, all.filter(f, f.tier == 'A') + all.filter(f, f.tier == 'B') + all.filter(f, f.tier == 'C'),
              ranked.slice(0, math.least(math.greatest(40, size(all.filter(f, f.tier == 'A'))), size(ranked)))))))))) }}
       calendar: "{{ nodes.parts.calendar }}"
-      # What the routine facts hid, and what the last brief showed that is gone: only a state that ends when it
-      # is dealt with counts as resolved (a red or conflicting pull request, a run waiting), and only from a
-      # source read today; a failed run or an email ages out instead.
+      # What the routine facts hid, and what the last brief showed that is now checked healthy.
+      # Absence from a bounded PR or run list is not proof of resolution. Only PRs whose
+      # details and checks were read successfully can resolve; absent runs make no claim.
       hidden: >-
         {{ cel.bind(all, nodes.parts.work + nodes.parts.prs + nodes.parts.email,
            cel.bind(snoozed, nodes.?memory.?snoozed.orValue([]).map(x, x.key),
@@ -525,11 +525,14 @@ nodes:
            }))) }}
       resolved: >-
         {{ cel.bind(open, (nodes.parts.work + nodes.parts.prs + nodes.parts.email).map(f, f.key),
-           cel.bind(st, nodes.sources.status,
+           cel.bind(res, nodes.?pr_checks.?_results.orValue({}),
+           cel.bind(checked, nodes.lists.prs.filter(p, cel.bind(k, p.repo + '#' + string(p.number),
+               k in res && res[k].?ok.orValue(false) == true && res[k].?checks_ok.orValue(false) == true
+               && res[k].?state.orValue('') in ['clean', 'unstable', 'has_hooks', 'blocked', 'behind']
+               && size(res[k].?failed.orValue([])) == 0)).map(p, 'pr:' + p.repo + '#' + string(p.number)),
            nodes.?memory.?prev.?entries.orValue([])
-             .filter(e, !(e.key in open) && (e.fp.startsWith('red-') || e.fp.startsWith('dirty-') || e.fp in ['needs-input', 'waiting'])
-               && ((e.key.startsWith('pr:') && st.github == 'ok') || (e.key.startsWith('run:') && st.work == 'ok')))
-             .map(e, e.key))) }}
+             .filter(e, !(e.key in open) && e.key in checked && (e.fp.startsWith('red-') || e.fp.startsWith('dirty-')))
+             .map(e, e.key)))) }}
 
   # THE ONLY MODEL CALL THAT READS THE GATHERED TEXT. It has no tools (only its response tool), no ambient
   # memory and no skills, in a thread of its own: the facts reach it as JSON between brief_facts tags, every
