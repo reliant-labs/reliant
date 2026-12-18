@@ -1672,6 +1672,20 @@ message DeployPromoteRefusal {
   // target fails, one sentence each in `detail`. Lower or lift the floor
   // (an audited act with a reason), or roll forward; waiting fixes nothing.
   repeated DeployRollbackFloor floors = 9;
+
+  // For `vuln_gate_unscanned`: true when WAITING can change the answer — every
+  // artifact the gate could not judge has an SBOM whose scan is queued or
+  // running (the vuln_scan worker starts one within seconds of the upload),
+  // so the same promote, retried once the scans land, is judged on findings.
+  // False when any artifact has no SBOM, its newest scan failed, or the
+  // findings come from a vulnerability database older than five days: the
+  // same promote would be refused again, so a caller must not wait for it.
+  //
+  // The reason stays `vuln_gate_unscanned` either way (one vocabulary with
+  // forge's own gate); this is the bit that tells the two apart without
+  // reading `detail`. Unset on every other reason, and from a control plane
+  // older than the field, which reads as "do not wait".
+  bool vuln_scan_pending = 10;
 }
 
 // DeployPromotion is one entry in the append-only ledger: this environment ran
@@ -2604,6 +2618,13 @@ message DeployLiveEnvironment {
   // How the bundle's trees stand against the current promotion, counted.
   // Unset when no tree has been observed, which is not "all healthy".
   DeployTreeHealth tree_health = 13;
+
+  // The environments this one's releases come through first: its declared
+  // shape's `delivery_policy.health_gate.after`, whatever the gate's mode (an
+  // `off` gate still declares the order). Empty when the environment declares
+  // none, or has no declared shape. A client orders the environments it lists
+  // by it (the release pipeline) and never infers one from names.
+  repeated string pipeline_after = 14;
 }
 
 // DeployBundleSummary identifies a bundle without carrying it: the fields a

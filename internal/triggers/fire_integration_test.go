@@ -26,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -172,7 +173,7 @@ func newFireFixture(t *testing.T, mutate func(*core.Trigger, *core.ScheduleConfi
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	trigger := testTrigger(t, func(tr *core.Trigger, cfg *core.ScheduleConfig) {
 		tr.UserID = userID
@@ -189,7 +190,7 @@ func newFireFixture(t *testing.T, mutate func(*core.Trigger, *core.ScheduleConfi
 	require.NoError(t, triggertest.Create(ctx, repo, trigger))
 
 	starter := &flakyStarter{}
-	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
+	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Messages: messagewrite.Over(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
 	return &fireFixture{repo: repo, starter: starter, firer: NewFirer(NewStores(repo), launcher), trigger: trigger}
 }
 
@@ -211,7 +212,7 @@ func (f *fireFixture) rootStatus(t *testing.T, chatID string) core.WorkflowStatu
 // root is the chat's root workflow row, failed-start stamp included.
 func (f *fireFixture) root(t *testing.T, chatID string) *core.Workflow {
 	t.Helper()
-	roots, err := f.repo.ListRootWorkflows(context.Background(), chatID)
+	roots, err := rowreads.WorkflowsOf(f.repo).ListRootWorkflows(context.Background(), chatID)
 	require.NoError(t, err)
 	require.NotEmpty(t, roots, "chat %s has no root workflow", chatID)
 	return roots[0]

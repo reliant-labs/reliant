@@ -874,6 +874,9 @@ func (c *CodexClient) StreamResponse(ctx context.Context, prompts []string, mess
 
 		currentContent := ""
 		toolCallsByID := make(map[string]*message.ToolCall)
+		// Tool names by item id, from output_item.added: the arguments-done
+		// event carries no name (see responseswire.FunctionCallNames).
+		toolNames := make(responseswire.FunctionCallNames)
 		var finalResp *responses.Response
 		// Assistant messages as output_item.done delivered them, for
 		// responseswire.PrematureStop when the terminal output is empty.
@@ -894,6 +897,7 @@ func (c *CodexClient) StreamResponse(ctx context.Context, prompts []string, mess
 				if reasoning := v.Item.AsReasoning(); reasoning.Type == "reasoning" {
 					eventChan <- llm.DriverEvent{Type: llm.EventThinkingStart}
 				}
+				toolNames.Observe(v.Item)
 
 			case responses.ResponseOutputItemDoneEvent:
 				// Detect reasoning item completion
@@ -967,7 +971,9 @@ func (c *CodexClient) StreamResponse(ctx context.Context, prompts []string, mess
 					// keyed by the item id it opened under (see DroppedToolCalls).
 					eventChan <- llm.DriverEvent{Type: llm.EventToolUseStart, ToolCall: &message.ToolCall{ID: itemID, Type: "function"}}
 				}
-				tc.Name = v.Name
+				if name := toolNames.ArgumentsDoneName(v); name != "" {
+					tc.Name = name
+				}
 				tc.Input = v.Arguments
 
 			case responses.ResponseCompletedEvent:

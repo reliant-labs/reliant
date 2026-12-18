@@ -29,7 +29,7 @@ func TestReconcileProjectDaemonsUpsertsOnlyExistingPaths(t *testing.T) {
 	ctx := context.Background()
 	const userID = "reconcile-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	now := time.Now().UTC()
 	// present1: exists, no remote yet -> should upsert + backfill remote.
@@ -99,7 +99,7 @@ func TestReconcileProjectDaemonsSkipsRemoteBackfillOnCollision(t *testing.T) {
 	ctx := context.Background()
 	const userID = "collision-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	now := time.Now().UTC()
 	sharedRemote := "https://github.com/acme/shared.git"
@@ -147,7 +147,7 @@ func TestReconcileProjectDaemonsNeverOverwritesTheMachinesRecord(t *testing.T) {
 	ctx := context.Background()
 	const userID = "reconcile-record-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	now := time.Now().UTC()
 	project := func(name string) *db.Project {
 		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
@@ -188,7 +188,7 @@ func TestReconcileHandsACheckoutAnEarlierRestoreFailedBackToTheRestore(t *testin
 	ctx := context.Background()
 	const userID = "reconcile-restore-retry-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	now := time.Now().UTC()
 	project := func(name string) *db.Project {
 		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
@@ -238,7 +238,7 @@ func TestReconcileSettlesAStaleInstallFromItsOwnPath(t *testing.T) {
 	ctx := context.Background()
 	const userID = "reconcile-stale-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	now := time.Now().UTC()
 	project := func(name string) *db.Project {
 		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name,
@@ -306,9 +306,9 @@ func TestReconcileTimesAStuckCloneFromTheConnectThatLetItStart(t *testing.T) {
 	const userID = "reconcile-asleep-user"
 	asleep, awake := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{asleep, awake} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: awake, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{DaemonID: awake, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 	now := time.Now().UTC()
 	p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "queued",
 		Path: "/home/workspace/projects/queued-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
@@ -380,7 +380,7 @@ func TestReconcileWatchesTheCheckoutsItRecords(t *testing.T) {
 	ctx := context.Background()
 	const userID = "reconcile-watch-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	now := time.Now().UTC()
 	known := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "known", Path: "/tmp/known-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	fresh := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "fresh", Path: "/tmp/fresh-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}

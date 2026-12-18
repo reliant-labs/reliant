@@ -38,13 +38,13 @@ func TestDaemonAttachmentUpgrade(t *testing.T) {
 
 	attach := func() {
 		t.Helper()
-		if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound}); err != nil {
+		if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound}); err != nil {
 			t.Fatalf("UpsertDaemonAttachment: %v", err)
 		}
 	}
 	readFresh := func() DaemonUpgrade {
 		t.Helper()
-		fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+		fresh, err := listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 		if err != nil || len(fresh) != 1 {
 			t.Fatalf("ListFreshDaemonAttachmentsForUser = %d rows, %v; want 1", len(fresh), err)
 		}
@@ -52,7 +52,7 @@ func TestDaemonAttachmentUpgrade(t *testing.T) {
 	}
 	readAll := func() DaemonUpgrade {
 		t.Helper()
-		all, err := repo.ListAllDaemonAttachments(ctx)
+		all, err := listAllDaemonAttachments(ctx, repo)
 		if err != nil {
 			t.Fatalf("ListAllDaemonAttachments: %v", err)
 		}

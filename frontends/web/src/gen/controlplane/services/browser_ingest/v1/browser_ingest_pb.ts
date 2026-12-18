@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/browser_ingest/v1/browser_ingest.proto.
  */
 export const file_services_browser_ingest_v1_browser_ingest: GenFile = /*@__PURE__*/
-  fileDesc("Ci9zZXJ2aWNlcy9icm93c2VyX2luZ2VzdC92MS9icm93c2VyX2luZ2VzdC5wcm90bxIPY29udHJvbHBsYW5lLnYxIrkCChBCcm93c2VySW5nZXN0S2V5EgoKAmlkGAEgASgJEhYKDmVudmlyb25tZW50X2lkGAIgASgJEhAKCGZyb250ZW5kGAMgASgJEgsKA2tleRgEIAEoCRIQCghlbmRwb2ludBgFIAEoCRIXCg9hbGxvd2VkX29yaWdpbnMYBiADKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDYXBwGAogASgLMhouY29udHJvbHBsYW5lLnYxLkNsaWVudEFwcCJ7CglDbGllbnRBcHASMwoIcGxhdGZvcm0YASABKAlCIbpIHnIcUgNpb3NSB2FuZHJvaWRSDHJlYWN0LW5hdGl2ZRI5CgZhcHBfaWQYAiABKAlCKbpIJnIkMiJeW0EtWmEtejAtOV1bQS1aYS16MC05Ll8tXXswLDI1NH0kIr8BChBFbnN1cmVLZXlSZXF1ZXN0Eh8KDmVudmlyb25tZW50X2lkGAEgASgJQge6SARyAhABEhkKCGZyb250ZW5kGAIgASgJQge6SARyAhABEhkKB29yaWdpbnMYAyADKAlCCLpIBZIBAhAgEhMKBm9yZ19pZBgEIAEoCUgAiAEBEiwKA2FwcBgFIAEoCzIaLmNvbnRyb2xwbGFuZS52MS5DbGllbnRBcHBIAYgBAUIJCgdfb3JnX2lkQgYKBF9hcHAiVAoRRW5zdXJlS2V5UmVzcG9uc2USLgoDa2V5GAEgASgLMiEuY29udHJvbHBsYW5lLnYxLkJyb3dzZXJJbmdlc3RLZXkSDwoHY3JlYXRlZBgCIAEoCCKTAQoPTGlzdEtleXNSZXF1ZXN0EhsKDmVudmlyb25tZW50X2lkGAEgASgJSACIAQESHAoPaW5jbHVkZV9yZXZva2VkGAIgASgISAGIAQESEwoGb3JnX2lkGAMgASgJSAKIAQFCEQoPX2Vudmlyb25tZW50X2lkQhIKEF9pbmNsdWRlX3Jldm9rZWRCCQoHX29yZ19pZCJDChBMaXN0S2V5c1Jlc3BvbnNlEi8KBGtleXMYASADKAsyIS5jb250cm9scGxhbmUudjEuQnJvd3NlckluZ2VzdEtleSJLChBSZXZva2VLZXlSZXF1ZXN0EhcKBmtleV9pZBgBIAEoCUIHukgEcgIQARITCgZvcmdfaWQYAiABKAlIAIgBAUIJCgdfb3JnX2lkIkMKEVJldm9rZUtleVJlc3BvbnNlEi4KA2tleRgBIAEoCzIhLmNvbnRyb2xwbGFuZS52MS5Ccm93c2VySW5nZXN0S2V5MpEEChRCcm93c2VySW5nZXN0U2VydmljZRKqAQoJRW5zdXJlS2V5EiEuY29udHJvbHBsYW5lLnYxLkVuc3VyZUtleVJlcXVlc3QaIi5jb250cm9scGxhbmUudjEuRW5zdXJlS2V5UmVzcG9uc2UiVqK7GFIIARgBOkwKCXByb3Zpc2lvbhIvChJicm93c2VyX2luZ2VzdF9rZXkSD3Jlc3BvbnNlLmtleS5pZBoIZnJvbnRlbmQaDmVudmlyb25tZW50X2lkElwKCExpc3RLZXlzEiAuY29udHJvbHBsYW5lLnYxLkxpc3RLZXlzUmVxdWVzdBohLmNvbnRyb2xwbGFuZS52MS5MaXN0S2V5c1Jlc3BvbnNlIguQAgGiuxgECAEYARKEAQoJUmV2b2tlS2V5EiEuY29udHJvbHBsYW5lLnYxLlJldm9rZUtleVJlcXVlc3QaIi5jb250cm9scGxhbmUudjEuUmV2b2tlS2V5UmVzcG9uc2UiMKK7GCwIARgBOiYKBnJldm9rZRIcChJicm93c2VyX2luZ2VzdF9rZXkSBmtleV9pZBpngrUYYwoUQnJvd3NlckluZ2VzdFNlcnZpY2USBTEuMC4wGkRQdWJsaXNoYWJsZSBrZXlzIGZvciBicm93c2VyIHRlbGVtZXRyeSBpbmdlc3Qgb24gdGhlIHdvcmtzcGFjZSBwcm94eULiAQoTY29tLmNvbnRyb2xwbGFuZS52MUISQnJvd3NlckluZ2VzdFByb3RvUAFaWmdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9icm93c2VyX2luZ2VzdC92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ci9zZXJ2aWNlcy9icm93c2VyX2luZ2VzdC92MS9icm93c2VyX2luZ2VzdC5wcm90bxIPY29udHJvbHBsYW5lLnYxIrkCChBCcm93c2VySW5nZXN0S2V5EgoKAmlkGAEgASgJEhYKDmVudmlyb25tZW50X2lkGAIgASgJEhAKCGZyb250ZW5kGAMgASgJEgsKA2tleRgEIAEoCRIQCghlbmRwb2ludBgFIAEoCRIXCg9hbGxvd2VkX29yaWdpbnMYBiADKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDYXBwGAogASgLMhouY29udHJvbHBsYW5lLnYxLkNsaWVudEFwcCK3AQoJQ2xpZW50QXBwEjMKCHBsYXRmb3JtGAEgASgJQiG6SB5yHFIDaW9zUgdhbmRyb2lkUgxyZWFjdC1uYXRpdmUSOQoGYXBwX2lkGAIgASgJQim6SCZyJDIiXltBLVphLXowLTldW0EtWmEtejAtOS5fLV17MCwyNTR9JBI6CgthdHRlc3RhdGlvbhgDIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5DbGllbnRBcHBBdHRlc3RhdGlvbiKaAQoUQ2xpZW50QXBwQXR0ZXN0YXRpb24SDAoEbW9kZRgBIAEoCRI1CgNpb3MYAiABKAsyKC5jb250cm9scGxhbmUudjEuQ2xpZW50QXBwQXR0ZXN0YXRpb25JT1MSPQoHYW5kcm9pZBgDIAEoCzIsLmNvbnRyb2xwbGFuZS52MS5DbGllbnRBcHBBdHRlc3RhdGlvbkFuZHJvaWQiUgoXQ2xpZW50QXBwQXR0ZXN0YXRpb25JT1MSDwoHdGVhbV9pZBgBIAEoCRIRCglidW5kbGVfaWQYAiABKAkSEwoLZW52aXJvbm1lbnQYAyABKAkiogEKG0NsaWVudEFwcEF0dGVzdGF0aW9uQW5kcm9pZBIUCgxwYWNrYWdlX25hbWUYASABKAkSHAoUY2xvdWRfcHJvamVjdF9udW1iZXIYAiABKAkSGQoRY3JlZGVudGlhbF9zZWNyZXQYAyABKAkSGgoSY2VydGlmaWNhdGVfc2hhMjU2GAQgAygJEhgKEGRldmljZV9pbnRlZ3JpdHkYBSABKAkivwEKEEVuc3VyZUtleVJlcXVlc3QSHwoOZW52aXJvbm1lbnRfaWQYASABKAlCB7pIBHICEAESGQoIZnJvbnRlbmQYAiABKAlCB7pIBHICEAESGQoHb3JpZ2lucxgDIAMoCUIIukgFkgECECASEwoGb3JnX2lkGAQgASgJSACIAQESLAoDYXBwGAUgASgLMhouY29udHJvbHBsYW5lLnYxLkNsaWVudEFwcEgBiAEBQgkKB19vcmdfaWRCBgoEX2FwcCJUChFFbnN1cmVLZXlSZXNwb25zZRIuCgNrZXkYASABKAsyIS5jb250cm9scGxhbmUudjEuQnJvd3NlckluZ2VzdEtleRIPCgdjcmVhdGVkGAIgASgIIpMBCg9MaXN0S2V5c1JlcXVlc3QSGwoOZW52aXJvbm1lbnRfaWQYASABKAlIAIgBARIcCg9pbmNsdWRlX3Jldm9rZWQYAiABKAhIAYgBARITCgZvcmdfaWQYAyABKAlIAogBAUIRCg9fZW52aXJvbm1lbnRfaWRCEgoQX2luY2x1ZGVfcmV2b2tlZEIJCgdfb3JnX2lkIkMKEExpc3RLZXlzUmVzcG9uc2USLwoEa2V5cxgBIAMoCzIhLmNvbnRyb2xwbGFuZS52MS5Ccm93c2VySW5nZXN0S2V5IksKEFJldm9rZUtleVJlcXVlc3QSFwoGa2V5X2lkGAEgASgJQge6SARyAhABEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiQwoRUmV2b2tlS2V5UmVzcG9uc2USLgoDa2V5GAEgASgLMiEuY29udHJvbHBsYW5lLnYxLkJyb3dzZXJJbmdlc3RLZXkykQQKFEJyb3dzZXJJbmdlc3RTZXJ2aWNlEqoBCglFbnN1cmVLZXkSIS5jb250cm9scGxhbmUudjEuRW5zdXJlS2V5UmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5FbnN1cmVLZXlSZXNwb25zZSJWorsYUggBGAE6TAoJcHJvdmlzaW9uEi8KEmJyb3dzZXJfaW5nZXN0X2tleRIPcmVzcG9uc2Uua2V5LmlkGghmcm9udGVuZBoOZW52aXJvbm1lbnRfaWQSXAoITGlzdEtleXMSIC5jb250cm9scGxhbmUudjEuTGlzdEtleXNSZXF1ZXN0GiEuY29udHJvbHBsYW5lLnYxLkxpc3RLZXlzUmVzcG9uc2UiC5ACAaK7GAQIARgBEoQBCglSZXZva2VLZXkSIS5jb250cm9scGxhbmUudjEuUmV2b2tlS2V5UmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5SZXZva2VLZXlSZXNwb25zZSIworsYLAgBGAE6JgoGcmV2b2tlEhwKEmJyb3dzZXJfaW5nZXN0X2tleRIGa2V5X2lkGmeCtRhjChRCcm93c2VySW5nZXN0U2VydmljZRIFMS4wLjAaRFB1Ymxpc2hhYmxlIGtleXMgZm9yIGJyb3dzZXIgdGVsZW1ldHJ5IGluZ2VzdCBvbiB0aGUgd29ya3NwYWNlIHByb3h5QuIBChNjb20uY29udHJvbHBsYW5lLnYxQhJCcm93c2VySW5nZXN0UHJvdG9QAVpaZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL2Jyb3dzZXJfaW5nZXN0L3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.BrowserIngestKey
@@ -115,6 +115,17 @@ export type ClientApp = Message<"controlplane.v1.ClientApp"> & {
    * @generated from field: string app_id = 2;
    */
   appId: string;
+
+  /**
+   * attestation is the app's optional attestation (forge.ClientApp
+   * attestation; internal/clientattest): unset or mode off verifies nothing.
+   * EnsureKey holds the key at it on every call, and the answer echoes the
+   * normalized declaration, so a control plane that predates the field (and
+   * drops it) is told apart by its missing echo.
+   *
+   * @generated from field: controlplane.v1.ClientAppAttestation attestation = 3;
+   */
+  attestation?: ClientAppAttestation | undefined;
 };
 
 /**
@@ -123,6 +134,127 @@ export type ClientApp = Message<"controlplane.v1.ClientApp"> & {
  */
 export const ClientAppSchema: GenMessage<ClientApp> = /*@__PURE__*/
   messageDesc(file_services_browser_ingest_v1_browser_ingest, 1);
+
+/**
+ * ClientAppAttestation is how an app key's ingest treats attestation, and the
+ * facts each platform's proof is checked against. Validated by the handler
+ * (clientattest.Policy.Normalize), which names the field that is wrong.
+ *
+ * @generated from message controlplane.v1.ClientAppAttestation
+ */
+export type ClientAppAttestation = Message<"controlplane.v1.ClientAppAttestation"> & {
+  /**
+   * off (the default), audit (admit everything, label each batch attested or
+   * not) or enforce (admit only batches with a valid attestation session).
+   *
+   * @generated from field: string mode = 1;
+   */
+  mode: string;
+
+  /**
+   * App Attest: an ios app's, or a react-native app's that attests on iOS.
+   *
+   * @generated from field: controlplane.v1.ClientAppAttestationIOS ios = 2;
+   */
+  ios?: ClientAppAttestationIOS | undefined;
+
+  /**
+   * Play Integrity: an android app's, or a react-native app's on Android.
+   *
+   * @generated from field: controlplane.v1.ClientAppAttestationAndroid android = 3;
+   */
+  android?: ClientAppAttestationAndroid | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientAppAttestation.
+ * Use `create(ClientAppAttestationSchema)` to create a new message.
+ */
+export const ClientAppAttestationSchema: GenMessage<ClientAppAttestation> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 2);
+
+/**
+ * @generated from message controlplane.v1.ClientAppAttestationIOS
+ */
+export type ClientAppAttestationIOS = Message<"controlplane.v1.ClientAppAttestationIOS"> & {
+  /**
+   * The 10-character Apple Developer Team ID.
+   *
+   * @generated from field: string team_id = 1;
+   */
+  teamId: string;
+
+  /**
+   * Defaults to the app's app_id.
+   *
+   * @generated from field: string bundle_id = 2;
+   */
+  bundleId: string;
+
+  /**
+   * production (App Store, TestFlight; the default) or development.
+   *
+   * @generated from field: string environment = 3;
+   */
+  environment: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientAppAttestationIOS.
+ * Use `create(ClientAppAttestationIOSSchema)` to create a new message.
+ */
+export const ClientAppAttestationIOSSchema: GenMessage<ClientAppAttestationIOS> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 3);
+
+/**
+ * @generated from message controlplane.v1.ClientAppAttestationAndroid
+ */
+export type ClientAppAttestationAndroid = Message<"controlplane.v1.ClientAppAttestationAndroid"> & {
+  /**
+   * Defaults to the app's app_id.
+   *
+   * @generated from field: string package_name = 1;
+   */
+  packageName: string;
+
+  /**
+   * The Google Cloud project number linked to the app in Play Console.
+   *
+   * @generated from field: string cloud_project_number = 2;
+   */
+  cloudProjectNumber: string;
+
+  /**
+   * The env's managed secret holding a service account key of that project,
+   * which the platform decodes integrity tokens with.
+   *
+   * @generated from field: string credential_secret = 3;
+   */
+  credentialSecret: string;
+
+  /**
+   * The app signing certificates' SHA-256 digests (base64url, as Play
+   * reports them); empty accepts any certificate Play recognizes.
+   *
+   * @generated from field: repeated string certificate_sha256 = 4;
+   */
+  certificateSha256: string[];
+
+  /**
+   * The weakest device verdict admitted: none, basic, device (the default)
+   * or strong.
+   *
+   * @generated from field: string device_integrity = 5;
+   */
+  deviceIntegrity: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientAppAttestationAndroid.
+ * Use `create(ClientAppAttestationAndroidSchema)` to create a new message.
+ */
+export const ClientAppAttestationAndroidSchema: GenMessage<ClientAppAttestationAndroid> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 4);
 
 /**
  * @generated from message controlplane.v1.EnsureKeyRequest
@@ -171,7 +303,7 @@ export type EnsureKeyRequest = Message<"controlplane.v1.EnsureKeyRequest"> & {
  * Use `create(EnsureKeyRequestSchema)` to create a new message.
  */
 export const EnsureKeyRequestSchema: GenMessage<EnsureKeyRequest> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 2);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 5);
 
 /**
  * @generated from message controlplane.v1.EnsureKeyResponse
@@ -195,7 +327,7 @@ export type EnsureKeyResponse = Message<"controlplane.v1.EnsureKeyResponse"> & {
  * Use `create(EnsureKeyResponseSchema)` to create a new message.
  */
 export const EnsureKeyResponseSchema: GenMessage<EnsureKeyResponse> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 3);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 6);
 
 /**
  * @generated from message controlplane.v1.ListKeysRequest
@@ -228,7 +360,7 @@ export type ListKeysRequest = Message<"controlplane.v1.ListKeysRequest"> & {
  * Use `create(ListKeysRequestSchema)` to create a new message.
  */
 export const ListKeysRequestSchema: GenMessage<ListKeysRequest> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 4);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 7);
 
 /**
  * @generated from message controlplane.v1.ListKeysResponse
@@ -245,7 +377,7 @@ export type ListKeysResponse = Message<"controlplane.v1.ListKeysResponse"> & {
  * Use `create(ListKeysResponseSchema)` to create a new message.
  */
 export const ListKeysResponseSchema: GenMessage<ListKeysResponse> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 5);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 8);
 
 /**
  * @generated from message controlplane.v1.RevokeKeyRequest
@@ -271,7 +403,7 @@ export type RevokeKeyRequest = Message<"controlplane.v1.RevokeKeyRequest"> & {
  * Use `create(RevokeKeyRequestSchema)` to create a new message.
  */
 export const RevokeKeyRequestSchema: GenMessage<RevokeKeyRequest> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 6);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 9);
 
 /**
  * @generated from message controlplane.v1.RevokeKeyResponse
@@ -288,7 +420,7 @@ export type RevokeKeyResponse = Message<"controlplane.v1.RevokeKeyResponse"> & {
  * Use `create(RevokeKeyResponseSchema)` to create a new message.
  */
 export const RevokeKeyResponseSchema: GenMessage<RevokeKeyResponse> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 7);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 10);
 
 /**
  * === BrowserIngestService ===

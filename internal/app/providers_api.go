@@ -60,6 +60,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghusers"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -567,7 +568,7 @@ type APIDaemonRouterDeps struct {
 //
 //forge:root-only api
 func NewAPIDaemonRouter(d APIDaemonRouterDeps) (*APIDaemonRouter, error) {
-	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(d.DB, d.ControlPlane)...)
+	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(rowreads.Of(d.DB), d.ControlPlane)...)
 	logging.Info("Using NATS daemon router — daemon services run in separate daemon-gateway process")
 	return &APIDaemonRouter{router}, nil
 }
@@ -620,7 +621,7 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
 		// Lets spawn_stop reach the root workflow running a sub-agent. Shares
 		// the one implementation the UI's cancel path uses.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), rowreads.WorkflowsOf(repo)),
 		// Binds generate_image to the driver layer's image-model selection.
 		// Injected rather than imported: internal/llm/drivers already imports
 		// internal/llm/tools, so the tool cannot reach drivers directly.
@@ -700,7 +701,7 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
 	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(hosted)).
+		WithDelegated(delegatedAvailable(d.ControlPlane)).
 		WithOrgConnections(d.OrgConnections)
 	if hosted && d.Tokens != nil {
 		// A self-hosted store's tokens are valid only on this deployment,
@@ -742,21 +743,31 @@ func NewAPICatalogSearch(d APICatalogSearchDeps) (*APICatalogSearch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("integration catalog index: %w", err)
 	}
-	delegated := delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())
+	delegated := delegatedAvailable(d.ControlPlane)
 	return &APICatalogSearch{catalogindex.NewService(idx, d.ConnectionVault, catalogindex.DelegatedAvailable(delegated))}, nil
 }
 
 // delegatedAvailable reports which delegated brokers the worker registers.
 // The api-server holds no brokers (credentials resolve on the worker), so it
-// mirrors the worker's rule: the control-plane GitHub broker exists exactly
-// when a control plane is configured (NewWorkerIntegrationCredentials).
-func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
+// mirrors the worker's rules (credwire): the control-plane GitHub broker
+// exists exactly when a control plane is configured, and the Reliant Cloud
+// broker when, besides, its URL and secret let it mint and send tokens
+// (reliantcloud.BrokerAvailable).
+func delegatedAvailable(cp *configv1.ControlPlaneConfig) connections.DelegatedAvailable {
+	hosted := ControlPlaneEndpoint(cp).Hosted()
 	return func(brokerID string) (bool, string) {
-		if brokerID == ghdelegated.BrokerID {
+		switch brokerID {
+		case ghdelegated.BrokerID:
 			if hosted {
 				return true, ""
 			}
 			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so GitHub cannot be delegated to it"
+		case reliantcloud.BrokerID:
+			if !hosted {
+				return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
+			}
+			e := ControlPlaneEndpoint(cp)
+			return reliantcloud.BrokerAvailable(e.URL, e.InternalServiceSecret)
 		}
 		return false, "delegated broker " + brokerID + " is not registered on this deployment"
 	}
@@ -1296,7 +1307,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	o := database.ORM()
 	worktrees := store.NewWorktreeExtStore(o)
 	chats := store.NewChatExtStore(o)
-	return worktreesweep.New(worktreesweep.NewStores(database, worktrees), d.Router.NATSDaemonRouter).
+	return worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(database), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).

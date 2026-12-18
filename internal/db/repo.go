@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/retry"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
@@ -888,7 +889,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 
 	// Get context_sequence from context_window for frontend compatibility
 	var contextSequence int
-	cw, err := r.GetContextWindow(ctx, msg.ContextWindowID)
+	cw, err := store.GetContextWindow(ctx, r.ORM(), msg.ContextWindowID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get context window for message %s: %w", msg.ID, err)
 	}
@@ -922,7 +923,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 	if msg.TokenCount != nil {
 		enrichedData.TokenCount = msg.TokenCount
 	}
-	// See the note in SaveMessageToThreadWithID: dropping display_style here
+	// See the note in messagewrite.SaveMessageToThreadWithID: dropping display_style here
 	// makes a HIDDEN message render until the next reload.
 	if msg.DisplayStyle != nil {
 		style := int32(*msg.DisplayStyle)
@@ -1391,11 +1392,4 @@ func (r *Repo) EmitNodeExecutionEvent(ctx context.Context, eventType string, sta
 // its calls are attended (org-provider-accounts §11.1, I2).
 func (r *Repo) RecordChatPersonTurn(ctx context.Context, chatID, userID string) error {
 	return store.RecordChatPersonTurn(ctx, r.ORM(), chatID, userID, time.Now())
-}
-
-// ChatPersonTurnAt returns when a person last sent a message into chatID, nil when nobody has.
-//
-// Deprecated: use store.ChatPersonTurnAt with r.ORM().
-func (r *Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
-	return store.ChatPersonTurnAt(ctx, r.ORM(), chatID)
 }

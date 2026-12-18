@@ -102,6 +102,11 @@ type CredentialRequest struct {
 	Connection *reliantv1.ConnectionSpec
 	// ServerPlaced is false for a daemon-placed action, which must be refused.
 	ServerPlaced bool
+	// RequiredScopes are the access scopes the action declares it needs
+	// (ActionSpec.required_scopes): a delegated authority that grants only
+	// some scopes stands in only for a call it covers
+	// (manifest.DelegatedServes).
+	RequiredScopes []string
 }
 
 // CredentialSource resolves a CredentialRequest for the run's owner.
@@ -263,7 +268,8 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 		ActingIdentity: site.ActingIdentity, Automation: site.Automation,
 		ActionID: a.GetId(), Mutates: a.GetMutates(), Params: params,
 		ConnectionID: ref, IntegrationID: m.GetId(), Connection: conn,
-		ServerPlaced: placement == manifest.PlacementServer || placement == manifest.PlacementAny,
+		ServerPlaced:   placement == manifest.PlacementServer || placement == manifest.PlacementAny,
+		RequiredScopes: a.GetRequiredScopes(),
 	})
 	if err != nil {
 		var ce *CredentialError

@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -120,11 +119,11 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 		Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: rootThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: rootThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: rootThreadID, Status: db.Active(), CreatedAt: now,
 	}))
@@ -136,11 +135,11 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: childThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, ParentID: &rootThreadID,
 		Status: db.Active(), CreatedAt: now,
@@ -633,6 +632,7 @@ func TestInterruptThread_DurableCancelIsScopedToTheThread(t *testing.T) {
 type historyRefusingRepo struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Workflows
 }
 
 func (historyRefusingRepo) ListToolCallsByChat(context.Context, string) ([]*db.ToolCall, error) {
@@ -654,7 +654,7 @@ func TestInterruptThread_ReadsOnlyLiveCalls(t *testing.T) {
 	ctx := context.Background()
 	fx := newInterruptFixture(t, repo, "test-user")
 	canceler := newRecordingThreadInterruptCanceler()
-	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
+	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
 
 	executing := "toolu_" + uuid.NewString()
 	pending := "toolu_" + uuid.NewString()

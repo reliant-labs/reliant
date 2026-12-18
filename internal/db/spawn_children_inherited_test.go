@@ -6,12 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/store"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // inheritanceFixture builds conversations and spawns row by row, the way the
@@ -40,7 +39,7 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 	thread.Status = ThreadStatusRunning
 	_, err := f.repo.CreateThread(f.ctx, thread)
 	require.NoError(f.t, err)
-	_, err = f.repo.CreateContextWindow(f.ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(f.ctx, f.repo.ORM(), &ContextWindow{
 		ID: thread.ChatID + ":" + thread.ID + ":0", ThreadID: thread.ID, CreatedAt: f.now,
 	})
 	require.NoError(f.t, err)
@@ -63,7 +62,7 @@ func (f *inheritanceFixture) spawn(chatID, parentThreadID, issuingMessageID stri
 	f.t.Helper()
 	child := uuid.New().String()
 	f.thread(&Thread{ID: child, ChatID: chatID, ParentThreadID: &parentThreadID, Origin: core.ThreadOriginSpawn})
-	require.NoError(f.t, f.repo.CreateWorkflow(f.ctx, &Workflow{
+	require.NoError(f.t, workflowWrites(f.repo).CreateWorkflow(f.ctx, &Workflow{
 		ID: child, ChatID: chatID, WorkflowName: "builtin://agent", Thread: child, Status: Active(), CreatedAt: f.now,
 	}))
 	require.NoError(f.t, store.UpsertToolCall(f.ctx, f.repo.ORM(), &ToolCall{

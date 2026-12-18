@@ -398,3 +398,35 @@ func TestWebhookSecretAndTokenSurviveAFundingOnlyUpdate(t *testing.T) {
 	assert.Equal(t, before.SecretSealed, after.SecretSealed, "the secret is kept")
 	assert.Equal(t, before.TokenHash, after.TokenHash, "the token is not re-issued")
 }
+
+// A reliant_cloud vulnerability trigger saves exactly as before the Reliant
+// Cloud read broker: without a saved connection it is refused with the
+// "connect first" error the form shows, and once the owner connects it saves
+// bound to that connection, which its poll authenticates with. Nothing here
+// consults the broker: it serves only the read actions.
+func TestReliantCloudTriggerSavesOnceConnected(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	env.configure(t, func(d *Deps) {
+		d.Integrations = &configv1.IntegrationsConfig{PublicUrl: "https://api.example.com/"}
+		d.Sealer = fakeSealer{}
+		d.Catalog = fakeCatalog{"reliant_cloud": true}
+		d.Intake = &fakeIntake{}
+	})
+	def := env.definition(func(d *reliantv1.TriggerDefinition) {
+		d.Name = "on vulnerability " + uuid.NewString()[:6]
+		d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{
+			Integration: "reliant_cloud", Events: []string{"vulnerability.found"}, Match: map[string]string{"project": "shop"},
+		}}
+	})
+
+	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: def}))
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+	assert.Contains(t, err.Error(), "connect reliant_cloud first")
+
+	mine := env.createConnection(t, env.userID, "reliant_cloud", "acct-1", core.ConnectionStatusActive)
+	created := env.create(t, def)
+	assert.Equal(t, mine.ID, created.GetConnectionId())
+}

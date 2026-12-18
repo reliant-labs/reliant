@@ -90,7 +90,7 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 	}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: f.ThreadID, ChatID: f.ChatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: f.ContextWindowID, ThreadID: f.ThreadID, CreatedAt: now,
 	})
 	require.NoError(t, err)

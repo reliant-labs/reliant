@@ -92,6 +92,67 @@ func AuthKind(a *reliantv1.AuthMethod) string {
 	return ""
 }
 
+// AccessScopePattern is one access scope a delegated method grants or an
+// action requires: "obs:read", "deploy:config:read".
+var AccessScopePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$`)
+
+func validateAccessScopes(where string, scopes []string) error {
+	seen := map[string]bool{}
+	for _, s := range scopes {
+		if !AccessScopePattern.MatchString(s) {
+			return fmt.Errorf("%s: %q must match %s", where, s, AccessScopePattern)
+		}
+		if seen[s] {
+			return fmt.Errorf("%s: %q is listed twice", where, s)
+		}
+		seen[s] = true
+	}
+	return nil
+}
+
+// ScopedDelegated reports whether a is a delegated method that declares the
+// scopes it grants: an authority for the actions it covers (DelegatedServes),
+// not a way to connect.
+func ScopedDelegated(a *reliantv1.AuthMethod) bool {
+	return AuthKind(a) == AuthDelegated && len(a.GetDelegated().GetScopes()) > 0
+}
+
+// DelegatedServes reports whether the delegated method a may stand in for a
+// call that needs required: an unscoped method serves every call of its
+// integration; a scoped one only a call that names its required scopes and
+// all of them are among the method's. A call that names none (a trigger, a
+// picker, an action that declares none) is never served by a scoped method.
+func DelegatedServes(a *reliantv1.AuthMethod, required []string) bool {
+	if AuthKind(a) != AuthDelegated {
+		return false
+	}
+	grants := a.GetDelegated().GetScopes()
+	if len(grants) == 0 {
+		return true
+	}
+	if len(required) == 0 {
+		return false
+	}
+	for _, r := range required {
+		if !slices.Contains(grants, r) {
+			return false
+		}
+	}
+	return true
+}
+
+// ConnectMethods are the connection's ways to connect: every declared method
+// but a scoped delegated one, which serves only the actions it covers.
+func ConnectMethods(conn *reliantv1.ConnectionSpec) []*reliantv1.AuthMethod {
+	out := make([]*reliantv1.AuthMethod, 0, len(conn.GetAuth()))
+	for _, a := range conn.GetAuth() {
+		if !ScopedDelegated(a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // Method returns the connection's method of the given kind.
 func Method(conn *reliantv1.ConnectionSpec, kind string) (*reliantv1.AuthMethod, bool) {
 	for _, a := range conn.GetAuth() {
@@ -428,6 +489,9 @@ func validateConnection(conn *reliantv1.ConnectionSpec, trust Trust) (allowed ma
 			}
 			if !BrokerPattern.MatchString(a.GetDelegated().GetBroker()) {
 				return nil, false, fmt.Errorf("%s.delegated.broker %q must match %s", where, a.GetDelegated().GetBroker(), BrokerPattern)
+			}
+			if err := validateAccessScopes(where+".delegated.scopes", a.GetDelegated().GetScopes()); err != nil {
+				return nil, false, err
 			}
 		case AuthMcpOAuth:
 			hasOAuth = true

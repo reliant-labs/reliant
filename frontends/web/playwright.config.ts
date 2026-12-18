@@ -1,10 +1,12 @@
-import { defineConfig, devices } from '@playwright/test';
+import path from 'node:path';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 import { responsiveViewports } from './e2e/helpers/responsive';
 
 // Default baseURL - can be overridden via BASE_URL env var
 // Note: vite dev serves on 5173, vite preview serves on 4173
 const isCI = !!process.env.CI;
 const baseURL = process.env.BASE_URL || (isCI ? 'http://localhost:4173' : 'http://localhost:5173');
+const laneDir = process.env.FORGE_TEST_LANE_DIR;
 
 export default defineConfig({
   testDir: './e2e',
@@ -33,7 +35,13 @@ export default defineConfig({
   // 2 and 4 workers both failed first-page-load asserts that pass at normal
   // load). PLAYWRIGHT_WORKERS overrides it.
   workers: process.env.PLAYWRIGHT_WORKERS ? Number(process.env.PLAYWRIGHT_WORKERS) : isCI ? 2 : undefined,
-  reporter: isCI ? [['github'], ['html', { open: 'never' }]] : 'html',
+  // Under scripts/test-capture.sh (a gate recording the suite as a forge test
+  // lane, FORGE_TEST_LANE_DIR) a JUnit report too, in the lane directory, for
+  // `forge test capture --results`. A bare run is unchanged.
+  reporter: [
+    ...(isCI ? [['github'], ['html', { open: 'never' }]] : [['html']]),
+    ...(laneDir ? [['junit', { outputFile: path.join(laneDir, 'junit.xml') }]] : []),
+  ] as ReporterDescription[],
   timeout: 30000,
 
   use: {

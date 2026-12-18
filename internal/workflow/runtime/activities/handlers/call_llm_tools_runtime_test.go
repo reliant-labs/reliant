@@ -638,7 +638,7 @@ func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) 
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThread, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThread, Status: db.Active(), CreatedAt: now,
 	}))
@@ -668,7 +668,7 @@ func branchAtLatestMessage(t *testing.T, repo *db.Repo, source *db.Chat, branchI
 	})
 	require.NoError(t, err)
 	parentCW := forkPoint.ContextWindowID
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: branch.ID + ":" + branch.ID + ":0", ThreadID: branch.ID,
 		ParentContextWindowID: &parentCW, ForkAtMessageID: &forkPoint.ID,
 	})

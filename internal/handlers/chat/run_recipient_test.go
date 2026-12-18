@@ -323,7 +323,7 @@ func addSpawnedThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, 
 	if core.ThreadStatusIsTerminal(status) {
 		wfStatus = db.Completed()
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: id + "-wf", ParentID: &parentWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: id, Status: wfStatus, CreatedAt: at,
 	}))

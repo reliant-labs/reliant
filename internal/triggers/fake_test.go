@@ -23,9 +23,10 @@ type fakeRepo struct {
 	unwiredReceipts
 	mu sync.Mutex
 
-	triggers map[string]*core.Trigger
-	events   []*core.TriggerEvent
-	statuses map[string]core.WorkflowStatus
+	triggers   map[string]*core.Trigger
+	deliveries map[string]*core.TriggerEvent
+	events     []*core.TriggerEvent
+	statuses   map[string]core.WorkflowStatus
 	// startFailed is the chats whose PENDING root carries a failed start.
 	startFailed map[string]bool
 
@@ -123,6 +124,86 @@ func (r *fakeRepo) CreateTriggerEvent(_ context.Context, ev *core.TriggerEvent) 
 	copied := *ev
 	r.events = append(r.events, &copied)
 	return true, nil
+}
+
+func (r *fakeRepo) TriggerDeliveryEvent(_ context.Context, id, triggerID, userID string) (*core.TriggerEvent, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ev := range r.events {
+		if ev.ID == id && ev.TriggerID != nil && *ev.TriggerID == triggerID && ev.UserID == userID {
+			copied := *ev
+			return &copied, nil
+		}
+	}
+	return nil, core.ErrTriggerEventNotFound
+}
+
+// AdmitTriggerEvent is store.AdmitTriggerEvent over the in-memory rows, its
+// rules mirrored one for one (the store's own tests pin them against
+// Postgres, concurrency included).
+func (r *fakeRepo) AdmitTriggerEvent(_ context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	find := func(key string) *core.TriggerEvent {
+		for _, existing := range r.events {
+			if existing.Kind == ev.Kind && existing.DedupeKey == key {
+				return existing
+			}
+		}
+		return nil
+	}
+	delivery := string(ev.Kind) + ":" + adm.DeliveryKey
+	if adm.DeliveryKey != "" {
+		existing := r.deliveries[delivery]
+		if existing == nil {
+			existing = find(adm.DeliveryKey)
+		}
+		if existing != nil {
+			copied := *existing
+			return &copied, false, nil
+		}
+	}
+	row := *ev
+	rekey := func() {
+		if adm.DeliveryKey != "" {
+			row.DedupeKey = adm.DeliveryKey
+		}
+	}
+	switch {
+	case row.Outcome != core.TriggerEventPending:
+		rekey()
+	case adm.DeliveryKey != "" && adm.DeliveryKey != row.DedupeKey:
+		if first := find(row.DedupeKey); first != nil {
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.DeduplicatedDetail(first.ID)
+		}
+	}
+	if row.Outcome == core.TriggerEventPending && adm.MaxRuns > 0 && row.TriggerID != nil {
+		since, n := row.CreatedAt.Add(-adm.Window), 0
+		for _, existing := range r.events {
+			if existing.TriggerID != nil && *existing.TriggerID == *row.TriggerID && existing.CreatedAt.After(since) &&
+				(existing.Outcome == core.TriggerEventPending || existing.Outcome == core.TriggerEventLaunched) {
+				n++
+			}
+		}
+		if n >= adm.MaxRuns {
+			rekey()
+			row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.RateLimitedDetail(adm.MaxRuns, adm.Window)
+		}
+	}
+	if existing := find(row.DedupeKey); existing != nil {
+		copied := *existing
+		return &copied, false, nil
+	}
+	stored := row
+	if adm.DeliveryKey != "" {
+		if r.deliveries == nil {
+			r.deliveries = make(map[string]*core.TriggerEvent)
+		}
+		r.deliveries[delivery] = &stored
+	}
+	r.events = append(r.events, &stored)
+	return &row, true, nil
 }
 
 func (r *fakeRepo) GetLatestTriggerEvent(_ context.Context, triggerID string, outcome *core.TriggerEventOutcome) (*core.TriggerEvent, error) {

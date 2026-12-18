@@ -145,6 +145,12 @@ type ServiceService interface {
 	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+	ListAds(ctx context.Context, actor gtm.Actor, in gtm.ListAdsInput) (gtm.ListAdsResult, error)
+	SaveAdDraft(ctx context.Context, actor gtm.Actor, in gtm.SaveAdDraftInput) (gtm.Ad, error)
+	CreateAdPaused(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error)
+	ActivateAd(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error)
+	PauseAd(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error)
+	SetAdCaps(ctx context.Context, actor gtm.Actor, in gtm.SetAdCapsInput) (gtm.AdCaps, error)
 }
 
 // SharePageRoutes mounts the public share-link page (internal/gtm/sharepage)
