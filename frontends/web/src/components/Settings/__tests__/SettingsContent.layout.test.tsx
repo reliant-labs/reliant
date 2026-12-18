@@ -19,6 +19,7 @@ vi.mock("../KeyboardShortcutsSettings", () => ({ KeyboardShortcutsSettings: () =
 vi.mock("../AccountSettings", () => ({ AccountSettings: () => <div data-testid="section">account</div> }));
 vi.mock("../PrivacySettings", () => ({ PrivacySettings: () => <div data-testid="section">privacy</div> }));
 vi.mock("../NotificationSettings", () => ({ NotificationSettings: () => <div data-testid="section">notifications</div> }));
+vi.mock("../DailyBriefSettings", () => ({ DailyBriefSettings: () => <div data-testid="section">daily-brief</div> }));
 vi.mock("../MCPSettings", () => ({ MCPSettings: () => <div data-testid="section">mcp</div> }));
 vi.mock("../BranchesSection", () => ({ BranchesSection: () => <div data-testid="section">branches</div> }));
 vi.mock("../BrowserSettings", () => ({ BrowserSettings: () => <div data-testid="section">browser</div> }));

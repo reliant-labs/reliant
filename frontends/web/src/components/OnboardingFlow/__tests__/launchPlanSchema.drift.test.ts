@@ -50,6 +50,7 @@ const FULLY_POPULATED_PLAN: Required<LaunchPlan> = {
   computeSettled: true,
   creditSettled: true,
   computeAutoSkipped: true,
+  brief: "on",
 };
 
 /**
@@ -78,6 +79,7 @@ const LAUNCH_PLAN_KEYS: (keyof LaunchPlan)[] = [
   "computeSettled",
   "creditSettled",
   "computeAutoSkipped",
+  "brief",
 ];
 
 describe("launchPlanSchema vs LaunchPlan", () => {

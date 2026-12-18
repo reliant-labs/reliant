@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "../../lib/utils";
-import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
+import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, Sunrise, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { McpIcon } from "../icons/McpIcon";
 import { hasControlPlane } from "../../services/controlPlane/config";
@@ -175,6 +175,7 @@ const sectionGroups: SectionGroup[] = [
       { id: "navigation", label: "Navigation & scope", icon: Layers },
       { id: "chat-editor", label: "Chat & editor", icon: MessageSquare },
       { id: "notifications", label: "Notifications", icon: Bell },
+      { id: "daily-brief", label: "Daily brief", icon: Sunrise },
       { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },
     ],
   },

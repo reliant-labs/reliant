@@ -36,6 +36,7 @@ describe("SettingsNavigation order", () => {
       "navigation",
       "chat-editor",
       "notifications",
+      "daily-brief",
       "shortcuts",
       "prompts",
       "presets",
