@@ -39,7 +39,7 @@ func TestSetWorkflowOutcomeRoundTrips(t *testing.T) {
 	if err := store.SetWorkflowOutcome(ctx, repo.ORM(), "wf-outcome", "failure"); err != nil {
 		t.Fatalf("set outcome: %v", err)
 	}
-	if err := repo.UpdateWorkflowStatus(ctx, "wf-outcome", Completed()); err != nil {
+	if err := statusWrites(repo).UpdateWorkflowStatus(ctx, "wf-outcome", Completed()); err != nil {
 		t.Fatalf("update status: %v", err)
 	}
 

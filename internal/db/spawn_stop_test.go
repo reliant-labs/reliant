@@ -84,7 +84,7 @@ func TestCancelStoppedSpawn(t *testing.T) {
 
 	// The invariant the reconciler checks holds the moment the stop commits:
 	// nothing is left for it to reap.
-	reaped, err := repo.ReapOrphanedThreads(ctx)
+	reaped, err := statusWrites(repo).ReapOrphanedThreads(ctx)
 	if err != nil {
 		t.Fatalf("ReapOrphanedThreads: %v", err)
 	}
