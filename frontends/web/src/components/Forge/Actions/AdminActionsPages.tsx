@@ -3,7 +3,8 @@
 /**
  * Admin actions as console routes:
  *
- *   /forge/p/:project/actions                      the scoped environment's actions (AdminActionsList)
+ *   /forge/p/:project/actions                      the scoped environment's runs waiting for approval
+ *                                                  (AdminApprovalsSection) and its actions (AdminActionsList)
  *   /forge/p/:project/actions?view=runs[&status=]  its runs (AdminRunsList), narrowed by status
  *   /forge/p/:project/actions/<pkg.Service.Method> one action: its form, result and runs (AdminActionPanel)
  *
@@ -32,6 +33,7 @@ import { StateFrame } from "../Observability/ObsStates";
 import type { AdminActionHrefs } from "./AdminActionBits";
 import { AdminActionPanel } from "./AdminActionPanel";
 import { AdminActionsList, type AdminEnv } from "./AdminActionsList";
+import { AdminApprovalsSection } from "./AdminApprovalsSection";
 import { AdminRunsList } from "./AdminRunsList";
 
 interface AdminActionsSearch {
@@ -142,7 +144,12 @@ export function AdminActionsPage() {
             ariaLabel="Admin actions"
             onChange={(id) => setSearch(id === "runs" ? { view: "runs" } : {})}
           />
-          {env && tab === "actions" && <AdminActionsList env={env} hrefs={hrefs} />}
+          {env && tab === "actions" && (
+            <>
+              <AdminApprovalsSection env={env} />
+              <AdminActionsList env={env} hrefs={hrefs} />
+            </>
+          )}
           {env && tab === "runs" && (
             <AdminRunsList env={env} hrefs={hrefs} status={search.status} onStatus={(status) => setSearch({ view: "runs", ...(status ? { status } : {}) })} />
           )}
