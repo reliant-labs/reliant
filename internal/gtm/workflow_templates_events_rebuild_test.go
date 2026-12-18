@@ -247,10 +247,16 @@ func TestRebuildTargetsAndEligibility(t *testing.T) {
 		Inputs: map[string]any{"max_prospects": 2, "licenses": "MIT, Apache-2.0", "max_repo_mb": 200},
 		Nodes:  map[string]any{"pick": map[string]any{"completed": true, "response": map[string]any{"targets": pick}}},
 	}
+	ctx.Inputs["max_prospects"] = 1
+	picked := teardownEval(t, output(nodes["picked"], "targets"), ctx).([]any)
+	require.Len(t, picked, 3, "three candidates for one prospect, for the ledger to claim from")
+	assert.Equal(t, "Example/app", picked[0].(map[string]any)["repo"])
+	assert.Equal(t, "C3", picked[1].(map[string]any)["contact_id"], "C1 is the same company, C2 has no sound repository")
+	assert.Equal(t, "C4", picked[2].(map[string]any)["contact_id"])
+	ctx.Nodes["picked"] = map[string]any{"targets": picked}
+	ctx.Nodes["claim"] = map[string]any{"is_error": false, "data": map[string]any{"claimed": []any{"C0", "C3"}}}
 	targets := teardownEval(t, output(nodes["targets"], "targets"), ctx).([]any)
-	require.Len(t, targets, 2)
-	assert.Equal(t, "Example/app", targets[0].(map[string]any)["repo"])
-	assert.Equal(t, "C3", targets[1].(map[string]any)["contact_id"], "C1 is the same company, C2 has no sound repository")
+	require.Len(t, targets, 2, "only what the ledger claimed")
 
 	sha := strings.Repeat("a", 40)
 	ctx.Nodes["targets"] = map[string]any{"targets": targets}
@@ -646,8 +652,11 @@ func TestInvestorFinderTemplate(t *testing.T) {
 	prompt := research["inject"].(map[string]any)["content"].(string)
 	assert.NotContains(t, prompt, "brief", "the web step never sees the private brief")
 	assert.Contains(t, prompt, "Never guess, construct or complete an address")
-	assert.Equal(t, []string{"list_gtm_prospects", "save_gtm_prospect"}, agentTools(t, nodes["record"]))
-	assert.Equal(t, map[string]any{"campaign_id": ""}, boundParams(nodes["record"], "save_gtm_prospect"))
+	assert.Equal(t, []string{"save_gtm_prospect"}, agentTools(t, nodes["record"]))
+	assert.Equal(t, map[string]any{"campaign_id": "", "prospects": "{{ nodes.rows.rows }}"}, boundParams(nodes["record"], "save_gtm_prospect"))
+	assert.Contains(t, seed.RequiredTools, "filter_new_gtm_prospects")
+	assert.Equal(t, "filter_new_gtm_prospects", nodes["known"]["tool"])
+	assert.Equal(t, "web", nodes["known"]["params"].(map[string]any)["source"])
 	assert.NotContains(t, seed.Definition, "save_gtm_item")
 	actions := 0
 	for _, n := range allNodes(t, seed.Definition) {
@@ -663,8 +672,9 @@ func TestInvestorFinderTemplate(t *testing.T) {
 	assert.Equal(t, 3, actions, "the evidence page, the facts page and the contact page")
 }
 
-// The sources: https pages, one per firm and person, none already held,
-// at most twice max_new.
+// The sources: https pages, one per firm and person (its source key),
+// none the service says the org holds, at most twice max_new; when that
+// read fails every one is kept (the bound save matches the held ones).
 func TestInvestorFinderSources(t *testing.T) {
 	_, nodes := seedNodes(t, "investor-finder")
 	inv := func(firm, partner, url string) map[string]any {
@@ -674,7 +684,6 @@ func TestInvestorFinderSources(t *testing.T) {
 	ctx := &wfcel.NodeResolutionContext{
 		Inputs: map[string]any{"max_new": 1},
 		Nodes: map[string]any{
-			"terms": map[string]any{"known": []any{"held vc|ana ruiz", "solo angel|"}},
 			"research": map[string]any{"completed": true, "response": map[string]any{"investors": []any{
 				inv("Acme Ventures", "Bo Li", "https://acme.example/portfolio"),
 				inv("Acme Ventures", "Bo Li", "https://acme.example/team"),
@@ -686,11 +695,32 @@ func TestInvestorFinderSources(t *testing.T) {
 			}}},
 		},
 	}
+	cands := teardownEval(t, output(nodes["keys"], "candidates"), ctx).([]any)
+	require.Len(t, cands, 6, "an http page is left out")
+	assert.Equal(t, "investor:acme ventures|bo li", cands[0].(map[string]any)["key"])
+	assert.Equal(t, "investor:solo angel|", cands[3].(map[string]any)["key"])
+	ctx.Nodes["keys"] = map[string]any{"candidates": cands}
+	assert.Equal(t, []any{"investor:acme ventures|bo li", "investor:held vc|ana ruiz", "investor:solo angel|", "investor:second|", "investor:third|"},
+		teardownEval(t, nodes["known"]["params"].(map[string]any)["refs"].(string), ctx), "each key once")
+	ctx.Nodes["known"] = map[string]any{"is_error": false, "data": map[string]any{"new_refs": []any{"investor:acme ventures|bo li", "investor:second|", "investor:third|"}}}
 	got := teardownEval(t, output(nodes["sources"], "candidates"), ctx).([]any)
 	require.Len(t, got, 2, "twice max_new")
-	assert.Equal(t, "acme ventures|bo li", got[0].(map[string]any)["key"])
+	assert.Equal(t, "investor:acme ventures|bo li", got[0].(map[string]any)["key"])
 	assert.Equal(t, "https://acme.example/portfolio", got[0].(map[string]any)["facts_url"], "facts default to the evidence page")
-	assert.Equal(t, "second|", got[1].(map[string]any)["key"], "held ones, a duplicate and an http page are left out")
+	assert.Equal(t, "investor:second|", got[1].(map[string]any)["key"], "held ones and a duplicate are left out")
+	assert.EqualValues(t, 2, teardownEval(t, output(nodes["sources"], "already_held"), ctx))
+	ctx.Nodes["known"] = map[string]any{"is_error": true}
+	assert.Len(t, teardownEval(t, output(nodes["sources"], "candidates"), ctx), 2, "a failed read keeps everyone")
+
+	// The rows the save is bound to carry the key as the source ref.
+	ctx.Nodes["checked"] = map[string]any{"verified": []any{merge(got[0].(map[string]any), map[string]any{"email": "", "research_md": "md"})}}
+	rows := teardownEval(t, output(nodes["rows"], "rows"), ctx).([]any)
+	require.Len(t, rows, 1)
+	row := rows[0].(map[string]any)
+	assert.Equal(t, map[string]any{"kind": "web", "ref": "investor:acme ventures|bo li", "url": "https://acme.example/portfolio"}, row["source"])
+	assert.Equal(t, "Bo Li", row["contact"].(map[string]any)["name"])
+	assert.Equal(t, "fundraising", row["contact"].(map[string]any)["segment"])
+	assert.Equal(t, "https://x.example", row["account"].(map[string]any)["website"])
 }
 
 // The quote gate: the evidence quote must be on its page; a stage, check

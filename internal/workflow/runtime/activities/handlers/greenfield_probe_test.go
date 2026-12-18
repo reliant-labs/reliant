@@ -112,7 +112,7 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 		ChatID:   chatID,
 	})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID,
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build me a landing page", &chatID, nil, nil)
 	require.NoError(t, err)
 

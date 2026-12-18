@@ -855,6 +855,9 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolGetGtmEventFinderConfig, (*ToolsFactory).GetGtmEventFinderConfig, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
 		{ToolSaveGtmEvents, (*ToolsFactory).SaveGtmEvents, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolRunGtmBlogPublisher, (*ToolsFactory).RunGtmBlogPublisher, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolSaveGtmAdDraft, (*ToolsFactory).SaveGtmAdDraft, []ToolTag{TagGTM}, PlacementServer, false},
+		{ToolListGtmAds, (*ToolsFactory).ListGtmAds, []ToolTag{TagGTM, TagReadOnly}, PlacementServer, false},
+		{ToolSyncGtmAdResults, (*ToolsFactory).SyncGtmAdResults, []ToolTag{TagGTM}, PlacementServer, false},
 		{ToolParseGtmEventFeed, (*ToolsFactory).ParseGtmEventFeed, []ToolTag{TagGTM}, PlacementServer, false},
 		// Asks a person, on an approval card, to connect an integration in
 		// the connection dialog (connection_proposal_tool.go). Loaded on

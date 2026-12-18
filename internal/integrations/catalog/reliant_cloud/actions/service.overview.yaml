@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: service.overview
+display_name: Service overview
+summary: Request rate, errors and p50/p95/p99 latency per service, optionally per route.
+description: >-
+  Read each service's request rate, error rate and p50/p95/p99 latency
+  over server spans (ObservabilityService.GetServiceOverview), at most the
+  last 7 days, optionally split by up to three attribute keys (http.route
+  for latency per route). Run it over 24 and 168 hours to compare a day to
+  its week. Read only.
+keywords: [latency, p95, p99, errors, throughput, services, routes, red, slow, observability]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    project: { $ref: ../schemas/project.yaml }
+    env_ids: { $ref: ../schemas/env_ids.yaml }
+    services: { $ref: ../schemas/services.yaml }
+    window_hours:
+      type: integer
+      minimum: 1
+      maximum: 168
+      default: 24
+      title: Window (hours)
+      description: How far back to read, in hours, ending now; at most 168 (7 days).
+      examples: [24]
+    group_by:
+      type: array
+      maxItems: 3
+      items: { type: string, pattern: "^[a-z][a-z0-9_.]{0,63}$" }
+      title: Split by
+      description: Split each service by these attribute keys, such as http.route or rpc.method.
+      examples: [["http.route"]]
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      services:
+        type: array
+        description: One row per service (and group), with rate, errors and latency percentiles.
+        items: { type: object }
+      unavailable_sections: { type: array, items: { type: string } }

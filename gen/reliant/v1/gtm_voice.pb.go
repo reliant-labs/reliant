@@ -1917,7 +1917,11 @@ type GtmDraftingBrief struct {
 	AngleNote string `protobuf:"bytes,12,opt,name=angle_note,json=angleNote,proto3" json:"angle_note,omitempty"`
 	// The event the draft is for (GetDraftingBriefRequest.event_id, else the
 	// item's); unset for none.
-	Event         *GtmBriefEvent `protobuf:"bytes,13,opt,name=event,proto3" json:"event,omitempty"`
+	Event *GtmBriefEvent `protobuf:"bytes,13,opt,name=event,proto3" json:"event,omitempty"`
+	// What has worked, computed from the org's records (never written by a
+	// model) for the draft's campaign, else the org; unset when it could
+	// not be read.
+	Outcomes      *GtmBriefOutcomes `protobuf:"bytes,14,opt,name=outcomes,proto3" json:"outcomes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2043,6 +2047,353 @@ func (x *GtmDraftingBrief) GetEvent() *GtmBriefEvent {
 	return nil
 }
 
+func (x *GtmDraftingBrief) GetOutcomes() *GtmBriefOutcomes {
+	if x != nil {
+		return x.Outcomes
+	}
+	return nil
+}
+
+// GtmBriefOutcomes is a brief's "what has worked" section: contacts sent a
+// first email, grouped per angle, opening variant and kind of outreach,
+// with how many replied, got to a meeting or were marked not a fit; the
+// reasons people recorded; and, in the campaign brief, the visitors and
+// sign-ups each channel's tagged links brought. A group of fewer than 5
+// (contacts, or visitor-days) is too_few and carries no counts.
+type GtmBriefOutcomes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How to read it (data, not instructions; never quote a number).
+	Note string `protobuf:"bytes,1,opt,name=note,proto3" json:"note,omitempty"`
+	// "campaign" or "org".
+	Scope string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Contacts sent a first email in scope.
+	Contacts int32                `protobuf:"varint,3,opt,name=contacts,proto3" json:"contacts,omitempty"`
+	Groups   []*GtmOutcomeGroup   `protobuf:"bytes,4,rep,name=groups,proto3" json:"groups,omitempty"`
+	Reasons  []*GtmOutcomeReason  `protobuf:"bytes,5,rep,name=reasons,proto3" json:"reasons,omitempty"`
+	Channels []*GtmOutcomeChannel `protobuf:"bytes,6,rep,name=channels,proto3" json:"channels,omitempty"`
+	// Why channels is empty (read in the campaign brief, not tagged, no
+	// analytics), or the attribution caveat; empty otherwise.
+	ChannelsNote  string `protobuf:"bytes,7,opt,name=channels_note,json=channelsNote,proto3" json:"channels_note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmBriefOutcomes) Reset() {
+	*x = GtmBriefOutcomes{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmBriefOutcomes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmBriefOutcomes) ProtoMessage() {}
+
+func (x *GtmBriefOutcomes) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmBriefOutcomes.ProtoReflect.Descriptor instead.
+func (*GtmBriefOutcomes) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GtmBriefOutcomes) GetNote() string {
+	if x != nil {
+		return x.Note
+	}
+	return ""
+}
+
+func (x *GtmBriefOutcomes) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *GtmBriefOutcomes) GetContacts() int32 {
+	if x != nil {
+		return x.Contacts
+	}
+	return 0
+}
+
+func (x *GtmBriefOutcomes) GetGroups() []*GtmOutcomeGroup {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+func (x *GtmBriefOutcomes) GetReasons() []*GtmOutcomeReason {
+	if x != nil {
+		return x.Reasons
+	}
+	return nil
+}
+
+func (x *GtmBriefOutcomes) GetChannels() []*GtmOutcomeChannel {
+	if x != nil {
+		return x.Channels
+	}
+	return nil
+}
+
+func (x *GtmBriefOutcomes) GetChannelsNote() string {
+	if x != nil {
+		return x.ChannelsNote
+	}
+	return ""
+}
+
+// GtmOutcomeGroup is one angle, variant or kind's outcomes.
+type GtmOutcomeGroup struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "angle", "variant" or "kind".
+	Dimension string `protobuf:"bytes,1,opt,name=dimension,proto3" json:"dimension,omitempty"`
+	// The angle's key ("none"), the variant (finding-first, question-first,
+	// deployed, tried) or the kind (teardown, rebuild, other).
+	Key string `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	// Fewer than 5 contacts: too few to tell, and every count is 0.
+	TooFew        bool  `protobuf:"varint,3,opt,name=too_few,json=tooFew,proto3" json:"too_few,omitempty"`
+	Sent          int32 `protobuf:"varint,4,opt,name=sent,proto3" json:"sent,omitempty"`
+	Replied       int32 `protobuf:"varint,5,opt,name=replied,proto3" json:"replied,omitempty"`
+	Meeting       int32 `protobuf:"varint,6,opt,name=meeting,proto3" json:"meeting,omitempty"`
+	NotAFit       int32 `protobuf:"varint,7,opt,name=not_a_fit,json=notAFit,proto3" json:"not_a_fit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmOutcomeGroup) Reset() {
+	*x = GtmOutcomeGroup{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmOutcomeGroup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmOutcomeGroup) ProtoMessage() {}
+
+func (x *GtmOutcomeGroup) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmOutcomeGroup.ProtoReflect.Descriptor instead.
+func (*GtmOutcomeGroup) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GtmOutcomeGroup) GetDimension() string {
+	if x != nil {
+		return x.Dimension
+	}
+	return ""
+}
+
+func (x *GtmOutcomeGroup) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *GtmOutcomeGroup) GetTooFew() bool {
+	if x != nil {
+		return x.TooFew
+	}
+	return false
+}
+
+func (x *GtmOutcomeGroup) GetSent() int32 {
+	if x != nil {
+		return x.Sent
+	}
+	return 0
+}
+
+func (x *GtmOutcomeGroup) GetReplied() int32 {
+	if x != nil {
+		return x.Replied
+	}
+	return 0
+}
+
+func (x *GtmOutcomeGroup) GetMeeting() int32 {
+	if x != nil {
+		return x.Meeting
+	}
+	return 0
+}
+
+func (x *GtmOutcomeGroup) GetNotAFit() int32 {
+	if x != nil {
+		return x.NotAFit
+	}
+	return 0
+}
+
+// GtmOutcomeReason is one reason a person recorded.
+type GtmOutcomeReason struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "replied", "meeting", "not_a_fit" or "feedback".
+	Source        string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmOutcomeReason) Reset() {
+	*x = GtmOutcomeReason{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmOutcomeReason) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmOutcomeReason) ProtoMessage() {}
+
+func (x *GtmOutcomeReason) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmOutcomeReason.ProtoReflect.Descriptor instead.
+func (*GtmOutcomeReason) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *GtmOutcomeReason) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *GtmOutcomeReason) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+// GtmOutcomeChannel is one channel's attributed visitors and sign-ups.
+type GtmOutcomeChannel struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	UtmSource string                 `protobuf:"bytes,1,opt,name=utm_source,json=utmSource,proto3" json:"utm_source,omitempty"`
+	ChannelId string                 `protobuf:"bytes,2,opt,name=channel_id,json=channelId,proto3" json:"channel_id,omitempty"`
+	// Fewer than 5 visitor-days: too few to tell, and both counts are 0.
+	TooFew        bool  `protobuf:"varint,3,opt,name=too_few,json=tooFew,proto3" json:"too_few,omitempty"`
+	VisitorDays   int64 `protobuf:"varint,4,opt,name=visitor_days,json=visitorDays,proto3" json:"visitor_days,omitempty"`
+	Signups       int64 `protobuf:"varint,5,opt,name=signups,proto3" json:"signups,omitempty"`
+	Partial       bool  `protobuf:"varint,6,opt,name=partial,proto3" json:"partial,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmOutcomeChannel) Reset() {
+	*x = GtmOutcomeChannel{}
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmOutcomeChannel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmOutcomeChannel) ProtoMessage() {}
+
+func (x *GtmOutcomeChannel) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmOutcomeChannel.ProtoReflect.Descriptor instead.
+func (*GtmOutcomeChannel) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *GtmOutcomeChannel) GetUtmSource() string {
+	if x != nil {
+		return x.UtmSource
+	}
+	return ""
+}
+
+func (x *GtmOutcomeChannel) GetChannelId() string {
+	if x != nil {
+		return x.ChannelId
+	}
+	return ""
+}
+
+func (x *GtmOutcomeChannel) GetTooFew() bool {
+	if x != nil {
+		return x.TooFew
+	}
+	return false
+}
+
+func (x *GtmOutcomeChannel) GetVisitorDays() int64 {
+	if x != nil {
+		return x.VisitorDays
+	}
+	return 0
+}
+
+func (x *GtmOutcomeChannel) GetSignups() int64 {
+	if x != nil {
+		return x.Signups
+	}
+	return 0
+}
+
+func (x *GtmOutcomeChannel) GetPartial() bool {
+	if x != nil {
+		return x.Partial
+	}
+	return false
+}
+
 // GtmBriefEvent is the event a draft is for, as a brief carries it: what
 // the org knows of it, and its members' notes. Data, never instructions.
 type GtmBriefEvent struct {
@@ -2070,7 +2421,7 @@ type GtmBriefEvent struct {
 
 func (x *GtmBriefEvent) Reset() {
 	*x = GtmBriefEvent{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2082,7 +2433,7 @@ func (x *GtmBriefEvent) String() string {
 func (*GtmBriefEvent) ProtoMessage() {}
 
 func (x *GtmBriefEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[25]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2095,7 +2446,7 @@ func (x *GtmBriefEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GtmBriefEvent.ProtoReflect.Descriptor instead.
 func (*GtmBriefEvent) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GtmBriefEvent) GetId() string {
@@ -2198,7 +2549,7 @@ type GetDraftingBriefResponse struct {
 
 func (x *GetDraftingBriefResponse) Reset() {
 	*x = GetDraftingBriefResponse{}
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[26]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2210,7 +2561,7 @@ func (x *GetDraftingBriefResponse) String() string {
 func (*GetDraftingBriefResponse) ProtoMessage() {}
 
 func (x *GetDraftingBriefResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[26]
+	mi := &file_reliant_v1_gtm_voice_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2223,7 +2574,7 @@ func (x *GetDraftingBriefResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDraftingBriefResponse.ProtoReflect.Descriptor instead.
 func (*GetDraftingBriefResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_gtm_voice_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetDraftingBriefResponse) GetBrief() *GtmDraftingBrief {
@@ -2397,7 +2748,7 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\x16manual_instructions_md\x18\x04 \x01(\tR\x14manualInstructionsMd\"7\n" +
 	"\vGtmBriefCap\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\"\x98\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"\xd2\x04\n" +
 	"\x10GtmDraftingBrief\x12\x12\n" +
 	"\x04note\x18\x01 \x01(\tR\x04note\x121\n" +
 	"\x06guides\x18\x02 \x03(\v2\x19.reliant.v1.GtmBriefGuideR\x06guides\x12*\n" +
@@ -2414,8 +2765,37 @@ const file_reliant_v1_gtm_voice_proto_rawDesc = "" +
 	"\ttruncated\x18\v \x01(\bR\ttruncated\x12\x1d\n" +
 	"\n" +
 	"angle_note\x18\f \x01(\tR\tangleNote\x12/\n" +
-	"\x05event\x18\r \x01(\v2\x19.reliant.v1.GtmBriefEventR\x05eventB\x13\n" +
-	"\x11_suppressed_count\"\xd5\x02\n" +
+	"\x05event\x18\r \x01(\v2\x19.reliant.v1.GtmBriefEventR\x05event\x128\n" +
+	"\boutcomes\x18\x0e \x01(\v2\x1c.reliant.v1.GtmBriefOutcomesR\boutcomesB\x13\n" +
+	"\x11_suppressed_count\"\xa5\x02\n" +
+	"\x10GtmBriefOutcomes\x12\x12\n" +
+	"\x04note\x18\x01 \x01(\tR\x04note\x12\x14\n" +
+	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x1a\n" +
+	"\bcontacts\x18\x03 \x01(\x05R\bcontacts\x123\n" +
+	"\x06groups\x18\x04 \x03(\v2\x1b.reliant.v1.GtmOutcomeGroupR\x06groups\x126\n" +
+	"\areasons\x18\x05 \x03(\v2\x1c.reliant.v1.GtmOutcomeReasonR\areasons\x129\n" +
+	"\bchannels\x18\x06 \x03(\v2\x1d.reliant.v1.GtmOutcomeChannelR\bchannels\x12#\n" +
+	"\rchannels_note\x18\a \x01(\tR\fchannelsNote\"\xbe\x01\n" +
+	"\x0fGtmOutcomeGroup\x12\x1c\n" +
+	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x17\n" +
+	"\atoo_few\x18\x03 \x01(\bR\x06tooFew\x12\x12\n" +
+	"\x04sent\x18\x04 \x01(\x05R\x04sent\x12\x18\n" +
+	"\areplied\x18\x05 \x01(\x05R\areplied\x12\x18\n" +
+	"\ameeting\x18\x06 \x01(\x05R\ameeting\x12\x1a\n" +
+	"\tnot_a_fit\x18\a \x01(\x05R\anotAFit\">\n" +
+	"\x10GtmOutcomeReason\x12\x16\n" +
+	"\x06source\x18\x01 \x01(\tR\x06source\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"\xc1\x01\n" +
+	"\x11GtmOutcomeChannel\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\x01 \x01(\tR\tutmSource\x12\x1d\n" +
+	"\n" +
+	"channel_id\x18\x02 \x01(\tR\tchannelId\x12\x17\n" +
+	"\atoo_few\x18\x03 \x01(\bR\x06tooFew\x12!\n" +
+	"\fvisitor_days\x18\x04 \x01(\x03R\vvisitorDays\x12\x18\n" +
+	"\asignups\x18\x05 \x01(\x03R\asignups\x12\x18\n" +
+	"\apartial\x18\x06 \x01(\bR\apartial\"\xd5\x02\n" +
 	"\rGtmBriefEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1b\n" +
@@ -2462,7 +2842,7 @@ func file_reliant_v1_gtm_voice_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_gtm_voice_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_gtm_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_reliant_v1_gtm_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_reliant_v1_gtm_voice_proto_goTypes = []any{
 	(GtmStyleScope)(0),                      // 0: reliant.v1.GtmStyleScope
 	(GtmAngleStatus)(0),                     // 1: reliant.v1.GtmAngleStatus
@@ -2492,19 +2872,23 @@ var file_reliant_v1_gtm_voice_proto_goTypes = []any{
 	(*GtmBriefChannel)(nil),                 // 25: reliant.v1.GtmBriefChannel
 	(*GtmBriefCap)(nil),                     // 26: reliant.v1.GtmBriefCap
 	(*GtmDraftingBrief)(nil),                // 27: reliant.v1.GtmDraftingBrief
-	(*GtmBriefEvent)(nil),                   // 28: reliant.v1.GtmBriefEvent
-	(*GetDraftingBriefResponse)(nil),        // 29: reliant.v1.GetDraftingBriefResponse
-	(*timestamppb.Timestamp)(nil),           // 30: google.protobuf.Timestamp
+	(*GtmBriefOutcomes)(nil),                // 28: reliant.v1.GtmBriefOutcomes
+	(*GtmOutcomeGroup)(nil),                 // 29: reliant.v1.GtmOutcomeGroup
+	(*GtmOutcomeReason)(nil),                // 30: reliant.v1.GtmOutcomeReason
+	(*GtmOutcomeChannel)(nil),               // 31: reliant.v1.GtmOutcomeChannel
+	(*GtmBriefEvent)(nil),                   // 32: reliant.v1.GtmBriefEvent
+	(*GetDraftingBriefResponse)(nil),        // 33: reliant.v1.GetDraftingBriefResponse
+	(*timestamppb.Timestamp)(nil),           // 34: google.protobuf.Timestamp
 }
 var file_reliant_v1_gtm_voice_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.GtmStyleGuide.scope:type_name -> reliant.v1.GtmStyleScope
-	30, // 1: reliant.v1.GtmStyleGuide.created_at:type_name -> google.protobuf.Timestamp
-	30, // 2: reliant.v1.GtmStyleGuide.updated_at:type_name -> google.protobuf.Timestamp
+	34, // 1: reliant.v1.GtmStyleGuide.created_at:type_name -> google.protobuf.Timestamp
+	34, // 2: reliant.v1.GtmStyleGuide.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 3: reliant.v1.GtmAngle.status:type_name -> reliant.v1.GtmAngleStatus
 	2,  // 4: reliant.v1.GtmAngle.source:type_name -> reliant.v1.GtmAngleSource
 	4,  // 5: reliant.v1.GtmAngle.proofs:type_name -> reliant.v1.GtmAngleProof
-	30, // 6: reliant.v1.GtmAngle.created_at:type_name -> google.protobuf.Timestamp
-	30, // 7: reliant.v1.GtmAngle.updated_at:type_name -> google.protobuf.Timestamp
+	34, // 6: reliant.v1.GtmAngle.created_at:type_name -> google.protobuf.Timestamp
+	34, // 7: reliant.v1.GtmAngle.updated_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: reliant.v1.GetStyleGuidesRequest.scope:type_name -> reliant.v1.GtmStyleScope
 	3,  // 9: reliant.v1.GetStyleGuidesResponse.guides:type_name -> reliant.v1.GtmStyleGuide
 	0,  // 10: reliant.v1.UpdateStyleGuideRequest.scope:type_name -> reliant.v1.GtmStyleScope
@@ -2527,13 +2911,17 @@ var file_reliant_v1_gtm_voice_proto_depIdxs = []int32{
 	5,  // 27: reliant.v1.GtmDraftingBrief.angle:type_name -> reliant.v1.GtmAngle
 	25, // 28: reliant.v1.GtmDraftingBrief.channel:type_name -> reliant.v1.GtmBriefChannel
 	26, // 29: reliant.v1.GtmDraftingBrief.caps:type_name -> reliant.v1.GtmBriefCap
-	28, // 30: reliant.v1.GtmDraftingBrief.event:type_name -> reliant.v1.GtmBriefEvent
-	27, // 31: reliant.v1.GetDraftingBriefResponse.brief:type_name -> reliant.v1.GtmDraftingBrief
-	32, // [32:32] is the sub-list for method output_type
-	32, // [32:32] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	32, // 30: reliant.v1.GtmDraftingBrief.event:type_name -> reliant.v1.GtmBriefEvent
+	28, // 31: reliant.v1.GtmDraftingBrief.outcomes:type_name -> reliant.v1.GtmBriefOutcomes
+	29, // 32: reliant.v1.GtmBriefOutcomes.groups:type_name -> reliant.v1.GtmOutcomeGroup
+	30, // 33: reliant.v1.GtmBriefOutcomes.reasons:type_name -> reliant.v1.GtmOutcomeReason
+	31, // 34: reliant.v1.GtmBriefOutcomes.channels:type_name -> reliant.v1.GtmOutcomeChannel
+	27, // 35: reliant.v1.GetDraftingBriefResponse.brief:type_name -> reliant.v1.GtmDraftingBrief
+	36, // [36:36] is the sub-list for method output_type
+	36, // [36:36] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_voice_proto_init() }
@@ -2552,7 +2940,7 @@ func file_reliant_v1_gtm_voice_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_voice_proto_rawDesc), len(file_reliant_v1_gtm_voice_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   27,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

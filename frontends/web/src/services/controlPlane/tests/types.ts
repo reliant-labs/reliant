@@ -157,6 +157,21 @@ export interface TestRun {
   forgeVersion: string;
   uploadedBy: string;
   createdMs: number | null;
+  /** The gate the run was uploaded under: "main", "release", "pr", "local". "" when it named none (an older forge or server). */
+  event: string;
+  /** The host the lane ran on, as uploaded. "" when it named none. */
+  host: string;
+  /** A lane that records no test results (lint, vet, build, a wait): its outcome is its exit code. */
+  noTests: boolean;
+  /** The lane command's CPU time; null when the run carried none (an older forge or server, or no rusage). */
+  resources: TestRunResources | null;
+}
+
+/** A lane command's resource use, from its rusage. */
+export interface TestRunResources {
+  cpuUserMs: number;
+  cpuSystemMs: number;
+  maxRssKb: number;
 }
 
 /** A release placed on a coverage trend. */

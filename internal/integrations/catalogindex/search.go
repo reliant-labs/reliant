@@ -101,9 +101,10 @@ type Result struct {
 }
 
 // Connected reports whether the caller can use an entry now: it needs no
-// connection, or its integration is in usable.
+// connection, or its integration is in usable, or the entry itself is (an
+// action a scoped delegated authority serves, keyed by its ref).
 func (e *Entry) Connected(usable map[string]bool) bool {
-	return !e.ConnectionRequired || usable[e.IntegrationID()]
+	return !e.ConnectionRequired || usable[e.IntegrationID()] || usable[e.Ref]
 }
 
 // VisibleTo reports whether an entry exists for a caller entitled as
