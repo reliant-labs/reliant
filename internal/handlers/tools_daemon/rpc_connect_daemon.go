@@ -44,11 +44,30 @@ func (s *Service) rejectReservedDaemon(ctx context.Context, userID, daemonID str
 	return bootstrap.NewReservedDaemonIDError()
 }
 
+// daemonStreamStatus is the status a ConnectDaemon stream ends with.
+//
+// A daemon stops for good on CodeAborted (isFatalError in
+// internal/toolexec/daemonruntime), and the gateway reserves that code for
+// errDaemonSuperseded. Any other Aborted is a storage conflict: forge's
+// transactions report a serialization failure or deadlock they could not
+// retry away as svcerr.Aborted. A redial gets past that, so it reaches the
+// daemon as Unavailable. Daemons already released read only the code, so the
+// gateway is the one place this can be decided.
+func daemonStreamStatus(err error) error {
+	if err == nil || errors.Is(err, errDaemonSuperseded) || svcerr.Code(err) != connect.CodeAborted {
+		return err
+	}
+	return svcerr.Wrap(svcerr.WithCause(
+		svcerr.Unavailable("the gateway's database write conflicted with another; reconnect"), err))
+}
+
 // ConnectDaemon implements the bidirectional streaming RPC for daemon connections
 func (s *Service) ConnectDaemon(
 	ctx context.Context,
 	stream *connect.BidiStream[reliantv1.DaemonMessage, reliantv1.ServerMessage],
-) error {
+) (err error) {
+	defer func() { err = daemonStreamStatus(err) }()
+
 	// This stream says its own goodbye — its hand-over tells the daemon to
 	// move (GatewayDrain, handOverOnDrain below) — so it claims the listener
 	// drain's soft phase: the drain leaves it open for the replies still in
