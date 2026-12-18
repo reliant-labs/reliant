@@ -752,6 +752,9 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Recorder:           g.AccountRecorder(),
 		DB:                 g.Database(),
 		Vault:              g.Vault(),
+		// The memory group's server actions (the daily brief's
+		// consolidation step).
+		Memory: g.Memory(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
@@ -2869,8 +2872,9 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 }
 
 // newMemory constructs the memory package (internal/memory): Reliant's
-// scoped memory store. It is unwired: nothing calls it yet;
-// the memory RPC, the agent tools and the daily brief bind to it.
+// scoped memory store. The worker binds its server actions (the daily
+// brief's consolidation step); the memory RPC and the agent tools bind to it
+// next.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,
