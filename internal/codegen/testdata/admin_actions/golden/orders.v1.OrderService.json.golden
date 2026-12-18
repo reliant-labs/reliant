@@ -1,0 +1,166 @@
+{
+  "schema": "forge.dev/admin-actions/v1",
+  "actions": [
+    {
+      "id": "orders.v1.OrderService.LookupCustomer",
+      "procedure": "/orders.v1.OrderService/LookupCustomer",
+      "service": "orders.v1.OrderService",
+      "method": "LookupCustomer",
+      "audience": "user",
+      "label": "Find customer",
+      "help": "Finds a customer by email address, for support to look an account up.",
+      "roles": [
+        "support"
+      ],
+      "confirm": "click",
+      "reason": "optional",
+      "idempotent": false,
+      "impersonate": false,
+      "dangerous": false,
+      "user_callable": true,
+      "dry_run": false,
+      "bulk_max_rows": 0,
+      "mutating": false,
+      "request_schema": {
+        "additionalProperties": false,
+        "description": "LookupCustomerRequest finds a customer by email.",
+        "properties": {
+          "email": {
+            "description": "The customer's email address.",
+            "format": "email",
+            "title": "email",
+            "type": "string"
+          }
+        },
+        "title": "LookupCustomerRequest",
+        "type": "object"
+      },
+      "response_schema": {
+        "additionalProperties": false,
+        "description": "LookupCustomerResponse is the customer found.",
+        "properties": {
+          "customerId": {
+            "description": "The customer's id.",
+            "title": "customer_id",
+            "type": "string"
+          }
+        },
+        "title": "LookupCustomerResponse",
+        "type": "object"
+      },
+      "schema_digest": "sha256:925dbf7630a8dea43900eed69ad2bf561af39dd1db069863dee869c8e71fe732"
+    },
+    {
+      "id": "orders.v1.OrderService.RefundOrder",
+      "procedure": "/orders.v1.OrderService/RefundOrder",
+      "service": "orders.v1.OrderService",
+      "method": "RefundOrder",
+      "audience": "user",
+      "label": "Refund order",
+      "help": "Refunds an order in full or in part and emails the customer a receipt.",
+      "roles": [
+        "billing",
+        "support"
+      ],
+      "subject": "orders",
+      "fields": [
+        {
+          "name": "order_id",
+          "json_name": "orderId",
+          "from_row": "id",
+          "hidden": true
+        },
+        {
+          "name": "amount_cents",
+          "json_name": "amountCents",
+          "label": "Amount (cents)"
+        }
+      ],
+      "confirm": "click",
+      "reason": "required",
+      "idempotent": true,
+      "impersonate": false,
+      "dangerous": false,
+      "user_callable": false,
+      "dry_run": true,
+      "bulk_max_rows": 50,
+      "mutating": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "description": "RefundOrderRequest names the order to refund and how much.",
+        "properties": {
+          "amountCents": {
+            "description": "The amount to refund in cents; zero refunds the order's total.\nint64.gte = 0\n",
+            "format": "int64",
+            "title": "amount_cents",
+            "type": "string"
+          },
+          "note": {
+            "description": "A note for the customer's receipt.",
+            "maxLength": 500,
+            "title": "note",
+            "type": "string"
+          },
+          "orderId": {
+            "description": "The order to refund.",
+            "format": "uuid",
+            "title": "order_id",
+            "type": "string"
+          }
+        },
+        "title": "RefundOrderRequest",
+        "type": "object"
+      },
+      "response_schema": {
+        "$defs": {
+          "orders.v1.Line": {
+            "additionalProperties": false,
+            "description": "One line of an order.",
+            "properties": {
+              "costCents": {
+                "description": "What the line cost us; operators never see it.",
+                "format": "int64",
+                "title": "cost_cents",
+                "type": "string",
+                "x-forge-redact": true
+              },
+              "sku": {
+                "description": "The product's SKU.",
+                "title": "sku",
+                "type": "string"
+              }
+            },
+            "title": "Line",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "description": "RefundOrderResponse is the refund issued.",
+        "properties": {
+          "cardLast4": {
+            "description": "The last four digits of the card refunded.",
+            "title": "card_last4",
+            "type": "string",
+            "x-forge-redact": true
+          },
+          "lines": {
+            "description": "The order's lines.",
+            "items": {
+              "$ref": "#/$defs/orders.v1.Line"
+            },
+            "title": "lines",
+            "type": "array"
+          },
+          "refundId": {
+            "description": "The refund's id.",
+            "title": "refund_id",
+            "type": "string"
+          }
+        },
+        "title": "RefundOrderResponse",
+        "type": "object"
+      },
+      "schema_digest": "sha256:137df004a93c1dd75ae2e219ff8da64e8e98ed50de85d3cbfa9895e20514e01d"
+    }
+  ]
+}
