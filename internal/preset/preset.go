@@ -74,6 +74,11 @@ type Preset struct {
 	// inputs. See ProviderRouting.
 	Providers *ProviderRouting `yaml:"providers,omitempty" json:"providers,omitempty"`
 
+	// Memory is the preset's memory policy: which namespaces the run's
+	// memory draws on and files into. It becomes the runtime input
+	// __memory_policy, never a workflow param. See MemoryPolicy.
+	Memory *MemoryPolicy `yaml:"memory,omitempty" json:"memory,omitempty"`
+
 	// Source indicates where the preset came from (builtin or project)
 	Source string `yaml:"-" json:"source,omitempty"`
 }
@@ -378,6 +383,9 @@ func ParsePreset(data []byte, name string) (*Preset, error) {
 	if err := preset.Providers.Validate(); err != nil {
 		return nil, fmt.Errorf("preset %q: %w", preset.Name, err)
 	}
+	if _, err := preset.Memory.Resolve(); err != nil {
+		return nil, fmt.Errorf("preset %q: %w", preset.Name, err)
+	}
 
 	return &preset, nil
 }
@@ -606,9 +614,9 @@ func ApplyToInputs(preset *Preset, inputs map[string]interface{}, groupName stri
 		result[k] = v
 	}
 
-	// The preset's provider policy is a fact about the run, not a param of a
-	// group: it always lands at the top level.
-	for k, v := range preset.Providers.Inputs() {
+	// The preset's provider and memory policies are facts about the run, not
+	// params of a group: they always land at the top level.
+	for k, v := range preset.runInputs() {
 		result[k] = v
 	}
 

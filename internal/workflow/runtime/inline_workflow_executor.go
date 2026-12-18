@@ -424,10 +424,10 @@ func applyPresets(
 // given group. The default group is flattened onto the top-level; named groups
 // are nested under subInputs[groupName].
 func mergePresetParams(subInputs map[string]interface{}, groupName string, params map[string]interface{}) {
-	// A preset's `providers:` policy is a fact about the run, so it lands at the
-	// top level whichever group the preset targets.
+	// A preset's `providers:` and `memory:` policies are facts about the run,
+	// so they land at the top level whichever group the preset targets.
 	for paramName, paramValue := range params {
-		if preset.IsProviderInput(paramName) {
+		if preset.IsRunInput(paramName) {
 			subInputs[paramName] = paramValue
 		}
 	}
@@ -443,7 +443,7 @@ func mergePresetParams(subInputs map[string]interface{}, groupName string, param
 		subInputs[groupName] = groupMap
 	}
 	for paramName, paramValue := range params {
-		if preset.IsProviderInput(paramName) {
+		if preset.IsRunInput(paramName) {
 			continue
 		}
 		groupMap[paramName] = paramValue
@@ -607,6 +607,7 @@ func (e *InlineWorkflowExecutor) buildSubWorkflowInputsWithOwnership() (map[stri
 	propagateTrigger(e.workflowInputs, subInputs)
 	propagateFailure(e.workflowInputs, subInputs)
 	propagateProviderPreference(e.workflowInputs, subInputs)
+	propagateMemoryPolicy(e.workflowInputs, subInputs, e.subWorkflow.GetMemory())
 
 	return subInputs, ownedKeys, nil
 }

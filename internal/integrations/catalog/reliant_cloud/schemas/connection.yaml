@@ -1,0 +1,7 @@
+type: string
+description: >-
+  Id of a saved Reliant Cloud connection to use instead of your Reliant
+  account. Omit it (the usual case): the step then reads as you, in the
+  run's organization, with a short-lived token Reliant mints for the call.
+  A saved connection carries only the scopes it was made with and names no
+  organization, so most reads need the default.

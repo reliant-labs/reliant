@@ -165,7 +165,7 @@ func (f *worktreeToolFixture) call(t *testing.T, params WorktreeParams) ToolResp
 
 func (f *worktreeToolFixture) row(t *testing.T, name string) *db.Worktree {
 	t.Helper()
-	rows, err := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.project.ID, IncludeArchived: true})
+	rows, err := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.project.ID, IncludeArchived: true})
 	require.NoError(t, err)
 	for _, row := range rows {
 		if row.Name == name {
@@ -195,7 +195,7 @@ func (f *worktreeToolFixture) insert(t *testing.T, name string, status int32, is
 		ID: uuid.NewString(), Name: name, Path: worktreeToolHome + "/.reliant/worktrees/proj/" + name + "-abc12345", Branch: "b-" + name,
 		ProjectID: f.project.ID, DaemonID: &owner, Status: status, IsMain: isMain, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt
 }
 
@@ -361,12 +361,12 @@ func TestWorktreeTool_Create_RefusesAHeldName(t *testing.T) {
 func TestWorktreeTool_Create_ReusesAnArchivedName(t *testing.T) {
 	f := newWorktreeToolFixture(t)
 	old := f.register(t, "feat", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), old.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), old.ID))
 
 	resp := f.call(t, WorktreeParams{Action: "create", Name: "feat"})
 	require.False(t, resp.IsError, resp.Content)
 
-	live, err := f.repo.GetLiveWorktreeByName(context.Background(), f.project.ID, "feat")
+	live, err := rowreads.Of(f.repo).GetLiveWorktreeByName(context.Background(), f.project.ID, "feat")
 	require.NoError(t, err)
 	require.NotNil(t, live)
 	assert.NotEqual(t, old.ID, live.ID)
@@ -399,7 +399,7 @@ func TestWorktreeTool_Create_RetriesAFailedName(t *testing.T) {
 	old, err := store.GetWorktree(context.Background(), f.repo.ORM(), failed.ID)
 	require.NoError(t, err)
 	assert.NotNil(t, old.DeletedAt, "the failed row is archived")
-	live, err := f.repo.GetLiveWorktreeByName(context.Background(), f.project.ID, "retry")
+	live, err := rowreads.Of(f.repo).GetLiveWorktreeByName(context.Background(), f.project.ID, "retry")
 	require.NoError(t, err)
 	require.NotNil(t, live)
 	assert.NotEqual(t, failed.ID, live.ID)
@@ -410,7 +410,7 @@ func TestWorktreeTool_Create_RetriesAFailedName(t *testing.T) {
 func TestWorktreeTool_Create_NeverTakesAnArchivedWorktreesBranch(t *testing.T) {
 	f := newWorktreeToolFixture(t)
 	old := f.register(t, "feat", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), old.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), old.ID))
 
 	for _, force := range []bool{false, true} {
 		resp := f.call(t, WorktreeParams{Action: "create", Name: "feat", Branch: old.Branch, Force: force})
@@ -568,9 +568,9 @@ func TestWorktreeTool_ListAndGet_ShowEveryStatus(t *testing.T) {
 	f.register(t, "pending", 5)
 	failed := f.register(t, "broken", 6)
 	failed.Path = ""
-	require.NoError(t, f.repo.UpdateWorktree(context.Background(), failed))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktree(context.Background(), failed))
 	archived := f.register(t, "gone", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), archived.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), archived.ID))
 
 	list := f.call(t, WorktreeParams{Action: "list"})
 	require.False(t, list.IsError, list.Content)
@@ -810,7 +810,7 @@ func TestWorktreeTool_List_FiltersAndPages(t *testing.T) {
 	}
 	f.register(t, "fix-login", 1)
 	gone := f.register(t, "feat-old", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), gone.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), gone.ID))
 
 	names := func(resp ToolResponse) ([]string, WorktreeResponseMetadata) {
 		t.Helper()

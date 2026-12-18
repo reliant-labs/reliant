@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/openai/openai-go/v3"
+	openaidriver "github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 )
 
 // ErrMissingResponsesWriteScope means the access token is valid but lacks
@@ -27,12 +28,13 @@ var ErrMissingResponsesWriteScope = errors.New("codex token missing api.response
 
 // AugmentAPIError wraps Codex HTTP/API errors with a clearer message when the
 // backend reports missing_scope for the responses API, and recovers the reason
-// text from Codex responses the OpenAI SDK cannot decode.
+// text from Codex responses the OpenAI SDK cannot decode. The SDK error's text
+// keeps the response body (openaidriver.WithAPIErrorDetail).
 func AugmentAPIError(err error) error {
 	if err == nil {
 		return nil
 	}
-	err = withCodexDetail(err)
+	err = withCodexDetail(openaidriver.WithAPIErrorDetail(err))
 	msg := err.Error()
 	if strings.Contains(msg, "api.responses.write") &&
 		(strings.Contains(msg, "missing_scope") || strings.Contains(msg, "insufficient permissions")) {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -121,7 +122,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
 	require.NoError(t, err)
 
 	var suite temporaltest.WorkflowTestSuite
@@ -182,7 +183,7 @@ func (w *orgFundingWorld) step() (*reliantv1.CallLLMOutput, error) {
 // say posts the member's next message: the next step is a turn start.
 func (w *orgFundingWorld) say(text string) {
 	w.t.Helper()
-	_, err := w.repo.SaveMessageToThread(w.ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), text, nil, nil, nil)
+	_, err := messagewrite.Over(w.repo).SaveMessageToThread(w.ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), text, nil, nil, nil)
 	require.NoError(w.t, err)
 }
 
