@@ -1,5 +1,7 @@
 // Package secretredact scrubs credentials at transport boundaries without
 // importing application schemas or protobuf registries.
+//
+//forge:exclude-contract: a value type over strings with no I/O; callers use the concrete Redactor, nothing to mock
 package secretredact
 
 import (
