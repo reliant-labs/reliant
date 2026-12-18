@@ -38979,6 +38979,42 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GtmBriefOutcomes": [
+            {
+              "name": "note",
+              "kind": "string"
+            },
+            {
+              "name": "scope",
+              "kind": "string"
+            },
+            {
+              "name": "contacts",
+              "kind": "int32"
+            },
+            {
+              "name": "groups",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOutcomeGroup",
+              "repeated": true
+            },
+            {
+              "name": "reasons",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOutcomeReason",
+              "repeated": true
+            },
+            {
+              "name": "channels",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmOutcomeChannel",
+              "repeated": true
+            },
+            {
+              "name": "channels_note",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.GtmCampaign": [
             {
               "name": "id",
@@ -40045,6 +40081,11 @@
               "name": "event",
               "kind": "message",
               "type_name": "reliant.v1.GtmBriefEvent"
+            },
+            {
+              "name": "outcomes",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmBriefOutcomes"
             }
           ],
           "reliant.v1.GtmEmailMessage": [
@@ -41029,6 +41070,72 @@
             {
               "name": "on_by_deployment",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmOutcomeChannel": [
+            {
+              "name": "utm_source",
+              "kind": "string"
+            },
+            {
+              "name": "channel_id",
+              "kind": "string"
+            },
+            {
+              "name": "too_few",
+              "kind": "bool"
+            },
+            {
+              "name": "visitor_days",
+              "kind": "int64"
+            },
+            {
+              "name": "signups",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmOutcomeGroup": [
+            {
+              "name": "dimension",
+              "kind": "string"
+            },
+            {
+              "name": "key",
+              "kind": "string"
+            },
+            {
+              "name": "too_few",
+              "kind": "bool"
+            },
+            {
+              "name": "sent",
+              "kind": "int32"
+            },
+            {
+              "name": "replied",
+              "kind": "int32"
+            },
+            {
+              "name": "meeting",
+              "kind": "int32"
+            },
+            {
+              "name": "not_a_fit",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.GtmOutcomeReason": [
+            {
+              "name": "source",
+              "kind": "string"
+            },
+            {
+              "name": "text",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmPositioning": [
@@ -46464,6 +46571,7 @@
           "reliant.v1.GtmBriefChannel": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefEvent": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmBriefGuide": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GtmBriefOutcomes": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmCampaign": "reliant/v1/gtm.proto",
           "reliant.v1.GtmCampaignContact": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.GtmCampaignStep": "reliant/v1/gtm_steps.proto",
@@ -46504,6 +46612,9 @@
           "reliant.v1.GtmLinkSettingsUpdate": "reliant/v1/gtm_crm.proto",
           "reliant.v1.GtmMetricSnapshot": "reliant/v1/gtm_metrics.proto",
           "reliant.v1.GtmOrgEnablement": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmOutcomeChannel": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GtmOutcomeGroup": "reliant/v1/gtm_voice.proto",
+          "reliant.v1.GtmOutcomeReason": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmPositioning": "reliant/v1/gtm.proto",
           "reliant.v1.GtmPositioningRevision": "reliant/v1/gtm.proto",
           "reliant.v1.GtmProspectImportRow": "reliant/v1/gtm_prospects.proto",
