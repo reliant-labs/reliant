@@ -1,0 +1,24 @@
+name: reply_snooze_not_saved_says_so
+description: >-
+  "snooze 1" when memory refuses the write: the agent's answer is kept, and the brief's own line says the snooze
+  was not saved, so the next brief may show the item again. The agent never claims it was remembered.
+start_at: qa
+events:
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Snoozing #1."
+        remember:
+          - {op: snooze, number: 1, item_key: "pr:acme/app#7"}
+  - node: qa_remember
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: true, error_code: unavailable, content: "memory is unavailable"}
+expect:
+  outcome: completed
+  completed: [qa, qa_answer, qa_remember, qa_reply]
+  messages:
+    qa_reply:
+      count: 1
+      content_contains: ["Snoozing #1.", "I could not save that to your memory, so the next brief may show it again."]
+      content_not_contains: ["Remembered:"]
