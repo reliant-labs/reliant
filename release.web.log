@@ -1,0 +1,63 @@
+### failures: each one's own output, from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/c45047e12049.20261218T072100Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-c45047e12049.20261218T074320Z.web.DTGc9O/integration.log
+=== FAIL go TestSweepStalePendingWithoutAssets (integration.log)
+--- FAIL: TestSweepStalePendingWithoutAssets (0.18s)
+    sweep_test.go:303: storetest: repo: orm client: failed to ping database: failed to connect to `user=forge database=forge_test_4691350856b3_2965028_46389b11_1797580346_11`: 127.0.0.1:36271 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+=== FAIL go TestSweepRunStopsWithItsContext (integration.log)
+--- FAIL: TestSweepRunStopsWithItsContext (15.53s)
+    sweep_test.go:314: test database (template reliant_539b05c12e2a): pgtest: ping forge_test_4691350856b3_2965028_46389b11_1797580347_12: failed to connect to `user=forge database=forge_test_4691350856b3_2965028_46389b11_1797580347_12`: 127.0.0.1:36271 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/c45047e12049.20261218T072100Z/web.log: its last bytes
+release-gate: c45047e12 refactor(db): the project and project-checkout methods leave the facade; callers use rowre
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-c45047e12049.20261218T074320Z.web.DTGc9O (queued 0s for a heavy slot)
+release-gate: quarantined (go test -skip): ^(TestMergeGateRecordsEveryPhaseAsALane|TestResolveDataDir_AllFourCommandsAgree|TestTestCaptureScript|TestWaitForCredentialsNonInteractive_RespectsCancellation)$
+release-gate: steps record into /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01MA41P0NNR6Q1VDJDV7MYGNDX (test lanes only: this forge records no lane without test results)
+release-gate: [07:43:21Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [07:43:21Z] test-web ...
+release-gate: test-web PASS in 423s
+release-gate: [07:50:24Z] test-electron ...
+release-gate: test-electron PASS in 6s
+release-gate: [07:50:30Z] integration ...
+release-gate: integration FAIL (rc 201; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-c45047e12049.20261218T074320Z.web.DTGc9O/integration.log) in 133s
+  --- FAIL: TestSweepStalePendingWithoutAssets (0.18s)
+  --- FAIL: TestSweepRunStopsWithItsContext (15.53s)
+  coverage: 84.7% of statements
+  FAIL	github.com/reliant-labs/reliant/internal/gtm/assetstore	32.503s
+release-gate: [07:52:43Z] e2e ...
+release-gate: e2e PASS in 59s
+
+### release-gate: c45047e12 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| test-web | PASS | 423 |
+| test-electron | PASS | 6 |
+| integration | FAIL | 133 |
+| e2e | PASS | 59 |
+
+quarantined (go test -skip): ^(TestMergeGateRecordsEveryPhaseAsALane|TestResolveDataDir_AllFourCommandsAgree|TestTestCaptureScript|TestWaitForCredentialsNonInteractive_RespectsCancellation)$
+
+wall: 622s after 0s queued for a heavy slot; forge v1.36.1-0.20261216235309-54d1f32a3a2c
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/c45047e12049a12b1d7bb5e5039b7d441927c26a.part-web.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+release-gate: Go cover profile /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/c45047e12049a12b1d7bb5e5039b7d441927c26a.part-web.cover.out (2 lane(s))
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-c45047e12049.20261218T074320Z.web.DTGc9O/integration.log: its last bytes
+[32mtask: [test:integration] pkgs=""
+[ -n "$pkgs" ] || pkgs=$(./scripts/integration-packages.sh | tr '\n' ' ')
+if [ -z "$pkgs" ]; then echo "test:integration: no integration-tagged test files; nothing to run"; exit 0; fi
+reliant forge machine slot run --class heavy -- ./scripts/test-capture.sh go integration  -race -tags=integration -timeout=10m $pkgs
+
+[0mcoverage: 88.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/credsandbox/gate	60.468s	coverage: 88.6% of statements
+--- FAIL: TestSweepStalePendingWithoutAssets (0.18s)
+    sweep_test.go:303: storetest: repo: orm client: failed to ping database: failed to connect to `user=forge database=forge_test_4691350856b3_2965028_46389b11_1797580346_11`: 127.0.0.1:36271 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+--- FAIL: TestSweepRunStopsWithItsContext (15.53s)
+    sweep_test.go:314: test database (template reliant_539b05c12e2a): pgtest: ping forge_test_4691350856b3_2965028_46389b11_1797580347_12: failed to connect to `user=forge database=forge_test_4691350856b3_2965028_46389b11_1797580347_12`: 127.0.0.1:36271 (localhost): server error: FATAL: the database system is shutting down (SQLSTATE 57P03)
+FAIL
+coverage: 84.7% of statements
+FAIL	github.com/reliant-labs/reliant/internal/gtm/assetstore	32.503s
+skipped: 3 tests. Add -v to see which and why.
+forge test capture: lane integration: /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/scripts/go-test.sh exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01MA41P0NNR6Q1VDJDV7MYGNDX/integration)
+./scripts/test-capture.sh exited with status 1
+[31mtask: Failed to run task "test:integration": exit status 1
+[0m
