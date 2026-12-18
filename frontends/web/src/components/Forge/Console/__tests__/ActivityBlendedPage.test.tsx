@@ -68,7 +68,7 @@ vi.mock("@/hooks/observability-queries", () => ({
   },
 }));
 
-const { ActivityBlendedPage, mergeFeeds } = await import("../ActivityBlendedPage");
+const { ActivityBlendedPage, FOLD_WINDOW_MS, foldEvents, mergeFeeds } = await import("../ActivityBlendedPage");
 
 const APPS = [
   { key: "p1", name: "Shop", app: "shop", deployed: true },
@@ -152,6 +152,100 @@ describe("ActivityBlendedPage's filters", () => {
       { projects: "shop,blog", env: "prod", kind: "release", target: "s1" },
       { projects: "shop,blog", env: "prod", actor: "u1" },
     ]);
+  });
+});
+
+describe("ActivityBlendedPage's rows", () => {
+  it("has no in-page heading: the h1 is the heading and the sentence is in the header", async () => {
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-feed");
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual(["Activity"]);
+    expect(within(screen.getByTestId("blend-header")).getByTestId("activity-blend-about")).toHaveTextContent("Who did what, and through what");
+  });
+
+  it("puts every row's app in one column before the sentence, the org's too", async () => {
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-feed");
+    for (const id of ["s1", "b1", "org-1", "s2"]) {
+      const row = screen.getByTestId(`activity-${id}`);
+      const mark = within(row).getByTestId("activity-mark");
+      // The column comes right after the icon, before the sentence.
+      expect(row.children[1]).toBe(mark);
+    }
+    expect(within(screen.getByTestId("activity-org-1")).getByTestId("activity-mark")).toContainElement(screen.getByTestId("activity-blend-org"));
+  });
+
+  it("has no app column with one app shown", async () => {
+    state.search = { only: "blog" };
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-feed");
+    expect(screen.queryByTestId("activity-mark")).toBeNull();
+  });
+});
+
+describe("foldEvents", () => {
+  const [shop, blog, docs] = APPS;
+  const same = (id: string, project: string, atMs: number) => ({ ...event(id, project, atMs), target: { kind: "release", id, label: "v1.8.3" } });
+  const of = (entries: { event: ActivityEvent; app: (typeof APPS)[number] | null }[]) => foldEvents(entries).map(({ first, also }) => [first.event.id, ...also.map((other) => other.event.id)]);
+
+  it("folds the same event in several apps within two minutes into one row, at the newest's place", () => {
+    expect(
+      of([
+        { event: same("s1", "shop", 200_000), app: shop! },
+        { event: event("x", "shop", 190_000, "rotate"), app: shop! },
+        { event: same("b1", "blog", 150_000), app: blog! },
+        { event: same("d1", "docs", 90_000), app: docs! },
+      ]),
+    ).toEqual([["s1", "b1", "d1"], ["x"]]);
+  });
+
+  it("never folds two events of one app, an event past the window, another actor's, or the organization's", () => {
+    const org = event("o1", "", 199_000, "create_token");
+    expect(
+      of([
+        { event: same("s1", "shop", 200_000), app: shop! },
+        { event: org, app: null },
+        { event: { ...org, id: "o2" }, app: null },
+        { event: same("s2", "shop", 199_000), app: shop! },
+        { event: { ...same("b1", "blog", 198_000), actor: { id: "u2", name: "Grace", kind: "user" } }, app: blog! },
+        { event: same("d1", "docs", 199_000 - FOLD_WINDOW_MS - 1), app: docs! },
+      ]),
+    ).toEqual([["s1"], ["o1"], ["o2"], ["s2"], ["b1"], ["d1"]]);
+  });
+});
+
+describe("a folded row", () => {
+  const T = NOW - 30_000;
+  const same = (id: string, project: string, atMs: number, database: string): ActivityEvent => ({
+    ...event(id, project, atMs, "query_database"),
+    target: { kind: "database", id: database, label: "prod DB" },
+    detail: { database, reason: "checking refunds", row_count: "41" },
+  });
+  const FOLDED: Record<string, { pages: { events: ActivityEvent[] }[] }> = {
+    shop: { pages: [{ events: [same("s1", "shop", T, "shop")] }] },
+    blog: { pages: [{ events: [same("b1", "blog", T - 60_000, "blog")] }] },
+  };
+  let saved: typeof FEEDS;
+  beforeEach(() => {
+    saved = { ...FEEDS };
+    Object.assign(FEEDS, FOLDED);
+  });
+  afterEach(() => Object.assign(FEEDS, saved));
+
+  it("is one row with both apps' marks, the facts they share, and click-to-filter that keeps them both", async () => {
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-feed");
+    expect(idsOf()).toEqual(["activity-s1"]);
+    const row = within(screen.getByTestId("activity-s1"));
+    expect(row.getByTestId("activity-blend-apps")).toHaveAccessibleName("Shop, Blog");
+    expect(row.getAllByTestId("project-mark")).toHaveLength(2);
+    expect(row.getByTestId("activity-blend-apps")).toHaveTextContent("2 apps");
+    // Each app's database is its own: only what they share is shown.
+    expect(row.getByTestId("activity-facts")).toHaveTextContent(/^41 rows$/);
+    row.getByTestId("activity-filter-target").click();
+    row.getByTestId("activity-filter-actor").click();
+    row.getByTestId("activity-filter-verb").click();
+    expect(state.navigate.map((nav) => nav.search({}))).toEqual([{ kind: "database" }, { actor: "u1" }, { verb: "query_database" }]);
   });
 });
 
