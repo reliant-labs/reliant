@@ -23,7 +23,7 @@ function totals(requests: number, errors: number, p95: number): PanelResult {
   return { series, rows: [], columns: [], funnelSteps: [], issues: [], sessions: [] } as unknown as PanelResult;
 }
 
-function renderStrip(now: PanelResult, before: PanelResult, firing = 0) {
+function renderStrip(now: PanelResult, before: PanelResult, firing = 0, beside?: React.ReactNode) {
   const root = createRootRoute({
     component: () => (
       <HealthStripView
@@ -36,6 +36,7 @@ function renderStrip(now: PanelResult, before: PanelResult, firing = 0) {
         firingCounts={() => []}
         range="24h"
         alertsHref="/forge/p/shop/alerts"
+        beside={beside}
       />
     ),
   });
@@ -79,6 +80,23 @@ describe("HealthStripView", () => {
     // The chart is the strip's own child, after the grid: nothing sits between them.
     const chart = within(strip).getByTestId("observability-strip-chart");
     expect(grid.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("puts `beside` next to the chart on the Overview's 12 columns, and the chart alone takes the row without it", async () => {
+    renderStrip(totals(10_000, 20, 180), totals(10_000, 20, 180), 0, <section data-testid="by-app" />);
+    const split = await screen.findByTestId("observability-strip-split");
+    expect(split).toHaveClass("xl:grid-cols-12");
+    const [chartCell, besideCell] = [...split.children] as HTMLElement[];
+    expect(chartCell).toContainElement(screen.getByTestId("observability-strip-chart"));
+    expect(chartCell).toHaveClass("xl:col-span-8", "@min-[1760px]:col-span-9");
+    expect(besideCell).toContainElement(screen.getByTestId("by-app"));
+    expect(besideCell).toHaveClass("xl:col-span-4", "@min-[1760px]:col-span-3");
+  });
+
+  it("draws no split without `beside`", async () => {
+    renderStrip(totals(10_000, 20, 180), totals(10_000, 20, 180));
+    await screen.findByTestId("observability-strip-chart");
+    expect(screen.queryByTestId("observability-strip-split")).toBeNull();
   });
 
   it("keeps a +1.1ms p95 grey and colours a doubled error rate", async () => {
