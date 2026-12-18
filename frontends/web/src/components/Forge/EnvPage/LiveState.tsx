@@ -42,16 +42,27 @@
  * one.
  */
 
-import Badge from "@/components/forge-ui/badge";
+import Status, { type StatusTone } from "@/components/forge-ui/status";
 import {
   driftLine,
   intentLine,
   observedIsFailure,
   observedLine,
+  type LiveDrift,
   type LiveEnv,
 } from "@/services/forge/live";
 
 import { formatTimestamp } from "../Overview/EnvironmentList";
+
+/**
+ * The drift reading as a status dot: a match is a calm dot, a mismatch the
+ * warning one, and "can't tell" the neutral one — it never borrows the
+ * match's colour.
+ */
+const DRIFT_TONE: Partial<Record<LiveDrift["state"], StatusTone>> = {
+  in_sync: "success",
+  drifted: "warning",
+};
 
 /**
  * `asleep`: every compute workload of the environment is scaled to zero
@@ -88,7 +99,11 @@ export function LiveState({ env, asleep = false }: { env: LiveEnv; asleep?: bool
       >
         <span className={failed ? "text-danger-ink" : undefined}>{observed}</span>
         {env.observed.observedAt && <span>{formatTimestamp(env.observed.observedAt)}</span>}
-        {drift !== "" && <Badge label={drift} variant="neutral" size="sm" />}
+        {drift !== "" && (
+          <span data-testid="live-state-drift" className="inline-flex items-center">
+            <Status tone={DRIFT_TONE[env.drift.state] ?? "neutral"} label={drift} />
+          </span>
+        )}
       </p>
 
       {/* The platform's own sentence about the verdict. Kept for a failure,
