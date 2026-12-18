@@ -74,6 +74,7 @@ export function severalModeOf(page: ConsolePage, scope?: Pick<SeveralScope, "one
     case "tests-run":
     case "tests-flaky-test":
     case "runbook":
+    case "admin-action":
       return "one";
     default:
       return "sections";

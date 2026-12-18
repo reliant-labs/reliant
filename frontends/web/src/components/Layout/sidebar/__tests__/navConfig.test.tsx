@@ -34,6 +34,8 @@ const changesUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => changesUI.on }));
 const runbooksUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/runbooksFeature", () => ({ runbooksUIEnabled: () => runbooksUI.on }));
+const adminActionsUI = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/adminActionsFeature", () => ({ adminActionsUIEnabled: () => adminActionsUI.on }));
 
 // The tab's org, as GetGtmAccess names it.
 vi.mock("@/lib/orgScope", async (importOriginal) => ({
@@ -65,6 +67,27 @@ describe("the hybrid nav's shape", () => {
 
   it("has the owner's top-level order (U17: eight console groups)", () => {
     expect(topIds()).toEqual(["overview", "slot-inbox", "agents", "services", "observability", "tests", "data", "insights", "security", "configure"]);
+  });
+
+  it("lists Admin actions last in Data ▾ behind ADMIN_ACTIONS_UI, and always on its own pages", () => {
+    const actions = consolePath("shopfront", { kind: "admin-actions" });
+    const one = consolePath("shopfront", { kind: "admin-action", procedure: "/orders.v1.OrderService/RefundOrder" });
+    expect(flattenIds([item("data")], ctxAt(inboxPath()))).not.toContain("admin-actions");
+    // Opened from a link with the flag off, it is still where you are.
+    expect(flattenIds([item("data")], ctxAt(one))).toContain("admin-actions");
+    adminActionsUI.on = true;
+    try {
+      const ctx = ctxAt(inboxPath());
+      expect(flattenIds([item("data")], ctx)).toEqual(["data", "databases", "storage", "auth", "admin-actions"]);
+      const row = childrenOf(item("data"), ctx).find((child) => child.id === "admin-actions")!;
+      expect(hrefOf(row, ctx)).toBe(actions);
+      expect(isCurrent(row, ctxAt(one))).toBe(true);
+      expect(isCurrent(row, ctxAt(`${actions}?view=runs`))).toBe(true);
+      // No app, no row.
+      expect(flattenIds([item("data")], ctxAt(inboxPath(), { app: null }))).not.toContain("admin-actions");
+    } finally {
+      adminActionsUI.on = false;
+    }
   });
 
   it("puts Tests right after Observability", () => {
