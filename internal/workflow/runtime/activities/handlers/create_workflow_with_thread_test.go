@@ -31,7 +31,7 @@ func TestCreateWorkflowWithThread_NewThread(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -112,7 +112,7 @@ func TestCreateWorkflowWithThread_ForkedThread(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -194,7 +194,7 @@ func TestCreateWorkflowWithThread_ChildWorkflow(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -366,7 +366,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 	defer repo.Close()
 
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -465,7 +465,7 @@ func TestCreateWorkflowWithThread_DoesNotAnnounceRootThread(t *testing.T) {
 	defer repo.Close()
 
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -517,7 +517,7 @@ func TestCreateWorkflowWithThread_DefaultThreadID(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",

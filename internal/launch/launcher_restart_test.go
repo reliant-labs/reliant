@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
@@ -25,7 +26,7 @@ import (
 func threadTexts(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
 	t.Helper()
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
 	require.NoError(t, err)
 	texts := make([]string, 0, len(messages))
 	for _, message := range messages {

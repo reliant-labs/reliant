@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 func pinnedCatalogOfSize(n int) *db.PinnedCatalog {
@@ -77,7 +78,7 @@ func newPinnedCatalogTestProject(t *testing.T, repo *db.Repo) string {
 	t.Helper()
 	now := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC).UTC()
 	userID, projectID := "user-"+uuid.NewString(), "project-"+uuid.NewString()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	return projectID

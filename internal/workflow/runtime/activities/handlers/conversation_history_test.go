@@ -74,7 +74,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 
 	var forkAtMessageID *string
 	if forkAtOrdinal != nil && forkAtContextWindowID != nil {
-		msgs, err := repo.GetMessagesByContextWindow(ctx, *forkAtContextWindowID, nil)
+		msgs, err := rowreads.Of(repo).GetMessagesByContextWindow(ctx, *forkAtContextWindowID, nil)
 		require.NoError(t, err)
 		for _, m := range msgs {
 			if m.Ordinal == *forkAtOrdinal {

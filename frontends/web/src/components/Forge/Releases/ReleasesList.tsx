@@ -149,13 +149,10 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
       <ConsolePageHeader
         density={led ? "compact" : undefined}
         title="Releases"
-        subtitle={subtitle?.("releases") ?? undefined}
-        className="mb-0"
-      />
-      {(summary || (led && releasesExplainer)) && (
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-          {summary && <SummaryLine tone={summary.tone}>{summary.text}</SummaryLine>}
-          {releasesExplainer && (
+        // The one sentence under the title row: the led summary once it is known, the page's subtitle until then.
+        subtitle={summary ? undefined : (subtitle?.("releases") ?? undefined)}
+        controls={
+          led && releasesExplainer ? (
             <Link
               href={releasesExplainer.href}
               className="group inline-flex min-h-8 shrink-0 items-center gap-1 text-sm font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -164,9 +161,11 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
               {releasesExplainer.label}
               <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
-          )}
-        </div>
-      )}
+          ) : undefined
+        }
+        below={summary ? <SummaryLine tone={summary.tone}>{summary.text}</SummaryLine> : undefined}
+        className="mb-0"
+      />
       {intro?.("releases")}
     </>
   );

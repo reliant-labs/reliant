@@ -136,7 +136,7 @@ func newBranchTestProject(t *testing.T, repo *db.Repo, ctx context.Context) stri
 	t.Helper()
 	now := time.Now().UTC()
 	projectID := "test-project-live-spawn-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Live Spawn Branch Project",
@@ -186,7 +186,7 @@ func TestBranchChat_LiveSpawn_DoesNotRepairSourceThread(t *testing.T) {
 		"branching must not move a running spawn out of EXECUTING")
 
 	// And no extra tool-role message may have been appended to the source thread.
-	msgs, err := repo.ListMessages(ctx, f.chatID, db.MessageListOptions{Limit: 100})
+	msgs, err := rowreads.Of(repo).ListMessages(ctx, f.chatID, db.MessageListOptions{Limit: 100})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		require.NotEqual(t, reliantv1.MessageRole_MESSAGE_ROLE_TOOL, m.Role,

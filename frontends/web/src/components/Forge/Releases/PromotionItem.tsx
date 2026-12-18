@@ -68,12 +68,15 @@ const HEALTH_WORDS: Record<PromotionHealth, { tone: "success" | "danger" | "warn
   },
 };
 
-/** The health verdict a promotion recorded. Unknown reads as unknown, never as a pass. */
-export function PromotionHealthMark({ health }: { health: { verdict: PromotionHealth; summary: string } }) {
+/**
+ * The health verdict a promotion recorded. Unknown reads as unknown, never as a pass.
+ * `bare`: the verdict alone, for a cell under a "Health" heading.
+ */
+export function PromotionHealthMark({ health, bare = false }: { health: { verdict: PromotionHealth; summary: string }; bare?: boolean }) {
   const words = HEALTH_WORDS[health.verdict];
   return (
     <span title={health.summary ? `${words.title}\n${health.summary}` : words.title} data-health={health.verdict}>
-      <Status tone={words.tone} label={`health: ${words.label}`} />
+      <Status tone={words.tone} label={bare ? words.label : `health: ${words.label}`} />
     </span>
   );
 }
