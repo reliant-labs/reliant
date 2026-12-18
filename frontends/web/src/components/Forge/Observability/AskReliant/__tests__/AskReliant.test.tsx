@@ -105,6 +105,41 @@ describe("Ask Reliant", () => {
     await waitFor(() => expect(screen.queryByTestId("ask-reliant-projects")).toBeNull());
   });
 
+  it("asks for a checkout when an unmapped Blog is selected in the focused Shop console", async () => {
+    const shop = project("shop", "shop");
+    const blog = project("blog");
+    setProjects([shop, blog], shop);
+    render(
+      <ForgeConsoleContext.Provider value={consoleFor("shop", shop.id)}>
+        <AskReliantButton subject={{ kind: "add", resource: "database", env: null }} forgeProject="blog" />
+      </ForgeConsoleContext.Provider>
+    );
+    await userEvent.click(screen.getByTestId("ask-reliant"));
+
+    expect(await screen.findByText(/No project here declares this forge project/)).toBeInTheDocument();
+    expect(startAskReliantChat).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("radio", { name: /Project blog/ }));
+    await userEvent.click(screen.getByTestId("ask-reliant-start"));
+
+    await waitFor(() => expect(startAskReliantChat).toHaveBeenCalledTimes(1));
+    expect(startAskReliantChat.mock.calls[0][0]).toMatchObject({ project: blog, appName: "blog" });
+  });
+
+  it.each([undefined, "shop"])("keeps the console checkout fallback for its own app (override: %s)", async (forgeProject) => {
+    const shop = project("shop");
+    setProjects([shop], shop);
+    render(
+      <ForgeConsoleContext.Provider value={consoleFor("shop", shop.id)}>
+        <AskReliantButton subject={issue} forgeProject={forgeProject} />
+      </ForgeConsoleContext.Provider>
+    );
+    await userEvent.click(screen.getByTestId("ask-reliant"));
+
+    await waitFor(() => expect(startAskReliantChat).toHaveBeenCalledTimes(1));
+    expect(startAskReliantChat.mock.calls[0][0].project).toBe(shop);
+    expect(screen.queryByTestId("ask-reliant-projects")).toBeNull();
+  });
+
   it("keeps the picker open and says so when the start fails, so the reader can try again", async () => {
     setProjects([project("a")], project("a"));
     startAskReliantChat.mockRejectedValueOnce(new Error("machine asleep"));
