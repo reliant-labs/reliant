@@ -9,15 +9,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/forge/pkg/orm"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // unreadUpdates returns the reasons of userID's unread announcements for chatID.
 func unreadUpdates(t *testing.T, repo *Repo, userID, chatID string) []string {
 	t.Helper()
-	updates, err := repo.GetUserUpdatesSince(context.Background(), userID, 0, 1000)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)
 	var reasons []string
 	for _, u := range updates {

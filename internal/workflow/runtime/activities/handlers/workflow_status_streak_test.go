@@ -133,7 +133,7 @@ func (f *streakFixture) report(chatID, status string, launchRun bool) (bool, str
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), chatID)
 	require.NoError(f.t, err)
 	reason := ""
-	updates, err := f.h.Repo().GetUserUpdatesSince(ctx, f.userID, 0, 200)
+	updates, err := f.h.Repo().UpdateWriter().GetUserUpdatesSince(ctx, f.userID, 0, 200)
 	require.NoError(f.t, err)
 	for _, u := range updates {
 		var data struct {

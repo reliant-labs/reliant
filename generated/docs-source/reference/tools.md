@@ -1914,20 +1914,20 @@ _Miscellaneous tools and utilities._
 | [`gmail__update_label`](#gmail__update_label) | integration | Modifies an existing label's name, color, and visibility settings in the user's Gmail account. |
 | [`gmail__update_message_labels`](#gmail__update_message_labels) | integration | Atomically adds and/or removes labels from a specific message in the authenticated user's Gmail a... |
 | [`google_calendar__calendar_list`](#google_calendar__calendar_list) | integration | **Deprecated.** Use google_calendar__list_calendars. |
-| [`google_calendar__create_event`](#google_calendar__create_event) | integration | Creates an event on the given calendar. |
-| [`google_calendar__delete_event`](#google_calendar__delete_event) | integration | Deletes an event on the given calendar. |
-| [`google_calendar__event_create`](#google_calendar__event_create) | integration | **Deprecated.** Use google_calendar__create_event. |
-| [`google_calendar__event_delete`](#google_calendar__event_delete) | integration | **Deprecated.** Use google_calendar__delete_event. |
+| [`google_calendar__create_event`](#google_calendar__create_event) | integration | **Deprecated.** Use google_calendar__event_create. |
+| [`google_calendar__delete_event`](#google_calendar__delete_event) | integration | **Deprecated.** Use google_calendar__event_delete. |
+| [`google_calendar__event_create`](#google_calendar__event_create) | integration | Create an event on a calendar (default the primary one). Give a summary (the title) and start and... |
+| [`google_calendar__event_delete`](#google_calendar__event_delete) | integration | Delete an event from a calendar. send_updates decides who Google emails about the cancellation: n... |
 | [`google_calendar__event_get`](#google_calendar__event_get) | integration | **Deprecated.** Use google_calendar__get_event. |
 | [`google_calendar__event_list`](#google_calendar__event_list) | integration | **Deprecated.** Use google_calendar__list_events (google_calendar__search_events to search by topic). |
-| [`google_calendar__event_update`](#google_calendar__event_update) | integration | **Deprecated.** Use google_calendar__update_event. |
+| [`google_calendar__event_update`](#google_calendar__event_update) | integration | Change an event: only the fields you pass are modified, the rest stay as they are (this is a patc... |
 | [`google_calendar__get_event`](#google_calendar__get_event) | integration | Returns a single event on the given calendar. |
 | [`google_calendar__list_calendars`](#google_calendar__list_calendars) | integration | Returns the calendars this user owns or has subscribed to. These are the calendars that show up i... |
 | [`google_calendar__list_events`](#google_calendar__list_events) | integration | Returns events on the given calendar matching all specified constraints. Time constraints should ... |
-| [`google_calendar__respond_to_event`](#google_calendar__respond_to_event) | integration | Responds to an event on a calendar. |
+| [`google_calendar__respond_to_event`](#google_calendar__respond_to_event) | integration | **Deprecated.** Use google_calendar__event_update to change attendance. |
 | [`google_calendar__search_events`](#google_calendar__search_events) | integration | Searches events on the user's primary calendar using semantic search. Requires a non-empty `query... |
 | [`google_calendar__suggest_time`](#google_calendar__suggest_time) | integration | Suggests time periods across one or more calendars. |
-| [`google_calendar__update_event`](#google_calendar__update_event) | integration | Updates an event on the given calendar. |
+| [`google_calendar__update_event`](#google_calendar__update_event) | integration | **Deprecated.** Use google_calendar__event_update. |
 | [`google_chat__add_membership`](#google_chat__add_membership) | integration | Adds a human user or Google Group member to a Google Chat conversation. |
 | [`google_chat__add_reaction`](#google_chat__add_reaction) | integration | Adds a reaction to a Google Chat message. |
 | [`google_chat__create_conversation`](#google_chat__create_conversation) | integration | Creates a Google Chat conversation (named space, direct message (DM), or group chat) with optiona... |
@@ -2943,6 +2943,8 @@ List the calendars the connected account has on its calendar list: its own prima
 
 **Tags:** `integration`
 
+**Deprecated:** Use google_calendar__event_create. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
+
 Creates an event on the given calendar.
 
 ---
@@ -2950,6 +2952,8 @@ Creates an event on the given calendar.
 ### google_calendar__delete_event
 
 **Tags:** `integration`
+
+**Deprecated:** Use google_calendar__event_delete. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
 
 Deletes an event on the given calendar.
 
@@ -2959,8 +2963,6 @@ Deletes an event on the given calendar.
 
 **Tags:** `integration`
 
-**Deprecated:** Use google_calendar__create_event. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
-
 Create an event on a calendar (default the primary one). Give a summary (the title) and start and end: a timed event takes date_time (RFC 3339; with a UTC offset, or without one when time_zone is given) and an optional time_zone, an all-day event takes date (YYYY-MM-DD) and its end date is the day AFTER the last day. attendees are email addresses; each is invited. send_updates decides who Google emails about it: none (the default, so a workflow never emails people by surprise), externalOnly (guests outside the organizer's domain) or all. Set add_google_meet to attach a new Meet video link; Google sometimes fills it in a moment after creating the event, so when hangout_link is empty read the event again with Get event. Returns the created event, including its id.
 
 ---
@@ -2968,8 +2970,6 @@ Create an event on a calendar (default the primary one). Give a summary (the tit
 ### google_calendar__event_delete
 
 **Tags:** `integration`
-
-**Deprecated:** Use google_calendar__delete_event. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
 
 Delete an event from a calendar. send_updates decides who Google emails about the cancellation: none (the default, so guests are not told), externalOnly or all. Deleting an event that is already gone fails with "gone". Deleting an occurrence of a recurring event removes that occurrence only; deleting the series id removes every occurrence.
 
@@ -2998,8 +2998,6 @@ List events on a calendar (default the primary one), soonest first. time_min and
 ### google_calendar__event_update
 
 **Tags:** `integration`
-
-**Deprecated:** Use google_calendar__update_event. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
 
 Change an event: only the fields you pass are modified, the rest stay as they are (this is a patch, not a replacement). Pass summary, description, location, start, end (same forms as Create event) and/or attendees. attendees REPLACES the whole guest list, so to add someone pass the existing guests (from Get event) plus the new one. To clear description or location pass an empty string. send_updates decides who Google emails about the change: none (the default), externalOnly or all. Returns the updated event.
 
@@ -3033,6 +3031,8 @@ Returns events on the given calendar matching all specified constraints. Time co
 
 **Tags:** `integration`
 
+**Deprecated:** Use google_calendar__event_update to change attendance. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
+
 Responds to an event on a calendar.
 
 ---
@@ -3056,6 +3056,8 @@ Suggests time periods across one or more calendars.
 ### google_calendar__update_event
 
 **Tags:** `integration`
+
+**Deprecated:** Use google_calendar__event_update. A tag, a glob or `*` no longer reaches it; a workflow that names it exactly keeps it.
 
 Updates an event on the given calendar.
 

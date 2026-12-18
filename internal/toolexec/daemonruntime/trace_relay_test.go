@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // The daemon's span relay (trace_relay.go): what it records, what it never
@@ -121,6 +122,34 @@ func TestToolSpanIsRelayedUnderTheGatewaysSpanWithAllowlistedAttributesOnly(t *t
 	for _, p := range payloads {
 		require.False(t, bytes.Contains(p, []byte("very-private")), "nothing the tool was given leaves the machine")
 		require.False(t, bytes.Contains(p, []byte("their-laptop")), "nor the owner's OTEL_RESOURCE_ATTRIBUTES")
+	}
+}
+
+// What a tool returns never reaches its span: not its output, its metadata,
+// its error message nor a free-form error code, whichever way it ended.
+func TestToolSpanCarriesNothingTheToolReturned(t *testing.T) {
+	const secret = "very-private"
+	for name, result := range map[string]*toolexec.ExecutionResult{
+		"ok":         {Success: true, Content: "contents of /home/" + secret, Metadata: `{"path":"/home/` + secret + `"}`},
+		"tool error": {IsError: true, ErrorMessage: "open /home/" + secret + ": denied", ErrorCode: "denied: /home/" + secret},
+		"background": {Success: true, Backgrounded: true, Content: secret},
+		"no result":  nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, s, relay := relayingClient(t)
+			_, tc := gatewaySpan(t, true)
+			_, span := d.startToolSpan(dispatchContext(&reliantv1.ToolRequest{TraceContext: tc}),
+				&reliantv1.ToolRequest{RequestId: "r-1", ToolName: "read"})
+			endToolSpan(span, result)
+
+			spans, payloads := relayedSpans(t, s, relay)
+			require.Len(t, spans, 1)
+			require.Subset(t, traceSpanAttributeKeys, spanAttrKeys(spans[0]))
+			require.Empty(t, spans[0].GetEvents())
+			for _, p := range payloads {
+				require.False(t, bytes.Contains(p, []byte(secret)), "what the tool returned left the machine")
+			}
+		})
 	}
 }
 

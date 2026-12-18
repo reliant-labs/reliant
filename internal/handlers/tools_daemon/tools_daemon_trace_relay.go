@@ -14,10 +14,12 @@ package tools_daemon
 //     trace it was never handed, nor invent one.
 //   - Their resource identity is overwritten with what the gateway knows of
 //     the connection (daemonRelayResource), so a daemon cannot claim to be
-//     another service, daemon, machine type or org.
+//     another service, daemon, machine type or org. A connection whose org
+//     the gateway does not know relays nothing (relaysTraceSpans).
 //
 // None of it holds up the receive loop: a batch is queued for a small pool of
-// forwarders and dropped when the queue is full.
+// forwarders, and dropped when it is over traceRelayMaxPayloadBytes or the
+// queue is full, in slots or in bytes.
 
 import (
 	"context"
@@ -59,12 +61,19 @@ const (
 	// full generation rotates early, forgetting the oldest.
 	dispatchedTraceCap = 4096
 
+	// traceRelayMaxPayloadBytes is the largest batch the gateway takes from a
+	// daemon. relayDaemonSpans drops a larger one before it is queued, and the
+	// forwarder is handed the same limit (RelayPolicy.MaxPayloadBytes) as its
+	// own check. A daemon's batch of 256 spans carrying names, ids and timing
+	// is a few tens of KiB.
+	traceRelayMaxPayloadBytes = 1 << 20
 	// traceRelayQueueSize bounds the batches waiting for a forwarder, across
 	// every connection of this gateway; a batch that finds it full is dropped.
 	traceRelayQueueSize = 256
-	// traceRelayMaxPayloadBytes bounds retained bytes per queued batch and
-	// matches the forwarder's defensive admission limit.
-	traceRelayMaxPayloadBytes = 1 << 20
+	// traceRelayQueueMaxBytes bounds the bytes those batches hold: the daemon
+	// stream has no message size limit, so the slot count alone does not bound
+	// what the queue retains. A batch that would pass it is dropped.
+	traceRelayQueueMaxBytes = 32 << 20
 	// traceRelayWorkers is how many batches are forwarded at once.
 	traceRelayWorkers = 2
 	// traceRelayForwardTimeout bounds one forward to the collector.
@@ -151,20 +160,28 @@ func dispatchTraceContext(ctx context.Context, conn *daemonConnection) map[strin
 	return traceContextOf(ctx)
 }
 
+// relaysTraceSpans reports whether the gateway forwards spans conn relays.
+// It needs the org the machine belongs to: every relayed span is filed under
+// it, and the daemon's own claim is never trusted, so a connection whose org
+// is not known (machineOrgAtConnect returned "") relays nothing.
+func relaysTraceSpans(conn *daemonConnection) bool {
+	return conn.orgID != ""
+}
+
 // daemonRelayResource is the resource identity stamped on every span conn
-// relays, overwriting whatever the daemon put there.
+// relays, overwriting whatever the daemon put there. Only a connection
+// relaysTraceSpans admits gets here, so the org is always the gateway's.
 func daemonRelayResource(conn *daemonConnection) []attribute.KeyValue {
 	daemonType := "unknown"
 	if t := normalizeRegisteredDaemonType(conn.daemonType); t != nil {
 		daemonType = *t
 	}
-	attrs := []attribute.KeyValue{
+	return []attribute.KeyValue{
 		attribute.String("service.name", daemonRelayServiceName),
 		attribute.String(attrDaemonID, conn.daemonID),
 		attribute.String(attrDaemonType, daemonType),
 		attribute.String(attrOrgID, conn.orgID),
 	}
-	return attrs
 }
 
 // traceRelayJob is one batch waiting for a forwarder.
@@ -181,6 +198,9 @@ type traceRelayQueue struct {
 	once    sync.Once
 	jobs    chan traceRelayJob
 	dropped atomic.Int64
+	// queuedBytes is the payload bytes of the batches in jobs, held to
+	// traceRelayQueueMaxBytes.
+	queuedBytes atomic.Int64
 	// lastDropLog is when dropped batches were last reported (unix nanos).
 	lastDropLog atomic.Int64
 }
@@ -192,8 +212,20 @@ func newTraceRelayQueue(relay TraceRelay) *traceRelayQueue {
 	return &traceRelayQueue{relay: relay, jobs: make(chan traceRelayJob, traceRelayQueueSize)}
 }
 
-// offer queues job without waiting, and reports whether it was taken.
+// offer queues job without waiting, and reports whether it was taken: not
+// when its payload is over traceRelayMaxPayloadBytes, when the queue's bytes
+// would pass traceRelayQueueMaxBytes, or when every slot is taken.
 func (q *traceRelayQueue) offer(job traceRelayJob) bool {
+	size := int64(len(job.payload))
+	if size > traceRelayMaxPayloadBytes {
+		q.noteDropped(job.daemonID, "batch over the size limit")
+		return false
+	}
+	if q.queuedBytes.Add(size) > traceRelayQueueMaxBytes {
+		q.queuedBytes.Add(-size)
+		q.noteDropped(job.daemonID, "queue byte budget spent")
+		return false
+	}
 	q.once.Do(func() {
 		for range traceRelayWorkers {
 			go q.run()
@@ -203,7 +235,8 @@ func (q *traceRelayQueue) offer(job traceRelayJob) bool {
 	case q.jobs <- job:
 		return true
 	default:
-		q.noteDropped(job.daemonID)
+		q.queuedBytes.Add(-size)
+		q.noteDropped(job.daemonID, "queue full")
 		return false
 	}
 }
@@ -211,6 +244,7 @@ func (q *traceRelayQueue) offer(job traceRelayJob) bool {
 // run forwards queued batches for the life of the process.
 func (q *traceRelayQueue) run() {
 	for job := range q.jobs {
+		q.queuedBytes.Add(-int64(len(job.payload)))
 		q.forward(job)
 	}
 }
@@ -230,30 +264,36 @@ func (q *traceRelayQueue) forward(job traceRelayJob) {
 	}
 }
 
-// noteDropped counts a batch the queue had no room for and reports the count
-// at most once a traceRelayDropLogInterval.
-func (q *traceRelayQueue) noteDropped(daemonID string) {
+// noteDropped counts a batch the gateway did not queue and reports the count,
+// with the latest reason, at most once a traceRelayDropLogInterval.
+func (q *traceRelayQueue) noteDropped(daemonID, reason string) {
 	n := q.dropped.Add(1)
 	now := time.Now().UnixNano()
 	last := q.lastDropLog.Load()
 	if now-last < int64(traceRelayDropLogInterval) || !q.lastDropLog.CompareAndSwap(last, now) {
 		return
 	}
-	logging.Warn(LOG_PREFIX_TOOLS_DAEMON+" Relayed daemon span queue full; dropping batches",
-		"dropped_total", n, "daemonID", daemonID)
+	logging.Warn(LOG_PREFIX_TOOLS_DAEMON+" Dropping relayed daemon span batches",
+		"reason", reason, "dropped_total", n, "daemonID", daemonID)
 }
 
 // acceptsTraceSpans is what the gateway tells a registering daemon
-// (RegistrationAck.accepts_trace_spans): whether it forwards relayed spans
-// anywhere. A daemon relays none on a stream whose gateway did not say so.
-func (s *Service) acceptsTraceSpans() bool {
-	return s.traceRelay != nil && s.traceRelay.relay.Enabled()
+// (RegistrationAck.accepts_trace_spans): whether it forwards the spans conn
+// relays anywhere. A daemon relays none on a stream whose gateway did not say
+// so.
+func (s *Service) acceptsTraceSpans(conn *daemonConnection) bool {
+	return s.traceRelay != nil && s.traceRelay.relay.Enabled() && relaysTraceSpans(conn)
 }
 
 // relayDaemonSpans hands one relayed batch to the forwarders, from the receive
-// loop: it never waits. On a gateway with nowhere to forward, it is dropped.
+// loop: it never waits. On a gateway with nowhere to forward, or from a
+// connection relaysTraceSpans refuses, it is dropped.
 func (s *Service) relayDaemonSpans(conn *daemonConnection, spans *reliantv1.DaemonTraceSpans) {
-	if s.traceRelay == nil || len(spans.GetOtlpTraces()) == 0 || len(spans.GetOtlpTraces()) > traceRelayMaxPayloadBytes {
+	if s.traceRelay == nil || len(spans.GetOtlpTraces()) == 0 {
+		return
+	}
+	if !relaysTraceSpans(conn) {
+		s.traceRelay.noteDropped(conn.daemonID, "connection has no known org")
 		return
 	}
 	s.traceRelay.offer(traceRelayJob{

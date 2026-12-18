@@ -43,7 +43,7 @@ func requireQuestionStatus(t *testing.T, repo *Repo, id string, want int) *Quest
 // last describes as resolved — what a client opening the chat receives.
 func resolvedQuestionUpdates(t *testing.T, repo *Repo, chatID string) []string {
 	t.Helper()
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(context.Background(), chatID)
+	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 	var ids []string
 	for _, u := range updates {

@@ -555,7 +555,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 		}
 
 		// Query chat updates from the database
-		updates, err := h.repo.GetUpdatesSince(ctx, h.chatID, 0, 10)
+		updates, err := h.repo.UpdateWriter().GetUpdatesSince(ctx, h.chatID, 0, 10)
 		if err != nil {
 			t.Fatalf("failed to get chat updates: %v", err)
 		}
@@ -608,7 +608,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		updates, err := h.repo.GetUpdatesSince(ctx, h.chatID, 0, 100)
+		updates, err := h.repo.UpdateWriter().GetUpdatesSince(ctx, h.chatID, 0, 100)
 		if err != nil {
 			t.Fatalf("failed to get chat updates: %v", err)
 		}
@@ -655,7 +655,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		updates, err := h.repo.GetUpdatesSince(ctx, h.chatID, 0, 50)
+		updates, err := h.repo.UpdateWriter().GetUpdatesSince(ctx, h.chatID, 0, 50)
 		if err != nil {
 			t.Fatalf("failed to get chat updates: %v", err)
 		}

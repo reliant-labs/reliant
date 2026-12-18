@@ -1,66 +1,18 @@
-package db
+// Copyright (c) 2025 Reliant Labs
+package core
 
 import (
-	"context"
-
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// contentBlockPayloads serializes content blocks for the `content_blocks`
-// field of a live message update — the wire shape the client parses through
-// MessageSchema.
-//
-// This exists because four separate call sites each open-coded the same
-// field-by-field loop (`id`/`type`/`index`, then `content`, `tool_name`,
-// `input`, `tool_call_id`, `is_error`), and a block gained a field that only
-// some of them learned about. tool_calls.child_workflow_id is what names the
-// thread a spawn owns; the read paths carried it, the live-update writers did
-// not. So a spawn's preview had nothing to render for the entire time the
-// spawn was running, and then filled in correctly the moment the chat was
-// reloaded through a different path.
-//
-// A block's wire shape is one fact. Duplicating it four ways guarantees the
-// copies drift, and the drift shows up as a UI that is right after a reload
-// and wrong while you watch it — the hardest kind to trust a fix for.
-//
-// Tool-call blocks are enriched from the durable tool_calls rows, so status
-// and child_workflow_id travel with the block the same way they do on the
-// read paths (see messageproto.AssembleForDisplay). A nil-safe lookup is used
-// rather than requiring callers to pre-fetch: the rows are keyed by the ids
-// already present in the blocks.
-func (r *Repo) contentBlockPayloads(ctx context.Context, blocks []*MessageContentBlock) []map[string]interface{} {
-	toolCallIDs := make([]string, 0, len(blocks))
-	for _, block := range blocks {
-		if block.ToolCallID != nil && *block.ToolCallID != "" {
-			toolCallIDs = append(toolCallIDs, *block.ToolCallID)
-		}
-	}
-
-	toolCallsByID := make(map[string]*ToolCall, len(toolCallIDs))
-	if len(toolCallIDs) > 0 {
-		// Keyed by the block's own tool_call_id. The by-message read depends
-		// on tool_calls.message_id, which the live writers could not populate;
-		// this one asks for exactly the calls these blocks name.
-		if calls, err := store.ListToolCallsByIDs(ctx, r.ORM(), toolCallIDs); err != nil {
-			// Non-fatal: the block still renders, it just won't carry durable
-			// status. Logged rather than swallowed so a systematic failure is
-			// visible instead of showing up as spawns that never preview.
-			logging.WarnContext(ctx, "Failed to load tool calls for content block payload", "error", err)
-		} else {
-			for _, call := range calls {
-				toolCallsByID[call.ID] = call
-			}
-		}
-	}
-
-	return ContentBlockPayloadsWithToolCalls(blocks, toolCallsByID)
-}
-
-// ContentBlockPayloadsWithToolCalls is the pure serialization half, for
-// callers that already hold the tool-call rows (and for tests, which need no
-// database to check the wire shape).
+// ContentBlockPayloadsWithToolCalls serializes content blocks for the
+// `content_blocks` field of a live message update — the wire shape the client
+// parses through MessageSchema — with each tool-call block's status, timing
+// and child_workflow_id taken from its durable tool_calls row in
+// toolCallsByID. It is the one serializer of that shape: when four writers
+// open-coded it, a field (child_workflow_id) reached only some of them, and a
+// spawn's preview rendered only after a reload. The reading half that loads
+// the rows is chatupdates' message-update enrichment.
 func ContentBlockPayloadsWithToolCalls(
 	blocks []*MessageContentBlock,
 	toolCallsByID map[string]*ToolCall,

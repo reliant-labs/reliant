@@ -327,7 +327,7 @@ func (s *Service) ConnectDaemon(
 				DaemonId:              daemonID,
 				UserId:                userID,
 				AccountEmail:          accountEmail(ctx),
-				AcceptsTraceSpans:     s.acceptsTraceSpans(),
+				AcceptsTraceSpans:     s.acceptsTraceSpans(conn),
 			},
 		},
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/messageproto"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -195,7 +196,7 @@ func TestGetChatUpdatesToolBodies(t *testing.T) {
 	for _, msgID := range []string{f.AssistantMessageID, f.ToolMessageID} {
 		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 		require.NoError(t, err)
-		data, err := json.Marshal(map[string]any{"id": msgID, "content_blocks": db.ContentBlockPayloadsWithToolCalls(blocks, nil)})
+		data, err := json.Marshal(map[string]any{"id": msgID, "content_blocks": core.ContentBlockPayloadsWithToolCalls(blocks, nil)})
 		require.NoError(t, err)
 		require.NoError(t, repo.CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, msgID, string(data)))
 	}

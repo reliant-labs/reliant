@@ -124,7 +124,7 @@ func TestErrorUpdatesInRange(t *testing.T) {
 	}
 
 	// The Repository method is the same query.
-	viaRepo, err := f.env.Repo.ListErrorUpdatesInRange(ctx, f.chat, nil, f.main, 4)
+	viaRepo, err := f.env.Repo.UpdateWriter().ListErrorUpdatesInRange(ctx, f.chat, nil, f.main, 4)
 	if err != nil {
 		t.Fatalf("ListErrorUpdatesInRange: %v", err)
 	}

@@ -145,7 +145,7 @@ One statement is one snapshot: the completeness check and the heads it vouches
 for cannot straddle a write. Complete: those rows are the heads. Incomplete, or
 no counter row: the chat falls back to `SnapshotHeadsSQL`, exactly today's read.
 So the read never returns fewer (or staler) heads than today's.
-`Repo.GetLatestNonMessageUpdatesPerEntity` sets
+`store.SnapshotUpdateHeads` sets
 `chat_snapshot.update_heads.source = heads_table | log_fallback` on the
 `chat_snapshot.update_heads` span.
 

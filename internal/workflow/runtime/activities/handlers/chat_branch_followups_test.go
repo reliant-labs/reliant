@@ -172,7 +172,7 @@ func TestChatBranches_AnEditIsNotMadeInThePrimarysMainCheckoutWhenItsBranchIsLos
 // userUpdatesOf is every user update of the chat's user about the chat.
 func (f *multiProjectChat) chatConfigUpdates(t *testing.T) []map[string]string {
 	t.Helper()
-	updates, err := f.h.Repo().GetUserUpdatesSince(context.Background(), f.user, 0, 1000)
+	updates, err := f.h.Repo().UpdateWriter().GetUserUpdatesSince(context.Background(), f.user, 0, 1000)
 	require.NoError(t, err)
 	var out []map[string]string
 	for _, u := range updates {

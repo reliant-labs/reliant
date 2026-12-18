@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A question's lifecycle writes TWO chat_updates rows — "pending" when the gate
@@ -49,7 +51,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_CollapsesQuestionToLatestStatus(t *
 		Status:     "resolved",
 	}))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	require.Len(t, updates, 1,
@@ -79,7 +81,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_KeepsDistinctQuestionsSeparate(t *t
 		QuestionID: "question-open", ChatID: chatID, Status: "pending",
 	}))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	require.Len(t, updates, 2,
