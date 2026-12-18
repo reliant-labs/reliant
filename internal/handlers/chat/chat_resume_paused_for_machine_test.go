@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -61,7 +62,7 @@ func newPausedFixture(t *testing.T) pausedFixture {
 	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Paused()))
 	pause := &countingPause{resetPause: resetPause{repo: f.repo, replays: true}}
 	f.temporal.status = 1 // RUNNING
-	f.svc = &Service{deps: Deps{Writer: messagewrite.Over(f.repo), Repo: catalogpintest.Repo(t, f.repo), Projects: projectaccesstest.For(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Spawns: store.NewToolCallExtStore(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Messages: store.NewMessageExtStore(f.repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM()), Temporal: f.temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: f.repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(f.repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(f.repo), Resolver: questions.NewFromRepo(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: f.temporal, Pause: pause})}
+	f.svc = &Service{deps: Deps{Writer: messagewrite.Over(f.repo), Repo: catalogpintest.Repo(t, f.repo), Projects: projectaccesstest.For(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Spawns: store.NewToolCallExtStore(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Messages: store.NewMessageExtStore(f.repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM()), Temporal: f.temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: chatupdates.Over(f.repo)}), AgentMessages: store.NewAgentMessageExtStore(f.repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(f.repo), Resolver: questions.NewFromRepo(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: f.temporal, Pause: pause})}
 	return pausedFixture{continueFixture: f, pause: pause}
 }
 

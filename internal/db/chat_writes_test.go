@@ -2,6 +2,7 @@
 package db
 
 import (
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/chatwrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -17,8 +18,8 @@ func chatWrites(r *Repo) chatwrite.Service {
 		Worktrees:   store.NewWorktreeExtStore(r.ORM()),
 		Orgs:        store.NewTriggerOwnerExtStore(r.ORM()),
 		Activity:    ChatActivity(r),
-		UserUpdates: r,
-		Refetch:     r.UpdateWriter(),
+		UserUpdates: chatupdates.Over(r),
+		Refetch:     chatupdates.Over(r),
 	})
 	if err != nil {
 		panic(err)

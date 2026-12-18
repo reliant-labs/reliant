@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -90,9 +91,9 @@ func TestChatSnapshot_CarriesNoWorkflowState(t *testing.T) {
 
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	fixture := dbtest.SeedToolCall(t, ctx, repo, `{"command":"ls"}`)
-	require.NoError(t, repo.CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeNodeExecution, "run-1:call_llm", `{"node_id":"call_llm"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeWorkflowStatus, "run-1", `{"status":"completed"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeApproval, "approval-1", `{"id":"approval-1","status":"pending"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeNodeExecution, "run-1:call_llm", `{"node_id":"call_llm"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeWorkflowStatus, "run-1", `{"status":"completed"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, fixture.ChatID, db.UpdateTypeApproval, "approval-1", `{"id":"approval-1","status":"pending"}`))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, fixture.ChatID)
 	require.NoError(t, err)

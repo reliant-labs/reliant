@@ -9,6 +9,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/testkit"
+
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 )
 
 func TestUpdateStreamCountersAreScoped(t *testing.T) {
@@ -26,7 +28,7 @@ func TestUpdateStreamCountersAreScoped(t *testing.T) {
 			EntityID:   "notice",
 			Data:       []byte(`{"ok":true}`),
 		}
-		if err := repo.CreateUserUpdate(ctx, update); err != nil {
+		if err := chatupdates.Over(repo).CreateUserUpdate(ctx, update); err != nil {
 			t.Fatalf("CreateUserUpdate(%s): %v", userID, err)
 		}
 		if update.SequenceNumber != 1 {
@@ -35,10 +37,10 @@ func TestUpdateStreamCountersAreScoped(t *testing.T) {
 	}
 
 	for _, chatID := range []string{"scoped-chat-a", "scoped-chat-b"} {
-		if err := repo.CreateChatUpdate(ctx, chatID, UpdateTypeInfo, "info", `{"ok":true}`); err != nil {
+		if err := chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeInfo, "info", `{"ok":true}`); err != nil {
 			t.Fatalf("CreateChatUpdate(%s): %v", chatID, err)
 		}
-		updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 10)
+		updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 10)
 		if err != nil {
 			t.Fatalf("GetUpdatesSince(%s): %v", chatID, err)
 		}
@@ -57,7 +59,7 @@ func TestUserUpdateCounterRollsBackWithLedgerWrite(t *testing.T) {
 	ctx := context.Background()
 	rollback := errors.New("force rollback")
 	err := repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := repo.CreateUserUpdate(txCtx, &UserUpdate{
+		if err := chatupdates.Over(repo).CreateUserUpdate(txCtx, &UserUpdate{
 			UserID:     "rollback-user",
 			UpdateType: UserUpdateNotification,
 			EntityType: EntityTypeSystem,
@@ -79,7 +81,7 @@ func TestUserUpdateCounterRollsBackWithLedgerWrite(t *testing.T) {
 		EntityID:   "committed",
 		Data:       []byte(`{}`),
 	}
-	if err := repo.CreateUserUpdate(ctx, committed); err != nil {
+	if err := chatupdates.Over(repo).CreateUserUpdate(ctx, committed); err != nil {
 		t.Fatalf("CreateUserUpdate after rollback: %v", err)
 	}
 	if committed.SequenceNumber != 1 {
@@ -97,7 +99,7 @@ func TestChatUpdateCounterRollsBackWithLedgerWrite(t *testing.T) {
 	const chatID = "rollback-chat"
 	rollback := errors.New("force rollback")
 	err := repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := repo.CreateChatUpdate(txCtx, chatID, UpdateTypeInfo, "discarded", `{}`); err != nil {
+		if err := chatupdates.Over(repo).CreateChatUpdate(txCtx, chatID, UpdateTypeInfo, "discarded", `{}`); err != nil {
 			return err
 		}
 		return rollback
@@ -106,10 +108,10 @@ func TestChatUpdateCounterRollsBackWithLedgerWrite(t *testing.T) {
 		t.Fatalf("RunTx error=%v, want forced rollback", err)
 	}
 
-	if err := repo.CreateChatUpdate(ctx, chatID, UpdateTypeInfo, "committed", `{}`); err != nil {
+	if err := chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeInfo, "committed", `{}`); err != nil {
 		t.Fatalf("CreateChatUpdate after rollback: %v", err)
 	}
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 10)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 10)
 	if err != nil {
 		t.Fatalf("GetUpdatesSince: %v", err)
 	}
@@ -137,7 +139,7 @@ func TestConcurrentChatUpdatesAreContiguous(t *testing.T) {
 		wg.Add(1)
 		go func(index int) {
 			defer wg.Done()
-			if err := repo.CreateChatUpdate(
+			if err := chatupdates.Over(repo).CreateChatUpdate(
 				ctx,
 				chatID,
 				UpdateTypeInfo,
@@ -154,7 +156,7 @@ func TestConcurrentChatUpdatesAreContiguous(t *testing.T) {
 		t.Fatalf("concurrent CreateChatUpdate failed: %v", err)
 	}
 
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, updateCount+1)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, updateCount+1)
 	if err != nil {
 		t.Fatalf("GetUpdatesSince: %v", err)
 	}
@@ -176,25 +178,26 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 	defer cleanup()
 
 	var userNotifications, chatNotifications int
-	repo.SetUpdateNotifiers(
-		func(update *UserUpdate) {
+	repo.SetUpdatePublisher(testPublisher{
+		user: func(update *UserUpdate) {
 			userNotifications++
 			if update.SequenceNumber != 1 {
 				t.Errorf("notified user sequence=%d, want 1", update.SequenceNumber)
 			}
 		},
-		func(_ string, sequenceNumber int64, _ ChatUpdate) {
+		chat: func(_ string, sequenceNumber int64, _ ChatUpdate) {
 			chatNotifications++
 			if sequenceNumber != 1 {
 				t.Errorf("notified chat sequence=%d, want 1", sequenceNumber)
 			}
 		},
-	)
+	})
+	updates := chatupdates.Over(repo)
 
 	ctx := context.Background()
 	rollback := errors.New("force rollback")
 	err := repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := repo.CreateUserUpdate(txCtx, &UserUpdate{
+		if err := updates.CreateUserUpdate(txCtx, &UserUpdate{
 			UserID:     "notification-user",
 			UpdateType: UserUpdateNotification,
 			EntityType: EntityTypeSystem,
@@ -203,7 +206,7 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 		}); err != nil {
 			return err
 		}
-		if err := repo.CreateChatUpdate(txCtx, "notification-chat", UpdateTypeInfo, "discarded", `{}`); err != nil {
+		if err := updates.CreateChatUpdate(txCtx, "notification-chat", UpdateTypeInfo, "discarded", `{}`); err != nil {
 			return err
 		}
 		if userNotifications != 0 || chatNotifications != 0 {
@@ -219,7 +222,7 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 	}
 
 	err = repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := repo.CreateUserUpdate(txCtx, &UserUpdate{
+		if err := updates.CreateUserUpdate(txCtx, &UserUpdate{
 			UserID:     "notification-user",
 			UpdateType: UserUpdateNotification,
 			EntityType: EntityTypeSystem,
@@ -228,7 +231,7 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 		}); err != nil {
 			return err
 		}
-		if err := repo.CreateChatUpdate(txCtx, "notification-chat", UpdateTypeInfo, "committed", `{}`); err != nil {
+		if err := updates.CreateChatUpdate(txCtx, "notification-chat", UpdateTypeInfo, "committed", `{}`); err != nil {
 			return err
 		}
 		if userNotifications != 0 || chatNotifications != 0 {
@@ -243,3 +246,15 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 		t.Fatalf("committed notifications: user=%d chat=%d, want one each", userNotifications, chatNotifications)
 	}
 }
+
+// testPublisher is core.UpdatePublisher over two funcs.
+type testPublisher struct {
+	chat func(chatID string, seq int64, update ChatUpdate)
+	user func(update *UserUpdate)
+}
+
+func (p testPublisher) PublishChat(chatID string, seq int64, update ChatUpdate) {
+	p.chat(chatID, seq, update)
+}
+
+func (p testPublisher) PublishUser(update *UserUpdate) { p.user(update) }

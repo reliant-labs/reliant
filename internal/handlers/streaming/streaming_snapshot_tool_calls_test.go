@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -64,7 +65,7 @@ func TestChatSnapshot_ToolCallsAreBoundedToWindowAndLive(t *testing.T) {
 		}
 		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 		// Stale history for every call: the old read would have replayed this.
-		require.NoError(t, db.EmitToolCallUpdate(ctx, repo, fixture.ChatID, db.ToolCallUpdate{
+		require.NoError(t, db.EmitToolCallUpdate(ctx, chatupdates.Over(repo), fixture.ChatID, db.ToolCallUpdate{
 			ToolCallID: id, ToolName: "bash", Status: db.ToolCallStatusPending,
 		}))
 	}

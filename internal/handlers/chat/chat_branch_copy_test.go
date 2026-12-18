@@ -302,7 +302,7 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 				writerErr <- fmt.Errorf("save message: %w", err)
 				return
 			}
-			if err := env.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+			if err := chatupdates.Over(env.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 				UserID: storetest.SeedUserID, ChatID: &src.chatID, UpdateType: db.UserUpdateChatActivityChanged,
 				EntityType: db.EntityTypeChat, EntityID: src.chatID, Data: []byte(`{}`),
 			}); err != nil {

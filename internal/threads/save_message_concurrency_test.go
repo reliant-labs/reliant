@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
@@ -173,7 +174,7 @@ func TestSaveMessage_ChatUpdateSequenceIsContiguous(t *testing.T) {
 	}
 	wg.Wait()
 
-	updates, err := h.repo.UpdateWriter().GetUpdatesSince(ctx, h.chatID, 0, 1000)
+	updates, err := chatupdates.Over(h.repo).GetUpdatesSince(ctx, h.chatID, 0, 1000)
 	if err != nil {
 		t.Fatalf("failed to read chat updates: %v", err)
 	}

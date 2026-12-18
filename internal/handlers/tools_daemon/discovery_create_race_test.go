@@ -28,6 +28,7 @@ import (
 type createRaceRepo struct {
 	*db.Repo
 	rowreads.Reads
+	rowreads.Updates
 	once   sync.Once
 	winner func()
 }
@@ -63,7 +64,7 @@ func TestDiscoveryThatLosesTheCreateRace_RecordsItsCheckoutAndStoresTheSnapshot(
 	path := "/home/workspace/projects/race-" + uuid.NewString()
 
 	var winnerID string
-	racing := &createRaceRepo{Repo: repo, Reads: rowreads.Of(repo), winner: func() {
+	racing := &createRaceRepo{Repo: repo, Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo), winner: func() {
 		// The winning machine's discovery, whole: its project, and its own
 		// checkout of it.
 		winnerID = uuid.NewString()

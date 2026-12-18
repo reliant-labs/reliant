@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -205,7 +206,7 @@ func TestToolCallIDIsolation_RedispatchInTheSameThreadIsStillNotReExecuted(t *te
 func (c *isolationChats) spawnReportFor(t *testing.T, chatID, child, parent, toolCallID, body string) error {
 	t.Helper()
 	var out EnqueueAgentMessageOutput
-	return c.h.ExecuteActivity(NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(c.h.Repo().ORM()), Announcer: c.h.Repo().UpdateWriter()})}).Execute, EnqueueAgentMessageInput{
+	return c.h.ExecuteActivity(NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(c.h.Repo().ORM()), Announcer: chatupdates.Over(c.h.Repo())})}).Execute, EnqueueAgentMessageInput{
 		ChatID: chatID, FromThreadID: child, ToThreadID: parent,
 		Kind: int32(core.AgentMessageKindCompletion), Body: body, ToolCallID: toolCallID,
 	}, &out)

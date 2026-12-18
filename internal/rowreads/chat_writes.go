@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/chatwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -84,8 +85,8 @@ func ChatWritesOf(repo *db.Repo) ChatWrites {
 		Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 		Orgs:        store.NewTriggerOwnerExtStore(repo.ORM()),
 		Activity:    db.ChatActivity(repo),
-		UserUpdates: repo,
-		Refetch:     repo.UpdateWriter(),
+		UserUpdates: chatupdates.Over(repo),
+		Refetch:     chatupdates.Over(repo),
 	})
 	return ChatWrites{writes: writes, writesErr: err}
 }

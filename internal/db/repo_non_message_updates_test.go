@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -56,17 +57,17 @@ func TestGetLatestNonMessageUpdatesPerEntity_NotEvictedByMessageVolume(t *testin
 	// An approval arrives first, then a wall of message updates buries it.
 	// Under the old oldest-first read the approval survived only because it was
 	// early; the row that used to be LOST is the late one below.
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-early", `{"k":"early"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-early", `{"k":"early"}`))
 
 	const messageNoise = 250
 	for i := 0; i < messageNoise; i++ {
-		require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeMessage,
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeMessage,
 			fmt.Sprintf("msg-%d", i), `{"content":"noise"}`))
 	}
 
 	// The update that mattered: emitted last, after the message flood. This is
 	// exactly the row the capped scan dropped.
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-late", `{"k":"late"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-late", `{"k":"late"}`))
 
 	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -103,13 +104,13 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesToolCalls(t *testing.T) {
 
 	for _, toolCallID := range []string{"toolu_a", "toolu_hyphen-b-c"} {
 		for _, status := range []ToolCallStatus{ToolCallStatusPending, ToolCallStatusExecuting, ToolCallStatusCompleted} {
-			require.NoError(t, EmitToolCallUpdate(ctx, repo, chatID, ToolCallUpdate{
+			require.NoError(t, EmitToolCallUpdate(ctx, chatupdates.Over(repo), chatID, ToolCallUpdate{
 				ToolCallID: toolCallID, ToolName: "view", Status: status,
 			}))
 			time.Sleep(time.Millisecond)
 		}
 	}
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
 	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -144,12 +145,12 @@ func TestGetLatestNonMessageUpdatesPerEntity_ThreadAnnouncementSurvivesWorkflowS
 	workflowID := uuid.New().String()
 	threadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID,
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID,
 		`{"update_type":"workflow_status","workflow_id":"`+workflowID+`","status":"started"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID,
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID,
 		`{"update_type":"thread","id":"`+workflowID+`","thread":"`+threadID+`","origin":"fork","thread_title":"implement #1"}`))
 	// The run completes. This is the row that used to evict the announcement.
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID,
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID,
 		`{"update_type":"workflow_status","workflow_id":"`+workflowID+`","status":"completed"}`))
 
 	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
@@ -198,7 +199,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_CollapsesThreadToLatestStatus(t *te
 		{nodeThread, "node", "running"},
 		{forkThread, "fork", "completed"},
 	} {
-		require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID,
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID,
 			`{"update_type":"thread","id":"`+workflowID+`","thread":"`+u.thread+
 				`","origin":"`+u.origin+`","status":"`+u.status+`"}`))
 	}
@@ -244,8 +245,8 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesStreamFinalized(t *testing.
 	// STREAM_FINALIZED markers retire in-flight streaming placeholders. A fresh
 	// snapshot has no in-flight deltas to retire — the finalized messages are
 	// already present as persisted rows — so shipping them is pure weight.
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeStreamFinalized, "finalized-1", `{"message_id":"m1"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeStreamFinalized, "finalized-1", `{"message_id":"m1"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
 	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -269,13 +270,13 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesAgentMessagesDrained(t *tes
 	ctx := context.Background()
 	chatID := seedChatForUpdates(t, repo, ctx)
 
-	require.NoError(t, EmitAgentMessagesDrainedUpdate(ctx, repo, chatID, AgentMessagesDrainedUpdate{
+	require.NoError(t, EmitAgentMessagesDrainedUpdate(ctx, chatupdates.Over(repo), chatID, AgentMessagesDrainedUpdate{
 		Thread: chatID, MessageIDs: []string{"agent-msg-1"},
 	}))
-	require.NoError(t, EmitAgentMessagesDrainedUpdate(ctx, repo, chatID, AgentMessagesDrainedUpdate{
+	require.NoError(t, EmitAgentMessagesDrainedUpdate(ctx, chatupdates.Over(repo), chatID, AgentMessagesDrainedUpdate{
 		Thread: chatID, MessageIDs: []string{"agent-msg-2"},
 	}))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
 	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -301,12 +302,12 @@ func TestGetLatestNonMessageUpdatesPerEntity_CarriesNoWorkflowState(t *testing.T
 	chatID := seedChatForUpdates(t, repo, ctx)
 	workflowID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID, `{"status":"running"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID, `{"thread":"t-1","status":"running"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeNodeExecution, workflowID+":call_llm", `{"node_id":"call_llm"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID, `{"status":"completed"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID, `{"thread":"t-2","status":"running"}`))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID, `{"status":"running"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID, `{"thread":"t-1","status":"running"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeNodeExecution, workflowID+":call_llm", `{"node_id":"call_llm"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID, `{"status":"completed"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID, `{"thread":"t-2","status":"running"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
 	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -343,7 +344,7 @@ func TestGetLatestWorkflowNodeUpdates_OneRunsNewestPerNode(t *testing.T) {
 	const wf = "8b2f0c1e-5d6a-4f7b-9c3d-2e1f0a9b8c7d"
 	node := func(chat, workflow, nodeID, event string) {
 		t.Helper()
-		require.NoError(t, repo.CreateChatUpdate(ctx, chat, UpdateTypeNodeExecution, workflow+":"+nodeID,
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chat, UpdateTypeNodeExecution, workflow+":"+nodeID,
 			`{"workflow_id":"`+workflow+`","node_id":"`+nodeID+`","event_type":"`+event+`"}`))
 	}
 	node(chatID, wf, "call_llm", "started")
@@ -353,9 +354,9 @@ func TestGetLatestWorkflowNodeUpdates_OneRunsNewestPerNode(t *testing.T) {
 	node(chatID, wf, "call_llm", "completed")
 	node(chatID, wf, "call_llm", "started") // the agent loop's next turn: newest wins
 	node(otherChat, wf, "review", "completed")
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, wf, `{"status":"running"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, wf, `{"status":"running"}`))
 
-	updates, err := repo.UpdateWriter().GetLatestWorkflowNodeUpdates(ctx, chatID, wf)
+	updates, err := chatupdates.Over(repo).GetLatestWorkflowNodeUpdates(ctx, chatID, wf)
 	require.NoError(t, err)
 	got := map[string]string{}
 	for i, u := range updates {
@@ -371,7 +372,7 @@ func TestGetLatestWorkflowNodeUpdates_OneRunsNewestPerNode(t *testing.T) {
 		wf + ":tools":    `{"workflow_id":"` + wf + `","node_id":"tools","event_type":"started"}`,
 	}, got)
 
-	none, err := repo.UpdateWriter().GetLatestWorkflowNodeUpdates(ctx, chatID, "no-such-run")
+	none, err := chatupdates.Over(repo).GetLatestWorkflowNodeUpdates(ctx, chatID, "no-such-run")
 	require.NoError(t, err)
 	require.Empty(t, none)
 }
@@ -401,14 +402,14 @@ func TestGetLatestNonMessageUpdatesPerEntity_RekeyedSkipScanMatchesDistinctOn(t 
 				// One workflow entity carries several threads, so the payload,
 				// not the entity, must decide the key.
 				data := fmt.Sprintf(`{"thread":%q,"status":"r%d"}`, thread, round)
-				require.NoError(t, repo.CreateChatUpdate(ctx, chat, UpdateTypeThread, "wf-shared", data))
+				require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chat, UpdateTypeThread, "wf-shared", data))
 				// No usable `thread`: the entity is the key.
 				payload := []string{`{"thread":"","status":"r%d"}`, `{"status":"r%d"}`}[i%2]
-				require.NoError(t, repo.CreateChatUpdate(ctx, chat, UpdateTypeThread,
+				require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chat, UpdateTypeThread,
 					fmt.Sprintf("wf-%d", i), fmt.Sprintf(payload, round)))
 			}
 			for _, q := range questions {
-				require.NoError(t, repo.CreateChatUpdate(ctx, chat, UpdateTypeQuestion,
+				require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chat, UpdateTypeQuestion,
 					fmt.Sprintf("question-%s-%d", q, round), fmt.Sprintf(`{"status":"r%d"}`, round)))
 			}
 		}

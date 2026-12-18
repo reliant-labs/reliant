@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -21,12 +22,12 @@ func enrichMessageUpdate(ctx context.Context, repo *Repo, update ChatUpdate) (js
 	if err != nil || msg == nil {
 		return nil, fmt.Errorf("message %s: %v", update.EntityID, err)
 	}
-	updates := repo.UpdateWriter()
+	updates := chatupdates.Over(repo)
 	before, err := updates.GetLatestUpdateSequence(ctx, msg.ChatID)
 	if err != nil {
 		return nil, err
 	}
-	if err := repo.CreateChatUpdate(ctx, msg.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, update.EntityID, string(update.Data)); err != nil {
+	if err := chatupdates.Over(repo).CreateChatUpdate(ctx, msg.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, update.EntityID, string(update.Data)); err != nil {
 		return nil, err
 	}
 	read, err := updates.GetUpdatesSince(ctx, msg.ChatID, before, 1)

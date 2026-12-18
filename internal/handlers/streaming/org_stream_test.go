@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
@@ -89,7 +90,7 @@ func TestStreamOrgUpdates_FollowsAndReplaysAnOrgsShares(t *testing.T) {
 
 	chatID, projectID := f.ChatID, f.ProjectID
 	announce := func(kind reliantv1.UserUpdateType, data string) {
-		require.NoError(t, f.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+		require.NoError(t, chatupdates.Over(f.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 			UserID: f.OwnerID, ChatID: &chatID, ProjectID: &projectID, UpdateType: kind,
 			EntityType: reliantv1.EntityType_ENTITY_TYPE_CHAT, EntityID: f.ChatID, Data: json.RawMessage(data),
 		}))

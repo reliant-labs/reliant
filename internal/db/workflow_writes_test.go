@@ -2,6 +2,7 @@
 package db
 
 import (
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/statuswrite"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowwrite"
@@ -19,7 +20,7 @@ func workflowWrites(repo *Repo) workflowwrite.Service {
 		Activity:  ChatActivity(repo),
 		Statuses:  statusWrites(repo),
 		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
-		Refetch:   repo.UpdateWriter(),
+		Refetch:   chatupdates.Over(repo),
 	})
 	if err != nil {
 		panic(err)
@@ -36,7 +37,7 @@ func statusWrites(repo *Repo) statuswrite.Service {
 		Threads:   store.NewThreadExtStore(repo.ORM()),
 		Questions: store.NewQuestionExtStore(repo.ORM()),
 		Activity:  ChatActivity(repo),
-		Updates:   repo.UpdateWriter(),
+		Updates:   chatupdates.Over(repo),
 	})
 	if err != nil {
 		panic(err)

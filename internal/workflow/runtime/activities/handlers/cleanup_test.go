@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -244,7 +245,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.Contains(t, *resultBlock.Content, "interrupted")
 
 	// Verify a cancelled status update was emitted (for UI)
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	// Find the tool_call cancellation update

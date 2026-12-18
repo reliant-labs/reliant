@@ -5,6 +5,7 @@ package workflowdraftstest
 import (
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
@@ -17,7 +18,7 @@ func New(t testing.TB, repo *db.Repo) workflowdrafts.Service {
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      repo,
 		Locks:   repo,
-		Updates: repo,
+		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 	if err != nil {
