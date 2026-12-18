@@ -326,6 +326,33 @@ func TestApplyConsolidationBriefWrites(t *testing.T) {
 	require.Zero(t, w.count(`SELECT count(*) FROM memory_items WHERE owner_user_id = 'bob'`))
 }
 
+func TestBriefLessPreferencePersistsBeyondAgentTTL(t *testing.T) {
+	w := newWorld(t)
+	// Backdate the write so both the service clock and Postgres's read-time
+	// expiry predicate have passed the ordinary agent lifetime without waiting.
+	w.clock.t = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	rep := w.apply("ada", memory.ApplyConsolidationRequest{RoutineFacts: []memory.RoutineFact{
+		{Kind: memory.KindPreference, Subject: "Less email", Body: "Rank email lower",
+			Tags: []string{memory.BriefLessTag, "brief-section:email"}},
+		{Kind: memory.KindNote, Subject: "Agent fact", Body: "Temporary observation"},
+	}})
+	require.Equal(t, 2, rep.RoutineWritten)
+	require.Equal(t, 1, w.count(`SELECT count(*) FROM memory_items WHERE subject = 'Less email' AND expires_at IS NULL AND author_kind = 'agent'`))
+	require.Equal(t, 1, w.count(`SELECT count(*) FROM memory_items WHERE subject = 'Agent fact' AND expires_at IS NOT NULL`))
+	w.clock.advance(memory.AgentFactTTL + time.Hour)
+	got := w.prepare("ada").Routine
+	require.Equal(t, []string{"Less email"}, subjects(got))
+	require.Nil(t, got[0].ExpiresAt)
+
+	// Confirmation and a namespace move must not reintroduce a default TTL.
+	m, err := w.svc.Revise(w.agent(), memory.ReviseRequest{ActorUserID: "ada", ID: got[0].ID, Source: memory.SourceBrief, Action: memory.ReviseConfirm})
+	require.NoError(t, err)
+	require.Nil(t, m.ExpiresAt)
+	m, err = w.svc.Revise(w.agent(), memory.ReviseRequest{ActorUserID: "ada", ID: m.ID, Source: memory.SourceBrief, Action: memory.ReviseMove, Namespace: memory.NamespaceGeneral})
+	require.NoError(t, err)
+	require.Nil(t, m.ExpiresAt)
+}
+
 // TestConsolidationLeakMatrix extends §4.4's matrix (scope_test.go) to the
 // daily brief's consolidation actions: what one person's batch may read and
 // what their results may write, row by row.

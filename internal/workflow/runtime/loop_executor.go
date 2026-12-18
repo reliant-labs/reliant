@@ -1374,6 +1374,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 	propagateTrigger(e.workflowInputs, iterInputs)
 	propagateFailure(e.workflowInputs, iterInputs)
 	propagateProviderPreference(e.workflowInputs, iterInputs)
+	propagateMemoryPolicy(e.workflowInputs, iterInputs, e.subWorkflow.GetMemory())
 	iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 	iterInputs["iter"] = e.buildIterCtx()
 	return iterInputs, nil

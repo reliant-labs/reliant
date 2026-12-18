@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatVersion, shortSha } from "../releaseIdentity";
+import { formatReleasePair, formatVersion, shortSha } from "../releaseIdentity";
 
 // What the About page prints for a version stamp. The same function renders
 // THIS bundle's baked identity and the server's Version RPC, so it has to read
@@ -42,6 +42,37 @@ describe("formatVersion", () => {
     expect(formatVersion("(devel)")).toBeNull();
     expect(formatVersion("dev")).toBeNull(); // the Dockerfile's default stamp
     expect(formatVersion("unknown", "not-a-sha")).toBeNull();
+  });
+});
+
+// The About page's Release row: prod keeps two version lines (owner,
+// 2026-12-18), control-plane's train version and reliant's own release, and a
+// person sees them as one pair.
+describe("formatReleasePair", () => {
+  it("pairs the forge release with reliant's release version", () => {
+    expect(formatReleasePair("v1.59.1-rc.1", "1.60.0")).toBe("v1.59.1-rc.1 · reliant v1.60.0");
+    expect(formatReleasePair("v1.59.1-rc.1", "v1.60.0")).toBe("v1.59.1-rc.1 · reliant v1.60.0");
+  });
+
+  it("shows a dev stamp as is, never as a release", () => {
+    expect(formatReleasePair("20261011.184732-0b1d2c3e4f5a", "1.8.2-dev+10c676b6")).toBe(
+      "20261011.184732-0b1d2c3e4f5a · reliant v1.8.2-dev+10c676b6",
+    );
+  });
+
+  it("shows the release alone when the bundle names no version", () => {
+    expect(formatReleasePair("v1.59.1-rc.1", "unknown")).toBe("v1.59.1-rc.1");
+    expect(formatReleasePair("v1.59.1-rc.1", undefined)).toBe("v1.59.1-rc.1");
+  });
+
+  it("does not repeat a release that is reliant's own version", () => {
+    expect(formatReleasePair("v1.60.0", "1.60.0")).toBe("v1.60.0");
+  });
+
+  it("is null outside a forge release (the desktop app)", () => {
+    expect(formatReleasePair(undefined, "1.60.0")).toBeNull();
+    expect(formatReleasePair("", "1.60.0")).toBeNull();
+    expect(formatReleasePair(null, null)).toBeNull();
   });
 });
 

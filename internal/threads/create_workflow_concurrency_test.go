@@ -101,7 +101,7 @@ func (h *testHelper) createChatInWorktree(t *testing.T) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	worktreeID := uuid.NewString()
-	require.NoError(t, h.repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(h.repo).CreateWorktree(ctx, &db.Worktree{
 		ID: worktreeID, Name: "wt-" + worktreeID[:8], Path: t.TempDir(), Branch: "b-" + worktreeID[:8], BaseBranch: "main",
 		ProjectID: h.projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

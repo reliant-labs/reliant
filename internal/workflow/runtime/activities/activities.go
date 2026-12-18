@@ -84,6 +84,9 @@ type Activities struct {
 	// node may run a gated tool it names (InvokeToolActivity.WithFeatureGate).
 	// Optional: nil entitles nothing, so every gated tool is absent.
 	FeatureGate featuregate.Gate
+	// CoreMemory builds call_llm's core memory block
+	// (CallLLMActivity.WithCoreMemory). Optional: nil injects none.
+	CoreMemory handlers.CoreMemory
 	// EngineSwitch decides, when a run's root loads, whether its org has
 	// Reliant Engine on, so its node executions are metered
 	// (LoadWorkflowActivity.WithEngineSwitch). Optional: nil is Engine off

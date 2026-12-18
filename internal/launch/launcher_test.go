@@ -161,7 +161,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 	}))
 
 	mainWorktreeID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         mainWorktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),

@@ -14,7 +14,6 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -27,7 +26,7 @@ type Deps struct {
 	Config *config.Config
 	// Memory is the memory store: every read and write goes through it, and
 	// through its ScopeFor.
-	Memory memory.Service
+	Memory Memory
 	// Chats reads the chat a write names, to check the caller may act in it
 	// (store.ChatExtStore).
 	Chats ChatRows

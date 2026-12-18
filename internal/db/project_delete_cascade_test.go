@@ -31,7 +31,7 @@ func TestDeleteProjectLeavesNoOrphanedChatsOrWorktrees(t *testing.T) {
 			ID: "chat-" + id, Title: id, ProjectID: id, UserID: "owner",
 			State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		require.NoError(t, repo.CreateWorktree(ctx, &Worktree{
+		require.NoError(t, store.InsertWorktree(ctx, repo.ORM(), &Worktree{
 			ID: "wt-" + id, Name: id, Path: "/tmp/wt-" + id, Branch: "b", BaseBranch: "main",
 			ProjectID: id, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -48,7 +48,7 @@ func TestDeleteProjectLeavesNoOrphanedChatsOrWorktrees(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, archived)
 
-	wts, err := repo.ListWorktrees(ctx, WorktreeFilters{IncludeArchived: true, Limit: 50})
+	wts, err := store.ListWorktrees(ctx, repo.ORM(), WorktreeFilters{IncludeArchived: true, Limit: 50})
 	require.NoError(t, err)
 	for _, w := range wts {
 		assert.NotEqual(t, "doomed", w.ProjectID)

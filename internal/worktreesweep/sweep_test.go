@@ -128,9 +128,9 @@ func (e *env) worktree(t *testing.T, name string, archived bool) (*db.Worktree, 
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: id, Name: name, Path: path, Branch: "feat/" + name, BaseBranch: "main", ProjectID: e.project.ID,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, wt))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, wt))
 	if archived {
-		require.NoError(t, e.repo.ArchiveWorktree(e.ctx, id))
+		require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, id))
 	}
 	return wt, path
 }
@@ -382,7 +382,7 @@ func TestSweep_UnpushedCommitsRequireRemoteRecoveryProof(t *testing.T) {
 	git(t, path, "add", ".")
 	git(t, path, "commit", "-q", "-m", "local only")
 	sha := git(t, path, "rev-parse", "HEAD")
-	require.NoError(t, e.repo.ArchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).ArchiveWorktree(e.ctx, wt.ID))
 
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	assert.True(t, exists(path), "local-only history must remain without an independent remote receipt")

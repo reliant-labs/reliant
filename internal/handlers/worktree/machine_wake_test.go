@@ -444,7 +444,7 @@ func TestCreateWorktree_AsleepChatMachine_WakesBeforeRecordingAnything(t *testin
 
 	_, err := create()
 	requireWaking(t, err, asleepMachineB)
-	rows, lerr := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
+	rows, lerr := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
 	require.NoError(t, lerr)
 	assert.Empty(t, rows, "nothing is recorded while the machine is asleep")
 	assert.Empty(t, f.router.daemonsFor("worktree.create"))

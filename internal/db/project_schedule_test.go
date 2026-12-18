@@ -580,7 +580,7 @@ func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 				CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new workspace": func() error {
-			return f.repo.CreateWorktree(f.ctx, &Worktree{ID: "wt-" + uuid.NewString()[:8], Name: "wt-" + uuid.NewString()[:8], Path: "/w",
+			return store.InsertWorktree(f.ctx, f.repo.ORM(), &Worktree{ID: "wt-" + uuid.NewString()[:8], Name: "wt-" + uuid.NewString()[:8], Path: "/w",
 				Branch: "b", ProjectID: f.project, CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new run": func() error {

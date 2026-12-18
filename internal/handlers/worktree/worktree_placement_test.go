@@ -196,7 +196,7 @@ func (f *placementFixture) worktree(t *testing.T, ownerDaemonID string) *db.Work
 	if ownerDaemonID != "" {
 		wt.DaemonID = &ownerDaemonID
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt
 }
 
@@ -365,7 +365,7 @@ func TestCreateWorktree_NoInstallsRecordedIsRefusedWithTheWayOut(t *testing.T) {
 	assert.Contains(t, svcerr.ToConnect(err).Message(), "create a workspace from it")
 	assert.True(t, projectcheckout.IsMissing(err))
 	assert.Empty(t, f.router.daemonsFor("worktree.create"))
-	rows, err := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID})
+	rows, err := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID})
 	require.NoError(t, err)
 	assert.Empty(t, rows, "no row is recorded for a create that cannot run")
 }

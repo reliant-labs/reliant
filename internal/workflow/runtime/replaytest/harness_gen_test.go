@@ -274,7 +274,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	// StartChat resolves to it. Production project creation provisions this
 	// automatically; this harness must do the same or every StartChat below
 	// fails FailedPrecondition.
-	require.NoError(t, s.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(s.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       "main",
 		Path:       projectPath,
