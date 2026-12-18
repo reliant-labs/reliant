@@ -17,6 +17,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -71,7 +72,7 @@ func (e *startDaemonEnv) machineWorktree(t *testing.T, daemonID string) string {
 	t.Helper()
 	now := time.Now().UTC()
 	id := uuid.NewString()
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, &db.Worktree{
 		ID: id, Name: "feature", Path: t.TempDir(), Branch: "feature", BaseBranch: "main",
 		ProjectID: e.projectID, DaemonID: &daemonID,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),

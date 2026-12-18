@@ -68,7 +68,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 			Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: branchNoteForkTime,
 		})
 		require.NoError(t, err)
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: child, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: child, Status: db.Active(), CreatedAt: branchNoteForkTime,
 		}))

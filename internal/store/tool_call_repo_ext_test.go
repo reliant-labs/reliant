@@ -264,7 +264,7 @@ func spawnTree(t *testing.T, f *msgFixture) {
 	ctx := context.Background()
 	wf := func(id string, parent *string, state db.WorkflowState, stop db.WorkflowStopReason, at int) {
 		t.Helper()
-		if err := f.env.Repo.CreateWorkflow(ctx, &db.Workflow{
+		if err := rowreads.WorkflowsOf(f.env.Repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: id, ParentID: parent, ChatID: f.chat, WorkflowName: "builtin://agent", Thread: id,
 			Status: db.WorkflowStatus{State: state, StopReason: stop}, CreatedAt: t0.Add(time.Duration(at) * time.Second),
 		}); err != nil {

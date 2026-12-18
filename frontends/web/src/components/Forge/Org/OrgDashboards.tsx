@@ -35,9 +35,9 @@ export function orgDashboardHref(ref: DashboardRef): string {
 const HREFS = { dashboard: orgDashboardHref };
 
 /** A dashboard row's app, as the blended pages tag it: a link to that app's own Dashboards. */
-export function dashboardAppTag(apps: readonly Pick<SeveralApp, "app" | "name">[] | undefined) {
-  const names = new Map((apps ?? []).map((candidate) => [candidate.app, candidate.name]));
-  return (app: string) => <AppTag app={{ app, name: names.get(app) ?? app }} href={consolePath(app, { kind: "obs-view", view: "dashboards" })} />;
+export function dashboardAppTag(apps: readonly (Pick<SeveralApp, "app" | "name"> & Partial<Pick<SeveralApp, "key">>)[] | undefined) {
+  const byApp = new Map((apps ?? []).map((candidate) => [candidate.app, candidate]));
+  return (app: string) => <AppTag app={byApp.get(app) ?? { app, name: app }} href={consolePath(app, { kind: "obs-view", view: "dashboards" })} />;
 }
 
 export function OrgDashboards({ environments, apps }: { environments: readonly ObsEnvironment[]; apps?: readonly SeveralApp[] }) {

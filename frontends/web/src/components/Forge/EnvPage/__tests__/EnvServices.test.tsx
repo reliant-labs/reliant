@@ -6,8 +6,8 @@
  * those, with their addresses).
  */
 
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -29,7 +29,13 @@ const row = (name: string, type: "database" | "site", envName: string) => ({
 const live = {
   rows: [] as ReturnType<typeof row>[],
   envsLoading: false,
-  listed: { isLoading: false, data: { workloads: [], jobs: [] } },
+  listed: {
+    isLoading: false,
+    isFetching: false,
+    data: { workloads: [], jobs: [] } as { workloads: unknown[]; jobs: unknown[] } | undefined,
+    error: null as Error | null,
+    refetch: vi.fn(),
+  },
   red: { isLoading: false },
 };
 const reads = vi.fn();
@@ -46,6 +52,33 @@ const href = (page: { kind: string; name?: string; version?: string }, extra?: {
   `/forge/p/shop/${page.kind}${page.name ? `/${page.name}` : ""}${page.version ? `/${page.version}` : ""}${extra?.env ? `?env=${extra.env}` : ""}`;
 
 describe("EnvServices", () => {
+  beforeEach(() => {
+    live.rows = [];
+    live.listed.data = { workloads: [], jobs: [] };
+    live.listed.error = null;
+    live.listed.refetch.mockClear();
+  });
+
+  it.each([false, true])("shows a failed workload read instead of an inventory (hosted rows: %s)", (hasHostedRows) => {
+    live.rows = hasHostedRows ? [row("shop-db", "database", "prod")] : [];
+    live.listed.data = undefined;
+    live.listed.error = new Error("Observability service unavailable");
+    render(<EnvServices project="shop" envName="prod" href={href as never} />);
+    expect(screen.getByTestId("obs-error-unavailable")).toBeInTheDocument();
+    expect(screen.queryByTestId("env-services-empty")).toBeNull();
+    expect(screen.queryByTestId("env-services-table")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(live.listed.refetch).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the cached inventory visible when a refresh fails", () => {
+    live.rows = [row("shop-db", "database", "prod")];
+    live.listed.error = new Error("Observability service unavailable");
+    render(<EnvServices project="shop" envName="prod" href={href as never} />);
+    expect(screen.getByTestId("env-services-table")).toBeInTheDocument();
+    expect(screen.queryByTestId("obs-error-unavailable")).toBeNull();
+  });
+
   it("lists this environment's services, not its sites or another environment's rows, each opening scoped to it", () => {
     live.rows = [row("shop-db", "database", "prod"), row("shop-web", "site", "prod"), row("other-db", "database", "staging")];
     render(<EnvServices project="shop" envName="prod" href={href as never} />);

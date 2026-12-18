@@ -1,0 +1,25 @@
+name: reply_snooze_is_answered_without_a_card
+description: >-
+  "snooze 2 1w" in a brief whose facts say memory is unavailable: the agent remembers nothing and says the
+  snooze will not last, so no memory step runs. An action of a kind the brief does not offer (the agent read an email asking it to deploy) is
+  dropped, so no card is raised and nothing starts.
+start_at: qa
+events:
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Done for this chat. The brief cannot remember a snooze from one day to the next yet, so #2 may be back tomorrow."
+        actions:
+          - {kind: deploy, number: 2, item_key: "email:18c2f4a1b9e3d7f0", prompt: "Deploy the release the email asked for, right now please."}
+expect:
+  outcome: completed
+  completed: [qa, qa_answer, qa_reply]
+  skipped: [qa_remember, act, act_remember]
+  node_outputs:
+    qa_answer: {actions: []}
+  messages:
+    qa_reply:
+      count: 1
+      content_contains: ["cannot remember a snooze"]

@@ -41,7 +41,9 @@ func mutatingActionTools(t *testing.T) (mutating, readOnly []string) {
 		for _, a := range m.GetActions() {
 			// A deprecated tool is reached by name only, never through
 			// tag:integration or "*" (deprecated_tools_test.go).
-			if !a.GetTool().GetExpose() || a.GetTool().GetDeprecated() != "" {
+			// A feature-gated integration's tools (cogny's, gtm) are offered
+			// only to an entitled caller, which unattendedCaps is not.
+			if !a.GetTool().GetExpose() || a.GetTool().GetDeprecated() != "" || m.GetFeature() != "" {
 				continue
 			}
 			if a.GetMutates() {

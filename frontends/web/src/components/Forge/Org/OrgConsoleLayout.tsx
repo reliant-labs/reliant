@@ -35,7 +35,7 @@ import { useObsNavOpen } from "@/components/Forge/Console/obsNavOpen";
 import { ObsQuotaBanner } from "../Observability/ObsStates";
 import { ForgeCloseButton } from "../ForgeHeader";
 import { isForgeShell } from "@/lib/shell";
-import { ForgeMark } from "@/components/ForgeShell/ForgeBrand";
+import { ReliantCloudHomeLink } from "@/components/ForgeShell/ReliantCloudBrand";
 import { orgPageOf, type OrgPage } from "../Console/paths";
 import { OrgSwitcher } from "@/components/Orgs/OrgSwitcher";
 import { orgCrumbs, OrgShell } from "./OrgShell";
@@ -137,9 +137,7 @@ function OrgChrome({ search }: { search: Record<string, unknown> }) {
         <div className="flex min-w-0 items-center gap-1" style={{ paddingLeft: trafficLightPadding, ...dragRegionStyle }}>
           {/* The forge shell has nothing to close back to: its mark leads home. */}
           {isForgeShell() ? (
-            <a href={projectsHref("apps")} aria-label="Forge by Reliant: all apps" className="rounded-md p-0.5" data-testid="forge-shell-home">
-              <ForgeMark className="h-6 w-6" />
-            </a>
+            <ReliantCloudHomeLink href={projectsHref("apps")} />
           ) : (
             <ForgeCloseButton onClose={onClose} />
           )}

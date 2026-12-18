@@ -161,9 +161,15 @@ export function OverviewTestsCard({ project, frame, heading }: { project: string
               <Link href={testsPath(project, "flaky")} className="no-color hover:underline">
                 {data.flaky}
               </Link>
-              {(data.suspected > 0 || data.quarantined > 0) && (
-                <span className="block font-normal text-ink-muted">
-                  {[data.suspected > 0 ? `${data.suspected} suspected` : "", data.quarantined > 0 ? `${data.quarantined} quarantined` : ""].filter(Boolean).join(" · ")}
+              {/* Stacked under the figure, one count a line: a half-width cell never cuts "1 quarantined" in two. */}
+              {data.suspected > 0 && (
+                <span className="block whitespace-nowrap text-meta font-normal text-ink-muted" data-testid="overview-tests-suspected">
+                  {data.suspected} suspected
+                </span>
+              )}
+              {data.quarantined > 0 && (
+                <span className="block whitespace-nowrap text-meta font-normal text-ink-muted" data-testid="overview-tests-quarantined">
+                  {data.quarantined} quarantined
                 </span>
               )}
             </dd>

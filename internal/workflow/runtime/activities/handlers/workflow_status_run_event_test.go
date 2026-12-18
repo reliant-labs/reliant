@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
@@ -42,7 +43,7 @@ func newRunEventFixture(t *testing.T, withTrigger bool) *runEventFixture {
 	f := &runEventFixture{h: h, userID: uuid.NewString(), project: uuid.NewString(), chatID: uuid.NewString()}
 	h.CreateTestProject(ctx, f.project, f.userID)
 	h.CreateTestChat(ctx, f.chatID, f.project, f.userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: f.chatID, ChatID: f.chatID, WorkflowName: "code-review", Thread: f.chatID, Status: db.Active(),
 	}))
 	if withTrigger {

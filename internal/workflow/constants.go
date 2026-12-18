@@ -116,6 +116,9 @@ var RuntimeInjectedInputs = map[string]bool{
 	"__failure": true,
 	// Monotonic saved-memory exclusion passed to spawned workflows.
 	"_runtime_exclude_ambient_memory": true,
+	// The run's memory namespaces (mempolicy.InputKey): written by a preset's
+	// `memory:` or by the runtime from the workflow's own, never a param.
+	"__memory_policy": true,
 }
 
 // NewWorkflowID generates a new random UUID for a root workflow.
