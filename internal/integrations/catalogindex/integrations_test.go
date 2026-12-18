@@ -173,12 +173,17 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	}
 
 	// A connection-only manifest (google) holds the grant its consumers
-	// (google_drive, google_docs) connect through with connection.use; it has
-	// no actions, so it is the one kind of integration a browse leaves out.
+	// (google_drive, google_docs, google_slides, google_tasks, google_chat)
+	// connect through with connection.use; it has no actions, so it is the
+	// one kind of integration a browse leaves out.
+	// Its consumers are listed: their MCP tools are actions.
 	cat, err := catalog.Builtin()
 	require.NoError(t, err)
 	connectionOnly := connectionOnlyIDs(cat.Manifests())
-	assert.True(t, connectionOnly["google"], "google holds the grant Drive and Docs use")
+	assert.True(t, connectionOnly["google"], "google holds the grant its products use")
+	for _, product := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"} {
+		assert.Contains(t, ids, product)
+	}
 	// A trigger-only manifest (reliant_cloud: a polled feed, no actions) is
 	// left out of an action browse too, and listed in a trigger browse.
 	triggerOnly := triggerOnlyIDs(cat.Manifests())
