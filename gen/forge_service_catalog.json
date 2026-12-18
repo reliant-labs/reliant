@@ -86567,6 +86567,11 @@
               "name": "timeout",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "when_unattended",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
             }
           ],
           "reliant.v1.ArrayInputConfig": [
@@ -86614,6 +86619,16 @@
             },
             {
               "name": "withdraw_reason",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "timeout",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "when_unattended",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
             }

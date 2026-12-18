@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -710,6 +711,11 @@ func validateScenarioInputs(result *ValidationResult, inputs map[string]interfac
 
 		// Check if this input is defined in the schema
 		input, ok := schema[name]
+		if !ok && prefix == "" && workflow.RuntimeInjectedInputs[name] {
+			// A fact the launcher injects (unattended: a run an automation
+			// started), which a scenario sets to run as that run would.
+			continue
+		}
 		if !ok {
 			result.AddWarning("input %q is not defined in workflow schema", inputPath)
 			continue

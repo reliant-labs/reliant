@@ -541,7 +541,7 @@ edges:
 
 - `status` is `approved`, `denied` or `timeout`
 - With no edge for `denied`, the branch simply ends there, as the built-in agent's does when you deny a tool call
-- The approval appears in the chat and in the [Inbox](/automations/overview#the-inbox). In an unattended run (an automation) nobody can answer, so it resolves at once with status `unattended`: neither granted nor denied. Gate on `status == 'approved'` and that case takes the not-approved branch
+- The approval appears in the chat and in the [Inbox](/automations/overview#the-inbox). In an unattended run (an automation) nobody is watching, so it resolves at once with status `unattended`: neither granted nor denied. Gate on `status == 'approved'` and that case takes the not-approved branch. To have the automation wait for its owner instead, add `when_unattended: wait` and a `timeout` (at most 168h)
 
 ### Audit Check Before Tool Execution
 
