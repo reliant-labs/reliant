@@ -67,7 +67,7 @@ func (f *moveFixture) project(userID, name string) (projectID, mainWorktreeID st
 func (f *moveFixture) worktree(projectID, name, path string, isMain bool) string {
 	f.t.Helper()
 	id := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: id, Name: name, Path: path, Branch: name, BaseBranch: "main", ProjectID: projectID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: isMain,
 		CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,

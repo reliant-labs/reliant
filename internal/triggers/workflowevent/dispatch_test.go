@@ -124,7 +124,7 @@ func (f *fixture) addUserProject(userID, projectID string) {
 		ID: projectID, UserID: userID, Name: "Project", Path: f.t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(f.t, f.repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: f.t.TempDir(), Branch: "main", BaseBranch: "main",
 		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,

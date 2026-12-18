@@ -56,7 +56,7 @@ func newInvariantTestProject(t *testing.T, ctx context.Context, repo *db.Repo, w
 	}
 
 	mainWorktreeID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         mainWorktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -109,7 +109,7 @@ func TestResolveChatWorktreeID_KeepsValidRequestedWorktree(t *testing.T) {
 	// A second, non-main worktree in the same project — a "branched chat".
 	now := time.Now().UTC()
 	branchWorktreeID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         branchWorktreeID,
 		Name:       "feature",
 		Path:       t.TempDir(),

@@ -397,7 +397,7 @@ func TestWorktreeQueries(t *testing.T) {
 	creating := newWorktree("wt-c", "gamma", "feat/c", base.Add(2*time.Minute))
 	creating.Status = int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_CREATING)
 	for _, w := range []*core.Worktree{main, b, creating} {
-		if err := env.Repo.CreateWorktree(ctx, w); err != nil {
+		if err := rowreads.Of(env.Repo).CreateWorktree(ctx, w); err != nil {
 			t.Fatalf("Repo.CreateWorktree(%s): %v", w.ID, err)
 		}
 	}
@@ -473,7 +473,7 @@ func TestWorktreeQueries(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListWorktrees(%s): %v", name, err)
 		}
-		want, err := env.Repo.ListWorktrees(ctx, f)
+		want, err := rowreads.Of(env.Repo).ListWorktrees(ctx, f)
 		if err != nil {
 			t.Fatalf("Repo.ListWorktrees(%s): %v", name, err)
 		}

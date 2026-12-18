@@ -144,7 +144,7 @@ func TestEmitUserRefetch_ScopesTheEntity(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	project, worktree := "project-"+uuid.NewString(), "wt-"+uuid.NewString()[:8]
 	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: project, UserID: f.userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, f.repo.CreateWorktree(ctx, &db.Worktree{ID: worktree, Name: worktree, Path: "/w", Branch: "b", ProjectID: project, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(ctx, &db.Worktree{ID: worktree, Name: worktree, Path: "/w", Branch: "b", ProjectID: project, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	require.NoError(t, f.svc.EmitUserRefetch(ctx, f.userID, core.RefetchConfigHealth, core.RefetchOpts{}))
 	require.NoError(t, f.svc.EmitUserRefetch(ctx, f.userID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &project}))

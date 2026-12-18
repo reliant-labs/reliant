@@ -23,21 +23,6 @@ import (
 
 // ==================== Chats ====================
 
-// GetLiveChatIDForWorktree returns one non-archived bound chat, or an empty string.
-//
-// Deprecated: use store.ChatExtStore.GetLiveChatIDForWorktree.
-func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) (string, error) {
-	return store.GetLiveChatIDForWorktree(ctx, r.ORM(), worktreeID)
-}
-
-// ListWorktreeIDsWithRunningChat reports which of worktreeIDs have a run going
-// in them: a bound chat's run, or a bound thread's own (store.WorktreeRunActivities).
-//
-// Deprecated: use store.ChatExtStore.ListWorktreeIDsWithRunningChat.
-func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
-	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
-}
-
 // Deprecated: use store.MessageContentBlockExtStore.ListContentBlocksByIDs.
 func (r *Repo) ListContentBlocksByIDs(ctx context.Context, ids []string) ([]*core.MessageContentBlock, error) {
 	return store.ListContentBlocksByIDs(ctx, r.ORM(), ids)
@@ -53,13 +38,6 @@ func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
 		return fmt.Errorf("chat cannot be nil")
 	}
 	return store.InsertChat(ctx, r.ORM(), chat)
-}
-
-// GetLiveBoundThreadRunForWorktree returns a sub-agent thread bound to this
-// worktree whose latest run is still live (pending, active or paused), or nil
-// (store.GetLiveBoundThreadRunForWorktree).
-func (r *Repo) GetLiveBoundThreadRunForWorktree(ctx context.Context, worktreeID string) (*core.BoundThreadRun, error) {
-	return store.GetLiveBoundThreadRunForWorktree(ctx, r.ORM(), worktreeID)
 }
 
 func (r *Repo) UpdateChat(ctx context.Context, chat *Chat) error {
@@ -483,146 +461,6 @@ func (r *Repo) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, er
 // takes its connection from: DatabaseConfig.DirectURL's pool when the main pool
 // is transaction-pooled, the main pool otherwise.
 func (r *Repo) SessionPool() *sql.DB { return r.sessionPool() }
-
-// EnsureMainWorktree gives the project its main worktree when it has none
-// (store.EnsureMainWorktree). Every path that creates a project calls it.
-func (r *Repo) EnsureMainWorktree(ctx context.Context, projectID string) error {
-	if projectID == "" {
-		return fmt.Errorf("project ID cannot be empty")
-	}
-	_, err := store.EnsureMainWorktree(ctx, r.ORM(), projectID, time.Now().UTC())
-	return err
-}
-
-func (r *Repo) CreateWorktree(ctx context.Context, worktree *Worktree) error {
-	if worktree == nil {
-		return fmt.Errorf("worktree cannot be nil")
-	}
-	if worktree.ID == "" {
-		return fmt.Errorf("worktree ID cannot be empty")
-	}
-	if worktree.Name == "" {
-		return fmt.Errorf("worktree name cannot be empty")
-	}
-	if worktree.IsMain || worktree.DaemonID == nil || *worktree.DaemonID == "" {
-		return store.InsertWorktree(ctx, r.ORM(), worktree)
-	}
-	// A branch workspace is a git worktree of the project's checkout on its
-	// machine: inserted under the shared side of the lock a detach of that
-	// checkout holds (DetachProjectFromDaemon), so it lands before the
-	// detach's workspace guard reads or after the detach committed.
-	return r.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
-		if err := store.LockProjectCheckout(txCtx, r.ORM(), worktree.ProjectID, *worktree.DaemonID, true); err != nil {
-			return err
-		}
-		// And not while a remove or reclone of that checkout may still be
-		// deleting it (BeginCheckoutTeardown takes the exclusive side).
-		pending, err := store.PendingCheckoutTeardown(txCtx, r.ORM(), worktree.ProjectID, *worktree.DaemonID, false)
-		if err != nil {
-			return err
-		}
-		if pending != nil {
-			return &CheckoutTeardownPendingError{Teardown: pending}
-		}
-		return store.InsertWorktree(txCtx, r.ORM(), worktree)
-	})
-}
-
-// GetLiveWorktreeByName returns the project's unarchived worktree called
-// name, or (nil, nil). At most one exists.
-func (r *Repo) GetLiveWorktreeByName(ctx context.Context, projectID, name string) (*Worktree, error) {
-	if projectID == "" || name == "" {
-		return nil, nil
-	}
-	return store.GetLiveWorktreeByName(ctx, r.ORM(), projectID, name)
-}
-
-// ListWorktreesByBranch returns every row of the project recorded against
-// the branch, archived ones included.
-func (r *Repo) ListWorktreesByBranch(ctx context.Context, projectID, branch string) ([]*Worktree, error) {
-	if projectID == "" || branch == "" {
-		return nil, nil
-	}
-	return store.ListWorktreesByBranch(ctx, r.ORM(), projectID, branch)
-}
-
-// ListFailedWorktreesForDaemon returns daemonID's FAILED workspaces created
-// since `since` whose leftover checkouts are not yet known to be gone, newest
-// first, at most limit (store.ListFailedWorktreesForDaemon).
-func (r *Repo) ListFailedWorktreesForDaemon(ctx context.Context, daemonID string, since time.Time, limit int) ([]*Worktree, error) {
-	if daemonID == "" {
-		return nil, nil
-	}
-	return store.ListFailedWorktreesForDaemon(ctx, r.ORM(), daemonID, since, limit)
-}
-
-func (r *Repo) ListWorktrees(ctx context.Context, filters WorktreeFilters) ([]*Worktree, error) {
-	return store.ListWorktrees(ctx, r.ORM(), filters)
-}
-
-func (r *Repo) ListWorktreesByIDs(ctx context.Context, ids []string) ([]*Worktree, error) {
-	return store.ListWorktreesByIDs(ctx, r.ORM(), ids)
-}
-
-// ListMainWorktreesForUser returns the main workspace of each of the user's
-// projects, or of each project named that the user owns when projects is
-// non-empty.
-func (r *Repo) ListMainWorktreesForUser(ctx context.Context, userID string, projects []string) ([]*Worktree, error) {
-	return store.ListMainWorktreesForUser(ctx, r.ORM(), userID, projects)
-}
-
-func (r *Repo) UpdateWorktree(ctx context.Context, worktree *Worktree) error {
-	if worktree == nil {
-		return fmt.Errorf("worktree cannot be nil")
-	}
-	if worktree.ID == "" {
-		return fmt.Errorf("worktree ID cannot be empty")
-	}
-
-	return store.ReplaceWorktree(ctx, r.ORM(), worktree)
-}
-
-func (r *Repo) UpdateWorktreeCleanupMetadata(ctx context.Context, id string, metadata *CleanupMetadata) error {
-	if id == "" {
-		return fmt.Errorf("worktree ID cannot be empty")
-	}
-
-	return store.SetWorktreeCleanupMetadata(ctx, r.ORM(), id, metadata)
-}
-
-// MergeWorktreeCleanupMetadata is a read-modify-write of one row's
-// cleanup_metadata under SELECT ... FOR UPDATE.
-func (r *Repo) MergeWorktreeCleanupMetadata(ctx context.Context, id string, fn func(m *CleanupMetadata, archived bool) bool) error {
-	if id == "" {
-		return fmt.Errorf("worktree ID cannot be empty")
-	}
-	return store.MergeWorktreeCleanupMetadata(ctx, r.ORM(), id, fn)
-}
-
-// AdoptWorktreeDaemon records the daemon that found a workspace's directory.
-//
-// Deprecated: use store.WorktreeExtStore.AdoptWorktreeDaemon; the sweep reads
-// it there, and only a test of the activities still calls this.
-func (r *Repo) AdoptWorktreeDaemon(ctx context.Context, id, daemonID string) (string, error) {
-	if id == "" || daemonID == "" {
-		return "", fmt.Errorf("worktree and daemon IDs cannot be empty")
-	}
-	return store.AdoptWorktreeDaemon(ctx, r.ORM(), id, daemonID)
-}
-
-func (r *Repo) ArchiveWorktree(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("worktree ID cannot be empty")
-	}
-	return store.ArchiveWorktree(ctx, r.ORM(), id)
-}
-
-func (r *Repo) UnarchiveWorktree(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("worktree ID cannot be empty")
-	}
-	return store.UnarchiveWorktree(ctx, r.ORM(), id)
-}
 
 // ==================== Background Process Output ====================
 

@@ -313,7 +313,7 @@ func setupTestWorktreeServiceForRevert(t *testing.T) (*Service, string, string) 
 	require.NoError(t, err)
 	installProject(t, repo, projectID, userID, repoDir, testMachines...)
 
-	err = repo.CreateWorktree(context.Background(), &db.Worktree{
+	err = rowreads.Of(repo).CreateWorktree(context.Background(), &db.Worktree{
 		ID:         worktreeID,
 		Name:       "test-worktree",
 		Path:       repoDir,

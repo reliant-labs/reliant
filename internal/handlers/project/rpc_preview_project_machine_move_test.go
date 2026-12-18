@@ -63,7 +63,7 @@ func newPreviewFixture(t *testing.T) *previewFixture {
 	p := seedMultiRepoProject(t, ctx, repo, userID, "git@github.com:reliant-labs/"+uuid.NewString()+".git")
 	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, p.ID, machine, "/Users/me/src/reliant-labs", nil))
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "fix-login", Path: "/Users/me/.reliant/worktrees/reliant-labs/fix-login", Branch: "fix-login",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &machine,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),

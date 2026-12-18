@@ -22,9 +22,6 @@ const (
 	// readCallersFilter: every caller decides the rows (authz.Visible, a
 	// Can* per row, or the stream's org gate) before showing or acting on one.
 	readCallersFilter = "every caller decides the rows through authz"
-	// readParentAuthorized: keyed by a parent (project, trigger) the caller
-	// authorized first, or a uniqueness check that must see every row.
-	readParentAuthorized = "keyed by a parent the caller authorized first, or a uniqueness check"
 	// readPersonal: the user's own settings, credentials, usage and
 	// preferences; they belong to no org.
 	readPersonal = "personal: belongs to no org"
@@ -41,7 +38,6 @@ var userScopedReads = map[string]string{
 	// GetChatWithUserCheck, ListArchivedChats, ListChats and SearchChats left
 	// the facade for store.ChatsWithActivityExtStore (chataccess serves the
 	// owner check): their callers still decide each row through authz.
-	"ListMainWorktreesForUser": readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -68,7 +64,11 @@ var userScopedReads = map[string]string{
 	// left the facade for internal/rowreads (presets.go): still keyed by a
 	// project the caller authorized first, and owner-scoped there
 	// (TestPresetRowsAreTheirOwnersOnly).
-	"ListWorktrees": readParentAuthorized,
+	// ListWorktrees (keyed by a project the caller authorized first) and
+	// ListMainWorktreesForUser (every caller decides the rows) left the facade
+	// for internal/rowreads (worktrees.go), unchanged.
+	// ListRuns left the facade for internal/rowreads (runs.go); every caller
+	// still decides the rows through authz.
 	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,

@@ -79,7 +79,7 @@ func markedFixtureSweeper(t *testing.T) (*inboxFixture, *unmarkSender, string, *
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 	now := time.Now().UTC()
 	id := "wt-" + uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: id, Name: "fix-login", Path: "/home/u/.reliant/worktrees/proj/fix-login", Branch: "feat/x", BaseBranch: "main",
 		ProjectID: f.project(), DaemonID: &daemonID, Status: 1, CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now, LastActive: now.Add(-48 * time.Hour),
 	}))

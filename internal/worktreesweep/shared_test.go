@@ -30,7 +30,7 @@ func (e *env) liveProject(t *testing.T, dir string, rels ...string) *db.Worktree
 	}
 	wt := &db.Worktree{ID: uuid.NewString(), Name: "main", Path: dir, Branch: "main", BaseBranch: "main", ProjectID: p.ID, IsMain: true,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, wt))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, wt))
 	return wt
 }
 

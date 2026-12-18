@@ -550,7 +550,7 @@ func TestDetachProjectFromDaemon_RefusesTheOnlyMachineAndOneWithWorkspaces(t *te
 
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/g", nil))
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "feature", Path: "/home/workspace/.reliant/worktrees/x", Branch: "feature",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &f.cloud,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
@@ -575,14 +575,14 @@ func TestDetachProjectFromDaemon_RefusesWhileAnArchivedWorkspaceRetainsItsDirect
 	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, p.ID, f.laptop, "/Users/me/kept", nil))
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	wtID := uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: wtID, Name: "unmerged", Path: "/home/workspace/.reliant/worktrees/kept", Branch: "unmerged",
 		BaseBranch: "main", ProjectID: p.ID, DaemonID: &f.cloud,
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	require.NoError(t, f.repo.ArchiveWorktree(f.ctx, wtID))
-	require.NoError(t, f.repo.MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(f.ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.HeldReason = "unmerged"
 		return true
 	}))
@@ -599,7 +599,7 @@ func TestDetachProjectFromDaemon_RefusesWhileAnArchivedWorkspaceRetainsItsDirect
 	assert.Contains(t, err.Error(), "archived")
 	assert.Len(t, f.rows(t, p.ID), 2, "a refused detach changes nothing")
 
-	require.NoError(t, f.repo.MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.repo).MergeWorktreeCleanupMetadata(f.ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.HeldReason = ""
 		m.DirectoryDeleted = true
 		return true

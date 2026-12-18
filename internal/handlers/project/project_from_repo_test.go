@@ -229,7 +229,7 @@ func TestCreateProjectFromRepo_RegistersTheRootRepo(t *testing.T) {
 	// The project has its main worktree from birth: ListWorktrees, a read,
 	// no longer creates it.
 	projectID := resp.Msg.GetProject().GetId()
-	mains, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, MainOnly: true})
+	mains, err := rowreads.Of(repo).ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, MainOnly: true})
 	require.NoError(t, err)
 	require.Len(t, mains, 1)
 	assert.Equal(t, resp.Msg.GetProject().GetPath(), mains[0].Path)

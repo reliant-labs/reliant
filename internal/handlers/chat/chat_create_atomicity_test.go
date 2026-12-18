@@ -110,7 +110,7 @@ func TestChatService_CreateChat_AtomicOnMidTransactionFailure(t *testing.T) {
 
 	// StartChat requires a main worktree to bind the chat to. Without one it
 	// fails before the transaction this test is about ever opens.
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.NewString(),
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -195,7 +195,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	}))
 	// StartChat requires a main worktree to bind the chat to (CreateProject
 	// makes one in production; this harness inserts the row directly).
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.NewString(),
 		Name:       "main",
 		Path:       t.TempDir(),

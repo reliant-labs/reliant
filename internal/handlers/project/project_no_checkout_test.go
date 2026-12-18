@@ -46,7 +46,7 @@ func TestCreateProjectNoCheckout(t *testing.T) {
 	stored, err := rowreads.Of(repo).GetProjectByPathAndUser(ctx, p.GetPath(), userID)
 	require.NoError(t, err)
 	assert.True(t, stored.NoCheckout, "read back from the row")
-	mains, err := repo.ListMainWorktreesForUser(ctx, userID, []string{p.GetId()})
+	mains, err := rowreads.Of(repo).ListMainWorktreesForUser(ctx, userID, []string{p.GetId()})
 	require.NoError(t, err)
 	require.Len(t, mains, 1, "the main worktree a no-machine chat binds to")
 	daemons, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.GetId())
