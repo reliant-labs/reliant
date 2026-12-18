@@ -80,7 +80,7 @@ func (f *streakFixture) launch(kind core.TriggerEventKind, status db.WorkflowSta
 	// Not h.CreateTestChat: it also makes a shared "0" thread, so a second chat
 	// in the same database would collide.
 	require.NoError(f.t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
-	_, err := f.h.Repo().CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+	_, err := rowreads.Of(f.h.Repo()).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(f.t, err)
 	require.NoError(f.t, rowreads.WorkflowsOf(f.h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: status,

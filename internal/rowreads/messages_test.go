@@ -30,7 +30,7 @@ func TestMessageRows(t *testing.T) {
 	cwID := chatID + ":" + thread + ":0"
 	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{ID: chatID, Title: "t", ProjectID: "test-project", UserID: "test-user", CreatedAt: now, UpdatedAt: now}))
 	for _, id := range []string{thread, other} {
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: chatID, CreatedAt: now})
+		_, err := store.InsertThread(ctx, repo.ORM(), &db.Thread{ID: id, ChatID: chatID, CreatedAt: now})
 		require.NoError(t, err)
 	}
 	_, err := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: thread, Sequence: 0, CreatedAt: now})

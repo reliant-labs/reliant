@@ -41,7 +41,7 @@ func seedToolResult(t *testing.T, repo *db.Repo, userID, toolCallID, content str
 		ID: f.chatID, Title: "tool result", ProjectID: "test-project", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: f.threadID, ChatID: f.chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: f.threadID, ChatID: f.chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: f.cwID, ThreadID: f.threadID, ParentContextWindowID: parentCW, CreatedAt: now})
 	require.NoError(t, err)

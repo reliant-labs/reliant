@@ -52,11 +52,11 @@ func seedThreadScopedChat(t *testing.T, repo *db.Repo, ctx context.Context, main
 		ID: chatID, Title: "thread-scoped", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: mainCWID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})

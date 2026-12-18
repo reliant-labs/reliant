@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -43,7 +44,7 @@ func TestMarkAgentMessagesDelivered_PartialBatchReportsOnlyWhatItTook(t *testing
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	now := time.Now().UTC()
@@ -86,7 +87,7 @@ func TestDrainAgentMessages_BatchTakenDeliversNothingAndStrandsNothing(t *testin
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	enqueueDrainTestMessage(t, h.Repo(), chatID, fromThreadID, chatID, "only row",

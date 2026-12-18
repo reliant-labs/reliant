@@ -56,7 +56,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	// The main thread's id is the chat's id when it has no workflow id.
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, CreatedAt: now})
 	require.NoError(t, err)
 
 	// Three windows of costMainMessages/3 main messages each, ids <chat>-m<i>,
@@ -77,7 +77,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 
 	for g := 0; g < costSpawnThreads; g++ {
 		tid := fmt.Sprintf("%s-spawn%d", chatID, g)
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: tid, ChatID: chatID, ParentThreadID: &chatID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: tid, ChatID: chatID, ParentThreadID: &chatID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
 		require.NoError(t, err)
 		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
 		require.NoError(t, err)

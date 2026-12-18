@@ -27,9 +27,9 @@ func seedThreads(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, pare
 		ID: chatID, Title: "mailbox", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
 	require.NoError(t, err)
 	return chatID, parentThreadID, childThreadID
 }

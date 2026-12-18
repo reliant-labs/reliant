@@ -48,7 +48,7 @@ func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
 // production invariant that a chat's root thread id equals the chat id.
 func createTestRootThread(t *testing.T, repo *Repo, chatID string) {
 	t.Helper()
-	if _, err := repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{
 		ID:        chatID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),

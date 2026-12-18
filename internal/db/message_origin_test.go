@@ -85,9 +85,9 @@ func TestSenderTitles_ThreadTitleThenRunTitle(t *testing.T) {
 	require.NoError(t, err)
 
 	spawnTitle := "probe-A"
-	_, err = repo.CreateThread(ctx, &Thread{ID: "thread-sender-titles-spawn", ChatID: run, ParentThreadID: &run, Title: &spawnTitle, CreatedAt: time.Now()})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: "thread-sender-titles-spawn", ChatID: run, ParentThreadID: &run, Title: &spawnTitle, CreatedAt: time.Now()})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{ID: "thread-sender-titles-untitled", ChatID: run, ParentThreadID: &run, CreatedAt: time.Now()})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: "thread-sender-titles-untitled", ChatID: run, ParentThreadID: &run, CreatedAt: time.Now()})
 	require.NoError(t, err)
 
 	titles, err := store.SenderTitlesByThreadIDs(ctx, repo.ORM(), []string{run, "thread-sender-titles-spawn", "thread-sender-titles-untitled", "missing"})

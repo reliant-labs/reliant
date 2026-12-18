@@ -80,7 +80,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create thread (root thread ID equals chat ID)
 	threadID := chatID
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:     threadID,
 		ChatID: chatID,
 	})

@@ -131,7 +131,7 @@ func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
 	if t != nil {
 		require.NoError(t, err)
 	}
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: seed.id, ChatID: seed.id, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: seed.id, ChatID: seed.id, CreatedAt: now})
 	if t != nil {
 		require.NoError(t, err)
 	}

@@ -98,7 +98,7 @@ func TestDrainAgentMessages_DeliversEnvelopeThenOrderedBodies(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
@@ -211,7 +211,7 @@ func TestDrainAgentMessages_AnnouncesDrainedRowIDs(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
@@ -305,7 +305,7 @@ func TestDrainAgentMessages_CompletionNoticeStillDelivers(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	childThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -371,7 +371,7 @@ func TestDrainAgentMessages_LeavesNoPartialDelivery(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	base := time.Now().UTC().Add(-time.Hour)
@@ -429,7 +429,7 @@ func TestDrainAgentMessages_OrderingInvariant(t *testing.T) {
 	thread := chatID
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	h.CreateTestUserMessage(ctx, chatID, thread)
@@ -545,7 +545,7 @@ func TestDrainAgentMessages_BeforeToolResults_WouldBreakInvariant(t *testing.T) 
 	thread := chatID
 
 	fromThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: fromThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	h.CreateTestUserMessage(ctx, chatID, thread)
@@ -639,7 +639,7 @@ func TestDrainAgentMessages_CompletionHiddenBodyPlusVisibleNotification(t *testi
 
 	childThreadID := uuid.New().String()
 	title := "probe-A"
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
 	require.NoError(t, err)
 
 	require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -755,7 +755,7 @@ func TestDrainAgentMessages_CancelledAndFailedNotificationText(t *testing.T) {
 
 			childThreadID := uuid.New().String()
 			title := "probe-B"
-			_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
+			_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, Title: &title})
 			require.NoError(t, err)
 
 			require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
@@ -854,7 +854,7 @@ func TestDrainAgentMessages_RunMessageIsTheSendingRuns(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	// The sending run: another chat, whose main thread shares its id.
 	require.NoError(t, rowreads.Of(h.Repo()).CreateChat(ctx, &db.Chat{ID: prFixRun, ProjectID: projectID, UserID: userID}))
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: prFixRun, ChatID: prFixRun})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: prFixRun, ChatID: prFixRun})
 	require.NoError(t, err)
 
 	require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{

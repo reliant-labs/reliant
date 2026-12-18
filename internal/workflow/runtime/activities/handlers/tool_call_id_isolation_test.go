@@ -62,7 +62,7 @@ func (c *isolationChats) chat(t *testing.T) string {
 func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *string) {
 	t.Helper()
 	ctx := context.Background()
-	_, err := c.h.Repo().CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
+	_, err := rowreads.Of(c.h.Repo()).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, c.h.Repo().ORM(), &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
 	require.NoError(t, err)

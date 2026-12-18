@@ -516,7 +516,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	require.NoError(t, err)
 
 	// A second thread (e.g. a parallel spawned sub-agent) sharing the chat.
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:        spawnThreadID,
 		ChatID:    chatID,
 		CreatedAt: now,

@@ -29,9 +29,9 @@ func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (cha
 		ID: chatID, Title: "mailbox", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
 	require.NoError(t, err)
 
 	return chatID, parentThreadID, childThreadID

@@ -43,7 +43,7 @@ func TestWorkflowRows(t *testing.T) {
 	root := "chat-1"
 	require.NoError(t, Of(repo).CreateChat(ctx, &db.Chat{ID: root, ProjectID: "p1", UserID: "u1", WorkflowID: &root, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	for _, th := range []string{root, "spawn-1"} {
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: th, ChatID: root, WorkflowID: &th, Status: db.ThreadStatusRunning, CreatedAt: now})
+		_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: th, ChatID: root, WorkflowID: &th, Status: db.ThreadStatusRunning, CreatedAt: now})
 		require.NoError(t, err)
 	}
 	require.NoError(t, w.CreateWorkflow(ctx, &db.Workflow{ID: root, ChatID: root, WorkflowName: "wf", Thread: root, Status: db.Active(), CreatedAt: now}))
@@ -106,7 +106,7 @@ func TestWorkflowStartWrites(t *testing.T) {
 	require.NoError(t, Of(repo).CreateProject(ctx, &db.Project{ID: "p1", UserID: "u1", Name: "p", Path: "/p/1", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	root := "chat-start"
 	require.NoError(t, Of(repo).CreateChat(ctx, &db.Chat{ID: root, ProjectID: "p1", UserID: "u1", WorkflowID: &root, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: root, ChatID: root, WorkflowID: &root, Status: db.ThreadStatusRunning, CreatedAt: now})
+	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: root, ChatID: root, WorkflowID: &root, Status: db.ThreadStatusRunning, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, w.CreateWorkflow(ctx, &db.Workflow{ID: root, ChatID: root, WorkflowName: "wf", Thread: root, Status: db.Pending(), CreatedAt: now}))
 
