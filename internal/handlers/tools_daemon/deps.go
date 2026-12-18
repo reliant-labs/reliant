@@ -15,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
@@ -208,4 +209,11 @@ type ProjectDaemons interface {
 // user_updates refetch). chatupdates.Service satisfies it.
 type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// FileMemoryImporter imports the memory files agents wrote on a machine
+// (.claude/memory), as its config snapshot carries them, into the memory
+// store. memory.Service satisfies it.
+type FileMemoryImporter interface {
+	ImportFiles(ctx context.Context, req memory.ImportRequest) (*memory.ImportResult, error)
 }
