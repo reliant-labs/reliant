@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/servergateway"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -75,6 +76,10 @@ type DaemonListenerDeps struct {
 	Membership *orgs.Resolver
 	// Policies is the org policy resolver every request carries (orgpolicy).
 	Policies *orgpolicy.Resolver
+	// Readiness is the process's readiness (publichealth.ReadinessCheck over
+	// its probe surface), which the public /healthz answers from; nil
+	// answers 503.
+	Readiness publichealth.Check
 }
 
 // NewDaemonListener is the address daemons dial (TOOLS_DAEMON_PORT on
@@ -91,6 +96,14 @@ func NewDaemonListener(d DaemonListenerDeps) (*grpcserver.DaemonListener, error)
 		Logger:      d.Logger,
 		Membership:  d.Membership,
 		Policies:    d.Policies,
+		// The status page's daemon-gateway component: this replica's
+		// readiness (bound, not draining, NATS and the database up),
+		// cached and terse.
+		Health: publichealth.New(publichealth.Config{
+			Name:  "daemon-gateway",
+			Check: d.Readiness,
+			TTL:   10 * time.Second,
+		}),
 	})
 }
 
