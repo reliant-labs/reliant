@@ -116,6 +116,9 @@ func (s *Service) UpdateTrigger(
 	if existing.DaemonID != updated.DaemonID || !updated.Enabled {
 		s.grants.releaseIfUnused(ctx, existing.UserID, existing.DaemonID)
 	}
+	if existing.Enabled && !updated.Enabled {
+		s.noteBriefTurnedOff(ctx, updated)
+	}
 	return connect.NewResponse(&reliantv1.UpdateTriggerResponse{
 		Trigger:        s.render(ctx, updated),
 		FundingWarning: s.fundingWarning(ctx, updated),

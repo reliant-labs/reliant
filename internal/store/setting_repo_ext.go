@@ -80,6 +80,32 @@ func UpsertSetting(ctx context.Context, db orm.Context, s *core.Setting) error {
 	return err
 }
 
+// ClaimSetting writes a user-level setting only when the user has none with
+// its key, and reports whether it wrote: of two writers racing for the same
+// key, across processes, exactly one claims it. s.ProjectID must be nil.
+func ClaimSetting(ctx context.Context, db orm.Context, s *core.Setting) (bool, error) {
+	if s.ProjectID != nil {
+		return false, errors.New("claim setting: only a user-level setting can be claimed")
+	}
+	res, err := db.Bun().NewInsert().Model(&Setting{
+		ID:        s.ID,
+		UserID:    s.UserID,
+		Key:       s.Key,
+		Value:     s.Value,
+		ValueType: s.ValueType,
+		CreatedAt: s.CreatedAt,
+		UpdatedAt: s.UpdatedAt,
+	}).On("CONFLICT (user_id, key) WHERE project_id IS NULL DO NOTHING").Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to claim setting: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("failed to claim setting: %w", err)
+	}
+	return n == 1, nil
+}
+
 // settingScope selects one scope: the user-level settings when projectID is
 // nil, else the project's.
 func settingScope(userID string, projectID *string) []orm.QueryOption {

@@ -43,6 +43,7 @@ type Firer struct {
 	pools     Placer
 	pause     *AutoPause
 	runs      RunCanceller
+	brief     *briefPreflight
 }
 
 // WithAutoPause lets the firer pause a trigger whose creator left its org
@@ -270,6 +271,19 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 			return nil, err
 		}
 		return nil, refused(daemonMissingDetail, err)
+	}
+
+	// A daily brief its owner cannot pay for is skipped, said in one line,
+	// rather than launched to fail at its first model call. Only unattended:
+	// "run now" is the person's own request.
+	if enforcePolicy {
+		if reason := f.brief.skipReason(ctx, workflows, trigger); reason != "" {
+			out, err := f.recordSkip(ctx, rec, reason)
+			if err == nil {
+				f.brief.notify(ctx, trigger, reason)
+			}
+			return out, err
+		}
 	}
 
 	spec, err := f.buildSpec(ctx, trigger, sched, req, decl)

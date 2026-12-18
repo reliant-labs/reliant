@@ -77,6 +77,7 @@ func (s *Service) SetTriggerEnabled(
 		s.ensureGrants(ctx, trigger)
 	} else {
 		s.grants.releaseIfUnused(ctx, trigger.UserID, trigger.DaemonID)
+		s.noteBriefTurnedOff(ctx, trigger)
 	}
 	return connect.NewResponse(&reliantv1.SetTriggerEnabledResponse{
 		Trigger:        s.render(ctx, trigger),

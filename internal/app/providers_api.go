@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/briefdefault"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
@@ -299,18 +300,57 @@ type UserChainDeps struct {
 	// ClientVersions is the client version policy the chain judges callers
 	// by (ServerProcessConfig.client_versions).
 	ClientVersions *configv1.ClientVersionPolicy
+	// BriefDefaults turns the daily brief on, once, for a person who never
+	// decided about it, on their authenticated calls (briefdefault); nil
+	// without a control plane.
+	//
+	// forge:optional-dep
+	BriefDefaults *BriefDefaults
 }
 
 // NewUserChain is the API listener's interceptor chain (grpcserver.NewUserChain).
 //
 //forge:root-only api
 func NewUserChain(d UserChainDeps) (*grpcserver.UserChain, error) {
+	var afterAuth []connect.Interceptor
+	if d.BriefDefaults != nil {
+		afterAuth = append(afterAuth, d.BriefDefaults.Interceptor())
+	}
 	return grpcserver.NewUserChain(grpcserver.UserChainDeps{
 		Auth:                d.Auth,
 		AllowedEmailDomains: d.AllowedEmailDomains,
 		Logger:              d.Logger,
 		ClientVersions:      d.ClientVersions,
+		AfterAuth:           afterAuth,
 	})
+}
+
+// BriefDefaults turns the daily brief on, once, for each person who
+// onboarded before it was on by default (briefdefault.Ensurer), from the
+// paths every signed-in person hits: the user chain and /auth/session.
+type BriefDefaults struct{ *briefdefault.Ensurer }
+
+// BriefDefaultsDeps is the brief it turns on and the accounts it reads.
+type BriefDefaultsDeps struct {
+	Trigger *trigger.Service
+	// Accounts reads the person's control-plane account: whether, and
+	// when, they onboarded. Nil (self-hosted, no onboarding) turns nothing on.
+	//
+	// forge:optional-dep
+	Accounts *ControlPlaneAccounts
+	Logger   *slog.Logger
+}
+
+// NewBriefDefaults is the ensurer, or nothing (nil) without a control plane,
+// whose account says whether the person onboarded.
+//
+//forge:optional-component: a self-hosted deployment has no onboarding to have completed
+//forge:root-only api
+func NewBriefDefaults(d BriefDefaultsDeps) (*BriefDefaults, error) {
+	if d.Accounts == nil || d.Trigger == nil {
+		return nil, nil
+	}
+	return &BriefDefaults{briefdefault.New(briefdefault.Deps{Brief: d.Trigger, Accounts: d.Accounts, Logger: d.Logger})}, nil
 }
 
 // HTTPRoutesDeps is what the API's plain-HTTP routes serve and
@@ -454,6 +494,12 @@ type APIListenerDeps struct {
 	//
 	// forge:optional-dep
 	Accounts *ControlPlaneAccounts
+	// BriefDefaults is told of each /auth/session that read an account, so
+	// a cookie session's person gets the daily brief default too; nil
+	// without a control plane.
+	//
+	// forge:optional-dep
+	BriefDefaults *BriefDefaults
 	// Auth verifies the tokens the session resolver hands out (the managed
 	// identity's validator).
 	Auth *grpcserver.UserAuth
@@ -489,6 +535,9 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				opts := []BrokerOption{WithSessions(d.SignIn.Manager)}
 				if d.Accounts != nil {
 					opts = append(opts, WithAccounts(d.Accounts.GetCurrentAccount))
+				}
+				if d.BriefDefaults != nil {
+					opts = append(opts, WithSessionSeen(d.BriefDefaults.Seen))
 				}
 				RegisterLoginBroker(mux, d.API, d.Logger, opts...)
 				d.Logger.Info("native sign-in enabled", "routes", "/auth/* (internal/app/login_broker.go)")

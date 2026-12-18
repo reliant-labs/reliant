@@ -33,5 +33,6 @@ func (s *Service) DeleteTrigger(
 		s.retireAlerting(ctx, trigger.ID)
 	}
 	s.grants.releaseIfUnused(ctx, trigger.UserID, trigger.DaemonID)
+	s.noteBriefTurnedOff(ctx, trigger)
 	return connect.NewResponse(&reliantv1.DeleteTriggerResponse{}), nil
 }
