@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // TestSaveMessage_ConcurrentWritersSameChat is the regression test for the
@@ -106,7 +107,7 @@ func TestSaveMessage_ConcurrentWritersSameChat(t *testing.T) {
 	}
 
 	// Every message must exist exactly once, with a unique chat-global seq.
-	messages, err := h.repo.ListMessages(ctx, h.chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, h.chatID, db.MessageListOptions{})
 	if err != nil {
 		t.Fatalf("failed to list messages: %v", err)
 	}

@@ -107,7 +107,7 @@ func (h *testHelper) createChatInWorktree(t *testing.T) string {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
-	require.NoError(t, h.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(h.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: h.projectID, Title: "Concurrent children", WorktreeID: &worktreeID,
 	}))
 	return chatID

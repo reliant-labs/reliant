@@ -94,11 +94,15 @@ describe("EnvPromotions", () => {
     expect(rows[3]).toHaveTextContent("promoted from staging");
     expect(within(rows[0]!).getByRole("link", { name: /./ })).toHaveAttribute("href", `/releases/${OLD}?env=prod`);
     expect(rows[0]).toHaveTextContent("bot");
-    expect(rows[0]).toHaveTextContent("bundle");
-    // No bundle recorded: a frozen artifact digest is still on screen, not just a count.
-    const artifacts = within(rows[3]!).getByTestId("env-promotion-artifacts");
-    expect(artifacts).toHaveTextContent(/^api sha256:a+.*\+1 more$/);
+    // One line a row: the bundle is a short digest, the full one on hover.
+    const bundle = within(rows[0]!).getByTestId("env-promotion-digest");
+    expect(bundle).toHaveTextContent(/^b{7}$/);
+    expect(bundle).toHaveAttribute("title", `bundle sha256:${"b".repeat(64)}`);
+    // No bundle recorded: a frozen artifact digest is still on the row, every one on hover.
+    const artifacts = within(rows[3]!).getByTestId("env-promotion-digest");
+    expect(artifacts).toHaveTextContent(/^api a{7} \+1$/);
     expect(artifacts).toHaveAttribute("title", expect.stringContaining(`web: sha256:${"e".repeat(64)}`));
+    expect(artifacts).toHaveAttribute("title", expect.stringContaining(`api: sha256:${"a".repeat(64)}`));
   });
 
   it("marks the rollback, and its health as recorded — unknown when none was, never healthy", async () => {
@@ -107,11 +111,12 @@ describe("EnvPromotions", () => {
     await waitFor(() => expect(rows[0]).toHaveAttribute("data-rollback"));
     expect(within(rows[0]!).getByText("rollback")).toBeInTheDocument();
     expect(rows[0]).toHaveTextContent(`rolled back from`);
-    expect(rows[0]).toHaveTextContent("health: regressed");
+    const healthOf = (row: HTMLElement) => row.querySelector("[data-health]");
+    expect(healthOf(rows[0]!)).toHaveTextContent("regressed");
     expect(rows[1]).not.toHaveAttribute("data-rollback");
-    expect(rows[1]).toHaveTextContent("health: healthy");
-    expect(rows[2]).toHaveTextContent("health: unknown");
-    expect(rows[2]).toHaveTextContent("checks —");
+    expect(healthOf(rows[1]!)).toHaveTextContent("healthy");
+    expect(healthOf(rows[2]!)).toHaveTextContent("unknown");
+    expect(within(rows[2]!).getByTitle("No checks were recorded on this release's promotions")).toHaveTextContent("—");
   });
 
   it("re-reads for a new environment when the env switches while mounted, and never shows the previous env's rows", async () => {

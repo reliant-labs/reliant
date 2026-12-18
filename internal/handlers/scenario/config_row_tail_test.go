@@ -79,7 +79,7 @@ func TestScenarioRPCs_ReadOnlyTheScenariosColumn(t *testing.T) {
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Scenario Rows", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -140,7 +140,7 @@ expect:
 
 	// A project whose daemon has not synced is NotFound, as before.
 	otherProject := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: otherProject, UserID: userID, Name: "Unsynced", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

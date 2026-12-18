@@ -19,12 +19,12 @@ func seedRun(t *testing.T, repo *db.Repo, id, user string) {
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	name := "builtin://agent"
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: "p-" + id, UserID: user, Name: "p", Path: "/p/" + id, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, Of(repo).CreateProject(ctx, &db.Project{ID: "p-" + id, UserID: user, Name: "p", Path: "/p/" + id, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, Of(repo).CreateChat(ctx, &db.Chat{
 		ID: id, ProjectID: "p-" + id, UserID: user, WorkflowID: &id, WorkflowName: &name,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, store.InsertWorkflowIfAbsent(ctx, repo.ORM(), &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: name, Thread: id, Status: db.Active(), CreatedAt: now,

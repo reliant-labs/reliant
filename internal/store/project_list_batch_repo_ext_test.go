@@ -22,7 +22,7 @@ func TestProjectListBatchedReads(t *testing.T) {
 	now := time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC) // fixed: read from no clock
 
 	for _, id := range []string{"proj-1", "proj-2", "proj-other"} {
-		require.NoError(t, env.Repo.CreateProject(ctx, &core.Project{ID: id, UserID: "user-a", Name: id, Path: "/srv/" + id,
+		require.NoError(t, store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: id, UserID: "user-a", Name: id, Path: "/srv/" + id,
 			CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	}
 	for _, r := range []*core.Repo{
@@ -37,8 +37,8 @@ func TestProjectListBatchedReads(t *testing.T) {
 	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "r1-root", []core.RepoForgeApp{{Subpath: "web", Name: "site"}, {Subpath: "", Name: "api"}}, true))
 	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "r2-root", []core.RepoForgeApp{{Subpath: "", Name: "two"}}, true))
 	require.NoError(t, store.SetRepoForgeApps(ctx, env.ORM, "ro-root", []core.RepoForgeApp{{Subpath: "", Name: "other"}}, true))
-	require.NoError(t, env.Repo.UpsertProjectDaemon(ctx, "proj-2", "d1", "/srv/proj-2", nil))
-	require.NoError(t, env.Repo.UpsertProjectDaemon(ctx, "proj-other", "d1", "/srv/proj-other", nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, env.Repo.ORM(), "proj-2", "d1", "/srv/proj-2", nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, env.Repo.ORM(), "proj-other", "d1", "/srv/proj-other", nil))
 
 	ids := []string{"proj-2", "proj-1"}
 	repos, err := store.ListReposByProjects(ctx, env.ORM, ids)
@@ -69,7 +69,7 @@ func TestProjectListBatchedReads(t *testing.T) {
 	noApps, err := store.ListRepoForgeAppsByProjects(ctx, env.ORM, nil)
 	require.NoError(t, err)
 	require.Empty(t, noApps)
-	noCheckouts, err := env.Repo.ListProjectDaemonsForProjects(ctx, nil)
+	noCheckouts, err := store.ListProjectDaemonsForProjects(ctx, env.Repo.ORM(), nil)
 	require.NoError(t, err)
 	require.Empty(t, noCheckouts)
 }

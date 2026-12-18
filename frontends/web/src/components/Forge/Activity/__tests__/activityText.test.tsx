@@ -58,8 +58,21 @@ describe("query_database", () => {
     const row = screen.getByTestId("activity-a1");
     expect(row).toHaveAttribute("data-verb", "query_database");
     expect(row).toHaveTextContent("Ada queried prod DB: checking the CreateOrder timeouts");
-    expect(within(row).getByTestId("activity-facts")).toHaveTextContent("shop42 rows31 mssql 3f9a1c2bvia CLI");
+    // The channel ends the sentence's line; the second line is only the facts.
+    expect(within(row).getByTestId("activity-via")).toHaveTextContent("· via CLI");
+    expect(within(row).getByTestId("activity-facts")).toHaveTextContent(/^shop42 rows31 mssql 3f9a1c2b$/);
     expect(row).not.toHaveTextContent("select");
+  });
+
+  it("has no second line when the event's only extra is its channel", () => {
+    render(
+      <ol>
+        <ActivityRow event={event({ ...q, verb: "promote", target: { kind: "release", id: "r1", label: "v1.8.3" }, detail: {} })} now={T + 60_000} />
+      </ol>
+    );
+    const row = screen.getByTestId("activity-a1");
+    expect(within(row).getByTestId("activity-via")).toHaveTextContent("via CLI");
+    expect(within(row).queryByTestId("activity-facts")).toBeNull();
   });
 
   it("says who opened a database, and who browsed a table, on which environment and why", () => {

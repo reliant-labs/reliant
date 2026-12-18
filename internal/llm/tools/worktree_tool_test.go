@@ -684,7 +684,7 @@ func (f *worktreeToolFixture) bindSubAgent(t *testing.T, wt *db.Worktree, runs .
 	threadID = uuid.NewString()
 	parent := f.chatID
 	at := time.Now().Add(-time.Hour)
-	_, err := f.repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: f.chatID, ParentThreadID: &parent, WorktreeID: &wt.ID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: at,
 	})
@@ -913,7 +913,7 @@ func TestWorktreeTool_Get_ShowsBoundChats(t *testing.T) {
 	chat, err := store.GetChat(ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.repo).UpdateChat(ctx, chat))
 
 	resp := f.call(t, WorktreeParams{Action: "get", Name: "branchy"})
 	require.False(t, resp.IsError, resp.Content)

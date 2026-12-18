@@ -69,8 +69,8 @@ func (e *env) newOrgRun(userID, orgID string) string {
 	if orgID != "" {
 		chat.OrgID = &orgID
 	}
-	require.NoError(e.t, e.repo.CreateChat(ctx, chat))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, chat))
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
 	wf := &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active(), CreatedAt: now, OwnerUserID: &owner}

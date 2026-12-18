@@ -66,7 +66,7 @@ func (h *testHelper) createChat(id string) string {
 		ProjectID: h.projectID,
 		Title:     "Test Chat",
 	}
-	if err := h.repo.CreateChat(ctx, chat); err != nil {
+	if err := rowreads.Of(h.repo).CreateChat(ctx, chat); err != nil {
 		h.t.Fatalf("failed to create chat: %v", err)
 	}
 	return id
@@ -120,7 +120,7 @@ func (h *testHelper) messageIDAtOrdinal(contextWindowID string, forkAtOrdinal in
 		return nil
 	}
 	ctx := context.Background()
-	msgs, err := h.repo.GetMessagesByContextWindow(ctx, contextWindowID, nil)
+	msgs, err := rowreads.Of(h.repo).GetMessagesByContextWindow(ctx, contextWindowID, nil)
 	if err != nil {
 		h.t.Fatalf("failed to list messages for fork resolution: %v", err)
 	}

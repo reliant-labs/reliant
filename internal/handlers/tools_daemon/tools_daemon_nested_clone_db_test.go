@@ -27,7 +27,7 @@ func (f *orgMachinesFixture) nestedSetUp(t *testing.T, ctx context.Context, proj
 	remote := "https://github.com/acme/forge"
 	forge := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: "forge", RelativePath: "forge", RemoteURL: &remote, CreatedAt: fixedNow, UpdatedAt: fixedNow}
 	require.NoError(t, rowreads.Of(f.repo).CreateRepo(ctx, forge))
-	require.NoError(t, f.repo.UpsertQueuedProjectDaemon(ctx, project.ID, machine, f.path, nil, "clone:"+uuid.NewString(), []string{forge.ID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertQueuedProjectDaemon(ctx, project.ID, machine, f.path, nil, "clone:"+uuid.NewString(), []string{forge.ID}))
 	return forge
 }
 
@@ -226,7 +226,7 @@ func TestNestedClone_AReplanDuringARunningCloneNeverDispatchesItTwice(t *testing
 					// reconnected stream's pass looks for work.
 					running = true
 					for _, ids := range tc.replan(forge) {
-						require.NoError(t, f.repo.UpsertQueuedProjectDaemon(f.ctx, f.globex.ID, f.globexMachine, f.path, nil, "clone:"+uuid.NewString(), ids))
+						require.NoError(t, rowreads.Of(f.repo).UpsertQueuedProjectDaemon(f.ctx, f.globex.ID, f.globexMachine, f.path, nil, "clone:"+uuid.NewString(), ids))
 					}
 					assert.False(t, passB.runPass(f.ctx), "pass B settled the checkout while a clone runs")
 					running = false

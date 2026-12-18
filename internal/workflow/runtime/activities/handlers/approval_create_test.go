@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -35,7 +36,7 @@ func TestApprovalCreateActivity_Basic(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -71,7 +72,7 @@ func TestApprovalCreateActivity_MarksChatUnread(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -112,7 +113,7 @@ func TestApprovalCreateActivity_EmitsApprovalUpdate(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -186,7 +187,7 @@ func TestApprovalCreateActivity_Idempotency(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
 		WorkflowID:         workflowID,
@@ -234,7 +235,7 @@ func TestApprovalCreateActivity_ThreadIDAttribution(t *testing.T) {
 	subAgentThreadID := uuid.New().String()
 	h.CreateTestThread(ctx, chatID, subAgentThreadID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -280,7 +281,7 @@ func TestApprovalCreateActivity_ThreadIDOmittedIsNull(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -341,7 +342,7 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 		nil, &actionTaken, nil)
 	require.NoError(t, err)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
 		WorkflowID:         workflowID,
@@ -375,7 +376,7 @@ func TestApprovalCreateActivity_ToolCallBatch(t *testing.T) {
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
 	var output ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID: chatID, WorkflowID: workflowID, TemporalWorkflowID: workflowID, StepID: "agent_loop",
 		Title: "Approval: enable_trigger", ToolCallID: "call-1", BatchID: "batch-1",
 	}, &output))
@@ -388,7 +389,7 @@ func TestApprovalCreateActivity_ToolCallBatch(t *testing.T) {
 	assert.Contains(t, *stored.Metadata, `"tool_call_id":"call-1"`)
 
 	var step ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID: chatID, WorkflowID: workflowID, TemporalWorkflowID: workflowID, StepID: "approve", Title: "Deploy?",
 	}, &step))
 	stored, err = store.GetApproval(ctx, h.Repo().ORM(), step.ApprovalID)

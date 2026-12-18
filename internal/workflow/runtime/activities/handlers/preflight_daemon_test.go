@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -34,7 +35,7 @@ func TestPreflightDaemonCheck_NonRemoteExecutor(t *testing.T) {
 	defer repo.Close()
 
 	projectID := "test-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -44,7 +45,7 @@ func TestPreflightDaemonCheck_NonRemoteExecutor(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -54,7 +55,7 @@ func TestPreflightDaemonCheck_NonRemoteExecutor(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 
-	activity := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
+	activity := NewPreflightDaemonCheckActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
 
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
@@ -76,7 +77,7 @@ func TestPreflightDaemonCheck_ChatNotFound(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	defer repo.Close()
 
-	activity := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
+	activity := NewPreflightDaemonCheckActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
 
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()

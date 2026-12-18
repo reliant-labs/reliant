@@ -23,7 +23,7 @@ func TestRepoForgeAppQueries(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC) // fixed: read from no clock
 
-	require.NoError(t, env.Repo.CreateProject(ctx, &core.Project{ID: "proj-fa", UserID: "user-a", Name: "ws", Path: "/srv/ws",
+	require.NoError(t, store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "proj-fa", UserID: "user-a", Name: "ws", Path: "/srv/ws",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	for _, r := range []*core.Repo{
 		{ID: "repo-a", ProjectID: "proj-fa", Name: "a", RelativePath: "a", CreatedAt: now, UpdatedAt: now},
@@ -97,7 +97,7 @@ func TestListReposHoldingForgeApp(t *testing.T) {
 	now := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
 	remote := "git@github.com:acme/shop.git"
 	for _, p := range []string{"proj-1", "proj-2", "proj-other"} {
-		require.NoError(t, env.Repo.CreateProject(ctx, &core.Project{ID: p, UserID: "user-a", Name: p, Path: "/srv/" + p,
+		require.NoError(t, store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: p, UserID: "user-a", Name: p, Path: "/srv/" + p,
 			CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	}
 	for _, r := range []*core.Repo{

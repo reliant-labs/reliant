@@ -62,6 +62,11 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// The in-cluster ML remediation executor's machine credential
 		// (forge ml:remediate): it acts as no person and never rides a daemon.
 		fat.ScopeMLRemediate,
+		// Publishing on a status page (forge status:publish, #3766): public
+		// words speak for the company, so forge never puts it on a daemon
+		// and an agent's credential never publishes. status:write (drafting)
+		// rides a daemon and is requested.
+		fat.ScopeStatusPublish,
 	)
 	requested, err := fat.NewSet(ForgeScopes())
 	if err != nil {

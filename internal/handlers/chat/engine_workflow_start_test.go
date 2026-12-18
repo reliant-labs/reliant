@@ -78,7 +78,7 @@ nodes:
 	require.NoError(t, err)
 	require.Equal(t, "bt-draft", wf.WorkflowName)
 	require.Equal(t, "agent.start_run", f.launchKind(t, wf.ChatID))
-	messages, err := f.repo.ListMessages(f.ctx, wf.ChatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, wf.ChatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, messages, "workflow starts must not fabricate user content")
 

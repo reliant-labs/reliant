@@ -161,7 +161,7 @@ func seedMultiRepoProject(t *testing.T, repo *db.Repo, userID string, relPaths .
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 	projectPath := t.TempDir()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: projectID, UserID: userID, Name: "Multi Repo", Path: projectPath,
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -43,11 +43,11 @@ func seedCancellableSpawn(
 	toolCallID = "toolu_" + uuid.New().String()[:8]
 	childWorkflowID = uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "cancel spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
@@ -178,11 +178,11 @@ func TestCancelToolCall_RegularToolTouchesNoWorkflow(t *testing.T) {
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 	chatWorkflowID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "regular tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
@@ -241,7 +241,7 @@ func TestCancelToolCall_ResumedSpawn_SignalsOriginalThreadAndReconcilesWorkflowR
 	// from the new tool call — that executes it. seedCancellableSpawn made the
 	// first-spawn shape (thread == workflow id); build the resumption by hand.
 	originalThreadID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: originalThreadID, ChatID: wf.ChatID, CreatedAt: time.Now().UTC()})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: originalThreadID, ChatID: wf.ChatID, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 
 	liveWorkflowID := "wf-resume-" + uuid.New().String()[:8]
