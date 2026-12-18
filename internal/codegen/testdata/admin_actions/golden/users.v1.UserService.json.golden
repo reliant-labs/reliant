@@ -1,0 +1,55 @@
+{
+  "schema": "forge.dev/admin-actions/v1",
+  "actions": [
+    {
+      "id": "users.v1.UserService.ResetMFA",
+      "procedure": "/users.v1.UserService/ResetMFA",
+      "service": "users.v1.UserService",
+      "method": "ResetMFA",
+      "audience": "operator",
+      "label": "Reset MFA",
+      "help": "Removes a user's second factor so they can enroll a new device.",
+      "roles": [
+        "support"
+      ],
+      "subject": "users",
+      "fields": [
+        {
+          "name": "user_id",
+          "json_name": "userId",
+          "from_row": "id",
+          "hidden": true
+        }
+      ],
+      "confirm": "typed",
+      "reason": "required",
+      "idempotent": false,
+      "impersonate": true,
+      "dangerous": true,
+      "user_callable": false,
+      "dry_run": false,
+      "bulk_max_rows": 0,
+      "mutating": true,
+      "request_schema": {
+        "additionalProperties": false,
+        "description": "ResetMFARequest names the user whose second factor is removed.",
+        "properties": {
+          "userId": {
+            "description": "The user's id.",
+            "title": "user_id",
+            "type": "string"
+          }
+        },
+        "title": "ResetMFARequest",
+        "type": "object"
+      },
+      "response_schema": {
+        "additionalProperties": false,
+        "description": "ResetMFAResponse is empty: the user enrolls again at their next sign-in.",
+        "title": "ResetMFAResponse",
+        "type": "object"
+      },
+      "schema_digest": "sha256:7f9b6f823e2b9aeb4eb235df81bcc0bf21f06d80f4d48511cad3667e3383155c"
+    }
+  ]
+}
