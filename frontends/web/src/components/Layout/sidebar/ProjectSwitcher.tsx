@@ -177,7 +177,7 @@ export function ProjectSwitcherRow({
             ) : kind === "app" ? (
               <AppWindow className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
-              <ProjectMark name={shell.name ?? "?"} className="size-5 text-meta" />
+              <ProjectMark name={shell.name ?? "?"} id={shell.key ?? undefined} className="size-5 text-meta" />
             )}
             <span className="min-w-0 truncate font-semibold" data-testid="shell-project-name">
               {label}

@@ -114,6 +114,15 @@ const transcript = (page: Page) => page.locator('[data-context="transcript"]')
 /** Shown once the reader is away from the end; it fades in, so wait for it. */
 const scrollToBottomButton = (page: Page) => page.getByRole('button', { name: 'Scroll to bottom' })
 
+/**
+ * Wait for the scroll-to-bottom pill to rest: it dims after two idle seconds
+ * (ScrollToBottomButton's IDLE_FADE_MS), and its shadow falls outside the
+ * mask, so a capture taken before the fade and one after it differ.
+ */
+async function scrollToBottomAtRest(page: Page) {
+  await expect(scrollToBottomButton(page)).toHaveCSS('opacity', '0.6', { timeout: 10_000 })
+}
+
 /** Two animation frames: long enough for the virtualizer to measure and correct. */
 const frames = (page: Page) =>
   page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -295,6 +304,7 @@ const SURFACES: Surface[] = [
           return page.getByTestId('pinned-user-message-header').filter({ visible: true }).count()
         })
         .toBe(0)
+      await scrollToBottomAtRest(page)
     },
   },
   {
@@ -308,6 +318,7 @@ const SURFACES: Surface[] = [
       await openFixtureChat(page)
       await scrollToText(page, 'Reviewed the change')
       await expect(scrollToBottomButton(page)).toBeVisible()
+      await scrollToBottomAtRest(page)
     },
   },
   {

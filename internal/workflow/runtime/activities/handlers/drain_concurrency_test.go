@@ -11,14 +11,13 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/reliant-labs/reliant/internal/threads"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
@@ -101,7 +100,7 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 		threadIDs[i] = uuid.New().String()
 		_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: threadIDs[i], ChatID: chatID})
 		require.NoError(t, err)
-		_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{
+		_, err = dbstore.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{
 			ID:       chatID + ":" + threadIDs[i] + ":0",
 			ThreadID: threadIDs[i],
 			Sequence: 0,

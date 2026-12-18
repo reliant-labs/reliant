@@ -406,13 +406,6 @@ const (
 	silentTimeoutSummary          = "This run ran past its time limit and was stopped. Send a message to continue from where it left off."
 )
 
-// pollerRecencyWindow bounds how old a poller's LastAccessTime may be to
-// still count as "active". Temporal's DescribeTaskQueue keeps poller history
-// for ~5 minutes after the last poll, so a dead worker is still listed for a
-// while; a live worker long-polls at least once a minute, so 2 minutes
-// comfortably covers a live worker while aging out a dead one sooner.
-const pollerRecencyWindow = 2 * time.Minute
-
 // ReconcilerConfig contains configuration for the Reconciler
 type ReconcilerConfig struct {
 	// PollInterval is how often the background reconciliation runs
@@ -860,9 +853,9 @@ type pollerState struct {
 // pollersActive reports whether the reconciler's task queue has active
 // pollers for the given stuck task type ("workflow" or "activity"). Results
 // are fetched once per reconcile pass and cached. A poller only counts as
-// active if it polled within pollerRecencyWindow (Temporal lists pollers for
-// ~5 minutes after their last poll, so a freshly-dead worker is still
-// listed).
+// active if it polled within rtemporal.PollerRecencyWindow (Temporal lists
+// pollers for ~5 minutes after their last poll, so a freshly-dead worker is
+// still listed).
 func (r *Reconciler) pollersActive(ctx context.Context, ps *pollerState, taskType string) (bool, error) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
@@ -904,17 +897,7 @@ func (r *Reconciler) pollersActive(ctx context.Context, ps *pollerState, taskTyp
 // queryPollers returns whether the task queue has at least one recently
 // active poller of the given type.
 func (r *Reconciler) queryPollers(ctx context.Context, taskQueueType enums.TaskQueueType) (bool, error) {
-	resp, err := r.tempClient.DescribeTaskQueue(ctx, r.taskQueue, taskQueueType)
-	if err != nil {
-		return false, fmt.Errorf("DescribeTaskQueue(%s, %s): %w", r.taskQueue, taskQueueType, err)
-	}
-	cutoff := time.Now().Add(-pollerRecencyWindow)
-	for _, p := range resp.GetPollers() {
-		if p.GetLastAccessTime().AsTime().After(cutoff) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return rtemporal.HasActivePoller(ctx, r.tempClient, r.taskQueue, taskQueueType, time.Now())
 }
 
 // getTemporalWorkflowState queries Temporal for the actual workflow state.

@@ -18,12 +18,12 @@ import (
 // voicedTemplates are the seeds that draft outward text, each with the
 // voice passes after its draft step, and their seed version.
 var voicedTemplates = map[string]int32{
-	"drafter":           4,
-	"teardown-outreach": 3,
-	"investor-update":   3,
-	"event-follow-up":   3,
-	"deck-writer":       2,
-	"rebuild-outreach":  1,
+	"drafter":           5,
+	"teardown-outreach": 4,
+	"investor-update":   4,
+	"event-follow-up":   4,
+	"deck-writer":       3,
+	"rebuild-outreach":  2,
 }
 
 // voiceTestInputs adds banned_phrases' default to a check's inputs.

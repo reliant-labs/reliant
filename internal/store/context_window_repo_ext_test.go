@@ -11,11 +11,12 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
-// The context_win.sql port (P5b L1b), interleaved with the Repository.
+// The context_win.sql port (P5b L1b), interleaved with the row reads.
 func TestContextWindowQueries(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -37,22 +38,24 @@ func TestContextWindowQueries(t *testing.T) {
 	if seq, err := store.GetMaxSequenceForThread(ctx, env.ORM, "cw-main"); err != nil || seq != -1 {
 		t.Fatalf("GetMaxSequenceForThread(no windows) = %d, %v; want -1", seq, err)
 	}
-	// Windows written through both layers.
+	// Windows written through both layers: the store and the row reads
+	// (rowreads) that serve them to the threads code.
+	rows := rowreads.Of(env.Repo)
 	w0, err := store.InsertContextWindow(ctx, env.ORM, &core.ContextWindow{ID: "cw-0", ThreadID: "cw-main", Sequence: 0, CreatedAt: at})
 	if err != nil {
 		t.Fatalf("InsertContextWindow: %v", err)
 	}
-	if _, err := env.Repo.CreateContextWindow(ctx, &core.ContextWindow{ID: "cw-1", ThreadID: "cw-main", Sequence: 1, ParentContextWindowID: convStr("cw-0"), CreatedAt: at.Add(time.Minute)}); err != nil {
-		t.Fatalf("Repo.CreateContextWindow: %v", err)
+	if _, err := rows.CreateContextWindow(ctx, &core.ContextWindow{ID: "cw-1", ThreadID: "cw-main", Sequence: 1, ParentContextWindowID: convStr("cw-0"), CreatedAt: at.Add(time.Minute)}); err != nil {
+		t.Fatalf("rowreads.CreateContextWindow: %v", err)
 	}
 	if _, err := store.InsertContextWindow(ctx, env.ORM, &core.ContextWindow{ID: "cw-f0", ThreadID: "cw-fork", Sequence: 0, ParentContextWindowID: convStr("cw-1"), CreatedAt: at}); err != nil {
 		t.Fatalf("InsertContextWindow(fork): %v", err)
 	}
-	twin, err := env.Repo.GetContextWindow(ctx, "cw-0")
+	twin, err := rows.GetContextWindow(ctx, "cw-0")
 	if err != nil {
-		t.Fatalf("Repo.GetContextWindow: %v", err)
+		t.Fatalf("rowreads.GetContextWindow: %v", err)
 	}
-	requireSameWindow(t, "InsertContextWindow vs Repo", w0, twin)
+	requireSameWindow(t, "InsertContextWindow vs rowreads", w0, twin)
 	got, err := store.GetContextWindow(ctx, env.ORM, "cw-1")
 	if err != nil || got.Sequence != 1 || *got.ParentContextWindowID != "cw-0" {
 		t.Fatalf("GetContextWindow(cw-1) = %+v, %v", got, err)
@@ -69,8 +72,8 @@ func TestContextWindowQueries(t *testing.T) {
 	if seq, err := store.GetMaxSequenceForThread(ctx, env.ORM, "cw-main"); err != nil || seq != 1 {
 		t.Fatalf("GetMaxSequenceForThread = %d, %v; want 1", seq, err)
 	}
-	if seq, err := env.Repo.GetMaxSequenceForThread(ctx, "cw-main"); err != nil || seq != 1 {
-		t.Fatalf("Repo.GetMaxSequenceForThread = %d, %v; want 1", seq, err)
+	if seq, err := rows.GetMaxSequenceForThread(ctx, "cw-main"); err != nil || seq != 1 {
+		t.Fatalf("rowreads.GetMaxSequenceForThread = %d, %v; want 1", seq, err)
 	}
 
 	misses := map[string]func() error{
@@ -85,7 +88,7 @@ func TestContextWindowQueries(t *testing.T) {
 			_, err := store.SetCompactionSummaryMessage(ctx, env.ORM, "cw-none", "")
 			return err
 		},
-		"Repo.GetLatestContextWindow": func() error { _, err := env.Repo.GetLatestContextWindow(ctx, "cw-empty"); return err },
+		"rowreads.GetLatestContextWindow": func() error { _, err := rows.GetLatestContextWindow(ctx, "cw-empty"); return err },
 	}
 	for name, miss := range misses {
 		if err := miss(); !errors.Is(err, sql.ErrNoRows) {
@@ -103,23 +106,18 @@ func TestContextWindowQueries(t *testing.T) {
 	if err != nil || cw.ID != "cw-f0" || chatID != "cw-chat" || parent == nil || *parent != "cw-main" || forkAt != nil {
 		t.Fatalf("GetContextWindowWithThread = %+v, %q, %v, %v, %v", cw, chatID, parent, forkAt, err)
 	}
-	tcw, tChat, tParent, tFork, err := env.Repo.GetContextWindowWithThread(ctx, "cw-f0")
-	if err != nil || tChat != chatID || *tParent != *parent || tFork != nil {
-		t.Fatalf("Repo.GetContextWindowWithThread = %v, %q, %v, %v, %v", tcw, tChat, tParent, tFork, err)
-	}
-	requireSameWindow(t, "GetContextWindowWithThread", cw, tcw)
 
 	forked, err := store.ListForkedThreadIDs(ctx, env.ORM, []string{"cw-main", "cw-fork", "cw-empty", "cw-none"})
 	if err != nil || !reflect.DeepEqual(forked, []string{"cw-fork"}) {
 		t.Fatalf("ListForkedThreadIDs = %v, %v; want [cw-fork]", forked, err)
 	}
-	twinForked, err := env.Repo.ListForkedThreadIDs(ctx, []string{"cw-main", "cw-fork"})
+	twinForked, err := rows.ListForkedThreadIDs(ctx, []string{"cw-main", "cw-fork"})
 	sort.Strings(twinForked)
 	if err != nil || !reflect.DeepEqual(twinForked, forked) {
-		t.Fatalf("Repo.ListForkedThreadIDs = %v, %v", twinForked, err)
+		t.Fatalf("rowreads.ListForkedThreadIDs = %v, %v", twinForked, err)
 	}
 
-	// Compaction summary: set, read back by the Repository, then cleared.
+	// Compaction summary: set, read back by the row reads, then cleared.
 	if _, err := env.SQL.Exec(`INSERT INTO messages (id, chat_id, thread_id, context_window_id, role, ordinal, seq, created_at, updated_at)
 		VALUES ('msg-sum', 'cw-chat', 'cw-main', 'cw-1', 2, 0, 1, NOW(), NOW())`); err != nil {
 		t.Fatalf("insert summary message: %v", err)
@@ -128,8 +126,8 @@ func TestContextWindowQueries(t *testing.T) {
 	if err != nil || set.CompactionSummaryMessageID == nil || *set.CompactionSummaryMessageID != "msg-sum" || set.Sequence != 1 {
 		t.Fatalf("SetCompactionSummaryMessage = %+v, %v; want the stored row", set, err)
 	}
-	if twin, err := env.Repo.GetContextWindow(ctx, "cw-1"); err != nil || *twin.CompactionSummaryMessageID != "msg-sum" {
-		t.Fatalf("Repo.GetContextWindow after summary = %+v, %v", twin, err)
+	if twin, err := rows.GetContextWindow(ctx, "cw-1"); err != nil || *twin.CompactionSummaryMessageID != "msg-sum" {
+		t.Fatalf("rowreads.GetContextWindow after summary = %+v, %v", twin, err)
 	}
 	if cleared, err := store.SetCompactionSummaryMessage(ctx, env.ORM, "cw-1", ""); err != nil || cleared.CompactionSummaryMessageID != nil {
 		t.Fatalf("SetCompactionSummaryMessage(\"\") = %+v, %v; want cleared", cleared, err)

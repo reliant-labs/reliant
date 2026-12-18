@@ -105,9 +105,9 @@ func (f *discoverFixture) addRow(t *testing.T, path string, archived bool) {
 		ProjectID: f.projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	if archived {
-		require.NoError(t, f.repo.ArchiveWorktree(context.Background(), wt.ID))
+		require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), wt.ID))
 	}
 }
 
@@ -297,7 +297,7 @@ func TestImportWorktree_RefusesPathsTheDaemonDoesNotReport(t *testing.T) {
 	}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
-	rows, _ := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
+	rows, _ := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
 	assert.Empty(t, rows)
 }
 
@@ -359,7 +359,7 @@ func TestDiscoverWorktrees_ExcludesOnlyThisMachinesRows(t *testing.T) {
 	f := newDiscoverTestFixture(t, "")
 	now := time.Now().UTC()
 	row := func(path string, owner *string) {
-		require.NoError(t, f.repo.CreateWorktree(context.Background(), &db.Worktree{
+		require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), &db.Worktree{
 			ID: uuid.NewString(), Name: "row-" + uuid.NewString()[:8], Path: path, Branch: "b",
 			ProjectID: f.projectID, DaemonID: owner, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 			CreatedAt: now, UpdatedAt: now, LastActive: now,

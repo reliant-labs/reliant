@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -17,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
@@ -41,8 +40,8 @@ type branchedSpawnFixture struct {
 
 func saveFixtureMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) string {
 	t.Helper()
-	if _, err := repo.GetLatestContextWindow(ctx, threadID); err != nil {
-		_, cwErr := repo.CreateContextWindow(ctx, &db.ContextWindow{
+	if _, err := store.GetLatestContextWindow(ctx, repo.ORM(), threadID); err != nil {
+		_, cwErr := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 			ID:       chatID + ":" + threadID + ":0",
 			ThreadID: threadID,
 			Sequence: 0,

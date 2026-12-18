@@ -122,6 +122,10 @@
 #                FAIL, when a package timed out (go_timeouts): its profile
 #                is missing, so there is no whole run to hold to the floor.
 #
+# Every step's go test skips the tests the judged commit's flake quarantine
+# names (ci/quarantine/, scripts/quarantine.sh, overdue entries included), and
+# the record's `quarantined` names that -skip.
+#
 # Parts (run --part; CI runs each as its own job, so the gate's wall time is
 # the slowest part, not the sum: ~70 min serial on one runner, 2026-10-30):
 #   static       npm generate docs build webbuild vet
@@ -193,6 +197,9 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # (RG_FORGE_SH: a step recorded as a forge test lane re-enters this script in
 # the private checkout, record_step, and keeps this resolver.)
 forge_sh=${RG_FORGE_SH:-$PWD/scripts/forge.sh}
+# This gate's own flake-quarantine reader, pointed at the private checkout
+# (QUARANTINE_ROOT): the list judged is that commit's, read by its pinned forge.
+quarantine_sh=$PWD/scripts/quarantine.sh
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 records="$common/release-gate"
 mkdir -p "$records"
@@ -459,6 +466,16 @@ cmd_run() {
     || die "cannot create a log directory under $records"
   echo "release-gate: $(git log --oneline -1 "$sha" | cut -c1-100)"
   echo "release-gate: private checkout $snap, logs $L (queued ${slot_wait}s for a heavy slot)"
+  # The flake quarantine of the commit judged (ci/quarantine/, scripts/quarantine.sh):
+  # every step's go test (test-go, integration, e2e, the hotfix merge gate's
+  # test phase) skips the tests it names, through the GOFLAGS each step
+  # exports, so a quarantined test cannot turn the record red. The record and
+  # its summary name them (quarantined). A reader that fails runs every test.
+  local rg_goflags qskip
+  rg_goflags=$(QUARANTINE_ROOT="$snap" bash "$quarantine_sh" goflags "${GOFLAGS:+$GOFLAGS }-trimpath") \
+    || rg_goflags="${GOFLAGS:+$GOFLAGS }-trimpath"
+  qskip=$(sed -n 's/^.*-skip=\([^ ]*\).*$/\1/p' <<<"$rg_goflags")
+  [ -z "$qskip" ] || echo "release-gate: quarantined (go test -skip): $qskip"
   steps_json="[]"
   mapfile -t steps <<<"$selected"
   # Every step records into ONE run of forge's test record in the private
@@ -483,7 +500,7 @@ cmd_run() {
   for step in "${steps[@]}"; do
     s=$(date +%s)
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
-    (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && record_step "$step") >"$L/$step.log" 2>&1
+    (cd "$snap" && export GOFLAGS="$rg_goflags" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && record_step "$step") >"$L/$step.log" 2>&1
     rc=$?; e=$(date +%s)
     # A step's result: PASS, FAIL, or (exit 3) UNJUDGED: the coverage step
     # when a Go package timed out, so the floor had no whole run to judge, or
@@ -537,9 +554,10 @@ cmd_run() {
     --arg started "$(date -u -d "@$t0" +%Y-%m-%dT%H:%M:%SZ)" --arg finished "$(date -u -d "@$e" +%Y-%m-%dT%H:%M:%SZ)" \
     --argjson seconds $((e - t0)) --argjson slot_wait "$slot_wait" --arg forge "$(sed -n 's/^forge_version:[[:space:]]*//p' "$snap/forge.yaml" | head -1)" \
     --arg host "$(hostname)" --arg by "$(git config user.email || whoami)" \
-    --arg hbase "$hbase" \
+    --arg hbase "$hbase" --arg q "$qskip" \
     '{sha: $sha, result: $r, started: $started, finished: $finished, seconds: $seconds, slot_wait_seconds: $slot_wait, forge: $forge, host: $host, by: $by, steps: $steps} + $go
-     + (if $hbase != "" then {kind: "hotfix", base: $hbase} else {} end)')
+     + (if $hbase != "" then {kind: "hotfix", base: $hbase} else {} end)
+     + (if $q != "" then {quarantined: $q} else {} end)')
   md=$( {
     echo "### release-gate: $(git rev-parse --short "$sha") $([ "$fail" = 0 ] && echo PASSED || echo FAILED)${hbase:+ (the hotfix gate, on top of $(git rev-parse --short "$hbase"))}"
     echo
@@ -549,6 +567,7 @@ cmd_run() {
     echo
     jq -r 'select(.coverage) | "coverage: \(.coverage.percent)% of Go statements (floor \(.coverage.floor)%)\n"' <<<"$json"
     jq -r 'select(.go_reruns) | "reruns (a timed-out package, once): \(.go_reruns | to_entries | map("\(.key) \(.value)") | join(", "))\n"' <<<"$json"
+    jq -r 'select(.quarantined) | "quarantined (go test -skip): \(.quarantined)\n"' <<<"$json"
     echo "wall: $((e - t0))s after ${slot_wait}s queued for a heavy slot; forge $(jq -r .forge <<<"$json")"
   } )
   echo; echo "$md"
@@ -672,7 +691,8 @@ cmd_assemble() {
       + (if $coverage then {coverage: $coverage} else {} end)
       + ([$parts[].go_timeouts // [] | .[]] | unique | if length > 0 then {go_timeouts: .} else {} end)
       + ([$parts[].go_reruns // {}] | add | if length > 0 then {go_reruns: .} else {} end)
-      + ([$parts[].go_failures // {}] | add | if length > 0 then {go_failures: .} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
+      + ([$parts[].go_failures // {}] | add | if length > 0 then {go_failures: .} else {} end)
+      + ([$parts[].quarantined // empty] | unique | if length > 0 then {quarantined: join(" ")} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
   md=$( {
     echo "### release-gate: $(git rev-parse --short "$sha") $([ "$(jq -r .result <<<"$json")" = PASS ] && echo PASSED || echo FAILED) (assembled from $(jq '.parts | length' <<<"$json") parallel parts)"
     echo
@@ -686,6 +706,7 @@ cmd_assemble() {
     echo
     jq -r 'select(.coverage) | "coverage: \(.coverage.percent)% of Go statements (floor \(.coverage.floor)%)\n"' <<<"$json"
     jq -r 'select(.go_reruns) | "reruns (a timed-out package, once): \(.go_reruns | to_entries | map("\(.key) \(.value)") | join(", "))\n"' <<<"$json"
+    jq -r 'select(.quarantined) | "quarantined (go test -skip): \(.quarantined)\n"' <<<"$json"
     echo "wall: $(jq -r .seconds <<<"$json")s from the first part's start to the last's finish; forge $(jq -r .forge <<<"$json")"
   } )
   echo "$md"
@@ -797,12 +818,16 @@ none_run() {
 # `forge test capture --format none` runs this script again (_step), which
 # runs the step with the environment it has unrecorded. Capture passes the
 # output through and exits with the step's status, so the step's result,
-# log and reason are the same either way.
+# log and reason are the same either way. The re-entry is a new process: it
+# sees only what is passed here, this resolver (RG_FORGE_SH) and this run's
+# log directory (RG_STEP_LOGS, the $L whose markers npm_failed writes and
+# npm_unjudged reads; unset, every such step died "L: unbound variable",
+# main red #2005).
 record_step() {
   local lane=""
   [ "${none_lanes:-0}" = 1 ] && lane=$(none_lane "$1")
   [ -n "$lane" ] || { run_step "$1"; return; }
-  RG_FORGE_SH=$forge_sh "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
+  RG_FORGE_SH=$forge_sh RG_STEP_LOGS=$L "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
 }
 
 run_step() {
@@ -1162,8 +1187,12 @@ case "$sub" in
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
   # record_step's re-entry: one step in the private checkout (the working
-  # directory), as run unrecorded, without the variables capture adds.
-  _step) unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
+  # directory), as run unrecorded, without the variables capture adds, and
+  # with the run's log directory record_step passed (RG_STEP_LOGS).
+  _step)
+    [ -d "${RG_STEP_LOGS:-}" ] || die "_step $1: RG_STEP_LOGS names no log directory (record_step passes the run's \$L)"
+    L=$RG_STEP_LOGS
+    unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
   *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac

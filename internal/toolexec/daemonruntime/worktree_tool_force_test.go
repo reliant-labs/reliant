@@ -69,7 +69,7 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 
 	made := call("again", "main")
 	require.False(t, made.IsError, made.Content)
-	rows, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &project.ID, IncludeArchived: true})
+	rows, err := rowreads.Of(repo).ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &project.ID, IncludeArchived: true})
 	require.NoError(t, err)
 	var created *db.Worktree
 	for _, row := range rows {

@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage/llmusagetest"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -216,7 +217,7 @@ func TestCompaction_RequestReachesTheLedgerPerAttempt(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
 	require.NoError(t, err)
 	saveTurn(t, svc, chatID, thread, "call_1", 20_000, 80_000)
 
@@ -565,7 +566,7 @@ func TestBackgroundRequests_FailedAttemptKeepsItsUsage(t *testing.T) {
 		defer h.Cleanup()
 		ctx := context.Background()
 		chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-		_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
+		_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
 		require.NoError(t, err)
 		saveTurn(t, svc, chatID, thread, "call_1", 20_000, 80_000)
 		driver := newPathDriverShaped("claude", true, failUsageThenError)

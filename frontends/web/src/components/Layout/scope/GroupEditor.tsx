@@ -310,7 +310,7 @@ export function GroupEditorDialog({
                     <li key={row.project.id} className="[&+&]:border-t [&+&]:border-border-subtle">
                       <label className="flex h-9 cursor-pointer items-center gap-2.5 px-3 hover:bg-foreground/5">
                         <input type="checkbox" className="size-4 accent-primary" checked={checked} onChange={() => toggleMember(row.project.id)} />
-                        <ProjectMark name={row.name} className="size-5 text-meta" />
+                        <ProjectMark name={row.name} id={row.project.id} className="size-5 text-meta" />
                         <span className="min-w-0 flex-1 truncate text-ui text-foreground">{row.name}</span>
                         {inOthers.length > 0 ? (
                           <span className="shrink-0 text-meta text-muted-foreground">
@@ -387,7 +387,7 @@ export function GroupEditorDialog({
                   <ul className="max-h-48 overflow-y-auto">
                     {matches.map((p) => (
                       <li key={p.id} className="flex h-9 items-center gap-2.5 px-3 [&+&]:border-t [&+&]:border-border-subtle">
-                        <ProjectMark name={p.name} className="size-5 text-meta" />
+                        <ProjectMark name={p.name} id={p.id} className="size-5 text-meta" />
                         <span className="min-w-0 flex-1 truncate text-ui text-foreground">{p.name}</span>
                         <span className="shrink-0 rounded-md border border-border px-1.5">
                           <TagText tag={p.tags?.find((tag) => draft.tagRule.includes(tag)) ?? ""} className="text-meta" />

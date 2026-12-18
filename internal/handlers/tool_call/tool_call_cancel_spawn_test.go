@@ -49,7 +49,7 @@ func seedCancellableSpawn(
 	}))
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: threadID,
@@ -184,7 +184,7 @@ func TestCancelToolCall_RegularToolTouchesNoWorkflow(t *testing.T) {
 	}))
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: threadID,

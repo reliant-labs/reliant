@@ -151,7 +151,7 @@ func (f *activityPlacementFixture) worktree(t *testing.T, name, ownerDaemonID st
 	if ownerDaemonID != "" {
 		wt.DaemonID = &ownerDaemonID
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt.ID
 }
 

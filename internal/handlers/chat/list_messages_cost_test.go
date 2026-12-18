@@ -70,7 +70,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 			summary := fmt.Sprintf("%s-m%d", chatID, n*per) // the last message of the window it summarizes
 			window.ParentContextWindowID, window.CompactionSummaryMessageID = &parent, &summary
 		}
-		_, err := repo.CreateContextWindow(ctx, window)
+		_, err := store.InsertContextWindow(ctx, repo.ORM(), window)
 		require.NoError(t, err)
 		seedMain(t, raw, chatID, window.ID, n*per+1, (n+1)*per, now)
 	}
@@ -79,7 +79,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 		tid := fmt.Sprintf("%s-spawn%d", chatID, g)
 		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: tid, ChatID: chatID, ParentThreadID: &chatID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
 		require.NoError(t, err)
-		_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
+		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
 		require.NoError(t, err)
 		// Seqs 2*(base+j)+1 sit between the main thread's even seqs, and with
 		// base 1500+g*60 they run to the end of the main thread's range.
@@ -134,7 +134,7 @@ func TestListMessages_StatementCount_LongCompactedSpawnHeavyChat(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, chatID := seedLongCompactedChat(t, repo, raw)
-	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 
 	list := func(before int64) (*reliantv1.ListMessagesResponse, int64, time.Duration) {
 		recent := int32(costPage)

@@ -16,6 +16,7 @@ import { useGetApprovalSettings } from "@/hooks/gtm-service-hooks_gen";
 import { gtmApprovalsPath, gtmPath } from "@/lib/paths";
 
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
+import { AdCapsSettings } from "./AdCapsSettings";
 import { BlogSettings } from "./BlogSettings";
 import { EventSettingsBody } from "./EventSettings";
 import { LinksSettings } from "./LinksSettings";
@@ -85,6 +86,12 @@ export const GTM_SETTINGS_SECTIONS: readonly GtmSettingsSection[] = [
     title: "Links",
     description: "Tag links to your own sites with UTM parameters, so a campaign's visits and sign-ups can be counted. Off until you turn it on.",
     body: LinksSettings,
+  },
+  {
+    id: "ad-caps",
+    title: "Ad caps",
+    description: "The most any ad may spend, a day and in all. Ads are off until an owner or admin sets them.",
+    body: AdCapsSettings,
   },
   {
     id: "events",
