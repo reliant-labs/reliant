@@ -194,12 +194,19 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 		McpTool:     t.GetName(),
 		Mutates:     mutates,
 		Confirm:     mcpConfirm(b, o, mutates),
-		Tool:        &reliantv1.ToolSpec{Expose: true, Name: o.GetToolName(), Tags: slices.Clone(o.GetTags())},
+		Tool:        &reliantv1.ToolSpec{Expose: true, Name: o.GetToolName(), Tags: slices.Clone(o.GetTags()), Deprecated: o.GetDeprecated()},
 	}
 	params := mcpInputSchema(t)
 	paramOrder, err := rewriteMcpParams(t.GetName(), params, o.GetParams(), order)
 	if err != nil {
 		return nil, err
+	}
+	for name, value := range o.GetParamDefaults().GetFields() {
+		prop := params.GetFields()["properties"].GetStructValue().GetFields()[name].GetStructValue()
+		if prop == nil {
+			return nil, fmt.Errorf("mcp.tools.%s.param_defaults: unknown property %q", t.GetName(), name)
+		}
+		prop.Fields["default"] = proto.Clone(value).(*structpb.Value)
 	}
 	a.ParamOrder = paramOrder
 	if withConnection {

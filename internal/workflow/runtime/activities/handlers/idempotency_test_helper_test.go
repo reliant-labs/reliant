@@ -117,14 +117,14 @@ func (h *IdempotencyTestHelper) Cleanup() {
 
 // CountMessages counts messages in the database
 func (h *IdempotencyTestHelper) CountMessages(ctx context.Context, chatID string) int {
-	messages, err := h.repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(h.t, err)
 	return len(messages)
 }
 
 // CountContentBlocks counts content blocks for a message
 func (h *IdempotencyTestHelper) CountContentBlocks(ctx context.Context, messageID string) int {
-	blocks, err := h.repo.ListContentBlocks(ctx, messageID)
+	blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, messageID)
 	require.NoError(h.t, err)
 	return len(blocks)
 }
@@ -136,7 +136,7 @@ func (h *IdempotencyTestHelper) VerifyNoOrphanedRecords(ctx context.Context, cha
 	require.Equal(h.t, expectedMessages, actualMessages, "Expected %d messages but found %d", expectedMessages, actualMessages)
 
 	// Verify all messages have content blocks
-	messages, err := h.repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(h.t, err)
 
 	for _, msg := range messages {
@@ -156,11 +156,11 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err := h.repo.CreateChat(ctx, chat)
+	err := rowreads.Of(h.repo).CreateChat(ctx, chat)
 	require.NoError(h.t, err)
 
 	// Create default thread with ID = chatID (standard pattern)
-	_, err = h.repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.repo).CreateThread(ctx, &db.Thread{
 		ID:     chatID,
 		ChatID: chatID,
 	})
@@ -175,7 +175,7 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 	require.NoError(h.t, err)
 
 	// Create legacy "0" thread for backward compatibility with tests using Thread: "0"
-	_, err = h.repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.repo).CreateThread(ctx, &db.Thread{
 		ID:     "0",
 		ChatID: chatID,
 	})
@@ -236,7 +236,7 @@ func (h *IdempotencyTestHelper) CreateTestWorktree(ctx context.Context, projectI
 	chat, err := store.GetChat(ctx, h.repo.ORM(), chatID)
 	require.NoError(h.t, err)
 	chat.WorktreeID = &worktreeID
-	err = h.repo.UpdateChat(ctx, chat)
+	err = rowreads.Of(h.repo).UpdateChat(ctx, chat)
 	require.NoError(h.t, err)
 
 	return worktree
@@ -265,7 +265,7 @@ func (h *IdempotencyTestHelper) CreateTestThreadAndContextWindow(ctx context.Con
 		ID:     threadID,
 		ChatID: chatID,
 	}
-	_, _ = h.repo.CreateThread(ctx, thread) // Ignore error - thread may already exist
+	_, _ = rowreads.Of(h.repo).CreateThread(ctx, thread) // Ignore error - thread may already exist
 
 	// Create context window (may already exist)
 	contextWindowID := chatID + ":" + threadID + ":0"
@@ -337,6 +337,6 @@ func (h *IdempotencyTestHelper) CreateTestThread(ctx context.Context, chatID, th
 		ID:     threadID,
 		ChatID: chatID,
 	}
-	_, err := h.repo.CreateThread(ctx, thread)
+	_, err := rowreads.Of(h.repo).CreateThread(ctx, thread)
 	require.NoError(h.t, err)
 }

@@ -27,7 +27,7 @@ func TestDeleteProjectLeavesNoOrphanedChatsOrWorktrees(t *testing.T) {
 			ID: id, Name: id, Path: "/tmp/" + id, UserID: "owner",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		require.NoError(t, repo.CreateChat(ctx, &Chat{
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 			ID: "chat-" + id, Title: id, ProjectID: id, UserID: "owner",
 			State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -63,7 +63,7 @@ func TestCreateChatRejectsMissingProject(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC) // fixture data, not a clock
-	err := repo.CreateChat(context.Background(), &Chat{
+	err := store.InsertChat(context.Background(), repo.ORM(), &Chat{
 		ID: "ghost", Title: "ghost", ProjectID: "no-such-project", UserID: "owner",
 		State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	})

@@ -64,7 +64,7 @@ func (r *waitFakeRouter) EnsureAwake(_ context.Context, _ string, sel *toolexec.
 
 // markerRepo records every daemon-blocked write over a real repository.
 type markerRepo struct {
-	*db.Repo
+	rowreads.Repo
 	mu     sync.Mutex
 	writes []bool
 }
@@ -125,9 +125,9 @@ func newWaitFixture(t *testing.T, noMachine bool, router toolexec.DaemonRouter) 
 	projectID, chatID := uuid.NewString(), uuid.NewString()
 	require.NoError(t, rowreads.Of(base).CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
 		CreatedAt: time.Now(), UpdatedAt: time.Now()}))
-	require.NoError(t, base.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(base).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, NoMachine: noMachine, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
-	repo := &markerRepo{Repo: base}
+	repo := &markerRepo{Repo: rowreads.WithRepo(base)}
 	a := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
 	a.pollInterval = 10 * time.Millisecond
 	return a, repo, chatID

@@ -205,7 +205,7 @@ func TestListInbox_QuestionAppearsAndClearsWhenAnswered(t *testing.T) {
 func TestListInbox_WaitingForMachineAppearsAndClearsOnAttach(t *testing.T) {
 	f := newInboxFixture(t)
 	f.seed(t, "chat-w", "wf", db.Active(), time.Now().UTC().Add(-time.Minute))
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "chat-w", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "chat-w", true))
 
 	resp := f.list(t, nil)
 	require.Len(t, resp.Items, 1)
@@ -214,7 +214,7 @@ func TestListInbox_WaitingForMachineAppearsAndClearsOnAttach(t *testing.T) {
 	require.NotNil(t, it.GetWaitingForMachine())
 	assert.EqualValues(t, 1, resp.BlockingCount)
 
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "chat-w", false))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "chat-w", false))
 	assert.Empty(t, f.list(t, nil).Items)
 }
 
@@ -425,7 +425,7 @@ func TestListInbox_CompletedAutomationRunIsNeverAnItemWhateverNotifySays(t *test
 			chatID := "chat-" + trg + "-" + string(kind)
 			f.launchedAs(t, kind, "ev-"+trg+"-"+string(kind), chatID, trg, at.Add(time.Duration(i)*time.Minute), db.Completed())
 			// As completionNotifies leaves an opted-in run: unread.
-			require.NoError(t, f.repo.UpdateChatUnread(f.ctx, chatID, true, "workflow_completed"))
+			require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatUnread(f.ctx, chatID, true, "workflow_completed"))
 			i++
 		}
 	}
@@ -462,7 +462,7 @@ func TestListInbox_FailedAutomationRunIsAnItemUntilALaterRunSucceeds(t *testing.
 	assert.EqualValues(t, 2, items[0].GetAutomationFailing().Health.ConsecutiveFailures)
 
 	f.launched(t, "r3", "chat-r3", "trg-r", base.Add(2*time.Hour), db.Completed())
-	require.NoError(t, f.repo.UpdateChatUnread(f.ctx, "chat-r3", true, "workflow_completed"))
+	require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatUnread(f.ctx, "chat-r3", true, "workflow_completed"))
 	assert.Empty(t, f.list(t, nil).Items, "a later successful run resolves the failure and adds nothing")
 }
 
@@ -519,7 +519,7 @@ func TestListInbox_PriorityOrderThenWaitingSince(t *testing.T) {
 	f.trigger(t, "trg-p")
 	f.firing(t, "evP", "trg-p", core.TriggerEventFailed, "x", base)
 	f.seed(t, "c-wait", "wf", db.Active(), base)
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "c-wait", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "c-wait", true))
 	f.seed(t, "c-q", "wf", db.Active(), base)
 	f.question(t, "q-p", "c-q", base)
 	f.seed(t, "c-a1", "wf", db.Active(), base)
@@ -550,11 +550,11 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 	wf := "wf"
 	for _, id := range []string{"o-a", "o-q", "o-w"} {
 		wid := id
-		require.NoError(t, f.repo.CreateChat(otherCtx, &db.Chat{
+		require.NoError(t, rowreads.Of(f.repo).CreateChat(otherCtx, &db.Chat{
 			ID: id, Title: id, ProjectID: otherProject, UserID: otherUser, WorkflowName: &wf, WorkflowID: &wid,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		_, err := f.repo.CreateThread(otherCtx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+		_, err := rowreads.Of(f.repo).CreateThread(otherCtx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 		require.NoError(t, err)
 		require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(otherCtx, &db.Workflow{
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
@@ -563,7 +563,7 @@ func TestListInbox_ScopedToCallerAcrossEveryKind(t *testing.T) {
 	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(otherCtx, &db.Approval{ID: "o-appr", ChatID: "o-a", ApprovalType: 1, EntityID: "o-appr", Status: 1, Title: "t", CreatedAt: now}))
 	meta := `{}`
 	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(otherCtx, &db.Question{ID: "o-ques", ChatID: "o-q", WorkflowID: "o-q", Status: 1, Metadata: &meta, CreatedAt: now}))
-	require.NoError(t, f.repo.SetChatDaemonBlocked(otherCtx, "o-w", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(otherCtx, "o-w", true))
 	cfg, _ := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * *"}})
 	require.NoError(t, triggertest.Create(otherCtx, f.repo, &core.Trigger{
 		ID: "o-trg", UserID: otherUser, ProjectID: otherProject, Name: "theirs", Kind: core.TriggerKindSchedule,
@@ -637,7 +637,7 @@ func TestListInbox_ArchivedChatsAreNotWaitingOnAnyone(t *testing.T) {
 	chat, err := store.GetChat(f.ctx, f.repo.ORM(), "c-arch")
 	require.NoError(t, err)
 	chat.State = db.ChatStateArchived
-	require.NoError(t, f.repo.UpdateChat(f.ctx, chat))
+	require.NoError(t, rowreads.Of(f.repo).UpdateChat(f.ctx, chat))
 	assert.Empty(t, f.list(t, nil).Items)
 }
 
@@ -656,11 +656,11 @@ func TestListInbox_ExcludesItemsWhoseProjectWasDeleted(t *testing.T) {
 	for _, id := range []string{"orphan-q", "orphan-a", "orphan-w"} {
 		wid := id
 		wf := "wf"
-		require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 			ID: id, Title: id, ProjectID: gone, UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
+		_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: now})
 		require.NoError(t, err)
 		require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 			ID: id, ChatID: id, WorkflowName: wf, Thread: id, Status: db.Active(), CreatedAt: now,
@@ -668,7 +668,7 @@ func TestListInbox_ExcludesItemsWhoseProjectWasDeleted(t *testing.T) {
 	}
 	f.question(t, "q-orphan", "orphan-q", now)
 	f.approval(t, "a-orphan", "orphan-a", now)
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "orphan-w", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "orphan-w", true))
 	// A live item in a live project, so an empty result is the filter and not
 	// a broken fixture.
 	f.seed(t, "c-live", "wf", db.Active(), now)
@@ -713,11 +713,11 @@ func TestListInbox_ProjectScopeAndOtherProjectsCount(t *testing.T) {
 	f.seed(t, "c-here", "wf", db.Active(), now)
 	f.question(t, "q-here", "c-here", now)
 	wf, wid := "wf", "c-there"
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: "c-there", Title: "there", ProjectID: second, UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: "c-there", ChatID: "c-there", CreatedAt: now})
+	_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: "c-there", ChatID: "c-there", CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 		ID: "c-there", ChatID: "c-there", WorkflowName: wf, Thread: "c-there", Status: db.Active(), CreatedAt: now,
@@ -748,7 +748,7 @@ func TestDismissInboxItem_EveryKindAndRestore(t *testing.T) {
 	f.seed(t, "c-2", "wf", db.Active(), now)
 	f.question(t, "q-2", "c-2", now)
 	f.seed(t, "c-3", "wf", db.Active(), now)
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "c-3", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "c-3", true))
 
 	items := f.list(t, nil).Items
 	require.Len(t, items, 3)
@@ -774,16 +774,16 @@ func TestDismissInboxItem_EveryKindAndRestore(t *testing.T) {
 func TestListInbox_WaitingForMachineIsANewItemPerBlock(t *testing.T) {
 	f := newInboxFixture(t)
 	f.seed(t, "c-w", "wf", db.Active(), time.Now().UTC().Add(-time.Minute))
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "c-w", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "c-w", true))
 	first := f.list(t, nil).Items
 	require.Len(t, first, 1)
 	_, err := f.inbox.DismissInboxItem(f.ctx, connect.NewRequest(&reliantv1.DismissInboxItemRequest{ItemIds: []string{first[0].ItemId}}))
 	require.NoError(t, err)
 	assert.Empty(t, f.list(t, nil).Items)
 
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "c-w", false))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "c-w", false))
 	time.Sleep(2 * time.Millisecond)
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, "c-w", true))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, "c-w", true))
 	again := f.list(t, nil).Items
 	require.Len(t, again, 1)
 	assert.NotEqual(t, first[0].ItemId, again[0].ItemId)

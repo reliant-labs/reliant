@@ -53,7 +53,7 @@ func TestCascadeTerminalStatusToDescendants_CascadesRecursively(t *testing.T) {
 	// Unrelated root in the same chat must be untouched.
 	insertTestWorkflowWithParent(t, repo, siblingChatWorkflowID, chatID, nil, Active())
 
-	if err := repo.CascadeTerminalStatusToDescendants(context.Background(), rootID, StopReasonCompleted); err != nil {
+	if err := statusWrites(repo).CascadeTerminalStatusToDescendants(context.Background(), rootID, StopReasonCompleted); err != nil {
 		t.Fatalf("CascadeTerminalStatusToDescendants: %v", err)
 	}
 
@@ -118,7 +118,7 @@ func TestCascadeTerminalStatusToDescendants_TerminationIsNotCompletion(t *testin
 			insertTestWorkflowWithParent(t, repo, childID, chatID, &rootID, Active())
 			insertTestWorkflowWithParent(t, repo, grandchildID, chatID, &childID, Paused())
 
-			if err := repo.CascadeTerminalStatusToDescendants(ctx, rootID, tc.reason); err != nil {
+			if err := statusWrites(repo).CascadeTerminalStatusToDescendants(ctx, rootID, tc.reason); err != nil {
 				t.Fatalf("CascadeTerminalStatusToDescendants: %v", err)
 			}
 

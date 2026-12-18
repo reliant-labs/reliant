@@ -67,9 +67,9 @@ func TestCapacityInFlightStartHoldsSlotWhenRootLeavesPending(t *testing.T) {
 
 			switch how {
 			case "terminated":
-				require.NoError(t, f.repo.UpdateWorkflowStatus(ctx, held.WorkflowID, core.Cancelled()))
+				require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(ctx, held.WorkflowID, core.Cancelled()))
 			case "chat-deleted":
-				require.NoError(t, f.repo.DeleteChat(ctx, f.chatOfFire(t, f.fireAt(2))))
+				require.NoError(t, rowreads.Of(f.repo).DeleteChat(ctx, f.chatOfFire(t, f.fireAt(2))))
 			}
 
 			// The fresh database attempt must hold before any external Describe can authorize release.

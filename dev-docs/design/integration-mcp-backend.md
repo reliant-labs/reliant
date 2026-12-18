@@ -1318,14 +1318,12 @@ Google Sheets and Google Calendar moved the way Gmail did (§9.1), with no new m
   `calendar.calendarlist.readonly` cover every Calendar tool, `suggest_time` included (the REST
   `freeBusy.query` does not accept `calendar.events`). Not yet checked against an authenticated
   account.
-- **Calendar's MCP tools are read-only.** Its four write tools (`create_event`, `update_event`,
-  `delete_event`, `respond_to_event`) are excluded: their `notificationLevel` defaults to `ALL`,
-  so Google emails every guest when the agent omits it, and the approval card shows only the
-  arguments the agent passed. An approval would read like a quiet edit. Agents write with the REST
-  actions instead, whose `send_updates` defaults to `none` and is always sent, so who is emailed
-  is a visible argument of the approved call. The MCP writes come back once go:mcp can send a
-  manifest-set `notificationLevel` explicitly and the card names who is notified (caught in
-  review of #4778).
+- **Calendar's discoverable MCP tools are read-only.** Its four write tools (`create_event`,
+  `update_event`, `delete_event`, `respond_to_event`) remain deprecated, exact-name-only
+  compatibility tools. Their manifest-set `notificationLevel` default is `NONE`, resolved before
+  the Reliant confirmation card and execution, instead of Google's email-every-guest default
+  `ALL`. Explicit notification choices are preserved. New agents write with the REST actions,
+  whose `send_updates` defaults to `none` and is always sent.
 - Every REST action stays for workflow nodes. Their tools are deprecated where an MCP tool
   covers them, each naming its replacement: the three Calendar read tools, and seven of the eight
   Sheets tools (`sheet.add` points at `update_spreadsheet`'s `addSheet`). `spreadsheet.create`

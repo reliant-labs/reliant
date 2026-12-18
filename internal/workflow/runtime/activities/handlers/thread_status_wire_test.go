@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -122,7 +123,7 @@ func TestThreadStatus_UpdateCarriesPersistedMetadata(t *testing.T) {
 	threadTitle := "spawned sub-agent"
 	workflowID := uuid.New().String()
 	originNodeID := "spawn-toolu_123"
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: chatID, WorkflowID: &workflowID,
 		Title: &threadTitle, Origin: db.ThreadOriginSpawn, OriginNodeID: &originNodeID,
 	})
@@ -168,7 +169,7 @@ func TestThreadStatus_ExplicitOriginWins(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID:     threadID,
 		ChatID: chatID,
 		Origin: db.ThreadOriginNode,

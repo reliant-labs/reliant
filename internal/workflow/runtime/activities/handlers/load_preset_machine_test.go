@@ -53,7 +53,7 @@ func TestLoadPresetParams_ReadsTheRunsMachinesPreset(t *testing.T) {
 
 	chatOn := func(daemonID string) string {
 		id := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: userID, ProjectID: projectID, Title: "run", State: db.ChatStateIdle,
 			ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

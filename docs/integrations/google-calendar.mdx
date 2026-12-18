@@ -22,7 +22,7 @@ An agent's tools for reading Google Calendar come from Google's hosted Calendar 
 
 An agent creates, changes and deletes events with `google_calendar__event_create`, `google_calendar__event_update` and `google_calendar__event_delete`, the same calls as the workflow actions below. Each asks for your approval first, and its `send_updates` argument, which the approval shows, decides who Google emails: nobody unless the agent sets it to `externalOnly` or `all`.
 
-Google's MCP server has its own write tools, but Reliant does not offer them yet. They email every guest unless told otherwise, and the approval would not show that.
+The four existing MCP write names remain available only when a workflow names them exactly, as deprecated compatibility tools. They are not included in broad discovery. Reliant explicitly defaults `notificationLevel` to `NONE` before approval and execution, rather than Google's guest-email default of `ALL`; an explicit notification choice is preserved.
 
 ### The earlier Google Calendar read tools
 

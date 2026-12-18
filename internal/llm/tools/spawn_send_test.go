@@ -35,14 +35,14 @@ func seedSpawnRelationship(
 	now := time.Now()
 
 	parentThreadID = uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: parentThreadID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
 
 	childThreadID = uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID,
 		Origin: db.ThreadOriginSpawn, Status: childThreadStatus, CreatedAt: now,
 	})
@@ -376,7 +376,7 @@ func TestSpawnSend_ToSibling_Rejected(t *testing.T) {
 	// A second, unrelated thread — not a child of parentID.
 	otherID := uuid.New().String()
 	now := time.Now()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: otherID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})

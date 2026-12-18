@@ -135,11 +135,11 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 	addChat := func(id string) {
 		now := time.Now().UTC()
 		root := id
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: "test-user", Title: id, ProjectID: projectID, State: db.ChatStateIdle,
 			WorkflowID: &root, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: id, ChatID: id, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
 		require.NoError(t, err)
 	}
 	addChat("wire-interactive")

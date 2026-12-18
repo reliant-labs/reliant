@@ -36,7 +36,7 @@ func seedChatRun(t *testing.T, repo *db.Repo, ctx context.Context, userID string
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, Title: "blocked", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now,
 	}))

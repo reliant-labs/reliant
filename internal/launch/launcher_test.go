@@ -219,7 +219,7 @@ func userSeed(content string) []SeedMessage {
 // blocks rather than on the row.
 func messageText(t *testing.T, ctx context.Context, repo *db.Repo, messageID string) string {
 	t.Helper()
-	blocks, err := repo.ListContentBlocks(ctx, messageID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, messageID)
 	require.NoError(t, err)
 	var text string
 	for _, block := range blocks {
@@ -288,7 +288,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 	// Both seed messages landed, system first — the order matters, because the
 	// system framing has to be in view before the model reads the user's ask.
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 2)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, messages[0].Role)
@@ -562,7 +562,7 @@ func pendingBranch(t *testing.T, repo *db.Repo, ctx context.Context, projectID, 
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: launchTestUserID, Title: "", ProjectID: projectID,
 		WorktreeID: &worktreeID, WorkflowName: &workflowName, WorkflowID: &chatID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -644,7 +644,7 @@ func TestLaunchStartsPendingBranchAndRefusesASecondStart(t *testing.T) {
 	assert.Equal(t, chatID, result.Chat.ID)
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 1)
 	assert.Equal(t, "continue on the branch", messageText(t, ctx, repo, messages[0].ID))
@@ -747,7 +747,7 @@ func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	assert.Equal(t, db.Active(), root.Status)
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the retry must not save the seed messages twice")
 	assert.Equal(t, result.EventID, eventsFor(t, ctx, repo, chatID).ID)
@@ -1018,7 +1018,7 @@ func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 	assert.Equal(t, chatID, *stored.ChatID, "the event must point at the one chat")
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the seed message must be saved exactly once")
 

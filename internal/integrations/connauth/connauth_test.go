@@ -80,8 +80,8 @@ func (e *env) newRun(userID string) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	chatID := uuid.NewString()
-	require.NoError(e.t, e.repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
 	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active(), CreatedAt: now, OwnerUserID: &owner}))

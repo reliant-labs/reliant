@@ -43,7 +43,7 @@ func TestRecordsWorkspaceDaemonChatOwnership(t *testing.T) {
 		}))
 		workflow := "builtin://agent"
 		machine := "machine-" + userID
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: "chat-" + userID, UserID: userID, ProjectID: "project-" + userID,
 			Title: userID, State: db.ChatStateIdle, WorkflowName: &workflow,
 			ActiveDaemonID: &machine, CreatedAt: now, UpdatedAt: now, LastActive: now,

@@ -205,7 +205,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 	// Create test chat
 	chatID := uuid.New().String()
 	workflowIDStr := chatID
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Test Chat",

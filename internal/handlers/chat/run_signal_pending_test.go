@@ -44,7 +44,7 @@ func TestSignalRunOnPendingRunIsNotDelivered(t *testing.T) {
 
 	chatID := uuid.NewString()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "pending", ProjectID: projectID,
 		WorkflowName: &workflowName, State: db.ChatStateIdle, WorkflowID: &chatID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

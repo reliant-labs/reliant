@@ -185,7 +185,7 @@ func TestSendMessage_RunThatClosesBeforeItsWakeGetsARunStarted(t *testing.T) {
 		closeOnWake: true,
 		onClose: func() {
 			now := time.Now().UTC()
-			_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusCompleted, &now)
+			_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusCompleted, &now)
 			require.NoError(t, err)
 		},
 	}
@@ -269,7 +269,7 @@ func TestSendAgentMessage_RunThatClosesBeforeItsWakeGetsARunStarted(t *testing.T
 		closeOnWake: true,
 		onClose: func() {
 			now := time.Now().UTC()
-			_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusCompleted, &now)
+			_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusCompleted, &now)
 			require.NoError(t, err)
 		},
 		lastInputs: map[string]interface{}{
@@ -339,7 +339,7 @@ func TestSendAgentMessage_EndedMainRunGetsARunStarted(t *testing.T) {
 			ctx, fx := setupAbsorbFixture(t, repo, "test-user", tc.runStatus)
 			if tc.threadStatus != db.ThreadStatusRunning {
 				now := time.Now().UTC()
-				_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, tc.threadStatus, &now)
+				_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, tc.threadStatus, &now)
 				require.NoError(t, err)
 			}
 			threadStatusAtStart := db.ThreadStatus(-1)
@@ -401,7 +401,7 @@ func TestSendAgentMessage_CompletedMainRunStillFinishingTakesTheWake(t *testing.
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 	now := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusCompleted, &now)
+	_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusCompleted, &now)
 	require.NoError(t, err)
 	temporal := &closingRunTemporalClient{lastInputs: map[string]interface{}{"model": map[string]interface{}{"id": "mock"}}}
 
@@ -428,7 +428,7 @@ func TestSendAgentMessage_FailedMainRunIsStillRefused(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Failed())
 	now := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusFailed, &now)
+	_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.rootThreadID, db.ThreadStatusFailed, &now)
 	require.NoError(t, err)
 	temporal := &closingRunTemporalClient{closed: true, lastInputs: map[string]interface{}{"model": map[string]interface{}{"id": "mock"}}}
 

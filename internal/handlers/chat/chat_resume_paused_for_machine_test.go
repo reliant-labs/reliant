@@ -39,7 +39,7 @@ func (p *countingPause) ResumeWorkflow(ctx context.Context, workflowID, _ string
 	p.rmu.Lock()
 	p.resumes++
 	p.rmu.Unlock()
-	return p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Active())
+	return rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Active())
 }
 
 func (p *countingPause) resumeCount() int {
@@ -58,7 +58,7 @@ type pausedFixture struct {
 func newPausedFixture(t *testing.T) pausedFixture {
 	t.Helper()
 	f := newContinueFixture(t, true)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Paused()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Paused()))
 	pause := &countingPause{resetPause: resetPause{repo: f.repo, replays: true}}
 	f.temporal.status = 1 // RUNNING
 	f.svc = &Service{deps: Deps{Writer: messagewrite.Over(f.repo), Repo: catalogpintest.Repo(t, f.repo), Projects: projectaccesstest.For(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Worktrees: store.NewWorktreeExtStore(f.repo.ORM()), ProjectRows: store.NewProjectExtStore(f.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Spawns: store.NewToolCallExtStore(f.repo.ORM()), Selections: store.NewChatSelectionExtStore(f.repo.ORM()), Messages: store.NewMessageExtStore(f.repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(f.repo.ORM()), Senders: store.NewThreadExtStore(f.repo.ORM()), Temporal: f.temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: f.repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(f.repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(f.repo), Resolver: questions.NewFromRepo(f.repo), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: f.temporal, Pause: pause})}
@@ -87,13 +87,13 @@ func (f pausedFixture) isMarked(t *testing.T) bool {
 func (f pausedFixture) systemNotes(t *testing.T) int {
 	t.Helper()
 	n := 0
-	msgs, err := f.repo.ListMessages(f.ctx, f.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(f.repo).ListMessages(f.ctx, f.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil && *b.Content == machineBackNote {
@@ -187,7 +187,7 @@ func TestResumePausedForMachine_AlreadyResumedByTheUserDropsTheMark(t *testing.T
 
 	f := newPausedFixture(t)
 	f.markBreakerPause(t)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
 
 	ok, err := f.svc.ResumePausedForMachine(f.ctx, f.chatID)
 

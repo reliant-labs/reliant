@@ -113,17 +113,9 @@ connection:
 # exactly still gets it, and nothing hands it out by tag, glob or load_tool any
 # more, so an agent sees one Calendar read tool set.
 #
-# The MCP WRITE tools are excluded: create_event, update_event, delete_event
-# and respond_to_event. Their notificationLevel defaults to ALL
-# (developers.google.com/workspace/calendar/api/v3/reference/mcp/tools_list/update_event):
-# Google emails every guest when the agent omits it, and the approval card
-# shows only the arguments the agent passed, so an approval reads like a
-# quiet edit while Google emails everyone. The REST event.create, event.update
-# and event.delete therefore stay agents' write tools, undeprecated: their
-# send_updates defaults to none and is always sent explicitly, so who Google
-# emails is a visible argument of the approved call. Expose the MCP writes
-# only once go:mcp can send notificationLevel explicitly (a manifest-level
-# default the approval shows) and the card names who is notified.
+# MCP writes remain deprecated, exact-name-only compatibility tools. Their
+# vendor default emails ALL guests; we instead resolve notificationLevel to
+# NONE before approval and execution. REST writes remain the discoverable set.
 #
 # Scopes: Google's MCP reference (…/mcp/tools_list/<tool>) lists, for each
 # tool, the scopes any one of which authorises it, and this connection's two
@@ -139,10 +131,24 @@ mcp:
   url: https://calendarmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]
-  # Guest email defaults to ALL on these; see above.
-  exclude: [create_event, update_event, delete_event, respond_to_event]
   snapshot: { $ref: mcp_tools.yaml }
   tools:
+    create_event:
+      deprecated: "Use google_calendar__event_create."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    update_event:
+      deprecated: "Use google_calendar__event_update."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    delete_event:
+      deprecated: "Use google_calendar__event_delete."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    respond_to_event:
+      deprecated: "Use google_calendar__event_update to change attendance."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
     list_calendars:
       display_name: List calendars
     list_events:

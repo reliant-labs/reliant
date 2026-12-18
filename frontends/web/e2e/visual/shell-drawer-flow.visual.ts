@@ -1,6 +1,7 @@
 /**
  * The phone's drawer flow (U6 3/16): a drill keeps the drawer open, a
- * destination closes it. Runs in the visual lane's harness (fixture data,
+ * destination closes it, and a group's chevron (Observability, U17) folds
+ * in place. Runs in the visual lane's harness (fixture data,
  * pinned image) on the mobile project, and compares no pixels.
  */
 import { expect, test } from '@playwright/test'
@@ -13,7 +14,7 @@ test.describe('shell drawer flow', () => {
     throw new Error('Run the drawer flow through scripts/visual-docker.sh (VISUAL_ALLOW_HOST=1 to debug on the host).')
   })
 
-  test('drill into Agents, back, into Observability, tap Logs: the drawer closes on Logs', { tag: '@mobile' }, async ({ page }) => {
+  test('drill into Agents, back, open Observability, tap Logs: the drawer closes on Logs', { tag: '@mobile' }, async ({ page }) => {
     await installHarness(page)
     await page.goto('/forge/p/shop')
     await expect(page.getByText('worker', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
@@ -31,8 +32,9 @@ test.describe('shell drawer flow', () => {
     await page.getByTestId('nav-back').click()
     await expect(drawer.getByText('Configure', { exact: true })).toBeVisible()
 
-    await page.getByTestId('nav-observability').click()
-    await expect(page.getByTestId('nav-drill-in')).toHaveAttribute('data-area', 'observability')
+    // Observability opens in place from its chevron; its label would open its Overview, a destination.
+    await page.getByTestId('nav-observability-toggle').click()
+    await expect(page.getByTestId('nav-observability-toggle')).toHaveAttribute('aria-expanded', 'true')
     await expect(drawer).toBeVisible()
 
     await page.getByTestId('nav-obs-logs').or(page.getByRole('link', { name: 'Logs', exact: true })).first().click()

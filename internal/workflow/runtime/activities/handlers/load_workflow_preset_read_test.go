@@ -89,7 +89,7 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 	}, true, nil)
 	require.NoError(t, err)
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run", State: db.ChatStateIdle,
 		ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

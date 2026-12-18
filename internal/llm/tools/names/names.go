@@ -386,6 +386,8 @@ var AllToolNames = []string{
 	"google_sheets__update_formulas", "google_sheets__update_spreadsheet", "google_sheets__update_values",
 	"google_calendar__get_event", "google_calendar__list_calendars", "google_calendar__list_events",
 	"google_calendar__search_events", "google_calendar__suggest_time",
+	// Deprecated exact-name compatibility tools.
+	"google_calendar__create_event", "google_calendar__update_event", "google_calendar__delete_event", "google_calendar__respond_to_event",
 	"slack__message_post", "slack__message_reply", "slack__message_update", "slack__reaction_add",
 	"slack__user_lookup_by_email", "slack__conversations_list", "slack__conversations_history",
 	"slack__conversations_replies",

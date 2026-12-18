@@ -53,7 +53,7 @@ func TestMachinePoolWaiters(t *testing.T) {
 
 	run := func(id string, status core.WorkflowStatus) {
 		t.Helper()
-		if err := env.Repo.CreateChat(ctx, &db.Chat{ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 			t.Fatalf("CreateChat %s: %v", id, err)
 		}

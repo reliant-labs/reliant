@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -30,7 +31,7 @@ func seedChatForUpdates(t *testing.T, repo *Repo, ctx context.Context) string {
 	t.Helper()
 	now := time.Now()
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "Update coverage chat",
 		ProjectID:  "test-project",

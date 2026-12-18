@@ -463,6 +463,16 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	if ctx == nil {
 		return NewTextErrorResponse("no execution context"), nil
 	}
+	// MCP defaults must be explicit on the approval card as well as on the
+	// wire. Do not replace a caller's explicit notification choice.
+	for key, value := range t.manifest.GetMcp().GetTools()[t.action.GetMcpTool()].GetParamDefaults().GetFields() {
+		if params == nil {
+			params = map[string]any{}
+		}
+		if _, set := params[key]; !set {
+			params[key] = value.AsInterface()
+		}
+	}
 	params = stampOwningChat(t.manifest.GetId(), t.action.GetId(), params, rc.ChatID)
 	// The confirm policy runs before the ledger: a call that pauses or is
 	// declined was never made, so there is nothing to record.

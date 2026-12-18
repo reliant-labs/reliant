@@ -110,12 +110,12 @@ func setupAbsorbFixture(t *testing.T, repo *db.Repo, userID string, status db.Wo
 	chatID := uuid.NewString()
 	rootThreadID := chatID
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, Title: "Absorb Test", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &rootThreadID, WorkflowName: &workflowName,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: rootThreadID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
@@ -152,12 +152,12 @@ func sendMessageRequest(t *testing.T, chatID, content string) *connect.Request[r
 // transcript renders (queries in messages.sql all ORDER BY seq).
 func transcriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
 	t.Helper()
-	msgs, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 
 	bodies := make([]string, 0, len(msgs))
 	for _, m := range msgs {
-		blocks, err := repo.ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

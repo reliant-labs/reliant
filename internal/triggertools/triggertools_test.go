@@ -127,7 +127,7 @@ func setup(t *testing.T, publicURL string) *env {
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: e.daemonID, UserID: e.userID}))
 	wf := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: e.chatID, UserID: e.userID, ProjectID: e.projectID, Title: "caller",
 		WorkflowName: &wf, ActiveDaemonID: &e.daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, store.UpdateChatActiveDaemon(ctx, repo.ORM(), e.chatID, &e.daemonID))
 	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{ID: uuid.NewString(), UserID: e.userID,

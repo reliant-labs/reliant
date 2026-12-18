@@ -113,7 +113,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err = repo.CreateChat(ctx, chat)
+	err = rowreads.Of(repo).CreateChat(ctx, chat)
 	require.NoError(t, err)
 
 	// Create thread with context window (required for SaveMessageActivity)
@@ -151,7 +151,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		userMessageID := output.MessageId
 		assert.NotEmpty(t, userMessageID, "Should return message_id")
 
-		userMsg, err := repo.GetMessage(ctx, userMessageID)
+		userMsg, err := rowreads.Of(repo).GetMessage(ctx, userMessageID)
 		require.NoError(t, err)
 		assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, userMsg.Role)
 		assert.Equal(t, int64(0), userMsg.Ordinal, "First message should be ordinal 0")
@@ -162,7 +162,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.Equal(t, chatID, cw.ThreadID, "Message should be in root thread (equals chat ID)")
 
 		// ✓ VERIFY: Content block was created
-		blocks, err := repo.ListContentBlocks(ctx, userMessageID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, userMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1, "User message should have 1 text block")
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, blocks[0].BlockType)
@@ -211,7 +211,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.Equal(t, "Read", llmOutput.ToolCalls[1].Name)
 
 		// ✓ VERIFY: NO messages were created by CallLLM
-		messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.NotEmpty(t, assistantMessageID)
 
 		// ✓ VERIFY: Assistant message was created
-		assistantMsg, err := repo.GetMessage(ctx, assistantMessageID)
+		assistantMsg, err := rowreads.Of(repo).GetMessage(ctx, assistantMessageID)
 		require.NoError(t, err)
 		assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, assistantMsg.Role)
 		assert.Equal(t, int64(1), assistantMsg.Ordinal, "Assistant message should be ordinal 1")
@@ -273,7 +273,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.Equal(t, 230, *assistantMsg.TokenCount)
 
 		// ✓ VERIFY: Content blocks were created (1 text + 2 tool_calls)
-		blocks, err := repo.ListContentBlocks(ctx, assistantMessageID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, assistantMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 3, "Should have 1 text block + 2 tool_call blocks")
 
@@ -366,7 +366,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		// For this integration test, we're verifying the data flow architecture
 
 		// ✓ VERIFY: NO messages were created by ExecuteTools
-		messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -406,14 +406,14 @@ func TestMessageFlowIntegration(t *testing.T) {
 		assert.NotEmpty(t, toolMessageID)
 
 		// ✓ VERIFY: Tool message was created
-		toolMsg, err := repo.GetMessage(ctx, toolMessageID)
+		toolMsg, err := rowreads.Of(repo).GetMessage(ctx, toolMessageID)
 		require.NoError(t, err)
 		assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_TOOL, toolMsg.Role)
 		assert.Equal(t, int64(2), toolMsg.Ordinal, "Tool message should be ordinal 2")
 		assert.NotEmpty(t, toolMsg.ContextWindowID, "Message should have context window ID")
 
 		// ✓ VERIFY: Tool result blocks were created
-		blocks, err := repo.ListContentBlocks(ctx, toolMessageID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, toolMessageID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 2, "Should have 2 tool_result blocks")
 
@@ -440,7 +440,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 	t.Run("Final Verification: Complete message sequence", func(t *testing.T) {
 		t.Log("🔍 Verifying complete conversation history")
 
-		messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -464,7 +464,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 
 		// ✓ VERIFY: All messages have complete content blocks
 		for i, msg := range messages {
-			blocks, err := repo.ListContentBlocks(ctx, msg.ID)
+			blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msg.ID)
 			require.NoError(t, err)
 			assert.Greater(t, len(blocks), 0, "Message %d (%s) should have content blocks", i, msg.Role)
 
@@ -508,9 +508,9 @@ func TestMessageFlowIntegration(t *testing.T) {
 
 		// ✓ VERIFY: CallLLM.output → SaveMessage.input (tool_calls)
 		// The tool_calls from CallLLM output were successfully used as SaveMessage input
-		assistantMsg, err := repo.GetMessage(ctx, assistantMessageID)
+		assistantMsg, err := rowreads.Of(repo).GetMessage(ctx, assistantMessageID)
 		require.NoError(t, err)
-		assistantBlocks, err := repo.ListContentBlocks(ctx, assistantMsg.ID)
+		assistantBlocks, err := rowreads.Of(repo).ListContentBlocks(ctx, assistantMsg.ID)
 		require.NoError(t, err)
 
 		toolCallBlocks := 0
@@ -527,9 +527,9 @@ func TestMessageFlowIntegration(t *testing.T) {
 
 		// ✓ VERIFY: ExecuteTools.output → SaveMessage.input (tool_results)
 		// The tool_results from ExecuteTools output were successfully used as SaveMessage input
-		toolMsg, err := repo.GetMessage(ctx, toolMessageID)
+		toolMsg, err := rowreads.Of(repo).GetMessage(ctx, toolMessageID)
 		require.NoError(t, err)
-		toolBlocks, err := repo.ListContentBlocks(ctx, toolMsg.ID)
+		toolBlocks, err := rowreads.Of(repo).ListContentBlocks(ctx, toolMsg.ID)
 		require.NoError(t, err)
 
 		assert.Len(t, toolBlocks, 2, "Tool message should have 2 tool_result blocks from ExecuteTools output")
@@ -568,7 +568,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		// - 1 user message (Step 1)
 		// - 1 assistant message (Step 3)
 		// - 1 tool message (Step 5)
-		messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+		messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 		require.NoError(t, err)
 		assert.Len(t, messages, 3, "Only SaveMessage should create messages")
 
@@ -621,7 +621,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err = repo.CreateChat(ctx, chat)
+	err = rowreads.Of(repo).CreateChat(ctx, chat)
 	require.NoError(t, err)
 
 	// Create thread with context window (required for SaveMessageActivity)
@@ -648,7 +648,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 	require.NoError(t, err)
 
 	// Get the context window from the user message
-	userMsg, err := repo.GetMessage(ctx, userOutput.MessageId)
+	userMsg, err := rowreads.Of(repo).GetMessage(ctx, userOutput.MessageId)
 	require.NoError(t, err)
 	contextWindowID := userMsg.ContextWindowID
 
@@ -751,7 +751,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 		require.NoError(t, err)
 
 		// ✓ VERIFY: Error result is saved correctly
-		blocks, err := repo.ListContentBlocks(ctx, output.MessageId)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, output.MessageId)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 

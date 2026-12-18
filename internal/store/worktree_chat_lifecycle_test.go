@@ -22,7 +22,7 @@ func boundFixture(t *testing.T, env *storetest.Env, id string, main bool) *core.
 	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, wt))
 	c := convChat("chat-"+id, time.Now().UTC())
 	c.WorktreeID = &wt.ID
-	require.NoError(t, env.Repo.CreateChat(ctx, c))
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, c))
 	return c
 }
 
@@ -33,7 +33,7 @@ func TestGetLiveChatIDForWorktree(t *testing.T) {
 	c := boundFixture(t, env, "bound", false)
 	// Older bound chats must remain visible regardless of unrelated project size.
 	for i := 0; i < 1001; i++ {
-		require.NoError(t, env.Repo.CreateChat(ctx, convChat(fmt.Sprintf("unrelated-%d", i), time.Now().UTC())))
+		require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, convChat(fmt.Sprintf("unrelated-%d", i), time.Now().UTC())))
 	}
 	id, err := store.GetLiveChatIDForWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestGetLiveChatIDForWorktree(t *testing.T) {
 	id, err = store.GetLiveChatIDForWorktree(ctx, env.Repo.ORM(), "unused")
 	require.NoError(t, err)
 	require.Empty(t, id)
-	require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 	id, err = store.GetLiveChatIDForWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 	require.NoError(t, err)
 	require.Empty(t, id)
@@ -109,7 +109,7 @@ func TestChatWorktreeArchiveSymmetry(t *testing.T) {
 			env := storetest.New(t)
 			ctx := context.Background()
 			c := boundFixture(t, env, "symmetry", main)
-			require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+			require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 			wt, err := store.GetWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 			require.NoError(t, err)
 			if main {
@@ -117,7 +117,7 @@ func TestChatWorktreeArchiveSymmetry(t *testing.T) {
 			} else {
 				require.NotNil(t, wt.DeletedAt)
 			}
-			require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateIdle, "test"))
+			require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateIdle, "test"))
 			wt, err = store.GetWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 			require.NoError(t, err)
 			require.Nil(t, wt.DeletedAt)
@@ -132,12 +132,12 @@ func TestChatArchiveSharedWorktree(t *testing.T) {
 	a := boundFixture(t, env, "shared", false)
 	b := convChat("second", time.Now().UTC())
 	b.WorktreeID = a.WorktreeID
-	require.NoError(t, env.Repo.CreateChat(ctx, b))
-	require.NoError(t, env.Repo.UpdateChatState(ctx, a.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, b))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, a.ID, core.ChatStateArchived, "test"))
 	wt, err := store.GetWorktree(ctx, env.Repo.ORM(), *a.WorktreeID)
 	require.NoError(t, err)
 	require.Nil(t, wt.DeletedAt)
-	require.NoError(t, env.Repo.UpdateChatState(ctx, b.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, b.ID, core.ChatStateArchived, "test"))
 	wt, err = store.GetWorktree(ctx, env.Repo.ORM(), *a.WorktreeID)
 	require.NoError(t, err)
 	require.NotNil(t, wt.DeletedAt)
@@ -152,13 +152,13 @@ func TestChatWorktreeTransitionFailureRollsBack(t *testing.T) {
 			c := boundFixture(t, env, "failure", false)
 			before, after := core.ChatStateIdle, core.ChatStateArchived
 			if !archive {
-				require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+				require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 				before, after = after, before
 			}
 			_, err := env.SQL.Exec(`CREATE FUNCTION reject_worktree_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$;
 CREATE TRIGGER reject_worktree_update BEFORE UPDATE ON worktrees FOR EACH ROW EXECUTE FUNCTION reject_worktree_update()`)
 			require.NoError(t, err)
-			require.Error(t, env.Repo.UpdateChatState(ctx, c.ID, after, "test"))
+			require.Error(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, after, "test"))
 			got, err := store.GetChat(ctx, env.Repo.ORM(), c.ID)
 			require.NoError(t, err)
 			require.Equal(t, before, got.State)
@@ -183,7 +183,7 @@ func TestListChatsForWorktree(t *testing.T) {
 	require.Equal(t, c.Title, chats[0].Title)
 	require.Equal(t, core.ChatStateIdle, chats[0].State)
 
-	require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 	chats, err = store.ListChatsForWorktree(ctx, env.ORM, storetest.SeedUserID, *c.WorktreeID, 10)
 	require.NoError(t, err)
 	require.Len(t, chats, 1)

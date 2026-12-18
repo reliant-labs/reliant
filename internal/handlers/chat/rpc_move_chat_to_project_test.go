@@ -97,7 +97,7 @@ func (f *moveFixture) chat(projectID, worktreeID string, daemonID *string) strin
 func (f *moveFixture) chatWithRun(projectID, worktreeID string, daemonID *string, status db.WorkflowStatus) string {
 	f.t.Helper()
 	chatID := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: chatID, UserID: moveUser, Title: "Moving chat", ProjectID: projectID, WorktreeID: &worktreeID,
 		WorkflowID: &chatID, ActiveDaemonID: daemonID, State: db.ChatStateIdle, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -133,7 +133,7 @@ func (f *moveFixture) row(chatID string) *db.Chat {
 func (f *moveFixture) hiddenNotes(chatID string) []string {
 	f.t.Helper()
 	thread := chatID
-	messages, err := f.repo.ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(f.t, err)
 	var notes []string
 	for _, m := range messages {
@@ -141,7 +141,7 @@ func (f *moveFixture) hiddenNotes(chatID string) []string {
 			*m.DisplayStyle != reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(f.t, err)
 		require.Len(f.t, blocks, 1)
 		require.NotNil(f.t, blocks[0].Content)
@@ -278,7 +278,7 @@ func TestMoveChatToProject_RefusesWhatTheCallerDoesNotOwn(t *testing.T) {
 
 	// Another user's chat reads as not found, even into a project of mine.
 	other := uuid.NewString()
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: other, UserID: "someone-else", Title: "theirs", ProjectID: theirs, WorktreeID: &theirsMain,
 		State: db.ChatStateIdle, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -302,7 +302,7 @@ func TestMoveChatToProject_RefusesAChatWithARunInProgress(t *testing.T) {
 
 	// The write re-checks the activity itself, so a run that starts after
 	// the handler read the chat still wins.
-	moved, err := f.repo.MoveChatToProject(f.ctx, db.ChatMove{
+	moved, err := rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, db.ChatMove{
 		UserID: moveUser, ChatID: chatID, FromProjectID: from, ToProjectID: to, WorktreeID: toMain,
 	})
 	require.NoError(t, err)

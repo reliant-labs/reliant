@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // members answers IsMember from a (user/org) table; an absent pair is not a member.
@@ -165,7 +166,7 @@ func TestChatAccess_CrossTenantOverTheRealStore(t *testing.T) {
 
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	chat := &db.Chat{ID: uuid.NewString(), Title: "t", ProjectID: "test-project", UserID: "owner", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 
 	for name, read := range reads(svc) {
 		t.Run(name, func(t *testing.T) {

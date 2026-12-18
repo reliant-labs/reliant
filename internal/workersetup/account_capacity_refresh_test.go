@@ -78,12 +78,12 @@ func TestUsageRefreshThatShowsCapacityUnbenchesTheAccountForTheRouterAndWakesThe
 	now := time.Now().UTC()
 	projectID, chatID := "project-"+uuid.NewString(), uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user, WorkflowID: &chatID}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user, WorkflowID: &chatID}))
 	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active(), CreatedAt: now,
 	}))
 	agentThread := chatID + "-agent"
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: agentThread, ChatID: chatID})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: agentThread, ChatID: chatID})
 	require.NoError(t, err)
 	require.NoError(t, providerbackofftest.New(t, repo).RecordUsageLimitWait(ctx, chatID, agentThread, "Claude", false, now.Add(3*time.Hour), now))
 

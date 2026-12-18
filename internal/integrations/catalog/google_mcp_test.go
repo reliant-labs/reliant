@@ -69,9 +69,9 @@ var googleMcpMoves = []googleMcpMove{
 			"https://www.googleapis.com/auth/calendar.events",
 			"https://www.googleapis.com/auth/calendar.calendarlist.readonly",
 		},
-		tools:   []string{"get_event", "list_calendars", "list_events", "search_events", "suggest_time"},
-		exclude: []string{"create_event", "update_event", "delete_event", "respond_to_event"},
-		rest:    []string{"calendar.list", "event.list", "event.get", "event.create", "event.update", "event.delete"},
+		tools:  []string{"create_event", "delete_event", "get_event", "list_calendars", "list_events", "respond_to_event", "search_events", "suggest_time", "update_event"},
+		writes: []string{"create_event", "delete_event", "respond_to_event", "update_event"},
+		rest:   []string{"calendar.list", "event.list", "event.get", "event.create", "event.update", "event.delete"},
 		replacedBy: map[string]string{
 			"google_calendar__calendar_list": "google_calendar__list_calendars",
 			"google_calendar__event_list":    "google_calendar__list_events",
@@ -107,8 +107,13 @@ func TestGoogleRestIntegrationsAddTheMcpTools(t *testing.T) {
 			for _, a := range m.GetActions() {
 				if manifest.AgentOnly(m, a) {
 					assertDerived(t, m, a)
-					assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms writes itself", a.GetId())
-					assert.Empty(t, a.GetTool().GetDeprecated(), a.GetId())
+					if tc.id == "google_calendar" && a.GetMutates() {
+						assert.Equal(t, manifest.ConfirmAlways, a.GetConfirm())
+						assert.NotEmpty(t, a.GetTool().GetDeprecated())
+					} else {
+						assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms writes itself", a.GetId())
+						assert.Empty(t, a.GetTool().GetDeprecated(), a.GetId())
+					}
 					assert.NotEmpty(t, a.GetDisplayName(), a.GetId())
 					assert.False(t, strings.HasSuffix(a.GetDisplayName(), "."), "%s: a name, not the vendor's sentence", a.GetId())
 					derived = append(derived, a.GetMcpTool())
@@ -163,10 +168,13 @@ func TestGoogleCalendarWritesAreTheRestActions(t *testing.T) {
 		vendor, ok := manifest.McpSnapshotTool(m, tool)
 		require.True(t, ok, tool)
 		props, _ := vendor.GetInputSchema().AsMap()["properties"].(map[string]any)
-		assert.Contains(t, props, "notificationLevel", "%s: the reason it is excluded", tool)
-		for _, a := range m.GetActions() {
-			assert.NotEqual(t, tool, a.GetMcpTool(), "%s must stay excluded until the approval shows who is notified", tool)
-		}
+		assert.Contains(t, props, "notificationLevel", tool)
+		a := action(t, m, tool)
+		assert.NotEmpty(t, a.GetTool().GetDeprecated())
+		assert.Equal(t, manifest.ConfirmAlways, a.GetConfirm())
+		resolved := a.GetParams().AsMap()["properties"].(map[string]any)["notificationLevel"].(map[string]any)
+		assert.Equal(t, "NONE", resolved["default"])
+		assert.Equal(t, "NONE", m.GetMcp().GetTools()[tool].GetParamDefaults().AsMap()["notificationLevel"])
 	}
 	for _, id := range []string{"event.create", "event.update", "event.delete"} {
 		a := action(t, m, id)

@@ -27,7 +27,7 @@ import (
 
 // worktreeAddSuggestion is the one line appended to a shell result whose
 // command made a worktree somewhere Reliant does not know about.
-const worktreeAddSuggestion = `Suggestion: a checkout made with git worktree add is invisible to the Reliant UI (the user cannot open a chat on it, and nothing locks or cleans it up). The worktree tool makes the workspace the UI shows — {"action": "create", "name": "<name>"}, via load_tool(name="worktree") if it is not loaded — and spawn(worktree="<name>") runs a sub-agent in it. If the user's or project's memory (reliant.md) says where worktrees go, follow that instead.`
+const worktreeAddSuggestion = `Suggestion: a checkout made with git worktree add is invisible to the Reliant UI (the user cannot open a chat on it, and nothing locks or cleans it up). The worktree tool makes the workspace the UI shows — {"action": "create", "name": "<name>"}, via load_tool(name="worktree") if it is not loaded — and spawn(worktree="<name>") runs a sub-agent in it; for another of this chat's projects pass project=<it> to both. A repository outside this chat's projects needs its project attached to the chat first: ask the user. If the user's or project's memory (reliant.md) says where worktrees go, follow that instead.`
 
 // WorktreeAddTargets returns where each `git worktree add` in command puts its
 // checkout, made absolute against workingDir and any `cd` or `git -C` before

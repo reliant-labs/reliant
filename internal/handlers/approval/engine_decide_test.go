@@ -72,7 +72,7 @@ func newEngineFixture(t *testing.T) *engineFixture {
 	pause := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: f.temporal, Store: rowreads.WithRepo(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM())})
 	f.svc = NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{}, Connections: &MockProposalConnections{},
-		Repo: f.repo, ApprovalWrites: approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)), Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
+		Repo: rowreads.WithRepo(f.repo), ApprovalWrites: approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)), Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
 		Signals: pause, Deciders: store.NewWorkflowExtStore(f.repo.ORM()),
 	}))
 	var err error
@@ -103,7 +103,7 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 	if endUser != "" {
 		chat.EndUserID = &endUser
 	}
-	require.NoError(t, f.repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(ctx, chat))
 	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "wf", Thread: "/", Status: db.Active()}))
 	if decider != nil {
 		src, err := db.RunWorkflowSource{

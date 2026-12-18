@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -37,7 +38,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 	env := storetest.New(t)
 	ctx := context.Background()
 	f := &msgFixture{env: env, chat: chatID, main: chatID, node: chatID + "-node", spawn: chatID + "-spawn"}
-	if err := env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: chatID, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {
@@ -47,7 +48,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 		id     string
 		origin core.ThreadOrigin
 	}{{f.main, core.ThreadOriginMain}, {f.node, core.ThreadOriginNode}, {f.spawn, core.ThreadOriginSpawn}} {
-		if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: th.id, ChatID: chatID, Origin: th.origin, CreatedAt: t0}); err != nil {
+		if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: th.id, ChatID: chatID, Origin: th.origin, CreatedAt: t0}); err != nil {
 			t.Fatalf("thread %s: %v", th.id, err)
 		}
 	}
@@ -182,7 +183,7 @@ func TestMessageWrites_RoundTripAcrossLayers(t *testing.T) {
 	// Every row, whichever layer wrote it, reads back identically through
 	// both.
 	for _, want := range msgs {
-		viaRepo, err := f.env.Repo.GetMessage(ctx, want.ID)
+		viaRepo, err := rowreads.Of(f.env.Repo).GetMessage(ctx, want.ID)
 		if err != nil {
 			t.Fatalf("Repo.GetMessage %s: %v", want.ID, err)
 		}
@@ -252,7 +253,7 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 		if err != nil || ids(got) != tc.want {
 			t.Fatalf("ListMessages(%s) = %s, %v; want %s", tc.name, ids(got), err, tc.want)
 		}
-		twin, err := f.env.Repo.ListMessages(ctx, f.chat, tc.opts)
+		twin, err := rowreads.Of(f.env.Repo).ListMessages(ctx, f.chat, tc.opts)
 		if err != nil || ids(twin) != tc.want {
 			t.Fatalf("Repo.ListMessages(%s) = %s, %v; want %s", tc.name, ids(twin), err, tc.want)
 		}
@@ -279,7 +280,7 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 	if turn, err := store.LatestTurnInThread(ctx, o, f.main); err != nil || turn.ID != "m4" {
 		t.Fatalf("LatestTurnInThread = %v, %v; want m4", turn, err)
 	}
-	if awaits, err := f.env.Repo.ThreadAwaitsReply(ctx, f.main); err != nil || !awaits {
+	if awaits, err := rowreads.Of(f.env.Repo).ThreadAwaitsReply(ctx, f.main); err != nil || !awaits {
 		t.Fatalf("Repo.ThreadAwaitsReply = %v, %v; want true", awaits, err)
 	}
 	if none, err := store.LatestMessageInThread(ctx, o, "no-thread"); err != nil || none != nil {
@@ -299,10 +300,10 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 	if tok, _ = store.LatestMessageWithTokens(ctx, o, f.main, 0, nil); tok != nil {
 		t.Fatalf("LatestMessageWithTokens(window 0) = %v; want nil", tok)
 	}
-	if twin, err := f.env.Repo.GetLatestMessageWithTokensInThread(ctx, f.main, 1); err != nil || twin.ID != "m7" {
+	if twin, err := rowreads.Of(f.env.Repo).GetLatestMessageWithTokensInThread(ctx, f.main, 1); err != nil || twin.ID != "m7" {
 		t.Fatalf("Repo.GetLatestMessageWithTokensInThread = %v, %v; want m7", twin, err)
 	}
-	if n, err := f.env.Repo.GetThreadTokenCount(ctx, f.main, &bounded); err != nil || n != 1200 {
+	if n, err := rowreads.Of(f.env.Repo).GetThreadTokenCount(ctx, f.main, &bounded); err != nil || n != 1200 {
 		t.Fatalf("Repo.GetThreadTokenCount(seq<=6) = %d, %v; want 1200", n, err)
 	}
 
@@ -328,7 +329,7 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 	if r, _ := store.ListTranscriptSiblingMessagesInRange(ctx, o, f.chat, f.main, 0, nil, 1); ids(r) != "[n5]" {
 		t.Fatalf("sibling range [0,∞) limit 1 = %s; want the newest, [n5]", ids(r))
 	}
-	if twin, _ := f.env.Repo.ListTranscriptSiblingMessagesInRange(ctx, f.chat, f.main, 0, nil, 0); ids(twin) != "[n2 n5]" {
+	if twin, _ := rowreads.Of(f.env.Repo).ListTranscriptSiblingMessagesInRange(ctx, f.chat, f.main, 0, nil, 0); ids(twin) != "[n2 n5]" {
 		t.Fatalf("Repo sibling range = %s; want [n2 n5]", ids(twin))
 	}
 	if n, err := store.CountMessagesInChatOutsideThread(ctx, o, f.chat, f.main); err != nil || n != 4 {
@@ -341,10 +342,12 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 		repo func() (int, error)
 		want int
 	}{
-		{"chat", func() (int, error) { return f.env.Repo.CountMessagesInChat(ctx, f.chat) }, 8},
-		{"thread", func() (int, error) { return f.env.Repo.CountMessagesInThread(ctx, f.main) }, 4},
-		{"context window", func() (int, error) { return f.env.Repo.CountMessagesByContextWindow(ctx, f.mainCW1) }, 2},
-		{"context window up to seq", func() (int, error) { return f.env.Repo.CountMessagesByContextWindowUpToSeq(ctx, f.mainCW1, 6) }, 1},
+		{"chat", func() (int, error) { return rowreads.Of(f.env.Repo).CountMessagesInChat(ctx, f.chat) }, 8},
+		{"thread", func() (int, error) { return rowreads.Of(f.env.Repo).CountMessagesInThread(ctx, f.main) }, 4},
+		{"context window", func() (int, error) { return rowreads.Of(f.env.Repo).CountMessagesByContextWindow(ctx, f.mainCW1) }, 2},
+		{"context window up to seq", func() (int, error) {
+			return rowreads.Of(f.env.Repo).CountMessagesByContextWindowUpToSeq(ctx, f.mainCW1, 6)
+		}, 1},
 	} {
 		if n, err := tc.repo(); err != nil || n != tc.want {
 			t.Fatalf("count %s = %d, %v; want %d", tc.name, n, err, tc.want)
@@ -380,13 +383,13 @@ func TestSeedSeqCounterForFork_ClearsInheritedForkHistory(t *testing.T) {
 	ctx := context.Background()
 	f.seedTranscript(t)
 	branch := "chat-msg-fork-branch"
-	if err := f.env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(f.env.Repo).CreateChat(ctx, &db.Chat{
 		ID: branch, Title: branch, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.InsertContextWindow(ctx, f.env.Repo.ORM(), &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, ParentContextWindowID: &f.mainCW1, CreatedAt: t0}); err != nil {
@@ -422,7 +425,7 @@ func TestMessageUpdates_AcrossLayers(t *testing.T) {
 	if err := store.UpdateMessageUsage(ctx, o, "m1", ip(42), &cost); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := f.env.Repo.GetMessage(ctx, "m1")
+	got, _ := rowreads.Of(f.env.Repo).GetMessage(ctx, "m1")
 	if got.TokenCount == nil || *got.TokenCount != 42 || got.Cost == nil || *got.Cost != 1.5 || got.Model == nil || *got.Model != "model-m1" {
 		t.Fatalf("after UpdateMessageUsage: %+v", flat(*got))
 	}

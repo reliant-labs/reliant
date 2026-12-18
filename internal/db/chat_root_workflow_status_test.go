@@ -47,7 +47,7 @@ func chatWithRootWorkflow(t *testing.T, repo *Repo, chatID, workflowID string, s
 		UpdatedAt:  time.Now(),
 		LastActive: time.Now(),
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), chat))
 	createTestRootThread(t, repo, chatID)
 	insertTestWorkflow(t, repo, workflowID, chatID, "test-workflow", status)
 }

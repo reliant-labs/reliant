@@ -181,7 +181,7 @@ func (f *fixture) humanRun(workflowName string) string {
 	ctx := context.Background()
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: f.userID, ProjectID: f.projectID, Title: "human run",
 		WorkflowName: &workflowName, WorkflowID: &chatID, State: db.ChatStateIdle,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

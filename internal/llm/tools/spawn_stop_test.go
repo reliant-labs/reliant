@@ -201,7 +201,7 @@ func TestSpawnStop_UnrelatedThread_Rejected(t *testing.T) {
 	parentID, _, _ := seedSpawnRelationship(t, repo, ctx, chatID, db.ThreadStatusRunning)
 	// A second thread in the same chat that parentID did not spawn.
 	otherID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: otherID, ChatID: chatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 	})

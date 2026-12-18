@@ -179,7 +179,7 @@ func TestCallLLMActivity_Idempotency(t *testing.T) {
 		}
 
 		// Verify assistant message was created (is_streaming=true initially)
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -205,7 +205,7 @@ func TestCallLLMActivity_Idempotency(t *testing.T) {
 
 	t.Run("Retry returns same result if message exists", func(t *testing.T) {
 		// Get the assistant message created in first execution (if any)
-		messagesBefore, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messagesBefore, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -223,7 +223,7 @@ func TestCallLLMActivity_Idempotency(t *testing.T) {
 		_ = h.ExecuteActivityWithAttempt(activityInstance.Execute, input, 1, &output)
 
 		// Get messages after retry
-		messagesAfter, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messagesAfter, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -246,7 +246,7 @@ func TestCallLLMActivity_Idempotency(t *testing.T) {
 
 	t.Run("No duplicate messages created", func(t *testing.T) {
 		// Count messages by role
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -373,7 +373,7 @@ func TestCallLLMActivity_CleansUpIncompleteBlocks(t *testing.T) {
 		_ = h.ExecuteActivity(activityInstance.Execute, input, &output)
 
 		// Verify the incomplete message was cleaned up
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -460,7 +460,7 @@ func TestCallLLMActivity_NoOrphanedRecords(t *testing.T) {
 		}
 
 		// Verify message count
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -489,7 +489,7 @@ func TestCallLLMActivity_NoOrphanedRecords(t *testing.T) {
 		// Verify no orphaned content blocks
 		// Each message should have at least one content block if it exists
 		for _, msg := range messages {
-			blocks, err := h.Repo().ListContentBlocks(ctx, msg.ID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msg.ID)
 			require.NoError(t, err)
 			assert.Greater(t, len(blocks), 0,
 				"Message %s (role: %s) should have at least one content block", msg.ID, msg.Role)
@@ -557,7 +557,7 @@ func TestCallLLMActivity_ActivityIDTracking(t *testing.T) {
 		_ = h.ExecuteActivity(activityInstance.Execute, input, &output)
 
 		// Verify assistant message has activity_id
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(threadID),
 		})
 		require.NoError(t, err)
@@ -575,7 +575,7 @@ func TestCallLLMActivity_ActivityIDTracking(t *testing.T) {
 				"Assistant message should have activity_id for idempotency tracking")
 
 			// Verify content blocks also have activity_id
-			blocks, err := h.Repo().ListContentBlocks(ctx, assistantMsg.ID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, assistantMsg.ID)
 			require.NoError(t, err)
 
 			for _, block := range blocks {
@@ -662,7 +662,7 @@ func TestCallLLMActivity_ThreadHandling(t *testing.T) {
 		_ = h.ExecuteActivity(activityInstance.Execute, input, &output)
 
 		// Verify message is created in correct thread
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: ptr.Of(childThreadID),
 		})
 		require.NoError(t, err)

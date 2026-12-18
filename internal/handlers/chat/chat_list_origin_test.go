@@ -51,17 +51,17 @@ func TestChatListSurfacesKeyOnOrigin(t *testing.T) {
 	create := func(id string, origin core.ChatOrigin, archived, adopted bool) {
 		t.Helper()
 		// The title carries the search term, so SearchChats matches every one.
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: "origin-user", Title: "needle " + id, ProjectID: projectID,
 			State: db.ChatStateIdle, Origin: origin, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		if adopted {
-			ok, err := repo.SetChatAdopted(ctx, id, "origin-user", true)
+			ok, err := rowreads.WithRepo(repo).SetChatAdopted(ctx, id, "origin-user", true)
 			require.NoError(t, err)
 			require.True(t, ok)
 		}
 		if archived {
-			require.NoError(t, repo.UpdateChatState(ctx, id, db.ChatStateArchived, "test"))
+			require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, id, db.ChatStateArchived, "test"))
 		}
 	}
 	for name, origin := range origins {

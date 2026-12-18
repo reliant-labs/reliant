@@ -61,7 +61,7 @@ func greenfieldFixture(t *testing.T) (*db.Repo, context.Context, *db.Chat) {
 		UpdatedAt:    now,
 		LastActive:   now,
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 
 	return repo, ctx, chat
 }

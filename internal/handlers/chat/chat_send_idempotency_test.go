@@ -172,7 +172,7 @@ func TestSendMessage_RepeatedWithTheSameIDSavesOnceAndStartsOneRun(t *testing.T)
 
 	// The run the first send started is open, and has not written anything yet.
 	temporal.status = enums.WORKFLOW_EXECUTION_STATUS_RUNNING
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Active()))
 
 	second, err := service.SendMessage(ctx, sendNamed(t, fx.chatID, "ship it", id))
 	require.NoError(t, err, "a repeat is answered, not refused")
@@ -625,7 +625,7 @@ func TestStartChat_RepeatedWithTheSameIDMakesOneChatAndOneRun(t *testing.T) {
 
 	// The first message is the client's id, which is what lets a SendMessage
 	// that races it find it.
-	msg, err := e.repo.GetMessage(e.ctx, id)
+	msg, err := rowreads.Of(e.repo).GetMessage(e.ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, first.Msg.Chat.Id, msg.ChatID)
 }
