@@ -1,0 +1,105 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+#
+# The commits that touched one path, newest first: what an investigation reads
+# to name the commits behind a failing line (with compare's commits of a
+# release, the ones that shipped in it). Needs Contents (read). One page of at
+# most 100; each commit is reduced to its sha, author and the first line of its
+# message, as compare's are.
+id: commit.list
+display_name: List commits
+summary: The commits of a branch or commit's history, optionally only those that touched one path.
+description: >-
+  List the commits reachable from a branch, tag or commit sha (the default
+  branch when omitted), newest first, optionally only those that touched a
+  path and only those in a time range: each as its sha, its author's login and
+  name, its author date and the first line of its message (capped at 300
+  characters). One page of up to limit commits (at most 100); has_more says
+  whether a later page may hold more, read with page.
+keywords: [commits, history, log, blame, path, file, who changed, suspect commit]
+placement: server
+mutates: false
+tool:
+  expose: true
+params:
+  type: object
+  additionalProperties: false
+  required: [owner, repo]
+  properties:
+    owner: { $ref: ../schemas/owner.yaml }
+    repo: { $ref: ../schemas/repo.yaml }
+    sha:
+      type: string
+      pattern: "^[^/]*[^/.][^/]*(/[^/]*[^/.][^/]*)*$"
+      maxLength: 255
+      title: Branch, tag or commit
+      description: The branch, tag or commit sha whose history to list. Defaults to the default branch.
+      examples: ["main", "6dcb09b5b57875f334f61aebed695e2e4193db5e"]
+    path:
+      type: string
+      pattern: "^[^/]*[^/.][^/]*(/[^/]*[^/.][^/]*)*$"
+      maxLength: 4096
+      title: Path
+      description: Only commits that touched this file or directory, from the repository root, with no leading slash.
+      examples: ["internal/orders/service.go"]
+    since:
+      type: string
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$"
+      title: Since
+      description: Only commits authored at or after this time (RFC 3339).
+      examples: ["2026-12-15T00:00:00Z"]
+    until:
+      type: string
+      pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$"
+      title: Until
+      description: Only commits authored before this time (RFC 3339).
+      examples: ["2026-12-16T00:00:00Z"]
+    limit:
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 30
+      title: Commits per page
+      description: How many commits to return, 1 to 100.
+      examples: [30]
+    page:
+      type: integer
+      minimum: 1
+      maximum: 100
+      default: 1
+      title: Page
+      description: Which page of commits, from 1 (the newest).
+      examples: [2]
+    connection: { $ref: ../schemas/connection.yaml }
+request:
+  method: GET
+  path: /repos/{{ params.owner }}/{{ params.repo }}/commits
+  query:
+    per_page: "{{ params.limit }}"
+    page: "{{ params.page }}"
+  query_expr: '{?"sha": params.?sha, ?"path": params.?path, ?"since": params.?since, ?"until": params.?until}'
+  errors: { $ref: ../schemas/github_errors.yaml }
+output:
+  select: >-
+    {"commits": response.map(c, {
+        "sha": c.sha,
+        "author": c.?author.?login.orValue(null),
+        "author_name": c.?commit.?author.?name.orValue(null),
+        "date": c.?commit.?author.?date.orValue(null),
+        "message": cel.bind(line, c.?commit.?message.orValue("").split("\n")[0].trim(),
+                            line.size() > 300 ? line.substring(0, 300) : line)}),
+     "has_more": double(size(response)) >= double(params.limit)}
+  schema:
+    type: object
+    properties:
+      commits:
+        type: array
+        description: One page of commits, newest first.
+        items:
+          type: object
+          properties:
+            sha: { type: string }
+            author: { type: [string, "null"], description: "The author's login; null when the commit's email matches no GitHub account." }
+            author_name: { type: [string, "null"], description: The name in the commit's author field. }
+            date: { type: [string, "null"], description: The commit's author date. }
+            message: { type: string, description: "The message's first line, at most 300 characters." }
+      has_more: { type: boolean, description: Whether a later page may hold more commits. }

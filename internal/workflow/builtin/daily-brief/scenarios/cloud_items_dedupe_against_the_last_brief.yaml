@@ -1,0 +1,85 @@
+name: cloud_items_dedupe_against_the_last_brief
+description: >-
+  Yesterday's brief showed one error and one alert (its routine note). Today the error is still new and the
+  alert still firing since the same time: both are carried ("still open since"), not news. An error first seen
+  after yesterday's brief is new; one first seen before it that no brief showed is old news and left out; one the
+  person dismissed stays hidden while it is unchanged. "New" starts at yesterday's brief, not the schedule.
+trigger:
+  name: daily
+  payload:
+    scheduled_for: "2026-12-16T08:00:00Z"
+    fired_at: "2026-12-16T08:00:02Z"
+    trigger_name: daily
+    manual: false
+inputs:
+  sections: [cloud]
+  synthesis: false
+events:
+  - node: memory_prepare
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data:
+        batch_id: ""
+        threads: []
+        review: {due: false}
+        routine:
+          - {id: f1, kind: preference, subject: "Daily brief: dismiss error:iss_dismissed", body: "new", tags: ["brief:dismiss", "brief-item:error:iss_dismissed"], expires_at: "2027-01-14T09:00:00Z", created_at: "2026-12-15T09:00:00Z"}
+          - {id: f2, kind: note, subject: "Daily brief 2026-12-15", body: "shown: error:iss_carried@new@2026-12-14; alert:a1@firing-202612150700@2026-12-15\nheadline: An error in prod", tags: ["brief:daily", "brief-date:2026-12-15"], expires_at: "2026-12-29T08:00:00Z", created_at: "2026-12-15T06:30:00Z"}
+  - node: cloud_envs
+    output:
+      uses: reliant_cloud/environment.list@1
+      is_error: false
+      data:
+        environments: [{id: env-prod, name: prod, project: shop}]
+  - node: cloud_issues
+    output:
+      uses: reliant_cloud/issue.list@1
+      is_error: false
+      data:
+        issues:
+          - {id: iss_carried, envId: env-prod, service: api, title: "pq: deadlock detected", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-14T09:00:00Z", events: "12", affected: "4", affectedUnit: users}
+          - {id: iss_fresh, envId: env-prod, service: api, title: "EOF reading the upload", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-15T20:00:00Z", events: "3", affected: "2", affectedUnit: users}
+          - {id: iss_stale, envId: env-prod, service: api, title: "an old one nobody saw", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-13T09:00:00Z", events: "1", affected: "1", affectedUnit: users}
+          - {id: iss_dismissed, envId: env-prod, service: api, title: "a dismissed one", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-15T21:00:00Z", events: "2", affected: "1", affectedUnit: users}
+  - node: cloud_alerts
+    output:
+      uses: reliant_cloud/alert.list@1
+      is_error: false
+      data:
+        alerts:
+          - {envId: env-prod, rule: HighLatency, fingerprint: a1, labels: {severity: warning}, state: firing, firingAt: "2026-12-15T07:00:00Z"}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: []}}
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: []}}
+  - node: cloud_env.day
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: cloud_env.week
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: code.issue
+    output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: {}, frames: [], first_release: null}}
+  - node: code.issue
+    output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: {}, frames: [], first_release: null}}
+  - node: code.issue
+    output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: {}, frames: [], first_release: null}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {daily_note_id: m-note}}
+expect:
+  outcome: completed
+  completed: [memory, lists, code, facts, save_brief, memory_note]
+  node_outputs:
+    memory: {status: ok, since: "2026-12-15T06:30:00Z"}
+    facts: {hidden: {snoozed: 0, dismissed: 1}}
+    order: {keys: ["error:iss_carried", "error:iss_fresh", "alert:a1"]}
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "1. 🐞 pq: deadlock detected · prod · api · new · 12 event(s), 4 users · reply `investigate 1` · still open since 2026-12-14"
+        - "2. 🐞 EOF reading the upload · prod · api · new · 3 event(s), 2 users · reply `investigate 2`"
+        - "HighLatency is firing · prod · since 2026-12-15 07:00 · warning · reply `investigate 3` · still open since 2026-12-15"
+        - "Since the last brief: 2 still open · 1 dismissed"
+      content_not_contains: ["an old one nobody saw", "a dismissed one", "changed since the last brief"]
