@@ -981,17 +981,25 @@ func (x *Memory) GetSources() []*MemorySource {
 }
 
 // MemoryEpisode is one past thread's digest; exactly as visible as its chat.
+// chat_id and thread_id open the chat it summarises.
 type MemoryEpisode struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
-	ThreadId      string                 `protobuf:"bytes,3,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
-	Namespace     string                 `protobuf:"bytes,4,opt,name=namespace,proto3" json:"namespace,omitempty"`
-	Title         string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	Summary       string                 `protobuf:"bytes,6,opt,name=summary,proto3" json:"summary,omitempty"`
-	Outcome       string                 `protobuf:"bytes,7,opt,name=outcome,proto3" json:"outcome,omitempty"`
-	StartedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ChatId    string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	ThreadId  string                 `protobuf:"bytes,3,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"`
+	Namespace string                 `protobuf:"bytes,4,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Title     string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Summary   string                 `protobuf:"bytes,6,opt,name=summary,proto3" json:"summary,omitempty"`
+	Outcome   string                 `protobuf:"bytes,7,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	StartedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	EndedAt   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	// What the thread set out to do; empty for a digest written before it was
+	// recorded.
+	Goal string `protobuf:"bytes,10,opt,name=goal,proto3" json:"goal,omitempty"`
+	// What it left unfinished or undecided.
+	OpenEnds []string `protobuf:"bytes,11,rep,name=open_ends,json=openEnds,proto3" json:"open_ends,omitempty"`
+	// What it touched: files, pull requests, deploys, issues.
+	Refs          []*MemoryEpisodeRef `protobuf:"bytes,12,rep,name=refs,proto3" json:"refs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1089,6 +1097,82 @@ func (x *MemoryEpisode) GetEndedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *MemoryEpisode) GetGoal() string {
+	if x != nil {
+		return x.Goal
+	}
+	return ""
+}
+
+func (x *MemoryEpisode) GetOpenEnds() []string {
+	if x != nil {
+		return x.OpenEnds
+	}
+	return nil
+}
+
+func (x *MemoryEpisode) GetRefs() []*MemoryEpisodeRef {
+	if x != nil {
+		return x.Refs
+	}
+	return nil
+}
+
+// MemoryEpisodeRef is one thing a past thread touched.
+type MemoryEpisodeRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// file, pr, deploy, issue, url or other.
+	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	// A path, a URL, or an environment for a deploy.
+	Ref           string `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MemoryEpisodeRef) Reset() {
+	*x = MemoryEpisodeRef{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MemoryEpisodeRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MemoryEpisodeRef) ProtoMessage() {}
+
+func (x *MemoryEpisodeRef) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MemoryEpisodeRef.ProtoReflect.Descriptor instead.
+func (*MemoryEpisodeRef) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *MemoryEpisodeRef) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *MemoryEpisodeRef) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
 type RecallMemoriesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The search; words are OR'ed. Empty lists the best-ranked facts.
@@ -1117,7 +1201,7 @@ type RecallMemoriesRequest struct {
 
 func (x *RecallMemoriesRequest) Reset() {
 	*x = RecallMemoriesRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[4]
+	mi := &file_reliant_v1_memory_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1129,7 +1213,7 @@ func (x *RecallMemoriesRequest) String() string {
 func (*RecallMemoriesRequest) ProtoMessage() {}
 
 func (x *RecallMemoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[4]
+	mi := &file_reliant_v1_memory_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1142,7 +1226,7 @@ func (x *RecallMemoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallMemoriesRequest.ProtoReflect.Descriptor instead.
 func (*RecallMemoriesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RecallMemoriesRequest) GetQuery() string {
@@ -1225,7 +1309,7 @@ type RecallMemoriesResponse struct {
 
 func (x *RecallMemoriesResponse) Reset() {
 	*x = RecallMemoriesResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[5]
+	mi := &file_reliant_v1_memory_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1237,7 +1321,7 @@ func (x *RecallMemoriesResponse) String() string {
 func (*RecallMemoriesResponse) ProtoMessage() {}
 
 func (x *RecallMemoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[5]
+	mi := &file_reliant_v1_memory_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1250,7 +1334,7 @@ func (x *RecallMemoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallMemoriesResponse.ProtoReflect.Descriptor instead.
 func (*RecallMemoriesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RecallMemoriesResponse) GetMemories() []*Memory {
@@ -1301,7 +1385,7 @@ type RememberMemoryRequest struct {
 
 func (x *RememberMemoryRequest) Reset() {
 	*x = RememberMemoryRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[6]
+	mi := &file_reliant_v1_memory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1313,7 +1397,7 @@ func (x *RememberMemoryRequest) String() string {
 func (*RememberMemoryRequest) ProtoMessage() {}
 
 func (x *RememberMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[6]
+	mi := &file_reliant_v1_memory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1326,7 +1410,7 @@ func (x *RememberMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RememberMemoryRequest.ProtoReflect.Descriptor instead.
 func (*RememberMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RememberMemoryRequest) GetSubject() string {
@@ -1457,7 +1541,7 @@ type RememberMemoryResponse struct {
 
 func (x *RememberMemoryResponse) Reset() {
 	*x = RememberMemoryResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[7]
+	mi := &file_reliant_v1_memory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1469,7 +1553,7 @@ func (x *RememberMemoryResponse) String() string {
 func (*RememberMemoryResponse) ProtoMessage() {}
 
 func (x *RememberMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[7]
+	mi := &file_reliant_v1_memory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1482,7 +1566,7 @@ func (x *RememberMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RememberMemoryResponse.ProtoReflect.Descriptor instead.
 func (*RememberMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RememberMemoryResponse) GetMemory() *Memory {
@@ -1511,7 +1595,7 @@ type ReviseMemoryRequest struct {
 
 func (x *ReviseMemoryRequest) Reset() {
 	*x = ReviseMemoryRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[8]
+	mi := &file_reliant_v1_memory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1523,7 +1607,7 @@ func (x *ReviseMemoryRequest) String() string {
 func (*ReviseMemoryRequest) ProtoMessage() {}
 
 func (x *ReviseMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[8]
+	mi := &file_reliant_v1_memory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1536,7 +1620,7 @@ func (x *ReviseMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviseMemoryRequest.ProtoReflect.Descriptor instead.
 func (*ReviseMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReviseMemoryRequest) GetId() string {
@@ -1605,7 +1689,7 @@ type ReviseMemoryResponse struct {
 
 func (x *ReviseMemoryResponse) Reset() {
 	*x = ReviseMemoryResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[9]
+	mi := &file_reliant_v1_memory_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1617,7 +1701,7 @@ func (x *ReviseMemoryResponse) String() string {
 func (*ReviseMemoryResponse) ProtoMessage() {}
 
 func (x *ReviseMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[9]
+	mi := &file_reliant_v1_memory_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1630,7 +1714,7 @@ func (x *ReviseMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReviseMemoryResponse.ProtoReflect.Descriptor instead.
 func (*ReviseMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ReviseMemoryResponse) GetMemory() *Memory {
@@ -1664,7 +1748,7 @@ type ListMemoriesRequest struct {
 
 func (x *ListMemoriesRequest) Reset() {
 	*x = ListMemoriesRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[10]
+	mi := &file_reliant_v1_memory_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1676,7 +1760,7 @@ func (x *ListMemoriesRequest) String() string {
 func (*ListMemoriesRequest) ProtoMessage() {}
 
 func (x *ListMemoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[10]
+	mi := &file_reliant_v1_memory_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1689,7 +1773,7 @@ func (x *ListMemoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoriesRequest.ProtoReflect.Descriptor instead.
 func (*ListMemoriesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListMemoriesRequest) GetChatId() string {
@@ -1766,7 +1850,7 @@ type ListMemoriesResponse struct {
 
 func (x *ListMemoriesResponse) Reset() {
 	*x = ListMemoriesResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[11]
+	mi := &file_reliant_v1_memory_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1778,7 +1862,7 @@ func (x *ListMemoriesResponse) String() string {
 func (*ListMemoriesResponse) ProtoMessage() {}
 
 func (x *ListMemoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[11]
+	mi := &file_reliant_v1_memory_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1791,7 +1875,7 @@ func (x *ListMemoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoriesResponse.ProtoReflect.Descriptor instead.
 func (*ListMemoriesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListMemoriesResponse) GetMemories() []*Memory {
@@ -1825,7 +1909,7 @@ type MemoryReviewItem struct {
 
 func (x *MemoryReviewItem) Reset() {
 	*x = MemoryReviewItem{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[12]
+	mi := &file_reliant_v1_memory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1837,7 +1921,7 @@ func (x *MemoryReviewItem) String() string {
 func (*MemoryReviewItem) ProtoMessage() {}
 
 func (x *MemoryReviewItem) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[12]
+	mi := &file_reliant_v1_memory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1850,7 +1934,7 @@ func (x *MemoryReviewItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemoryReviewItem.ProtoReflect.Descriptor instead.
 func (*MemoryReviewItem) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MemoryReviewItem) GetKey() string {
@@ -1900,7 +1984,7 @@ type MemoryReviewTotal struct {
 
 func (x *MemoryReviewTotal) Reset() {
 	*x = MemoryReviewTotal{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[13]
+	mi := &file_reliant_v1_memory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1912,7 +1996,7 @@ func (x *MemoryReviewTotal) String() string {
 func (*MemoryReviewTotal) ProtoMessage() {}
 
 func (x *MemoryReviewTotal) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[13]
+	mi := &file_reliant_v1_memory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1925,7 +2009,7 @@ func (x *MemoryReviewTotal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemoryReviewTotal.ProtoReflect.Descriptor instead.
 func (*MemoryReviewTotal) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MemoryReviewTotal) GetKind() MemoryReviewKind {
@@ -1956,7 +2040,7 @@ type ListReviewCandidatesRequest struct {
 
 func (x *ListReviewCandidatesRequest) Reset() {
 	*x = ListReviewCandidatesRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[14]
+	mi := &file_reliant_v1_memory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1968,7 +2052,7 @@ func (x *ListReviewCandidatesRequest) String() string {
 func (*ListReviewCandidatesRequest) ProtoMessage() {}
 
 func (x *ListReviewCandidatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[14]
+	mi := &file_reliant_v1_memory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1981,7 +2065,7 @@ func (x *ListReviewCandidatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewCandidatesRequest.ProtoReflect.Descriptor instead.
 func (*ListReviewCandidatesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListReviewCandidatesRequest) GetLocalDate() string {
@@ -2020,7 +2104,7 @@ type ListReviewCandidatesResponse struct {
 
 func (x *ListReviewCandidatesResponse) Reset() {
 	*x = ListReviewCandidatesResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[15]
+	mi := &file_reliant_v1_memory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2032,7 +2116,7 @@ func (x *ListReviewCandidatesResponse) String() string {
 func (*ListReviewCandidatesResponse) ProtoMessage() {}
 
 func (x *ListReviewCandidatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[15]
+	mi := &file_reliant_v1_memory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2045,7 +2129,7 @@ func (x *ListReviewCandidatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReviewCandidatesResponse.ProtoReflect.Descriptor instead.
 func (*ListReviewCandidatesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListReviewCandidatesResponse) GetDue() bool {
@@ -2099,7 +2183,7 @@ type ResolveReviewRequest struct {
 
 func (x *ResolveReviewRequest) Reset() {
 	*x = ResolveReviewRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[16]
+	mi := &file_reliant_v1_memory_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2111,7 +2195,7 @@ func (x *ResolveReviewRequest) String() string {
 func (*ResolveReviewRequest) ProtoMessage() {}
 
 func (x *ResolveReviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[16]
+	mi := &file_reliant_v1_memory_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2124,7 +2208,7 @@ func (x *ResolveReviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveReviewRequest.ProtoReflect.Descriptor instead.
 func (*ResolveReviewRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ResolveReviewRequest) GetItemKey() string {
@@ -2174,7 +2258,7 @@ type ResolveReviewResponse struct {
 
 func (x *ResolveReviewResponse) Reset() {
 	*x = ResolveReviewResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[17]
+	mi := &file_reliant_v1_memory_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2186,7 +2270,7 @@ func (x *ResolveReviewResponse) String() string {
 func (*ResolveReviewResponse) ProtoMessage() {}
 
 func (x *ResolveReviewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[17]
+	mi := &file_reliant_v1_memory_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2199,7 +2283,7 @@ func (x *ResolveReviewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveReviewResponse.ProtoReflect.Descriptor instead.
 func (*ResolveReviewResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ResolveReviewResponse) GetFacts() []*Memory {
@@ -2226,7 +2310,7 @@ type MarkReviewShownRequest struct {
 
 func (x *MarkReviewShownRequest) Reset() {
 	*x = MarkReviewShownRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[18]
+	mi := &file_reliant_v1_memory_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2238,7 +2322,7 @@ func (x *MarkReviewShownRequest) String() string {
 func (*MarkReviewShownRequest) ProtoMessage() {}
 
 func (x *MarkReviewShownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[18]
+	mi := &file_reliant_v1_memory_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2251,7 +2335,7 @@ func (x *MarkReviewShownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReviewShownRequest.ProtoReflect.Descriptor instead.
 func (*MarkReviewShownRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *MarkReviewShownRequest) GetLocalDate() string {
@@ -2269,7 +2353,7 @@ type MarkReviewShownResponse struct {
 
 func (x *MarkReviewShownResponse) Reset() {
 	*x = MarkReviewShownResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[19]
+	mi := &file_reliant_v1_memory_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2281,7 +2365,7 @@ func (x *MarkReviewShownResponse) String() string {
 func (*MarkReviewShownResponse) ProtoMessage() {}
 
 func (x *MarkReviewShownResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[19]
+	mi := &file_reliant_v1_memory_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2294,7 +2378,7 @@ func (x *MarkReviewShownResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReviewShownResponse.ProtoReflect.Descriptor instead.
 func (*MarkReviewShownResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{20}
 }
 
 type GetMemoryRequest struct {
@@ -2306,7 +2390,7 @@ type GetMemoryRequest struct {
 
 func (x *GetMemoryRequest) Reset() {
 	*x = GetMemoryRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[20]
+	mi := &file_reliant_v1_memory_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2318,7 +2402,7 @@ func (x *GetMemoryRequest) String() string {
 func (*GetMemoryRequest) ProtoMessage() {}
 
 func (x *GetMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[20]
+	mi := &file_reliant_v1_memory_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2331,7 +2415,7 @@ func (x *GetMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemoryRequest.ProtoReflect.Descriptor instead.
 func (*GetMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetMemoryRequest) GetId() string {
@@ -2353,7 +2437,7 @@ type GetMemoryResponse struct {
 
 func (x *GetMemoryResponse) Reset() {
 	*x = GetMemoryResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[21]
+	mi := &file_reliant_v1_memory_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2365,7 +2449,7 @@ func (x *GetMemoryResponse) String() string {
 func (*GetMemoryResponse) ProtoMessage() {}
 
 func (x *GetMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[21]
+	mi := &file_reliant_v1_memory_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2378,7 +2462,7 @@ func (x *GetMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemoryResponse.ProtoReflect.Descriptor instead.
 func (*GetMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetMemoryResponse) GetMemory() *Memory {
@@ -2404,7 +2488,7 @@ type DeleteMemoryRequest struct {
 
 func (x *DeleteMemoryRequest) Reset() {
 	*x = DeleteMemoryRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[22]
+	mi := &file_reliant_v1_memory_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2416,7 +2500,7 @@ func (x *DeleteMemoryRequest) String() string {
 func (*DeleteMemoryRequest) ProtoMessage() {}
 
 func (x *DeleteMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[22]
+	mi := &file_reliant_v1_memory_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2429,7 +2513,7 @@ func (x *DeleteMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemoryRequest.ProtoReflect.Descriptor instead.
 func (*DeleteMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DeleteMemoryRequest) GetId() string {
@@ -2449,7 +2533,7 @@ type DeleteMemoryResponse struct {
 
 func (x *DeleteMemoryResponse) Reset() {
 	*x = DeleteMemoryResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[23]
+	mi := &file_reliant_v1_memory_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2461,7 +2545,7 @@ func (x *DeleteMemoryResponse) String() string {
 func (*DeleteMemoryResponse) ProtoMessage() {}
 
 func (x *DeleteMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[23]
+	mi := &file_reliant_v1_memory_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2474,7 +2558,7 @@ func (x *DeleteMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemoryResponse.ProtoReflect.Descriptor instead.
 func (*DeleteMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DeleteMemoryResponse) GetDeleted() int32 {
@@ -2493,7 +2577,7 @@ type ForgetChatMemoriesRequest struct {
 
 func (x *ForgetChatMemoriesRequest) Reset() {
 	*x = ForgetChatMemoriesRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[24]
+	mi := &file_reliant_v1_memory_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2505,7 +2589,7 @@ func (x *ForgetChatMemoriesRequest) String() string {
 func (*ForgetChatMemoriesRequest) ProtoMessage() {}
 
 func (x *ForgetChatMemoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[24]
+	mi := &file_reliant_v1_memory_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2518,7 +2602,7 @@ func (x *ForgetChatMemoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetChatMemoriesRequest.ProtoReflect.Descriptor instead.
 func (*ForgetChatMemoriesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ForgetChatMemoriesRequest) GetChatId() string {
@@ -2541,7 +2625,7 @@ type ForgetChatMemoriesResponse struct {
 
 func (x *ForgetChatMemoriesResponse) Reset() {
 	*x = ForgetChatMemoriesResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[25]
+	mi := &file_reliant_v1_memory_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2553,7 +2637,7 @@ func (x *ForgetChatMemoriesResponse) String() string {
 func (*ForgetChatMemoriesResponse) ProtoMessage() {}
 
 func (x *ForgetChatMemoriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[25]
+	mi := &file_reliant_v1_memory_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2566,7 +2650,7 @@ func (x *ForgetChatMemoriesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetChatMemoriesResponse.ProtoReflect.Descriptor instead.
 func (*ForgetChatMemoriesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ForgetChatMemoriesResponse) GetRetiredIds() []string {
@@ -2599,7 +2683,7 @@ type MemoryNamespace struct {
 
 func (x *MemoryNamespace) Reset() {
 	*x = MemoryNamespace{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[26]
+	mi := &file_reliant_v1_memory_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2611,7 +2695,7 @@ func (x *MemoryNamespace) String() string {
 func (*MemoryNamespace) ProtoMessage() {}
 
 func (x *MemoryNamespace) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[26]
+	mi := &file_reliant_v1_memory_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2624,7 +2708,7 @@ func (x *MemoryNamespace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemoryNamespace.ProtoReflect.Descriptor instead.
 func (*MemoryNamespace) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *MemoryNamespace) GetName() string {
@@ -2670,7 +2754,7 @@ type ListMemoryNamespacesRequest struct {
 
 func (x *ListMemoryNamespacesRequest) Reset() {
 	*x = ListMemoryNamespacesRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[27]
+	mi := &file_reliant_v1_memory_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2682,7 +2766,7 @@ func (x *ListMemoryNamespacesRequest) String() string {
 func (*ListMemoryNamespacesRequest) ProtoMessage() {}
 
 func (x *ListMemoryNamespacesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[27]
+	mi := &file_reliant_v1_memory_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2695,7 +2779,7 @@ func (x *ListMemoryNamespacesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoryNamespacesRequest.ProtoReflect.Descriptor instead.
 func (*ListMemoryNamespacesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{28}
 }
 
 type ListMemoryNamespacesResponse struct {
@@ -2708,7 +2792,7 @@ type ListMemoryNamespacesResponse struct {
 
 func (x *ListMemoryNamespacesResponse) Reset() {
 	*x = ListMemoryNamespacesResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[28]
+	mi := &file_reliant_v1_memory_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2720,7 +2804,7 @@ func (x *ListMemoryNamespacesResponse) String() string {
 func (*ListMemoryNamespacesResponse) ProtoMessage() {}
 
 func (x *ListMemoryNamespacesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[28]
+	mi := &file_reliant_v1_memory_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2733,7 +2817,7 @@ func (x *ListMemoryNamespacesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoryNamespacesResponse.ProtoReflect.Descriptor instead.
 func (*ListMemoryNamespacesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListMemoryNamespacesResponse) GetNamespaces() []*MemoryNamespace {
@@ -2760,7 +2844,7 @@ type MemorySettings struct {
 
 func (x *MemorySettings) Reset() {
 	*x = MemorySettings{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[29]
+	mi := &file_reliant_v1_memory_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2772,7 +2856,7 @@ func (x *MemorySettings) String() string {
 func (*MemorySettings) ProtoMessage() {}
 
 func (x *MemorySettings) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[29]
+	mi := &file_reliant_v1_memory_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2785,7 +2869,7 @@ func (x *MemorySettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemorySettings.ProtoReflect.Descriptor instead.
 func (*MemorySettings) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *MemorySettings) GetMode() MemoryMode {
@@ -2831,7 +2915,7 @@ type GetMemorySettingsRequest struct {
 
 func (x *GetMemorySettingsRequest) Reset() {
 	*x = GetMemorySettingsRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[30]
+	mi := &file_reliant_v1_memory_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2843,7 +2927,7 @@ func (x *GetMemorySettingsRequest) String() string {
 func (*GetMemorySettingsRequest) ProtoMessage() {}
 
 func (x *GetMemorySettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[30]
+	mi := &file_reliant_v1_memory_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2856,7 +2940,7 @@ func (x *GetMemorySettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemorySettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetMemorySettingsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{31}
 }
 
 type GetMemorySettingsResponse struct {
@@ -2868,7 +2952,7 @@ type GetMemorySettingsResponse struct {
 
 func (x *GetMemorySettingsResponse) Reset() {
 	*x = GetMemorySettingsResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[31]
+	mi := &file_reliant_v1_memory_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2880,7 +2964,7 @@ func (x *GetMemorySettingsResponse) String() string {
 func (*GetMemorySettingsResponse) ProtoMessage() {}
 
 func (x *GetMemorySettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[31]
+	mi := &file_reliant_v1_memory_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2893,7 +2977,7 @@ func (x *GetMemorySettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMemorySettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetMemorySettingsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetMemorySettingsResponse) GetSettings() *MemorySettings {
@@ -2916,7 +3000,7 @@ type UpdateMemorySettingsRequest struct {
 
 func (x *UpdateMemorySettingsRequest) Reset() {
 	*x = UpdateMemorySettingsRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[32]
+	mi := &file_reliant_v1_memory_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2928,7 +3012,7 @@ func (x *UpdateMemorySettingsRequest) String() string {
 func (*UpdateMemorySettingsRequest) ProtoMessage() {}
 
 func (x *UpdateMemorySettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[32]
+	mi := &file_reliant_v1_memory_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2941,7 +3025,7 @@ func (x *UpdateMemorySettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemorySettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMemorySettingsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UpdateMemorySettingsRequest) GetMode() MemoryMode {
@@ -2988,7 +3072,7 @@ type UpdateMemorySettingsResponse struct {
 
 func (x *UpdateMemorySettingsResponse) Reset() {
 	*x = UpdateMemorySettingsResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[33]
+	mi := &file_reliant_v1_memory_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3000,7 +3084,7 @@ func (x *UpdateMemorySettingsResponse) String() string {
 func (*UpdateMemorySettingsResponse) ProtoMessage() {}
 
 func (x *UpdateMemorySettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[33]
+	mi := &file_reliant_v1_memory_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3013,7 +3097,7 @@ func (x *UpdateMemorySettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemorySettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMemorySettingsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *UpdateMemorySettingsResponse) GetSettings() *MemorySettings {
@@ -3042,7 +3126,7 @@ type OrgMemorySettings struct {
 
 func (x *OrgMemorySettings) Reset() {
 	*x = OrgMemorySettings{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[34]
+	mi := &file_reliant_v1_memory_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3054,7 +3138,7 @@ func (x *OrgMemorySettings) String() string {
 func (*OrgMemorySettings) ProtoMessage() {}
 
 func (x *OrgMemorySettings) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[34]
+	mi := &file_reliant_v1_memory_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3067,7 +3151,7 @@ func (x *OrgMemorySettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgMemorySettings.ProtoReflect.Descriptor instead.
 func (*OrgMemorySettings) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *OrgMemorySettings) GetOrgId() string {
@@ -3114,7 +3198,7 @@ type GetOrgMemorySettingsRequest struct {
 
 func (x *GetOrgMemorySettingsRequest) Reset() {
 	*x = GetOrgMemorySettingsRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[35]
+	mi := &file_reliant_v1_memory_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3126,7 +3210,7 @@ func (x *GetOrgMemorySettingsRequest) String() string {
 func (*GetOrgMemorySettingsRequest) ProtoMessage() {}
 
 func (x *GetOrgMemorySettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[35]
+	mi := &file_reliant_v1_memory_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3139,7 +3223,7 @@ func (x *GetOrgMemorySettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgMemorySettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetOrgMemorySettingsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetOrgMemorySettingsRequest) GetOrgId() string {
@@ -3158,7 +3242,7 @@ type GetOrgMemorySettingsResponse struct {
 
 func (x *GetOrgMemorySettingsResponse) Reset() {
 	*x = GetOrgMemorySettingsResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[36]
+	mi := &file_reliant_v1_memory_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3170,7 +3254,7 @@ func (x *GetOrgMemorySettingsResponse) String() string {
 func (*GetOrgMemorySettingsResponse) ProtoMessage() {}
 
 func (x *GetOrgMemorySettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[36]
+	mi := &file_reliant_v1_memory_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3183,7 +3267,7 @@ func (x *GetOrgMemorySettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrgMemorySettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetOrgMemorySettingsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetOrgMemorySettingsResponse) GetSettings() *OrgMemorySettings {
@@ -3203,7 +3287,7 @@ type UpdateOrgMemorySettingsRequest struct {
 
 func (x *UpdateOrgMemorySettingsRequest) Reset() {
 	*x = UpdateOrgMemorySettingsRequest{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[37]
+	mi := &file_reliant_v1_memory_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3215,7 +3299,7 @@ func (x *UpdateOrgMemorySettingsRequest) String() string {
 func (*UpdateOrgMemorySettingsRequest) ProtoMessage() {}
 
 func (x *UpdateOrgMemorySettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[37]
+	mi := &file_reliant_v1_memory_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3228,7 +3312,7 @@ func (x *UpdateOrgMemorySettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrgMemorySettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOrgMemorySettingsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *UpdateOrgMemorySettingsRequest) GetOrgId() string {
@@ -3254,7 +3338,7 @@ type UpdateOrgMemorySettingsResponse struct {
 
 func (x *UpdateOrgMemorySettingsResponse) Reset() {
 	*x = UpdateOrgMemorySettingsResponse{}
-	mi := &file_reliant_v1_memory_proto_msgTypes[38]
+	mi := &file_reliant_v1_memory_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3266,7 +3350,7 @@ func (x *UpdateOrgMemorySettingsResponse) String() string {
 func (*UpdateOrgMemorySettingsResponse) ProtoMessage() {}
 
 func (x *UpdateOrgMemorySettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_memory_proto_msgTypes[38]
+	mi := &file_reliant_v1_memory_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3279,7 +3363,7 @@ func (x *UpdateOrgMemorySettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrgMemorySettingsResponse.ProtoReflect.Descriptor instead.
 func (*UpdateOrgMemorySettingsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UpdateOrgMemorySettingsResponse) GetSettings() *OrgMemorySettings {
@@ -3356,7 +3440,7 @@ const file_reliant_v1_memory_proto_rawDesc = "" +
 	"\x10last_verified_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampR\x0elastVerifiedAt\x12D\n" +
 	"\x10last_reviewed_at\x18\x1d \x01(\v2\x1a.google.protobuf.TimestampR\x0elastReviewedAt\x128\n" +
 	"\tcitations\x18\x1e \x03(\v2\x1a.reliant.v1.MemoryCitationR\tcitations\x122\n" +
-	"\asources\x18\x1f \x03(\v2\x18.reliant.v1.MemorySourceR\asources\"\xaf\x02\n" +
+	"\asources\x18\x1f \x03(\v2\x18.reliant.v1.MemorySourceR\asources\"\x92\x03\n" +
 	"\rMemoryEpisode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12\x1b\n" +
@@ -3367,7 +3451,14 @@ const file_reliant_v1_memory_proto_rawDesc = "" +
 	"\aoutcome\x18\a \x01(\tR\aoutcome\x129\n" +
 	"\n" +
 	"started_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
-	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\x93\x03\n" +
+	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x12\n" +
+	"\x04goal\x18\n" +
+	" \x01(\tR\x04goal\x12\x1b\n" +
+	"\topen_ends\x18\v \x03(\tR\bopenEnds\x120\n" +
+	"\x04refs\x18\f \x03(\v2\x1c.reliant.v1.MemoryEpisodeRefR\x04refs\"8\n" +
+	"\x10MemoryEpisodeRef\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03ref\x18\x02 \x01(\tR\x03ref\"\x93\x03\n" +
 	"\x15RecallMemoriesRequest\x12\x1e\n" +
 	"\x05query\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\xe8\aR\x05query\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12\x1b\n" +
@@ -3645,7 +3736,7 @@ func file_reliant_v1_memory_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_memory_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_reliant_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_reliant_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_reliant_v1_memory_proto_goTypes = []any{
 	(MemoryScope)(0),                        // 0: reliant.v1.MemoryScope
 	(MemoryKind)(0),                         // 1: reliant.v1.MemoryKind
@@ -3659,137 +3750,139 @@ var file_reliant_v1_memory_proto_goTypes = []any{
 	(*MemorySource)(nil),                    // 9: reliant.v1.MemorySource
 	(*Memory)(nil),                          // 10: reliant.v1.Memory
 	(*MemoryEpisode)(nil),                   // 11: reliant.v1.MemoryEpisode
-	(*RecallMemoriesRequest)(nil),           // 12: reliant.v1.RecallMemoriesRequest
-	(*RecallMemoriesResponse)(nil),          // 13: reliant.v1.RecallMemoriesResponse
-	(*RememberMemoryRequest)(nil),           // 14: reliant.v1.RememberMemoryRequest
-	(*RememberMemoryResponse)(nil),          // 15: reliant.v1.RememberMemoryResponse
-	(*ReviseMemoryRequest)(nil),             // 16: reliant.v1.ReviseMemoryRequest
-	(*ReviseMemoryResponse)(nil),            // 17: reliant.v1.ReviseMemoryResponse
-	(*ListMemoriesRequest)(nil),             // 18: reliant.v1.ListMemoriesRequest
-	(*ListMemoriesResponse)(nil),            // 19: reliant.v1.ListMemoriesResponse
-	(*MemoryReviewItem)(nil),                // 20: reliant.v1.MemoryReviewItem
-	(*MemoryReviewTotal)(nil),               // 21: reliant.v1.MemoryReviewTotal
-	(*ListReviewCandidatesRequest)(nil),     // 22: reliant.v1.ListReviewCandidatesRequest
-	(*ListReviewCandidatesResponse)(nil),    // 23: reliant.v1.ListReviewCandidatesResponse
-	(*ResolveReviewRequest)(nil),            // 24: reliant.v1.ResolveReviewRequest
-	(*ResolveReviewResponse)(nil),           // 25: reliant.v1.ResolveReviewResponse
-	(*MarkReviewShownRequest)(nil),          // 26: reliant.v1.MarkReviewShownRequest
-	(*MarkReviewShownResponse)(nil),         // 27: reliant.v1.MarkReviewShownResponse
-	(*GetMemoryRequest)(nil),                // 28: reliant.v1.GetMemoryRequest
-	(*GetMemoryResponse)(nil),               // 29: reliant.v1.GetMemoryResponse
-	(*DeleteMemoryRequest)(nil),             // 30: reliant.v1.DeleteMemoryRequest
-	(*DeleteMemoryResponse)(nil),            // 31: reliant.v1.DeleteMemoryResponse
-	(*ForgetChatMemoriesRequest)(nil),       // 32: reliant.v1.ForgetChatMemoriesRequest
-	(*ForgetChatMemoriesResponse)(nil),      // 33: reliant.v1.ForgetChatMemoriesResponse
-	(*MemoryNamespace)(nil),                 // 34: reliant.v1.MemoryNamespace
-	(*ListMemoryNamespacesRequest)(nil),     // 35: reliant.v1.ListMemoryNamespacesRequest
-	(*ListMemoryNamespacesResponse)(nil),    // 36: reliant.v1.ListMemoryNamespacesResponse
-	(*MemorySettings)(nil),                  // 37: reliant.v1.MemorySettings
-	(*GetMemorySettingsRequest)(nil),        // 38: reliant.v1.GetMemorySettingsRequest
-	(*GetMemorySettingsResponse)(nil),       // 39: reliant.v1.GetMemorySettingsResponse
-	(*UpdateMemorySettingsRequest)(nil),     // 40: reliant.v1.UpdateMemorySettingsRequest
-	(*UpdateMemorySettingsResponse)(nil),    // 41: reliant.v1.UpdateMemorySettingsResponse
-	(*OrgMemorySettings)(nil),               // 42: reliant.v1.OrgMemorySettings
-	(*GetOrgMemorySettingsRequest)(nil),     // 43: reliant.v1.GetOrgMemorySettingsRequest
-	(*GetOrgMemorySettingsResponse)(nil),    // 44: reliant.v1.GetOrgMemorySettingsResponse
-	(*UpdateOrgMemorySettingsRequest)(nil),  // 45: reliant.v1.UpdateOrgMemorySettingsRequest
-	(*UpdateOrgMemorySettingsResponse)(nil), // 46: reliant.v1.UpdateOrgMemorySettingsResponse
-	(*structpb.Struct)(nil),                 // 47: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),           // 48: google.protobuf.Timestamp
+	(*MemoryEpisodeRef)(nil),                // 12: reliant.v1.MemoryEpisodeRef
+	(*RecallMemoriesRequest)(nil),           // 13: reliant.v1.RecallMemoriesRequest
+	(*RecallMemoriesResponse)(nil),          // 14: reliant.v1.RecallMemoriesResponse
+	(*RememberMemoryRequest)(nil),           // 15: reliant.v1.RememberMemoryRequest
+	(*RememberMemoryResponse)(nil),          // 16: reliant.v1.RememberMemoryResponse
+	(*ReviseMemoryRequest)(nil),             // 17: reliant.v1.ReviseMemoryRequest
+	(*ReviseMemoryResponse)(nil),            // 18: reliant.v1.ReviseMemoryResponse
+	(*ListMemoriesRequest)(nil),             // 19: reliant.v1.ListMemoriesRequest
+	(*ListMemoriesResponse)(nil),            // 20: reliant.v1.ListMemoriesResponse
+	(*MemoryReviewItem)(nil),                // 21: reliant.v1.MemoryReviewItem
+	(*MemoryReviewTotal)(nil),               // 22: reliant.v1.MemoryReviewTotal
+	(*ListReviewCandidatesRequest)(nil),     // 23: reliant.v1.ListReviewCandidatesRequest
+	(*ListReviewCandidatesResponse)(nil),    // 24: reliant.v1.ListReviewCandidatesResponse
+	(*ResolveReviewRequest)(nil),            // 25: reliant.v1.ResolveReviewRequest
+	(*ResolveReviewResponse)(nil),           // 26: reliant.v1.ResolveReviewResponse
+	(*MarkReviewShownRequest)(nil),          // 27: reliant.v1.MarkReviewShownRequest
+	(*MarkReviewShownResponse)(nil),         // 28: reliant.v1.MarkReviewShownResponse
+	(*GetMemoryRequest)(nil),                // 29: reliant.v1.GetMemoryRequest
+	(*GetMemoryResponse)(nil),               // 30: reliant.v1.GetMemoryResponse
+	(*DeleteMemoryRequest)(nil),             // 31: reliant.v1.DeleteMemoryRequest
+	(*DeleteMemoryResponse)(nil),            // 32: reliant.v1.DeleteMemoryResponse
+	(*ForgetChatMemoriesRequest)(nil),       // 33: reliant.v1.ForgetChatMemoriesRequest
+	(*ForgetChatMemoriesResponse)(nil),      // 34: reliant.v1.ForgetChatMemoriesResponse
+	(*MemoryNamespace)(nil),                 // 35: reliant.v1.MemoryNamespace
+	(*ListMemoryNamespacesRequest)(nil),     // 36: reliant.v1.ListMemoryNamespacesRequest
+	(*ListMemoryNamespacesResponse)(nil),    // 37: reliant.v1.ListMemoryNamespacesResponse
+	(*MemorySettings)(nil),                  // 38: reliant.v1.MemorySettings
+	(*GetMemorySettingsRequest)(nil),        // 39: reliant.v1.GetMemorySettingsRequest
+	(*GetMemorySettingsResponse)(nil),       // 40: reliant.v1.GetMemorySettingsResponse
+	(*UpdateMemorySettingsRequest)(nil),     // 41: reliant.v1.UpdateMemorySettingsRequest
+	(*UpdateMemorySettingsResponse)(nil),    // 42: reliant.v1.UpdateMemorySettingsResponse
+	(*OrgMemorySettings)(nil),               // 43: reliant.v1.OrgMemorySettings
+	(*GetOrgMemorySettingsRequest)(nil),     // 44: reliant.v1.GetOrgMemorySettingsRequest
+	(*GetOrgMemorySettingsResponse)(nil),    // 45: reliant.v1.GetOrgMemorySettingsResponse
+	(*UpdateOrgMemorySettingsRequest)(nil),  // 46: reliant.v1.UpdateOrgMemorySettingsRequest
+	(*UpdateOrgMemorySettingsResponse)(nil), // 47: reliant.v1.UpdateOrgMemorySettingsResponse
+	(*structpb.Struct)(nil),                 // 48: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),           // 49: google.protobuf.Timestamp
 }
 var file_reliant_v1_memory_proto_depIdxs = []int32{
-	47, // 0: reliant.v1.MemoryCitation.ref:type_name -> google.protobuf.Struct
-	48, // 1: reliant.v1.MemoryCitation.verified_at:type_name -> google.protobuf.Timestamp
-	48, // 2: reliant.v1.MemorySource.created_at:type_name -> google.protobuf.Timestamp
+	48, // 0: reliant.v1.MemoryCitation.ref:type_name -> google.protobuf.Struct
+	49, // 1: reliant.v1.MemoryCitation.verified_at:type_name -> google.protobuf.Timestamp
+	49, // 2: reliant.v1.MemorySource.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: reliant.v1.Memory.scope:type_name -> reliant.v1.MemoryScope
 	1,  // 4: reliant.v1.Memory.kind:type_name -> reliant.v1.MemoryKind
 	2,  // 5: reliant.v1.Memory.status:type_name -> reliant.v1.MemoryStatus
 	3,  // 6: reliant.v1.Memory.author_kind:type_name -> reliant.v1.MemoryAuthorKind
-	48, // 7: reliant.v1.Memory.approved_at:type_name -> google.protobuf.Timestamp
-	48, // 8: reliant.v1.Memory.valid_from:type_name -> google.protobuf.Timestamp
-	48, // 9: reliant.v1.Memory.valid_to:type_name -> google.protobuf.Timestamp
-	48, // 10: reliant.v1.Memory.created_at:type_name -> google.protobuf.Timestamp
-	48, // 11: reliant.v1.Memory.updated_at:type_name -> google.protobuf.Timestamp
-	48, // 12: reliant.v1.Memory.retired_at:type_name -> google.protobuf.Timestamp
-	48, // 13: reliant.v1.Memory.expires_at:type_name -> google.protobuf.Timestamp
-	48, // 14: reliant.v1.Memory.last_used_at:type_name -> google.protobuf.Timestamp
-	48, // 15: reliant.v1.Memory.last_verified_at:type_name -> google.protobuf.Timestamp
-	48, // 16: reliant.v1.Memory.last_reviewed_at:type_name -> google.protobuf.Timestamp
+	49, // 7: reliant.v1.Memory.approved_at:type_name -> google.protobuf.Timestamp
+	49, // 8: reliant.v1.Memory.valid_from:type_name -> google.protobuf.Timestamp
+	49, // 9: reliant.v1.Memory.valid_to:type_name -> google.protobuf.Timestamp
+	49, // 10: reliant.v1.Memory.created_at:type_name -> google.protobuf.Timestamp
+	49, // 11: reliant.v1.Memory.updated_at:type_name -> google.protobuf.Timestamp
+	49, // 12: reliant.v1.Memory.retired_at:type_name -> google.protobuf.Timestamp
+	49, // 13: reliant.v1.Memory.expires_at:type_name -> google.protobuf.Timestamp
+	49, // 14: reliant.v1.Memory.last_used_at:type_name -> google.protobuf.Timestamp
+	49, // 15: reliant.v1.Memory.last_verified_at:type_name -> google.protobuf.Timestamp
+	49, // 16: reliant.v1.Memory.last_reviewed_at:type_name -> google.protobuf.Timestamp
 	8,  // 17: reliant.v1.Memory.citations:type_name -> reliant.v1.MemoryCitation
 	9,  // 18: reliant.v1.Memory.sources:type_name -> reliant.v1.MemorySource
-	48, // 19: reliant.v1.MemoryEpisode.started_at:type_name -> google.protobuf.Timestamp
-	48, // 20: reliant.v1.MemoryEpisode.ended_at:type_name -> google.protobuf.Timestamp
-	1,  // 21: reliant.v1.RecallMemoriesRequest.kinds:type_name -> reliant.v1.MemoryKind
-	0,  // 22: reliant.v1.RecallMemoriesRequest.scopes:type_name -> reliant.v1.MemoryScope
-	48, // 23: reliant.v1.RecallMemoriesRequest.since:type_name -> google.protobuf.Timestamp
-	10, // 24: reliant.v1.RecallMemoriesResponse.memories:type_name -> reliant.v1.Memory
-	11, // 25: reliant.v1.RecallMemoriesResponse.episodes:type_name -> reliant.v1.MemoryEpisode
-	1,  // 26: reliant.v1.RememberMemoryRequest.kind:type_name -> reliant.v1.MemoryKind
-	0,  // 27: reliant.v1.RememberMemoryRequest.scope:type_name -> reliant.v1.MemoryScope
-	8,  // 28: reliant.v1.RememberMemoryRequest.citations:type_name -> reliant.v1.MemoryCitation
-	48, // 29: reliant.v1.RememberMemoryRequest.valid_from:type_name -> google.protobuf.Timestamp
-	48, // 30: reliant.v1.RememberMemoryRequest.valid_to:type_name -> google.protobuf.Timestamp
-	48, // 31: reliant.v1.RememberMemoryRequest.expires_at:type_name -> google.protobuf.Timestamp
-	10, // 32: reliant.v1.RememberMemoryResponse.memory:type_name -> reliant.v1.Memory
-	4,  // 33: reliant.v1.ReviseMemoryRequest.action:type_name -> reliant.v1.ReviseMemoryAction
-	10, // 34: reliant.v1.ReviseMemoryResponse.memory:type_name -> reliant.v1.Memory
-	0,  // 35: reliant.v1.ListMemoriesRequest.scopes:type_name -> reliant.v1.MemoryScope
-	1,  // 36: reliant.v1.ListMemoriesRequest.kinds:type_name -> reliant.v1.MemoryKind
-	2,  // 37: reliant.v1.ListMemoriesRequest.statuses:type_name -> reliant.v1.MemoryStatus
-	10, // 38: reliant.v1.ListMemoriesResponse.memories:type_name -> reliant.v1.Memory
-	5,  // 39: reliant.v1.MemoryReviewItem.kind:type_name -> reliant.v1.MemoryReviewKind
-	10, // 40: reliant.v1.MemoryReviewItem.facts:type_name -> reliant.v1.Memory
-	6,  // 41: reliant.v1.MemoryReviewItem.actions:type_name -> reliant.v1.MemoryReviewAction
-	5,  // 42: reliant.v1.MemoryReviewTotal.kind:type_name -> reliant.v1.MemoryReviewKind
-	20, // 43: reliant.v1.ListReviewCandidatesResponse.items:type_name -> reliant.v1.MemoryReviewItem
-	21, // 44: reliant.v1.ListReviewCandidatesResponse.totals:type_name -> reliant.v1.MemoryReviewTotal
-	6,  // 45: reliant.v1.ResolveReviewRequest.action:type_name -> reliant.v1.MemoryReviewAction
-	10, // 46: reliant.v1.ResolveReviewResponse.facts:type_name -> reliant.v1.Memory
-	10, // 47: reliant.v1.GetMemoryResponse.memory:type_name -> reliant.v1.Memory
-	10, // 48: reliant.v1.GetMemoryResponse.history:type_name -> reliant.v1.Memory
-	34, // 49: reliant.v1.ListMemoryNamespacesResponse.namespaces:type_name -> reliant.v1.MemoryNamespace
-	7,  // 50: reliant.v1.MemorySettings.mode:type_name -> reliant.v1.MemoryMode
-	37, // 51: reliant.v1.GetMemorySettingsResponse.settings:type_name -> reliant.v1.MemorySettings
-	7,  // 52: reliant.v1.UpdateMemorySettingsRequest.mode:type_name -> reliant.v1.MemoryMode
-	37, // 53: reliant.v1.UpdateMemorySettingsResponse.settings:type_name -> reliant.v1.MemorySettings
-	48, // 54: reliant.v1.OrgMemorySettings.updated_at:type_name -> google.protobuf.Timestamp
-	42, // 55: reliant.v1.GetOrgMemorySettingsResponse.settings:type_name -> reliant.v1.OrgMemorySettings
-	42, // 56: reliant.v1.UpdateOrgMemorySettingsResponse.settings:type_name -> reliant.v1.OrgMemorySettings
-	12, // 57: reliant.v1.MemoryService.Recall:input_type -> reliant.v1.RecallMemoriesRequest
-	14, // 58: reliant.v1.MemoryService.Remember:input_type -> reliant.v1.RememberMemoryRequest
-	16, // 59: reliant.v1.MemoryService.Revise:input_type -> reliant.v1.ReviseMemoryRequest
-	18, // 60: reliant.v1.MemoryService.ListMemories:input_type -> reliant.v1.ListMemoriesRequest
-	22, // 61: reliant.v1.MemoryService.ListReviewCandidates:input_type -> reliant.v1.ListReviewCandidatesRequest
-	24, // 62: reliant.v1.MemoryService.ResolveReview:input_type -> reliant.v1.ResolveReviewRequest
-	26, // 63: reliant.v1.MemoryService.MarkReviewShown:input_type -> reliant.v1.MarkReviewShownRequest
-	28, // 64: reliant.v1.MemoryService.GetMemory:input_type -> reliant.v1.GetMemoryRequest
-	30, // 65: reliant.v1.MemoryService.DeleteMemory:input_type -> reliant.v1.DeleteMemoryRequest
-	32, // 66: reliant.v1.MemoryService.ForgetChatMemories:input_type -> reliant.v1.ForgetChatMemoriesRequest
-	35, // 67: reliant.v1.MemoryService.ListMemoryNamespaces:input_type -> reliant.v1.ListMemoryNamespacesRequest
-	38, // 68: reliant.v1.MemoryService.GetMemorySettings:input_type -> reliant.v1.GetMemorySettingsRequest
-	40, // 69: reliant.v1.MemoryService.UpdateMemorySettings:input_type -> reliant.v1.UpdateMemorySettingsRequest
-	43, // 70: reliant.v1.MemoryService.GetOrgMemorySettings:input_type -> reliant.v1.GetOrgMemorySettingsRequest
-	45, // 71: reliant.v1.MemoryService.UpdateOrgMemorySettings:input_type -> reliant.v1.UpdateOrgMemorySettingsRequest
-	13, // 72: reliant.v1.MemoryService.Recall:output_type -> reliant.v1.RecallMemoriesResponse
-	15, // 73: reliant.v1.MemoryService.Remember:output_type -> reliant.v1.RememberMemoryResponse
-	17, // 74: reliant.v1.MemoryService.Revise:output_type -> reliant.v1.ReviseMemoryResponse
-	19, // 75: reliant.v1.MemoryService.ListMemories:output_type -> reliant.v1.ListMemoriesResponse
-	23, // 76: reliant.v1.MemoryService.ListReviewCandidates:output_type -> reliant.v1.ListReviewCandidatesResponse
-	25, // 77: reliant.v1.MemoryService.ResolveReview:output_type -> reliant.v1.ResolveReviewResponse
-	27, // 78: reliant.v1.MemoryService.MarkReviewShown:output_type -> reliant.v1.MarkReviewShownResponse
-	29, // 79: reliant.v1.MemoryService.GetMemory:output_type -> reliant.v1.GetMemoryResponse
-	31, // 80: reliant.v1.MemoryService.DeleteMemory:output_type -> reliant.v1.DeleteMemoryResponse
-	33, // 81: reliant.v1.MemoryService.ForgetChatMemories:output_type -> reliant.v1.ForgetChatMemoriesResponse
-	36, // 82: reliant.v1.MemoryService.ListMemoryNamespaces:output_type -> reliant.v1.ListMemoryNamespacesResponse
-	39, // 83: reliant.v1.MemoryService.GetMemorySettings:output_type -> reliant.v1.GetMemorySettingsResponse
-	41, // 84: reliant.v1.MemoryService.UpdateMemorySettings:output_type -> reliant.v1.UpdateMemorySettingsResponse
-	44, // 85: reliant.v1.MemoryService.GetOrgMemorySettings:output_type -> reliant.v1.GetOrgMemorySettingsResponse
-	46, // 86: reliant.v1.MemoryService.UpdateOrgMemorySettings:output_type -> reliant.v1.UpdateOrgMemorySettingsResponse
-	72, // [72:87] is the sub-list for method output_type
-	57, // [57:72] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	49, // 19: reliant.v1.MemoryEpisode.started_at:type_name -> google.protobuf.Timestamp
+	49, // 20: reliant.v1.MemoryEpisode.ended_at:type_name -> google.protobuf.Timestamp
+	12, // 21: reliant.v1.MemoryEpisode.refs:type_name -> reliant.v1.MemoryEpisodeRef
+	1,  // 22: reliant.v1.RecallMemoriesRequest.kinds:type_name -> reliant.v1.MemoryKind
+	0,  // 23: reliant.v1.RecallMemoriesRequest.scopes:type_name -> reliant.v1.MemoryScope
+	49, // 24: reliant.v1.RecallMemoriesRequest.since:type_name -> google.protobuf.Timestamp
+	10, // 25: reliant.v1.RecallMemoriesResponse.memories:type_name -> reliant.v1.Memory
+	11, // 26: reliant.v1.RecallMemoriesResponse.episodes:type_name -> reliant.v1.MemoryEpisode
+	1,  // 27: reliant.v1.RememberMemoryRequest.kind:type_name -> reliant.v1.MemoryKind
+	0,  // 28: reliant.v1.RememberMemoryRequest.scope:type_name -> reliant.v1.MemoryScope
+	8,  // 29: reliant.v1.RememberMemoryRequest.citations:type_name -> reliant.v1.MemoryCitation
+	49, // 30: reliant.v1.RememberMemoryRequest.valid_from:type_name -> google.protobuf.Timestamp
+	49, // 31: reliant.v1.RememberMemoryRequest.valid_to:type_name -> google.protobuf.Timestamp
+	49, // 32: reliant.v1.RememberMemoryRequest.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 33: reliant.v1.RememberMemoryResponse.memory:type_name -> reliant.v1.Memory
+	4,  // 34: reliant.v1.ReviseMemoryRequest.action:type_name -> reliant.v1.ReviseMemoryAction
+	10, // 35: reliant.v1.ReviseMemoryResponse.memory:type_name -> reliant.v1.Memory
+	0,  // 36: reliant.v1.ListMemoriesRequest.scopes:type_name -> reliant.v1.MemoryScope
+	1,  // 37: reliant.v1.ListMemoriesRequest.kinds:type_name -> reliant.v1.MemoryKind
+	2,  // 38: reliant.v1.ListMemoriesRequest.statuses:type_name -> reliant.v1.MemoryStatus
+	10, // 39: reliant.v1.ListMemoriesResponse.memories:type_name -> reliant.v1.Memory
+	5,  // 40: reliant.v1.MemoryReviewItem.kind:type_name -> reliant.v1.MemoryReviewKind
+	10, // 41: reliant.v1.MemoryReviewItem.facts:type_name -> reliant.v1.Memory
+	6,  // 42: reliant.v1.MemoryReviewItem.actions:type_name -> reliant.v1.MemoryReviewAction
+	5,  // 43: reliant.v1.MemoryReviewTotal.kind:type_name -> reliant.v1.MemoryReviewKind
+	21, // 44: reliant.v1.ListReviewCandidatesResponse.items:type_name -> reliant.v1.MemoryReviewItem
+	22, // 45: reliant.v1.ListReviewCandidatesResponse.totals:type_name -> reliant.v1.MemoryReviewTotal
+	6,  // 46: reliant.v1.ResolveReviewRequest.action:type_name -> reliant.v1.MemoryReviewAction
+	10, // 47: reliant.v1.ResolveReviewResponse.facts:type_name -> reliant.v1.Memory
+	10, // 48: reliant.v1.GetMemoryResponse.memory:type_name -> reliant.v1.Memory
+	10, // 49: reliant.v1.GetMemoryResponse.history:type_name -> reliant.v1.Memory
+	35, // 50: reliant.v1.ListMemoryNamespacesResponse.namespaces:type_name -> reliant.v1.MemoryNamespace
+	7,  // 51: reliant.v1.MemorySettings.mode:type_name -> reliant.v1.MemoryMode
+	38, // 52: reliant.v1.GetMemorySettingsResponse.settings:type_name -> reliant.v1.MemorySettings
+	7,  // 53: reliant.v1.UpdateMemorySettingsRequest.mode:type_name -> reliant.v1.MemoryMode
+	38, // 54: reliant.v1.UpdateMemorySettingsResponse.settings:type_name -> reliant.v1.MemorySettings
+	49, // 55: reliant.v1.OrgMemorySettings.updated_at:type_name -> google.protobuf.Timestamp
+	43, // 56: reliant.v1.GetOrgMemorySettingsResponse.settings:type_name -> reliant.v1.OrgMemorySettings
+	43, // 57: reliant.v1.UpdateOrgMemorySettingsResponse.settings:type_name -> reliant.v1.OrgMemorySettings
+	13, // 58: reliant.v1.MemoryService.Recall:input_type -> reliant.v1.RecallMemoriesRequest
+	15, // 59: reliant.v1.MemoryService.Remember:input_type -> reliant.v1.RememberMemoryRequest
+	17, // 60: reliant.v1.MemoryService.Revise:input_type -> reliant.v1.ReviseMemoryRequest
+	19, // 61: reliant.v1.MemoryService.ListMemories:input_type -> reliant.v1.ListMemoriesRequest
+	23, // 62: reliant.v1.MemoryService.ListReviewCandidates:input_type -> reliant.v1.ListReviewCandidatesRequest
+	25, // 63: reliant.v1.MemoryService.ResolveReview:input_type -> reliant.v1.ResolveReviewRequest
+	27, // 64: reliant.v1.MemoryService.MarkReviewShown:input_type -> reliant.v1.MarkReviewShownRequest
+	29, // 65: reliant.v1.MemoryService.GetMemory:input_type -> reliant.v1.GetMemoryRequest
+	31, // 66: reliant.v1.MemoryService.DeleteMemory:input_type -> reliant.v1.DeleteMemoryRequest
+	33, // 67: reliant.v1.MemoryService.ForgetChatMemories:input_type -> reliant.v1.ForgetChatMemoriesRequest
+	36, // 68: reliant.v1.MemoryService.ListMemoryNamespaces:input_type -> reliant.v1.ListMemoryNamespacesRequest
+	39, // 69: reliant.v1.MemoryService.GetMemorySettings:input_type -> reliant.v1.GetMemorySettingsRequest
+	41, // 70: reliant.v1.MemoryService.UpdateMemorySettings:input_type -> reliant.v1.UpdateMemorySettingsRequest
+	44, // 71: reliant.v1.MemoryService.GetOrgMemorySettings:input_type -> reliant.v1.GetOrgMemorySettingsRequest
+	46, // 72: reliant.v1.MemoryService.UpdateOrgMemorySettings:input_type -> reliant.v1.UpdateOrgMemorySettingsRequest
+	14, // 73: reliant.v1.MemoryService.Recall:output_type -> reliant.v1.RecallMemoriesResponse
+	16, // 74: reliant.v1.MemoryService.Remember:output_type -> reliant.v1.RememberMemoryResponse
+	18, // 75: reliant.v1.MemoryService.Revise:output_type -> reliant.v1.ReviseMemoryResponse
+	20, // 76: reliant.v1.MemoryService.ListMemories:output_type -> reliant.v1.ListMemoriesResponse
+	24, // 77: reliant.v1.MemoryService.ListReviewCandidates:output_type -> reliant.v1.ListReviewCandidatesResponse
+	26, // 78: reliant.v1.MemoryService.ResolveReview:output_type -> reliant.v1.ResolveReviewResponse
+	28, // 79: reliant.v1.MemoryService.MarkReviewShown:output_type -> reliant.v1.MarkReviewShownResponse
+	30, // 80: reliant.v1.MemoryService.GetMemory:output_type -> reliant.v1.GetMemoryResponse
+	32, // 81: reliant.v1.MemoryService.DeleteMemory:output_type -> reliant.v1.DeleteMemoryResponse
+	34, // 82: reliant.v1.MemoryService.ForgetChatMemories:output_type -> reliant.v1.ForgetChatMemoriesResponse
+	37, // 83: reliant.v1.MemoryService.ListMemoryNamespaces:output_type -> reliant.v1.ListMemoryNamespacesResponse
+	40, // 84: reliant.v1.MemoryService.GetMemorySettings:output_type -> reliant.v1.GetMemorySettingsResponse
+	42, // 85: reliant.v1.MemoryService.UpdateMemorySettings:output_type -> reliant.v1.UpdateMemorySettingsResponse
+	45, // 86: reliant.v1.MemoryService.GetOrgMemorySettings:output_type -> reliant.v1.GetOrgMemorySettingsResponse
+	47, // 87: reliant.v1.MemoryService.UpdateOrgMemorySettings:output_type -> reliant.v1.UpdateOrgMemorySettingsResponse
+	73, // [73:88] is the sub-list for method output_type
+	58, // [58:73] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_memory_proto_init() }
@@ -3797,14 +3890,14 @@ func file_reliant_v1_memory_proto_init() {
 	if File_reliant_v1_memory_proto != nil {
 		return
 	}
-	file_reliant_v1_memory_proto_msgTypes[32].OneofWrappers = []any{}
+	file_reliant_v1_memory_proto_msgTypes[33].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_memory_proto_rawDesc), len(file_reliant_v1_memory_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   39,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

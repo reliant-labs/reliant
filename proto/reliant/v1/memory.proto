@@ -292,6 +292,7 @@ message Memory {
 }
 
 // MemoryEpisode is one past thread's digest; exactly as visible as its chat.
+// chat_id and thread_id open the chat it summarises.
 message MemoryEpisode {
   string id = 1;
   string chat_id = 2;
@@ -302,6 +303,21 @@ message MemoryEpisode {
   string outcome = 7;
   google.protobuf.Timestamp started_at = 8;
   google.protobuf.Timestamp ended_at = 9;
+  // What the thread set out to do; empty for a digest written before it was
+  // recorded.
+  string goal = 10;
+  // What it left unfinished or undecided.
+  repeated string open_ends = 11;
+  // What it touched: files, pull requests, deploys, issues.
+  repeated MemoryEpisodeRef refs = 12;
+}
+
+// MemoryEpisodeRef is one thing a past thread touched.
+message MemoryEpisodeRef {
+  // file, pr, deploy, issue, url or other.
+  string kind = 1;
+  // A path, a URL, or an environment for a deploy.
+  string ref = 2;
 }
 
 message RecallMemoriesRequest {

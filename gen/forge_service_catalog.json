@@ -52503,6 +52503,31 @@
               "name": "ended_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "goal",
+              "kind": "string"
+            },
+            {
+              "name": "open_ends",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "refs",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryEpisodeRef",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.MemoryEpisodeRef": [
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "ref",
+              "kind": "string"
             }
           ],
           "reliant.v1.MemoryNamespace": [
@@ -52996,6 +53021,7 @@
           "reliant.v1.Memory": "reliant/v1/memory.proto",
           "reliant.v1.MemoryCitation": "reliant/v1/memory.proto",
           "reliant.v1.MemoryEpisode": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryEpisodeRef": "reliant/v1/memory.proto",
           "reliant.v1.MemoryNamespace": "reliant/v1/memory.proto",
           "reliant.v1.MemoryReviewItem": "reliant/v1/memory.proto",
           "reliant.v1.MemoryReviewTotal": "reliant/v1/memory.proto",

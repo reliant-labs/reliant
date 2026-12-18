@@ -114,7 +114,7 @@ type RecallParams struct {
 	Kinds           []string `json:"kinds,omitempty" jsonschema:"description=Only these kinds: preference / fact / decision / feedback / pointer / note / gotcha."`
 	Scopes          []string `json:"scopes,omitempty" jsonschema:"description=Only these scopes: user (about the person) / project / repo / org."`
 	Namespaces      []string `json:"namespaces,omitempty" jsonschema:"description=Which memories to search (e.g. general or gtm). Default: the ones this run reads."`
-	IncludeEpisodes *bool    `json:"include_episodes,omitempty" jsonschema:"description=Also return past chats that match (default true)."`
+	IncludeEpisodes *bool    `json:"include_episodes,omitempty" jsonschema:"description=Also return digests of past chats that match (default true): goal\\, outcome\\, what they touched and left open\\, with the chat_id that opens each."`
 	Limit           int      `json:"limit,omitempty" jsonschema:"minimum=1,maximum=10,description=The most facts to return (default 10)."`
 }
 
@@ -149,15 +149,27 @@ type RecalledCitation struct {
 	Verification string         `json:"verification,omitempty"`
 }
 
-// RecalledEpisode is one past chat recall matched.
+// RecalledEpisode is one past chat recall matched: its digest, and the ids
+// that open it (chat_id is the run id get_run takes).
 type RecalledEpisode struct {
-	ChatID    string `json:"chat_id"`
-	ThreadID  string `json:"thread_id"`
-	Namespace string `json:"namespace"`
-	Title     string `json:"title"`
-	Summary   string `json:"summary"`
-	Outcome   string `json:"outcome,omitempty"`
-	EndedAt   string `json:"ended_at,omitempty"`
+	ID        string            `json:"id"`
+	ChatID    string            `json:"chat_id"`
+	ThreadID  string            `json:"thread_id"`
+	Namespace string            `json:"namespace"`
+	Title     string            `json:"title"`
+	Goal      string            `json:"goal,omitempty"`
+	Summary   string            `json:"summary"`
+	Outcome   string            `json:"outcome,omitempty"`
+	OpenEnds  []string          `json:"open_ends,omitempty"`
+	Touched   []RecalledTouched `json:"touched,omitempty"`
+	EndedAt   string            `json:"ended_at,omitempty"`
+}
+
+// RecalledTouched is one thing a past chat touched: a file, pr, deploy,
+// issue, url or other.
+type RecalledTouched struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
 }
 
 type recallTool struct {
@@ -257,11 +269,17 @@ func recalledStatus(s memory.Status) string {
 
 func recalledEpisode(e *memory.Episode) RecalledEpisode {
 	out := RecalledEpisode{
-		ChatID: e.ChatID, ThreadID: e.ThreadID, Namespace: e.Namespace,
+		ID: e.ID, ChatID: e.ChatID, ThreadID: e.ThreadID, Namespace: e.Namespace,
 		// A digest of a chat that may have quoted outside text: rendered as
 		// quoted data, like an untrusted fact.
-		Title: untrusted.Text(e.Title, 200), Summary: untrusted.Text(e.Summary, memory.MaxBodyLen),
-		Outcome: untrusted.Text(e.Outcome, 400),
+		Title: untrusted.Text(e.Title, 200), Goal: untrusted.Text(e.Goal, memory.MaxEpisodeGoalLen),
+		Summary: untrusted.Text(e.Summary, memory.MaxBodyLen), Outcome: untrusted.Text(e.Outcome, 400),
+	}
+	for _, o := range e.OpenEnds {
+		out.OpenEnds = append(out.OpenEnds, untrusted.Text(o, 400))
+	}
+	for _, r := range e.Refs {
+		out.Touched = append(out.Touched, RecalledTouched{Kind: r.Kind, Ref: untrusted.Text(r.Ref, 500)})
 	}
 	if e.EndedAt != nil {
 		out.EndedAt = e.EndedAt.UTC().Format(time.DateOnly)
