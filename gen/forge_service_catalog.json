@@ -98233,7 +98233,7 @@
     {
       "consumer": "Memories",
       "field": "Memory",
-      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.Memory",
       "methods": [],
       "candidates": [
         "Memory"
