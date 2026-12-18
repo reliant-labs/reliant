@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/machinetools"
@@ -25,9 +26,11 @@ type machineStores struct {
 
 // MachineControllerDeps are what NewMachineController reads.
 type MachineControllerDeps struct {
-	DB     *db.Repo
-	Router *WorkerDaemonRouter
-	Mirror daemonmirror.Service
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
+	Router    *WorkerDaemonRouter
+	Mirror    daemonmirror.Service
 	// Logger and Config build the daemon registry service the machine label
 	// and pool tools write through (machinePoolAdmin).
 	Logger *slog.Logger
@@ -44,7 +47,7 @@ func NewMachineController(d MachineControllerDeps) (tools.MachineController, err
 	// The registry service is a library here, not a mount: the label and
 	// pool tools call its rpcs in-process, as the run's owner. Its
 	// IdleTimeouts is the worker's control plane (nil when self-hosted).
-	registryDeps := daemon_registry.Deps{Logger: d.Logger, Config: d.Config, Repo: rowreads.WithRepo(repo), Pools: store.NewMachinePoolExtStore(repo.ORM()), Queues: store.NewMachinePoolWaiterExtStore(repo.ORM()), Mirror: d.Mirror}
+	registryDeps := daemon_registry.Deps{Logger: d.Logger, Config: d.Config, Repo: rowreads.Publishing(repo, d.Publisher), Pools: store.NewMachinePoolExtStore(repo.ORM()), Queues: store.NewMachinePoolWaiterExtStore(repo.ORM()), Mirror: d.Mirror}
 	if d.Router != nil && d.Router.ControlPlane != nil {
 		registryDeps.IdleTimeouts = d.Router.ControlPlane
 	}

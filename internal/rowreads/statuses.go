@@ -5,7 +5,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/statuswrite"
@@ -24,10 +23,14 @@ type Statuses struct {
 	writesErr error
 }
 
-// StatusesOf is the status writes over repo, announcing through its activity
-// and update writers. A nil repo yields Statuses whose every call fails with
-// ErrNoDatabase.
-func StatusesOf(repo *db.Repo) Statuses {
+// StatusesOf is the status writes over repo, publishing through the
+// repository's update publisher: the tests' form (production: Publishing).
+func StatusesOf(repo *db.Repo) Statuses { return statusesOf(repo, repoPublisher(repo)) }
+
+// statusesOf is the status writes over repo, announcing through activity and
+// update writers that publish through pub. A nil repo yields Statuses whose
+// every call fails with ErrNoDatabase.
+func statusesOf(repo *db.Repo, pub core.UpdatePublisher) Statuses {
 	if repo == nil || repo.ORM() == nil {
 		return Statuses{}
 	}
@@ -36,8 +39,8 @@ func StatusesOf(repo *db.Repo) Statuses {
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		Threads:   store.NewThreadExtStore(repo.ORM()),
 		Questions: store.NewQuestionExtStore(repo.ORM()),
-		Activity:  db.ChatActivity(repo),
-		Updates:   chatupdates.Over(repo),
+		Activity:  activityOver(repo, pub),
+		Updates:   updatesOver(repo, pub),
 	})
 	return Statuses{writes: writes, writesErr: err}
 }

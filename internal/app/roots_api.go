@@ -3,6 +3,7 @@
 package app
 
 import (
+	"github.com/reliant-labs/reliant/internal/db/core"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 )
 
@@ -80,9 +81,9 @@ type API struct {
 	// GtmAssetSweep deletes GTM assets left PENDING; nil with assets off.
 	GtmAssetSweep *GtmAssetSweep
 	Router        *APIDaemonRouter
-	// Feed publishes the repository's user and chat updates; it has no
-	// lifecycle, and orders the hubs after the router.
-	Feed      *RepoUpdateFeed
+	// Updates publishes the user and chat updates the services commit; it
+	// has no lifecycle, and orders the hubs after the router.
+	Updates   core.UpdatePublisher
 	Streaming *StreamingHub
 	Temporal  *TemporalClient
 	// Debug is off with PPROF_PORT=0.

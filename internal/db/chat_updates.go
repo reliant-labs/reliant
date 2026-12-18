@@ -5,11 +5,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// SetUpdatePublisher sets where the update streams written over this
+// SetUpdatePublisher sets where the update streams the tests build over this
 // repository publish what they commit (chatupdates.Over, messagewrite.Over,
-// ChatActivity): the server's update hubs. It is set after the repository is
-// built, because the hubs are built after it; nil (tests, the CLI) publishes
-// nothing.
+// ChatActivity, rowreads.WithRepo). Production never sets it: the app hands
+// each service its update hubs (app.NewUpdatePublisher), and
+// internal/architecture fails a server role that reads this one. Nil
+// publishes nothing.
 func (r *Repo) SetUpdatePublisher(p core.UpdatePublisher) {
 	r.publisher = p
 }

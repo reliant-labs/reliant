@@ -5,7 +5,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -26,19 +25,24 @@ type Workflows struct {
 	writesErr   error
 }
 
-// WorkflowsOf is the workflow rows over repo. A nil repo yields a Workflows
-// whose every call fails with ErrNoDatabase.
-func WorkflowsOf(repo *db.Repo) Workflows {
+// WorkflowsOf is the workflow rows over repo, publishing through the
+// repository's update publisher: the tests' form (production:
+// WorkflowsPublishing, or Publishing for the whole Repo).
+func WorkflowsOf(repo *db.Repo) Workflows { return WorkflowsPublishing(repo, repoPublisher(repo)) }
+
+// WorkflowsPublishing is the workflow rows over repo, announcing through pub.
+// A nil repo yields a Workflows whose every call fails with ErrNoDatabase.
+func WorkflowsPublishing(repo *db.Repo, pub core.UpdatePublisher) Workflows {
 	if repo == nil || repo.ORM() == nil {
 		return Workflows{}
 	}
 	writes, err := workflowwrite.NewInstrumented(workflowwrite.Deps{
 		Tx:        repo,
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
-		Activity:  db.ChatActivity(repo),
-		Statuses:  StatusesOf(repo),
+		Activity:  activityOver(repo, pub),
+		Statuses:  statusesOf(repo, pub),
 		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
-		Refetch:   chatupdates.Over(repo),
+		Refetch:   updatesOver(repo, pub),
 	})
 	return Workflows{
 		workflows:   store.NewWorkflowExtStore(repo.ORM()),

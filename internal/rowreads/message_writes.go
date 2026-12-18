@@ -15,20 +15,29 @@ import (
 // beside it), so the writes ride beside the reads rather than in a role of
 // their own. Every write runs through the repository's RunTx, which joins a
 // transaction the caller's context already carries, and SaveMessageAtomic
-// announces its chat update through the repository's notifier after the
-// commit. The zero value writes nothing.
+// announces its chat update through pub after the commit. The zero value
+// writes nothing.
 type MessageWrites struct {
 	repo *db.Repo
+	pub  core.UpdatePublisher
 }
 
-// MessageWritesOf is the message writes over repo.
-func MessageWritesOf(repo *db.Repo) MessageWrites { return MessageWrites{repo: repo} }
+// MessageWritesOf is the message writes over repo, publishing through the
+// repository's update publisher: the tests' form (production: Publishing).
+func MessageWritesOf(repo *db.Repo) MessageWrites {
+	return messageWritesOf(repo, repoPublisher(repo))
+}
+
+// messageWritesOf is the message writes over repo, publishing through pub.
+func messageWritesOf(repo *db.Repo, pub core.UpdatePublisher) MessageWrites {
+	return MessageWrites{repo: repo, pub: pub}
+}
 
 func (w MessageWrites) writer() (messagewrite.Service, error) {
 	if w.repo == nil || w.repo.ORM() == nil {
 		return nil, ErrNoDatabase
 	}
-	return messagewrite.Over(w.repo), nil
+	return messagewrite.Publishing(w.repo, w.pub), nil
 }
 
 // CreateMessage writes msg with the numbers it carries

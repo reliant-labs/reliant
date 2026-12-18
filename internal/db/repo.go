@@ -101,8 +101,9 @@ type Repo struct {
 	// semantics; see sessionPool.
 	session *sql.DB
 
-	// publisher is where the update streams written over this repository
-	// publish (SetUpdatePublisher). Nil publishes nothing (tests, CLI).
+	// publisher is where the update streams the tests' constructors build
+	// over this repository publish (SetUpdatePublisher). Production never
+	// sets it: it hands the services the hubs itself. Nil publishes nothing.
 	publisher core.UpdatePublisher
 
 	// retrySleep waits out RunTx's backoff between attempts. Nil (always, in

@@ -113,7 +113,6 @@
         "QueuedDelivery",
         "ReliantKeySweep",
         "Repo",
-        "RepoUpdateFeed",
         "ResetGuard",
         "Run",
         "RunLifecycle",
@@ -145,6 +144,7 @@
         "TriggerScheduleSync",
         "TriggerSenders",
         "Triggerowner",
+        "UpdatePublisher",
         "Usage",
         "UserAuth",
         "UserChain",
@@ -610,6 +610,7 @@
         "ToolResultPublisher",
         "ToolsDaemon",
         "ToolsDaemonSweeper",
+        "UpdatePublisher",
         "UserUpdateHub"
       ],
       "serves": [
@@ -681,7 +682,6 @@
         "RecordDueScanner",
         "RecordOnlyChecks",
         "RemoteExecutor",
-        "RepoUpdateFeed",
         "Retention",
         "RunLauncher",
         "RunLifecycle",
@@ -697,6 +697,7 @@
         "TriggerDeliveryRelay",
         "TriggerPollers",
         "Triggerowner",
+        "UpdatePublisher",
         "UserUpdateHub",
         "Vault",
         "WaitReader",
@@ -95299,18 +95300,6 @@
       "implementation_candidates": []
     },
     {
-      "id": "RepoUpdateFeed",
-      "name": "RepoUpdateFeed",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.RepoUpdateFeed",
-      "source": {
-        "path": "internal/app/providers.go",
-        "symbol": "NewRepoUpdateFeed"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "ResetGuard",
       "name": "ResetGuard",
       "kind": "provider",
@@ -95925,6 +95914,18 @@
           "methods": []
         }
       ]
+    },
+    {
+      "id": "UpdatePublisher",
+      "name": "UpdatePublisher",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "source": {
+        "path": "internal/app/providers.go",
+        "symbol": "NewUpdatePublisher"
+      },
+      "methods": [],
+      "implementation_candidates": []
     },
     {
       "id": "Usage",
@@ -96584,6 +96585,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "APIToolsFactory",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Account",
       "field": "ControlPlane",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/account.ControlPlane",
@@ -96643,6 +96657,19 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "AgentRuns",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -96727,10 +96754,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Approval",
@@ -96742,6 +96767,7 @@
         "Database",
         "InternalControlPlane",
         "TokenAuthority",
+        "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
@@ -96765,10 +96791,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/approvalwrite.Activity",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Approvalwrite",
@@ -96941,10 +96965,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.TagPrefsReader",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Catalog",
@@ -97191,7 +97213,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -97214,6 +97237,7 @@
       "candidates": [],
       "providers": [
         "Database",
+        "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
@@ -97542,10 +97566,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/coverage_source.Projects",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "CoverageSource",
@@ -97782,10 +97804,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "DaemonRegistry",
@@ -97841,10 +97861,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.UserUpdates",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Endusers",
@@ -98320,10 +98338,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/forge.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Forge",
@@ -98451,6 +98467,19 @@
       ],
       "providers": [
         "ConnectorGrants"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -98676,6 +98705,7 @@
       "candidates": [],
       "providers": [
         "Database",
+        "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
@@ -98690,6 +98720,7 @@
         "Database",
         "InternalControlPlane",
         "TokenAuthority",
+        "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
@@ -98891,10 +98922,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/mcp.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "MCP",
@@ -98920,6 +98949,19 @@
       ],
       "providers": [
         "Daemonmirror"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "MachineController",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -98974,6 +99016,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "MergeQueue",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Message",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/message.Chats",
@@ -98990,10 +99045,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/message.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Message",
@@ -99047,9 +99100,11 @@
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Publisher",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
       "providers": [
-        "Database"
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -99082,10 +99137,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Updates",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Messagewrite",
@@ -99131,10 +99184,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/modelendpoints.Machines",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "ModelEndpoint",
@@ -99193,6 +99244,19 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "OrgPolicyAttendance",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "OrgPolicyImpact",
@@ -99432,6 +99496,19 @@
     },
     {
       "consumer": "PauseService",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PauseService",
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/chatupdates.Service",
       "methods": [],
@@ -99466,7 +99543,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -99560,10 +99638,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/preset.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Privacy",
@@ -99797,10 +99873,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Project",
@@ -100048,10 +100122,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Store",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "ProviderAccount",
@@ -100071,10 +100143,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.ChatActivity",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Providerbackoff",
@@ -100185,10 +100255,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Question",
@@ -100197,7 +100265,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100254,6 +100323,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "RecordDueScanner",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Repo",
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
@@ -100272,10 +100354,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/repo.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Repo",
@@ -100422,10 +100502,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Run",
@@ -100499,6 +100577,19 @@
     },
     {
       "consumer": "RunLauncher",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
       "field": "Writer",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
@@ -100520,6 +100611,19 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLifecycle",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100623,10 +100727,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/scenario.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Scenario",
@@ -100650,6 +100752,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ScheduleSyncer",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100740,7 +100855,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "Database",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100761,10 +100877,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "SecretExec",
@@ -100858,10 +100972,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Settings",
@@ -101050,10 +101162,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Streaming",
@@ -101376,6 +101486,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "TransitionMessages",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
@@ -101497,10 +101620,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tool_call.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "ToolCall",
@@ -101676,10 +101797,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "ToolsDaemon",
@@ -101981,6 +102100,7 @@
       "candidates": [],
       "providers": [
         "Database",
+        "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
@@ -102006,6 +102126,7 @@
         "Database",
         "InternalControlPlane",
         "TokenAuthority",
+        "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
       "resolution": "composition_expression"
@@ -102056,6 +102177,19 @@
     },
     {
       "consumer": "TriggerAlerting",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerAlerting",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -102094,6 +102228,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "TriggerDeliveryRelay",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "TriggerInbound",
       "field": "CatalogPins",
       "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
@@ -102103,6 +102250,19 @@
       ],
       "providers": [
         "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerInbound",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -102129,6 +102289,32 @@
       ],
       "providers": [
         "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerReconciler",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerRedriver",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -102426,6 +102612,19 @@
     },
     {
       "consumer": "WorkerChat",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerChat",
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/chatupdates.Service",
       "methods": [],
@@ -102552,6 +102751,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "WorkerRun",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WorkerToolsFactory",
       "field": "Backoff",
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
@@ -102626,6 +102838,19 @@
       ],
       "providers": [
         "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -102758,6 +102983,19 @@
     },
     {
       "consumer": "WorkerTrigger",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerTrigger",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -102850,10 +103088,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/workflow.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Workflow",
@@ -102914,6 +103150,19 @@
       ],
       "providers": [
         "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -103164,10 +103413,8 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree.Repository",
       "methods": [],
       "candidates": [],
-      "providers": [
-        "Database"
-      ],
-      "resolution": "composition_expression"
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Worktree",
@@ -103278,6 +103525,19 @@
     },
     {
       "consumer": "WorktreeSweep",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorktreeSweep",
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/chatupdates.Service",
       "methods": [],
@@ -103322,6 +103582,30 @@
       "component": "Approval.Grants",
       "source": {
         "path": "internal/handlers/approval/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Approval.Repo",
+      "source": {
+        "path": "internal/handlers/approval/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Approvalwrite.Activity",
+      "source": {
+        "path": "internal/approvalwrite/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Catalog.TagPrefs",
+      "source": {
+        "path": "internal/handlers/catalog/service.go",
         "symbol": "New"
       }
     },
@@ -103383,6 +103667,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "CoverageSource.Projects",
+      "source": {
+        "path": "internal/handlers/coverage_source/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "DaemonEventPublisher.Ctx",
       "source": {
         "path": "internal/app/nodes_gateway.go",
@@ -103399,7 +103691,23 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "DaemonRegistry.Repo",
+      "source": {
+        "path": "internal/handlers/daemon_registry/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Daemonmirror.Daemons",
+      "source": {
+        "path": "internal/daemonmirror/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Daemonmirror.Updates",
       "source": {
         "path": "internal/daemonmirror/service.go",
         "symbol": "New"
@@ -103423,6 +103731,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Forge.Repo",
+      "source": {
+        "path": "internal/handlers/forge/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "GtmAssets.Ctx",
       "source": {
         "path": "internal/app/providers_gtm.go",
@@ -103434,6 +103750,22 @@
       "component": "MCP.Refetch",
       "source": {
         "path": "internal/handlers/mcp/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "MCP.Repo",
+      "source": {
+        "path": "internal/handlers/mcp/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Message.Repo",
+      "source": {
+        "path": "internal/handlers/message/service.go",
         "symbol": "New"
       }
     },
@@ -103479,6 +103811,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Messagewrite.Updates",
+      "source": {
+        "path": "internal/messagewrite/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Messagewrite.Windows",
       "source": {
         "path": "internal/messagewrite/service.go",
@@ -103496,6 +103836,14 @@
     {
       "code": "binding_unresolved",
       "component": "ModelEndpoint.Credentials",
+      "source": {
+        "path": "internal/handlers/model_endpoint/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ModelEndpoint.Machines",
       "source": {
         "path": "internal/handlers/model_endpoint/service.go",
         "symbol": "New"
@@ -103615,6 +103963,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Preset.Repo",
+      "source": {
+        "path": "internal/handlers/preset/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Project.AppLinks",
       "source": {
         "path": "internal/handlers/project/service.go",
@@ -103680,6 +104036,14 @@
     {
       "code": "binding_unresolved",
       "component": "Project.ProjectRows",
+      "source": {
+        "path": "internal/handlers/project/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Project.Repo",
       "source": {
         "path": "internal/handlers/project/service.go",
         "symbol": "New"
@@ -103759,9 +104123,41 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "ProviderAccount.Store",
+      "source": {
+        "path": "internal/handlers/provider_account/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Providerbackoff.Activity",
+      "source": {
+        "path": "internal/providerbackoff/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Question.Refetch",
       "source": {
         "path": "internal/handlers/question/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Question.Repo",
+      "source": {
+        "path": "internal/handlers/question/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Repo.Repo",
+      "source": {
+        "path": "internal/handlers/repo/service.go",
         "symbol": "New"
       }
     },
@@ -103815,6 +104211,22 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Run.Repo",
+      "source": {
+        "path": "internal/handlers/run/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Scenario.Repo",
+      "source": {
+        "path": "internal/handlers/scenario/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Seatmatch.Rollout",
       "source": {
         "path": "internal/seatmatch/service.go",
@@ -103831,6 +104243,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "SecretExec.Repo",
+      "source": {
+        "path": "internal/handlers/secret_exec/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Settings.ControlPlane",
       "source": {
         "path": "internal/handlers/settings/service.go",
@@ -103840,6 +104260,14 @@
     {
       "code": "binding_unresolved",
       "component": "Settings.Refetch",
+      "source": {
+        "path": "internal/handlers/settings/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Settings.Repo",
       "source": {
         "path": "internal/handlers/settings/service.go",
         "symbol": "New"
@@ -103882,6 +104310,14 @@
       "component": "Sharing.Tx",
       "source": {
         "path": "internal/handlers/sharing/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Streaming.Repo",
+      "source": {
+        "path": "internal/handlers/streaming/service.go",
         "symbol": "New"
       }
     },
@@ -103951,6 +104387,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "ToolCall.Repo",
+      "source": {
+        "path": "internal/handlers/tool_call/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "ToolsDaemon.Refetch",
       "source": {
         "path": "internal/handlers/tools_daemon/service.go",
@@ -103960,6 +104404,14 @@
     {
       "code": "binding_unresolved",
       "component": "ToolsDaemon.Releases",
+      "source": {
+        "path": "internal/handlers/tools_daemon/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ToolsDaemon.Repo",
       "source": {
         "path": "internal/handlers/tools_daemon/service.go",
         "symbol": "New"
@@ -104159,6 +104611,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "Workflow.Repo",
+      "source": {
+        "path": "internal/handlers/workflow/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Workflowcatalog.Labels",
       "source": {
         "path": "internal/workflowcatalog/service.go",
@@ -104240,6 +104700,14 @@
     {
       "code": "binding_unresolved",
       "component": "Worktree.Refetch",
+      "source": {
+        "path": "internal/handlers/worktree/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Worktree.Repo",
       "source": {
         "path": "internal/handlers/worktree/service.go",
         "symbol": "New"

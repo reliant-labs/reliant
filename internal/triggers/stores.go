@@ -129,10 +129,21 @@ type Stores struct {
 	rowreads.Workflows
 }
 
-// NewStores joins the repository facade with the generated trigger stores.
+// NewStores joins the repository facade with the generated trigger stores,
+// the workflow writes publishing through the repository's update publisher:
+// the tests' form. Production passes the app's publisher (NewStoresPublishing).
 func NewStores(repo *db.Repo) Stores {
 	if repo == nil {
 		panic("triggers: NewStores requires a repository")
+	}
+	return NewStoresPublishing(repo, repo.UpdatePublisher())
+}
+
+// NewStoresPublishing joins the repository facade with the generated trigger
+// stores, the workflow writes publishing what they commit through pub.
+func NewStoresPublishing(repo *db.Repo, pub core.UpdatePublisher) Stores {
+	if repo == nil {
+		panic("triggers: NewStoresPublishing requires a repository")
 	}
 	orm := repo.ORM()
 	return Stores{
@@ -147,7 +158,7 @@ func NewStores(repo *db.Repo) Stores {
 		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(orm)},
 		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(orm)},
 		Reads:           rowreads.Of(repo),
-		Workflows:       rowreads.WorkflowsOf(repo),
+		Workflows:       rowreads.WorkflowsPublishing(repo, pub),
 	}
 }
 
