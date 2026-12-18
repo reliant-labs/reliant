@@ -42,6 +42,17 @@ type Service interface {
 	//     suggestions and an automation's threads stay candidates for a person.
 	ApplyConsolidation(ctx context.Context, req ApplyConsolidationRequest) (*ConsolidationReport, error)
 
+	// CoreBlock is the always-in-prompt core memory block (§5.2) of req's
+	// context window: the highest-ranked active facts the actor may read in this
+	// chat, one section per namespace of the thread's read set with the primary
+	// (write) namespace first and given 60% of the budget, and within each the
+	// person's own facts (only in a chat no one else can see), the project's and
+	// repos' (pinned, then feedback, then ranked), and the org's. It is chosen
+	// once per context window, recorded (memory_uses how='core'), and rendered
+	// the same way on every later turn of that window. Memory turned off for the
+	// actor is an empty block.
+	CoreBlock(ctx context.Context, req CoreRequest) (*CoreBlock, error)
+
 	// ListReviewCandidates is the weekly memory review (§5.6): whether it is due
 	// on req.LocalDate, and what the person should look at, capped and ordered.
 	// It only reads.

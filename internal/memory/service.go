@@ -7,10 +7,11 @@
 // never instead of — the human-written rule files (reliant.md, global and
 // repo memory), which internal/config and call_llm keep injecting as before.
 //
-// Its first caller is the daily brief's consolidation step, through the
-// memory server actions (consolidate.go, actions.go). The RPC (PR2), the
-// agent tools (PR3), the namespace policy plumbing (PR4) and core injection
-// (PR5) follow. There is no feature gate: memory is on for everyone.
+// call_llm injects the core memory block (CoreBlock) into every turn not
+// excluded from ambient memory, under the run's namespace policy
+// (internal/memory/mempolicy). The daily brief's consolidation step reaches
+// it through the memory server actions (consolidate.go, actions.go); the RPC
+// and the agent tools bind to the rest.
 //
 // Access control lives in ScopeFor, the only constructor of a ReadScope, and
 // in the one SQL predicate the store applies it with: no caller can read

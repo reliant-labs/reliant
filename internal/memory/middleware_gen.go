@@ -25,7 +25,7 @@ import (
 // The chain logs to inner's own Deps.Logger, when it has one, in place of
 // any logger the chain was not given explicitly (observe.ComponentChain.WithLogger).
 func NewServiceWithForgeMiddleware(inner Service) Service {
-	chain := newObserveChain().WithMethodIDs(map[string]string{"memory.PrepareConsolidation": "method1:81094661b79ea39f57fd86db570a672269fda65ba7de168c81350c06bf66c344", "memory.ApplyConsolidation": "method1:a43140bff6876bb0bf03ab76af7d7ead95496d5ad163749a7218eed943fd13ba", "memory.ListReviewCandidates": "method1:4cb355dd1ce0fa18075bdbad31311674f365a53ba161f3138d32b3e652ad9fe6", "memory.ResolveReview": "method1:abbd1ec5a35a63ac81d2eca1f60a689d24a7a368221262cd5321141b8d4a6eda", "memory.MarkReviewShown": "method1:17591caf593c471c787a1d85d00db0e5a8c96e3c500db07914e09106055af3a2", "memory.ScopeFor": "method1:03a3d9c8c87677376295f7f64039de37d92ecd51e9f80c0b33c297b02f9b4700", "memory.Recall": "method1:d432c7a5244993e9d39e7b10eda024b8549d4bbe617ddf4ddbafab29894a5daa", "memory.ListMemories": "method1:f948c2d0ac0ee0da8d258d0fc49cc04a8184b10751ba42244ca34aca3501529d", "memory.Remember": "method1:adf4f35d0d81ff42c3f8631104cb26ba8d30fdd8679d49ca81c5fa538a9c13c0", "memory.Revise": "method1:c9904706870e15c0998345b349db61aab48ff857c278b86765c9e89ce7d7ada8"})
+	chain := newObserveChain().WithMethodIDs(map[string]string{"memory.CoreBlock": "method1:cf8fa5875136d9e950d94b76f715170833df100d91bc818e0bcb233f62b7c2b0", "memory.PrepareConsolidation": "method1:81094661b79ea39f57fd86db570a672269fda65ba7de168c81350c06bf66c344", "memory.ApplyConsolidation": "method1:a43140bff6876bb0bf03ab76af7d7ead95496d5ad163749a7218eed943fd13ba", "memory.ListReviewCandidates": "method1:4cb355dd1ce0fa18075bdbad31311674f365a53ba161f3138d32b3e652ad9fe6", "memory.ResolveReview": "method1:abbd1ec5a35a63ac81d2eca1f60a689d24a7a368221262cd5321141b8d4a6eda", "memory.MarkReviewShown": "method1:17591caf593c471c787a1d85d00db0e5a8c96e3c500db07914e09106055af3a2", "memory.ScopeFor": "method1:03a3d9c8c87677376295f7f64039de37d92ecd51e9f80c0b33c297b02f9b4700", "memory.Recall": "method1:d432c7a5244993e9d39e7b10eda024b8549d4bbe617ddf4ddbafab29894a5daa", "memory.ListMemories": "method1:f948c2d0ac0ee0da8d258d0fc49cc04a8184b10751ba42244ca34aca3501529d", "memory.Remember": "method1:adf4f35d0d81ff42c3f8631104cb26ba8d30fdd8679d49ca81c5fa538a9c13c0", "memory.Revise": "method1:c9904706870e15c0998345b349db61aab48ff857c278b86765c9e89ce7d7ada8"})
 	if component, ok := inner.(*service); ok && component != nil {
 		chain = chain.WithLogger(component.deps.Logger)
 	}
@@ -57,6 +57,7 @@ type forgeMiddlewareService struct {
 var forgeMiddlewareServiceOps = struct {
 	PrepareConsolidation *observe.Op
 	ApplyConsolidation   *observe.Op
+	CoreBlock            *observe.Op
 	ListReviewCandidates *observe.Op
 	ResolveReview        *observe.Op
 	MarkReviewShown      *observe.Op
@@ -68,6 +69,7 @@ var forgeMiddlewareServiceOps = struct {
 }{
 	PrepareConsolidation: observe.NewOp("memory.PrepareConsolidation", "github.com/reliant-labs/reliant/internal/memory.Service.PrepareConsolidation", "internal/memory/consolidate.go"),
 	ApplyConsolidation:   observe.NewOp("memory.ApplyConsolidation", "github.com/reliant-labs/reliant/internal/memory.Service.ApplyConsolidation", "internal/memory/consolidate.go"),
+	CoreBlock:            observe.NewOp("memory.CoreBlock", "github.com/reliant-labs/reliant/internal/memory.Service.CoreBlock", "internal/memory/core.go"),
 	ListReviewCandidates: observe.NewOp("memory.ListReviewCandidates", "github.com/reliant-labs/reliant/internal/memory.Service.ListReviewCandidates", "internal/memory/review.go"),
 	ResolveReview:        observe.NewOp("memory.ResolveReview", "github.com/reliant-labs/reliant/internal/memory.Service.ResolveReview", "internal/memory/review.go"),
 	MarkReviewShown:      observe.NewOp("memory.MarkReviewShown", "github.com/reliant-labs/reliant/internal/memory.Service.MarkReviewShown", "internal/memory/review.go"),
@@ -106,15 +108,29 @@ func (a forgeMiddlewareServiceApplyConsolidationArgs) RecordForensics(r *observe
 	r.Type("req", "ApplyConsolidationRequest")
 }
 
+func (o *forgeMiddlewareService) CoreBlock(ctx context.Context, req CoreRequest) (*CoreBlock, error) {
+	return observe.AroundOp(o.chain, ctx, forgeMiddlewareServiceOps.CoreBlock, forgeMiddlewareServiceCoreBlockArgs{}, func(ctx context.Context) (*CoreBlock, error) {
+		return o.inner.CoreBlock(ctx, req)
+	})
+}
+
 func (o *forgeMiddlewareService) ListReviewCandidates(ctx context.Context, req ReviewRequest) (*ReviewSet, error) {
 	return observe.AroundOp(o.chain, ctx, forgeMiddlewareServiceOps.ListReviewCandidates, forgeMiddlewareServiceListReviewCandidatesArgs{}, func(ctx context.Context) (*ReviewSet, error) {
 		return o.inner.ListReviewCandidates(ctx, req)
 	})
 }
 
+// forgeMiddlewareServiceCoreBlockArgs holds what CoreBlock's span records if the call fails or runs
+// slow, classified at generation time (forge:no-capture excludes a parameter).
+type forgeMiddlewareServiceCoreBlockArgs struct{}
+
 // forgeMiddlewareServiceListReviewCandidatesArgs holds what ListReviewCandidates's span records if the call fails or runs
 // slow, classified at generation time (forge:no-capture excludes a parameter).
 type forgeMiddlewareServiceListReviewCandidatesArgs struct{}
+
+func (a forgeMiddlewareServiceCoreBlockArgs) RecordForensics(r *observe.ForensicRecorder) {
+	r.Type("req", "CoreRequest")
+}
 
 func (a forgeMiddlewareServiceListReviewCandidatesArgs) RecordForensics(r *observe.ForensicRecorder) {
 	r.Type("req", "ReviewRequest")
