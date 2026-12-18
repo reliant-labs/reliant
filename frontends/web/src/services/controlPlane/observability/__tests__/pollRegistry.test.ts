@@ -45,6 +45,21 @@ describe("ObsPollRegistry", () => {
     expect(polled(postgres)).toBe(5);
   });
 
+  it("holds a key's poll while its cached answer is held, and resumes when it is not", async () => {
+    const registry = new ObsPollRegistry(new ObsQuotaStore(() => NOW));
+    const client = new QueryClient();
+    const refetch = vi.spyOn(client, "refetchQueries").mockResolvedValue();
+    const key = ["observability", "panel", "slow"];
+    registry.subscribe(client, key, 1_000, { hold: (data) => (data as { slow?: boolean } | undefined)?.slow === true });
+    client.setQueryData(key, { slow: true });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(refetch).not.toHaveBeenCalled();
+    // Refreshed on demand to a cheap answer: the timer picks up again.
+    client.setQueryData(key, { slow: false });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it("polls nothing while the tab is hidden, and resumes when it is shown", async () => {
     const store = new ObsQuotaStore(() => NOW);
     const registry = new ObsPollRegistry(store);

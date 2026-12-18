@@ -324,6 +324,25 @@ export interface PanelResult {
   bucketTimezone?: string;
   /** heatmap panels: the non-empty cells, by time then value. */
   heatmap?: HeatmapCellResult[];
+  /** What computing this answer cost ClickHouse; absent with explain, and from a server older than the field. */
+  cost?: PanelReadCost;
+}
+
+/**
+ * What one panel read cost ClickHouse, summed over every statement it ran
+ * (QueryPanelResponse.cost). A cached answer reports the read that filled the
+ * cache: a heavy panel stays heavy when the server answers it from its cache.
+ */
+export interface PanelReadCost {
+  readRows: number;
+  /** Uncompressed bytes read from storage: what the org's hourly read quota counts. */
+  readBytes: number;
+  elapsedMs: number;
+  statements: number;
+  /** Served from the control plane's 30s result cache; the figures are the read that filled it. */
+  cached: boolean;
+  /** When the read that produced this answer ran. */
+  computedAtMs: number;
 }
 
 /** One heatmap cell: the events whose value fell in [low, high) in the bucket starting at `timeSec`. */

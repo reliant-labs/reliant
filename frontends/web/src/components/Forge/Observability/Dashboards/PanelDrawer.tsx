@@ -40,6 +40,7 @@ import type { ObsEnvironment } from "../obsPlace";
 import type { RangePreset } from "@/services/controlPlane/observability/window";
 import { RANGE_LABELS } from "@/services/controlPlane/observability/window";
 import { cn } from "@/lib/utils";
+import { PanelCostLine } from "./PanelCost";
 
 import { ENV_ALL } from "../../Console/envScope";
 import { FIELD_SUGGESTIONS, METRIC_TYPES, OP_LABELS, OPS, panelProblems, UNITS } from "../obsdashSpec";
@@ -226,7 +227,10 @@ export function PanelDrawer({ mode, panel: initial, dashboardTitle, scope, range
             <div className="rounded-lg border border-border/60 bg-surface-sunken p-3" data-testid="panel-drawer-preview">
               <p className="mb-2 truncate text-sm font-medium text-ink">{draft.title || "Untitled panel"}</p>
               {drawn && (previewable || drawn.kind === "text") ? (
-                <PanelBody panel={drawn} query={preview} height={140} />
+                <>
+                  <PanelBody panel={drawn} query={preview} height={140} />
+                  <PanelCostLine cost={preview.data?.cost} />
+                </>
               ) : (
                 <p className="text-xs text-ink-muted">
                   {statement ? "Run the statement to see what it draws." : "The preview runs once the panel is complete."}

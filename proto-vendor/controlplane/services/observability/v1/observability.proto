@@ -2191,6 +2191,33 @@ message QueryPanelResponse {
   // narrowed to the sessions the instances' spans carry, but a session can
   // span instances (controlplane.v1.InstanceScope).
   controlplane.v1.InstanceScope instance_scope = 22;
+  // What computing this answer cost ClickHouse, summed over every statement
+  // the panel ran (a metrics panel runs several). A client shows a slow or
+  // heavy panel as such, and need not refresh it on a timer. Unset with
+  // explain, which runs nothing, and from a server older than this field.
+  ReadCost cost = 23;
+}
+
+// What one read cost ClickHouse, so the people who build and view a dashboard
+// can see a heavy panel before it hurts.
+message ReadCost {
+  // Rows and uncompressed bytes the statements read from storage (what
+  // system.query_log calls read_rows and read_bytes, and what the org's hourly
+  // read quota counts).
+  int64 read_rows = 1;
+  int64 read_bytes = 2;
+  // How long the statements ran, from sending each to its last row, summed.
+  int64 elapsed_ms = 3;
+  // How many statements ran.
+  int32 statements = 4;
+  // True when this answer was served from the control plane's short-lived
+  // result cache: an identical read of the same org, scope and panel in the
+  // last 30 seconds. read_rows, read_bytes, elapsed_ms and statements then
+  // describe the read that filled the cache, not this one (which read
+  // nothing), and computed_at says when that read ran.
+  bool cached = 5;
+  // When the read that produced this answer ran.
+  google.protobuf.Timestamp computed_at = 6;
 }
 
 // What one PanelSeriesResult of a metrics panel measures, so a client can
