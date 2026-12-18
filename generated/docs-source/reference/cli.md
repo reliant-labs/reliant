@@ -55,7 +55,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge agent skill`](#reliant-forge-agent-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge agent skill list`](#reliant-forge-agent-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge agent skill load`](#reliant-forge-agent-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`reliant forge agent skill search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`reliant forge agent skill search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 | [`reliant forge api`](#reliant-forge-api) | Inspect and exercise Connect RPC endpoints over plain HTTP+JSON |
 | [`reliant forge api curl`](#reliant-forge-api-curl) | Print a copy-pasteable curl command for a Connect RPC method |
 | [`reliant forge app`](#reliant-forge-app) | Stop, tear down or delete a HOSTED app: every environment the control plane runs for this project |
@@ -580,7 +580,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge skill`](#reliant-forge-skill) | Manage Forge skills — conventions and playbooks for LLM agents |
 | [`reliant forge skill list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`reliant forge skill load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`reliant forge skill search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 | [`reliant forge slot`](#reliant-forge-slot) | Queue heavy work behind host-wide slots: at most N heavy jobs at once on this machine |
 | [`reliant forge slot pressure`](#reliant-forge-slot-pressure) | Hold this machine's bulk heavy waiters while its CPU pressure (PSI some avg10) is above a percent |
 | [`reliant forge slot run`](#reliant-forge-slot-run) | Run a command holding a host slot, waiting while every slot is held |
@@ -1926,7 +1926,7 @@ reliant forge agent skill [flags]
 |---------|-------------|
 | [`list`](#reliant-forge-agent-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`load`](#reliant-forge-agent-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`search`](#reliant-forge-agent-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 
 **Flags:**
 
@@ -1954,8 +1954,8 @@ that declare 'applies: any' come first, as APPLIES TO YOUR REPO: the ones that
 work there as it is, led by 'adopt'.
 
 'forge skill search <keyword>' is usually faster than reading either view —
-it scores paths, descriptions and BODIES, so it finds skills whose title
-never mentions your term.
+it scores paths, keywords, descriptions and BODIES, so it finds skills whose
+title never mentions your term.
 
 One-time migration playbooks (relevance: migration — the skills under
 migrations/) are hidden by default; they only matter while crossing a
@@ -2001,7 +2001,7 @@ reliant forge agent skill load <name> [flags]
 
 #### reliant forge agent skill search
 
-Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1)
+Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1)
 
 ```
 reliant forge agent skill search <query> [flags]
@@ -27936,7 +27936,7 @@ reliant forge skill [flags]
 |---------|-------------|
 | [`list`](#reliant-forge-skill-list) | List available skills (forge-shipped, project, and user-global) |
 | [`load`](#reliant-forge-skill-load) | Print a skill's content to stdout (resolves user > project > forge) |
-| [`search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1) |
+| [`search`](#reliant-forge-skill-search) | Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1) |
 
 **Flags:**
 
@@ -27964,8 +27964,8 @@ that declare 'applies: any' come first, as APPLIES TO YOUR REPO: the ones that
 work there as it is, led by 'adopt'.
 
 'forge skill search <keyword>' is usually faster than reading either view —
-it scores paths, descriptions and BODIES, so it finds skills whose title
-never mentions your term.
+it scores paths, keywords, descriptions and BODIES, so it finds skills whose
+title never mentions your term.
 
 One-time migration playbooks (relevance: migration — the skills under
 migrations/) are hidden by default; they only matter while crossing a
@@ -28011,7 +28011,7 @@ reliant forge skill load <name> [flags]
 
 #### reliant forge skill search
 
-Search skills, and the project's runbook pages, by keyword (path/name=3, desc/body=1)
+Search skills, and the project's runbook pages, by keyword (path/name/keywords=3, desc/body=1)
 
 ```
 reliant forge skill search <query> [flags]
