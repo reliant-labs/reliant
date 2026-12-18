@@ -228,3 +228,6 @@ export function activitySentence(e: ActivityEvent): string {
   const where = e.env?.name && !ENV_IN_SENTENCE.has(e.verb) ? ` in ${e.env.name}` : "";
   return `${t.actor} ${t.action} ${t.object}${tail}${where}${t.via ? ` ${t.via}` : ""}`;
 }
+
+/** What the Activity page is, under its title (the one-app page's and the blended page's header). */
+export const ACTIVITY_ABOUT = "Who did what, and through what: promotions, triage, database queries, issues Reliant opened.";

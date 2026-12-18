@@ -20,6 +20,11 @@
  * The audit log's filters (Activity/activityUrl-model.ts, in the URL) go to
  * every app's read alike, so each feed and each of its pages is filtered by
  * the server, and the merge only orders what they return.
+ *
+ * The same event in several apps (one person promoting the same version to
+ * each, Reliant seeing the same issue in each of a monorepo's apps) is ONE
+ * row with each app's mark stacked in the app column (foldEvents). Folding
+ * is display-only: the feeds, their paging and the filters are unchanged.
  */
 
 import { useMemo } from "react";
@@ -28,9 +33,10 @@ import Button from "@/components/forge-ui/button";
 import { useActivity, useObservabilityOrg } from "@/hooks/observability-queries";
 import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
 
+import { ProjectMark } from "../../Layout/ProjectMark";
 import { ActivityRow } from "../Activity/ActivityFeed";
 import { ActivityFilterBar, useActivityFacets, useActivitySearch } from "../Activity/ActivityFilterBar";
-import { Panel } from "../EnvPage/EnvTabPanels";
+import { ACTIVITY_ABOUT, activitySentence } from "../Activity/activityText";
 import { ObsLoadingRows } from "../Observability/ObsStates";
 import { AppTag, BlendHeader, blendTagged, useBlendScope, useFanOut, type BlendedPageProps } from "./blend";
 import { ENV_ALL } from "./envScope";
@@ -82,6 +88,55 @@ export function mergeFeeds(apps: readonly SeveralApp[], feeds: ReadonlyMap<strin
   return { events, held: all.length - events.length };
 }
 
+/** How far apart the same event in several apps may be and still read as one: a fan-out deploy, a triage across a monorepo's apps. */
+export const FOLD_WINDOW_MS = 2 * 60_000;
+
+/** One row of the merged feed: its newest event, and the same event in other apps folded into it (newest first). */
+export interface BlendedFold {
+  first: BlendedEvent;
+  also: BlendedEvent[];
+}
+
+/**
+ * The merged feed (newest first) as rows: the same event in several apps —
+ * the same actor, verb and sentence, each from another app, within
+ * FOLD_WINDOW_MS of the row's newest — folds into one row at the newest's
+ * place. Display-only: the events and each app's own feed are unchanged. An
+ * org-wide event is already listed once (mergeFeeds), so it never folds.
+ */
+export function foldEvents(events: readonly BlendedEvent[]): BlendedFold[] {
+  const rows: BlendedFold[] = [];
+  const open = new Map<string, BlendedFold>();
+  for (const entry of events) {
+    const { event, app } = entry;
+    const key = app ? `${event.actor.id || event.actor.name || event.actor.kind}\u0000${event.verb}\u0000${activitySentence(event)}` : null;
+    const row = key ? open.get(key) : undefined;
+    if (row && row.first.event.atMs - event.atMs <= FOLD_WINDOW_MS && ![row.first, ...row.also].some((other) => other.app?.app === app!.app)) {
+      row.also.push(entry);
+      continue;
+    }
+    const fresh = { first: entry, also: [] };
+    rows.push(fresh);
+    if (key) open.set(key, fresh);
+  }
+  return rows;
+}
+
+/** The app column of a folded row: marks wrap within the column; the count keeps its own line. */
+function FoldedApps({ apps }: { apps: readonly SeveralApp[] }) {
+  const names = apps.map((app) => app.name).join(", ");
+  return (
+    <span className="inline-flex w-full min-w-0 flex-col items-start gap-1 text-meta text-ink-muted" title={names} aria-label={names} data-testid="activity-blend-apps">
+      <span className="flex max-w-full flex-wrap gap-0.5">
+        {apps.map((app) => (
+          <ProjectMark key={app.app} name={app.name} id={app.key} />
+        ))}
+      </span>
+      <span className="shrink-0">{apps.length} apps</span>
+    </span>
+  );
+}
+
 export function ActivityBlendedPage(props: BlendedPageProps) {
   const scope = useBlendScope(props);
   const org = useObservabilityOrg();
@@ -110,6 +165,7 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   const fan = useFanOut(scope.shown, useAppActivity, { page: props.page });
 
   const { events } = useMemo(() => mergeFeeds(scope.shown, fan.results), [scope.shown, fan.results]);
+  const rows = useMemo(() => foldEvents(events), [events]);
   const feeds = scope.shown.map((app) => ({ app, feed: fan.results.get(app.app) }));
   const failed = feeds.filter(({ feed }) => feed?.error);
   const withMore = feeds.filter(({ feed }) => feed?.hasMore);
@@ -122,17 +178,20 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   );
 
   return (
-    <div className="space-y-6" data-testid="activity-blended">
-      <BlendHeader title="Activity" scope={scope} />
+    <div className="space-y-4" data-testid="activity-blended">
+      <BlendHeader
+        title="Activity"
+        scope={scope}
+        meta={
+          <span className="text-ui text-ink-muted" data-testid="activity-blend-about">
+            {ACTIVITY_ABOUT}
+          </span>
+        }
+      />
       {fan.probes}
       {scope.shown.length > 0 && <ActivityFilterBar search={search} onSearch={onSearch} facets={facets} />}
       {scope.shown.length > 0 && (
-        <Panel
-          title="Everything that changed"
-          description="Who did what, and through what, in every app here: promotions, triage, database queries, issues Reliant opened."
-          testId="activity-blend-stream"
-          flush
-        >
+        <section className="min-w-0 border-t border-border" data-testid="activity-blend-stream">
           {failed.length > 0 && (
             <p className="border-b border-border-subtle px-4 py-2.5 text-meta text-ink-muted" data-testid="activity-blend-failed">
               The activity of {failed.map(({ app }) => app.name).join(", ")} could not be read, so it is not in this feed.
@@ -146,27 +205,35 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
             </p>
           ) : (
             <div data-testid="activity-blend-feed">
-              <ol className="divide-y divide-border/60">
-                {events.map(({ event, app }) => (
-                  <ActivityRow
-                    key={event.id}
-                    event={event}
-                    now={now}
-                    onFilter={onFilter}
-                    tag={
-                      app ? (
-                        tagged && <AppTag app={app} href={consolePath(app.app, { kind: "activity" })} />
-                      ) : (
-                        <span className="inline-flex h-6 shrink-0 items-center rounded-md border border-border-subtle px-1.5 text-meta text-ink-muted" data-testid="activity-blend-org">
-                          Organization
-                        </span>
-                      )
-                    }
-                  />
-                ))}
+              <ol className="divide-y divide-border-subtle">
+                {rows.map(({ first: { event, app }, also }) => {
+                  // Several apps shown: every row's app in one column (an org-wide event says so there); one app: no column.
+                  const from = app ? (
+                    also.length > 0 ? (
+                      <FoldedApps apps={scope.shown.filter((shown) => shown.app === app.app || also.some((other) => other.app?.app === shown.app))} />
+                    ) : (
+                      <AppTag app={app} href={consolePath(app.app, { kind: "activity" })} className="max-w-full" />
+                    )
+                  ) : (
+                    <span className="inline-flex h-5 shrink-0 items-center rounded-md border border-border-subtle px-1.5 text-meta text-ink-muted" data-testid="activity-blend-org">
+                      Organization
+                    </span>
+                  );
+                  return (
+                    <ActivityRow
+                      key={event.id}
+                      event={event}
+                      folded={also.map((other) => other.event)}
+                      now={now}
+                      onFilter={onFilter}
+                      mark={tagged ? from : undefined}
+                      tag={!tagged && !app ? from : undefined}
+                    />
+                  );
+                })}
               </ol>
               {withMore.length > 0 && (
-                <div className="border-t border-border/60 px-4 py-2">
+                <div className="border-t border-border-subtle px-4 py-2">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -180,7 +247,7 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
               )}
             </div>
           )}
-        </Panel>
+        </section>
       )}
     </div>
   );
