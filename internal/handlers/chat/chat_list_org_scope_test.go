@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -38,7 +39,7 @@ func TestArchivedAndSearch_ScopedToTheNamedOrg(t *testing.T) {
 	ctx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, "alice"), resolver)
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	projectID := "scope-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "alice", Name: "p", Path: "/p/scope",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -34,7 +35,7 @@ func TestChatListSurfacesKeyOnOrigin(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "origin-user")
 	projectID := "origin-project"
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "origin-user", Name: "origin", Path: "/p/origin",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

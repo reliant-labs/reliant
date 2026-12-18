@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -333,11 +334,11 @@ func TestChatProjectsMachineAndPathFollowChatPin(t *testing.T) {
 func TestStartChatAttachesProjects(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	machine := e.daemon(t, "test-user")
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, e.projectID, machine, "/work/primary", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.projectID, machine, "/work/primary", nil))
 	attachable, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, attachable, machine, "/work/forge", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, attachable, machine, "/work/forge", nil))
 	notHere, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, notHere, e.daemon(t, "test-user"), "/work/elsewhere", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, notHere, e.daemon(t, "test-user"), "/work/elsewhere", nil))
 
 	t.Run("one not on the chat's machine refuses the whole start", func(t *testing.T) {
 		_, err := e.start(t, func(r *reliantv1.StartChatRequest) {

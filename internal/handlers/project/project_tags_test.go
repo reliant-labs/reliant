@@ -66,7 +66,7 @@ func TestProjectTags(t *testing.T) {
 	// else does.
 	org := viewertest.OrgID
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: "private-tagged", UserID: f.OwnerID, OrgID: &org, Name: "Private", Path: "/p",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -119,7 +119,7 @@ func TestProjectTagsOrgAdmin(t *testing.T) {
 	// owner's alone: the admin cannot tag it.
 	org := viewertest.OrgID
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: "unshared-" + f.OwnerID, UserID: f.OwnerID, OrgID: &org, Name: "Unshared", Path: "/u",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

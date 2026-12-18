@@ -118,7 +118,7 @@ func TestSpawnWorktree_Refusals(t *testing.T) {
 	// A worktree of another project.
 	otherProject := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: otherProject, Name: "O", Path: "/o", UserID: f.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: otherProject, Name: "O", Path: "/o", UserID: f.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	foreign := &core.Worktree{ID: uuid.NewString(), Name: "foreign", Path: "/o/wt", Branch: "foreign", ProjectID: otherProject, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
 	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(ctx, foreign))
 
