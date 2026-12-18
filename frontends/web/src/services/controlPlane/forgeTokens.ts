@@ -52,7 +52,8 @@ export interface ForgeTokenScopeGroup {
  * (one daemon) and ml:ledger (one training environment). The server refuses those
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
- * authorization server issues to an MCP client and a person never mints.
+ * authorization server issues to an MCP client and a person never mints, and
+ * status:publish, which needs a person's session for every act.
  * ml:ledger and obs:content:read are not offered here until this page can ask
  * for the environment binding those scopes need.
  *
@@ -123,6 +124,16 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       { scope: "runbooks:write", label: "Write, revert and archive hosted runbook pages (includes runbooks:read, never review)" },
       { scope: "runbooks:review", label: "Mark a hosted runbook revision reviewed" },
     ],
+  },
+  {
+    id: "status",
+    title: "Status page",
+    // forge pkg/accesstoken/scope.go ScopeStatusWrite / ScopeStatusPublish:
+    // a draft is never public, so agents and CI may draft. Publishing speaks
+    // for the company and needs a person's session for every act, so no token
+    // can carry it and this page does not offer it.
+    description: "Drafts are never public. Publishing an update needs you, signed in, not a token.",
+    scopes: [{ scope: "status:write", label: "Create status page incidents and draft their updates (never publishes)" }],
   },
   {
     id: "security",

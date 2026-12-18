@@ -732,7 +732,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=c71c12f30ff89f1500cef33ba2cead3aaa155ec161d8474d007a696afb1b321c
+# forge:hash=2b550feeeb86f57fe7df6f2a65acb117de24e507cf9634b06f3322b130c0f3e1
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -814,6 +814,8 @@ schema DaemonConfig:
     go_tree_cache: str = ""
     # How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)
     auto_update_within: str = "30m"
+    # Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)
+    no_trace_relay: bool = False
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -875,7 +877,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=072de2cb17de0309817be9088fd77cecdf1b47d862aee8e86070bf94743f8952
+        # forge:hash=27a9f06c4af29cc62d2768b4e23909ed4c16595a4cddad5547943485ef06e64d
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -916,6 +918,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
         "RELIANT_GO_TREE_CACHE" = c.go_tree_cache
         "RELIANT_DAEMON_AUTO_UPDATE_WITHIN" = c.auto_update_within
+        "RELIANT_DAEMON_NO_TRACE_RELAY" = "true" if c.no_trace_relay else "false"
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421

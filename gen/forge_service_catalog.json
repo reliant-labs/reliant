@@ -79141,6 +79141,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.LocalModelInventory"
+            },
+            {
+              "Name": "trace_spans",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.DaemonTraceSpans"
             }
           ],
           "ReportToolResultRequest": [
@@ -79697,6 +79703,12 @@
               "kind": "message",
               "type_name": "reliant.v1.LocalModelInventory",
               "oneof": "message"
+            },
+            {
+              "name": "trace_spans",
+              "kind": "message",
+              "type_name": "reliant.v1.DaemonTraceSpans",
+              "oneof": "message"
             }
           ],
           "reliant.v1.DaemonProcessStats": [
@@ -79807,6 +79819,12 @@
             {
               "name": "machine_fingerprint",
               "kind": "string"
+            }
+          ],
+          "reliant.v1.DaemonTraceSpans": [
+            {
+              "name": "otlp_traces",
+              "kind": "bytes"
             }
           ],
           "reliant.v1.DaemonUpgradeStatus": [
@@ -80671,6 +80689,10 @@
             {
               "name": "account_email",
               "kind": "string"
+            },
+            {
+              "name": "accepts_trace_spans",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ReportToolResultRequest": [
@@ -81298,6 +81320,7 @@
           "reliant.v1.DaemonMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DaemonProcessStats": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DaemonRegister": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DaemonTraceSpans": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DaemonUpgradeStatus": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiscoveredProject": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
@@ -101674,6 +101697,15 @@
     },
     {
       "consumer": "ToolsDaemon",
+      "field": "TraceRelay",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.TraceRelay",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ToolsDaemon",
       "field": "UserUpdateHub",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.UserUpdatePublisher",
       "methods": [],
@@ -103910,6 +103942,14 @@
     {
       "code": "binding_unresolved",
       "component": "ToolsDaemon.Releases",
+      "source": {
+        "path": "internal/handlers/tools_daemon/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ToolsDaemon.TraceRelay",
       "source": {
         "path": "internal/handlers/tools_daemon/service.go",
         "symbol": "New"

@@ -282,6 +282,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
 		Memories:        g.Memory(),
+		TraceRelay:      daemonTraceRelay(),
 	})
 }
 
