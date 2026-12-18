@@ -465,7 +465,7 @@ func TestRebuildEvidenceFindingsAndEmailChecks(t *testing.T) {
 // cfp_todo_days is its own to-do, keyed so it is asked once.
 func TestEventFinderInboxDigest(t *testing.T) {
 	seed, nodes := seedNodes(t, "event-finder")
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 (Slack only) or v2 is refreshed")
 	assert.Contains(t, seed.Definition, "default: inbox")
 	notify := nodes["notify"]
 	assert.Equal(t, "notify", notify["tool"])

@@ -295,6 +295,11 @@ type RecallRequest struct {
 	Scopes          []Scope
 	IncludeEpisodes bool
 	Since           *time.Time
+	// Tags are all required (a workflow's own tags).
+	Tags []string
+	// Key, when set, finds only the fact kept under that key (RememberRequest.Key)
+	// in each namespace of the read set.
+	Key string
 	// Limit is at most MaxRecallLimit (default 10).
 	Limit int
 }
@@ -349,6 +354,17 @@ type RememberRequest struct {
 	Untrusted      bool
 	Excerpt        string
 	IdempotencyKey string
+	// Key makes the fact a workflow's keyed state ("the last PR seen"): the
+	// one live fact the actor keeps under Key in its namespace. A write under
+	// a key supersedes the fact the key held, and a write that says the same
+	// only renews it. A key is 1 to MaxKeyLen characters; Supersedes is
+	// refused beside it.
+	Key string
+	// Namespaces is the read set a write is checked against, overriding the
+	// thread's policy (a workflow step's run policy): an agent or a step
+	// writes only into a namespace its run reads. nil = the thread's policy,
+	// else general.
+	Namespaces []string
 }
 
 // ReviseAction is what Revise does to a fact.

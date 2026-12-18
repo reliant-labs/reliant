@@ -75,8 +75,11 @@ type MemorySearch struct {
 	Before *time.Time
 	// OwnerOnly narrows to the scope actor's own facts.
 	OwnerOnly bool
-	Limit     int
-	Offset    int
+	// Refs keeps facts kept under one of these legacy_refs (a workflow's
+	// keyed state, PutKeyedMemoryItem).
+	Refs   []string
+	Limit  int
+	Offset int
 }
 
 // MemoryWrite is a fact to insert, with its first source and its citations.
@@ -285,6 +288,9 @@ func MemorySearchQuery(scope memscope.ReadScope, f MemorySearch) (string, []any,
 	}
 	if f.OwnerOnly {
 		where = append(where, "m.owner_user_id = "+q.arg(scope.Actor()))
+	}
+	if f.Refs != nil {
+		where = append(where, "m.legacy_ref = ANY("+q.arr(f.Refs)+")")
 	}
 	order := " ORDER BY m.created_at DESC, m.id"
 	if hasQuery {
@@ -580,6 +586,123 @@ func sameImportedFact(a, b *MemoryItem) bool {
 	return a.ContentHash == b.ContentHash && a.Kind == b.Kind && a.Scope == b.Scope &&
 		deref(a.Namespace) == deref(b.Namespace) && deref(a.ProjectID) == deref(b.ProjectID) &&
 		deref(a.RepoKey) == deref(b.RepoKey) && deref(a.OrgID) == deref(b.OrgID)
+}
+
+// keyedMemoryItem is the scope actor's live fact kept under ref (a
+// workflow's keyed state, PutKeyedMemoryItem), expired or not: it holds the
+// key until something replaces it. NotFound when the key holds nothing;
+// PermissionDenied when it holds a fact this scope may not read (state kept
+// in a private chat, written to from a shared one), so a write cannot replace
+// it unseen.
+func keyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadScope, ref string, lock bool) (*MemoryItem, error) {
+	if err := scope.Check(); err != nil {
+		return nil, err
+	}
+	if ref == "" {
+		return nil, svcerr.InvalidArgument("memory: a keyed fact names its key")
+	}
+	q := &memQ{}
+	text := "SELECT " + columnsOf[MemoryItem]("m") + " FROM memory_items m WHERE m.owner_user_id = " + q.arg(scope.Actor()) +
+		" AND m.legacy_ref = " + q.arg(ref) + " AND m.status IN ('candidate', 'active') AND " + memoryScopePredicate(scope, q)
+	if lock {
+		text += " FOR UPDATE"
+	}
+	var rows []*MemoryItem
+	if err := db.Bun().NewRaw(text, q.args...).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("keyed memory lookup: %w", err)
+	}
+	if len(rows) > 0 {
+		return rows[0], nil
+	}
+	var held bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memory_items WHERE owner_user_id = $1 AND legacy_ref = $2
+  AND status IN ('candidate', 'active'))`, scope.Actor(), ref).Scan(&held); err != nil {
+		return nil, fmt.Errorf("keyed memory lookup: %w", err)
+	}
+	if held {
+		return nil, svcerr.PermissionDenied("this key holds a fact that cannot be read here")
+	}
+	return nil, svcerr.NotFound("memory")
+}
+
+// PutKeyedMemoryItem writes w.Item as the fact kept under its legacy_ref: a
+// workflow's keyed state ("the last PR I saw"), at most one live fact per
+// owner and key (the memory_items_legacy index). Under a lock on the key, in
+// one transaction:
+//
+//   - a fact already written under w.Item's idempotency key is returned as it
+//     is: a retry writes nothing;
+//   - a fact under the key that this scope may not read refuses the write;
+//   - a live fact saying the same (content, scope keys, status and trust)
+//     takes w.Item's expiry and the new source, and is returned;
+//   - any other is superseded by w.Item, pointing at it.
+func PutKeyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadScope, w MemoryWrite) (*MemoryItem, error) {
+	if w.Item == nil || w.Item.LegacyRef == nil || *w.Item.LegacyRef == "" {
+		return nil, svcerr.InvalidArgument("memory: a keyed fact names its key")
+	}
+	if err := memoryScopeAdmits(scope, w.Item); err != nil {
+		return nil, err
+	}
+	it := w.Item
+	var out *MemoryItem
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`,
+			"memory-key:"+it.OwnerUserID+":"+*it.LegacyRef); err != nil {
+			return fmt.Errorf("lock keyed memory: %w", err)
+		}
+		if it.IdempotencyKey != nil {
+			var id string
+			err := db.QueryRow(ctx, `SELECT id FROM memory_items WHERE owner_user_id = $1 AND idempotency_key = $2`,
+				it.OwnerUserID, *it.IdempotencyKey).Scan(&id)
+			if err == nil {
+				out, err = GetMemoryItemScoped(ctx, db, scope, id)
+				return err
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("memory idempotency lookup: %w", err)
+			}
+		}
+		cur, err := keyedMemoryItem(ctx, db, scope, *it.LegacyRef, true)
+		if err != nil && !svcerr.IsNotFound(err) {
+			return err
+		}
+		if cur != nil && cur.ContentHash == it.ContentHash && sameImportedFact(cur, it) &&
+			cur.Status == it.Status && cur.UntrustedSource == it.UntrustedSource {
+			if _, err := db.Exec(ctx, `UPDATE memory_items SET expires_at = $2, updated_at = now() WHERE id = $1`,
+				cur.ID, it.ExpiresAt); err != nil {
+				return fmt.Errorf("renew keyed memory: %w", err)
+			}
+			if w.Source != nil {
+				src := *w.Source
+				src.MemoryID = cur.ID
+				if err := insertMemorySource(ctx, db, &src); err != nil {
+					return err
+				}
+			}
+			out, err = GetMemoryItemScoped(ctx, db, scope, cur.ID)
+			return err
+		}
+		if cur != nil {
+			if _, err := db.Exec(ctx, `UPDATE memory_items SET status = 'superseded', retired_at = now(), updated_at = now() WHERE id = $1`, cur.ID); err != nil {
+				return fmt.Errorf("supersede keyed memory: %w", err)
+			}
+		}
+		stored, _, err := insertMemoryItemTx(ctx, db, scope, w)
+		if err != nil {
+			return err
+		}
+		if cur != nil {
+			if _, err := db.Exec(ctx, `UPDATE memory_items SET superseded_by = $2 WHERE id = $1`, cur.ID, stored.ID); err != nil {
+				return fmt.Errorf("link memory successor: %w", err)
+			}
+		}
+		out = stored
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func insertMemorySource(ctx context.Context, db orm.Context, src *MemorySource) error {
