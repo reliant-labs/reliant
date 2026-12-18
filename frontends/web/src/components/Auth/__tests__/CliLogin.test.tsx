@@ -263,6 +263,7 @@ describe("CliLogin", () => {
         "Act as you on your Reliant MCP connectors",
       );
       expect(screen.getByText("claude.ai")).toBeTruthy();
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Connect Claude to Reliant?");
       expect(document.body.textContent).not.toContain("Totally Reliant");
       expect(fetchMock.mock.calls[0][0]).toBe("https://admin.example.test/oauth/client?client_id=mcp_abc");
 
@@ -275,7 +276,7 @@ describe("CliLogin", () => {
       expect(JSON.parse(init.body as string)).toEqual({ query: MCP_QUERY, approved: true, org_id: "org-a" });
     });
 
-    it("says Reliant Forge, not workspace connectors, when the resource is the Reliant Forge connector", async () => {
+    it("says Reliant Cloud, not workspace connectors, when the resource is the Reliant Cloud connector", async () => {
       const forge = "https://api.example.test/forge/mcp";
       setSearch(MCP_QUERY.replace(encodeURIComponent(RESOURCE), encodeURIComponent(forge)));
       controlPlane(
@@ -285,9 +286,11 @@ describe("CliLogin", () => {
 
       expect((await screen.findByTestId("mcp-consent-resource")).textContent).toBe(forge);
       const scopes = screen.getByTestId("mcp-consent-scopes").textContent ?? "";
-      expect(scopes).toContain("Act as you in Reliant Forge: monitoring, releases and environments");
+      expect(scopes).toContain("Act as you in Reliant Cloud: monitoring, releases and environments");
       expect(scopes).not.toContain("MCP connectors");
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Connect Claude to Reliant Cloud?");
       expect(document.body.textContent).not.toContain("Which workspace it may use");
+      expect(document.body.textContent).not.toContain("Reliant Forge");
     });
 
     it.each([

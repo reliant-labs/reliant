@@ -163,7 +163,7 @@ export function ConnectorConsent({
         queryClient.fetchQuery(connectorServiceQueries.listAvailableTools({})),
       ]);
 
-      // Workspace connectors only: a Reliant Forge connector reaches no
+      // Workspace connectors only: a Reliant Cloud connector reaches no
       // machine (ForgeConnectorConsent chooses those).
       const live = connectorsRes.connectors.filter(
         (c) => !c.revokedAt && c.kind !== ConnectorKind.FORGE
