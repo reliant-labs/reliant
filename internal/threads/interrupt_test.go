@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -120,7 +119,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 		Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: rootThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)
@@ -136,7 +135,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: childThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)

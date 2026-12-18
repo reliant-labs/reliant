@@ -40,7 +40,7 @@ func createChatWithMessages(t *testing.T, repo *db.Repo, n int) (ctx context.Con
 	}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 
 	for i := 1; i <= n; i++ {
@@ -136,15 +136,15 @@ func TestListMessages_Bounded_MainThreadWithSiblings(t *testing.T) {
 	}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: mainCWID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: mainCWID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = repo.CreateThread(ctx, &db.Thread{ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: spawnCWID, ThreadID: spawnThreadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: spawnCWID, ThreadID: spawnThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = repo.CreateThread(ctx, &db.Thread{ID: nodeThreadID, ChatID: chatID, ParentThreadID: &mainThreadID, Origin: db.ThreadOriginNode, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: nodeCWID, ThreadID: nodeThreadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: nodeCWID, ThreadID: nodeThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 
 	addMsg := func(threadID, cwID string, seq int64) string {
@@ -211,11 +211,11 @@ func siblingChat(t *testing.T, repo *db.Repo) (ctx context.Context, chatID strin
 	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "siblings", ProjectID: "test-project", UserID: "test-user", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: mainCWID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: mainCWID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = repo.CreateThread(ctx, &db.Thread{ID: nodeThreadID, ChatID: chatID, ParentThreadID: &mainThreadID, Origin: db.ThreadOriginNode, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: nodeCWID, ThreadID: nodeThreadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: nodeCWID, ThreadID: nodeThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 	add = func(onMain bool, seq int64) string {
 		threadID, cwID := nodeThreadID, nodeCWID

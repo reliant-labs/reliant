@@ -70,7 +70,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 			summary := fmt.Sprintf("%s-m%d", chatID, n*per) // the last message of the window it summarizes
 			window.ParentContextWindowID, window.CompactionSummaryMessageID = &parent, &summary
 		}
-		_, err := repo.CreateContextWindow(ctx, window)
+		_, err := store.InsertContextWindow(ctx, repo.ORM(), window)
 		require.NoError(t, err)
 		seedMain(t, raw, chatID, window.ID, n*per+1, (n+1)*per, now)
 	}
@@ -79,7 +79,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 		tid := fmt.Sprintf("%s-spawn%d", chatID, g)
 		_, err := repo.CreateThread(ctx, &db.Thread{ID: tid, ChatID: chatID, ParentThreadID: &chatID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
 		require.NoError(t, err)
-		_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
+		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
 		require.NoError(t, err)
 		// Seqs 2*(base+j)+1 sit between the main thread's even seqs, and with
 		// base 1500+g*60 they run to the end of the main thread's range.

@@ -669,15 +669,18 @@ message WorkflowTrigger {
   // uses it. Empty means every activation writes its own.
   string prompt = 5;
 
-  // Webhook triggers only: a template over `trigger` that names the real-world
-  // event a delivery is about, e.g.
-  // "{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}".
-  // Deliveries that render the same key within dedupe_window are ONE event:
-  // the first launches a run, the rest are recorded as duplicates. It replaces
-  // the default (the sender's Idempotency-Key header, else the body's hash
-  // within one minute) for a sender that has no idempotency header, such as
-  // Alertmanager. A key that fails to render or renders empty falls back to
-  // the default for that delivery.
+  // Webhook and integration triggers only: a template over `trigger` that
+  // names the real-world event a delivery is about, e.g.
+  // "{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}"
+  // or "{{ trigger.payload.data.issue.id }}". Deliveries that render the same
+  // key within dedupe_window are ONE event: the first launches a run, and each
+  // later one is recorded SKIPPED with a detail starting "deduplicated:" that
+  // names the event that ran, and launches nothing. It replaces the
+  // receiver's default (a webhook's Idempotency-Key header, else the body's
+  // hash within one minute; an integration event's own delivery id) for a
+  // sender that repeats one event as new deliveries, such as Alertmanager. A
+  // key that fails to render or renders empty falls back to the default for
+  // that delivery. A manual run ignores it.
   string dedupe_key = 6;
 
   // How long a dedupe_key holds, as a duration ("30m", "4h"); default 1h, at
@@ -685,6 +688,14 @@ message WorkflowTrigger {
   // deliveries that straddle a bucket boundary are two events, so the window
   // is the longest a repeat can be suppressed, and may be shorter.
   string dedupe_window = 7;
+
+  // Event-driven triggers only: at most this many runs per activation in a
+  // sliding window. A firing that would exceed it is recorded SKIPPED with a
+  // detail starting "rate_limited:", launches nothing, and can be replayed.
+  // Unset means no limit. Applied after origin_filter, filter and
+  // dedupe_key, so an event they turn away never counts; a manual run is
+  // never limited, but counts.
+  TriggerRateLimit rate_limit = 9;
 
   // CEL bool over `trigger`, evaluated BEFORE `filter`, that decides whether an
   // event is wanted given WHO CAUSED IT: it reads trigger.origin, which says
@@ -708,6 +719,22 @@ message WorkflowTrigger {
     WorkflowEventSource workflow_event = 23;
     RecordDueSource record_due = 24;
   }
+}
+
+// TriggerRateLimit caps how many runs one activation of an event-driven
+// trigger starts over time, written `rate_limit: {runs: 6, per: 1h}`. It is
+// storm control, not overlap control: `concurrency:` caps the runs in flight
+// at once, this caps the runs started in any window of `per`, counted over
+// the firings that launched or are about to (a firing that failed to launch
+// does not count). It holds across every server replica: the count and the
+// firing's record are one transaction, taken in turn per activation.
+message TriggerRateLimit {
+  // At most this many runs, 1 to 1000.
+  int32 runs = 1;
+
+  // ...in any sliding window this long, as a duration: "1h", "30m", "24h".
+  // 1m to 168h (7 days).
+  string per = 2;
 }
 
 // Trigger is a stored trigger definition.

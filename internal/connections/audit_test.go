@@ -20,9 +20,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/guardedhttp"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
-	"github.com/reliant-labs/reliant/pkg/guardedhttp"
 )
 
 // The audit of a connection's use, against a real database: a grants-mode

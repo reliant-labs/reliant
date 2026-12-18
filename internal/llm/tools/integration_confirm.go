@@ -46,6 +46,10 @@ func confirmsEveryCall(a *reliantv1.ActionSpec) bool {
 //
 // A resume comes only from the workflow runtime (toolinput.WithResumes), never
 // from the model's arguments:
+// A dispatching MCP action (mcp.tools.<name>.dispatch_param) whose call
+// names a snapshot tool its backend classifies as a read needs no card
+// (manifest.McpCallReads); any other call of it is confirmed.
+//
 //   - none: the call pauses for the owner's confirmation;
 //   - a Reliant resume whose hash does not match the arguments: refused;
 //   - a Reliant resume that accepts ALLOW_ONCE: proceeds;
@@ -54,7 +58,7 @@ func confirmsEveryCall(a *reliantv1.ActionSpec) bool {
 //     reached it, which for a confirming action means a previous round's
 //     ALLOW_ONCE; this round replays the vendor's pause.
 func (t *integrationTool) confirmGate(ctx context.Context, callID string, params map[string]any) (context.Context, *ToolResponse) {
-	if !confirmsEveryCall(t.action) {
+	if !confirmsEveryCall(t.action) || manifest.McpCallReads(t.manifest, t.action, params) {
 		return ctx, nil
 	}
 	hash := toolinput.ArgsHash(t.Name(), params)
@@ -98,7 +102,7 @@ func (t *integrationTool) confirmationPause(params map[string]any, hash string) 
 		Integration:  t.manifest.GetId(),
 		Tool:         t.Name(),
 		Key:          confirmKey,
-		Title:        t.confirmTitle(),
+		Title:        t.confirmTitle(params),
 		BodyMarkdown: confirmBody(t.Name(), params),
 		Arguments:    confirmArguments(params),
 		Options: []toolinput.Option{
@@ -113,8 +117,9 @@ func (t *integrationTool) confirmationPause(params map[string]any, hash string) 
 
 // confirmTitle is "<integration display name>: <action display name>", with
 // " (destructive)" when the action calls an MCP tool its vendor marks
-// destructive.
-func (t *integrationTool) confirmTitle() string {
+// destructive. A dispatching MCP action adds the tool the call names and its
+// class: " (write) → <tool>", " (read) → <tool>" or " (unknown tool) → <tool>".
+func (t *integrationTool) confirmTitle(params map[string]any) string {
 	integration := t.manifest.GetDisplayName()
 	if integration == "" {
 		integration = t.manifest.GetId()
@@ -126,6 +131,21 @@ func (t *integrationTool) confirmTitle() string {
 	title := integration + ": " + action
 	if manifest.McpDestructive(t.manifest, t.action) {
 		title += " (destructive)"
+	}
+	if manifest.IsMcpDispatcher(t.manifest, t.action) {
+		dp := t.manifest.GetMcp().GetTools()[t.action.GetMcpTool()].GetDispatchParam()
+		name, _ := params[dp].(string)
+		class := "unknown tool"
+		if target, ok := manifest.McpDispatchTarget(t.manifest, t.action, params); ok {
+			class = "write"
+			if !manifest.McpToolMutates(t.manifest.GetMcp(), target) {
+				class = "read"
+			}
+		}
+		if name == "" {
+			name = "(no tool named)"
+		}
+		title += fmt.Sprintf(" (%s) → %s", class, name)
 	}
 	return title
 }

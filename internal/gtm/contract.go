@@ -150,6 +150,30 @@ type Service interface {
 	// approved posts waiting for a press are listed.
 	RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error)
 
+	// ListAds lists the org's ads, newest first, each with the press it
+	// waits for, and the org's ad caps (ads.go).
+	ListAds(ctx context.Context, actor Actor, in ListAdsInput) (ListAdsResult, error)
+	// SaveAdDraft drafts an AD item's platform spec (or edits a DRAFT, or a
+	// FAILED one with no campaign): an agent or a person. The create call's
+	// status is forced paused and its budget checked against the caps and
+	// the org's (adspec). Nothing is called.
+	SaveAdDraft(ctx context.Context, actor Actor, in SaveAdDraftInput) (Ad, error)
+	// CreateAdPaused is a person's press creating the campaign, paused,
+	// exactly as the card showed it; it approves the AD item too.
+	CreateAdPaused(ctx context.Context, actor Actor, in AdPressInput) (Ad, error)
+	// ActivateAd is an org owner or admin's press starting a PAUSED
+	// campaign after a read-back; it arms one pause at the lifetime cap.
+	ActivateAd(ctx context.Context, actor Actor, in AdPressInput) (Ad, error)
+	// PauseAd is a person's press pausing a campaign.
+	PauseAd(ctx context.Context, actor Actor, in AdPressInput) (Ad, error)
+	// SetAdCaps sets the org's ad caps: an org owner or admin's act.
+	SetAdCaps(ctx context.Context, actor Actor, in SetAdCapsInput) (AdCaps, error)
+	// SyncAdResults is the ads-results workflow's step: each ad's daily
+	// spend, impressions and clicks read from its platform (read tools
+	// only) into gtm_ad_results, and the armed pause run for an ad whose
+	// spend reached its lifetime cap (ads_results.go).
+	SyncAdResults(ctx context.Context, actor Actor, in SyncAdResultsInput) (SyncAdResultsResult, error)
+
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it
 	// bound (the rule and its revision, the item revision and the card hash)
@@ -1118,6 +1142,42 @@ type Store interface {
 	// most limit.
 	ListBlogReady(ctx context.Context, orgID, channelID string, limit int) ([]BlogReadyPost, error)
 
+	// GetAdSpec returns orgID's ad id; ErrNotFound when none.
+	GetAdSpec(ctx context.Context, orgID, id string) (*store.GtmAdSpec, error)
+	// GetAdSpecByItem returns the ad of orgID's item; ErrNotFound when none.
+	GetAdSpecByItem(ctx context.Context, orgID, itemID string) (*store.GtmAdSpec, error)
+	// ListAdSpecs returns orgID's ads, newest first, of one campaign or one
+	// item when named, at most limit.
+	ListAdSpecs(ctx context.Context, orgID string, campaignID, itemID *string, limit int) ([]*store.GtmAdSpec, error)
+	// ListAdSpecsToSync returns orgID's ads with a platform campaign whose
+	// results a sync reads: PAUSED, UPDATING, ACTIVE or FAILED, and ENDED
+	// ones updated since endedSince; all of them, however many.
+	ListAdSpecsToSync(ctx context.Context, orgID string, endedSince time.Time) ([]*store.GtmAdSpec, error)
+	// CreateAdSpec inserts an ad; one for the item already is
+	// ErrRevisionConflict.
+	CreateAdSpec(ctx context.Context, row *store.GtmAdSpec) error
+	// UpdateAdSpec writes the ad at expected (its revision moves on);
+	// ErrRevisionConflict when it moved.
+	UpdateAdSpec(ctx context.Context, row *store.GtmAdSpec, expected int32) error
+	// InsertAdAction records a press's calls before they are made.
+	InsertAdAction(ctx context.Context, row *store.GtmAdAction) error
+	// FinishAdAction records what the platform answered.
+	FinishAdAction(ctx context.Context, orgID, id, result, errText string, at time.Time) error
+	// ListAdActions returns every action recorded on the ad, oldest first.
+	ListAdActions(ctx context.Context, orgID, adID string) ([]*store.GtmAdAction, error)
+	// UpsertAdResults writes one ad's days, replacing the days it names.
+	UpsertAdResults(ctx context.Context, rows []*store.GtmAdResult) error
+	// AdSpendTotals sums each named ad's results over days in [from, to)
+	// (either zero: unbounded).
+	AdSpendTotals(ctx context.Context, orgID string, adIDs []string, from, to time.Time) (map[string]AdSpend, error)
+	// AdDailySpend returns one ad's spend per day over [from, to), oldest
+	// first.
+	AdDailySpend(ctx context.Context, orgID, adID string, from, to time.Time) ([]*store.GtmAdResult, error)
+	// GetAdCaps returns orgID's ad caps; ErrNotFound when none.
+	GetAdCaps(ctx context.Context, orgID string) (*store.GtmAdCap, error)
+	// PutAdCaps writes orgID's ad caps.
+	PutAdCaps(ctx context.Context, row *store.GtmAdCap) error
+
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
 	// CreatePositioning inserts orgID's first positioning; one that exists is
@@ -1394,6 +1454,9 @@ type Store interface {
 	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
 	// the org does not hold is a *LinkError.
 	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
+	// ListDraftFeedbackReasons returns orgID's newest feedback rows that
+	// carry a reason, at most limit, in campaignID ("" for any).
+	ListDraftFeedbackReasons(ctx context.Context, orgID, campaignID string, limit int) ([]*store.GtmDraftFeedback, error)
 
 	// CreateCRMOutbox inserts an outbox row (its ID set by the caller).
 	CreateCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox) error
@@ -1633,4 +1696,13 @@ type Deps struct {
 	// still can.
 	// forge:optional-dep
 	Evidence EvidenceChecker
+	// Ads makes ads' calls to their platforms through the org's Cogny
+	// connection; nil means this server makes none, and every press and
+	// sync is ErrAdsUnavailable (drafts still save).
+	// forge:optional-dep
+	Ads AdCalls
+	// Admins decides who is an org owner or admin (Activate, SetAdCaps);
+	// nil refuses both.
+	// forge:optional-dep
+	Admins OrgAdmins
 }

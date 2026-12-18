@@ -40,7 +40,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 	}))
 	_, err := repo.CreateThread(ctx, &Thread{ID: parent, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
 	require.NoError(t, err)
 	for i := 1; i <= 4; i++ {
 		tokens := 1000 * i
@@ -61,7 +61,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		ForkAtMessageID: messageIDAtOrdinal(t, ctx, repo, parentCW, 3), CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{ID: uuid.New().String(), ThreadID: child, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: uuid.New().String(), ThreadID: child, CreatedAt: now})
 	require.NoError(t, err)
 
 	for _, tc := range []struct {

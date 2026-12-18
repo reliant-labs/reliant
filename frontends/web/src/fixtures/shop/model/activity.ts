@@ -6,7 +6,7 @@
  * (handlers/console.ts). Every actor is the cast, CI or the platform itself.
  */
 
-import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
+import type { ActivityEvent, ActivityFilters } from "@/services/controlPlane/observability/activityApi";
 
 import { DEMO_PROJECT } from "../handlers/scope";
 import { DAY, DEMO_CI_ACTOR, DEMO_INCIDENT, demoPerson, HOUR, MINUTE, RUNNING } from "../shopStory";
@@ -54,4 +54,26 @@ export function shopActivity(now: number, app: string = DEMO_PROJECT): ActivityE
     },
   ];
   return events.map((e) => ({ ...e, project: app })).sort((a, b) => b.atMs - a.atMs);
+}
+
+/**
+ * Whether an event is one ListActivity's filters keep, as control-plane
+ * matches them: each exact, AND-combined, the window half-open [start, end)
+ * with a relative one resolved against the pack's `now`.
+ */
+export function activityMatches(e: ActivityEvent, req: ActivityFilters & { envIds?: readonly string[] }, now: number): boolean {
+  if (req.envIds?.length && !(e.env && req.envIds.includes(e.env.id))) return false;
+  if (req.actorId && e.actor.id !== req.actorId) return false;
+  if (req.actorKind && e.actor.kind !== req.actorKind) return false;
+  if (req.verb && e.verb !== req.verb) return false;
+  if (req.targetKind && e.target.kind !== req.targetKind) return false;
+  if (req.targetId && e.target.id !== req.targetId) return false;
+  if (req.via && e.via !== req.via) return false;
+  const w = req.window;
+  if (w) {
+    const [start, end] = "lastMs" in w ? [now - (w.endsAgoMs ?? 0) - w.lastMs, now - (w.endsAgoMs ?? 0)] : [w.startMs, w.endMs];
+    if (start !== undefined && e.atMs < start) return false;
+    if (end !== undefined && e.atMs >= end) return false;
+  }
+  return true;
 }
