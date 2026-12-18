@@ -1,0 +1,9 @@
+description: A health_path that leaves the repository, or is not a markdown file, is refused before anything runs.
+inputs:
+  repository: acme/shop
+  publish: pr
+  health_path: ../outside.md
+expect:
+  outcome: failed
+  completed: [invalid]
+  not_reached: [digest, publish_health]
