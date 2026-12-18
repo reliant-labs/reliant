@@ -38,7 +38,7 @@ func TestUpdateStreamCountersAreScoped(t *testing.T) {
 		if err := repo.CreateChatUpdate(ctx, chatID, UpdateTypeInfo, "info", `{"ok":true}`); err != nil {
 			t.Fatalf("CreateChatUpdate(%s): %v", chatID, err)
 		}
-		updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 10)
+		updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 10)
 		if err != nil {
 			t.Fatalf("GetUpdatesSince(%s): %v", chatID, err)
 		}
@@ -109,7 +109,7 @@ func TestChatUpdateCounterRollsBackWithLedgerWrite(t *testing.T) {
 	if err := repo.CreateChatUpdate(ctx, chatID, UpdateTypeInfo, "committed", `{}`); err != nil {
 		t.Fatalf("CreateChatUpdate after rollback: %v", err)
 	}
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 10)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 10)
 	if err != nil {
 		t.Fatalf("GetUpdatesSince: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestConcurrentChatUpdatesAreContiguous(t *testing.T) {
 		t.Fatalf("concurrent CreateChatUpdate failed: %v", err)
 	}
 
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, updateCount+1)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, updateCount+1)
 	if err != nil {
 		t.Fatalf("GetUpdatesSince: %v", err)
 	}

@@ -151,7 +151,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, after, beforeCount, "no orphan branch chat row should survive a failed transaction")
 
-	updates, err := repo.GetUserUpdatesSince(ctx, "test-user", 0, 100)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(ctx, "test-user", 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		require.NotEqual(t, db.UserUpdateChatCreated, u.UpdateType,
@@ -282,7 +282,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	require.NoError(t, threadErr)
 	require.NotNil(t, thread, "forked root thread should exist for the branched chat")
 
-	updates, updatesErr := repo.GetUserUpdatesSince(ctx, "test-user", 0, 100)
+	updates, updatesErr := repo.UpdateWriter().GetUserUpdatesSince(ctx, "test-user", 0, 100)
 	require.NoError(t, updatesErr)
 	foundChatCreated := false
 	for _, u := range updates {

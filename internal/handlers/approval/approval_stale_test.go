@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
@@ -23,7 +24,7 @@ import (
 // approval names: what a client rebuilding the chat's approvals reads.
 func latestApprovalFeedStatus(t *testing.T, repo *db.Repo, chatID, approvalID string) string {
 	t.Helper()
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(context.Background(), chatID)
+	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 	for _, u := range updates {
 		if u.EntityID != approvalID || u.UpdateType != db.UpdateTypeApproval {

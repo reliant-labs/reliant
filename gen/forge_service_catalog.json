@@ -97404,6 +97404,15 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "ChatUpdateHeadsBackfill",
+      "field": "Updates",
+      "interface": "github.com/reliant-labs/reliant/internal/chatupdates.Service",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "Chatprlinks",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Chats",
@@ -103348,6 +103357,14 @@
       "source": {
         "path": "internal/handlers/chat_trace/service.go",
         "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "ChatUpdateHeadsBackfill.Updates",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewChatUpdateHeadsBackfill"
       }
     },
     {

@@ -100,7 +100,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 	// The reason is not stored on the chat; it travels on the user update the
 	// web client notifies from.
 	reason := ""
-	updates, err := h.Repo().GetUserUpdatesSince(ctx, userID, 0, 100)
+	updates, err := h.Repo().UpdateWriter().GetUserUpdatesSince(ctx, userID, 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		var data struct {

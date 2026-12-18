@@ -56,7 +56,7 @@ func launchFor(ctx context.Context, launcher *Launcher, params map[string]*struc
 // activityEvents is chatID's chat_activity_changed events in userID's ledger.
 func activityEvents(t *testing.T, repo *db.Repo, userID, chatID string) []db.UserUpdate {
 	t.Helper()
-	updates, err := repo.GetUserUpdatesSince(context.Background(), userID, 0, 1000)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)
 	var out []db.UserUpdate
 	for _, u := range updates {
@@ -172,7 +172,7 @@ func TestLaunchSucceedsWhenThePostCommitActivityEmitFails(t *testing.T) {
 	require.NoError(t, err, "and so did its root workflow")
 	assert.Empty(t, activityEvents(t, repo, userID, result.Chat.ID), "the injected failure refused the activity event")
 
-	updates, err := repo.GetUserUpdatesSince(context.Background(), userID, 0, 1000)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)
 	var created bool
 	for _, u := range updates {

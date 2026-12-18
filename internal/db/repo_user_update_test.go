@@ -37,7 +37,7 @@ func TestCreateUserUpdate_AssignsSequenceAndID(t *testing.T) {
 		t.Fatalf("unexpected generated ID: %s", update.ID)
 	}
 
-	updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 10)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(ctx, userID, 0, 10)
 	if err != nil {
 		t.Fatalf("GetUserUpdatesSince failed: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestCreateUserUpdate_ConcurrentWritesProduceUniqueSequences(t *testing.T) {
 		}
 	}
 
-	updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(ctx, userID, 0, 100)
 	if err != nil {
 		t.Fatalf("GetUserUpdatesSince failed: %v", err)
 	}

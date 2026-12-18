@@ -223,7 +223,7 @@ func (a *ThreadStatusActivity) resolveMailbox(ctx context.Context, threadID stri
 // read alone. The client merges successive thread updates and carries missing
 // fields forward from the previous record, which makes an omission invisible
 // on a live stream — but the reconnect snapshot
-// (GetLatestNonMessageUpdatesPerEntity) keeps only the newest row per entity,
+// (store.SnapshotUpdateHeads) keeps only the newest row per entity,
 // and delivers it to a client with nothing to carry forward from. Omitting
 // origin here therefore erased "spawn" on every reload: isSpawnOrigin() went
 // false and the background-work pill dropped six running agents.

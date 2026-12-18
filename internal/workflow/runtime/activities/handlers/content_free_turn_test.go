@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -136,7 +137,7 @@ func TestReportContentFreeTurn_WritesTheErrorToTheChat(t *testing.T) {
 		contentFreeTurnText(message.FinishReasonRefusal),
 	)
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(context.Background(), chatID)
+	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	var payload map[string]interface{}

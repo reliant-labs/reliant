@@ -38,7 +38,7 @@ func seedThreads(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, pare
 // stream carries.
 func refetches(t *testing.T, repo *db.Repo, ctx context.Context, chatID string) int {
 	t.Helper()
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 1000)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 1000)
 	require.NoError(t, err)
 	n := 0
 	for _, u := range updates {

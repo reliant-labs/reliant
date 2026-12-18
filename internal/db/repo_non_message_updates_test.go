@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // The chat snapshot used to collect its non-message updates by reading
@@ -67,7 +68,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_NotEvictedByMessageVolume(t *testin
 	// exactly the row the capped scan dropped.
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-late", `{"k":"late"}`))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	byEntity := make(map[string]ChatUpdate, len(updates))
@@ -110,7 +111,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesToolCalls(t *testing.T) {
 	}
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	require.Len(t, updates, 1)
 	require.Equal(t, "approval-1", updates[0].EntityID)
@@ -151,7 +152,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_ThreadAnnouncementSurvivesWorkflowS
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, workflowID,
 		`{"update_type":"workflow_status","workflow_id":"`+workflowID+`","status":"completed"}`))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	var threadUpdate *ChatUpdate
@@ -202,7 +203,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_CollapsesThreadToLatestStatus(t *te
 				`","origin":"`+u.origin+`","status":"`+u.status+`"}`))
 	}
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	statusByThread := map[string]string{}
@@ -246,7 +247,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesStreamFinalized(t *testing.
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeStreamFinalized, "finalized-1", `{"message_id":"m1"}`))
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	require.Len(t, updates, 1)
@@ -276,7 +277,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_ExcludesAgentMessagesDrained(t *tes
 	}))
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	require.Len(t, updates, 1)
@@ -307,7 +308,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_CarriesNoWorkflowState(t *testing.T
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeThread, workflowID, `{"thread":"t-2","status":"running"}`))
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "approval-1", `{"k":"v"}`))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	var threads []string
@@ -354,7 +355,7 @@ func TestGetLatestWorkflowNodeUpdates_OneRunsNewestPerNode(t *testing.T) {
 	node(otherChat, wf, "review", "completed")
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeWorkflowStatus, wf, `{"status":"running"}`))
 
-	updates, err := repo.GetLatestWorkflowNodeUpdates(ctx, chatID, wf)
+	updates, err := repo.UpdateWriter().GetLatestWorkflowNodeUpdates(ctx, chatID, wf)
 	require.NoError(t, err)
 	got := map[string]string{}
 	for i, u := range updates {
@@ -370,7 +371,7 @@ func TestGetLatestWorkflowNodeUpdates_OneRunsNewestPerNode(t *testing.T) {
 		wf + ":tools":    `{"workflow_id":"` + wf + `","node_id":"tools","event_type":"started"}`,
 	}, got)
 
-	none, err := repo.GetLatestWorkflowNodeUpdates(ctx, chatID, "no-such-run")
+	none, err := repo.UpdateWriter().GetLatestWorkflowNodeUpdates(ctx, chatID, "no-such-run")
 	require.NoError(t, err)
 	require.Empty(t, none)
 }
@@ -435,7 +436,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_RekeyedSkipScanMatchesDistinctOn(t 
 	// Three payload-keyed threads, three entity-keyed ones, two questions.
 	require.Len(t, want, len(threads)+len(threads)+len(questions))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	var got []int64
 	for _, u := range updates {

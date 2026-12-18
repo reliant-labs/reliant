@@ -94,7 +94,7 @@ func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int3
 // events for the given chat.
 func activityUpdatesForChat(t *testing.T, repo *Repo, chatID string) []UserUpdate {
 	t.Helper()
-	updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 1000)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), "test-user", 0, 1000)
 	if err != nil {
 		t.Fatalf("activityUpdatesForChat: %v", err)
 	}
@@ -572,7 +572,7 @@ func TestConcurrentUserUpdatesDoNotSerializationConflict(t *testing.T) {
 	// Weakening isolation must not cost the cursor contract: every write
 	// landed, and the user's stream has no gap a reconnecting client would
 	// read as lost delivery.
-	updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, writers*writesPerWriter+1)
+	updates, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), "test-user", 0, writers*writesPerWriter+1)
 	if err != nil {
 		t.Fatalf("GetUserUpdatesSince: %v", err)
 	}
@@ -711,7 +711,7 @@ func TestChatUpdateAllocationWaitsOutAConcurrentCommit(t *testing.T) {
 		if err := repo.CreateChatUpdate(ctx, chatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, entityID, `{}`); err != nil {
 			return 0, err
 		}
-		return repo.GetLatestUpdateSequence(ctx, chatID)
+		return repo.UpdateWriter().GetLatestUpdateSequence(ctx, chatID)
 	}
 	assertAllocationWaitsOutConcurrentCommits(t, rawDB, "chat", chatID, write)
 }

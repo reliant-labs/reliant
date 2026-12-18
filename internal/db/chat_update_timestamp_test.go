@@ -9,9 +9,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/stretchr/testify/require"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/stretchr/testify/require"
 )
 
 // TestCreateChatUpdateStampsUTC pins the wall clock every workflow event
@@ -65,7 +66,7 @@ func TestCreateChatUpdateStampsUTC(t *testing.T) {
 		reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_NODE_EXECUTION, "node-1", `{"event_type":"started"}`))
 	after := time.Now().UTC()
 
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 10)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 10)
 	require.NoError(t, err)
 	require.Len(t, updates, 1)
 

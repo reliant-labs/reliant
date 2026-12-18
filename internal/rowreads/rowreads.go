@@ -21,8 +21,9 @@
 // teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
 // the machine registry: the daemons rows and their attachment leases,
 // writes included (daemons.go), a project's row and checkouts,
-// writes included (projects.go), and the chat row writes, the announced ones
-// over internal/chatwrite (chat_writes.go).
+// writes included (projects.go), the chat row writes, the announced ones
+// over internal/chatwrite (chat_writes.go), and the update streams' reads over
+// internal/chatupdates (updates.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -218,6 +219,8 @@ type Repo struct {
 	// MessageWrites are the message writes the facade gave up
 	// (message_writes.go).
 	MessageWrites
+	// Updates are the update streams' reads (updates.go).
+	Updates
 }
 
 // GetChat retains the computed chat read moved out of the facade on main.
@@ -247,5 +250,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), ChatWrites: ChatWritesOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM()), MessageWrites: MessageWritesOf(repo)}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), ChatWrites: ChatWritesOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM()), MessageWrites: MessageWritesOf(repo), Updates: UpdatesOf(repo)}
 }

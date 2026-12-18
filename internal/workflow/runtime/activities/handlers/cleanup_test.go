@@ -244,7 +244,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.Contains(t, *resultBlock.Content, "interrupted")
 
 	// Verify a cancelled status update was emitted (for UI)
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	// Find the tool_call cancellation update

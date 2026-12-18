@@ -119,7 +119,7 @@ func TestEmitToolCallStatus_LiveEventCarriesChildWorkflowID(t *testing.T) {
 	}, &out))
 	require.True(t, out.Success)
 
-	updates, err := h.Repo().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := h.Repo().UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	var payloads []db.ToolCallUpdate

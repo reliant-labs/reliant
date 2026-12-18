@@ -124,7 +124,7 @@ type Repository interface {
 
 	// Tool call operations. A live message update carries each tool-call
 	// block's durable status and, for a spawn, the thread it started — see
-	// db.ContentBlockPayloadsWithToolCalls.
+	// core.ContentBlockPayloadsWithToolCalls.
 	// ListLiveToolCallsByChat is what interrupt and pause cancel: a chat's
 	// non-terminal calls only, read through the partial live-calls index
 	// rather than the chat's whole tool-call history.

@@ -119,7 +119,7 @@ func TestCompactChatUpdates_ReadersReadWhatTheyReadBefore(t *testing.T) {
 		if err := env.Repo.CreateChatUpdate(ctx, chat, typ, entity, data); err != nil {
 			t.Fatal(err)
 		}
-		seq, err := env.Repo.GetLatestUpdateSequence(ctx, chat)
+		seq, err := env.Repo.UpdateWriter().GetLatestUpdateSequence(ctx, chat)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +197,7 @@ func TestCompactChatUpdates_ReadersReadWhatTheyReadBefore(t *testing.T) {
 	if res.Deleted != int64(len(gone)) || len(left) != int(before.Latest)-len(gone) {
 		t.Errorf("deleted %d updates (%d left of %d), want the %d no reader needs", res.Deleted, len(left), before.Latest, len(gone))
 	}
-	if through, err := env.Repo.GetChatCompactedThrough(ctx, chat); err != nil || through != aged {
+	if through, err := env.Repo.UpdateWriter().GetChatCompactedThrough(ctx, chat); err != nil || through != aged {
 		t.Fatalf("watermark = %d, %v; want %d, the newest aged update", through, err, aged)
 	}
 
@@ -253,13 +253,13 @@ func TestCompactChatUpdates_BatchesAndIdleChats(t *testing.T) {
 	if left := chatSeqs(t, env, chat); len(left) != 2 || left[n] == 0 || left[n+1] == 0 {
 		t.Fatalf("left %v, want the node's head %d and the newest update %d", left, n, n+1)
 	}
-	if through, _ := env.Repo.GetChatCompactedThrough(ctx, chat); through != n+1 {
+	if through, _ := env.Repo.UpdateWriter().GetChatCompactedThrough(ctx, chat); through != n+1 {
 		t.Fatalf("watermark %d, want %d", through, n+1)
 	}
 	if due, err := store.ChatsDueForCompaction(ctx, env.ORM, cutoff, "", 10); err != nil || len(due) != 0 {
 		t.Fatalf("due after compaction = %+v, %v; want none", due, err)
 	}
-	if through, _ := env.Repo.GetChatCompactedThrough(ctx, "chat-young"); through != 0 {
+	if through, _ := env.Repo.UpdateWriter().GetChatCompactedThrough(ctx, "chat-young"); through != 0 {
 		t.Fatalf("chat-young's watermark %d, want 0", through)
 	}
 }
