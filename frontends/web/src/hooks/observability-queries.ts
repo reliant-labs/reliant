@@ -107,6 +107,7 @@ import {
 } from "@/services/controlPlane/observability/issuesApi";
 import { metricCatalogRequest, metricExemplarsRequest, metricRequest, toMetricCatalog, toMetricDetail, toMetricExemplars } from "@/services/controlPlane/observability/metricsApi";
 import { obsCall } from "@/services/controlPlane/observability/obsInterceptors";
+import { costVerdict } from "@/services/controlPlane/observability/panelCost";
 import type { GenAIContent, GenAIContentRequest } from "@/services/controlPlane/observability/genaiContentApi";
 import { alertHistoryOf, alertsOf, listAlertHistoryRequest, listAlertsRequest, listNotificationsRequest, listSilencesRequest, notificationsOf, receiversOf, silencesOf } from "@/services/controlPlane/observability/alertingApi";
 import { alertingServiceKeys, useListAlertHistory, useListAlerts, useListNotifications, useListReceivers, useListSilences } from "@/hooks/controlplane/alerting-service-hooks_gen";
@@ -291,16 +292,16 @@ const observabilityClient = scopedClient(ObservabilityService, connectClient(Obs
  * disabled query does not poll. `quota: false` is for a read that does not
  * spend the ClickHouse quota (a postgres panel): its polls ignore the quota.
  */
-function usePolled(queryKey: QueryKey, intervalMs: number | false, enabled = true, quota = true) {
+function usePolled(queryKey: QueryKey, intervalMs: number | false, enabled = true, quota = true, hold?: (data: unknown) => boolean) {
   const client = useQueryClient();
   const { polls } = useObsQuota();
   const keyHash = hashKey(queryKey);
   useEffect(() => {
     if (!enabled || intervalMs === false) return;
-    return polls.subscribe(client, queryKey, intervalMs, { quota });
+    return polls.subscribe(client, queryKey, intervalMs, { quota, hold });
     // The key is compared by hash: a new array with the same content is the same key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, polls, keyHash, intervalMs, enabled, quota]);
+  }, [client, polls, keyHash, intervalMs, enabled, quota, hold]);
 }
 
 interface PageParam {
@@ -615,7 +616,7 @@ export type PanelOffset = { endsAgoMs: number } | { endsAtMs: number };
 export interface PanelQueryOptions {
   /** A comparison: the window shifted back in time. */
   offset?: PanelOffset;
-  /** Auto-refresh: re-read the panel this often (ms). */
+  /** Auto-refresh: re-read the panel this often (ms). Held while its last read was slow or heavy (costlyPanel). */
   refetchInterval?: number | false;
   enabled?: boolean;
   /** The dashboard the panel belongs to: labels the read in control-plane's query_log (Forge-Panel). */
@@ -702,9 +703,16 @@ export function usePanelQuery(
   const api = useObservabilityApi();
   const { read, postgres } = panelQuery(api, { scope, range, panel, services, groupBy, options });
   const query = useQuery(read);
-  // Nor does the quota slow or stop a postgres panel's refresh.
-  usePolled(read.queryKey, options.refetchInterval ?? false, read.enabled, !postgres);
+  // Nor does the quota slow or stop a postgres panel's refresh. A panel whose last read was slow or heavy is
+  // held: not re-read on a timer, refreshing it is the viewer's choice. Read from the cache at each tick, not
+  // from `query.data`, which would make every caller re-render only on the props it read.
+  usePolled(read.queryKey, options.refetchInterval ?? false, read.enabled, !postgres, costlyPanel);
   return query;
+}
+
+/** A panel answer whose read was slow or heavy: its poll is held (pollRegistry `hold`). */
+function costlyPanel(data: unknown): boolean {
+  return !!costVerdict((data as PanelResult | undefined)?.cost);
 }
 
 /** One panel read: usePanelQuery's arguments, by name. */
