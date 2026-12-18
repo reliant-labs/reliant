@@ -162,7 +162,7 @@ func TestStartChatRejectsADaemonTheProjectIsNotInstalledOn(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	installedOn := e.daemon(t, "test-user")
 	elsewhere := e.daemon(t, "test-user")
-	require.NoError(t, e.repo.UpsertProjectDaemon(context.Background(), e.projectID, installedOn, "/work/project", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(context.Background(), e.projectID, installedOn, "/work/project", nil))
 
 	_, err := e.start(t, func(r *reliantv1.StartChatRequest) { r.DaemonId = ptr.Of(elsewhere) })
 	require.Error(t, err)

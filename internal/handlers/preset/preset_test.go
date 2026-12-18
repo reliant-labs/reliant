@@ -34,7 +34,7 @@ func setupTestPresetService(t *testing.T) (*Service, *db.Repo, string, string) {
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 
-	err := repo.CreateProject(context.Background(), &db.Project{
+	err := rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",

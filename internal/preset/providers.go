@@ -187,9 +187,9 @@ func (r *ProviderRouting) Inputs() map[string]interface{} {
 }
 
 // InputParams is the preset's params plus the runtime inputs its `providers:`
-// block writes: what a preset contributes to a run's inputs.
+// and `memory:` blocks write: what a preset contributes to a run's inputs.
 func (p *Preset) InputParams() map[string]interface{} {
-	extra := p.Providers.Inputs()
+	extra := p.runInputs()
 	if len(extra) == 0 {
 		return p.Params
 	}

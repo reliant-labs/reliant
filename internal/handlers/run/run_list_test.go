@@ -37,7 +37,7 @@ func newRunListFixture(t *testing.T) *runListFixture {
 	userID := uuid.NewString()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: "p-" + userID, UserID: userID, Name: "proj", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -117,7 +117,7 @@ func TestListRuns_CrossCuttingNeverReturnsAnotherUsersRuns(t *testing.T) {
 	foreignProject := "p-" + foreignUser
 	foreignCtx := context.WithValue(context.Background(), auth.UserIDContextKey, foreignUser)
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateProject(foreignCtx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(foreignCtx, &db.Project{
 		ID: foreignProject, UserID: foreignUser, Name: "theirs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

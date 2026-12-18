@@ -74,7 +74,7 @@ func newReceiptFixture(t *testing.T) *receiptFixture {
 	hooks := NewHooksReceiver(HooksOptions{Store: NewStores(f.Repo), Inbox: NewStores(f.Repo), Intake: f.intake})
 	hooks.now = f.relay.now
 	hooks.Register(f.mux.Handle)
-	require.NoError(t, f.Repo.CreateProject(t.Context(), &db.Project{ID: "receipt-project", UserID: "alice", Name: "Receipt project", Path: t.TempDir(), CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now}))
+	require.NoError(t, rowreads.Of(f.Repo).CreateProject(t.Context(), &db.Project{ID: "receipt-project", UserID: "alice", Name: "Receipt project", Path: t.TempDir(), CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now}))
 	return f
 }
 

@@ -1514,6 +1514,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 		// The provider the user chose for the run: what a tier selector with
 		// no provider of its own resolves on (propagateProviderPreference).
 		rtx.ProviderPreference = ProviderPreference(e.workflowInputs)
+		// The run's memory namespaces, for the core memory block and the
+		// thread's recorded policy (memory_policy.go).
+		rtx.MemoryPolicy = MemoryPolicy(e.workflowInputs)
 		if driver := e.childTracker.chatProvider; driver != "" {
 			rtx.ChatProvider = driver
 			rtx.Descendant = rtx.Thread != e.childTracker.rootThread

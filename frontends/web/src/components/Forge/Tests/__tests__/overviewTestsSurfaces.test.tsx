@@ -54,7 +54,9 @@ describe("the Overview's Tests card", () => {
     expect(screen.getByTestId("overview-tests-pass-rate")).toHaveTextContent("98.7%");
     const flaky = screen.getByTestId("overview-tests-flaky");
     expect(flaky).toHaveTextContent("4");
-    expect(flaky).toHaveTextContent("3 suspected · 2 quarantined");
+    // One count a line, under the figure: never cut short in a half-width cell.
+    expect(within(flaky).getByTestId("overview-tests-suspected")).toHaveTextContent("3 suspected");
+    expect(within(flaky).getByTestId("overview-tests-quarantined")).toHaveTextContent("2 quarantined");
     expect(within(flaky).getByRole("link")).toHaveAttribute("href", `/forge/p/${FIXTURE_PROJECT}/tests/flaky`);
     expect(screen.getByTestId("overview-tests-link")).toHaveAttribute("href", `/forge/p/${FIXTURE_PROJECT}/tests`);
   });

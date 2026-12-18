@@ -16,6 +16,7 @@ events:
 expect:
   outcome: completed
   completed: [qa_reply, act, act.show, act.approve, act.declined]
+  skipped: [act_remember]
   not_reached: [act.start, act.started]
   messages:
     act.declined:

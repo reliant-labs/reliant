@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
@@ -26,7 +27,7 @@ func takeoverTrigger(t *testing.T, repo *db.Repo, creator string) *core.Trigger 
 	now := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
 	acme := "acme"
 	project := &db.Project{ID: uuid.NewString(), UserID: creator, OrgID: &acme, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	trig := &core.Trigger{
 		ID: uuid.NewString(), UserID: creator, OrgID: &acme, ProjectID: project.ID, Name: "nightly",
 		Kind: core.TriggerKindSchedule, Enabled: false, Workflow: "builtin://agent", Message: "go", NoMachine: true,

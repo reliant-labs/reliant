@@ -17,8 +17,9 @@
 // the attachments (attachments.go), what a user hides (visibility.go),
 // the question by id (questions.go), the worktree rows with the checkout
 // teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
-// and the machine registry: the daemons rows and their attachment leases,
-// writes included (daemons.go).
+// the machine registry: the daemons rows and their attachment leases,
+// writes included (daemons.go), and a project's row and checkouts,
+// writes included (projects.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -63,6 +64,12 @@ type Reads struct {
 	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
 	toolCalls       store.ToolCallExtStore
 	toolCallResults store.ToolCallResultExtStore
+	// projectDaemons, generalChat and db serve a project's checkouts, its
+	// general-chat backing project, its deletion and the org backfill
+	// (projects.go).
+	projectDaemons store.ProjectDaemonExtStore
+	generalChat    store.GeneralChatExtStore
+	db             orm.Context
 	// conn serves the worktree rows and checkout teardowns (worktrees.go,
 	// checkout_teardown.go), whose writes open their own transaction or join
 	// the one ctx carries.
@@ -96,7 +103,8 @@ func New(db orm.Context) Reads {
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
-		attachments: store.NewDaemonAttachmentExtStore(db)}
+		attachments:    store.NewDaemonAttachmentExtStore(db),
+		projectDaemons: store.NewProjectDaemonExtStore(db), generalChat: store.NewGeneralChatExtStore(db), db: db}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that

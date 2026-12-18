@@ -14,7 +14,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ece1cc1dc115c2cdeb93db0c7da110e54daa55bb6702e6945399895081cdb688
+// forge:hash=dabb413fd0c89fe6ff09f158e1a028c562b51e0a3c53660e12e498cc67e2e67a
 
 // MockService is a test mock for the Service interface.
 //
@@ -27,6 +27,7 @@ type MockService struct {
 	contractkit.Recorder
 	PrepareConsolidationFunc func(context.Context, PrepareConsolidationRequest) (*ConsolidationBatch, error)
 	ApplyConsolidationFunc   func(context.Context, ApplyConsolidationRequest) (*ConsolidationReport, error)
+	CoreBlockFunc            func(context.Context, CoreRequest) (*CoreBlock, error)
 	ListReviewCandidatesFunc func(context.Context, ReviewRequest) (*ReviewSet, error)
 	ResolveReviewFunc        func(context.Context, ResolveReviewRequest) (*ResolveReviewResult, error)
 	MarkReviewShownFunc      func(context.Context, string, Date) error
@@ -53,6 +54,15 @@ func (m *MockService) ApplyConsolidation(ctx context.Context, req ApplyConsolida
 		return m.ApplyConsolidationFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ApplyConsolidation")
+}
+
+// CoreBlock records the call and delegates to CoreBlockFunc when set.
+func (m *MockService) CoreBlock(ctx context.Context, req CoreRequest) (*CoreBlock, error) {
+	m.Recorder.Record("CoreBlock", ctx, req)
+	if m.CoreBlockFunc != nil {
+		return m.CoreBlockFunc(ctx, req)
+	}
+	return nil, contractkit.MockNotSet("MockService", "CoreBlock")
 }
 
 // ListReviewCandidates records the call and delegates to ListReviewCandidatesFunc when set.
@@ -162,6 +172,26 @@ func (m *MockService) ApplyConsolidationCalls() []MockServiceApplyConsolidationC
 		var r MockServiceApplyConsolidationCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(ApplyConsolidationRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCoreBlockCall is one recorded call of MockService.CoreBlock, one
+// field per parameter.
+type MockServiceCoreBlockCall struct {
+	Ctx context.Context
+	Req CoreRequest
+}
+
+// CoreBlockCalls returns every recorded CoreBlock call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CoreBlock").
+func (m *MockService) CoreBlockCalls() []MockServiceCoreBlockCall {
+	var out []MockServiceCoreBlockCall
+	for _, c := range m.Recorder.Calls("CoreBlock") {
+		var r MockServiceCoreBlockCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(CoreRequest)
 		out = append(out, r)
 	}
 	return out

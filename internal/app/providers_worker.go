@@ -987,6 +987,13 @@ type TemporalWorkerDeps struct {
 	// Gate decides which feature-gated tools call_llm offers a run's owner
 	// (NewFeatureGate).
 	Gate featuregate.Gate
+	// Memory builds call_llm's core memory block (CallLLMActivity.WithCoreMemory)
+	// and implements the memory group's server actions (the daily brief's
+	// consolidation step, memory.ServerActions); nil injects no block and
+	// leaves the actions unbound, so the dispatcher refuses them as
+	// unavailable on this worker.
+	// forge:optional-dep
+	Memory memory.Service
 	// Authority is the token authority: control-plane's
 	// AccessTokenInternalService on a hosted deployment, whose
 	// ResolveEntitledOrgs says which orgs hold Reliant Engine, so their runs
@@ -1003,11 +1010,6 @@ type TemporalWorkerDeps struct {
 	// built for a test).
 	// forge:optional-dep
 	Vault vault.Service
-	// Memory implements the memory group's server actions (the daily brief's
-	// consolidation step, memory.ServerActions); nil leaves them unbound, so
-	// the dispatcher refuses them as unavailable on this worker.
-	// forge:optional-dep
-	Memory memory.Service
 }
 
 // webhookDeliveryActivities are the webhook delivery workflow's activities:
@@ -1307,6 +1309,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
 		FeatureGate:         d.Gate,
+		CoreMemory:          coreMemory(d.Memory),
 		TriggerPollers:      d.Pollers,
 		TriggerPollInbox:    webhook.PollInbox{Store: store.NewTriggerDeliveryExtStore(d.DB.ORM())},
 		TriggerCredentials:  triggerCredentials(creds),
@@ -2025,4 +2028,13 @@ func newToolPlanning(logger *slog.Logger, cfg *config.Config, repo *db.Repo) (pl
 		Tasks:        store.NewTaskExtStore(repo.ORM()),
 		Dependencies: store.NewTaskDependencyExtStore(repo.ORM()),
 	})
+}
+
+// coreMemory is the memory service as call_llm's core memory builder; a nil
+// service stays a nil interface, so the worker injects no block.
+func coreMemory(m memory.Service) handlers.CoreMemory {
+	if m == nil {
+		return nil
+	}
+	return m
 }

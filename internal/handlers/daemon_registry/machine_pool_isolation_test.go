@@ -44,7 +44,7 @@ func TestMachinePoolQueueTenantIsolation(t *testing.T) {
 	pools := make([]*core.MachinePool, len(owners))
 	for i, owner := range owners {
 		project := "project-" + owner
-		if err := env.Repo.CreateProject(ctx, &core.Project{ID: project, UserID: owner, Name: project, Path: "/srv/" + project, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := rowreads.Of(env.Repo).CreateProject(ctx, &core.Project{ID: project, UserID: owner, Name: project, Path: "/srv/" + project, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		pool, err := store.PutMachinePool(ctx, env.ORM, &core.MachinePool{UserID: owner, Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 1}, "pool-"+owner, now)

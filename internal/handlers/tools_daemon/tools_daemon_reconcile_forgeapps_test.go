@@ -36,7 +36,7 @@ func TestReconcileProjectDaemonsRecordsForgeAppsOnConnect(t *testing.T) {
 	older := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "older",
 		Path: "/tmp/older-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	for _, p := range []*db.Project{newer, older} {
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: "api",
 			RelativePath: "api", CreatedAt: now, UpdatedAt: now}))
 	}

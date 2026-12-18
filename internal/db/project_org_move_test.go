@@ -63,7 +63,7 @@ func (f *moveFixture) exec(query string, args ...any) {
 func (f *moveFixture) project(id string, org *string) {
 	f.t.Helper()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateProject(context.Background(), &Project{
+	require.NoError(f.t, store.InsertProject(context.Background(), f.repo.ORM(), &Project{
 		ID: id, Name: id, Path: "/tmp/" + id, UserID: moveOwner, OrgID: org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

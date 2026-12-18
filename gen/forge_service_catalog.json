@@ -88721,6 +88721,11 @@
             {
               "name": "carry_version",
               "kind": "string"
+            },
+            {
+              "name": "memory",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowMemory"
             }
           ],
           "reliant.v1.WorkflowApprovalPolicy": [
@@ -88930,6 +88935,21 @@
               "name": "path",
               "kind": "string",
               "optional": true
+            }
+          ],
+          "reliant.v1.WorkflowMemory": [
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "read",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "write",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowPlacement": [
@@ -89176,6 +89196,7 @@
           "reliant.v1.WorkflowConcurrency": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowEventSource": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowListItem": "reliant/v1/workflow.proto",
+          "reliant.v1.WorkflowMemory": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowPlacement": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowRequirements": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowTrigger": "reliant/v1/trigger.proto",
@@ -98211,7 +98232,7 @@
     {
       "consumer": "Memories",
       "field": "Memory",
-      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.Memory",
       "methods": [],
       "candidates": [
         "Memory"

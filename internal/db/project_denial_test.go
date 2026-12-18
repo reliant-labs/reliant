@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // down is a membership whose every answer is an outage.
@@ -35,7 +36,7 @@ func TestGetProjectWithUserCheck_RefusalsCarryWhy(t *testing.T) {
 	userID := "user-project-denial-" + uuid.NewString()[:8]
 	acme, now := "acme", time.Now().UTC()
 	project := &Project{ID: uuid.NewString(), UserID: userID, OrgID: &acme, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(context.Background(), project))
+	require.NoError(t, store.InsertProject(context.Background(), repo.ORM(), project))
 
 	for name, tc := range map[string]struct {
 		ctx    context.Context

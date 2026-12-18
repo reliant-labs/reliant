@@ -18,7 +18,7 @@ import { ChevronDown, ChevronRight, ChevronsUpDown, GitBranch, Loader2 } from "l
 
 import { isForgeShell } from "../../../lib/shell";
 import { cn } from "../../../lib/utils";
-import { ForgeMark } from "../../ForgeShell/ForgeBrand";
+import { ReliantCloudMark } from "../../ForgeShell/ReliantCloudBrand";
 import { BrandMark } from "../../icons/BrandMark";
 import { ProjectMark } from "../ProjectMark";
 import { CHAT_ROW_DOT_CLASS, type ChatRowChip } from "../chatRowStatus";
@@ -45,11 +45,11 @@ export const SIDEBAR_ORG_TRIGGER =
   "flex h-[var(--row-h)] min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui text-foreground transition-colors hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * The brand's mark at the nav's top: Forge's on the forge host (and the demo),
+ * The brand's mark at the nav's top: Reliant Cloud's in the forge shell (and the demo),
  * Reliant's everywhere else. One shell, two brands (U6): only the mark moves.
  */
 export function ShellBrandMark() {
-  return isForgeShell() ? <ForgeMark className="size-5" /> : <BrandMark className="size-5 shrink-0" />;
+  return isForgeShell() ? <ReliantCloudMark className="size-5" /> : <BrandMark className="size-5 shrink-0" />;
 }
 
 /** What the org row shows: the mark, the name, and the switcher's chevron when there is a menu. */

@@ -1356,6 +1356,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		)
 	}
 
+	// The run's memory namespaces: its preset's when the launcher applied one,
+	// else this workflow's own `memory:` (memory_policy.go).
+	if input.Inputs == nil {
+		input.Inputs = map[string]interface{}{}
+	}
+	applyWorkflowMemoryPolicy(input.Inputs, wfWithPlaceholders.GetMemory())
+
 	// Inject runtime-provided values AFTER validation (these are internal, not user-provided)
 	// These are needed by node inputs for CEL expressions like inputs.chat_id
 	if input.Inputs["chat_id"] == nil || input.Inputs["chat_id"] == "" {

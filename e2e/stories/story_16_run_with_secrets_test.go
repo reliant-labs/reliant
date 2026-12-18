@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -348,7 +349,7 @@ func TestStory16_OldDaemonIsRefusedBeforeAnyResolve(t *testing.T) {
 func TestStory16_UnattendedRunRaisesNoCard(t *testing.T) {
 	s, receipt := newSecretStory(t, map[string]string{storyScriptPath: useScript}, oneRun("call-secret-unattended", "I could not run it."))
 	h := s.h
-	require.NoError(t, h.Stack.Repo.UpsertProjectDaemon(h.Ctx, h.ProjectID, s.rig.daemonID, s.rig.checkout, nil))
+	require.NoError(t, rowreads.Of(h.Stack.Repo).UpsertProjectDaemon(h.Ctx, h.ProjectID, s.rig.daemonID, s.rig.checkout, nil))
 
 	toolsParam, err := structpb.NewValue([]any{tools.ToolRunWithSecrets})
 	require.NoError(t, err)

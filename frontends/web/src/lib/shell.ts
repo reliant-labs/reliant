@@ -13,7 +13,8 @@
  *
  *   forge    the app's one route tree (routes.tsx), as the forge BRAND:
  *            the same routes, guards and pages as Reliant (U6, one shell),
- *            branded "Forge by Reliant". What the brand changes is listed at
+ *            branded "Reliant Cloud" (owner, 2026-12-17; it was "Forge by
+ *            Reliant"). What the brand changes is listed at
  *            the top of routes.tsx; ask isForgeShell() for it. Telemetry is
  *            the same `reliant-web` service; page_visited carries
  *            `brand_journey` and `brand_entry` instead.

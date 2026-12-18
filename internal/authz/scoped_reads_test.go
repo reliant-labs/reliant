@@ -38,7 +38,6 @@ var userScopedReads = map[string]string{
 	// GetChatWithUserCheck, ListArchivedChats, ListChats and SearchChats left
 	// the facade for store.ChatsWithActivityExtStore (chataccess serves the
 	// owner check): their callers still decide each row through authz.
-	"ListProjects": readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -55,10 +54,11 @@ var userScopedReads = map[string]string{
 	// asked fresh, once the owner left).
 	// The inbox passes each incident through authz.Visible (itemReads.incident:
 	// its chat and its project) before showing it.
-	"ListAttentionIncidents":       readCallersFilter,
-	"GetUserUpdatesSince":          readCallersFilter,
-	"GetProjectByPathAndUser":      readCallersFilter,
-	"GetProjectByRemoteURLAndUser": readCallersFilter,
+	"ListAttentionIncidents": readCallersFilter,
+	"GetUserUpdatesSince":    readCallersFilter,
+	// ListProjects, GetProjectByPathAndUser and GetProjectByRemoteURLAndUser
+	// left the facade for internal/rowreads (projects.go): still owner-scoped
+	// there, and every caller still decides each row through authz.
 
 	// GetPresetBySlugAndProject, ListPresetsByTag and ListUserPresetsByProject
 	// left the facade for internal/rowreads (presets.go): still keyed by a
