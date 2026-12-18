@@ -379,6 +379,10 @@ export const SETTINGS_SECTION_IDS = [
   // sources, all one schedule trigger of the person's (lib/dailyBrief.ts).
   "daily-brief",
   "privacy",
+  // What Reliant knows about you (MemoryService, MEMORY_DESIGN.md §5.5): the
+  // facts it remembers, by namespace and scope, the review queue, your
+  // memory switch and, for an org's admins, its sharing setting.
+  "memory",
   "mcp",
   "about",
   "tokens",
@@ -461,6 +465,7 @@ export const SETTINGS_SECTION_ALIASES: Readonly<Record<string, SettingsSection>>
   editor: "chat-editor",
   chat: "chat-editor",
   "web-browser": "browser",
+  memories: "memory",
   // The forge host's own Settings sections, before both hosts shared one
   // Settings (U6): its old links and bookmarks land on the same section here.
   profile: "account",

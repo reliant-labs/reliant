@@ -48,7 +48,7 @@ func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
 // production invariant that a chat's root thread id equals the chat id.
 func createTestRootThread(t *testing.T, repo *Repo, chatID string) {
 	t.Helper()
-	if _, err := repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{
 		ID:        chatID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -320,7 +320,7 @@ func TestEmitChatActivityIfChanged_TransitionRunningToIdle(t *testing.T) {
 	}
 
 	// Complete the workflow → activity should transition to IDLE (0).
-	if err := repo.UpdateWorkflowStatus(ctx, "wf-transition", Completed()); err != nil {
+	if err := statusWrites(repo).UpdateWorkflowStatus(ctx, "wf-transition", Completed()); err != nil {
 		t.Fatalf("UpdateWorkflowStatus: %v", err)
 	}
 
@@ -368,7 +368,7 @@ func TestEmitChatActivityIfChanged_TransitionRunningToIdle(t *testing.T) {
 // fixture that only INSERTed rows would not exercise it.
 func completeWorkflowNow(t *testing.T, repo *Repo, id string, status WorkflowStatus) {
 	t.Helper()
-	if err := repo.UpdateWorkflowStatus(context.Background(), id, status); err != nil {
+	if err := statusWrites(repo).UpdateWorkflowStatus(context.Background(), id, status); err != nil {
 		t.Fatalf("completeWorkflowNow(%s, %d): %v", id, status, err)
 	}
 }

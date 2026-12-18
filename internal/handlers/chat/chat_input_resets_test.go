@@ -47,7 +47,7 @@ func TestThreadResetUsesThreadBaselineNotRootPreset(t *testing.T) {
 	childID := uuid.NewString()
 	require.NotEqual(t, fx.rootThreadID, childID)
 	now := time.Now()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childID, ChatID: fx.chatID, ParentThreadID: &fx.rootThreadID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})

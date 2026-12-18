@@ -42,7 +42,7 @@ func TestClaimUserActivation(t *testing.T) {
 			id     string
 			origin core.ThreadOrigin
 		}{{f.main, core.ThreadOriginMain}, {f.node, core.ThreadOriginNode}} {
-			if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: th.id, ChatID: id, Origin: th.origin, CreatedAt: t0}); err != nil {
+			if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: th.id, ChatID: id, Origin: th.origin, CreatedAt: t0}); err != nil {
 				t.Fatalf("thread %s: %v", th.id, err)
 			}
 			if _, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: th.id + ":cw", ThreadID: th.id, CreatedAt: t0}); err != nil {

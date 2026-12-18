@@ -17,6 +17,7 @@ import { BRIEF_WORKFLOW } from "@/lib/dailyBrief";
 
 const state = vi.hoisted(() => ({
   triggers: [] as Trigger[],
+  triggersLoading: false,
   connections: [] as Connection[],
   workflowInputs: {} as Record<string, unknown>,
   create: vi.fn(),
@@ -25,7 +26,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/trigger-queries", () => ({
-  useTriggers: () => ({ data: state.triggers, isLoading: false }),
+  useTriggers: () => ({ data: state.triggersLoading ? undefined : state.triggers, isLoading: state.triggersLoading }),
   useCreateTrigger: () => ({ isPending: false, mutateAsync: state.create }),
   useUpdateTrigger: () => ({ isPending: false, mutateAsync: state.update }),
   useSetTriggerEnabled: () => ({ isPending: false, mutate: state.setEnabled }),
@@ -100,6 +101,7 @@ function connection(integrationId: string, status: Connection["status"] = "activ
 
 beforeEach(() => {
   state.triggers = [];
+  state.triggersLoading = false;
   state.connections = [];
   state.workflowInputs = {};
   state.create.mockReset().mockResolvedValue({});
@@ -118,6 +120,30 @@ describe("DailyBriefSettings", () => {
 
     expect(state.setEnabled).toHaveBeenCalledWith({ id: "trg_brief", enabled: false }, expect.anything());
     expect(state.create).not.toHaveBeenCalled();
+  });
+
+  it("pauses every brief and stays on while an activation remains enabled", () => {
+    const schedule = briefTrigger();
+    const activation = briefTrigger({ id: "trg_activation", source: { kind: "activation", workflowTrigger: "daily" } });
+    state.triggers = [schedule, activation, briefTrigger({ id: "unrelated", workflow: "other", name: "Other" })];
+    const { rerender } = render(<DailyBriefSettings />);
+    const toggle = screen.getByRole("switch", { name: "Send me a daily brief" });
+    fireEvent.click(toggle);
+    expect(state.setEnabled).toHaveBeenCalledTimes(2);
+    expect(state.setEnabled).toHaveBeenCalledWith({ id: schedule.id, enabled: false }, expect.anything());
+    expect(state.setEnabled).toHaveBeenCalledWith({ id: activation.id, enabled: false }, expect.anything());
+
+    state.triggers = [{ ...schedule, enabled: false }, activation];
+    rerender(<DailyBriefSettings />);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByText("Off: no brief is written and nothing is billed.")).toBeNull();
+    fireEvent.click(toggle);
+    expect(state.setEnabled).toHaveBeenLastCalledWith({ id: activation.id, enabled: false }, expect.anything());
+
+    state.triggers = state.triggers.map((t) => ({ ...t, enabled: false }));
+    rerender(<DailyBriefSettings />);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByText("Off: no brief is written and nothing is billed.")).toBeInTheDocument();
   });
 
   it("resumes a paused brief rather than creating a second one", () => {
@@ -217,6 +243,32 @@ describe("DailyBriefSettings", () => {
     expect(screen.getByRole("link", { name: "Edit or fork the workflow" }).getAttribute("href")).toContain(
       encodeURIComponent(BRIEF_WORKFLOW),
     );
+  });
+
+  it("loads the saved Slack recipient without erasing it on blur and preserves edits on refresh", () => {
+    state.workflowInputs = { deliver_slack: { type: "boolean" }, slack_email: { type: "string" } };
+    state.triggersLoading = true;
+    const { rerender } = render(<DailyBriefSettings />);
+    state.triggersLoading = false;
+    state.triggers = [briefTrigger({ params: { deliver_slack: true, slack_email: "saved@example.com" } })];
+    rerender(<DailyBriefSettings />);
+    const email = screen.getByLabelText("Your email in Slack");
+    expect(email).toHaveValue("saved@example.com");
+    fireEvent.focus(email);
+    fireEvent.blur(email);
+    expect(state.update).not.toHaveBeenCalled();
+
+    state.triggers = [briefTrigger({ params: { deliver_slack: true, slack_email: "refreshed@example.com" } })];
+    rerender(<DailyBriefSettings />);
+    expect(email).toHaveValue("refreshed@example.com");
+    fireEvent.change(email, { target: { value: "draft@example.com" } });
+    state.triggers = [briefTrigger({ params: { deliver_slack: true, slack_email: "external@example.com" } })];
+    rerender(<DailyBriefSettings />);
+    expect(email).toHaveValue("draft@example.com");
+    fireEvent.blur(email);
+    expect(state.update).toHaveBeenCalledWith(expect.objectContaining({
+      input: expect.objectContaining({ params: { deliver_slack: true, slack_email: "draft@example.com" } }),
+    }));
   });
 
   it("offers Slack delivery only when the workflow declares it", () => {

@@ -24,7 +24,7 @@ import (
 func spawnChildThread(t *testing.T, repo *db.Repo, chatID, parentID string) string {
 	t.Helper()
 	childID := uuid.New().String()
-	_, err := repo.CreateThread(context.Background(), &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(context.Background(), &db.Thread{
 		ID:             childID,
 		ChatID:         chatID,
 		ParentThreadID: &parentID,

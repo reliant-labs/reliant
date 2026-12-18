@@ -116,9 +116,9 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 	// A chat of the org with the member's first message: its first turn.
 	projectID := "project-" + uuid.NewString()
 	w.chatID = "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: w.member, Name: "p", Path: t.TempDir(), OrgID: &w.org}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: w.member, Name: "p", Path: t.TempDir(), OrgID: &w.org}))
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: w.chatID, ProjectID: projectID, UserID: w.member, OrgID: &w.org}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: w.chatID, ChatID: w.chatID})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: w.chatID, ChatID: w.chatID})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})
 	require.NoError(t, err)
@@ -437,14 +437,14 @@ func TestOrgFunding_LiveLeaseEndsWhenAnOrgKeyIsResumed(t *testing.T) {
 // notices are the chat's system notices, in order.
 func (w *orgFundingWorld) notices() []string {
 	w.t.Helper()
-	msgs, err := w.repo.ListMessages(w.ctx, w.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(w.repo).ListMessages(w.ctx, w.chatID, db.MessageListOptions{})
 	require.NoError(w.t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := w.repo.ListContentBlocks(w.ctx, m.ID)
+		blocks, err := rowreads.Of(w.repo).ListContentBlocks(w.ctx, m.ID)
 		require.NoError(w.t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

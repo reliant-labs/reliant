@@ -8,6 +8,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -67,7 +68,7 @@ func TestGeneratedStoreRoundTripsAgainstPostgres(t *testing.T) {
 
 	// A composite-PK table: written by the Repository, read by its whole key.
 	// cloned_at and install_state were left to their DEFAULTs.
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "daemon-roundtrip", "/srv/checkout", nil); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertProjectDaemon(ctx, storetest.SeedProjectID, "daemon-roundtrip", "/srv/checkout", nil); err != nil {
 		t.Fatalf("Repo.UpsertProjectDaemon: %v", err)
 	}
 	pd, err := store.GetProjectDaemonByPK(ctx, env.ORM, storetest.SeedProjectID, "daemon-roundtrip")

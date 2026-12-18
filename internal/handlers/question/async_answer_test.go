@@ -106,7 +106,7 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	now := time.Now().UTC()
 
 	projectID := "test-project-async-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Async Answers",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -416,13 +416,13 @@ func TestResolveAsyncQuestion_ThreadParkedOnABlockingQuestionGetsItInItsMailboxO
 			ctx := context.Background()
 			// The mailbox row names threads: the main thread (its sender)
 			// and the asker.
-			_, err := f.repo.CreateThread(ctx, &db.Thread{
+			_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 				ID: f.mainID, ChatID: f.chatID, Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 			})
 			require.NoError(t, err)
 			if asker != f.mainID {
 				parent := f.mainID
-				_, err := f.repo.CreateThread(ctx, &db.Thread{
+				_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 					ID: asker, ChatID: f.chatID, ParentThreadID: &parent, Origin: db.ThreadOriginSpawn,
 					Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 				})

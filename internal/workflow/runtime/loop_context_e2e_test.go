@@ -193,7 +193,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create test project
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "test-project",
 		Path:      "/tmp/test",

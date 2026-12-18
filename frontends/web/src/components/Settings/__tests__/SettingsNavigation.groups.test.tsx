@@ -22,7 +22,7 @@ describe("SettingsNavigation grouping", () => {
     expect(headings).toEqual(["Account", "AI", "Connections", "Sandboxes & projects", "Preferences", "Advanced"]);
 
     expect(labels("Account")).toEqual(["Account", "Billing & usage", "Members", "Policies", "AI usage", "Privacy"]);
-    expect(labels("AI")).toEqual(["Personal accounts", "Organization accounts", "Models & tools"]);
+    expect(labels("AI")).toEqual(["Personal accounts", "Organization accounts", "Models & tools", "Memory"]);
     expect(labels("Connections")).toEqual(["Integrations", "GitHub", "Organization GitHub", "Tools (MCP)"]);
     expect(labels("Sandboxes & projects")).toEqual(["Agent sandboxes", "Projects"]);
     expect(labels("Preferences")).toEqual(["Appearance", "Navigation & scope", "Chat & editor", "Notifications", "Daily brief", "Keyboard shortcuts"]);

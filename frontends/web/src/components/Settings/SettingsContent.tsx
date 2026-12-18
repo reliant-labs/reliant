@@ -33,6 +33,7 @@ import { useProjectStore } from "../../store/projectStore";
 import { ProjectsSection } from "./ProjectsSection";
 import { AutomationSettings } from "./AutomationSettings";
 import { DailyBriefSettings } from "./DailyBriefSettings";
+import { MemorySettings } from "./memory/MemorySettings";
 
 // Cloud settings sections are lazy-loaded so they code-split out of the main
 // SettingsContent chunk — they're only fetched when the user opens a cloud
@@ -96,6 +97,8 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <DailyBriefSettings />;
       case "privacy":
         return <PrivacySettings />;
+      case "memory":
+        return <MemorySettings />;
       case "browser":
         return <BrowserSettings />;
       case "prompts":

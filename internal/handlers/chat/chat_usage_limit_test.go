@@ -51,7 +51,7 @@ func seedWaitingRun(t *testing.T, repo *db.Repo, ctx context.Context) (chatID st
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	projectID := "test-project-limit-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Usage Limit", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -98,7 +98,7 @@ func TestRetryUsageLimitWait_SignalsOnlyALiveRun(t *testing.T) {
 	assert.Len(t, temporal.signals, 2)
 
 	// The run is over: a late click is a no-op.
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, chatID, db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, chatID, db.Completed()))
 	resp, err = svc.RetryUsageLimitWait(ctx, connect.NewRequest(&reliantv1.RetryUsageLimitWaitRequest{ChatId: chatID}))
 	require.NoError(t, err)
 	assert.False(t, resp.Msg.Woken, "a run that has ended is left alone")
@@ -232,7 +232,7 @@ func TestUpdateChatProviderPolicy_WakesAWaitingRun(t *testing.T) {
 	setPolicy(t, ctx, service, fx.chatID, reliantv1.ProviderPolicy_ON_LIMIT_FALLBACK, codexOnlyModel)
 	assert.Equal(t, 1, retries(), "opting in wakes the parked run to re-decide")
 
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
 	setPolicy(t, ctx, service, fx.chatID, reliantv1.ProviderPolicy_ON_LIMIT_WAIT, "")
 	setPolicy(t, ctx, service, fx.chatID, reliantv1.ProviderPolicy_ON_LIMIT_FALLBACK, codexOnlyModel)
 	assert.Equal(t, 1, retries(), "a run that has ended is not woken")

@@ -202,7 +202,7 @@ func TestRecoveryAdmissionFreshCheckRetainsManagedVeto(t *testing.T) {
 func TestRecoveryLeaseIgnoresOnlyItsOwnAdmission(t *testing.T) {
 	g := newTestRecoveryGate()
 	ws := t.TempDir()
-	own, releaseOwn, err := g.beginID(nil)
+	own, releaseOwn, err := g.beginID(nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestRecoveryLeaseIgnoresOnlyItsOwnAdmission(t *testing.T) {
 		t.Fatalf("the admitted work's own lease was refused by its own admission: %v", err)
 	}
 	lease.Release()
-	_, releaseOther, err := g.beginID(nil)
+	_, releaseOther, err := g.beginID(nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,12 +254,12 @@ func TestRecoveryLeaseRejectsReleasedCommandContext(t *testing.T) {
 func TestRecoveryLeaseRejectsForeignAndForgedOwners(t *testing.T) {
 	g := newTestRecoveryGate()
 	other := newTestRecoveryGate()
-	own, release, err := other.beginID(nil)
+	own, release, err := other.beginID(nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
-	local, releaseLocal, err := g.beginID(nil)
+	local, releaseLocal, err := g.beginID(nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -39,7 +39,7 @@ func TestChatSnapshotSkipTotal(t *testing.T) {
 	defer cleanup()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, raceTestUserID)
 	f := dbtest.SeedTranscriptBodies(t, ctx, repo, raceTestUserID)
-	exact, err := repo.CountMessagesInChat(ctx, f.ChatID)
+	exact, err := rowreads.Of(repo).CountMessagesInChat(ctx, f.ChatID)
 	require.NoError(t, err)
 	require.Positive(t, exact)
 

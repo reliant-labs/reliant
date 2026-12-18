@@ -8,8 +8,9 @@
  *            it is the page on screen
  *   group    an accordion (Workflows ▾): its rows open in place; clicking an
  *            open one closes it, and the group holding the page on screen
- *            opens on every navigation
- *   area     a drill-in (Agents ›, Observability ›): on any route
+ *            opens on every navigation. With an `href` (Services,
+ *            Observability) its label opens its page and its chevron folds it
+ *   area     a drill-in (Agents ›, ML ›): on any route
  *            the area's `match` claims, the area's rows REPLACE the nav under a
  *            "‹ Area" back header. Its row links to its first page, so being
  *            "in" an area is always a URL (Back, refresh and share restore it)
@@ -142,6 +143,11 @@ export interface NavRow extends NavItemBase {
    * console page, or several kinds, leave it unset.
    */
   page?: ConsolePage["kind"];
+  /**
+   * The row's full name, when its label is the short one: its tooltip and
+   * accessible name (Activity: "Activity (audit log)").
+   */
+  hint?: string;
   /** Leaves the current area for another place (AI providers ↗ in Settings). */
   external?: boolean;
   badge?: NavBadgeOf;
@@ -162,8 +168,21 @@ export interface NavGroup extends NavItemBase {
    */
   flatIcon?: ReactNode;
   children: NavChildren;
-  /** Routes the group holds beyond its rows' own (a slot's: the chat pages for Agents ▾). */
+  /**
+   * Routes the group holds beyond its rows' own (a slot's: the chat pages for
+   * Agents ▾). With `href`, these are the group's own page: its label is lit
+   * on them.
+   */
   match?: NavMatch;
+  /**
+   * The group's own page (U17: Services opens the Services list,
+   * Observability its Overview). Its label is then a link there and its
+   * chevron a toggle of its own, which folds the group; without one, the
+   * whole row toggles. A group with a page and no rows is drawn as a link.
+   */
+  href?: NavHref;
+  /** The kind of console page `href` opens, as NavRow `page` (what a host disables by). */
+  page?: ConsolePage["kind"];
   trail?: NavSlotId;
   /** A count or a dot after the group's label, open or closed. */
   badge?: NavBadgeOf;

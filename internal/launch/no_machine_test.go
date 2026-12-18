@@ -296,7 +296,7 @@ func TestLaunchInAProjectWithNoCheckoutRunsWithNoMachine(t *testing.T) {
 	repo, ctx, _, _ := launchFixture(t)
 	now := time.Now().UTC()
 	projectID := "no-checkout-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: launchTestUserID, Name: "GTM", Path: "/reliant/no-checkout/" + projectID,
 		NoCheckout: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

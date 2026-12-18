@@ -29,6 +29,7 @@ import {
   briefTimeOf,
   defaultBriefTime,
   findBriefTrigger,
+  isBriefTrigger,
   newBriefDefinition,
   withBriefModel,
   withBriefSections,
@@ -90,6 +91,7 @@ function connectTarget(integrations: readonly Integration[] | undefined, integra
 export function DailyBriefSettings() {
   const triggers = useTriggers();
   const trigger = findBriefTrigger(triggers.data);
+  const enabledBriefs = (triggers.data ?? []).filter((t) => isBriefTrigger(t) && t.enabled);
   const currentProjectId = useProjectStore((state) => state.currentProject?.id);
   const { projects, isLoading: projectsLoading } = useProjects();
   const projectId = trigger?.projectId ?? currentProjectId ?? projects[0]?.id;
@@ -126,8 +128,11 @@ export function DailyBriefSettings() {
 
   const toggle = async (on: boolean) => {
     setError(null);
-    if (trigger) {
-      setEnabled.mutate({ id: trigger.id, enabled: on }, { onError: (err) => setError(triggerErrorMessage(err)) });
+    if (!on || trigger) {
+      const targets = on && trigger ? [trigger] : enabledBriefs;
+      for (const target of targets) {
+        setEnabled.mutate({ id: target.id, enabled: on }, { onError: (err) => setError(triggerErrorMessage(err)) });
+      }
       return;
     }
     if (!on || !projectId) return;
@@ -159,13 +164,15 @@ export function DailyBriefSettings() {
 
       <section className="space-y-3 rounded-lg border border-border bg-card px-4 py-4">
         <ToggleSwitch
-          checked={!!trigger?.enabled}
+          checked={enabledBriefs.length > 0}
           onChange={(on) => void toggle(on)}
           disabled={busy || triggers.isLoading || (!trigger && !projectId)}
           label="Send me a daily brief"
           description={
-            trigger?.enabled && trigger.nextFireAt
-              ? `Next brief ${new Date(trigger.nextFireAt).toLocaleString()}`
+            enabledBriefs.length > 0
+              ? trigger?.enabled && trigger.nextFireAt
+                ? `Next brief ${new Date(trigger.nextFireAt).toLocaleString()}`
+                : "On: your brief runs on its schedule."
               : "Off: no brief is written and nothing is billed."
           }
         />
@@ -207,6 +214,7 @@ export function DailyBriefSettings() {
       />
 
       <BriefDelivery
+        key={trigger?.id ?? "draft"}
         projectId={projectId}
         workflowRef={workflowRef}
         params={params}
@@ -263,6 +271,11 @@ function BriefDelivery({
   const [connecting, setConnecting] = useState<ConnectIntegrationTarget | null>(null);
   const stored = typeof params.slack_email === "string" ? params.slack_email : "";
   const [email, setEmail] = useState(stored);
+  const [shown, setShown] = useState(stored);
+  if (shown !== stored) {
+    setShown(stored);
+    if (email === shown) setEmail(stored);
+  }
   if (!inputs.deliver_slack) return null;
 
   const on = params.deliver_slack === true;

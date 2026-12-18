@@ -241,7 +241,10 @@ describe("what the token UI tells a person", () => {
     // ml:remediate is the in-cluster ML remediation executor's machine
     // credential; secret:use is granted only by name, for an approved exec
     // with a stored secret. A person never mints either on this page.
-    const grantedElsewhere = ["ml:remediate", "secret:use"];
+    // status:write and status:publish (forge #3766) act on control-plane's
+    // status page, which this page does not offer yet; publishing also needs
+    // a person's browser session for every act, so a token alone never does.
+    const grantedElsewhere = ["ml:remediate", "secret:use", "status:write", "status:publish"];
     const notMintable = [...bindingOnly, ...oauthClientOnly, ...grantedElsewhere];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 

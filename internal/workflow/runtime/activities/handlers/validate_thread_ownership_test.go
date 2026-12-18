@@ -27,7 +27,7 @@ func TestValidateThreadOwnership_ValidOwnership(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -50,7 +50,7 @@ func TestValidateThreadOwnership_ValidOwnership(t *testing.T) {
 	require.NoError(t, err)
 
 	threadID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID, // Thread belongs to this chat
 		CreatedAt: time.Now(),
@@ -88,7 +88,7 @@ func TestValidateThreadOwnership_InvalidOwnership(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -124,7 +124,7 @@ func TestValidateThreadOwnership_InvalidOwnership(t *testing.T) {
 
 	// Thread belongs to Chat A
 	threadInChatA := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:        threadInChatA,
 		ChatID:    chatA, // Thread belongs to chat A
 		CreatedAt: time.Now(),
@@ -189,7 +189,7 @@ func TestValidateThreadOwnership_SubAgentThread(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -213,7 +213,7 @@ func TestValidateThreadOwnership_SubAgentThread(t *testing.T) {
 
 	// Root thread
 	rootThreadID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:        rootThreadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -222,7 +222,7 @@ func TestValidateThreadOwnership_SubAgentThread(t *testing.T) {
 
 	// Sub-agent thread (spawned from root thread, same chat)
 	subAgentThreadID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:             subAgentThreadID,
 		ChatID:         chatID, // Same chat as root
 		ParentThreadID: &rootThreadID,

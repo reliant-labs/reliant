@@ -27,7 +27,7 @@ func TestListToolGrants(t *testing.T) {
 	chatID := "chat-tool-grants"
 	createActivityTestChat(t, repo, chatID)
 	child := "thread-tool-grants-child"
-	if _, err := repo.CreateThread(ctx, &Thread{ID: child, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
+	if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: child, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 	other := "chat-tool-grants-other"

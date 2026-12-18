@@ -73,7 +73,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 	}
 	cwByThread := make(map[string]string, len(threads))
 	for _, thread := range threads {
-		_, err := repo.CreateThread(ctx, thread)
+		_, err := rowreads.Of(repo).CreateThread(ctx, thread)
 		require.NoError(t, err)
 		cwID := uuid.New().String()
 		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: thread.ID, Sequence: 0, CreatedAt: now})
