@@ -42,7 +42,7 @@ export interface ConsolePageHeaderProps extends PageHeaderProps {
  *   row 2   the subtitle sentence, or a group page's app filter (`below`);
  *   row 3   a group page's notes (`below`).
  *
- * The header owns the space under it (24px), so every page's body starts at
+ * The header owns the space under it (16px, the one-app console's), so every page's body starts at
  * the same distance below it.
  *
  * `meta` is the facts: a fragment's children are each one fact, and a fact
@@ -60,13 +60,13 @@ export function ConsolePageHeader({ attention, below, testId, ...props }: Consol
   if (!section) {
     if (props.density !== "compact") return <PageHeader {...props} />;
     // `className` is not applied: the header owns the space under it, so every page's body starts the
-    // same distance below its header whatever the page's own stack is. Its mb-6 wins over a parent's
+    // same distance below its header whatever the page's own stack is. Its mb-4 wins over a parent's
     // space-y-* (Tailwind 4 spaces a stack with a zero-specificity margin on each child, which a
     // class beats); the rows are spaced by gap for the same reason (PageHeader sets its own mb-0).
     const { subtitle, className: _ignored, ...row } = props;
     const facts = [...factsOf(props.meta), status].filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
     return (
-      <div className="mb-6 flex flex-col gap-2" data-testid={testId} data-console-header="">
+      <div className="mb-4 flex flex-col gap-2" data-testid={testId} data-console-header="">
         <PageHeader {...row} meta={facts.length > 0 ? <HeaderFacts facts={facts} /> : undefined} className="mb-0" />
         {subtitle ? <p className="text-ui text-ink-muted">{subtitle}</p> : null}
         {below}
