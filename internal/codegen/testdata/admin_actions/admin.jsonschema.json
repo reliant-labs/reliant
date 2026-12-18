@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "orders.v1.Line": {
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "title": "sku",
+          "description": "The product's SKU."
+        },
+        "costCents": {
+          "type": "string",
+          "title": "cost_cents",
+          "format": "int64",
+          "description": "What the line cost us; operators never see it."
+        }
+      },
+      "title": "Line",
+      "additionalProperties": false,
+      "description": "One line of an order."
+    },
+    "orders.v1.ListOrdersRequest": {
+      "type": "object",
+      "properties": {
+        "pageSize": {
+          "type": "integer",
+          "title": "page_size",
+          "format": "int32",
+          "description": "The page size."
+        }
+      },
+      "title": "ListOrdersRequest",
+      "additionalProperties": false,
+      "description": "ListOrdersRequest pages through orders."
+    },
+    "orders.v1.ListOrdersResponse": {
+      "type": "object",
+      "properties": {
+        "orderIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "order_ids",
+          "description": "The order ids."
+        }
+      },
+      "title": "ListOrdersResponse",
+      "additionalProperties": false,
+      "description": "ListOrdersResponse is one page of orders."
+    },
+    "orders.v1.LookupCustomerRequest": {
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "title": "email",
+          "format": "email",
+          "description": "The customer's email address."
+        }
+      },
+      "title": "LookupCustomerRequest",
+      "additionalProperties": false,
+      "description": "LookupCustomerRequest finds a customer by email."
+    },
+    "orders.v1.LookupCustomerResponse": {
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "title": "customer_id",
+          "description": "The customer's id."
+        }
+      },
+      "title": "LookupCustomerResponse",
+      "additionalProperties": false,
+      "description": "LookupCustomerResponse is the customer found."
+    },
+    "orders.v1.RefundOrderRequest": {
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "title": "order_id",
+          "format": "uuid",
+          "description": "The order to refund."
+        },
+        "amountCents": {
+          "type": "string",
+          "title": "amount_cents",
+          "format": "int64",
+          "description": "The amount to refund in cents; zero refunds the order's total.\nint64.gte = 0\n"
+        },
+        "note": {
+          "type": "string",
+          "title": "note",
+          "maxLength": 500,
+          "description": "A note for the customer's receipt."
+        }
+      },
+      "title": "RefundOrderRequest",
+      "additionalProperties": false,
+      "description": "RefundOrderRequest names the order to refund and how much."
+    },
+    "orders.v1.RefundOrderResponse": {
+      "type": "object",
+      "properties": {
+        "refundId": {
+          "type": "string",
+          "title": "refund_id",
+          "description": "The refund's id."
+        },
+        "cardLast4": {
+          "type": "string",
+          "title": "card_last4",
+          "description": "The last four digits of the card refunded."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/orders.v1.Line"
+          },
+          "title": "lines",
+          "description": "The order's lines."
+        }
+      },
+      "title": "RefundOrderResponse",
+      "additionalProperties": false,
+      "description": "RefundOrderResponse is the refund issued."
+    },
+    "users.v1.ResetMFARequest": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "title": "user_id",
+          "description": "The user's id."
+        }
+      },
+      "title": "ResetMFARequest",
+      "additionalProperties": false,
+      "description": "ResetMFARequest names the user whose second factor is removed."
+    },
+    "users.v1.ResetMFAResponse": {
+      "type": "object",
+      "title": "ResetMFAResponse",
+      "additionalProperties": false,
+      "description": "ResetMFAResponse is empty: the user enrolls again at their next sign-in."
+    }
+  }
+}

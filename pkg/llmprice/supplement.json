@@ -1,0 +1,15 @@
+{
+  "about": "List prices forge adds for models the vendored LiteLLM table (litellm_prices.json) does not price yet, each at its vendor's published rate. An entry applies only while LiteLLM's table lacks its key: a refresh that brings the model in replaces it, and TestSupplementOnlyFillsGaps then says to delete it here.",
+  "models": {
+    "claude-sonnet-5-5": {
+      "provider": "anthropic",
+      "mode": "chat",
+      "input": 2e-6,
+      "output": 1e-5,
+      "cache_read": 1e-7,
+      "cache_write": 2.5e-6,
+      "source": "anthropic@2026-12-15",
+      "cite": "https://platform.claude.com/docs/en/about-claude/pricing (Claude Sonnet 5.5: base input $2/MTok, 5m cache writes $2.50/MTok, cache hits $0.10/MTok, output $10/MTok; read 2026-12-15)"
+    }
+  }
+}
