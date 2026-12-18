@@ -194,7 +194,7 @@ func TestStreamChatUpdates_DrainedAnnouncementsAreLiveOnlyNotInSnapshot(t *testi
 	require.NoError(t, db.EmitAgentMessagesDrainedUpdate(ctx, repo, chatID, db.AgentMessagesDrainedUpdate{
 		Thread: chatID, MessageIDs: []string{"live-agent-msg"},
 	}))
-	latest, err := repo.GetUpdatesSince(ctx, chatID, snapshot.GetLatestSequence(), 10)
+	latest, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, snapshot.GetLatestSequence(), 10)
 	require.NoError(t, err)
 	require.Len(t, latest, 1)
 	chatHub.events <- streaming.UpdateEvent[db.ChatUpdate]{Key: chatID, SequenceNumber: latest[0].SequenceNumber, Payload: latest[0]}
@@ -222,7 +222,7 @@ func TestStreamChatUpdates_DrainedAnnouncementsAreReplayed(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, "approval-1", `{"k":"v"}`))
-	seen, err := repo.GetLatestUpdateSequence(ctx, chatID)
+	seen, err := repo.UpdateWriter().GetLatestUpdateSequence(ctx, chatID)
 	require.NoError(t, err)
 	require.NoError(t, db.EmitAgentMessagesDrainedUpdate(ctx, repo, chatID, db.AgentMessagesDrainedUpdate{
 		Thread: chatID, MessageIDs: []string{"missed-agent-msg"},

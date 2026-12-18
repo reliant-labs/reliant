@@ -1671,18 +1671,20 @@ const (
 // ChatUpdateHeadsBackfill brings every chat's materialized snapshot heads up
 // to its log: the chats that predate chat_update_heads, and any the previous
 // release writes to during a rollout or after a rollback
-// (db.Repo.BackfillIncompleteChatUpdateHeads, dev-docs/design/
+// (chatupdates.Service.BackfillIncompleteChatUpdateHeads, dev-docs/design/
 // chat-update-heads.md). Until a chat is backfilled its snapshot reads the
 // log, as before, so this only makes opens faster; nothing waits on it. One
 // replica runs a pass at a time; the others skip theirs.
 type ChatUpdateHeadsBackfill struct {
-	repo   *db.Repo
-	locker dblock.Service
+	updates chatupdates.Service
+	locker  dblock.Service
 }
 
-// ChatUpdateHeadsBackfillDeps is the repository whose heads are backfilled.
+// ChatUpdateHeadsBackfillDeps is the repository whose heads are backfilled
+// and the update streams that backfill them.
 type ChatUpdateHeadsBackfillDeps struct {
-	DB *db.Repo
+	DB      *db.Repo
+	Updates chatupdates.Service
 }
 
 // NewChatUpdateHeadsBackfill is the backfill loop.
@@ -1693,7 +1695,7 @@ func NewChatUpdateHeadsBackfill(d ChatUpdateHeadsBackfillDeps) (*ChatUpdateHeads
 	if err != nil {
 		return nil, err
 	}
-	return &ChatUpdateHeadsBackfill{repo: d.DB, locker: locker}, nil
+	return &ChatUpdateHeadsBackfill{updates: d.Updates, locker: locker}, nil
 }
 
 // Run backfills until ctx ends.
@@ -1720,7 +1722,7 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 		return
 	}
 	defer release()
-	report, err := b.repo.BackfillIncompleteChatUpdateHeads(ctx, chatUpdateHeadsBackfillBatch, chatUpdateHeadsBackfillPause)
+	report, err := b.updates.BackfillIncompleteChatUpdateHeads(ctx, chatUpdateHeadsBackfillBatch, chatUpdateHeadsBackfillPause)
 	if err != nil && ctx.Err() == nil {
 		logging.WarnContext(ctx, "chat snapshot heads backfill pass failed",
 			"backfilled", report.Backfilled, "failed", report.Failed, "error", err)

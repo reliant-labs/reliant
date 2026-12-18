@@ -65,7 +65,7 @@ func TestEnrichMessageUpdate_CarriesDisplayStyle(t *testing.T) {
 	}
 
 	raw, _ := json.Marshal(map[string]any{"id": msg.ID})
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		Data: raw, EntityID: msg.ID, CreatedAt: time.Now(),
 	})
 	if err != nil {

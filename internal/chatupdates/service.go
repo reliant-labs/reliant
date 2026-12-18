@@ -15,6 +15,8 @@ import (
 
 type service struct {
 	store     Store
+	log       Log
+	messages  Messages
 	tx        Tx
 	publisher Publisher
 }

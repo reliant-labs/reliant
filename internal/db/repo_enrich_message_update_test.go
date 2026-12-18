@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/stretchr/testify/require"
 )
 
 func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
@@ -87,7 +88,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		UpdatedAt: now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID:         uuid.New().String(),
 		ChatID:     chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,
@@ -176,7 +177,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 		UpdatedAt:  now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID:         uuid.New().String(),
 		ChatID:     chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,

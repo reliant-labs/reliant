@@ -202,7 +202,7 @@ func latestThreadUpdateStatus(t *testing.T, h *IdempotencyTestHelper, chatID, th
 func latestThreadUpdateField(t *testing.T, h *IdempotencyTestHelper, chatID, threadID, field string) string {
 	t.Helper()
 
-	updates, err := h.Repo().GetUpdatesSince(context.Background(), chatID, 0, 100)
+	updates, err := h.Repo().UpdateWriter().GetUpdatesSince(context.Background(), chatID, 0, 100)
 	require.NoError(t, err)
 
 	value := ""

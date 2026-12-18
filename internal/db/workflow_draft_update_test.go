@@ -11,13 +11,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
 func draftUpdates(t *testing.T, repo *Repo, userID string) []UserUpdate {
 	t.Helper()
-	all, err := repo.GetUserUpdatesSince(context.Background(), userID, 0, 100)
+	all, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), userID, 0, 100)
 	require.NoError(t, err)
 	var out []UserUpdate
 	for _, u := range all {

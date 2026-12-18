@@ -162,7 +162,7 @@ func TestChatService_CreateChat_AtomicOnMidTransactionFailure(t *testing.T) {
 
 	// No user_updates row (chat_created or otherwise) should exist for this user
 	// beyond sequence 0 - the injected failure means nothing should have committed.
-	updates, updatesErr := repo.GetUserUpdatesSince(ctx, "test-user", 0, 100)
+	updates, updatesErr := repo.UpdateWriter().GetUserUpdatesSince(ctx, "test-user", 0, 100)
 	require.NoError(t, updatesErr)
 	for _, u := range updates {
 		require.NotEqual(t, db.UserUpdateChatCreated, u.UpdateType,
@@ -253,7 +253,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	require.NoError(t, threadErr)
 	require.NotNil(t, thread, "root thread should exist for the created chat")
 
-	updates, updatesErr := repo.GetUserUpdatesSince(ctx, "test-user", 0, 100)
+	updates, updatesErr := repo.UpdateWriter().GetUserUpdatesSince(ctx, "test-user", 0, 100)
 	require.NoError(t, updatesErr)
 	foundChatCreated := false
 	for _, u := range updates {

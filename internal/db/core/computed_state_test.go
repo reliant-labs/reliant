@@ -1,13 +1,14 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package core
 
 import (
 	"testing"
 	"time"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/stretchr/testify/assert"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	ptrs "github.com/reliant-labs/reliant/internal/ptr"
 )
 
 func TestComputeStreamingState_NoBlocks(t *testing.T) {
@@ -868,30 +869,30 @@ func TestComputeStreamingState_Property_AllValidBlocksComplete(t *testing.T) {
 		{
 			name: "single valid text",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("text"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("text"), CreatedAt: time.Now()},
 			},
 		},
 		{
 			name: "multiple valid texts",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("a"), CreatedAt: time.Now()},
-				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("b"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("a"), CreatedAt: time.Now()},
+				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("b"), CreatedAt: time.Now()},
 			},
 		},
 		{
 			name: "valid tool call with result",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: ptr.Of("c1"), ToolName: ptr.Of("bash"), ToolInput: ptr.Of("{}"), CreatedAt: time.Now()},
-				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, ToolCallID: ptr.Of("c1"), Content: ptr.Of("result"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: ptrs.Of("c1"), ToolName: ptrs.Of("bash"), ToolInput: ptrs.Of("{}"), CreatedAt: time.Now()},
+				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, ToolCallID: ptrs.Of("c1"), Content: ptrs.Of("result"), CreatedAt: time.Now()},
 			},
 		},
 		{
 			name: "complex valid message",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("intro"), CreatedAt: time.Now()},
-				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: ptr.Of("c1"), ToolName: ptr.Of("bash"), ToolInput: ptr.Of("{}"), CreatedAt: time.Now()},
-				{ID: "3", MessageID: "m", Position: 2, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, ToolCallID: ptr.Of("c1"), Content: ptr.Of("r1"), CreatedAt: time.Now()},
-				{ID: "4", MessageID: "m", Position: 3, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("outro"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("intro"), CreatedAt: time.Now()},
+				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: ptrs.Of("c1"), ToolName: ptrs.Of("bash"), ToolInput: ptrs.Of("{}"), CreatedAt: time.Now()},
+				{ID: "3", MessageID: "m", Position: 2, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, ToolCallID: ptrs.Of("c1"), Content: ptrs.Of("r1"), CreatedAt: time.Now()},
+				{ID: "4", MessageID: "m", Position: 3, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("outro"), CreatedAt: time.Now()},
 			},
 		},
 	}
@@ -920,7 +921,7 @@ func TestComputeStreamingState_Property_AnyInvalidBlockStreaming(t *testing.T) {
 		{
 			name: "empty text content",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of(""), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of(""), CreatedAt: time.Now()},
 			},
 		},
 		{
@@ -932,20 +933,20 @@ func TestComputeStreamingState_Property_AnyInvalidBlockStreaming(t *testing.T) {
 		{
 			name: "tool call with nil tool_call_id",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: nil, ToolName: ptr.Of("bash"), ToolInput: ptr.Of("{}"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: nil, ToolName: ptrs.Of("bash"), ToolInput: ptrs.Of("{}"), CreatedAt: time.Now()},
 			},
 		},
 		{
 			name: "tool result with nil content",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, ToolCallID: ptr.Of("c1"), Content: nil, CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT, ToolCallID: ptrs.Of("c1"), Content: nil, CreatedAt: time.Now()},
 			},
 		},
 		{
 			name: "valid + invalid blocks",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("valid"), CreatedAt: time.Now()},
-				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of(""), CreatedAt: time.Now()}, // Invalid
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("valid"), CreatedAt: time.Now()},
+				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of(""), CreatedAt: time.Now()}, // Invalid
 			},
 		},
 	}
@@ -972,21 +973,21 @@ func TestComputeStreamingState_Property_StartedBeforeCompleted(t *testing.T) {
 		{
 			name: "single block",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("text"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("text"), CreatedAt: time.Now()},
 			},
 		},
 		{
 			name: "multiple blocks sequential",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("a"), CreatedAt: time.Now()},
-				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("b"), CreatedAt: time.Now().Add(1 * time.Second)},
+				{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("a"), CreatedAt: time.Now()},
+				{ID: "2", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("b"), CreatedAt: time.Now().Add(1 * time.Second)},
 			},
 		},
 		{
 			name: "blocks out of position order",
 			blocks: []MessageContentBlock{
-				{ID: "1", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("b"), CreatedAt: time.Now().Add(1 * time.Second)},
-				{ID: "2", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("a"), CreatedAt: time.Now()},
+				{ID: "1", MessageID: "m", Position: 1, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("b"), CreatedAt: time.Now().Add(1 * time.Second)},
+				{ID: "2", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("a"), CreatedAt: time.Now()},
 			},
 		},
 	}
@@ -1011,7 +1012,7 @@ func TestComputeStreamingState_Property_AddingValidBlocksKeepsComplete(t *testin
 
 	// Start with a complete message
 	blocks := []MessageContentBlock{
-		{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("initial"), CreatedAt: now},
+		{ID: "1", MessageID: "m", Position: 0, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("initial"), CreatedAt: now},
 	}
 
 	state := ComputeStreamingState(blocks)
@@ -1023,7 +1024,7 @@ func TestComputeStreamingState_Property_AddingValidBlocksKeepsComplete(t *testin
 		MessageID: "m",
 		Position:  1,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
-		Content:   ptr.Of("added"),
+		Content:   ptrs.Of("added"),
 		CreatedAt: now.Add(1 * time.Second),
 	})
 
@@ -1037,9 +1038,9 @@ func TestComputeStreamingState_Property_AddingValidBlocksKeepsComplete(t *testin
 			MessageID:  "m",
 			Position:   2,
 			BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
-			ToolCallID: ptr.Of("c1"),
-			ToolName:   ptr.Of("bash"),
-			ToolInput:  ptr.Of("{}"),
+			ToolCallID: ptrs.Of("c1"),
+			ToolName:   ptrs.Of("bash"),
+			ToolInput:  ptrs.Of("{}"),
 			CreatedAt:  now.Add(2 * time.Second),
 		},
 		MessageContentBlock{
@@ -1047,8 +1048,8 @@ func TestComputeStreamingState_Property_AddingValidBlocksKeepsComplete(t *testin
 			MessageID:  "m",
 			Position:   3,
 			BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT,
-			ToolCallID: ptr.Of("c1"),
-			Content:    ptr.Of("result"),
+			ToolCallID: ptrs.Of("c1"),
+			Content:    ptrs.Of("result"),
 			CreatedAt:  now.Add(3 * time.Second),
 		},
 	)

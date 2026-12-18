@@ -51,7 +51,7 @@ func TestWorkflowStatus_ArchivesSucceededAutomationRuns(t *testing.T) {
 
 			// The archive is an ordinary state change, with a reason a client
 			// can tell from a person archiving the chat.
-			updates, err := f.h.Repo().GetUserUpdatesSince(context.Background(), f.userID, 0, 200)
+			updates, err := f.h.Repo().UpdateWriter().GetUserUpdatesSince(context.Background(), f.userID, 0, 200)
 			require.NoError(t, err)
 			var reasons []string
 			for _, u := range updates {

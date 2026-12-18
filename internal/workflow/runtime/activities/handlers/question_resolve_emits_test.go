@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
@@ -65,7 +66,7 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 
 	// The feed must now describe the gate as closed. Reading the deduped view
 	// is the point: it is exactly what a client opening this chat receives.
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	var statuses []string

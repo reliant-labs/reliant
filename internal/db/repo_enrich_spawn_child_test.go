@@ -81,7 +81,7 @@ func TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID(t *testing.T) {
 		RequestedAt:     now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID:         uuid.New().String(),
 		ChatID:     chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,
@@ -152,7 +152,7 @@ func TestEnrichMessageUpdate_NonSpawnToolCallHasNoChildWorkflowID(t *testing.T) 
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID: uuid.New().String(), ChatID: chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,
 		EntityID:   messageID,

@@ -202,7 +202,7 @@ func TestWithdrawAsyncQuestion(t *testing.T) {
 	assert.NotContains(t, c.listFrom(c.chatID), "q-a")
 
 	// The chat's feed tells the timeline card why.
-	updates, err := c.repo.GetLatestNonMessageUpdatesPerEntity(ctx, c.chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, c.repo.ORM(), c.chatID)
 	require.NoError(t, err)
 	var withdrawn map[string]interface{}
 	for _, u := range updates {

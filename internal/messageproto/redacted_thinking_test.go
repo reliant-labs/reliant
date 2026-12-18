@@ -51,7 +51,7 @@ func TestRedactedThinkingIsSentBlank(t *testing.T) {
 }
 
 // A live or replayed message update blanks a redacted_thinking block's
-// content in every mode: new rows are written blank (db.ProviderOnlyContent),
+// content in every mode: new rows are written blank (core.ProviderOnlyContent),
 // and rows written before that still carry the ciphertext.
 func TestPreviewMessageUpdateBlanksRedactedThinking(t *testing.T) {
 	t.Parallel()

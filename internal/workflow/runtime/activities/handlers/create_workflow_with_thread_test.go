@@ -402,7 +402,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	before, err := repo.GetLatestUpdateSequence(ctx, chatID)
+	before, err := repo.UpdateWriter().GetLatestUpdateSequence(ctx, chatID)
 	require.NoError(t, err)
 
 	activity := NewCreateWorkflowWithThreadActivity(threadsService, rowreads.WithRepo(repo), workflowRunsOf(repo))
@@ -428,7 +428,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	updates, err := repo.GetUpdatesSince(ctx, chatID, before, 100)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, before, 100)
 	require.NoError(t, err)
 
 	var announcement map[string]interface{}
@@ -498,7 +498,7 @@ func TestCreateWorkflowWithThread_DoesNotAnnounceRootThread(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 	for _, update := range updates {
 		assert.NotEqual(t, db.UpdateTypeThread, update.UpdateType, "a root workflow's thread is not announced here")

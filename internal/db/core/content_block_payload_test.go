@@ -1,13 +1,13 @@
-package db
+package core
 
 import (
 	"testing"
 	"time"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/stretchr/testify/require"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	ptrs "github.com/reliant-labs/reliant/internal/ptr"
 )
 
 // A spawn's tool-call block must carry the thread it owns.
@@ -26,14 +26,14 @@ func TestContentBlockPayloads_SpawnCarriesChildWorkflowID(t *testing.T) {
 	blocks := []*MessageContentBlock{{
 		ID: "block-1", MessageID: "msg-1", Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
-		ToolCallID: ptr.Of("toolu_spawn"),
-		ToolName:   ptr.Of("spawn"),
-		ToolInput:  ptr.Of(`{"title":"child"}`),
+		ToolCallID: ptrs.Of("toolu_spawn"),
+		ToolName:   ptrs.Of("spawn"),
+		ToolInput:  ptrs.Of(`{"title":"child"}`),
 	}}
 	calls := map[string]*ToolCall{
 		"toolu_spawn": {
 			ID: "toolu_spawn", ToolName: "spawn",
-			Status:          core.ToolCallStatusExecuting,
+			Status:          ToolCallStatusExecuting,
 			ChildWorkflowID: &childThreadID,
 			StartedAt:       &now,
 		},
@@ -44,7 +44,7 @@ func TestContentBlockPayloads_SpawnCarriesChildWorkflowID(t *testing.T) {
 	require.Equal(t, "toolu_spawn", got[0]["tool_call_id"])
 	require.Equal(t, childThreadID, got[0]["child_workflow_id"],
 		"a live spawn block must name the thread it owns or its preview has nothing to render")
-	require.EqualValues(t, core.ToolCallStatusExecuting, got[0]["tool_call_status"])
+	require.EqualValues(t, ToolCallStatusExecuting, got[0]["tool_call_status"])
 	require.NotEmpty(t, got[0]["started_at"])
 }
 
@@ -57,12 +57,12 @@ func TestContentBlockPayloads_RedactedThinkingIsBlank(t *testing.T) {
 	sealed := &MessageContentBlock{
 		ID: "block-1", MessageID: "msg-1", Position: 0,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_REDACTED_THINKING,
-		Content:   ptr.Of("EmwKAhgBEgy3va3pzix=="),
+		Content:   ptrs.Of("EmwKAhgBEgy3va3pzix=="),
 	}
 	thinking := &MessageContentBlock{
 		ID: "block-2", MessageID: "msg-1", Position: 1,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_THINKING,
-		Content:   ptr.Of("readable thought"),
+		Content:   ptrs.Of("readable thought"),
 	}
 
 	got := ContentBlockPayloadsWithToolCalls([]*MessageContentBlock{sealed, thinking}, nil)
@@ -85,11 +85,11 @@ func TestContentBlockPayloads_NonSpawnHasNoChild(t *testing.T) {
 	blocks := []*MessageContentBlock{{
 		ID: "block-1", MessageID: "msg-1", Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
-		ToolCallID: ptr.Of("toolu_bash"),
-		ToolName:   ptr.Of("bash"),
+		ToolCallID: ptrs.Of("toolu_bash"),
+		ToolName:   ptrs.Of("bash"),
 	}}
 	calls := map[string]*ToolCall{
-		"toolu_bash": {ID: "toolu_bash", ToolName: "bash", Status: core.ToolCallStatusExecuting},
+		"toolu_bash": {ID: "toolu_bash", ToolName: "bash", Status: ToolCallStatusExecuting},
 	}
 
 	got := ContentBlockPayloadsWithToolCalls(blocks, calls)
@@ -106,11 +106,11 @@ func TestContentBlockPayloads_EmptyChildIsAbsent(t *testing.T) {
 	blocks := []*MessageContentBlock{{
 		ID: "block-1", MessageID: "msg-1", Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
-		ToolCallID: ptr.Of("toolu_spawn"),
-		ToolName:   ptr.Of("spawn"),
+		ToolCallID: ptrs.Of("toolu_spawn"),
+		ToolName:   ptrs.Of("spawn"),
 	}}
 	calls := map[string]*ToolCall{
-		"toolu_spawn": {ID: "toolu_spawn", ToolName: "spawn", ChildWorkflowID: ptr.Of("")},
+		"toolu_spawn": {ID: "toolu_spawn", ToolName: "spawn", ChildWorkflowID: ptrs.Of("")},
 	}
 
 	got := ContentBlockPayloadsWithToolCalls(blocks, calls)
@@ -126,13 +126,13 @@ func TestContentBlockPayloads_PreservesBaseWireShape(t *testing.T) {
 	blocks := []*MessageContentBlock{{
 		ID: "block-1", MessageID: "msg-1", Position: 3,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
-		Content:   ptr.Of("hello"),
+		Content:   ptrs.Of("hello"),
 	}, {
 		ID: "block-2", MessageID: "msg-1", Position: 4,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT,
-		ToolCallID: ptr.Of("toolu_x"),
-		Content:    ptr.Of("output"),
-		IsError:    ptr.Of(true),
+		ToolCallID: ptrs.Of("toolu_x"),
+		Content:    ptrs.Of("output"),
+		IsError:    ptrs.Of(true),
 	}}
 
 	got := ContentBlockPayloadsWithToolCalls(blocks, nil)
@@ -156,9 +156,9 @@ func TestAttachmentIDsFromBlocks(t *testing.T) {
 	t.Parallel()
 
 	blocks := []*MessageContentBlock{
-		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of("not-an-attachment")},
-		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, Content: ptr.Of("att-1")},
-		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE, Content: ptr.Of("att-2")},
+		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrs.Of("not-an-attachment")},
+		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, Content: ptrs.Of("att-1")},
+		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE, Content: ptrs.Of("att-2")},
 		{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE},
 	}
 	require.Equal(t, []string{"att-1", "att-2"}, AttachmentIDsFromBlocks(blocks))

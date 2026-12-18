@@ -55,7 +55,9 @@ var userScopedReads = map[string]string{
 	// The inbox passes each incident through authz.Visible (itemReads.incident:
 	// its chat and its project) before showing it.
 	"ListAttentionIncidents": readCallersFilter,
-	"GetUserUpdatesSince":    readCallersFilter,
+	// GetUserUpdatesSince and GetLatestUserUpdateSequence left the facade for
+	// internal/chatupdates (reads.go): the user stream still passes each
+	// update through its org gate, and the cursor is the caller's own.
 	// ListProjects, GetProjectByPathAndUser and GetProjectByRemoteURLAndUser
 	// left the facade for internal/rowreads (projects.go): still owner-scoped
 	// there, and every caller still decides each row through authz.
@@ -73,8 +75,6 @@ var userScopedReads = map[string]string{
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,
 	"GetIntegrationAccessSubject": readPersonal,
-	// Whether the caller's own grants reach a repository: PullRequestRecordService's gate.
-	"GetLatestUserUpdateSequence": readPersonal,
 	// GetPresetBySlug, GetSetting, GetSettingValue, ListSettings and
 	// ListSettingsByKey left the facade for internal/rowreads (presets.go,
 	// settings.go): still personal, and owner-scoped there
