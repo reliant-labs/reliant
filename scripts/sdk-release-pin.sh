@@ -49,7 +49,19 @@ fi
 
 export GOWORK=off
 go mod edit -dropreplace="$SDK"
-GOFLAGS="${GOFLAGS:+$GOFLAGS }-mod=mod" go get "$SDK@$sha"
+# Resolving $sha fetches from GitHub (directly, for a private module), and one
+# dropped connection there failed a whole RC cut (v1.61.0-rc.17: "SSL
+# connection timeout"). go get is idempotent, so retry it with a backoff.
+attempt=1
+until GOFLAGS="${GOFLAGS:+$GOFLAGS }-mod=mod" go get "$SDK@$sha"; do
+  if [ "$attempt" -ge 4 ]; then
+    echo "sdk-release-pin: go get $SDK@$sha failed $attempt times" >&2
+    exit 1
+  fi
+  echo "sdk-release-pin: go get $SDK@$sha failed (attempt $attempt); retrying in $((attempt * 10))s" >&2
+  sleep $((attempt * 10))
+  attempt=$((attempt + 1))
+done
 go mod tidy
 
 if replaced; then
