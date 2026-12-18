@@ -96,7 +96,7 @@ func TestSeenNeverBlocksOrFailsTheCaller(t *testing.T) {
 // A settled answer is not asked again; a failure is, but only after an hour.
 func TestSeenLooksOncePerSettledAnswerAndRetriesFailuresLater(t *testing.T) {
 	b := &fakeBrief{outcome: trigger.DefaultBriefCreated}
-	e, now := newEnsurer(b)
+	e, _ := newEnsurer(b)
 	for i := 0; i < 3; i++ {
 		e.Seen(personCtx(), user, "", onboarded)
 		e.Wait()
@@ -106,7 +106,7 @@ func TestSeenLooksOncePerSettledAnswerAndRetriesFailuresLater(t *testing.T) {
 	}
 
 	f := &fakeBrief{err: errors.New("temporal down")}
-	e, now = newEnsurer(f)
+	e, now := newEnsurer(f)
 	e.Seen(personCtx(), user, "", onboarded)
 	e.Wait()
 	e.Seen(personCtx(), user, "", onboarded)

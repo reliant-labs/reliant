@@ -18,6 +18,8 @@
 // idempotent and never touches a person who turned the brief off or already
 // has one. Each person is looked at once a process per final answer, and at
 // most once an hour until then.
+//
+//forge:exclude-contract: a concrete hook built by hand with a plain Deps; its collaborators (Brief, Accounts) are consumer-declared interfaces here, and its callers hold the concrete *Ensurer
 package briefdefault
 
 import (
@@ -119,7 +121,7 @@ func (e *Ensurer) Seen(ctx context.Context, userID, timezone string, account Acc
 		next := e.now().Add(retryAfter)
 		defer func() {
 			if r := recover(); r != nil {
-				e.logger.Error("daily brief default: a look panicked", "user_id", userID, "panic", r)
+				e.logger.ErrorContext(ctx, "daily brief default: a look panicked", "user_id", userID, "panic", r)
 			}
 			e.finish(userID, next)
 		}()
