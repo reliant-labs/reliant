@@ -39,7 +39,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		ID: chatID, Title: "usage", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: parent, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &db.Thread{ID: parent, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
 	require.NoError(t, err)
@@ -57,7 +57,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		require.NoError(t, repo.CreateMessage(ctx, msg))
 	}
 
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &db.Thread{
 		ID: child, ChatID: chatID, ParentThreadID: &parent,
 		ForkAtMessageID: messageIDAtOrdinal(t, ctx, repo, parentCW, 3), CreatedAt: now,
 	})

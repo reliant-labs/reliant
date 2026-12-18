@@ -114,7 +114,7 @@ func TestWorkflowStatus_ArchiveLeavesPeoplesChatsAlone(t *testing.T) {
 		ctx := context.Background()
 		chatID := uuid.NewString()
 		require.NoError(t, f.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
-		_, err := f.h.Repo().CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+		_, err := rowreads.Of(f.h.Repo()).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 		require.NoError(t, err)
 		require.NoError(t, rowreads.WorkflowsOf(f.h.Repo()).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active()}))
 		assert.NotEqual(t, db.ChatStateArchived, f.archiveState(chatID, "completed", "", true))

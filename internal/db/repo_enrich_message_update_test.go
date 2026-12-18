@@ -37,7 +37,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,
@@ -134,7 +134,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,

@@ -225,51 +225,6 @@ func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...O
 // ==================== Threads ====================
 // First-class entity for thread hierarchy and fork relationships
 
-// CreateThread inserts the thread. Thread.Origin (main/spawn/fork/node) is a
-// stored column, not re-derived
-// at read time from a workflow row's spawned_by_node_id sentinel -- see
-// core.ThreadOrigin and 20260729000000_add_origin_to_threads.sql.
-func (r *Repo) CreateThread(ctx context.Context, thread *Thread) (*Thread, error) {
-	if thread == nil {
-		return nil, fmt.Errorf("thread cannot be nil")
-	}
-	if thread.ID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	if thread.ChatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.InsertThread(ctx, r.ORM(), thread)
-}
-
-func (r *Repo) GetRootThread(ctx context.Context, chatID string) (*Thread, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.GetRootThread(ctx, r.ORM(), chatID)
-}
-
-func (r *Repo) GetThreadWithParent(ctx context.Context, id string) (*Thread, *string, error) {
-	if id == "" {
-		return nil, nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.GetThreadWithParent(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListThreadsByConversation(ctx context.Context, chatID string) ([]*Thread, error) {
-	if chatID == "" {
-		return nil, fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.ListThreadsByConversation(ctx, r.ORM(), chatID)
-}
-
-func (r *Repo) UpdateThreadWorkflow(ctx context.Context, threadID, workflowID string) (*Thread, error) {
-	if threadID == "" {
-		return nil, fmt.Errorf("thread ID cannot be empty")
-	}
-	return store.UpdateThreadWorkflow(ctx, r.ORM(), threadID, workflowID)
-}
-
 // ==================== Workflow Drafts ==
 // User-owned workflows available across all projects. Every write and every
 // scoped read lives in internal/workflowdrafts; the methods below are the few

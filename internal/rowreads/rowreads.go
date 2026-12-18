@@ -16,6 +16,7 @@
 // usage (messages.go, context_usage.go), a thread's context windows
 // (context_window_rows.go), a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
+// the thread rows and their writes (threads.go),
 // the question by id (questions.go), the worktree rows with the checkout
 // teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
 // the machine registry: the daemons rows and their attachment leases,
@@ -93,6 +94,8 @@ type Reads struct {
 	visibility      store.VisibilityOverrideExtStore
 	itemDefaults    store.ItemDefaultExtStore
 	questions       store.QuestionExtStore
+	// threadActivity serves a chat's per-thread progress marker (threads.go).
+	threadActivity store.MessageExtStore
 }
 
 // New returns the reads over db. A nil db yields reads that all fail with
@@ -109,7 +112,7 @@ func New(db orm.Context) Reads {
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
-		attachments:    store.NewDaemonAttachmentExtStore(db),
+		attachments: store.NewDaemonAttachmentExtStore(db), threadActivity: store.NewMessageExtStore(db),
 		projectDaemons: store.NewProjectDaemonExtStore(db), generalChat: store.NewGeneralChatExtStore(db), db: db}
 }
 

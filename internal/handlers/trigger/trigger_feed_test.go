@@ -45,7 +45,7 @@ func (e *triggerTestEnv) seedFiring(t *testing.T, triggerID string, at time.Time
 			WorkflowName: &workflow, WorkflowID: &chatID, State: db.ChatStateIdle,
 			CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
-		_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: at})
+		_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: at})
 		require.NoError(t, err)
 		wf := &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: workflow, Thread: chatID, Status: *status, CreatedAt: at}
 		if status.State == core.WorkflowStateStopped {

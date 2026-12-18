@@ -54,7 +54,7 @@ func newLiveGateChat(t *testing.T, chatID string) *liveGateChat {
 func (c *liveGateChat) spawn(id string, status WorkflowStatus) {
 	c.t.Helper()
 	parent := c.chatID
-	if _, err := c.repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), c.repo.ORM(), &Thread{
 		ID: id, ChatID: c.chatID, ParentThreadID: &parent, Origin: ThreadOriginSpawn,
 		Status: ThreadStatusRunning, WorkflowID: &id, CreatedAt: time.Now(),
 	}); err != nil {

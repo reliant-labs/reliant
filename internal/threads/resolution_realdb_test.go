@@ -63,7 +63,7 @@ func (tc *testContext) createThread(chatID string, parentThreadID *string) *db.T
 		ParentThreadID: parentThreadID,
 		CreatedAt:      time.Now(),
 	}
-	created, err := tc.repo.CreateThread(tc.ctx, thread)
+	created, err := rowreads.Of(tc.repo).CreateThread(tc.ctx, thread)
 	require.NoError(tc.t, err)
 	return created
 }
