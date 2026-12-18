@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
@@ -62,14 +63,14 @@ func TestChatSnapshot_ThreadUpdateCarriesSpawnedByToolCallID(t *testing.T) {
 	spawnWorkflowID := uuid.New().String()
 	toolCallID := "toolu_01PHSCqg3WxYCkTzWY6v3Xwd"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "spawns", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	spawnTitle := "electron config via forge KCL"
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		WorkflowID: &spawnWorkflowID, Title: &spawnTitle,
 		Origin: db.ThreadOriginSpawn, CreatedAt: now,
@@ -103,7 +104,7 @@ func TestChatSnapshot_ThreadUpdateCarriesSpawnedByToolCallID(t *testing.T) {
 		"thread_title": spawnTitle,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(lifecycle)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(lifecycle)))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, chatID)
 	require.NoError(t, err)
@@ -146,15 +147,15 @@ func TestChatSnapshot_ResumedSpawnUsesNewestToolCallID(t *testing.T) {
 	mainThreadID := chatID
 	spawnThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "resumed spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 
 	firstWorkflowID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		WorkflowID: &firstWorkflowID, Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -193,7 +194,7 @@ func TestChatSnapshot_ResumedSpawnUsesNewestToolCallID(t *testing.T) {
 		"status":      "running",
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, firstWorkflowID, string(lifecycle)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, firstWorkflowID, string(lifecycle)))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, chatID)
 	require.NoError(t, err)
@@ -232,13 +233,13 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredSpawnedByToolCallID(t *testing.T) {
 	statedToolCallID := "toolu_stated_by_emitter"
 	joinToolCallID := "toolu_from_the_join"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "spawns", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		WorkflowID: &spawnWorkflowID, Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -265,7 +266,7 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredSpawnedByToolCallID(t *testing.T) {
 		"spawned_by_tool_call_id": statedToolCallID,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(stated)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(stated)))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, chatID)
 	require.NoError(t, err)

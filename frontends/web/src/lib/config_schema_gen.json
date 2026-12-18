@@ -202,6 +202,11 @@
       "source": "config"
     },
     {
+      "name": "STATUS_PAGE_URL",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "STRIPE_PUBLISHABLE_KEY",
       "type": "string",
       "source": "config"

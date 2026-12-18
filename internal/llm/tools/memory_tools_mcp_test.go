@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/memory"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -20,7 +21,7 @@ func TestMemoryWritesAfterMCPRead(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	require.NoError(t, store.InsertChat(ctx, env.ORM, &core.Chat{ID: "chat-1", UserID: storetest.SeedUserID, ProjectID: storetest.SeedProjectID, Title: "Memory", CreatedAt: now, UpdatedAt: now}))
-	_, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-1", ChatID: "chat-1"})
+	_, err := rowreads.Of(env.Repo).CreateThread(ctx, &core.Thread{ID: "thread-1", ChatID: "chat-1"})
 	require.NoError(t, err)
 	history := store.NewToolCallExtStore(env.ORM)
 	threadID := "thread-1"

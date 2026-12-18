@@ -230,9 +230,9 @@ func TestServerActionResolverPrincipalAndBuiltinProvenance(t *testing.T) {
 	now := time.Now().UTC()
 	chatOwner, runOwner := "user-"+uuid.NewString(), "user-"+uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	org := "org-1"
 	rows := fakeRunRows{rows: map[string]*core.Workflow{"run-owned": {ID: "run-owned", OwnerUserID: &runOwner, OrgID: &org}}}
@@ -265,7 +265,7 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 	now := time.Now().UTC()
 	userID, projectID, daemonID := "user-"+uuid.NewString(), "project-"+uuid.NewString(), uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	const sha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
 	pr := "name: pr\ndescription: d\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "pr", Name: "pr", RelativePath: "api/.reliant/workflows/pr.yaml", YAMLContent: pr}})
@@ -280,7 +280,7 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 		ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: now}, true, nil)
 	require.NoError(t, err)
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, ProjectID: projectID, Title: "c",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	loaded, err := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "pr"})
 	require.NoError(t, err)

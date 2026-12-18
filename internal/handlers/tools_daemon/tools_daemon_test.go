@@ -561,7 +561,7 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 		UserID: "test-user",
 	}))
 
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "test",
@@ -641,7 +641,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 		UserID: userID,
 	}))
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "pr5-smoke",
@@ -653,7 +653,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "pr5 smoke",
 		ProjectID:  projectID,
@@ -733,7 +733,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleFileSystemChanged(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -750,7 +750,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -767,7 +767,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "/tmp/does-not-exist-" + uuid.New().String(),
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -791,7 +791,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			UserID: userID,
 		}))
 
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         projectID,
 			UserID:     userID,
 			Name:       "test-fs",
@@ -816,7 +816,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: projectPath,
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.NotEmpty(t, updates, "expected a user update for RefetchFileTree")
 
@@ -854,7 +854,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleDaemonCommandFailed(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -878,7 +878,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 			ErrorMessage: "git clone failed: authentication required",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.Len(t, updates, 1)
 

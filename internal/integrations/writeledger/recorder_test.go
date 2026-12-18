@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // fakeRunner stands in for the HTTP call. onCall runs while the "request" is in
@@ -57,7 +58,7 @@ func seedRun(t *testing.T, repo *db.Repo, workflowName string) (chatID, triggerI
 	triggerID = "trig-" + t.Name()
 	wfID := "wf-" + t.Name()
 	owner := "test-user"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: owner, WorkflowName: &workflowName,
 		WorkflowID: &wfID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

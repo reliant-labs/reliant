@@ -281,6 +281,8 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
+		Memories:        g.Memory(),
+		TraceRelay:      daemonTraceRelay(),
 	})
 }
 
@@ -1324,7 +1326,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	return approval.New(approval.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
@@ -1839,7 +1841,7 @@ func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 	return secret_exec.New(secret_exec.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		ApprovalWrites: g.Approvalwrite(),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
@@ -1996,9 +1998,9 @@ func (g *Graph) newWorkflowCatalogpin() (catalogpin.Service, error) {
 
 // newWorkflowdrafts constructs the workflowdrafts package
 // (internal/workflowdrafts): the one writer of saved workflows, which reads
-// them scoped to what a caller may see. The Repo is its transaction runner,
-// org locker and user-update publisher, so each write runs in the Repo's
-// retry ladder, as it did on the facade.
+// them scoped to what a caller may see. The Repo is its transaction runner
+// and org locker, so each write runs in the Repo's retry ladder, as it did on
+// the facade; its user updates publish through the Repo's update publisher.
 func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
 	repo := g.Database()
 	return workflowdrafts.NewInstrumented(workflowdrafts.Deps{
@@ -2006,7 +2008,7 @@ func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
 		Config:  g.Cfg,
 		Tx:      repo,
 		Locks:   repo,
-		Updates: repo,
+		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 }
@@ -2057,7 +2059,8 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 // newChatUpdateHeadsBackfill constructs the ChatUpdateHeadsBackfill provider (NewChatUpdateHeadsBackfill, internal/app/providers_api.go).
 func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	return NewChatUpdateHeadsBackfill(ChatUpdateHeadsBackfillDeps{
-		DB: g.Database(),
+		DB:      g.Database(),
+		Updates: g.chatUpdates(),
 	})
 }
 
@@ -2177,7 +2180,7 @@ func (g *Graph) newDaemonmirror() (daemonmirror.Service, error) {
 		Daemons:   daemonmirror.NewStores(o),
 		Tx:        g.Database(),
 		Lifecycle: rowreads.Of(g.Database()),
-		Updates:   g.Database(),
+		Updates:   chatupdates.Over(g.Database()),
 	})
 	if err != nil {
 		return nil, err
@@ -2442,7 +2445,7 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	return chat_trace.New(chat_trace.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Store:  g.Database(),
+		Store:  store.NewLlmCallUsageExtStore(g.Database().ORM()),
 		Chats:  store.NewChatExtStore(g.Database().ORM()),
 		Spans:  ChatTraceSpans(g.ServerProcessConfig.GetControlPlane()),
 		Now:    nil, // optional — no provider
@@ -2478,9 +2481,10 @@ func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
 }
 
 // newMessagewrite constructs the transactional message writer
-// (internal/messagewrite) over the generated stores. Tx and Updates are the
-// repository: its RunTx keeps the retry classification, and its
-// CreateChatUpdate publishes after the commit of the context it is handed.
+// (internal/messagewrite) over the generated stores. Tx is the repository,
+// whose RunTx keeps the retry classification; Updates (chatupdates over the
+// repository) and Publisher publish through the repository's update publisher
+// after the commit of the context they are handed.
 func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
 	o := g.Database().ORM()
 	svc, err := messagewrite.New(messagewrite.Deps{
@@ -2492,7 +2496,8 @@ func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
 		Workflows:   store.NewWorkflowExtStore(o),
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
-		Updates:     g.Database(),
+		Updates:     chatupdates.Over(g.Database()),
+		Publisher:   g.Database().UpdatePublisher(),
 	})
 	if err != nil {
 		return nil, err
@@ -2886,7 +2891,8 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 // newMemory constructs the memory package (internal/memory): Reliant's
 // scoped memory store. The worker's call_llm reads its core memory block
 // from it and the worker binds its server actions (the daily brief's
-// consolidation step); the memory RPC and the agent tools bind to it.
+// consolidation step); the memory RPC, agent tools and daemon gateway's
+// import of agents' memory files bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,

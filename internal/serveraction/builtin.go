@@ -74,10 +74,13 @@ func memorySpecs() []Spec {
 	result := open([]string{"thread_id"}, map[string]any{
 		"thread_id": str(1, 200, "The batch thread this result is for."),
 		"episode": open(nil, map[string]any{
-			"title":   map[string]any{"type": "string"},
-			"summary": map[string]any{"type": "string"},
-			"outcome": map[string]any{"type": "string"},
-			"refs":    map[string]any{"type": "array"},
+			"title":     map[string]any{"type": "string"},
+			"goal":      map[string]any{"type": "string", "description": "What the chat set out to do."},
+			"summary":   map[string]any{"type": "string"},
+			"outcome":   map[string]any{"type": "string"},
+			"open_ends": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What it left unfinished or undecided."},
+			"refs": map[string]any{"type": "array",
+				"description": "What it touched (strings or {kind, ref}); stored after the refs memory reads from the chat's own tool calls."},
 		}),
 		"decisions": map[string]any{"type": "array", "maxItems": 20, "items": open([]string{"op"}, map[string]any{
 			"op":        map[string]any{"type": "string", "enum": []any{"add", "reinforce", "supersede", "noop", "conflict", "duplicate"}},

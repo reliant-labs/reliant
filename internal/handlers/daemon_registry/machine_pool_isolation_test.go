@@ -44,7 +44,7 @@ func TestMachinePoolQueueTenantIsolation(t *testing.T) {
 	pools := make([]*core.MachinePool, len(owners))
 	for i, owner := range owners {
 		project := "project-" + owner
-		if err := env.Repo.CreateProject(ctx, &core.Project{ID: project, UserID: owner, Name: project, Path: "/srv/" + project, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := rowreads.Of(env.Repo).CreateProject(ctx, &core.Project{ID: project, UserID: owner, Name: project, Path: "/srv/" + project, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		pool, err := store.PutMachinePool(ctx, env.ORM, &core.MachinePool{UserID: owner, Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 1}, "pool-"+owner, now)
@@ -59,7 +59,7 @@ func TestMachinePoolQueueTenantIsolation(t *testing.T) {
 		if _, err := store.InsertTriggerEventIfAbsent(ctx, env.ORM, &core.TriggerEvent{ID: eventID, TriggerID: &triggerID, UserID: owner, Kind: core.TriggerEventKindSchedule, DedupeKey: eventID, Outcome: core.TriggerEventPending, OccurredAt: now, CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
-		if err := env.Repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: owner, ProjectID: project, Title: chatID, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: owner, ProjectID: project, Title: chatID, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 			t.Fatal(err)
 		}
 		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: "run-" + owner, ChatID: chatID, WorkflowName: "workflow-" + owner, Thread: chatID, Status: core.Active(), CreatedAt: now}); err != nil {

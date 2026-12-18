@@ -526,13 +526,13 @@ func authorizeForgeTarget(ctx context.Context, store connectorgrant.Store, grant
 		return err
 	}
 	if !slices.Contains(g.AllowedTools, tool) {
-		return fmt.Errorf("this connector is not allowed to use %s: widen it in Reliant under Settings → Access tokens (Reliant Forge connectors)", tool)
+		return fmt.Errorf("this connector is not allowed to use %s: widen it in Reliant under Settings → Access tokens (Reliant Cloud connectors)", tool)
 	}
 	if target.OrgID != g.OrgID {
 		return fmt.Errorf("project %s belongs to an organization this connector may not read: reconnect and choose that organization", target.Project)
 	}
 	if !g.AllowsProject(target.Project) {
-		return fmt.Errorf("this connector may read only %s, not %s: widen it in Reliant under Settings → Access tokens (Reliant Forge connectors)",
+		return fmt.Errorf("this connector may read only %s, not %s: widen it in Reliant under Settings → Access tokens (Reliant Cloud connectors)",
 			strings.Join(g.ProjectNames, ", "), target.Project)
 	}
 	return nil

@@ -53,6 +53,29 @@ const (
 	// MemoryServiceMarkReviewShownProcedure is the fully-qualified name of the MemoryService's
 	// MarkReviewShown RPC.
 	MemoryServiceMarkReviewShownProcedure = "/reliant.v1.MemoryService/MarkReviewShown"
+	// MemoryServiceGetMemoryProcedure is the fully-qualified name of the MemoryService's GetMemory RPC.
+	MemoryServiceGetMemoryProcedure = "/reliant.v1.MemoryService/GetMemory"
+	// MemoryServiceDeleteMemoryProcedure is the fully-qualified name of the MemoryService's
+	// DeleteMemory RPC.
+	MemoryServiceDeleteMemoryProcedure = "/reliant.v1.MemoryService/DeleteMemory"
+	// MemoryServiceForgetChatMemoriesProcedure is the fully-qualified name of the MemoryService's
+	// ForgetChatMemories RPC.
+	MemoryServiceForgetChatMemoriesProcedure = "/reliant.v1.MemoryService/ForgetChatMemories"
+	// MemoryServiceListMemoryNamespacesProcedure is the fully-qualified name of the MemoryService's
+	// ListMemoryNamespaces RPC.
+	MemoryServiceListMemoryNamespacesProcedure = "/reliant.v1.MemoryService/ListMemoryNamespaces"
+	// MemoryServiceGetMemorySettingsProcedure is the fully-qualified name of the MemoryService's
+	// GetMemorySettings RPC.
+	MemoryServiceGetMemorySettingsProcedure = "/reliant.v1.MemoryService/GetMemorySettings"
+	// MemoryServiceUpdateMemorySettingsProcedure is the fully-qualified name of the MemoryService's
+	// UpdateMemorySettings RPC.
+	MemoryServiceUpdateMemorySettingsProcedure = "/reliant.v1.MemoryService/UpdateMemorySettings"
+	// MemoryServiceGetOrgMemorySettingsProcedure is the fully-qualified name of the MemoryService's
+	// GetOrgMemorySettings RPC.
+	MemoryServiceGetOrgMemorySettingsProcedure = "/reliant.v1.MemoryService/GetOrgMemorySettings"
+	// MemoryServiceUpdateOrgMemorySettingsProcedure is the fully-qualified name of the MemoryService's
+	// UpdateOrgMemorySettings RPC.
+	MemoryServiceUpdateOrgMemorySettingsProcedure = "/reliant.v1.MemoryService/UpdateOrgMemorySettings"
 )
 
 // MemoryServiceClient is a client for the reliant.v1.MemoryService service.
@@ -85,6 +108,44 @@ type MemoryServiceClient interface {
 	// MarkReviewShown records that the review for local_date reached the
 	// caller, so it is not shown again that week. Idempotent; never moves back.
 	MarkReviewShown(context.Context, *connect.Request[v1.MarkReviewShownRequest]) (*connect.Response[v1.MarkReviewShownResponse], error)
+	// GetMemory reads one fact the caller may see, in any status, with the
+	// versions it replaced: a supersede or a retire never erases history.
+	//
+	// forge:custom — memory_items is read only through the memory service's
+	// scope, never through generated CRUD.
+	GetMemory(context.Context, *connect.Request[v1.GetMemoryRequest]) (*connect.Response[v1.GetMemoryResponse], error)
+	// DeleteMemory erases a fact for good: every version of it the caller
+	// wrote, with their sources and citations. Only its author deletes a fact,
+	// and only as a person; whoever else may change it retires it (Revise),
+	// which keeps its history.
+	//
+	// forge:custom — memory_items is changed only through the memory service's
+	// scope, never through generated CRUD.
+	DeleteMemory(context.Context, *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error)
+	// ForgetChatMemories retires every live fact learned in a chat that the
+	// caller may change ("forget everything learned from this chat"): history
+	// is kept, and facts other people own stay. A person's act: software's
+	// credential is refused.
+	ForgetChatMemories(context.Context, *connect.Request[v1.ForgetChatMemoriesRequest]) (*connect.Response[v1.ForgetChatMemoriesResponse], error)
+	// ListMemoryNamespaces is the Memory page's namespace switcher: every
+	// built-in namespace, then each custom one holding a fact the caller may
+	// see, with how many live facts each holds.
+	ListMemoryNamespaces(context.Context, *connect.Request[v1.ListMemoryNamespacesRequest]) (*connect.Response[v1.ListMemoryNamespacesResponse], error)
+	// GetMemorySettings is the caller's own memory switches. With no choice
+	// made, memory is on.
+	GetMemorySettings(context.Context, *connect.Request[v1.GetMemorySettingsRequest]) (*connect.Response[v1.GetMemorySettingsResponse], error)
+	// UpdateMemorySettings changes the caller's own memory switches; unset
+	// fields keep their value. A person's act: software's credential is
+	// refused.
+	UpdateMemorySettings(context.Context, *connect.Request[v1.UpdateMemorySettingsRequest]) (*connect.Response[v1.UpdateMemorySettingsResponse], error)
+	// GetOrgMemorySettings is an org's memory settings, for its live members;
+	// anyone else gets NotFound. can_edit says whether the caller may change
+	// them.
+	GetOrgMemorySettings(context.Context, *connect.Request[v1.GetOrgMemorySettingsRequest]) (*connect.Response[v1.GetOrgMemorySettingsResponse], error)
+	// UpdateOrgMemorySettings changes an org's memory settings: an owner or
+	// admin of the org, as a person. "Share learned project facts with the
+	// team" applies at read time, to facts already written, within a minute.
+	UpdateOrgMemorySettings(context.Context, *connect.Request[v1.UpdateOrgMemorySettingsRequest]) (*connect.Response[v1.UpdateOrgMemorySettingsResponse], error)
 }
 
 // NewMemoryServiceClient constructs a client for the reliant.v1.MemoryService service. By default,
@@ -142,18 +203,80 @@ func NewMemoryServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(memoryServiceMethods.ByName("MarkReviewShown")),
 			connect.WithClientOptions(opts...),
 		),
+		getMemory: connect.NewClient[v1.GetMemoryRequest, v1.GetMemoryResponse](
+			httpClient,
+			baseURL+MemoryServiceGetMemoryProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("GetMemory")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		deleteMemory: connect.NewClient[v1.DeleteMemoryRequest, v1.DeleteMemoryResponse](
+			httpClient,
+			baseURL+MemoryServiceDeleteMemoryProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("DeleteMemory")),
+			connect.WithClientOptions(opts...),
+		),
+		forgetChatMemories: connect.NewClient[v1.ForgetChatMemoriesRequest, v1.ForgetChatMemoriesResponse](
+			httpClient,
+			baseURL+MemoryServiceForgetChatMemoriesProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("ForgetChatMemories")),
+			connect.WithClientOptions(opts...),
+		),
+		listMemoryNamespaces: connect.NewClient[v1.ListMemoryNamespacesRequest, v1.ListMemoryNamespacesResponse](
+			httpClient,
+			baseURL+MemoryServiceListMemoryNamespacesProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("ListMemoryNamespaces")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getMemorySettings: connect.NewClient[v1.GetMemorySettingsRequest, v1.GetMemorySettingsResponse](
+			httpClient,
+			baseURL+MemoryServiceGetMemorySettingsProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("GetMemorySettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateMemorySettings: connect.NewClient[v1.UpdateMemorySettingsRequest, v1.UpdateMemorySettingsResponse](
+			httpClient,
+			baseURL+MemoryServiceUpdateMemorySettingsProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("UpdateMemorySettings")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
+		getOrgMemorySettings: connect.NewClient[v1.GetOrgMemorySettingsRequest, v1.GetOrgMemorySettingsResponse](
+			httpClient,
+			baseURL+MemoryServiceGetOrgMemorySettingsProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("GetOrgMemorySettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		updateOrgMemorySettings: connect.NewClient[v1.UpdateOrgMemorySettingsRequest, v1.UpdateOrgMemorySettingsResponse](
+			httpClient,
+			baseURL+MemoryServiceUpdateOrgMemorySettingsProcedure,
+			connect.WithSchema(memoryServiceMethods.ByName("UpdateOrgMemorySettings")),
+			connect.WithIdempotency(connect.IdempotencyIdempotent),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // memoryServiceClient implements MemoryServiceClient.
 type memoryServiceClient struct {
-	recall               *connect.Client[v1.RecallMemoriesRequest, v1.RecallMemoriesResponse]
-	remember             *connect.Client[v1.RememberMemoryRequest, v1.RememberMemoryResponse]
-	revise               *connect.Client[v1.ReviseMemoryRequest, v1.ReviseMemoryResponse]
-	listMemories         *connect.Client[v1.ListMemoriesRequest, v1.ListMemoriesResponse]
-	listReviewCandidates *connect.Client[v1.ListReviewCandidatesRequest, v1.ListReviewCandidatesResponse]
-	resolveReview        *connect.Client[v1.ResolveReviewRequest, v1.ResolveReviewResponse]
-	markReviewShown      *connect.Client[v1.MarkReviewShownRequest, v1.MarkReviewShownResponse]
+	recall                  *connect.Client[v1.RecallMemoriesRequest, v1.RecallMemoriesResponse]
+	remember                *connect.Client[v1.RememberMemoryRequest, v1.RememberMemoryResponse]
+	revise                  *connect.Client[v1.ReviseMemoryRequest, v1.ReviseMemoryResponse]
+	listMemories            *connect.Client[v1.ListMemoriesRequest, v1.ListMemoriesResponse]
+	listReviewCandidates    *connect.Client[v1.ListReviewCandidatesRequest, v1.ListReviewCandidatesResponse]
+	resolveReview           *connect.Client[v1.ResolveReviewRequest, v1.ResolveReviewResponse]
+	markReviewShown         *connect.Client[v1.MarkReviewShownRequest, v1.MarkReviewShownResponse]
+	getMemory               *connect.Client[v1.GetMemoryRequest, v1.GetMemoryResponse]
+	deleteMemory            *connect.Client[v1.DeleteMemoryRequest, v1.DeleteMemoryResponse]
+	forgetChatMemories      *connect.Client[v1.ForgetChatMemoriesRequest, v1.ForgetChatMemoriesResponse]
+	listMemoryNamespaces    *connect.Client[v1.ListMemoryNamespacesRequest, v1.ListMemoryNamespacesResponse]
+	getMemorySettings       *connect.Client[v1.GetMemorySettingsRequest, v1.GetMemorySettingsResponse]
+	updateMemorySettings    *connect.Client[v1.UpdateMemorySettingsRequest, v1.UpdateMemorySettingsResponse]
+	getOrgMemorySettings    *connect.Client[v1.GetOrgMemorySettingsRequest, v1.GetOrgMemorySettingsResponse]
+	updateOrgMemorySettings *connect.Client[v1.UpdateOrgMemorySettingsRequest, v1.UpdateOrgMemorySettingsResponse]
 }
 
 // Recall calls reliant.v1.MemoryService.Recall.
@@ -191,6 +314,46 @@ func (c *memoryServiceClient) MarkReviewShown(ctx context.Context, req *connect.
 	return c.markReviewShown.CallUnary(ctx, req)
 }
 
+// GetMemory calls reliant.v1.MemoryService.GetMemory.
+func (c *memoryServiceClient) GetMemory(ctx context.Context, req *connect.Request[v1.GetMemoryRequest]) (*connect.Response[v1.GetMemoryResponse], error) {
+	return c.getMemory.CallUnary(ctx, req)
+}
+
+// DeleteMemory calls reliant.v1.MemoryService.DeleteMemory.
+func (c *memoryServiceClient) DeleteMemory(ctx context.Context, req *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error) {
+	return c.deleteMemory.CallUnary(ctx, req)
+}
+
+// ForgetChatMemories calls reliant.v1.MemoryService.ForgetChatMemories.
+func (c *memoryServiceClient) ForgetChatMemories(ctx context.Context, req *connect.Request[v1.ForgetChatMemoriesRequest]) (*connect.Response[v1.ForgetChatMemoriesResponse], error) {
+	return c.forgetChatMemories.CallUnary(ctx, req)
+}
+
+// ListMemoryNamespaces calls reliant.v1.MemoryService.ListMemoryNamespaces.
+func (c *memoryServiceClient) ListMemoryNamespaces(ctx context.Context, req *connect.Request[v1.ListMemoryNamespacesRequest]) (*connect.Response[v1.ListMemoryNamespacesResponse], error) {
+	return c.listMemoryNamespaces.CallUnary(ctx, req)
+}
+
+// GetMemorySettings calls reliant.v1.MemoryService.GetMemorySettings.
+func (c *memoryServiceClient) GetMemorySettings(ctx context.Context, req *connect.Request[v1.GetMemorySettingsRequest]) (*connect.Response[v1.GetMemorySettingsResponse], error) {
+	return c.getMemorySettings.CallUnary(ctx, req)
+}
+
+// UpdateMemorySettings calls reliant.v1.MemoryService.UpdateMemorySettings.
+func (c *memoryServiceClient) UpdateMemorySettings(ctx context.Context, req *connect.Request[v1.UpdateMemorySettingsRequest]) (*connect.Response[v1.UpdateMemorySettingsResponse], error) {
+	return c.updateMemorySettings.CallUnary(ctx, req)
+}
+
+// GetOrgMemorySettings calls reliant.v1.MemoryService.GetOrgMemorySettings.
+func (c *memoryServiceClient) GetOrgMemorySettings(ctx context.Context, req *connect.Request[v1.GetOrgMemorySettingsRequest]) (*connect.Response[v1.GetOrgMemorySettingsResponse], error) {
+	return c.getOrgMemorySettings.CallUnary(ctx, req)
+}
+
+// UpdateOrgMemorySettings calls reliant.v1.MemoryService.UpdateOrgMemorySettings.
+func (c *memoryServiceClient) UpdateOrgMemorySettings(ctx context.Context, req *connect.Request[v1.UpdateOrgMemorySettingsRequest]) (*connect.Response[v1.UpdateOrgMemorySettingsResponse], error) {
+	return c.updateOrgMemorySettings.CallUnary(ctx, req)
+}
+
 // MemoryServiceHandler is an implementation of the reliant.v1.MemoryService service.
 type MemoryServiceHandler interface {
 	// Recall searches the facts (and, with include_episodes, the past
@@ -221,6 +384,44 @@ type MemoryServiceHandler interface {
 	// MarkReviewShown records that the review for local_date reached the
 	// caller, so it is not shown again that week. Idempotent; never moves back.
 	MarkReviewShown(context.Context, *connect.Request[v1.MarkReviewShownRequest]) (*connect.Response[v1.MarkReviewShownResponse], error)
+	// GetMemory reads one fact the caller may see, in any status, with the
+	// versions it replaced: a supersede or a retire never erases history.
+	//
+	// forge:custom — memory_items is read only through the memory service's
+	// scope, never through generated CRUD.
+	GetMemory(context.Context, *connect.Request[v1.GetMemoryRequest]) (*connect.Response[v1.GetMemoryResponse], error)
+	// DeleteMemory erases a fact for good: every version of it the caller
+	// wrote, with their sources and citations. Only its author deletes a fact,
+	// and only as a person; whoever else may change it retires it (Revise),
+	// which keeps its history.
+	//
+	// forge:custom — memory_items is changed only through the memory service's
+	// scope, never through generated CRUD.
+	DeleteMemory(context.Context, *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error)
+	// ForgetChatMemories retires every live fact learned in a chat that the
+	// caller may change ("forget everything learned from this chat"): history
+	// is kept, and facts other people own stay. A person's act: software's
+	// credential is refused.
+	ForgetChatMemories(context.Context, *connect.Request[v1.ForgetChatMemoriesRequest]) (*connect.Response[v1.ForgetChatMemoriesResponse], error)
+	// ListMemoryNamespaces is the Memory page's namespace switcher: every
+	// built-in namespace, then each custom one holding a fact the caller may
+	// see, with how many live facts each holds.
+	ListMemoryNamespaces(context.Context, *connect.Request[v1.ListMemoryNamespacesRequest]) (*connect.Response[v1.ListMemoryNamespacesResponse], error)
+	// GetMemorySettings is the caller's own memory switches. With no choice
+	// made, memory is on.
+	GetMemorySettings(context.Context, *connect.Request[v1.GetMemorySettingsRequest]) (*connect.Response[v1.GetMemorySettingsResponse], error)
+	// UpdateMemorySettings changes the caller's own memory switches; unset
+	// fields keep their value. A person's act: software's credential is
+	// refused.
+	UpdateMemorySettings(context.Context, *connect.Request[v1.UpdateMemorySettingsRequest]) (*connect.Response[v1.UpdateMemorySettingsResponse], error)
+	// GetOrgMemorySettings is an org's memory settings, for its live members;
+	// anyone else gets NotFound. can_edit says whether the caller may change
+	// them.
+	GetOrgMemorySettings(context.Context, *connect.Request[v1.GetOrgMemorySettingsRequest]) (*connect.Response[v1.GetOrgMemorySettingsResponse], error)
+	// UpdateOrgMemorySettings changes an org's memory settings: an owner or
+	// admin of the org, as a person. "Share learned project facts with the
+	// team" applies at read time, to facts already written, within a minute.
+	UpdateOrgMemorySettings(context.Context, *connect.Request[v1.UpdateOrgMemorySettingsRequest]) (*connect.Response[v1.UpdateOrgMemorySettingsResponse], error)
 }
 
 // NewMemoryServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -274,6 +475,60 @@ func NewMemoryServiceHandler(svc MemoryServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(memoryServiceMethods.ByName("MarkReviewShown")),
 		connect.WithHandlerOptions(opts...),
 	)
+	memoryServiceGetMemoryHandler := connect.NewUnaryHandler(
+		MemoryServiceGetMemoryProcedure,
+		svc.GetMemory,
+		connect.WithSchema(memoryServiceMethods.ByName("GetMemory")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceDeleteMemoryHandler := connect.NewUnaryHandler(
+		MemoryServiceDeleteMemoryProcedure,
+		svc.DeleteMemory,
+		connect.WithSchema(memoryServiceMethods.ByName("DeleteMemory")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceForgetChatMemoriesHandler := connect.NewUnaryHandler(
+		MemoryServiceForgetChatMemoriesProcedure,
+		svc.ForgetChatMemories,
+		connect.WithSchema(memoryServiceMethods.ByName("ForgetChatMemories")),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceListMemoryNamespacesHandler := connect.NewUnaryHandler(
+		MemoryServiceListMemoryNamespacesProcedure,
+		svc.ListMemoryNamespaces,
+		connect.WithSchema(memoryServiceMethods.ByName("ListMemoryNamespaces")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceGetMemorySettingsHandler := connect.NewUnaryHandler(
+		MemoryServiceGetMemorySettingsProcedure,
+		svc.GetMemorySettings,
+		connect.WithSchema(memoryServiceMethods.ByName("GetMemorySettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceUpdateMemorySettingsHandler := connect.NewUnaryHandler(
+		MemoryServiceUpdateMemorySettingsProcedure,
+		svc.UpdateMemorySettings,
+		connect.WithSchema(memoryServiceMethods.ByName("UpdateMemorySettings")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceGetOrgMemorySettingsHandler := connect.NewUnaryHandler(
+		MemoryServiceGetOrgMemorySettingsProcedure,
+		svc.GetOrgMemorySettings,
+		connect.WithSchema(memoryServiceMethods.ByName("GetOrgMemorySettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	memoryServiceUpdateOrgMemorySettingsHandler := connect.NewUnaryHandler(
+		MemoryServiceUpdateOrgMemorySettingsProcedure,
+		svc.UpdateOrgMemorySettings,
+		connect.WithSchema(memoryServiceMethods.ByName("UpdateOrgMemorySettings")),
+		connect.WithIdempotency(connect.IdempotencyIdempotent),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.MemoryService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MemoryServiceRecallProcedure:
@@ -290,6 +545,22 @@ func NewMemoryServiceHandler(svc MemoryServiceHandler, opts ...connect.HandlerOp
 			memoryServiceResolveReviewHandler.ServeHTTP(w, r)
 		case MemoryServiceMarkReviewShownProcedure:
 			memoryServiceMarkReviewShownHandler.ServeHTTP(w, r)
+		case MemoryServiceGetMemoryProcedure:
+			memoryServiceGetMemoryHandler.ServeHTTP(w, r)
+		case MemoryServiceDeleteMemoryProcedure:
+			memoryServiceDeleteMemoryHandler.ServeHTTP(w, r)
+		case MemoryServiceForgetChatMemoriesProcedure:
+			memoryServiceForgetChatMemoriesHandler.ServeHTTP(w, r)
+		case MemoryServiceListMemoryNamespacesProcedure:
+			memoryServiceListMemoryNamespacesHandler.ServeHTTP(w, r)
+		case MemoryServiceGetMemorySettingsProcedure:
+			memoryServiceGetMemorySettingsHandler.ServeHTTP(w, r)
+		case MemoryServiceUpdateMemorySettingsProcedure:
+			memoryServiceUpdateMemorySettingsHandler.ServeHTTP(w, r)
+		case MemoryServiceGetOrgMemorySettingsProcedure:
+			memoryServiceGetOrgMemorySettingsHandler.ServeHTTP(w, r)
+		case MemoryServiceUpdateOrgMemorySettingsProcedure:
+			memoryServiceUpdateOrgMemorySettingsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -325,4 +596,36 @@ func (UnimplementedMemoryServiceHandler) ResolveReview(context.Context, *connect
 
 func (UnimplementedMemoryServiceHandler) MarkReviewShown(context.Context, *connect.Request[v1.MarkReviewShownRequest]) (*connect.Response[v1.MarkReviewShownResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.MarkReviewShown is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) GetMemory(context.Context, *connect.Request[v1.GetMemoryRequest]) (*connect.Response[v1.GetMemoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.GetMemory is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) DeleteMemory(context.Context, *connect.Request[v1.DeleteMemoryRequest]) (*connect.Response[v1.DeleteMemoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.DeleteMemory is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) ForgetChatMemories(context.Context, *connect.Request[v1.ForgetChatMemoriesRequest]) (*connect.Response[v1.ForgetChatMemoriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.ForgetChatMemories is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) ListMemoryNamespaces(context.Context, *connect.Request[v1.ListMemoryNamespacesRequest]) (*connect.Response[v1.ListMemoryNamespacesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.ListMemoryNamespaces is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) GetMemorySettings(context.Context, *connect.Request[v1.GetMemorySettingsRequest]) (*connect.Response[v1.GetMemorySettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.GetMemorySettings is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) UpdateMemorySettings(context.Context, *connect.Request[v1.UpdateMemorySettingsRequest]) (*connect.Response[v1.UpdateMemorySettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.UpdateMemorySettings is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) GetOrgMemorySettings(context.Context, *connect.Request[v1.GetOrgMemorySettingsRequest]) (*connect.Response[v1.GetOrgMemorySettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.GetOrgMemorySettings is not implemented"))
+}
+
+func (UnimplementedMemoryServiceHandler) UpdateOrgMemorySettings(context.Context, *connect.Request[v1.UpdateOrgMemorySettingsRequest]) (*connect.Response[v1.UpdateOrgMemorySettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.MemoryService.UpdateOrgMemorySettings is not implemented"))
 }

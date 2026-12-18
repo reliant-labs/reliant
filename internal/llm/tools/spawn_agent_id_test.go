@@ -141,7 +141,7 @@ func TestSpawnStatus_Listing_RunningFirstDedupedAndFilterable(t *testing.T) {
 func addSpawnChild(t *testing.T, repo *db.Repo, ctx context.Context, chatID, parentID string, status db.ThreadStatus, at time.Time) string {
 	t.Helper()
 	childID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childID, ChatID: chatID, ParentThreadID: &parentID,
 		Origin: db.ThreadOriginSpawn, Status: status, CreatedAt: at,
 	})

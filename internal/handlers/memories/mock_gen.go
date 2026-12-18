@@ -64,7 +64,7 @@ func (m *MockChatRows) GetChatRowCalls() []MockChatRowsGetChatRowCall {
 var _ ChatRows = (*MockChatRows)(nil)
 
 // forge:section MockMemory
-// forge:hash=e7958ca7f2e4f24f009a973213690ef76fdcaa82ab0cff703cf6751bbf11a263
+// forge:hash=c3ac7787af10fe6e8261a17fff7a9166b0f7da2659e7b569b38823e76a2a0be1
 
 // MockMemory is a test mock for the Memory interface.
 //
@@ -75,13 +75,66 @@ var _ ChatRows = (*MockChatRows)(nil)
 // canonical "MockMemory.<Method>Func not set" error.
 type MockMemory struct {
 	contractkit.Recorder
+	DeleteMemoryFunc         func(context.Context, memory.DeleteRequest) (int, error)
+	ForgetChatFunc           func(context.Context, memory.ForgetChatRequest) (*memory.ForgetChatResult, error)
+	GetMemoryFunc            func(context.Context, string, string) (*memory.FactDetail, error)
+	GetOrgSettingsFunc       func(context.Context, string, string) (*memory.OrgSettings, error)
+	GetSettingsFunc          func(context.Context, string) (memory.UserSettings, error)
 	ListMemoriesFunc         func(context.Context, memory.ListRequest) (*memory.ListResult, error)
+	ListNamespacesFunc       func(context.Context, string) ([]memory.NamespaceCount, error)
 	ListReviewCandidatesFunc func(context.Context, memory.ReviewRequest) (*memory.ReviewSet, error)
 	MarkReviewShownFunc      func(context.Context, string, memory.Date) error
 	RecallFunc               func(context.Context, memory.RecallRequest) (*memory.RecallResult, error)
 	RememberFunc             func(context.Context, memory.RememberRequest) (*memory.Memory, error)
 	ResolveReviewFunc        func(context.Context, memory.ResolveReviewRequest) (*memory.ResolveReviewResult, error)
 	ReviseFunc               func(context.Context, memory.ReviseRequest) (*memory.Memory, error)
+	UpdateOrgSettingsFunc    func(context.Context, string, string, bool) (*memory.OrgSettings, error)
+	UpdateSettingsFunc       func(context.Context, string, memory.SettingsUpdate) (memory.UserSettings, error)
+}
+
+// DeleteMemory records the call and delegates to DeleteMemoryFunc when set.
+func (m *MockMemory) DeleteMemory(ctx context.Context, req memory.DeleteRequest) (int, error) {
+	m.Recorder.Record("DeleteMemory", ctx, req)
+	if m.DeleteMemoryFunc != nil {
+		return m.DeleteMemoryFunc(ctx, req)
+	}
+	return 0, contractkit.MockNotSet("MockMemory", "DeleteMemory")
+}
+
+// ForgetChat records the call and delegates to ForgetChatFunc when set.
+func (m *MockMemory) ForgetChat(ctx context.Context, req memory.ForgetChatRequest) (*memory.ForgetChatResult, error) {
+	m.Recorder.Record("ForgetChat", ctx, req)
+	if m.ForgetChatFunc != nil {
+		return m.ForgetChatFunc(ctx, req)
+	}
+	return nil, contractkit.MockNotSet("MockMemory", "ForgetChat")
+}
+
+// GetMemory records the call and delegates to GetMemoryFunc when set.
+func (m *MockMemory) GetMemory(ctx context.Context, actorUserID string, id string) (*memory.FactDetail, error) {
+	m.Recorder.Record("GetMemory", ctx, actorUserID, id)
+	if m.GetMemoryFunc != nil {
+		return m.GetMemoryFunc(ctx, actorUserID, id)
+	}
+	return nil, contractkit.MockNotSet("MockMemory", "GetMemory")
+}
+
+// GetOrgSettings records the call and delegates to GetOrgSettingsFunc when set.
+func (m *MockMemory) GetOrgSettings(ctx context.Context, actorUserID string, orgID string) (*memory.OrgSettings, error) {
+	m.Recorder.Record("GetOrgSettings", ctx, actorUserID, orgID)
+	if m.GetOrgSettingsFunc != nil {
+		return m.GetOrgSettingsFunc(ctx, actorUserID, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockMemory", "GetOrgSettings")
+}
+
+// GetSettings records the call and delegates to GetSettingsFunc when set.
+func (m *MockMemory) GetSettings(ctx context.Context, actorUserID string) (memory.UserSettings, error) {
+	m.Recorder.Record("GetSettings", ctx, actorUserID)
+	if m.GetSettingsFunc != nil {
+		return m.GetSettingsFunc(ctx, actorUserID)
+	}
+	return *new(memory.UserSettings), contractkit.MockNotSet("MockMemory", "GetSettings")
 }
 
 // ListMemories records the call and delegates to ListMemoriesFunc when set.
@@ -91,6 +144,15 @@ func (m *MockMemory) ListMemories(ctx context.Context, req memory.ListRequest) (
 		return m.ListMemoriesFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockMemory", "ListMemories")
+}
+
+// ListNamespaces records the call and delegates to ListNamespacesFunc when set.
+func (m *MockMemory) ListNamespaces(ctx context.Context, actorUserID string) ([]memory.NamespaceCount, error) {
+	m.Recorder.Record("ListNamespaces", ctx, actorUserID)
+	if m.ListNamespacesFunc != nil {
+		return m.ListNamespacesFunc(ctx, actorUserID)
+	}
+	return nil, contractkit.MockNotSet("MockMemory", "ListNamespaces")
 }
 
 // ListReviewCandidates records the call and delegates to ListReviewCandidatesFunc when set.
@@ -147,6 +209,128 @@ func (m *MockMemory) Revise(ctx context.Context, req memory.ReviseRequest) (*mem
 	return nil, contractkit.MockNotSet("MockMemory", "Revise")
 }
 
+// UpdateOrgSettings records the call and delegates to UpdateOrgSettingsFunc when set.
+func (m *MockMemory) UpdateOrgSettings(ctx context.Context, actorUserID string, orgID string, shareLearned bool) (*memory.OrgSettings, error) {
+	m.Recorder.Record("UpdateOrgSettings", ctx, actorUserID, orgID, shareLearned)
+	if m.UpdateOrgSettingsFunc != nil {
+		return m.UpdateOrgSettingsFunc(ctx, actorUserID, orgID, shareLearned)
+	}
+	return nil, contractkit.MockNotSet("MockMemory", "UpdateOrgSettings")
+}
+
+// UpdateSettings records the call and delegates to UpdateSettingsFunc when set.
+func (m *MockMemory) UpdateSettings(ctx context.Context, actorUserID string, u memory.SettingsUpdate) (memory.UserSettings, error) {
+	m.Recorder.Record("UpdateSettings", ctx, actorUserID, u)
+	if m.UpdateSettingsFunc != nil {
+		return m.UpdateSettingsFunc(ctx, actorUserID, u)
+	}
+	return *new(memory.UserSettings), contractkit.MockNotSet("MockMemory", "UpdateSettings")
+}
+
+// MockMemoryDeleteMemoryCall is one recorded call of MockMemory.DeleteMemory, one
+// field per parameter.
+type MockMemoryDeleteMemoryCall struct {
+	Ctx context.Context
+	Req memory.DeleteRequest
+}
+
+// DeleteMemoryCalls returns every recorded DeleteMemory call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteMemory").
+func (m *MockMemory) DeleteMemoryCalls() []MockMemoryDeleteMemoryCall {
+	var out []MockMemoryDeleteMemoryCall
+	for _, c := range m.Recorder.Calls("DeleteMemory") {
+		var r MockMemoryDeleteMemoryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(memory.DeleteRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryForgetChatCall is one recorded call of MockMemory.ForgetChat, one
+// field per parameter.
+type MockMemoryForgetChatCall struct {
+	Ctx context.Context
+	Req memory.ForgetChatRequest
+}
+
+// ForgetChatCalls returns every recorded ForgetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ForgetChat").
+func (m *MockMemory) ForgetChatCalls() []MockMemoryForgetChatCall {
+	var out []MockMemoryForgetChatCall
+	for _, c := range m.Recorder.Calls("ForgetChat") {
+		var r MockMemoryForgetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(memory.ForgetChatRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryGetMemoryCall is one recorded call of MockMemory.GetMemory, one
+// field per parameter.
+type MockMemoryGetMemoryCall struct {
+	Ctx         context.Context
+	ActorUserID string
+	ID          string
+}
+
+// GetMemoryCalls returns every recorded GetMemory call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetMemory").
+func (m *MockMemory) GetMemoryCalls() []MockMemoryGetMemoryCall {
+	var out []MockMemoryGetMemoryCall
+	for _, c := range m.Recorder.Calls("GetMemory") {
+		var r MockMemoryGetMemoryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ActorUserID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryGetOrgSettingsCall is one recorded call of MockMemory.GetOrgSettings, one
+// field per parameter.
+type MockMemoryGetOrgSettingsCall struct {
+	Ctx         context.Context
+	ActorUserID string
+	OrgID       string
+}
+
+// GetOrgSettingsCalls returns every recorded GetOrgSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetOrgSettings").
+func (m *MockMemory) GetOrgSettingsCalls() []MockMemoryGetOrgSettingsCall {
+	var out []MockMemoryGetOrgSettingsCall
+	for _, c := range m.Recorder.Calls("GetOrgSettings") {
+		var r MockMemoryGetOrgSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ActorUserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryGetSettingsCall is one recorded call of MockMemory.GetSettings, one
+// field per parameter.
+type MockMemoryGetSettingsCall struct {
+	Ctx         context.Context
+	ActorUserID string
+}
+
+// GetSettingsCalls returns every recorded GetSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSettings").
+func (m *MockMemory) GetSettingsCalls() []MockMemoryGetSettingsCall {
+	var out []MockMemoryGetSettingsCall
+	for _, c := range m.Recorder.Calls("GetSettings") {
+		var r MockMemoryGetSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ActorUserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockMemoryListMemoriesCall is one recorded call of MockMemory.ListMemories, one
 // field per parameter.
 type MockMemoryListMemoriesCall struct {
@@ -162,6 +346,26 @@ func (m *MockMemory) ListMemoriesCalls() []MockMemoryListMemoriesCall {
 		var r MockMemoryListMemoriesCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(memory.ListRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryListNamespacesCall is one recorded call of MockMemory.ListNamespaces, one
+// field per parameter.
+type MockMemoryListNamespacesCall struct {
+	Ctx         context.Context
+	ActorUserID string
+}
+
+// ListNamespacesCalls returns every recorded ListNamespaces call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListNamespaces").
+func (m *MockMemory) ListNamespacesCalls() []MockMemoryListNamespacesCall {
+	var out []MockMemoryListNamespacesCall
+	for _, c := range m.Recorder.Calls("ListNamespaces") {
+		var r MockMemoryListNamespacesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ActorUserID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -284,6 +488,52 @@ func (m *MockMemory) ReviseCalls() []MockMemoryReviseCall {
 		var r MockMemoryReviseCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(memory.ReviseRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryUpdateOrgSettingsCall is one recorded call of MockMemory.UpdateOrgSettings, one
+// field per parameter.
+type MockMemoryUpdateOrgSettingsCall struct {
+	Ctx          context.Context
+	ActorUserID  string
+	OrgID        string
+	ShareLearned bool
+}
+
+// UpdateOrgSettingsCalls returns every recorded UpdateOrgSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateOrgSettings").
+func (m *MockMemory) UpdateOrgSettingsCalls() []MockMemoryUpdateOrgSettingsCall {
+	var out []MockMemoryUpdateOrgSettingsCall
+	for _, c := range m.Recorder.Calls("UpdateOrgSettings") {
+		var r MockMemoryUpdateOrgSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ActorUserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.ShareLearned, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMemoryUpdateSettingsCall is one recorded call of MockMemory.UpdateSettings, one
+// field per parameter.
+type MockMemoryUpdateSettingsCall struct {
+	Ctx         context.Context
+	ActorUserID string
+	U           memory.SettingsUpdate
+}
+
+// UpdateSettingsCalls returns every recorded UpdateSettings call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateSettings").
+func (m *MockMemory) UpdateSettingsCalls() []MockMemoryUpdateSettingsCall {
+	var out []MockMemoryUpdateSettingsCall
+	for _, c := range m.Recorder.Calls("UpdateSettings") {
+		var r MockMemoryUpdateSettingsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ActorUserID, _ = c.Args[1].(string)
+		r.U, _ = c.Args[2].(memory.SettingsUpdate)
 		out = append(out, r)
 	}
 	return out

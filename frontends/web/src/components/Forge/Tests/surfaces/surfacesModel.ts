@@ -67,6 +67,12 @@ export interface TestsAttentionItem {
   /** The muted figure on the right. */
   detail: string;
   href: string;
+  /**
+   * The tests the row counts, newest first, by name (the flaky and suspected
+   * rows; a quarantine row's one test): what a page across several apps
+   * collapses each app's row into.
+   */
+  tests?: readonly string[];
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -118,6 +124,7 @@ export function testsAttentionItems({
       what: "suspected flaky",
       detail: newest ? `newest ${newest.test.name}${newest.lastEventMs ? `, ${formatAgo(newest.lastEventMs, now)}` : ""}` : "one confirmed flake each",
       href: hrefs.flaky("suspected"),
+      tests: suspected.map((flake) => flake.test.name),
     });
   }
 
@@ -125,11 +132,13 @@ export function testsAttentionItems({
   if (recentFlaky.length > 0) {
     items.push({
       key: "tests/flaky-recent",
-      tone: "danger",
+      // A flaky test is a degradation, not a breakage: amber, never the crash loop's red.
+      tone: "warning",
       subject: `${atLeast}${plural(recentFlaky.length, "flaky test", "flaky tests")}`,
       what: "flaked this week",
       detail: recentFlaky.length === 1 ? recentFlaky[0]!.test.name : `${recentFlaky[0]!.test.name} and ${recentFlaky.length - 1} more`,
       href: hrefs.flaky("flaky"),
+      tests: recentFlaky.map((flake) => flake.test.name),
     });
   }
 
@@ -143,6 +152,7 @@ export function testsAttentionItems({
       what: "quarantine overdue",
       detail: quarantine.expiresMs ? `expired ${formatAgo(quarantine.expiresMs, now)}` : "past its expiry",
       href: hrefs.test(flake.test.id),
+      tests: [flake.test.name || flake.test.id],
     });
   }
 

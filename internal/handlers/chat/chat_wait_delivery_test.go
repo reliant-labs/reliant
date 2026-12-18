@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -97,7 +98,7 @@ func newWaitFixture(t *testing.T, rootStatus db.WorkflowStatus, temporalStatus e
 			Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()),
 			ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
 			Temporal:      temporal,
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 			Waits:         store.NewWaitExtStore(repo.ORM()),
 			PersonTurns:   store.NewChatExtStore(repo.ORM()),
@@ -272,7 +273,7 @@ func TestDeliverWaitResult_ResumeCannotGainIdentity(t *testing.T) {
 			f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 			w := f.resolvedWait(t, tc.recorded)
 			if tc.personTurn {
-				require.NoError(t, f.repo.RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+				require.NoError(t, rowreads.Of(f.repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
 			}
 
 			_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
@@ -390,7 +391,7 @@ func TestDeliverWaitResult_ArchivedChatCancelsTheWait(t *testing.T) {
 
 	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 	w := f.resolvedWait(t, botRun)
-	require.NoError(t, f.repo.UpdateChatState(f.ctx, f.chatID, db.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, f.chatID, db.ChatStateArchived, "test"))
 
 	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
 

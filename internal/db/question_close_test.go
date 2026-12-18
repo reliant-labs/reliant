@@ -16,7 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// A thread that finished has no pending question (question_close.go). The
+// A thread that finished has no pending question (internal/statuswrite). The
 // run-end cleanup used to deny the chat's pending approvals and leave its
 // questions alone, so a question asked by a spawn that then finished, failed
 // or was cancelled stayed "pending" forever: the chat read as awaiting input
@@ -43,7 +43,7 @@ func requireQuestionStatus(t *testing.T, repo *Repo, id string, want int) *Quest
 // last describes as resolved — what a client opening the chat receives.
 func resolvedQuestionUpdates(t *testing.T, repo *Repo, chatID string) []string {
 	t.Helper()
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(context.Background(), chatID)
+	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 	var ids []string
 	for _, u := range updates {
@@ -86,7 +86,7 @@ func TestUpdateThreadStatus_FinishingAThreadClosesItsQuestions(t *testing.T) {
 			require.NoError(t, resolveQuestionAnnounced(ctx, repo, "q-spawn-answered", &answer))
 
 			now := time.Now().UTC()
-			_, err := repo.UpdateThreadStatus(ctx, "th-qc-spawn", status, &now)
+			_, err := statusWrites(repo).UpdateThreadStatus(ctx, "th-qc-spawn", status, &now)
 			require.NoError(t, err)
 
 			requireQuestionStatus(t, repo, "q-spawn-old", QuestionStatusResolved)
@@ -120,11 +120,11 @@ func TestUpdateThreadStatus_FailingAThreadKeepsItsQuestionsAnswerable(t *testing
 	insertTestQuestion(t, repo, "q-failed", chatID, "wf-qc-failed", "th-qc-failed")
 
 	now := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, "th-qc-failed", ThreadStatusFailed, &now)
+	_, err := statusWrites(repo).UpdateThreadStatus(ctx, "th-qc-failed", ThreadStatusFailed, &now)
 	require.NoError(t, err)
 	requireQuestionStatus(t, repo, "q-failed", QuestionStatusPending)
 
-	require.NoError(t, repo.CascadeTerminalStatusToThreadSubtree(ctx, "wf-qc-failed", StopReasonFailed))
+	require.NoError(t, statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, "wf-qc-failed", StopReasonFailed))
 	requireQuestionStatus(t, repo, "q-failed", QuestionStatusPending)
 }
 
@@ -142,7 +142,7 @@ func TestUpdateThreadStatus_StartingAThreadLeavesItsQuestions(t *testing.T) {
 	insertTestThreadForWorkflow(t, repo, "th-qc-live", chatID, "wf-qc-live", ThreadStatusRunning)
 	insertTestQuestion(t, repo, "q-live", chatID, "wf-qc-live", "th-qc-live")
 
-	_, err := repo.UpdateThreadStatus(ctx, "th-qc-live", ThreadStatusRunning, nil)
+	_, err := statusWrites(repo).UpdateThreadStatus(ctx, "th-qc-live", ThreadStatusRunning, nil)
 	require.NoError(t, err)
 
 	requireQuestionStatus(t, repo, "q-live", QuestionStatusPending)
@@ -172,17 +172,17 @@ func TestCascadeTerminalStatusToThreadSubtree_ClosesTheSubtreesQuestions(t *test
 	insertTestQuestion(t, repo, "q-grandchild", chatID, rootID, "th-qcc-grandchild")
 
 	// The child's subtree ends; its parent keeps running.
-	require.NoError(t, repo.CascadeTerminalStatusToThreadSubtree(ctx, childID, StopReasonCancelled))
+	require.NoError(t, statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, childID, StopReasonCancelled))
 
 	requireQuestionStatus(t, repo, "q-child", QuestionStatusResolved)
 	requireQuestionStatus(t, repo, "q-grandchild", QuestionStatusResolved)
 	requireQuestionStatus(t, repo, "q-root", QuestionStatusPending)
 
 	// A pause is not an end.
-	require.NoError(t, repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonPaused))
+	require.NoError(t, statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonPaused))
 	requireQuestionStatus(t, repo, "q-root", QuestionStatusPending)
 
-	require.NoError(t, repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted))
+	require.NoError(t, statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted))
 	requireQuestionStatus(t, repo, "q-root", QuestionStatusResolved)
 }
 
@@ -205,7 +205,7 @@ func TestReapOrphanedThreads_ClosesTheReapedThreadsQuestions(t *testing.T) {
 	insertTestQuestion(t, repo, "q-dead", chatID, "wf-qcr-dead", "th-qcr-dead")
 	insertTestQuestion(t, repo, "q-live", chatID, "wf-qcr-live", "th-qcr-live")
 
-	reaped, err := repo.ReapOrphanedThreads(ctx)
+	reaped, err := statusWrites(repo).ReapOrphanedThreads(ctx)
 	require.NoError(t, err)
 	require.Len(t, reaped, 2)
 

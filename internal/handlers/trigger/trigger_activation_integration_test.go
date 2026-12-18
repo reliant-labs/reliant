@@ -125,7 +125,7 @@ func TestDeclaredTriggerActivationsFireEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Activation E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -62,7 +63,7 @@ func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.Rep
 	repo := db.NewTestRepo(t)
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, ConnectionGrants: d,
 	}))
 	return svc, repo

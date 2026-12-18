@@ -53,7 +53,7 @@ func TestFailureEpisode_AHandledFailureDoesNotEndIt(t *testing.T) {
 	launch := func(id string, at time.Time, outcome string) {
 		t.Helper()
 		chatID := "chat-" + id
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project, UserID: user, WorkflowID: &chatID}))
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project, UserID: user, WorkflowID: &chatID}))
 		ev := &core.TriggerEvent{
 			ID: id, TriggerID: &tr.ID, UserID: user, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: "dd-" + id, OccurredAt: at, Outcome: core.TriggerEventLaunched, ChatID: &chatID, Payload: map[string]any{},

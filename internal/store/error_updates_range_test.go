@@ -8,6 +8,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -44,7 +45,7 @@ func errorRangeFixture(t *testing.T) (*msgFixture, map[string]int64) {
 		{"edge", "err-edge", errType, 4 * time.Second},
 		{"late", "err-late", errType, 6 * time.Second},
 	} {
-		if err := f.env.Repo.CreateChatUpdate(ctx, f.chat, u.typ, u.entity, fmt.Sprintf(`{"id":%q}`, u.entity)); err != nil {
+		if err := chatupdates.Over(f.env.Repo).CreateChatUpdate(ctx, f.chat, u.typ, u.entity, fmt.Sprintf(`{"id":%q}`, u.entity)); err != nil {
 			t.Fatalf("CreateChatUpdate %s: %v", u.name, err)
 		}
 		var seq int64
@@ -124,7 +125,7 @@ func TestErrorUpdatesInRange(t *testing.T) {
 	}
 
 	// The Repository method is the same query.
-	viaRepo, err := f.env.Repo.ListErrorUpdatesInRange(ctx, f.chat, nil, f.main, 4)
+	viaRepo, err := chatupdates.Over(f.env.Repo).ListErrorUpdatesInRange(ctx, f.chat, nil, f.main, 4)
 	if err != nil {
 		t.Fatalf("ListErrorUpdatesInRange: %v", err)
 	}

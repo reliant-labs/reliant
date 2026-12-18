@@ -218,6 +218,34 @@ func TestDailyBrief_CloudFactsAreOnePlainBoundedLine(t *testing.T) {
 	}
 }
 
+// Hash the complete identity, not a sanitized or truncated prefix: long routes
+// and punctuation must not alias, even within one environment.
+func TestDailyBrief_LatencyKeysPreserveTheCompleteIdentity(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	nodes := hostileCloudNodes(t, doc)
+	results := nodes["cloud_env"].(map[string]any)["_results"].(map[string]any)
+	result := results["env-prod"].(map[string]any)
+	var day []any
+	for _, route := range []string{"/" + strings.Repeat("a", 100) + "/one", "/" + strings.Repeat("a", 100) + "/two", "/a?b", "/a_b"} {
+		day = append(day, map[string]any{"service": "checkout", "route": route, "count": int64(50), "p95": 2000.0})
+	}
+	result["day"] = day
+	items := cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), nodes, nil).([]any)
+	keys := map[string]bool{}
+	for _, raw := range items {
+		item := raw.(map[string]any)
+		if item["kind"] != "new_slow_endpoint" {
+			continue
+		}
+		key := item["key"].(string)
+		assert.LessOrEqual(t, len(key), 80)
+		assert.False(t, keys[key], "distinct routes must have distinct keys")
+		keys[key] = true
+	}
+	require.Len(t, keys, 4)
+}
+
 // The synthesis prompt quotes cloud items like any other: one block of one
 // line, the hostile text unable to close it.
 func TestDailyBrief_SynthesisQuotesCloudFactsAsData(t *testing.T) {

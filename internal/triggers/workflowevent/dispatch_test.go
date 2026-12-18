@@ -120,7 +120,7 @@ func (f *fixture) addUserProject(userID, projectID string) {
 	f.t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateProject(ctx, &db.Project{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Project", Path: f.t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -181,7 +181,7 @@ func (f *fixture) humanRun(workflowName string) string {
 	ctx := context.Background()
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: f.userID, ProjectID: f.projectID, Title: "human run",
 		WorkflowName: &workflowName, WorkflowID: &chatID, State: db.ChatStateIdle,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

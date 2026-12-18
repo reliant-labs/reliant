@@ -652,20 +652,11 @@ type RepoUpdateFeedDeps struct {
 	Chats *ChatUpdateHub
 }
 
-// NewRepoUpdateFeed wires the repository's update notifiers to the hubs.
+// NewRepoUpdateFeed sets the repository's update publisher to the hubs
+// (hubPublisher), so what the services built over the repository commit goes
+// out to the clients watching it.
 func NewRepoUpdateFeed(d RepoUpdateFeedDeps) (*RepoUpdateFeed, error) {
-	d.DB.SetUpdateNotifiers(
-		func(update *db.UserUpdate) {
-			d.Users.Publish(context.Background(), streaming.UpdateEvent[db.UserUpdate]{
-				Key: update.UserID, SequenceNumber: update.SequenceNumber, Payload: *update,
-			})
-		},
-		func(chatID string, seqNum int64, update db.ChatUpdate) {
-			d.Chats.Publish(context.Background(), streaming.UpdateEvent[db.ChatUpdate]{
-				Key: chatID, SequenceNumber: seqNum, Payload: update,
-			})
-		},
-	)
+	d.DB.SetUpdatePublisher(hubPublisher{users: d.Users, chats: d.Chats})
 	logging.Info("Update hubs initialized (NATS)")
 	return &RepoUpdateFeed{}, nil
 }

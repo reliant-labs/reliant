@@ -54,7 +54,7 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 		ID: src.worktreeID, Name: src.worktreeID, Path: t.TempDir(), Branch: "main",
 		ProjectID: storetest.SeedProjectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, env.Repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: src.chatID, UserID: storetest.SeedUserID, Title: "Orchestrator", ProjectID: storetest.SeedProjectID,
 		WorktreeID: &src.worktreeID, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -302,7 +302,7 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 				writerErr <- fmt.Errorf("save message: %w", err)
 				return
 			}
-			if err := env.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+			if err := chatupdates.Over(env.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 				UserID: storetest.SeedUserID, ChatID: &src.chatID, UpdateType: db.UserUpdateChatActivityChanged,
 				EntityType: db.EntityTypeChat, EntityID: src.chatID, Data: []byte(`{}`),
 			}); err != nil {

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -100,7 +101,7 @@ func finishRun(t *testing.T, kind core.TriggerEventKind, status, outcome string,
 	// The reason is not stored on the chat; it travels on the user update the
 	// web client notifies from.
 	reason := ""
-	updates, err := h.Repo().GetUserUpdatesSince(ctx, userID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUserUpdatesSince(ctx, userID, 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		var data struct {
@@ -206,7 +207,7 @@ func TestApprovalCreate_MarksScheduleLaunchedChatUnread(t *testing.T) {
 	require.NoError(t, err)
 
 	var output ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID:             chatID,
 		WorkflowID:         workflowID,
 		TemporalWorkflowID: workflowID,

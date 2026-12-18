@@ -67,11 +67,11 @@ func TestDrainAgentMessages_WaitResultIsAttributedAsTheWait(t *testing.T) {
 	require.NoError(t, h.ExecuteActivity(act.Execute, DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2, "the hidden envelope, then the result's body")
 	contentOf := func(m *db.Message) string {
-		blocks, err := h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		return *blocks[0].Content

@@ -171,6 +171,10 @@ type daemonConnection struct {
 	build   db.DaemonBuild
 	podIP   *string
 	podPort *int
+	// dispatched is the traces this gateway sent the daemon work under
+	// recently: the only traces whose relayed spans it forwards
+	// (tools_daemon_trace_relay.go).
+	dispatched dispatchedTraces
 	// network is where an INBOUND daemon dialed from (its client address and
 	// any load-balancer geo), stamped on this connection's spans. Outbound
 	// connections leave it zero: their address is podIP. See daemonNetworkOf.

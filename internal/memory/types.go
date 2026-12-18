@@ -238,15 +238,23 @@ type Memory struct {
 	Sources        []Source   `json:"sources,omitempty"`
 }
 
-// Episode is one thread's digest (L3). It is exactly as visible as its chat.
+// Episode is one thread's digest (L3). It is exactly as visible as its chat;
+// ChatID and ThreadID open the chat it summarises.
 type Episode struct {
 	ID        string
 	ChatID    string
 	ThreadID  string
 	Namespace string
 	Title     string
-	Summary   string
-	Outcome   string
+	// Goal is what the thread set out to do; "" for a digest written
+	// before goals were recorded.
+	Goal    string
+	Summary string
+	Outcome string
+	// OpenEnds is what it left unfinished or undecided.
+	OpenEnds []string
+	// Refs is what it touched: files, pull requests, deploys, issues.
+	Refs      []EpisodeRef
 	StartedAt *time.Time
 	EndedAt   *time.Time
 }

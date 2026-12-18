@@ -175,7 +175,7 @@ expect:
       cloud: {errors: ok, alerts: ok, latency: ok, deploys: ok, coverage: ok, users: ok}
     code.culprit: {file: internal/cart/coupon.go, line: 88, version: v1.42.0, test_path: internal/cart/coupon_test.go}
     order:
-      keys: ["error:iss_new", "alert:a1b2c3d4", "deploy:prm_2", "coverage:shop:v1.42.0", "slow:prod:checkout:/api/cart/preview", "slow:prod:checkout:/api/cart/checkout", "users:env-prod"]
+      keys: ["error:iss_new", "alert:a1b2c3d4", "deploy:prm_2", "coverage:shop:v1.42.0", "slow:8733e5aea82d404c942ac2077ee68528c80c1279fbda4e07e1b46882deecde84", "slow:58fbda6221f26771b9dbfed272593757d56df4c26fe0c79781341a65a56fabd6", "users:env-prod"]
       top_n: 3
   messages:
     save_facts:

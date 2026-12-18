@@ -16,6 +16,8 @@ const ENV = { dev: { id: "env-dev", name: "dev" }, staging: { id: "env-staging",
 const user = (handle: string): ActivityEvent["actor"] => ({ id: demoPerson(handle)?.id ?? `user-${handle}`, name: handle, kind: "user" });
 const CI: ActivityEvent["actor"] = { id: "token-ci", name: DEMO_CI_ACTOR, kind: "machine" };
 const PLATFORM: ActivityEvent["actor"] = { id: "reliant", name: "reliant", kind: "system" };
+/** The machine and platform actors: the org's, like its people, so the same in every app's feed. */
+export const ORG_ACTOR_IDS: readonly string[] = [CI.id, PLATFORM.id];
 
 const ISSUE = { kind: "issue", id: DEMO_INCIDENT.issueId, label: DEMO_INCIDENT.error };
 

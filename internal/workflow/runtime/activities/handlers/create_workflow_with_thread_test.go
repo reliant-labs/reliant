@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -31,7 +32,7 @@ func TestCreateWorkflowWithThread_NewThread(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -42,7 +43,7 @@ func TestCreateWorkflowWithThread_NewThread(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -112,7 +113,7 @@ func TestCreateWorkflowWithThread_ForkedThread(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -123,7 +124,7 @@ func TestCreateWorkflowWithThread_ForkedThread(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -194,7 +195,7 @@ func TestCreateWorkflowWithThread_ChildWorkflow(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -205,7 +206,7 @@ func TestCreateWorkflowWithThread_ChildWorkflow(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -366,7 +367,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 	defer repo.Close()
 
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -375,7 +376,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -402,7 +403,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	before, err := repo.GetLatestUpdateSequence(ctx, chatID)
+	before, err := chatupdates.Over(repo).GetLatestUpdateSequence(ctx, chatID)
 	require.NoError(t, err)
 
 	activity := NewCreateWorkflowWithThreadActivity(threadsService, rowreads.WithRepo(repo), workflowRunsOf(repo))
@@ -428,7 +429,7 @@ func TestCreateWorkflowWithThread_AnnouncesSpawnThreadAtCreation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	updates, err := repo.GetUpdatesSince(ctx, chatID, before, 100)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, before, 100)
 	require.NoError(t, err)
 
 	var announcement map[string]interface{}
@@ -465,7 +466,7 @@ func TestCreateWorkflowWithThread_DoesNotAnnounceRootThread(t *testing.T) {
 	defer repo.Close()
 
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -474,7 +475,7 @@ func TestCreateWorkflowWithThread_DoesNotAnnounceRootThread(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -498,7 +499,7 @@ func TestCreateWorkflowWithThread_DoesNotAnnounceRootThread(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 	for _, update := range updates {
 		assert.NotEqual(t, db.UpdateTypeThread, update.UpdateType, "a root workflow's thread is not announced here")
@@ -517,7 +518,7 @@ func TestCreateWorkflowWithThread_DefaultThreadID(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -528,7 +529,7 @@ func TestCreateWorkflowWithThread_DefaultThreadID(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",

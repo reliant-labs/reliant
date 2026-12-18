@@ -35,6 +35,7 @@ type wholeConfigRowReads struct {
 	*db.Repo
 	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Updates
 
 	mu      sync.Mutex
 	callers []string
@@ -66,7 +67,7 @@ func bigSkillsJSON() *string {
 // the whole record to get it.
 func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	repo := db.NewTestRepo(t)
-	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
+	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo)}
 	svc := newTestService(spy)
 	defer svc.Close()
 	ctx := context.Background()
@@ -76,7 +77,7 @@ func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	projectID := uuid.NewString()
 	projectPath := "/tmp/config-row-tail-" + uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: "test-user"}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "tail", Path: projectPath, IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -160,7 +161,7 @@ func TestDaemonConfigSync_SecondMachineDoesNotEraseTheFirstsWorkflows(t *testing
 		conns[name] = &daemonConnection{userID: "test-user", daemonID: id,
 			sendCh: make(chan *reliantv1.ServerMessage, 8), done: make(chan struct{})}
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "labs", Path: projectPath, IsGitRepo: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

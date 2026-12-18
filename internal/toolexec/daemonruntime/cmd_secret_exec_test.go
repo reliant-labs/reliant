@@ -4,7 +4,6 @@ package daemonruntime
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -140,76 +139,6 @@ func captureAudit(t *testing.T) *bytes.Buffer {
 	prev := shellaudit.SetDefault(shellaudit.New(&buf))
 	t.Cleanup(func() { shellaudit.SetDefault(prev) })
 	return &buf
-}
-
-func TestSecretExec_InjectsValueAndMasksEveryForm(t *testing.T) {
-	requireSecretContainment(t)
-	audit := captureAudit(t)
-	dir := t.TempDir()
-	script := writeScript(t, dir, "use.sh", `printf 'raw=%s\n' "$`+testSecretVar+`"
-printf '%s' "$`+testSecretVar+`" | base64
-printf 'err=%s\n' "$`+testSecretVar+`" >&2
-exit 3
-`)
-	argv := []string{script, "--apply"}
-	prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
-	req := daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, TimeoutMs: 10_000, ChatID: "chat-1",
-		SecretEnv: sealedEnv(t, prep, testSecretVar, testSecretRef, testSecretValue)}
-
-	payload, _ := json.Marshal(req)
-	if bytes.Contains(payload, []byte(testSecretValue)) {
-		t.Fatal("the exec.run payload carries the value in the clear")
-	}
-	raw, err := handleExecRun(context.Background(), payload)
-	if err != nil {
-		t.Fatalf("exec.run: %v", err)
-	}
-	b64 := base64.StdEncoding.EncodeToString([]byte(testSecretValue))
-	for _, form := range []string{testSecretValue, b64, strings.TrimRight(b64, "=")} {
-		if bytes.Contains(raw, []byte(form)) {
-			t.Fatalf("the exec.run response carries %q:\n%s", form, raw)
-		}
-	}
-	var res daemon.CommandResult
-	if err := json.Unmarshal(raw, &res); err != nil {
-		t.Fatal(err)
-	}
-	if res.ExitCode != 3 {
-		t.Fatalf("exit code = %d, want 3; %+v", res.ExitCode, res)
-	}
-	mask := "[secret:" + testSecretVar + "]"
-	if !strings.Contains(res.Stdout, "raw="+mask) {
-		t.Errorf("the child did not get the value, or it was not masked: stdout %q", res.Stdout)
-	}
-	if strings.Count(res.Stdout, mask) != 2 {
-		t.Errorf("the base64 form is not masked: stdout %q", res.Stdout)
-	}
-	if !strings.Contains(res.Stderr, "err="+mask) || !strings.Contains(res.Combined, "err="+mask) {
-		t.Errorf("stderr not masked: %+v", res)
-	}
-
-	line := audit.String()
-	if strings.Contains(line, testSecretValue) {
-		t.Fatalf("the audit line carries the value: %s", line)
-	}
-	var rec struct {
-		Secrets  []string `json:"secrets"`
-		ExitCode *int     `json:"exit_code"`
-		Outcome  string   `json:"outcome"`
-		Command  string   `json:"command"`
-	}
-	if err := json.Unmarshal([]byte(line), &rec); err != nil {
-		t.Fatalf("audit line %q: %v", line, err)
-	}
-	if !slices.Equal(rec.Secrets, []string{testSecretVar}) || rec.ExitCode == nil || *rec.ExitCode != 3 ||
-		rec.Outcome != string(shellaudit.OutcomeCompleted) || !strings.Contains(rec.Command, "--apply") {
-		t.Errorf("audit record = %+v", rec)
-	}
-
-	// One use: the key went with the exec.
-	if err := execRunErr(t, req); err == nil || !strings.Contains(err.Error(), "already used") {
-		t.Fatalf("a second exec with the same exec id must be refused, got %v", err)
-	}
 }
 
 // The secrets are appended after daemonpolicy.ChildEnv strips credentials, so

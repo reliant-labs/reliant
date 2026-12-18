@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // A thread's context windows through the row reads: a window raises the
@@ -26,9 +27,9 @@ func TestContextWindowRows(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID, threadID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "windows", ProjectID: "test-project", UserID: "test-user",
+	require.NoError(t, rows.CreateChat(ctx, &db.Chat{ID: chatID, Title: "windows", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 
 	maxSeq, err := rows.GetMaxSequenceForThread(ctx, threadID)
@@ -60,7 +61,7 @@ func TestContextWindowRows(t *testing.T) {
 	require.Equal(t, 3, maxSeq)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{ID: msgID, ChatID: chatID, ThreadID: threadID, ContextWindowID: latest.ID,
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{ID: msgID, ChatID: chatID, ThreadID: threadID, ContextWindowID: latest.ID,
 		Ordinal: 1, Seq: 1, CreatedAt: now, UpdatedAt: now}))
 	summarized, err := rows.SetCompactionSummaryMessage(ctx, latest.ID, msgID)
 	require.NoError(t, err)
@@ -104,9 +105,9 @@ func TestCreateContextWindowJoinsTheCallersTransaction(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID, threadID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "rollback", ProjectID: "test-project", UserID: "test-user",
+	require.NoError(t, rows.CreateChat(ctx, &db.Chat{ID: chatID, Title: "rollback", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 
 	rollback := errors.New("roll back")

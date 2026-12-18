@@ -15,18 +15,6 @@ import (
 	"testing"
 )
 
-// How a user-scoped repository read reaches the org boundary. The store
-// filters these reads on their owner only, so owning a row is not enough to
-// see it: every one is classified here.
-const (
-	// readCallersFilter: every caller decides the rows (authz.Visible, a
-	// Can* per row, or the stream's org gate) before showing or acting on one.
-	readCallersFilter = "every caller decides the rows through authz"
-	// readPersonal: the user's own settings, credentials, usage and
-	// preferences; they belong to no org.
-	readPersonal = "personal: belongs to no org"
-)
-
 // userScopedReads classifies every exported *Repo read in internal/db that
 // takes a user id or a *Filters struct. A new one fails
 // TestEveryUserScopedReadIsClassified until it is added here.
@@ -38,7 +26,6 @@ var userScopedReads = map[string]string{
 	// GetChatWithUserCheck, ListArchivedChats, ListChats and SearchChats left
 	// the facade for store.ChatsWithActivityExtStore (chataccess serves the
 	// owner check): their callers still decide each row through authz.
-	"ListProjects": readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -53,12 +40,15 @@ var userScopedReads = map[string]string{
 	// "Recently deleted": ProjectService decides each row again with
 	// authz.ProjectDelete (its owner, a live member; or an admin of its org,
 	// asked fresh, once the owner left).
-	// The inbox passes each incident through authz.Visible (itemReads.incident:
-	// its chat and its project) before showing it.
-	"ListAttentionIncidents":       readCallersFilter,
-	"GetUserUpdatesSince":          readCallersFilter,
-	"GetProjectByPathAndUser":      readCallersFilter,
-	"GetProjectByRemoteURLAndUser": readCallersFilter,
+	// ListAttentionIncidents left the facade for store.InboxDismissalExtStore:
+	// the inbox still passes each incident through authz.Visible
+	// (itemReads.incident: its chat and its project) before showing it.
+	// GetUserUpdatesSince and GetLatestUserUpdateSequence left the facade for
+	// internal/chatupdates (reads.go): the user stream still passes each
+	// update through its org gate, and the cursor is the caller's own.
+	// ListProjects, GetProjectByPathAndUser and GetProjectByRemoteURLAndUser
+	// left the facade for internal/rowreads (projects.go): still owner-scoped
+	// there, and every caller still decides each row through authz.
 
 	// GetPresetBySlugAndProject, ListPresetsByTag and ListUserPresetsByProject
 	// left the facade for internal/rowreads (presets.go): still keyed by a
@@ -69,12 +59,10 @@ var userScopedReads = map[string]string{
 	// for internal/rowreads (worktrees.go), unchanged.
 	// ListRuns left the facade for internal/rowreads (runs.go); every caller
 	// still decides the rows through authz.
-	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
-	// alone): the trigger paths resolve an activation's owner and its connection through it.
-	"GetConnection":               readPersonal,
-	"GetIntegrationAccessSubject": readPersonal,
-	// Whether the caller's own grants reach a repository: PullRequestRecordService's gate.
-	"GetLatestUserUpdateSequence": readPersonal,
+	// GetConnection (the caller's own connection, metadata only) and
+	// GetIntegrationAccessSubject left the facade for internal/rowreads
+	// (connections.go), still personal: the trigger paths resolve an
+	// activation's owner and its connection through them.
 	// GetPresetBySlug, GetSetting, GetSettingValue, ListSettings and
 	// ListSettingsByKey left the facade for internal/rowreads (presets.go,
 	// settings.go): still personal, and owner-scoped there

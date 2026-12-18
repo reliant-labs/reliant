@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -43,7 +44,7 @@ func (e *startDaemonEnv) setDaemon(chatID, daemonID string) (*connect.Response[r
 // firstMessageID is the chat's seed user message, a branch point.
 func (e *startDaemonEnv) firstMessageID(t *testing.T, chatID string) string {
 	t.Helper()
-	msgs, err := e.repo.ListMessages(e.ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(e.repo).ListMessages(e.ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, msgs)
 	return msgs[0].ID
@@ -100,7 +101,7 @@ func TestSetChatDaemonConnectsAChatWithNoMachine(t *testing.T) {
 	assert.Equal(t, daemonID, *stored.ActiveDaemonID)
 
 	// Other clients learn of it through chat_config_changed.
-	updates, err := e.repo.GetUserUpdatesSince(e.ctx, "test-user", 0, 100)
+	updates, err := chatupdates.Over(e.repo).GetUserUpdatesSince(e.ctx, "test-user", 0, 100)
 	require.NoError(t, err)
 	var announced map[string]any
 	for _, u := range updates {

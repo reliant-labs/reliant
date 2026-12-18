@@ -184,19 +184,8 @@ SELECT ord.last_assigned, sq.last_assigned, upd.last_assigned_seq
 FROM ord, sq, upd
 `
 
-// SaveMessageAtomic performs the whole message write: the durable rows in one
-// round trip (saveMessageAtomicSQL), then the chat_update ledger row through
-// the generated CreateChatUpdate. The ledger insert is a second statement only
-// because its payload embeds the ordinal and seq the first one allocates; it
-// is a plain INSERT with no reads, so it takes no predicate locks and cannot
-// raise a serialization conflict.
-//
-// It runs in a READ COMMITTED transaction (see saveMessageAtomicSQL for why
-// that is safe), or joins the one ctx carries. The block contents of w are
-// made valid UTF-8 in place. Publishing the chat_update is the caller's, after
-// the commit: a notification from inside would announce a sequence number a
-// reader could not yet SELECT.
-func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
+// saveMessageAtomic is SaveMessageAtomic (message_repo_ext.go).
+func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
 	if w.MessageID == "" {
 		return nil, errors.New("message ID is required")
 	}

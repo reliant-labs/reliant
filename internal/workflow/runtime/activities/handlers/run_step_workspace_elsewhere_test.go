@@ -40,7 +40,7 @@ func TestRunStep_SelectorAwayFromTheBranchWorkspaceExplainsTheFailure(t *testing
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.h.Repo().UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpdateChat(ctx, chat))
 
 	run := func(t *testing.T, selector string, workDir string, resp mockRunResponse) ExecuteRunStepOutput {
 		t.Helper()

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A saved-workflow write decides on its row under its owner's org lock, so
@@ -40,7 +41,7 @@ func TestWorkflowDrafts_WritesDecideOnTheRowUnderTheOrgLock(t *testing.T) {
 	}
 	// The backfill commits between that check and the writes, stamping both
 	// with acme, which the caller has left.
-	require.NoError(t, repo.AssignUnassignedOrg(context.Background(), userID, "acme"))
+	require.NoError(t, store.AssignUnassignedOrg(context.Background(), repo.ORM(), userID, "acme"))
 
 	overwrite := *upserted
 	overwrite.ID = uuid.NewString()
@@ -104,7 +105,7 @@ func TestAssignUnassignedOrg_WaitsBehindAWriteHoldingTheOrgLock(t *testing.T) {
 	var backfilled atomic.Bool
 	backfillDone := make(chan error, 1)
 	go func() {
-		err := repo.AssignUnassignedOrg(ctx, userID, "acme")
+		err := store.AssignUnassignedOrg(ctx, repo.ORM(), userID, "acme")
 		backfilled.Store(true)
 		backfillDone <- err
 	}()
@@ -146,7 +147,7 @@ func TestLockUserOrgs_ComparesEveryReadIsNotDistinctFrom(t *testing.T) {
 
 	require.NoError(t, check(OrgRead{Table: "workflow_drafts", ID: draft.ID, Org: nil}), "NULL read, NULL row")
 	require.True(t, errors.Is(check(OrgRead{Table: "workflow_drafts", ID: draft.ID, Org: &acme}), ErrOrgChanged), "acme read, NULL row")
-	require.NoError(t, repo.AssignUnassignedOrg(ctx, userID, acme))
+	require.NoError(t, store.AssignUnassignedOrg(ctx, repo.ORM(), userID, acme))
 	require.True(t, errors.Is(check(OrgRead{Table: "workflow_drafts", ID: draft.ID, Org: nil}), ErrOrgChanged), "NULL read, a stamped row")
 	require.NoError(t, check(OrgRead{Table: "workflow_drafts", ID: draft.ID, Org: &acme}))
 	require.True(t, errors.Is(check(OrgRead{Table: "workflow_drafts", ID: uuid.NewString()}), ErrOrgChanged), "a row that is gone")

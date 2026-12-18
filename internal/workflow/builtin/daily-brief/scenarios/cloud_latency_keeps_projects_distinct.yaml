@@ -1,0 +1,75 @@
+name: cloud_latency_keeps_projects_distinct
+description: >-
+  The default cloud scope includes two projects with prod environments. Both regress on the same service
+  and route. They keep separate keys, cards and numbered investigation actions, including in the saved facts.
+trigger:
+  name: daily
+  payload:
+    scheduled_for: "2026-12-16T08:00:00Z"
+    fired_at: "2026-12-16T08:00:02Z"
+    trigger_name: daily
+    manual: false
+inputs:
+  sections: [cloud]
+  synthesis: false
+events:
+  - node: cloud_envs
+    output:
+      uses: reliant_cloud/environment.list@1
+      is_error: false
+      data:
+        environments:
+          - {id: env-shop, name: prod, project: shop}
+          - {id: env-demo, name: prod, project: demo}
+  - node: cloud_issues
+    output: {uses: reliant_cloud/issue.list@1, is_error: false, data: {issues: []}}
+  - node: cloud_alerts
+    output: {uses: reliant_cloud/alert.list@1, is_error: false, data: {alerts: []}}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: []}}
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: []}}
+  - node: cloud_env.day
+    output:
+      uses: reliant_cloud/service.overview@1
+      is_error: false
+      data:
+        services: [{service: checkout, requestCount: "1200", p95Ms: 900, group: {http.route: /api/cart/checkout}}]
+  - node: cloud_env.week
+    output:
+      uses: reliant_cloud/service.overview@1
+      is_error: false
+      data:
+        services: [{service: checkout, requestCount: "9000", p95Ms: 300, group: {http.route: /api/cart/checkout}}]
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: []}}
+  - node: cloud_env.day
+    output:
+      uses: reliant_cloud/service.overview@1
+      is_error: false
+      data:
+        services: [{service: checkout, requestCount: "1500", p95Ms: 800, group: {http.route: /api/cart/checkout}}]
+  - node: cloud_env.week
+    output:
+      uses: reliant_cloud/service.overview@1
+      is_error: false
+      data:
+        services: [{service: checkout, requestCount: "9000", p95Ms: 300, group: {http.route: /api/cart/checkout}}]
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [cloud_scope, cloud_env, parts, facts, order, doc, save_facts, save_brief]
+  messages:
+    save_facts:
+      count: 1
+      content_contains:
+        - "slow:39476460264cae21939fc8033dbe272ce3a97f4f624ccc4f7c0183590c538b5b"
+        - "slow:f93c73f93e1fd6338212d5777de77a488b8213119d8dd2fec3812440485db37b"
+        - "p95 latency was 900 ms"
+        - "p95 latency was 800 ms"
+    save_brief:
+      count: 1
+      content_contains:
+        - "1. 🐢 Slower: checkout /api/cart/checkout · prod · p95 900 ms over the last day against 300 ms over the week · 1200 request(s) · reply `investigate 1`"
+        - "2. 🐢 Slower: checkout /api/cart/checkout · prod · p95 800 ms over the last day against 300 ms over the week · 1500 request(s) · reply `investigate 2`"

@@ -44,7 +44,7 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 	// The machine holds the project's checkout, as it must to have created a
 	// worktree of it: the sweep holds a worktree whose owner has no checkout
 	// on record and never cleans it.
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 
 	now := time.Now().UTC()
 	wtID := "wt-" + uuid.NewString()
@@ -455,13 +455,13 @@ func TestListInbox_ProcessLimitItemNamesTheTreesByAgent(t *testing.T) {
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("cloud")}))
 	now := time.Now().UTC()
 	wf, wid := "wf", "c-gate"
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: "c-gate", Title: "Release gate under 1h", ProjectID: f.project(), UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	otherCtx, otherUser, otherProject := f.otherUser(t)
 	owid := "c-theirs"
-	require.NoError(t, f.repo.CreateChat(otherCtx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(otherCtx, &db.Chat{
 		ID: "c-theirs", Title: "someone else's", ProjectID: otherProject, UserID: otherUser, WorkflowName: &wf, WorkflowID: &owid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
