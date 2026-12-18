@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package run
 
 import (

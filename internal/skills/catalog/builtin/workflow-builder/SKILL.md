@@ -328,6 +328,7 @@ triggers:
       events: [issues.opened]                    # "issues.*" or "*" also match
       match: {repository: {input: repos}}        # scope by an input: only the repositories the user picked. A plain value (repository: acme/app) must equal the attribute
     filter: "!('wontfix' in trigger.payload.data.issue.labels)"
+    rate_limit: {runs: 6, per: 1h}  # storm control: at most 6 runs per activation in any hour; see below
     inputs:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
@@ -381,13 +382,21 @@ triggers:
 - **`match: {attribute: {input: name}}` scopes a trigger by an input.** The event is routed only when its attribute is one of the input's values, so an event for any other repository is dropped before a firing is recorded. The attribute and the input must have the same type (`repository` is a `github.repository`; validation checks it), the input must not be one the trigger maps from the event, and it should be `required`. It combines with literal `match:` entries and runs before `filter`. Keep `filter` for what a scope cannot say: drafts, labels, trust. Do not write `trigger.payload.attributes.repository in trigger.activation.params.repos` in a filter; validation warns and points at `match:`.
 - **Trust by id**: `trigger.sender.id` is the GitHub numeric id, a string. `trigger.sender.verified && (trigger.sender.id == trigger.activation.owner.github_id || trigger.sender.id in trigger.activation.params.trusted_ids)` admits you and the people in a `github.user` input. The event attribute `sender_id` (a `github.user`) is the same id: `match: {sender_id: {input: allowed}}` scopes a trigger to the people a `github.user` input lists, on the events that declare `sender_id`. Use the filter, as above, when the owner is trusted without being listed.
 
-**`dedupe_key`** (webhook triggers only) is a `{{ }}` template over `trigger` that names the event a delivery is about. Use
-it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body: the
-default key (an idempotency header, else the body hash within one minute) would make every repeat a new run. Deliveries
-whose keys render the same within one `dedupe_window` are ONE event (the first starts a run; the rest are recorded as
-duplicates). The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h, so it is the longest a repeat is
-suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back to the default key. It needs a
+**`dedupe_key`** (webhook and integration triggers) is a `{{ }}` template over `trigger` that names the event a delivery is about. Use
+it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body (the
+default key, an idempotency header else the body hash within one minute, would make every repeat a new run), or to run
+once per thing an integration reports many events about (`{{ trigger.payload.data.issue.id }}` on `issues.*`). Deliveries
+whose keys render the same within one `dedupe_window` are ONE event: the first starts a run; each later one is recorded
+SKIPPED, `deduplicated:` naming the event that ran. The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h,
+so it is the longest a repeat is suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back
+to the default key. Only an event that runs holds the key (a filtered or rate-limited one does not). It needs a
 `{{ }}`, and `dedupe_window` needs a `dedupe_key`.
+
+**`rate_limit: {runs: N, per: <duration>}`** (any event-driven trigger, never a schedule) caps the runs ONE activation starts in
+any sliding window of `per` (runs 1-1000, per 1m-168h); an event over it is recorded SKIPPED, `rate_limited:`, and can be
+replayed. Order: origin_filter, filter, dedupe_key, rate_limit, then `concurrency:` (which caps runs in flight and queues the
+rest instead). Give anything that fires on alerts, errors or busy repositories a rate_limit; unset means no limit. A
+manual Run now is never limited, but counts.
 
 **Test a trigger before handing it over.** `cel_eval` with `integration` + `event` generates `trigger.payload` from the payload that
 event declares (add `trigger_payload` to override only the fields your expression reads), and `scope: trigger` gives a
@@ -1052,6 +1061,7 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `approval` | WorkflowApprovalPolicy | No | *Who may decide the run's approvals (Reliant Engine): `approval: {decider: end_user}` (the default: today's rules, and a Reliant Engine run's end user decides through Engine with an end-user session token) or `{decider: org_member}` (for high-risk steps: a live member of the run's organization decides, signed in to the Reliant app; Engine refuses its end users). Only the run's root workflow's applies.* |
 | `carry` | map[string]string | No | - |
 | `carry_version` | string | No | - |
+| `memory` | WorkflowMemory | No | - |
 
 ## Edge
 

@@ -22,7 +22,7 @@ func TestValidNamespace(t *testing.T) {
 
 func TestBuiltinNamespaces(t *testing.T) {
 	seen := map[string]bool{}
-	for _, b := range memory.BuiltinNamespaces {
+	for _, b := range memory.BuiltinNamespaces() {
 		require.True(t, memory.ValidNamespace(b.Name), b.Name)
 		require.False(t, seen[b.Name], "named twice: %s", b.Name)
 		require.NotEmpty(t, b.DisplayName)
@@ -32,7 +32,7 @@ func TestBuiltinNamespaces(t *testing.T) {
 		require.True(t, memory.IsBuiltinNamespace(n), n)
 	}
 	require.False(t, memory.IsBuiltinNamespace("my-workflow"))
-	require.Equal(t, memory.NamespaceGeneral, memory.BuiltinNamespaces[0].Name, "General is listed first")
+	require.Equal(t, memory.NamespaceGeneral, memory.BuiltinNamespaces()[0].Name, "General is listed first")
 }
 
 func TestResolvePolicy(t *testing.T) {

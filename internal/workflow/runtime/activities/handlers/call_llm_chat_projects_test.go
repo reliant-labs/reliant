@@ -102,7 +102,7 @@ func TestCallLLM_ChatProjectsShapeTheToolsAndPromptOnlyWithMoreThanOne(t *testin
 
 	apiDir := t.TempDir()
 	api := &db.Project{ID: uuid.NewString(), UserID: user, Name: "api", Path: apiDir}
-	require.NoError(t, h.Repo().CreateProject(ctx, api))
+	require.NoError(t, rowreads.Of(h.Repo()).CreateProject(ctx, api))
 	installTestCheckout(t, h.Repo(), api.ID, user, apiDir)
 	machine := testMachine
 	require.NoError(t, store.AttachChatProject(ctx, h.Repo().ORM(), &core.ChatProject{ChatID: chat.ID, ProjectID: api.ID, DaemonID: &machine, CreatedAt: time.Now()}))

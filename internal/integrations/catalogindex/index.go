@@ -133,8 +133,11 @@ func Build(ms []*reliantv1.IntegrationManifest) (*Index, error) {
 		newest[m.GetId()] = max(newest[m.GetId()], m.GetVersion())
 	}
 	for _, m := range ms {
-		authKinds := make([]string, 0, len(m.GetConnection().GetAuth()))
-		for _, a := range m.GetConnection().GetAuth() {
+		// The ways to connect: a scoped delegated method serves only the
+		// actions it covers (manifest.DelegatedServes), so it is not one.
+		connect := manifest.ConnectMethods(m.GetConnection())
+		authKinds := make([]string, 0, len(connect))
+		for _, a := range connect {
 			authKinds = append(authKinds, manifest.AuthKind(a))
 		}
 		in, ok := idx.integrations[m.GetId()]

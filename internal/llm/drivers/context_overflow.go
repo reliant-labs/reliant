@@ -9,6 +9,7 @@ import (
 	"google.golang.org/genai"
 
 	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
+	openaidriver "github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 )
 
 // markContextOverflow marks err as drivererrors.ErrContextOverflow when it is
@@ -42,6 +43,9 @@ func providerFailureOf(err error) drivererrors.ProviderFailure {
 	case errors.As(err, &oai):
 		f.Status = oai.StatusCode
 		f.Codes = []string{oai.Code, oai.Type}
+		// openai-go's own text is the bare status; the provider's wording
+		// is in the body.
+		f.Message = openaidriver.WithAPIErrorDetail(err).Error()
 	case errors.As(err, &gen):
 		f.Status = gen.Code
 		f.Codes = []string{gen.Status}

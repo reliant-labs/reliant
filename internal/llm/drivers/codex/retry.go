@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openai/openai-go/v3"
+	openaidriver "github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 	"github.com/reliant-labs/reliant/internal/llm/ratelimit"
 )
 
@@ -33,7 +34,7 @@ func (c *CodexClient) retryer() ratelimit.Retryer {
 // retrying cannot help and there is no reset to wait for.
 // Verified: codex-rs codex-api/src/api_bridge.rs map_api_error (HTTP 429 arm).
 func codexFailure(err error) ratelimit.Failure {
-	f := ratelimit.Failure{Err: err}
+	f := ratelimit.Failure{Err: openaidriver.WithAPIErrorDetail(err)}
 	var apiErr *openai.Error
 	if !errors.As(err, &apiErr) {
 		return f

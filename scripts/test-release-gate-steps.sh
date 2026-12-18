@@ -53,9 +53,23 @@ cp "$SRC/release-gate.sh" "$R/scripts/"
 # The gate's forge resolver: no machine slots; `lint` logged, the Go lint
 # (--skip-frontends) exiting RG_TEST_GOLINT_RC and the static-export one
 # RG_TEST_WEBLINT_RC.
+#
+# Recorded (FORGE_TESTS unset): `test begin` makes a run, `test capture
+# --help` offers --format none, and `test capture ... -- <cmd>` runs <cmd>
+# in a new process, as forge does (record_step's _step re-entry), logging
+# `capture <lane>`.
 cat >"$R/scripts/forge.sh" <<'EOF'
 #!/usr/bin/env bash
 [ "$1" != --machine ] || exit 1
+case "$1 ${2:-} ${3:-}" in
+  "test begin "*) d="$PWD/.forge/tests/runs/R"; mkdir -p "$d"; echo "$d"; exit 0 ;;
+  "test capture --help") echo "      --format string   none: a lane with no test results"; exit 0 ;;
+  "test capture "*)
+    shift 2; lane=""
+    while [ "$1" != -- ]; do [ "$1" != --lane ] || { lane=$2; shift; }; shift; done; shift
+    echo "capture $lane" >>"$RG_TEST_LOG"
+    FORGE_TEST_LANE=$lane exec "$@" ;;
+esac
 echo "forge $*" >>"$RG_TEST_LOG"
 case " $* " in
   *" --skip-frontends "*) exit "${RG_TEST_GOLINT_RC:-0}" ;;
@@ -63,6 +77,8 @@ case " $* " in
 esac
 EOF
 chmod +x "$R/scripts/forge.sh"
+# none_run's lane claim.
+cp "$SRC/test-capture.sh" "$R/scripts/"
 echo "forge_version: v0.0.0-test" >"$R/forge.yaml"
 for d in frontends/web electron tools/protoc-gen-es; do
   mkdir -p "$R/$d"; echo '{"name": "x"}' >"$R/$d/package.json"; echo "lockfileVersion: '9.0'" >"$R/$d/pnpm-lock.yaml"
@@ -110,6 +126,21 @@ check "after two failed installs, every frontend was tried" "$(gate npm3 generat
 check "and each step names the install it needs" "$(result npm3 generate)|$(result npm3 test-electron)" "PASS|UNJUDGED: npm install of electron failed"
 check "the UNJUDGED step's line names its log, as control-plane's rc.sh reads it" \
   "$(grep -cE '^release-gate: webbuild UNJUDGED \(rc 3; /[^)]+/webbuild\.log\)' "$T/npm.out")" 1
+
+echo "-- recorded: each none lane re-enters the script (_step) and still sees the run's log directory"
+# main red #2005: the re-entry had no \$L, so generate, webbuild and
+# test-electron died "L: unbound variable" in 0s.
+check "green, recorded: every step passes" "$(gate rec npm,generate,webbuild,test-electron FORGE_TESTS=)" 0
+check "the steps ran as recorded lanes" "$(grep -c '^capture ' "$T/rec.log")" 4
+check "generate, webbuild and test-electron ran their tasks" \
+  "$(ran rec 'task generate:check')$(ran rec 'task build:web:verify')$(ran rec 'task test:electron')" 111
+check "recorded, a failed install still makes webbuild UNJUDGED (the marker crosses the re-entry)" \
+  "$(gate recnpm npm,webbuild,test-electron FORGE_TESTS= RG_TEST_PNPM_FAIL=frontends/web)|$(result recnpm webbuild)|$(result recnpm test-electron)" \
+  "1|UNJUDGED: npm install of frontends/web failed|PASS"
+check "_step without the log directory refuses, naming it" \
+  "$(cd "$R" && env -u RG_STEP_LOGS bash scripts/release-gate.sh _step generate 2>&1 >/dev/null; echo "rc=$?")" \
+  "release-gate: _step generate: RG_STEP_LOGS names no log directory (record_step passes the run's \$L)
+rc=2"
 
 echo "-- test-go: a pinned forge that does not build says no test ran"
 check "test-go fails the run" "$(gate testgo test-go)" 1

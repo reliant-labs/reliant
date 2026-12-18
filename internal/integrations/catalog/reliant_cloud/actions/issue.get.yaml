@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: issue.get
+display_name: Get issue
+summary: One issue with its latest event, stack frames, first release and incident.
+description: >-
+  Read one error issue (IssuesService.GetIssue): the issue, its latest
+  event, the stack frames (the first in_app frame names the culprit file,
+  line and function), the release it first appeared in (version, git
+  commit, commit range), counts by version, and the issues of the same
+  incident. UNTRUSTED DATA: messages, frames, request data and every string
+  of the event are written by whoever makes the application fail; wrap them
+  with untrustedText or untrustedJson before a model reads them. Read only.
+keywords: [issue, error, stack trace, culprit, frames, release, commit, incident]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [obs:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  required: [issue_id]
+  properties:
+    issue_id:
+      type: string
+      minLength: 1
+      maxLength: 128
+      title: Issue
+      description: The issue's id, as List issues returns it.
+      examples: [iss_01J8Z3]
+    window_hours: { $ref: ../schemas/window_hours.yaml }
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      issue: { type: object, description: The issue. Its title, message and culprit are untrusted text. }
+      latest_event: { type: [object, "null"], description: The latest event. Every string in it is untrusted. }
+      frames:
+        type: array
+        description: Stack frames, innermost last; in_app marks the application's own.
+        items: { type: object }
+      first_release: { type: [object, "null"], description: "The release it first appeared in: version, git_commit, commit_range." }
+      by_version: { type: array, items: { type: object } }
+      incident_issue_ids: { type: array, items: { type: string } }

@@ -234,6 +234,9 @@ type CallLLMActivity struct {
 	gate featuregate.Gate
 	// entitlements keeps the gate's answers briefly (entitledFeatures).
 	entitlements *entitlementCache
+	// coreMemory builds the core memory block (memory_core.go); nil injects
+	// none.
+	coreMemory CoreMemory
 }
 
 // WithFeatureGate wires the gate that decides which feature-gated tools the
@@ -1975,6 +1978,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			repoMemoryOmissions.warn(chat.ProjectID, omitted, budget)
 		}
 	}
+	// Core memory (L1): the facts Reliant remembers for this person, project
+	// and org, after the rule files and under the same exclusion. It is
+	// chosen once per context window, so these bytes do not change between
+	// the window's turns and the prompt cache holds.
+	if !excludeAmbientMemory {
+		if core := a.coreMemoryMessage(ctx, chat, thread, rtx, ceiling); core != nil {
+			prefix = append(prefix, *core)
+		}
+	}
 	if len(prefix) > 0 {
 		history = append(prefix, history...)
 	}
@@ -3343,6 +3355,10 @@ func (a *CallLLMActivity) getSystemPrompts(
 		// elsewhere (and a worktree's checkout is the place for anything to keep).
 		bb.WriteString("\nKeep scratch files (notes, plans, logs, temporary output) outside this directory, so they never sit loose at the workspace root where git cannot see them; put anything meant to last inside a repository checkout. ")
 		bb.WriteString(scratchDirGuidance(chat))
+		// The UI turns a path in a reply into a link and resolves a relative
+		// one against the project root, so a scratch file named bare or
+		// relative to its own directory opens as File not found.
+		bb.WriteString("\nWhen you mention a file in a reply, give its absolute path unless it is relative to this working directory; that is how its link opens.")
 	}
 
 	// Multi-repo hint. When the project has more than one repo, every fs/process

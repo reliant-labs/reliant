@@ -38,6 +38,7 @@ vi.mock("@/components/forge-ui/link", () => ({
       {children}
     </a>
   ),
+  LinkDropsSearch: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock("../../../Layout/shellScopeNav", () => ({ navigateWithShellScope: vi.fn() }));
 vi.mock("../../../Layout/sidebar/shellProject", () => ({
@@ -307,7 +308,7 @@ describe("Tests › Coverage across apps", () => {
   it("shows coverage per language as the server summed it, then the lowest-covered packages across the apps", async () => {
     const { fixture, coverage } = blendFixture();
     renderBlended(fixture, TestsBlendedCoveragePage, { kind: "tests-coverage" });
-    const total = await screen.findByTestId("tests-coverage-blended-total-go-statement");
+    const total = await screen.findByTestId("tests-coverage-blended-totals-go-statement");
     expect(total).toHaveTextContent("Go · statements");
     expect(total).toHaveTextContent("82.7%");
     expect(total).toHaveTextContent("910 / 1,100 covered");

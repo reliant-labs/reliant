@@ -12,6 +12,7 @@
  */
 
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { Transport } from "@connectrpc/connect";
 import {
   ActivityActorKind,
@@ -22,7 +23,7 @@ import {
 } from "@/gen/controlplane/services/activity/v1/activity_pb";
 
 import { getControlPlaneClient } from "../client";
-import { msOf } from "./api";
+import { msOf, wireTimeRange, type RelativeTimeWindow } from "./api";
 import type { DeliveryScope } from "./deliveryTypes";
 
 export type ActivityActorKindName = "user" | "machine" | "system" | "unknown";
@@ -49,10 +50,30 @@ export interface ActivityList {
   nextPageToken: string;
 }
 
-export interface ListActivityRequest extends DeliveryScope {
+/**
+ * The feed's window: relative to the server's clock (a preset: "the last 7
+ * days" whenever it is read), or absolute bounds, either of which may be open.
+ */
+export type ActivityWindow = RelativeTimeWindow | { startMs?: number; endMs?: number };
+
+/**
+ * ListActivity's filters, AND-combined, each an exact match (the server's
+ * rule); unset does not filter. `targetId` is one object of `targetKind` (an
+ * object's History, or a target clicked in the feed).
+ */
+export interface ActivityFilters {
+  actorId?: string;
+  actorKind?: Exclude<ActivityActorKindName, "unknown">;
+  verb?: string;
   targetKind?: string;
   targetId?: string;
-  verb?: string;
+  /** A channel: "console", "cli", "ci", "api", "reliant". */
+  via?: string;
+  /** Unset: all time. */
+  window?: ActivityWindow;
+}
+
+export interface ListActivityRequest extends DeliveryScope, ActivityFilters {
   pageSize?: number;
   pageToken?: string;
 }
@@ -63,6 +84,21 @@ const KIND_OF: Record<ActivityActorKind, ActivityActorKindName> = {
   [ActivityActorKind.MACHINE]: "machine",
   [ActivityActorKind.SYSTEM]: "system",
 };
+
+const WIRE_KIND: Record<NonNullable<ActivityFilters["actorKind"]>, ActivityActorKind> = {
+  user: ActivityActorKind.USER,
+  machine: ActivityActorKind.MACHINE,
+  system: ActivityActorKind.SYSTEM,
+};
+
+/** ActivityTimeRange: `relative` for a preset, else whichever absolute bounds are set. */
+function wireActivityRange(window: ActivityWindow) {
+  if ("lastMs" in window) return wireTimeRange(window);
+  return {
+    start: window.startMs !== undefined ? timestampFromMs(window.startMs) : undefined,
+    end: window.endMs !== undefined ? timestampFromMs(window.endMs) : undefined,
+  };
+}
 
 export function mapActivityEvent(e: WireEvent): ActivityEvent {
   return {
@@ -79,13 +115,20 @@ export function mapActivityEvent(e: WireEvent): ActivityEvent {
   };
 }
 
-/** ListActivity for one page of the scope's activity. No time range: the feed is the newest first, a page at a time. */
+/**
+ * ListActivity for one page of the scope's activity, newest first, narrowed
+ * by the filters. A page token carries no filter: every page is asked with
+ * the same filters, so paging never widens the view.
+ */
 export function activityRequest(req: ListActivityRequest): MessageInitShape<typeof ListActivityRequestSchema> {
   return {
-    scope: { orgId: req.orgId, projectId: req.projectId || undefined, envIds: req.envIds },
+    scope: { orgId: req.orgId, projectId: req.projectId || undefined, envIds: req.envIds, timeRange: req.window ? wireActivityRange(req.window) : undefined },
+    actorId: req.actorId || undefined,
+    actorKind: req.actorKind ? WIRE_KIND[req.actorKind] : undefined,
     targetKind: req.targetKind || undefined,
     targetId: req.targetId || undefined,
     verb: req.verb || undefined,
+    via: req.via || undefined,
     pageSize: req.pageSize ?? 0,
     pageToken: req.pageToken ?? "",
   };

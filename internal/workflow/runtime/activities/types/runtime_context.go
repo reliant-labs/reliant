@@ -25,6 +25,11 @@ type RuntimeContext struct {
 	SessionID  string `json:"session_id,omitempty"`
 	// Excludes automatic saved memory only; never grants or revokes tools.
 	ExcludeAmbientMemory bool `json:"exclude_ambient_memory,omitempty"`
+	// MemoryPolicy is the run's memory namespaces (runtime.MemoryPolicy), for
+	// the core memory block and the thread's recorded policy. Nil (a router
+	// call, an older workflow) records nothing and reads the thread's
+	// recorded policy, else general.
+	MemoryPolicy *RunMemoryPolicy `json:"memory_policy,omitempty"`
 
 	// AssistantMessageID is the pre-allocated id for the assistant message a
 	// call_llm activity will stream (delta identity protocol). Minted by the
@@ -372,4 +377,13 @@ type SpawnConfig struct {
 	// 0 for a root agent, 1 for a sub-agent. The tool's description tells
 	// the agent whether the sub-agents it starts may spawn their own.
 	SpawnerDepth int `json:"spawner_depth,omitempty"`
+}
+
+// RunMemoryPolicy is a run's resolved memory policy (MEMORY_DESIGN.md §3.6):
+// the namespaces its memory reads in priority order, the one it writes, and
+// where that came from (preset, workflow, inherited or default).
+type RunMemoryPolicy struct {
+	Read  []string `json:"read,omitempty"`
+	Write string   `json:"write,omitempty"`
+	From  string   `json:"from,omitempty"`
 }

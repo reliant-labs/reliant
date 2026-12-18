@@ -1,0 +1,5 @@
+type: string
+maxLength: 512
+title: Page token
+description: The next_page_token of the previous page, to read the page after it.
+examples: ["eyJvIjo1MH0"]

@@ -235,8 +235,8 @@ func parseFileMemory(f ImportFile) (fileFact, bool) {
 	if subject == "" {
 		subject = strings.TrimSuffix(name, path.Ext(name))
 	}
-	out.subject = clip(subject, MaxSubjectLen)
-	out.body = clip(trimmed(body), MaxBodyLen)
+	out.subject = clipImportedText(subject, MaxSubjectLen)
+	out.body = clipImportedText(trimmed(body), MaxBodyLen)
 	if out.body == "" {
 		out.body = out.subject
 	}
@@ -268,8 +268,8 @@ func splitFrontmatter(content string) (front, body string, ok bool) {
 // oneLine collapses whitespace runs, newlines included, to one space.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// clip cuts s to at most n bytes on a rune boundary.
-func clip(s string, n int) string {
+// clipImportedText cuts s to at most n bytes on a rune boundary.
+func clipImportedText(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}

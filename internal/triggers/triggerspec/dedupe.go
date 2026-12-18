@@ -7,18 +7,23 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// A webhook trigger may declare a dedupe_key: a template over `trigger` that
-// names the real-world event a delivery is about. Senders with no idempotency
-// header (Alertmanager re-sends a group on every repeat_interval) need it,
-// because the default key, the body's hash within a one-minute bucket, treats
-// the same alert re-sent ten minutes later as a new event.
+// A webhook or integration trigger may declare a dedupe_key: a template over
+// `trigger` that names the real-world event a delivery is about. Senders with
+// no idempotency header (Alertmanager re-sends a group on every
+// repeat_interval) need it, because the default key, the body's hash within a
+// one-minute bucket, treats the same alert re-sent ten minutes later as a new
+// event; so does a provider that reports one thing as several events (an
+// issue's every transition, when one run per issue is wanted).
 //
 //	dedupe_key: "{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}"
 //	dedupe_window: 4h
 //
-// Deliveries whose keys render the same within one window are one event.
+// Deliveries whose keys render the same within one window are one event: the
+// first runs, and each repeat is recorded skipped ("deduplicated: ...").
 
 const (
 	// DefaultDedupeWindow holds a dedupe_key that names no window.
@@ -32,6 +37,14 @@ const (
 	// maxRenderedKey bounds a rendered key before it is hashed.
 	maxRenderedKey = 4096
 )
+
+// DedupeKeyApplies reports whether a trigger of kind k may declare a
+// dedupe_key: the sources whose deliveries can repeat one real-world event.
+// A schedule, a workflow event and a due record are keyed by what fired them
+// (a fire time, a run, a record and its due time), which is the event itself.
+func DedupeKeyApplies(k core.TriggerKind) bool {
+	return k == core.TriggerKindWebhook || k == core.TriggerKindIntegration
+}
 
 // DedupeError reports a dedupe_key or dedupe_window that cannot run.
 type DedupeError struct{ Reason string }

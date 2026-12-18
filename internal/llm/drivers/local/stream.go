@@ -311,7 +311,7 @@ func (c *LocalClient) StreamResponse(ctx context.Context, prompts []string, mess
 
 		// A failure once the stream is open is not retried here: its events
 		// already reached the consumer. CallLLM's own retry owns it.
-		if err := stream.Err(); err != nil && !errors.Is(err, io.EOF) {
+		if err := openaidriver.WithAPIErrorDetail(stream.Err()); err != nil && !errors.Is(err, io.EOF) {
 			send(llm.DriverEvent{Type: llm.EventError, Error: c.wrapRequestError(err)})
 			return
 		}

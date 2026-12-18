@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Globe, Plus } from "lucide-react";
+import { ArrowDown, Check, Copy, ExternalLink, Globe, Plus } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Tag from "@/components/forge-ui/tag";
@@ -89,8 +89,21 @@ function UrlLine({ url, host, testId }: { url: string; host: string; testId: str
  * and on the right its release and the way to its domains. On a desktop that
  * is one line; on a phone the three groups wrap under one another.
  */
-function FrontendRow({ frontend, showEnv, domainsHref }: { frontend: Frontend; showEnv: boolean; domainsHref: string }) {
+function FrontendRow({
+  frontend,
+  showEnv,
+  domainsHref,
+  domainsAt,
+}: {
+  frontend: Frontend;
+  showEnv: boolean;
+  domainsHref: string;
+  domainsAt?: string;
+}) {
   const { domains } = frontend;
+  // The page lists the domains itself (the environment page's Domains
+  // section): the row counts them and links down there, never a second copy.
+  const listDomains = domains !== null && !domainsAt;
   return (
     <li
       className="flex min-h-[52px] flex-wrap items-center gap-x-6 gap-y-1.5 border-b border-border-subtle px-3 py-3 last:border-0"
@@ -136,7 +149,7 @@ function FrontendRow({ frontend, showEnv, domainsHref }: { frontend: Frontend; s
             No address yet. The platform allocates one on this site&apos;s first deploy, and it appears here.
           </p>
         )}
-        {domains !== null && (
+        {listDomains && (
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta" data-testid="frontend-domains">
             {/* The domain the headline opens is not repeated here. */}
             {domains.filter((domain) => domain.hostname !== frontend.host).map((domain) => (
@@ -164,7 +177,20 @@ function FrontendRow({ frontend, showEnv, domainsHref }: { frontend: Frontend; s
             {shortVersion(frontend.release)}
           </span>
         )}
-        {domains !== null && (
+        {domains !== null && domainsAt ? (
+          // None yet: the Domains section below is where one is added.
+          domains.length > 0 && (
+            <Button
+              variant="ghost"
+              size="xs"
+              rightIcon={<ArrowDown className="h-3 w-3" />}
+              onClick={() => document.getElementById(domainsAt)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              data-testid="frontend-domains-below"
+            >
+              {domains.length} {domains.length === 1 ? "domain" : "domains"}
+            </Button>
+          )
+        ) : domains !== null && (
           <Button
             href={domainsHref}
             variant="ghost"
@@ -184,17 +210,23 @@ export function FrontendList({
   frontends,
   showEnv = false,
   domainsHref,
+  domainsAt,
 }: {
   frontends: Frontend[];
   /** Name the environment on each row (when the list spans several). */
   showEnv?: boolean;
   /** Where the Domains screen is: "Add a domain" lands there. */
   domainsHref: string;
+  /**
+   * The element id of a list of these domains on the same page. Each row then
+   * counts its domains and links down to that list instead of repeating them.
+   */
+  domainsAt?: string;
 }) {
   return (
     <ul aria-label="Frontends" data-testid="frontend-list">
       {frontends.map((frontend) => (
-        <FrontendRow key={`${frontend.env}/${frontend.name}`} frontend={frontend} showEnv={showEnv} domainsHref={domainsHref} />
+        <FrontendRow key={`${frontend.env}/${frontend.name}`} frontend={frontend} showEnv={showEnv} domainsHref={domainsHref} domainsAt={domainsAt} />
       ))}
     </ul>
   );

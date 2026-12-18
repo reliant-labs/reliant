@@ -142,6 +142,15 @@ type MintedTokensDeps struct {
 	Name string
 	// TTL is the minted token's lifetime; 0 is DefaultMintTTL.
 	TTL time.Duration
+	// Scopes are the scopes each mint asks for; nil is MintScopes.
+	Scopes []fat.Scope
+	// CheckScopes validates the granted scopes before caching a token. nil
+	// preserves analytics' obs:read requirement (and accepts an empty list
+	// from older servers that do not report scopes). Errors must be fixed text.
+	CheckScopes func([]string) error
+	// Purpose names the reader in the warnings it logs; "" is
+	// "gtm analytics".
+	Purpose string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Log receives the causes the returned errors leave out; nil is
@@ -153,11 +162,14 @@ type MintedTokensDeps struct {
 // caller (user, org) and reuses it until two thirds of its life has passed.
 // Concurrent calls for the same (user, org) share one mint.
 type MintedTokens struct {
-	minter Minter
-	name   string
-	ttl    time.Duration
-	now    func() time.Time
-	log    *slog.Logger
+	minter      Minter
+	name        string
+	ttl         time.Duration
+	scopes      []fat.Scope
+	purpose     string
+	checkScopes func([]string) error
+	now         func() time.Time
+	log         *slog.Logger
 
 	flights singleflight.Group
 	mu      sync.Mutex
@@ -175,9 +187,24 @@ var (
 
 // NewMintedTokens is MintedTokens over d.
 func NewMintedTokens(d MintedTokensDeps) *MintedTokens {
-	m := &MintedTokens{minter: d.Minter, name: strings.TrimSpace(d.Name), ttl: d.TTL, now: d.Now, log: d.Log, cache: map[mintKey]mintEntry{}}
+	m := &MintedTokens{minter: d.Minter, name: strings.TrimSpace(d.Name), ttl: d.TTL, scopes: slices.Clone(d.Scopes),
+		purpose: strings.TrimSpace(d.Purpose), checkScopes: d.CheckScopes, now: d.Now, log: d.Log, cache: map[mintKey]mintEntry{}}
+	if m.checkScopes == nil {
+		m.checkScopes = func(scopes []string) error {
+			if len(scopes) > 0 && !slices.Contains(scopes, string(fat.ScopeObsRead)) {
+				return errCallerLacksObsRead
+			}
+			return nil
+		}
+	}
 	if m.name == "" {
 		m.name = DefaultMintName
+	}
+	if len(m.scopes) == 0 {
+		m.scopes = slices.Clone(MintScopes)
+	}
+	if m.purpose == "" {
+		m.purpose = "gtm analytics"
 	}
 	if m.ttl <= 0 {
 		m.ttl = DefaultMintTTL
@@ -259,27 +286,26 @@ func (m *MintedTokens) mint(ctx context.Context, key mintKey) (string, error) {
 		UserID:    key.user,
 		OrgID:     key.org,
 		Name:      m.name,
-		Scopes:    MintScopes,
+		Scopes:    m.scopes,
 		ExpiresAt: &expires,
 		Rotate:    true,
 	})
 	if err != nil {
-		m.log.WarnContext(ctx, "gtm analytics: minting the caller's analytics credential failed",
+		m.log.WarnContext(ctx, m.purpose+": minting the caller's credential failed",
 			"user_id", key.user, "org_id", key.org, "error", err)
 		return "", mintError(err)
 	}
 	tok := strings.TrimSpace(minted.Plaintext)
 	if tok == "" {
-		m.log.WarnContext(ctx, "gtm analytics: MintForUser returned no token", "user_id", key.user, "org_id", key.org)
+		m.log.WarnContext(ctx, m.purpose+": MintForUser returned no token", "user_id", key.user, "org_id", key.org)
 		return "", errMintFailed
 	}
-	// control-plane clips the scopes to the caller's grants and says which
-	// it kept (one that predates saying so lists none): without obs:read
-	// the token can read nothing.
-	if len(minted.Scopes) > 0 && !slices.Contains(minted.Scopes, string(fat.ScopeObsRead)) {
-		m.log.WarnContext(ctx, "gtm analytics: the caller does not hold obs:read in the org",
+	// Validate the scopes control-plane kept after clipping to the caller's
+	// grants, using this reader's requirements rather than another's.
+	if err := m.checkScopes(minted.Scopes); err != nil {
+		m.log.WarnContext(ctx, m.purpose+": the caller lacks the required scopes in the org",
 			"user_id", key.user, "org_id", key.org, "scopes", minted.Scopes)
-		return "", errCallerLacksObsRead
+		return "", err
 	}
 	if minted.ExpiresAt != nil && minted.ExpiresAt.Before(expires) {
 		expires = *minted.ExpiresAt

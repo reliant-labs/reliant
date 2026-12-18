@@ -2,16 +2,17 @@
 
 /**
  * An integration's logo, keyed off its manifest's `icon:` field
- * (IntegrationManifest.icon: "github", "slack", "gmail", "google", "google_calendar", "google_docs",
- * "google_drive", "google_sheets", "attio", "twilio", "globe").
+ * (IntegrationManifest.icon: "github", "slack", "gmail", "google", "google_calendar", "google_chat",
+ * "google_docs", "google_drive", "google_sheets", "google_slides", "google_tasks", "attio", "twilio", "globe").
  * One component everywhere an integration appears — the step palette, catalog
  * results, the action node and its config header, connections — so a new
  * integration gets its mark in one place.
  *
  * The marks are embedded path data, not a dependency or a CDN fetch:
  *
- *  - GitHub, Gmail, Google, Google Calendar, Google Docs, Google Drive, Google
- *    Sheets: Simple Icons v16.34.0 (https://simpleicons.org), CC0 1.0.
+ *  - GitHub, Gmail, Google, Google Calendar, Google Chat, Google Docs, Google
+ *    Drive, Google Sheets, Google Slides, Google Tasks: Simple Icons v16.34.0
+ *    (https://simpleicons.org), CC0 1.0.
  *  - Slack, Twilio: Simple Icons v11.15.0, CC0 1.0. Later Simple Icons releases
  *    no longer ship these two, so the path data is pinned to the last one that
  *    did.
@@ -22,8 +23,8 @@
  * trademarks, used here only to name the integration they belong to (GitHub:
  * https://github.com/logos, Slack: https://slack.com/brand-guidelines,
  * Twilio: https://www.twilio.com/company/brand, Attio: Attio's logo, Gmail,
- * Google and the Google Calendar, Docs, Drive and Sheets marks: Google's
- * product logos).
+ * Google and the Google Calendar, Chat, Docs, Drive, Sheets, Slides and Tasks
+ * marks: Google's product logos).
  *
  * Colour: each mark renders in its brand colour where that colour reads on
  * both the light and the dark card; GitHub's near-black (#181717) and Attio's
@@ -110,6 +111,33 @@ const MARKS: Record<string, Mark> = {
       },
     ],
   },
+  google_slides: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#FBBC04",
+        d: "M16.09 15.273H7.91v-4.637h8.18v4.637zm1.728-8.523h2.91v15.614c0 .904-.733 1.636-1.637 1.636H4.909a1.636 1.636 0 0 1-1.636-1.636V1.636C3.273.732 4.005 0 4.909 0h9.068v6.75h3.841zm-.363 2.523H6.545v7.363h10.91V9.273zm-2.728-5.979V6h6.001l-6-6v3.294z",
+      },
+    ],
+  },
+  google_tasks: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#2684FC",
+        d: "M11.383.617C5.097.617 0 5.714 0 12c0 6.286 5.097 11.383 11.383 11.383 6.286 0 11.38-5.097 11.38-11.383a11.34 11.34 0 0 0-.878-4.389l-3.203 3.203c.062.387.1.782.1 1.186a7.398 7.398 0 1 1-7.4-7.398c1.499 0 2.889.448 4.054 1.214l2.857-2.857a11.325 11.325 0 0 0-6.91-2.342zm9.674.756c-.292 0-.583.112-.805.334-2.97 2.965-5.934 5.934-8.9 8.902L9.596 8.854a1.139 1.139 0 0 0-1.61 0l-1.775 1.773a1.139 1.139 0 0 0 0 1.61l4.166 4.163a1.421 1.421 0 0 0 2.012 0L23.666 5.121a1.136 1.136 0 0 0 0-1.61l-1.805-1.804a1.136 1.136 0 0 0-.804-.334z",
+      },
+    ],
+  },
+  google_chat: {
+    kind: "brand",
+    paths: [
+      {
+        fill: "#34A853",
+        d: "M1.637 0C.733 0 0 .733 0 1.637v16.5c0 .904.733 1.636 1.637 1.636h3.955v3.323c0 .804.97 1.207 1.539.638l3.963-3.96h11.27c.903 0 1.636-.733 1.636-1.637V5.592L18.408 0Zm3.955 5.592h12.816v8.59H8.455l-2.863 2.863Z",
+      },
+    ],
+  },
   // theSVG draws Attio on a 32x28 grid; the viewBox pads it square.
   attio: {
     kind: "brand",
@@ -179,6 +207,9 @@ const ALIASES: Record<string, string> = {
   "google-sheets": "google_sheets",
   "google-drive": "google_drive",
   "google-docs": "google_docs",
+  "google-slides": "google_slides",
+  "google-tasks": "google_tasks",
+  "google-chat": "google_chat",
 };
 
 const FALLBACK: GlyphMark = { kind: "glyph", icon: Plug };

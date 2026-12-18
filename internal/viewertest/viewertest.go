@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/planningtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -112,7 +113,7 @@ func New(t *testing.T, repo *db.Repo) *Fixture {
 			t.Fatalf("viewertest: %s: %v", what, err)
 		}
 	}
-	must("project", repo.CreateProject(ctx, &db.Project{
+	must("project", rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: f.ProjectID, UserID: f.OwnerID, OrgID: &org, Name: "Shared", Path: "/home/owner/shared",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
