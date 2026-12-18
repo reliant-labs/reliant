@@ -97395,9 +97395,7 @@
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat_trace.Store",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

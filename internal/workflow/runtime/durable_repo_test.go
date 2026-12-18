@@ -11,6 +11,7 @@ import (
 type durableRepo struct {
 	*db.Repo
 	store.ToolCallExtStore
+	store.ToolCallResultExtStore
 	catalogpin.Service
 	rowreads.Workflows
 }
@@ -20,5 +21,5 @@ func withSpawnTree(repo *db.Repo) durableRepo {
 	if err != nil {
 		panic(err)
 	}
-	return durableRepo{Repo: repo, ToolCallExtStore: store.NewToolCallExtStore(repo.ORM()), Service: pins, Workflows: rowreads.WorkflowsOf(repo)}
+	return durableRepo{Repo: repo, ToolCallExtStore: store.NewToolCallExtStore(repo.ORM()), ToolCallResultExtStore: store.NewToolCallResultExtStore(repo.ORM()), Service: pins, Workflows: rowreads.WorkflowsOf(repo)}
 }

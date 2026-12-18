@@ -251,9 +251,6 @@ func TestToolCallResults_AcrossLayers(t *testing.T) {
 	if err != nil || len(grants) != 1 || grants[0].ThreadID != f.main || fmt.Sprint(grants[0].Tools) != "[shell view]" {
 		t.Fatalf("ListToolGrants = %+v, %v", grants, err)
 	}
-	if twin, err := f.env.Repo.ListToolGrants(ctx, f.chat); err != nil || len(twin) != 1 || fmt.Sprint(twin[0].Tools) != "[shell view]" {
-		t.Fatalf("Repo.ListToolGrants = %+v, %v", twin, err)
-	}
 }
 
 // spawnTree: the fixture's main thread is the root workflow; it spawned

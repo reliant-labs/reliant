@@ -43,7 +43,7 @@ func TestListToolGrants(t *testing.T) {
 	recordTestResult(t, repo, chatID, chatID, "tc-f", "load_tool", []string{"web_search"})
 	recordTestResult(t, repo, chatID, chatID, "tc-f", "load_tool", nil)
 
-	got, err := repo.ListToolGrants(ctx, chatID)
+	got, err := store.ListToolGrants(ctx, repo.ORM(), chatID)
 	if err != nil {
 		t.Fatalf("ListToolGrants: %v", err)
 	}

@@ -4,7 +4,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"fmt"
 
 	"github.com/google/uuid"
 
@@ -104,31 +103,6 @@ var ErrWorkflowDraftVersionConflict = workflowdrafts.ErrVersionConflict
 // WorkflowDraftsBySlug is one user's drafts of a set of slugs
 // (workflowdrafts.DraftsBySlug).
 type WorkflowDraftsBySlug = workflowdrafts.DraftsBySlug
-
-// ==================== Workflow Scenario Repository ====================
-
-func (r *Repo) CreateWorkflowScenario(ctx context.Context, scenario *WorkflowScenario) error {
-	if scenario == nil {
-		return fmt.Errorf("scenario cannot be nil")
-	}
-	return store.InsertWorkflowScenario(ctx, r.ORM(), scenario)
-}
-
-func (r *Repo) GetWorkflowScenario(ctx context.Context, id string) (*WorkflowScenario, error) {
-	return store.FindWorkflowScenario(ctx, r.ORM(), id)
-}
-
-func (r *Repo) ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*WorkflowScenario, error) {
-	return store.ListDraftWorkflowScenarios(ctx, r.ORM(), workflowDraftID)
-}
-
-func (r *Repo) UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error {
-	return store.RecordWorkflowScenarioResult(ctx, r.ORM(), id, status, result)
-}
-
-func (r *Repo) DeleteWorkflowScenario(ctx context.Context, id string) error {
-	return store.RemoveWorkflowScenario(ctx, r.ORM(), id)
-}
 
 // ==================== Helper Functions ====================
 

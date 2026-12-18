@@ -251,9 +251,10 @@ func TestCallLLM_ExcludeAmbientMemoryDurableRecovery(t *testing.T) {
 	resume := wfruntime.ResumeInputFromDurableState(ctx, struct {
 		*db.Repo
 		store.ToolCallExtStore
+		store.ToolCallResultExtStore
 		catalogpin.Service
 		rowreads.Workflows
-	}{h.Repo(), store.NewToolCallExtStore(h.Repo().ORM()), catalogpintest.New(t, h.Repo()), rowreads.WorkflowsOf(h.Repo())}, chat.ID, chat.ID)
+	}{h.Repo(), store.NewToolCallExtStore(h.Repo().ORM()), store.NewToolCallResultExtStore(h.Repo().ORM()), catalogpintest.New(t, h.Repo()), rowreads.WorkflowsOf(h.Repo())}, chat.ID, chat.ID)
 	require.NotNil(t, resume)
 	require.Empty(t, resume.AmbientMemoryExcluded)
 	require.NoError(t, h.ExecuteActivity(freshHandler().Execute, callLLMInput(chat.ID, chat.ID, "mock-model"), &out))

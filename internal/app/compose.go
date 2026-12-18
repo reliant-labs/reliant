@@ -2445,7 +2445,7 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	return chat_trace.New(chat_trace.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Store:  g.Database(),
+		Store:  store.NewLlmCallUsageExtStore(g.Database().ORM()),
 		Chats:  store.NewChatExtStore(g.Database().ORM()),
 		Spans:  ChatTraceSpans(g.ServerProcessConfig.GetControlPlane()),
 		Now:    nil, // optional — no provider

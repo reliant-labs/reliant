@@ -16,10 +16,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -321,7 +321,7 @@ func ActivationScope(ctx context.Context, repo OwnerSource, t *core.Trigger, dec
 	return triggerspec.Scope{Trigger: root, Activation: triggerspec.ActivationRoot(t.ID, OwnerOf(ctx, repo, t), params)}
 }
 
-var _ OwnerSource = (*db.Repo)(nil)
+var _ OwnerSource = rowreads.Reads{}
 
 // OwnerOf is who t's runs are for, as trigger.activation.owner. It is the one
 // place every trigger path (intake filter, origin filter, dedupe, fire,

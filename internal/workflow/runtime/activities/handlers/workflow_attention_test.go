@@ -93,7 +93,7 @@ func TestAttentionSuccessfulEscalationPersistsAtomically(t *testing.T) {
 			err := f.h.ExecuteActivity(NewWorkflowStatusActivity(deps).Execute, in, &out)
 			wf, getErr := store.LoadWorkflow(ctx, f.h.Repo().ORM(), chatID)
 			require.NoError(t, getErr)
-			incidents, listErr := f.h.Repo().ListAttentionIncidents(ctx, f.userID)
+			incidents, listErr := store.ListAttentionIncidents(ctx, f.h.Repo().ORM(), f.userID)
 			require.NoError(t, listErr)
 			if lost {
 				require.Error(t, err)
@@ -166,7 +166,7 @@ func TestAttentionPreservesFailedOutcomeWhileRepairOwnsIncident(t *testing.T) {
 	var status string
 	require.NoError(t, f.h.DB().QueryRowContext(ctx, `SELECT run_status FROM trigger_events WHERE chat_id=$1`, observer).Scan(&status))
 	require.Equal(t, core.TriggerRunFailed, status)
-	incidents, err := f.h.Repo().ListAttentionIncidents(ctx, f.userID)
+	incidents, err := store.ListAttentionIncidents(ctx, f.h.Repo().ORM(), f.userID)
 	require.NoError(t, err)
 	require.Len(t, incidents, 1)
 	require.Equal(t, "recovering", incidents[0].State)

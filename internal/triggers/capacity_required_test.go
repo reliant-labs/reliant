@@ -51,7 +51,7 @@ func TestRequiredRolesRejectTheBareFacade(t *testing.T) {
 	} {
 		require.False(t, role(facade), "*db.Repo must not satisfy %s on its own", name)
 	}
-	var _ OwnerSource = (*db.Repo)(nil)
+	var _ OwnerSource = Stores{}
 	var _ IntakeRepo = Stores{}
 	var _ PollRepo = Stores{}
 }

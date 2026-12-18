@@ -31,7 +31,7 @@ func attentionApply(t *testing.T, r *Repo, u core.AttentionUpdate) core.Attentio
 
 func attentionList(t *testing.T, r *Repo) []*core.AttentionIncident {
 	t.Helper()
-	items, err := r.ListAttentionIncidents(context.Background(), "test-user")
+	items, err := store.ListAttentionIncidents(context.Background(), r.ORM(), "test-user")
 	require.NoError(t, err)
 	return items
 }
@@ -210,7 +210,7 @@ func TestAttentionOwnershipAndKeyIsolation(t *testing.T) {
 	base.State = "resolved"
 	attentionApply(t, r, base)
 	require.Len(t, attentionList(t, r), 1, "unrelated key never resolves")
-	other, err := r.ListAttentionIncidents(ctx, "other-user")
+	other, err := store.ListAttentionIncidents(ctx, r.ORM(), "other-user")
 	require.NoError(t, err)
 	require.Empty(t, other)
 	// Existing chat with mismatched project owner is not a valid identity.
@@ -243,7 +243,7 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 	mine := attentionList(t, r)
 	require.Len(t, mine, 2)
 	require.NotEqual(t, mine[0].ProjectID, mine[1].ProjectID)
-	other, err := r.ListAttentionIncidents(ctx, "other-user")
+	other, err := store.ListAttentionIncidents(ctx, r.ORM(), "other-user")
 	require.NoError(t, err)
 	require.Len(t, other, 1)
 	require.Equal(t, "project-c", other[0].ProjectID)
@@ -251,7 +251,7 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 	mine = attentionList(t, r)
 	require.Len(t, mine, 1)
 	require.Equal(t, "project-b", mine[0].ProjectID)
-	other, err = r.ListAttentionIncidents(ctx, "other-user")
+	other, err = store.ListAttentionIncidents(ctx, r.ORM(), "other-user")
 	require.NoError(t, err)
 	require.Len(t, other, 1, "another tenant cannot be resolved by same-key success")
 }
