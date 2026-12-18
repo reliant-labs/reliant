@@ -42,7 +42,7 @@ require (
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
-	github.com/reliant-labs/forge v1.36.1-0.20261216235309-54d1f32a3a2c
+	github.com/reliant-labs/forge v1.37.1-0.20261218064836-08d6ad2206f8
 	github.com/reliant-labs/reliant/sdk/go v0.0.0-20261216162744-cc40a3ffe068
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/cobra v1.10.2
@@ -349,8 +349,8 @@ require (
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098 // indirect
 	k8s.io/streaming v0.37.4 // indirect
 	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab // indirect
-	kcl-lang.io/kcl-go v0.13.3 // indirect
-	kcl-lang.io/lib v0.13.3 // indirect
+	kcl-lang.io/kcl-go v0.13.4 // indirect
+	kcl-lang.io/lib v0.13.4 // indirect
 	oras.land/oras-go/v2 v2.7.1 // indirect
 	pluginrpc.com/pluginrpc v0.5.0 // indirect
 	sigs.k8s.io/controller-tools v0.23.0 // indirect

@@ -44,9 +44,9 @@ type CreateWorkflowWithThreadInput struct {
 	// Worktree is the name (or id) of an active worktree of the chat's project
 	// the new thread works in instead of the chat's own. Set by spawn only.
 	Worktree string `json:"worktree,omitempty"`
-	// WorktreeProject, in a group chat, names which of the chat's projects
+	// WorktreeProject, in a chat with several projects, names which of them
 	// Worktree is in (spawn's `project`). Empty looks in each of them, the
-	// primary first (resolveGroupThreadWorktree).
+	// primary first (resolveChatProjectsThreadWorktree).
 	WorktreeProject string `json:"worktree_project,omitempty"`
 }
 
@@ -84,8 +84,8 @@ type ProjectGetter interface {
 	GetProject(ctx context.Context, id string) (*db.Project, error)
 }
 
-// WithChatProjects lets a group chat's spawn name a worktree of any of the
-// chat's projects (resolveGroupThreadWorktree).
+// WithChatProjects lets the spawn of a chat with several projects name a
+// worktree of any of them (resolveChatProjectsThreadWorktree).
 func (a *CreateWorkflowWithThreadActivity) WithChatProjects(l ChatProjectLister, projects ProjectGetter) *CreateWorkflowWithThreadActivity {
 	a.chatProjects, a.projects = l, projects
 	return a

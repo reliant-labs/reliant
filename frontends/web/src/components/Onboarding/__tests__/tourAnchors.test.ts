@@ -73,7 +73,7 @@ const SHELL_NAV_ANCHORS = [
   "nav-overview",
   "nav-observability",
   "nav-analytics",
-  "nav-deployments",
+  "nav-services",
   "nav-tests",
   "nav-data",
   "nav-security",

@@ -696,9 +696,9 @@ func TestWorkflowStatus_StartedRevivesTerminalThread(t *testing.T) {
 	var output WorkflowStatusOutput
 	require.NoError(t, h.ExecuteActivity(activity.Execute, startedInput, &output))
 	completedAt := time.Now().UTC()
-	_, err := h.Repo().UpdateThreadStatus(ctx, chatID, db.ThreadStatusCompleted, &completedAt)
+	_, err := rowreads.StatusesOf(h.Repo()).UpdateThreadStatus(ctx, chatID, db.ThreadStatusCompleted, &completedAt)
 	require.NoError(t, err)
-	require.NoError(t, h.Repo().UpdateWorkflowStatus(ctx, chatID, db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(h.Repo()).UpdateWorkflowStatus(ctx, chatID, db.Completed()))
 
 	// Turn 2 starts on the SAME thread. Both halves must come back to life.
 	require.NoError(t, h.ExecuteActivity(activity.Execute, startedInput, &output))
@@ -746,11 +746,11 @@ func TestWorkflowStatus_StartedRevivesThreadWhenWorkflowAlreadyRunning(t *testin
 
 	var output WorkflowStatusOutput
 	require.NoError(t, h.ExecuteActivity(activity.Execute, startedInput, &output))
-	require.NoError(t, h.Repo().UpdateWorkflowStatus(ctx, chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(h.Repo()).UpdateWorkflowStatus(ctx, chatID, db.Active()))
 
 	// Only the THREAD is terminal; the workflow row stays running, so the
 	// early return is the path under test.
-	_, err := h.Repo().UpdateThreadStatus(ctx, chatID, db.ThreadStatusCompleted, nil)
+	_, err := rowreads.StatusesOf(h.Repo()).UpdateThreadStatus(ctx, chatID, db.ThreadStatusCompleted, nil)
 	require.NoError(t, err)
 
 	require.NoError(t, h.ExecuteActivity(activity.Execute, startedInput, &output))
@@ -785,7 +785,7 @@ func TestWorkflowStatus_TerminalStatusDoesNotReviveThread(t *testing.T) {
 		Status: "started", Thread: chatID,
 	}, &output))
 
-	_, err := h.Repo().UpdateThreadStatus(ctx, chatID, db.ThreadStatusCompleted, nil)
+	_, err := rowreads.StatusesOf(h.Repo()).UpdateThreadStatus(ctx, chatID, db.ThreadStatusCompleted, nil)
 	require.NoError(t, err)
 
 	require.NoError(t, h.ExecuteActivity(activity.Execute, WorkflowStatusInput{

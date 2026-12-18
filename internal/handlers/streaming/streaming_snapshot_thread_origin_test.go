@@ -128,7 +128,7 @@ func TestChatSnapshot_ThreadUpdateUsesThreadsTableLifecycle(t *testing.T) {
 	})
 	require.NoError(t, err)
 	completedAt := now.Add(time.Minute)
-	_, err = repo.UpdateThreadStatus(ctx, spawnThreadID, db.ThreadStatusCompleted, &completedAt)
+	_, err = rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, spawnThreadID, db.ThreadStatusCompleted, &completedAt)
 	require.NoError(t, err)
 
 	stale, err := json.Marshal(map[string]any{
