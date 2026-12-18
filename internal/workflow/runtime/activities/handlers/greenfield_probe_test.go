@@ -99,7 +99,7 @@ func newGreenfieldRun(t *testing.T, noMachine bool) *greenfieldRun {
 	}))
 	chatID := uuid.NewString()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, WorkflowName: &workflowName,
 		State: db.ChatStateIdle, NoMachine: noMachine, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

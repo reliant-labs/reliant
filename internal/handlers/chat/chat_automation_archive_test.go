@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
@@ -58,12 +59,12 @@ func TestListArchivedChats_LeavesOutAutomationRuns(t *testing.T) {
 
 	// A chat the person started and archived, in the same project.
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: "archived-by-person", UserID: "test-user", Title: "put away", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.UpdateChatState(ctx, "archived-by-person", db.ChatStateArchived, "user_archived"))
-	require.NoError(t, repo.UpdateChatState(ctx, run.chatID, db.ChatStateArchived, "automation_succeeded"))
+	require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, "archived-by-person", db.ChatStateArchived, "user_archived"))
+	require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, run.chatID, db.ChatStateArchived, "automation_succeeded"))
 
 	archived := archivedChatIDs(t, ctx, service)
 	assert.True(t, archived["archived-by-person"], "a chat the person archived is in the Archived tab")
@@ -80,7 +81,7 @@ func TestAdoptChat_UnarchivesAnArchivedAutomationRun(t *testing.T) {
 
 	ctx, run := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 	seedScheduledChat(t, ctx, repo, run.chatID)
-	require.NoError(t, repo.UpdateChatState(ctx, run.chatID, db.ChatStateArchived, "automation_succeeded"))
+	require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, run.chatID, db.ChatStateArchived, "automation_succeeded"))
 
 	resp, err := service.AdoptChat(ctx, connect.NewRequest(&reliantv1.AdoptChatRequest{ChatId: run.chatID}))
 	require.NoError(t, err)

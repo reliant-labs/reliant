@@ -48,3 +48,49 @@ func TestRepoAnswersTheChatReadsTheActivitiesName(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, excluded, "a latched policy is not changed by a later request")
 }
+
+// The chat writes the facade gave up are answered by the production wrapper
+// over the database: the plain row writes, and the announced ones, whose user
+// update lands with the flag they announce.
+func TestRepoAnswersTheChatWrites(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	seed := dbtest.SeedToolCall(t, ctx, repo, `{"command":"ls"}`)
+	r := WithRepo(repo)
+
+	require.EqualError(t, r.CreateChat(ctx, nil), "chat cannot be nil")
+	require.EqualError(t, r.DeleteChat(ctx, ""), "chat ID cannot be empty")
+
+	require.NoError(t, r.UpdateChatUnread(ctx, seed.ChatID, true, "approval_required"))
+	chat, err := r.GetChat(ctx, seed.ChatID)
+	require.NoError(t, err)
+	require.True(t, chat.Unread)
+	updates, err := store.UserUpdatesSince(ctx, repo.ORM(), "test-user", 0, 100)
+	require.NoError(t, err)
+	var announced bool
+	for _, u := range updates {
+		if u.ChatID != nil && *u.ChatID == seed.ChatID && u.UpdateType == db.UserUpdateChatStateChange {
+			announced = true
+		}
+	}
+	require.True(t, announced, "the unread flag is announced to the user's stream")
+
+	require.NoError(t, r.UpdateChatState(ctx, seed.ChatID, db.ChatStateArchived, "test"))
+	chat, err = r.GetChat(ctx, seed.ChatID)
+	require.NoError(t, err)
+	require.Equal(t, db.ChatStateArchived, chat.State)
+
+	require.NoError(t, r.RecordChatPersonTurn(ctx, seed.ChatID, "test-user"))
+	at, err := r.ChatPersonTurnAt(ctx, seed.ChatID)
+	require.NoError(t, err)
+	require.NotNil(t, at)
+
+	require.NoError(t, r.DeleteChat(ctx, seed.ChatID))
+	_, err = r.GetChat(ctx, seed.ChatID)
+	require.Error(t, err)
+
+	_, err = WithRepo(nil).SetChatAdopted(ctx, "c", "u", true)
+	require.ErrorIs(t, err, ErrNoDatabase)
+	require.ErrorIs(t, Reads{}.CreateChat(ctx, &db.Chat{}), ErrNoDatabase)
+}

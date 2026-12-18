@@ -34,7 +34,7 @@ func createChatWithMessages(t *testing.T, repo *db.Repo, n int) (ctx context.Con
 	threadID := chatID // main thread ID == chat ID when workflow_id is unset, matching MainThreadID()'s fallback in ListMessages
 	cwID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "scrollback", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -130,7 +130,7 @@ func TestListMessages_Bounded_MainThreadWithSiblings(t *testing.T) {
 	nodeThreadID := uuid.New().String()
 	nodeCWID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "siblings", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -208,7 +208,7 @@ func siblingChat(t *testing.T, repo *db.Repo) (ctx context.Context, chatID strin
 	chatID = uuid.New().String()
 	mainThreadID, mainCWID := chatID, uuid.New().String()
 	nodeThreadID, nodeCWID := uuid.New().String(), uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "siblings", ProjectID: "test-project", UserID: "test-user", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "siblings", ProjectID: "test-project", UserID: "test-user", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: mainCWID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})

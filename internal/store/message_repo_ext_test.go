@@ -38,7 +38,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 	env := storetest.New(t)
 	ctx := context.Background()
 	f := &msgFixture{env: env, chat: chatID, main: chatID, node: chatID + "-node", spawn: chatID + "-spawn"}
-	if err := env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: chatID, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {
@@ -383,7 +383,7 @@ func TestSeedSeqCounterForFork_ClearsInheritedForkHistory(t *testing.T) {
 	ctx := context.Background()
 	f.seedTranscript(t)
 	branch := "chat-msg-fork-branch"
-	if err := f.env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(f.env.Repo).CreateChat(ctx, &db.Chat{
 		ID: branch, Title: branch, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {

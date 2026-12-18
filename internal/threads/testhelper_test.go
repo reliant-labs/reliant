@@ -66,7 +66,7 @@ func (h *testHelper) createChat(id string) string {
 		ProjectID: h.projectID,
 		Title:     "Test Chat",
 	}
-	if err := h.repo.CreateChat(ctx, chat); err != nil {
+	if err := rowreads.Of(h.repo).CreateChat(ctx, chat); err != nil {
 		h.t.Fatalf("failed to create chat: %v", err)
 	}
 	return id

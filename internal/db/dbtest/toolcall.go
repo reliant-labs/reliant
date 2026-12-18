@@ -47,7 +47,7 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 	toolCallID := "toolu_" + uuid.New().String()
 	toolName := "bash"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID:         chatID,
 		Title:      "durable status",
 		ProjectID:  "test-project",

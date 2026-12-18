@@ -38,7 +38,7 @@ func TestValidateThreadOwnership_ValidOwnership(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -99,7 +99,7 @@ func TestValidateThreadOwnership_InvalidOwnership(t *testing.T) {
 	require.NoError(t, err)
 
 	chatA := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatA,
 		UserID:    "test-user",
 		Title:     "Chat A",
@@ -111,7 +111,7 @@ func TestValidateThreadOwnership_InvalidOwnership(t *testing.T) {
 	require.NoError(t, err)
 
 	chatB := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatB,
 		UserID:    "test-user",
 		Title:     "Chat B (branched)",
@@ -200,7 +200,7 @@ func TestValidateThreadOwnership_SubAgentThread(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := uuid.New().String()
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",

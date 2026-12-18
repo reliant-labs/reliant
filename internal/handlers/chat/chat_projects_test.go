@@ -246,7 +246,7 @@ func TestAttachProjectToChatRefusals(t *testing.T) {
 	t.Run("an archived chat", func(t *testing.T) {
 		forge := f.installed("forge-archived")
 		chatID := f.chat(f.primary, f.mainWT, &f.daemon)
-		require.NoError(t, f.repo.UpdateChatState(f.ctx, chatID, db.ChatStateArchived, "test"))
+		require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, chatID, db.ChatStateArchived, "test"))
 		_, err := f.service.AttachProjectToChat(f.ctx, connect.NewRequest(&reliantv1.AttachProjectToChatRequest{ChatId: chatID, ProjectId: forge}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	})

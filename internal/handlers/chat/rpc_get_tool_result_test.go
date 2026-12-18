@@ -37,7 +37,7 @@ func seedToolResult(t *testing.T, repo *db.Repo, userID, toolCallID, content str
 	now := time.Now().UTC()
 	f := toolResultFixture{chatID: uuid.New().String(), threadID: uuid.New().String(), cwID: uuid.New().String()}
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: f.chatID, Title: "tool result", ProjectID: "test-project", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -67,7 +67,7 @@ func orgChatFixture(t *testing.T, repo *db.Repo, org string) (context.Context, s
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := uuid.NewString()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, Title: "Floor", ProjectID: projectID, OrgID: orgID,
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, Title: "Floor", ProjectID: projectID, OrgID: orgID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, WorkflowName: &workflowName, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
 	require.NoError(t, err)

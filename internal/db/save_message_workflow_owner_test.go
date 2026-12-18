@@ -34,7 +34,7 @@ func TestSaveMessageToThread_UsesThreadsOwnWorkflow(t *testing.T) {
 	parentWorkflowID := chatID
 	spawnThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "handoff", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -79,7 +79,7 @@ func TestSaveMessageToThread_MainThreadKeepsCallerWorkflow(t *testing.T) {
 	chatID := uuid.New().String()
 	mainThreadID := chatID
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "main", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -113,7 +113,7 @@ func TestSaveMessageToThread_NoWorkflowRowKeepsCallerValue(t *testing.T) {
 	parentWorkflowID := chatID
 	freshThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "fresh", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

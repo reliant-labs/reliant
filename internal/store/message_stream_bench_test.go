@@ -30,7 +30,7 @@ func seedBenchChat(tb testing.TB, env *storetest.Env, chatID string) string {
 	tb.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if err := env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "p1 bench", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {

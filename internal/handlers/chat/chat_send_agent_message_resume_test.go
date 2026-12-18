@@ -137,7 +137,7 @@ func TestSendAgentMessage_StoppedSubAgentOfAnEndedRunStartsARunThatResumesIt(t *
 	require.NoError(t, err)
 	workflowName := "builtin://agent"
 	chat.WorkflowName = &workflowName
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	// The completed run's inputs as the chat's selection records them: its
 	// successor continues with them. The closed run itself refuses a query.

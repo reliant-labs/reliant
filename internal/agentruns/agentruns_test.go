@@ -399,7 +399,7 @@ func TestStartRunThroughTheRealLauncherRecordsLineageAndIsIdempotent(t *testing.
 
 	// The calling chat: the parent the new run's lineage should name.
 	parentID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: parentID, Title: "parent", ProjectID: projectID, UserID: owner,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

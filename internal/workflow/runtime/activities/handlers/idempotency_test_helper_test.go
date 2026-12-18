@@ -156,7 +156,7 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err := h.repo.CreateChat(ctx, chat)
+	err := rowreads.Of(h.repo).CreateChat(ctx, chat)
 	require.NoError(h.t, err)
 
 	// Create default thread with ID = chatID (standard pattern)
@@ -236,7 +236,7 @@ func (h *IdempotencyTestHelper) CreateTestWorktree(ctx context.Context, projectI
 	chat, err := store.GetChat(ctx, h.repo.ORM(), chatID)
 	require.NoError(h.t, err)
 	chat.WorktreeID = &worktreeID
-	err = h.repo.UpdateChat(ctx, chat)
+	err = rowreads.Of(h.repo).UpdateChat(ctx, chat)
 	require.NoError(h.t, err)
 
 	return worktree

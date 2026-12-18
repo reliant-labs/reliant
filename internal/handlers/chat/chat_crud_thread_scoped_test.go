@@ -48,7 +48,7 @@ func seedThreadScopedChat(t *testing.T, repo *db.Repo, ctx context.Context, main
 	spawnThreadID := uuid.New().String()
 	spawnCWID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "thread-scoped", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -19,7 +19,7 @@ func TestWithRepoServesTheThreadRows(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, Of(repo).CreateChat(ctx, &db.Chat{
 		ID: "c1", Title: "t", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

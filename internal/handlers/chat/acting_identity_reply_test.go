@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,7 +15,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -45,7 +45,7 @@ func TestContinueQueued_APersonsRunNeverInheritsTheBotIdentity(t *testing.T) {
 
 func setupQueued(t *testing.T, f continueFixture) error {
 	t.Helper()
-	_, err := f.repo.SetChatQueuedForMachine(f.ctx, f.chatID, true)
+	_, err := rowreads.WithRepo(f.repo).SetChatQueuedForMachine(f.ctx, f.chatID, true)
 	return err
 }
 

@@ -113,7 +113,7 @@ func TestMessageFlowIntegration(t *testing.T) {
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err = repo.CreateChat(ctx, chat)
+	err = rowreads.Of(repo).CreateChat(ctx, chat)
 	require.NoError(t, err)
 
 	// Create thread with context window (required for SaveMessageActivity)
@@ -621,7 +621,7 @@ func TestMessageFlowIntegration_ErrorHandling(t *testing.T) {
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err = repo.CreateChat(ctx, chat)
+	err = rowreads.Of(repo).CreateChat(ctx, chat)
 	require.NoError(t, err)
 
 	// Create thread with context window (required for SaveMessageActivity)

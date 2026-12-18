@@ -9,6 +9,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -27,7 +28,7 @@ func TestClaimUserActivation(t *testing.T) {
 
 	chat := func(id, owner string, origin core.ChatOrigin) *msgFixture {
 		t.Helper()
-		if err := env.Repo.CreateChat(ctx, &db.Chat{
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: owner, Origin: origin,
 			State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 		}); err != nil {

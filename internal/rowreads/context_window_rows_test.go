@@ -26,7 +26,7 @@ func TestContextWindowRows(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID, threadID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "windows", ProjectID: "test-project", UserID: "test-user",
+	require.NoError(t, rows.CreateChat(ctx, &db.Chat{ID: chatID, Title: "windows", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestCreateContextWindowJoinsTheCallersTransaction(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID, threadID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "rollback", ProjectID: "test-project", UserID: "test-user",
+	require.NoError(t, rows.CreateChat(ctx, &db.Chat{ID: chatID, Title: "rollback", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	_, err := Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)

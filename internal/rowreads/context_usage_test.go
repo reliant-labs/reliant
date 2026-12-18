@@ -35,7 +35,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 	parentCW := uuid.New().String()
 	model := "claude-sonnet-4"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID: chatID, Title: "usage", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now,
 	}))

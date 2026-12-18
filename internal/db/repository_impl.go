@@ -18,30 +18,6 @@ import (
 
 // ==================== Chats ====================
 
-func (r *Repo) CreateChat(ctx context.Context, chat *Chat) error {
-	if chat == nil {
-		return fmt.Errorf("chat cannot be nil")
-	}
-	return store.InsertChat(ctx, r.ORM(), chat)
-}
-
-func (r *Repo) UpdateChat(ctx context.Context, chat *Chat) error {
-	if chat == nil {
-		return fmt.Errorf("chat cannot be nil")
-	}
-	if chat.ID == "" {
-		return fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.SaveChat(ctx, r.ORM(), chat)
-}
-
-func (r *Repo) DeleteChat(ctx context.Context, id string) error {
-	if id == "" {
-		return fmt.Errorf("chat ID cannot be empty")
-	}
-	return store.RemoveChat(ctx, r.ORM(), id)
-}
-
 // ==================== Messages ====================
 
 // CreateMessage creates a message record in the database.

@@ -89,7 +89,7 @@ func TestModeResetUsesPresetAndFreshSendRemovesStoredOverride(t *testing.T) {
 	_, err = rowreads.Of(repo).CreatePreset(ctx, &db.Preset{ID: uuid.NewString(), UserID: "test-user", ProjectID: &chat.ProjectID, Name: "Plan default", Slug: "plan-default", Tag: "agent", Params: map[string]interface{}{"mode": "plan"}})
 	require.NoError(t, err)
 	chat.SelectedPresets = map[string]string{"default": "plan-default"}
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 	setSelection(t, ctx, repo, fx.chatID, map[string]any{"mode": "manual"})
 	_, err = service.SendMessage(ctx, sendContinue(fx.chatID, paramsOf(t, map[string]any{"mode": nil})))
 	require.NoError(t, err)

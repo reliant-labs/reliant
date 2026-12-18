@@ -43,7 +43,7 @@ func seedCancellableSpawn(
 	toolCallID = "toolu_" + uuid.New().String()[:8]
 	childWorkflowID = uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "cancel spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -178,7 +178,7 @@ func TestCancelToolCall_RegularToolTouchesNoWorkflow(t *testing.T) {
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 	chatWorkflowID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "regular tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

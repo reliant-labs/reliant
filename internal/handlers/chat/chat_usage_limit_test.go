@@ -56,7 +56,7 @@ func seedWaitingRun(t *testing.T, repo *db.Repo, ctx context.Context) (chatID st
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID = uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "limited", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now,
 	}))

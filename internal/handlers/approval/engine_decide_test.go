@@ -103,7 +103,7 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 	if endUser != "" {
 		chat.EndUserID = &endUser
 	}
-	require.NoError(t, f.repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(ctx, chat))
 	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "wf", Thread: "/", Status: db.Active()}))
 	if decider != nil {
 		src, err := db.RunWorkflowSource{

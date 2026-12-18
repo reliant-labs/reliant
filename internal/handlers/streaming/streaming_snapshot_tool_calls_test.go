@@ -100,7 +100,7 @@ func TestChatSnapshot_InWindowInheritedInFlightCallIsCancelledLikeItsBlock(t *te
 	chat, err := store.GetChat(ctx, repo.ORM(), fixture.ChatID)
 	require.NoError(t, err)
 	chat.WorkflowID = &fixture.ThreadID
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	// Executing in a thread other than the one being viewed: the block path
 	// reports CANCELLED to this viewer, and the synthesized update must agree.

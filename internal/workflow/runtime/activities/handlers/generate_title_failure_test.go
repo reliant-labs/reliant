@@ -73,7 +73,7 @@ func seedTitleChat(t *testing.T, repo *db.Repo) string {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -175,7 +175,7 @@ func TestGenerateTitle_AlreadyTitledChatSkipsLLM(t *testing.T) {
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	chat.Title = "Existing Title"
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	driver := &failingTitleDriver{err: errors.New("must not be called")}
 	activity := &GenerateTitleActivity{repo: tools.WithChats(repo), driverResolver: failingTitleResolver(driver)}

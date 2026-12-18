@@ -42,7 +42,7 @@ func newQuestionTree(t *testing.T) *questionTree {
 	now := time.Now()
 	// The root run's row id is the chat's workflow_id, as in production; the
 	// inbox reads the root run's state through it.
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "question tree", ProjectID: "test-project", UserID: "test-user",
 		State: 2, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -234,7 +234,7 @@ func (c *questionTree) foreignChat() *questionTree {
 	c.t.Helper()
 	chatID := "chat-foreign"
 	now := time.Now()
-	require.NoError(c.t, c.repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(c.t, rowreads.Of(c.repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, Title: "foreign", ProjectID: "test-project", UserID: "other-user",
 		State: 2, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

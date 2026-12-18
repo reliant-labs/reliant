@@ -53,7 +53,7 @@ func setupSendAgentMessageFixture(t *testing.T, repo *db.Repo, userID string) (c
 
 	chatID := uuid.NewString()
 	rootThreadID := chatID
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, Title: "Test Chat", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &rootThreadID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

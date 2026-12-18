@@ -47,7 +47,7 @@ func TestListChats_ProjectGroup(t *testing.T) {
 		n++
 		id := uuid.NewString()
 		at := base.Add(time.Duration(n) * time.Minute)
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: "chat", ProjectID: projectID, UserID: userID, ProjectGroupID: groupID,
 			State: db.ChatStateIdle, CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))

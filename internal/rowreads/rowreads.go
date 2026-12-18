@@ -20,8 +20,9 @@
 // the question by id (questions.go), the worktree rows with the checkout
 // teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
 // the machine registry: the daemons rows and their attachment leases,
-// writes included (daemons.go), and a project's row and checkouts,
-// writes included (projects.go).
+// writes included (daemons.go), a project's row and checkouts,
+// writes included (projects.go), and the chat row writes, the announced ones
+// over internal/chatwrite (chat_writes.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -94,6 +95,8 @@ type Reads struct {
 	visibility      store.VisibilityOverrideExtStore
 	itemDefaults    store.ItemDefaultExtStore
 	questions       store.QuestionExtStore
+	// chats serves the chat row's plain writes (chat_writes.go).
+	chats store.ChatExtStore
 	// threadActivity serves a chat's per-thread progress marker (threads.go).
 	threadActivity store.MessageExtStore
 }
@@ -112,7 +115,8 @@ func New(db orm.Context) Reads {
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
-		attachments: store.NewDaemonAttachmentExtStore(db), threadActivity: store.NewMessageExtStore(db),
+		attachments: store.NewDaemonAttachmentExtStore(db), chats: store.NewChatExtStore(db),
+		threadActivity: store.NewMessageExtStore(db),
 		projectDaemons: store.NewProjectDaemonExtStore(db), generalChat: store.NewGeneralChatExtStore(db), db: db}
 }
 
@@ -204,6 +208,9 @@ type Repo struct {
 	// Workflows are the workflow rows, their checkpoints and the workflow
 	// writes that announce a chat's activity (workflows.go).
 	Workflows
+	// ChatWrites are the chat writes that announce themselves to clients
+	// (chat_writes.go).
+	ChatWrites
 	// Statuses are the status writes of a run's workflow and thread rows
 	// (statuses.go).
 	Statuses
@@ -237,5 +244,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), ChatWrites: ChatWritesOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

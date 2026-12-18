@@ -59,7 +59,7 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 		require.NoError(t, err)
 	}
 	chat := h.CreateTestChat(ctx, "chat-"+uuid.NewString(), project.ID, userID)
-	_, err := repo.PinChatDaemonIfUnset(ctx, chat.ID, a)
+	_, err := rowreads.WithRepo(repo).PinChatDaemonIfUnset(ctx, chat.ID, a)
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
 

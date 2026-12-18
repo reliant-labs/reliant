@@ -34,7 +34,7 @@ func TestListSpawnChildren_CarriesWorkflowIDDistinctFromThreadForResumedSpawn(t 
 	parentThreadID := uuid.New().String()
 	childThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "resumed spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

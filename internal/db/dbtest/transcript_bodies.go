@@ -84,7 +84,7 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 	})
 	f.Result = strings.Repeat("edit applied; diff line\n", 2000)
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID: f.ChatID, Title: "transcript bodies", ProjectID: "test-project", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

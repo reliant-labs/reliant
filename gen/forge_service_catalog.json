@@ -100725,9 +100725,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

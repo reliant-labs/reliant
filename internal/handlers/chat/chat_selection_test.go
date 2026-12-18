@@ -228,7 +228,7 @@ func TestUpdateWorkflowParams_ThreadScopedCarriesNoPresetAndIsNotStored(t *testi
 	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
 	chat.SelectedPresets = map[string]string{"": "general"}
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 	before := setSelection(t, ctx, repo, fx.chatID, map[string]any{"model": map[string]any{"id": sonnetOnClaude}})
 
 	thread := fx.rootThreadID
@@ -395,7 +395,7 @@ func TestBranchChat_CopiesTheSelectionAndPresets(t *testing.T) {
 	source, err := store.GetChat(ctx, repo.ORM(), sourceChatID)
 	require.NoError(t, err)
 	source.SelectedPresets = map[string]string{"": "general"}
-	require.NoError(t, repo.UpdateChat(ctx, source))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, source))
 	policy := chatselection.ProviderPolicy{OnLimit: chatselection.OnLimitWait}
 	svc := chatselection.New(chatselection.Deps{Store: store.NewChatSelectionExtStore(repo.ORM())})
 	_, err = svc.Merge(ctx, sourceChatID, "test-user", "builtin://agent", map[string]any{

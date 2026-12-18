@@ -100,7 +100,7 @@ func TestMoveChatToProject_BothUnassignedIsCheckedToo(t *testing.T) {
 
 	_, err := f.repo.ORM().Bun().NewRaw(`UPDATE projects SET org_id = 'acme' WHERE id = ?`, from).Exec(f.ctx)
 	require.NoError(t, err)
-	moved, err := f.repo.MoveChatToProject(f.ctx, decided)
+	moved, err := rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, decided)
 	require.NoError(t, err)
 	assert.False(t, moved, "the source was stamped with an org the target does not have")
 	assert.Equal(t, from, f.row(chatID).ProjectID)
@@ -108,7 +108,7 @@ func TestMoveChatToProject_BothUnassignedIsCheckedToo(t *testing.T) {
 	// Stamped alike, the same decision moves it, and the chat takes the org.
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE projects SET org_id = 'acme' WHERE id = ?`, to).Exec(f.ctx)
 	require.NoError(t, err)
-	moved, err = f.repo.MoveChatToProject(f.ctx, decided)
+	moved, err = rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, decided)
 	require.NoError(t, err)
 	assert.True(t, moved)
 	row := f.row(chatID)
@@ -137,7 +137,7 @@ func TestMoveChatToProject_StampBetweenReadAndWriteWins(t *testing.T) {
 	}
 
 	// Undisturbed, the decision moves the chat and stamps its org.
-	moved, err := f.repo.MoveChatToProject(f.ctx, decided(undisturbed))
+	moved, err := rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, decided(undisturbed))
 	require.NoError(t, err)
 	assert.True(t, moved)
 	row := f.row(undisturbed)
@@ -150,7 +150,7 @@ func TestMoveChatToProject_StampBetweenReadAndWriteWins(t *testing.T) {
 	require.NoError(t, rowreads.Of(f.repo).AssignUnassignedOrg(f.ctx, moveUser, acme))
 	require.Equal(t, &acme, f.row(chatID).OrgID)
 
-	moved, err = f.repo.MoveChatToProject(f.ctx, decided(chatID))
+	moved, err = rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, decided(chatID))
 	require.NoError(t, err)
 	assert.False(t, moved, "the chat's org changed under the move")
 	assert.Equal(t, from, f.row(chatID).ProjectID)

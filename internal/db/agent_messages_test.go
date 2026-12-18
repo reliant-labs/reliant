@@ -25,7 +25,7 @@ func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (cha
 	parentThreadID = chatID // root thread id equals the chat id (see createTestRootThread)
 	childThreadID = uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "mailbox", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

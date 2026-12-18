@@ -272,7 +272,7 @@ func TestDeliverWaitResult_ResumeCannotGainIdentity(t *testing.T) {
 			f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 			w := f.resolvedWait(t, tc.recorded)
 			if tc.personTurn {
-				require.NoError(t, f.repo.RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+				require.NoError(t, rowreads.Of(f.repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
 			}
 
 			_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
@@ -390,7 +390,7 @@ func TestDeliverWaitResult_ArchivedChatCancelsTheWait(t *testing.T) {
 
 	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 	w := f.resolvedWait(t, botRun)
-	require.NoError(t, f.repo.UpdateChatState(f.ctx, f.chatID, db.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, f.chatID, db.ChatStateArchived, "test"))
 
 	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
 

@@ -51,7 +51,7 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	chatID = fmt.Sprintf("cost-chat-%d", now.UnixNano())
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "long", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -660,7 +660,7 @@ func branchAtLatestMessage(t *testing.T, repo *db.Repo, source *db.Chat, branchI
 	require.NoError(t, err)
 
 	branch := &db.Chat{ID: branchID, ProjectID: source.ProjectID, UserID: source.UserID}
-	require.NoError(t, repo.CreateChat(ctx, branch))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, branch))
 	sourceThread := source.ID
 	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: branch.ID, ChatID: branch.ID, ParentThreadID: &sourceThread,
