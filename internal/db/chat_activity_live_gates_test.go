@@ -39,7 +39,7 @@ func newLiveGateChat(t *testing.T, chatID string) *liveGateChat {
 	// The root run's row id is the chat's workflow_id, as in production; the
 	// inbox reads the root run's state through it.
 	now := time.Now()
-	if err := repo.CreateChat(context.Background(), &Chat{
+	if err := store.InsertChat(context.Background(), repo.ORM(), &Chat{
 		ID: chatID, Title: "gate chat", ProjectID: "test-project", UserID: "test-user",
 		State: 2, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {
@@ -54,7 +54,7 @@ func newLiveGateChat(t *testing.T, chatID string) *liveGateChat {
 func (c *liveGateChat) spawn(id string, status WorkflowStatus) {
 	c.t.Helper()
 	parent := c.chatID
-	if _, err := c.repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), c.repo.ORM(), &Thread{
 		ID: id, ChatID: c.chatID, ParentThreadID: &parent, Origin: ThreadOriginSpawn,
 		Status: ThreadStatusRunning, WorkflowID: &id, CreatedAt: time.Now(),
 	}); err != nil {

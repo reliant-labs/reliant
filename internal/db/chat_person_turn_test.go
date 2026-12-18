@@ -56,14 +56,14 @@ func TestChatPersonTurns(t *testing.T) {
 	at, err = store.ChatPersonTurnAt(ctx, repo.ORM(), bob)
 	require.NoError(t, err)
 	assert.Nil(t, at, "a turn in alice's chat says nothing of bob's")
-	require.NoError(t, repo.RecordChatPersonTurn(ctx, bob, "bob"))
+	require.NoError(t, store.RecordChatPersonTurn(ctx, repo.ORM(), bob, "bob", time.Now()))
 	var users []string
 	require.NoError(t, repo.ORM().Bun().NewSelect().Table("chat_person_turns").Column("user_id").
 		Where("chat_id IN (?, ?)", alice, bob).Order("user_id").Scan(ctx, &users))
 	assert.Equal(t, []string{"alice", "bob"}, users)
 
 	// A chat's row goes with it.
-	require.NoError(t, repo.DeleteChat(ctx, alice))
+	require.NoError(t, store.RemoveChat(ctx, repo.ORM(), alice))
 	assert.Zero(t, countRows(alice), "deleting the chat cascades")
 	assert.Equal(t, 1, countRows(bob))
 }

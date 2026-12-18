@@ -83,7 +83,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	threadAID := chatAID
 	cwAID := chatAID + ":" + threadAID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatAID,
 		UserID:     "test-user",
 		Title:      "Chat A",
@@ -136,7 +136,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 
 	// ---- Chat B: branched from Chat A at M2, using worktree W2 ----
 	chatBID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatBID,
 		UserID:     "test-user",
 		Title:      "Chat B",
@@ -233,7 +233,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Test Chat",
@@ -339,7 +339,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	chatID := uuid.NewString()
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Source Chat",
@@ -420,7 +420,7 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	sourceDaemonID := "daemon-b"
 	chatID := uuid.NewString()
 	threadID := chatID
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Source Chat", ProjectID: projectID,
 		WorktreeID: &mainWorktreeID, ActiveDaemonID: &sourceDaemonID, State: db.ChatStateIdle,
 		CreatedAt: now, UpdatedAt: now,
@@ -491,7 +491,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	spawnThreadID := uuid.NewString()
 	spawnCWID := chatID + ":" + spawnThreadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Multi-thread Chat",
@@ -517,7 +517,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	require.NoError(t, err)
 
 	// A second thread (e.g. a parallel spawned sub-agent) sharing the chat.
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:        spawnThreadID,
 		ChatID:    chatID,
 		CreatedAt: now,

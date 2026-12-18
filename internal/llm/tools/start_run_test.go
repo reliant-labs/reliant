@@ -85,7 +85,7 @@ func TestStartRun_InheritsTheCallersDaemon(t *testing.T) {
 	require.NoError(t, err)
 	daemon := "daemon-42"
 	chat.ActiveDaemonID = &daemon
-	require.NoError(t, repo.UpdateChat(context.Background(), chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(context.Background(), chat))
 	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), repo.ORM(), callerID, &daemon))
 
 	starter := &fakeRunStarter{}

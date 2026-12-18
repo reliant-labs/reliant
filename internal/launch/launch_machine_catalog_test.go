@@ -203,7 +203,7 @@ func (p fixedPinner) Pin(ctx context.Context, chat *db.Chat) {
 	if chat.ActiveDaemonID != nil && *chat.ActiveDaemonID != "" {
 		return
 	}
-	if stored, err := p.repo.PinChatDaemonIfUnset(ctx, chat.ID, p.id); err == nil && stored != "" {
+	if stored, err := rowreads.WithRepo(p.repo).PinChatDaemonIfUnset(ctx, chat.ID, p.id); err == nil && stored != "" {
 		chat.ActiveDaemonID = &stored
 	}
 }

@@ -41,7 +41,7 @@ func TestUpdateChatUnread_SetsFlagAndAnnouncesIt(t *testing.T) {
 	const chatID = "chat-unread-own-tx"
 	createActivityTestChat(t, repo, chatID)
 
-	require.NoError(t, repo.UpdateChatUnread(ctx, chatID, true, "workflow_completed"))
+	require.NoError(t, chatWrites(repo).UpdateChatUnread(ctx, chatID, true, "workflow_completed"))
 
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -87,7 +87,7 @@ func TestUpdateChatUnread_InCallerTx_ReturnsSerializationFailureForRetry(t *test
 			// this transaction's counter UPDATE is refused with 40001.
 			require.NoError(t, repo.CreateUserUpdate(ctx, racingUpdate()))
 		}
-		err := repo.UpdateChatUnread(txCtx, chatID, true, "question_pending")
+		err := chatWrites(repo).UpdateChatUnread(txCtx, chatID, true, "question_pending")
 		if attempts == 1 {
 			firstAttemptErr = err
 		}

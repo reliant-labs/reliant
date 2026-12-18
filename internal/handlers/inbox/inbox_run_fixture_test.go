@@ -42,12 +42,12 @@ func (f *runListFixture) project() string { return "p-" + f.userID }
 func (f *runListFixture) seed(t *testing.T, id, workflow string, status db.WorkflowStatus, at time.Time) {
 	t.Helper()
 	workflowID := id
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: id, Title: "run " + id, ProjectID: f.project(), UserID: f.userID,
 		WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: at})
+	_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: at})
 	require.NoError(t, err)
 	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: workflow, Thread: id, Status: status, CreatedAt: at,

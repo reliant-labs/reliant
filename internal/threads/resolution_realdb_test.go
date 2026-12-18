@@ -43,7 +43,7 @@ func setupTest(t *testing.T) *testContext {
 func (tc *testContext) createChat(title string) string {
 	tc.t.Helper()
 	chatID := uuid.New().String()
-	err := tc.repo.CreateChat(tc.ctx, &db.Chat{
+	err := rowreads.Of(tc.repo).CreateChat(tc.ctx, &db.Chat{
 		ID:        chatID,
 		Title:     title,
 		ProjectID: "test-project",
@@ -64,7 +64,7 @@ func (tc *testContext) createThread(chatID string, parentThreadID *string) *db.T
 		ParentThreadID: parentThreadID,
 		CreatedAt:      time.Now(),
 	}
-	created, err := tc.repo.CreateThread(tc.ctx, thread)
+	created, err := rowreads.Of(tc.repo).CreateThread(tc.ctx, thread)
 	require.NoError(tc.t, err)
 	return created
 }

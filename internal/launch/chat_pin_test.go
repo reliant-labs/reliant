@@ -36,7 +36,7 @@ func (p *stubPinner) Pin(ctx context.Context, chat *db.Chat) {
 	if chat.ActiveDaemonID != nil && *chat.ActiveDaemonID != "" {
 		return
 	}
-	stored, err := p.repo.PinChatDaemonIfUnset(ctx, chat.ID, p.target)
+	stored, err := rowreads.WithRepo(p.repo).PinChatDaemonIfUnset(ctx, chat.ID, p.target)
 	if err != nil || stored == "" {
 		return
 	}

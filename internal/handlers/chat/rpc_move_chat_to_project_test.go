@@ -97,7 +97,7 @@ func (f *moveFixture) chat(projectID, worktreeID string, daemonID *string) strin
 func (f *moveFixture) chatWithRun(projectID, worktreeID string, daemonID *string, status db.WorkflowStatus) string {
 	f.t.Helper()
 	chatID := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: chatID, UserID: moveUser, Title: "Moving chat", ProjectID: projectID, WorktreeID: &worktreeID,
 		WorkflowID: &chatID, ActiveDaemonID: daemonID, State: db.ChatStateIdle, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -278,7 +278,7 @@ func TestMoveChatToProject_RefusesWhatTheCallerDoesNotOwn(t *testing.T) {
 
 	// Another user's chat reads as not found, even into a project of mine.
 	other := uuid.NewString()
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: other, UserID: "someone-else", Title: "theirs", ProjectID: theirs, WorktreeID: &theirsMain,
 		State: db.ChatStateIdle, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -302,7 +302,7 @@ func TestMoveChatToProject_RefusesAChatWithARunInProgress(t *testing.T) {
 
 	// The write re-checks the activity itself, so a run that starts after
 	// the handler read the chat still wins.
-	moved, err := f.repo.MoveChatToProject(f.ctx, db.ChatMove{
+	moved, err := rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, db.ChatMove{
 		UserID: moveUser, ChatID: chatID, FromProjectID: from, ToProjectID: to, WorktreeID: toMain,
 	})
 	require.NoError(t, err)

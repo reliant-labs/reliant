@@ -48,15 +48,15 @@ func TestChatSnapshot_CarriesSpawnChildWorkflowID(t *testing.T) {
 	childThreadID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "live spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})

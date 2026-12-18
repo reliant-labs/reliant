@@ -44,7 +44,7 @@ func TestSetChatDaemon_SetAndClear(t *testing.T) {
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -153,7 +153,7 @@ func TestSetChatDaemon_WrongOwner(t *testing.T) {
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "user-a",
 		Title:     "User A Chat",

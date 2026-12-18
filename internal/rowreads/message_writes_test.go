@@ -30,8 +30,8 @@ func TestMessageWrites(t *testing.T) {
 
 	chatID := uuid.NewString()
 	cwID := chatID + ":" + chatID + ":0"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "t", ProjectID: "test-project", UserID: "test-user", CreatedAt: now, UpdatedAt: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(t, w.CreateChat(ctx, &db.Chat{ID: chatID, Title: "t", ProjectID: "test-project", UserID: "test-user", CreatedAt: now, UpdatedAt: now}))
+	_, err := w.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = w.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: chatID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)

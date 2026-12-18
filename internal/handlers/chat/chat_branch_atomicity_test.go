@@ -55,7 +55,7 @@ func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Source Chat",

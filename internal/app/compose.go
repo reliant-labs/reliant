@@ -281,6 +281,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
+		Memories:        g.Memory(),
 	})
 }
 
@@ -1839,7 +1840,7 @@ func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 	return secret_exec.New(secret_exec.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		ApprovalWrites: g.Approvalwrite(),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
@@ -2887,7 +2888,8 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 // newMemory constructs the memory package (internal/memory): Reliant's
 // scoped memory store. The worker's call_llm reads its core memory block
 // from it and the worker binds its server actions (the daily brief's
-// consolidation step); the memory RPC and the agent tools bind to it.
+// consolidation step); the memory RPC, agent tools and daemon gateway's
+// import of agents' memory files bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,

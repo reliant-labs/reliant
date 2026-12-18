@@ -28,7 +28,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 	messageID := uuid.New().String()
 	attachmentID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "Attachment chat",
 		ProjectID:  "test-project",
@@ -38,7 +38,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,
@@ -125,7 +125,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 	messageID := uuid.New().String()
 	inputJSON := `{"file_path":"foo.txt","old_string":"a","new_string":"b"}`
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "Tool input chat",
 		ProjectID:  "test-project",
@@ -135,7 +135,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
@@ -31,7 +32,7 @@ func TestCreateWorkflow_TakesTheChatsOrg(t *testing.T) {
 	org := "55949942-3ee9-4cfc-bb7c-817bdba75186"
 	foreign := "11111111-2222-3333-4444-555555555555"
 	for id, chatOrg := range map[string]*string{"chat-org": &org, "chat-no-org": nil, "chat-foreign": &foreign} {
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: "Chat", ProjectID: "test-project", UserID: "test-user", OrgID: chatOrg,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

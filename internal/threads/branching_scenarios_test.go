@@ -56,7 +56,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 	threadID = chatID // Thread ID = Chat ID pattern
 	cwID = fmt.Sprintf("%s:%s:0", chatID, threadID)
 
-	err := e.repo.CreateChat(e.ctx, &db.Chat{
+	err := rowreads.Of(e.repo).CreateChat(e.ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     title,
@@ -67,7 +67,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 	})
 	require.NoError(e.t, err)
 
-	_, err = e.repo.CreateThread(e.ctx, &db.Thread{
+	_, err = rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -200,7 +200,7 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	forkAtMessageID := e.forkMessageIDAtOrdinal(parentCWID, forkAtOrdinal)
 
 	// Create child chat
-	err := e.repo.CreateChat(e.ctx, &db.Chat{
+	err := rowreads.Of(e.repo).CreateChat(e.ctx, &db.Chat{
 		ID:        childChatID,
 		UserID:    "test-user",
 		Title:     branchTitle,
@@ -212,7 +212,7 @@ func (e *testEnv) branch(parentChatID, parentThreadID, parentCWID string, forkAt
 	require.NoError(e.t, err)
 
 	// Create child thread pointing to parent
-	_, err = e.repo.CreateThread(e.ctx, &db.Thread{
+	_, err = rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{
 		ID:              childThreadID,
 		ChatID:          childChatID,
 		ParentThreadID:  &parentThreadID,

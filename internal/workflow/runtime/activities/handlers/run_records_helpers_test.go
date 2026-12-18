@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -53,8 +54,10 @@ func dbRepoOf(repo any) *db.Repo {
 	switch r := repo.(type) {
 	case *db.Repo:
 		return r
-	case *attemptCountingRepo:
+	case rowreads.Repo:
 		return r.Repo
+	case *attemptCountingRepo:
+		return r.Repo.Repo
 	}
 	return nil
 }

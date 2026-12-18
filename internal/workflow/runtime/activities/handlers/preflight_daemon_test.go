@@ -45,7 +45,7 @@ func TestPreflightDaemonCheck_NonRemoteExecutor(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -55,7 +55,7 @@ func TestPreflightDaemonCheck_NonRemoteExecutor(t *testing.T) {
 		UpdatedAt: time.Now(),
 	}))
 
-	activity := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
+	activity := NewPreflightDaemonCheckActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
 
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
@@ -77,7 +77,7 @@ func TestPreflightDaemonCheck_ChatNotFound(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	defer repo.Close()
 
-	activity := NewPreflightDaemonCheckActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
+	activity := NewPreflightDaemonCheckActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), &mockLocalExecutor{})
 
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()

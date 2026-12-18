@@ -52,7 +52,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 
 	// The chat's workflow id IS its main thread id; without it the snapshot
 	// has no main thread to measure its window against.
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "spawn siblings", ProjectID: "test-project", UserID: "test-user",
 		WorkflowID: &chatID,
 		CreatedAt:  now, UpdatedAt: now, LastActive: now,
@@ -74,7 +74,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 	}
 	cwByThread := make(map[string]string, len(threads))
 	for _, thread := range threads {
-		_, err := repo.CreateThread(ctx, thread)
+		_, err := rowreads.Of(repo).CreateThread(ctx, thread)
 		require.NoError(t, err)
 		cwID := uuid.New().String()
 		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: thread.ID, Sequence: 0, CreatedAt: now})

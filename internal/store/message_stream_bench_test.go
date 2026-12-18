@@ -31,13 +31,13 @@ func seedBenchChat(tb testing.TB, env *storetest.Env, chatID string) string {
 	tb.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if err := env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "p1 bench", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {
 		tb.Fatalf("seed chat %s: %v", chatID, err)
 	}
-	if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now}); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now}); err != nil {
 		tb.Fatalf("seed thread %s: %v", chatID, err)
 	}
 	cw, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: "cw-" + chatID, ThreadID: chatID, CreatedAt: now})

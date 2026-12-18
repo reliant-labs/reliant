@@ -100,7 +100,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 
 	chatID := uuid.NewString()
 	rootID := chatID
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Terminate me",

@@ -409,11 +409,11 @@ func TestGetChatProviderAccountNamesTheOrgKeyItRunsOn(t *testing.T) {
 		t.Helper()
 		n++
 		chatID = fmt.Sprintf("chat-org-chip-%d", n)
-		require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: "t", ProjectID: "test-project", UserID: user, OrgID: ptr(orgID),
 			CreatedAt: fixedNow, UpdatedAt: fixedNow, LastActive: fixedNow,
 		}))
-		_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: fixedNow})
+		_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: fixedNow})
 		require.NoError(t, err)
 		key := fmt.Sprintf("sk-ant-org-chip-key-%d-a1b2", n)
 		acct, _, err = e.accounts.UpsertProviderAccount(ctx, core.AccountUpsert{
@@ -484,11 +484,11 @@ func seedChat(t *testing.T, repo *db.Repo, user string) (chatID, rootThreadID st
 	ctx := as(user)
 	now := time.Now().UTC()
 	chatID = "chat-" + user
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	th, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	th, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	return chatID, th.ID
 }

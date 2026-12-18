@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -205,7 +206,7 @@ func TestListStaleApprovals_ArchivedChat(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, staleIDs(stale), approvalID, "a live run's approval is not stale")
 
-	require.NoError(t, repo.UpdateChatState(ctx, chatID, db.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, chatID, db.ChatStateArchived, "test"))
 	stale, err = store.NewApprovalExtStore(repo.ORM()).ListStaleApprovals(ctx, 100)
 	require.NoError(t, err)
 	require.Contains(t, staleIDs(stale), approvalID)

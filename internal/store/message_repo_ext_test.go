@@ -39,7 +39,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 	env := storetest.New(t)
 	ctx := context.Background()
 	f := &msgFixture{env: env, chat: chatID, main: chatID, node: chatID + "-node", spawn: chatID + "-spawn"}
-	if err := env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: chatID, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {
@@ -49,7 +49,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 		id     string
 		origin core.ThreadOrigin
 	}{{f.main, core.ThreadOriginMain}, {f.node, core.ThreadOriginNode}, {f.spawn, core.ThreadOriginSpawn}} {
-		if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: th.id, ChatID: chatID, Origin: th.origin, CreatedAt: t0}); err != nil {
+		if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: th.id, ChatID: chatID, Origin: th.origin, CreatedAt: t0}); err != nil {
 			t.Fatalf("thread %s: %v", th.id, err)
 		}
 	}
@@ -384,13 +384,13 @@ func TestSeedSeqCounterForFork_ClearsInheritedForkHistory(t *testing.T) {
 	ctx := context.Background()
 	f.seedTranscript(t)
 	branch := "chat-msg-fork-branch"
-	if err := f.env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(f.env.Repo).CreateChat(ctx, &db.Chat{
 		ID: branch, Title: branch, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.InsertContextWindow(ctx, f.env.Repo.ORM(), &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, ParentContextWindowID: &f.mainCW1, CreatedAt: t0}); err != nil {

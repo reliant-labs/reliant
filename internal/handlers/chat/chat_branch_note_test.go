@@ -38,7 +38,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 	threadID := chatID
 	cwID := chatID + ":" + threadID + ":0"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Roofing Management App", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: branchNoteForkTime, UpdatedAt: branchNoteForkTime,
 	}))
@@ -64,7 +64,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 	spawnMsg := message(2, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
 	for i := 0; i < spawns; i++ {
 		child := uuid.NewString()
-		_, err := repo.CreateThread(ctx, &db.Thread{
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 			ID: child, ChatID: chatID, ParentThreadID: &threadID,
 			Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: branchNoteForkTime,
 		})

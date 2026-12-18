@@ -52,7 +52,7 @@ func TestFileSystemProxy_ChatOnlyScopeReadsTheChatsWorkspaceOnItsMachine(t *test
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID, DaemonID: &machineA, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
 		WorktreeID: &worktreeID, ActiveDaemonID: &machineB, // a pin from before StartChat refused it
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 

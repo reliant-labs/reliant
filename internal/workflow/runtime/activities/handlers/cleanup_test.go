@@ -69,7 +69,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	installTestCheckout(t, repo, projectID, "test-user", "/tmp/test")
 
 	// Create chat
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		ProjectID:  projectID,
 		UserID:     "test-user",
@@ -81,7 +81,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create thread (root thread ID equals chat ID)
 	threadID := chatID
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:     threadID,
 		ChatID: chatID,
 	})

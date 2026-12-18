@@ -61,7 +61,7 @@ func seedChatForThreadTree(t *testing.T, repo *db.Repo, ctx context.Context, use
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "Thread tree chat",
 		ProjectID:  projectID,
@@ -76,7 +76,7 @@ func seedChatForThreadTree(t *testing.T, repo *db.Repo, ctx context.Context, use
 // seedThread inserts a thread row, discarding the echoed row the repo returns.
 func seedThread(t *testing.T, repo *db.Repo, ctx context.Context, thread *db.Thread) {
 	t.Helper()
-	_, err := repo.CreateThread(ctx, thread)
+	_, err := rowreads.Of(repo).CreateThread(ctx, thread)
 	require.NoError(t, err)
 }
 

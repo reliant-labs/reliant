@@ -14,7 +14,7 @@
  * page's full charts carry every marker.
  */
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { useAlertHistory, useAlerts, usePanelQuery } from "@/hooks/observability-queries";
 import type { ObsScope, PanelResult } from "@/services/controlPlane/observability/types";
@@ -38,9 +38,16 @@ export interface HealthStripProps {
   /** The one environment in scope, or null for every environment. */
   envId: string | null;
   alertsHref: string;
+  /**
+   * Beside the chart from 1280px (the Overview's 12-column grid: chart 8,
+   * this 4; 9 and 3 from 1760px of content, over the rail): a page across
+   * several apps puts its per-app breakdown here, so the chart's band has no
+   * empty half. Under it below 1280px. Absent: the chart takes the row.
+   */
+  beside?: ReactNode;
 }
 
-export function HealthStrip({ scope, range, environments, envId, alertsHref }: HealthStripProps) {
+export function HealthStrip({ scope, range, environments, envId, alertsHref, beside }: HealthStripProps) {
   const orgId = scope?.orgId ?? null;
   const alerts = useAlerts(orgId, envId ?? undefined);
   const history = useAlertHistory(orgId, range, envId ?? undefined);
@@ -70,6 +77,7 @@ export function HealthStrip({ scope, range, environments, envId, alertsHref }: H
       firingCounts={(timestamps) => firingCounts(timestamps, bands)}
       range={range}
       alertsHref={alertsHref}
+      beside={beside}
     />
   );
 }
@@ -165,6 +173,7 @@ export function HealthStripView({
   firingCounts: countsOf,
   range,
   alertsHref,
+  beside,
 }: {
   totals: Query<PanelResult>;
   previous: PanelResult | undefined;
@@ -175,6 +184,7 @@ export function HealthStripView({
   firingCounts: (timestamps: number[]) => number[];
   range: RangePreset;
   alertsHref: string;
+  beside?: ReactNode;
 }) {
   const label = `previous ${range === "30d" ? "30 days" : range === "7d" ? "week" : range === "24h" ? "day" : range}`;
   const requests = valueOf(totals.data, "requests");
@@ -232,36 +242,51 @@ export function HealthStripView({
     },
   ];
 
+  const chart = (
+    <div className={charted ? "h-[180px]" : "h-24"} data-testid="observability-strip-chart">
+      {charted ? (
+        <UPlotChart
+          height={180}
+          area="fill"
+          legend={false}
+          timestamps={timestamps}
+          series={[{ label: "Requests", values: trendRequests, color: "--chart-1" }]}
+          unit="count"
+          label={`Requests over the ${windowWords.toLowerCase()}`}
+          markers={markers}
+          // The marker and the shaded stretches carry their own labels on hover; a caption listing them is noise here.
+          annotationSummary={false}
+          bands={alertCounts.some((count) => count > 0) ? firingBands(timestamps, alertCounts) : undefined}
+        />
+      ) : (
+        // An empty window still has a shape: a flat baseline and the sentence that says why.
+        <div className="flex h-full flex-col justify-end" data-testid="observability-strip-chart-empty">
+          {!loading && (
+            <p className="pb-3 text-ui text-ink-muted">{failed ? "Requests could not be read right now." : `No requests traced in the ${windowWords.toLowerCase()}.`}</p>
+          )}
+          <div className="border-b border-border" aria-hidden="true" />
+        </div>
+      )}
+    </div>
+  );
+
   return (
     // The headline: Requests leads one grid of equal cells, so the row reads
     // across at any width rather than one wide column and three crammed
-    // against the right edge; the chart runs under the whole strip.
+    // against the right edge; the chart runs under the whole strip, or under
+    // its main columns with `beside` over the rail.
     <StatStrip cells={cells} lead variant="bare" label={`Requests, errors and latency, ${windowWords.toLowerCase()}`} testId="observability-strip">
-      <div className={charted ? "h-[180px]" : "h-24"} data-testid="observability-strip-chart">
-        {charted ? (
-          <UPlotChart
-            height={180}
-            area="fill"
-            legend={false}
-            timestamps={timestamps}
-            series={[{ label: "Requests", values: trendRequests, color: "--chart-1" }]}
-            unit="count"
-            label={`Requests over the ${windowWords.toLowerCase()}`}
-            markers={markers}
-            // The marker and the shaded stretches carry their own labels on hover; a caption listing them is noise here.
-            annotationSummary={false}
-            bands={alertCounts.some((count) => count > 0) ? firingBands(timestamps, alertCounts) : undefined}
-          />
-        ) : (
-          // An empty window still has a shape: a flat baseline and the sentence that says why.
-          <div className="flex h-full flex-col justify-end" data-testid="observability-strip-chart-empty">
-            {!loading && (
-              <p className="pb-3 text-ui text-ink-muted">{failed ? "Requests could not be read right now." : `No requests traced in the ${windowWords.toLowerCase()}.`}</p>
-            )}
-            <div className="border-b border-border" aria-hidden="true" />
+      {beside ? (
+        // The Overview's grid: the chart over the main column, `beside` over the rail.
+        <div className="@container">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-12" data-testid="observability-strip-split">
+            <div className="min-w-0 xl:col-span-8 @min-[1760px]:col-span-9">{chart}</div>
+            <div className="min-w-0 xl:col-span-4 @min-[1760px]:col-span-3">{beside}</div>
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        chart
+      )}
     </StatStrip>
   );
 }

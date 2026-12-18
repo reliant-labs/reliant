@@ -59,7 +59,7 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 		require.NoError(t, err)
 	}
 	chat := h.CreateTestChat(ctx, "chat-"+uuid.NewString(), project.ID, userID)
-	_, err := repo.PinChatDaemonIfUnset(ctx, chat.ID, a)
+	_, err := rowreads.WithRepo(repo).PinChatDaemonIfUnset(ctx, chat.ID, a)
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
 
@@ -97,7 +97,7 @@ func TestSkillToolReadsTheSkillsOfTheMachineTheCallRunsOn(t *testing.T) {
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), DaemonID: &b, CreatedAt: now, UpdatedAt: now,
 	}))
 	thread := "thread-" + uuid.NewString()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: thread, ChatID: chat.ID, WorktreeID: &worktreeID})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: thread, ChatID: chat.ID, WorktreeID: &worktreeID})
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, thread)
 	require.Contains(t, load(thread, nil), "Deploy from machine B.", "the thread's worktree owner beats the inherited pin")

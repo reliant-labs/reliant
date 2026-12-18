@@ -50,7 +50,7 @@ func TestWorktreeOwnerBackfill(t *testing.T) {
 	}
 	chat := func(worktreeID string, pin *string, noMachine bool) string {
 		id := uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &Chat{ID: id, ProjectID: projectID, UserID: user,
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{ID: id, ProjectID: projectID, UserID: user,
 			WorktreeID: &worktreeID, ActiveDaemonID: pin, NoMachine: noMachine,
 			CreatedAt: now, UpdatedAt: now, LastActive: now}))
 		return id

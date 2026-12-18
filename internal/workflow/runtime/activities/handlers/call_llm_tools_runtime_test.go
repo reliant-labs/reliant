@@ -633,7 +633,7 @@ func seedSpawnedChild(t *testing.T, repo *db.Repo, chatID, parentThread string) 
 	ctx := context.Background()
 	now := time.Now()
 	childThread := "child-" + uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThread, ChatID: chatID, ParentThreadID: &parentThread,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
@@ -660,9 +660,9 @@ func branchAtLatestMessage(t *testing.T, repo *db.Repo, source *db.Chat, branchI
 	require.NoError(t, err)
 
 	branch := &db.Chat{ID: branchID, ProjectID: source.ProjectID, UserID: source.UserID}
-	require.NoError(t, repo.CreateChat(ctx, branch))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, branch))
 	sourceThread := source.ID
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: branch.ID, ChatID: branch.ID, ParentThreadID: &sourceThread,
 		ForkAtMessageID: &forkPoint.ID, Origin: db.ThreadOriginFork,
 	})

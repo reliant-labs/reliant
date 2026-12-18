@@ -48,7 +48,7 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 	toolCallID := "toolu_" + uuid.New().String()
 	toolName := "bash"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID:         chatID,
 		Title:      "durable status",
 		ProjectID:  "test-project",
@@ -58,7 +58,7 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})

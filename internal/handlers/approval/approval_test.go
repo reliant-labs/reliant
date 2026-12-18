@@ -90,7 +90,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	})
 	require.NoError(t, err)
 
-	err = repo.CreateChat(context.Background(), &db.Chat{
+	err = rowreads.Of(repo).CreateChat(context.Background(), &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: projectID,

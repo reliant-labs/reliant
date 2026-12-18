@@ -34,13 +34,13 @@ func TestSaveMessageToThread_UsesThreadsOwnWorkflow(t *testing.T) {
 	parentWorkflowID := chatID
 	spawnThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "handoff", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: parentWorkflowID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: parentWorkflowID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &parentWorkflowID,
 		Origin: ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -79,11 +79,11 @@ func TestSaveMessageToThread_MainThreadKeepsCallerWorkflow(t *testing.T) {
 	chatID := uuid.New().String()
 	mainThreadID := chatID
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "main", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: mainThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
@@ -113,13 +113,13 @@ func TestSaveMessageToThread_NoWorkflowRowKeepsCallerValue(t *testing.T) {
 	parentWorkflowID := chatID
 	freshThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "fresh", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: parentWorkflowID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: parentWorkflowID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: freshThreadID, ChatID: chatID, ParentThreadID: &parentWorkflowID,
 		Origin: ThreadOriginSpawn, CreatedAt: now,
 	})

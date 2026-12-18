@@ -60,7 +60,7 @@ func createTestChat(t *testing.T, repo *Repo) string {
 		UpdatedAt:  time.Now(),
 		LastActive: time.Now(),
 	}
-	if err := repo.CreateChat(context.Background(), chat); err != nil {
+	if err := store.InsertChat(context.Background(), repo.ORM(), chat); err != nil {
 		t.Fatalf("failed to create chat: %v", err)
 	}
 	return chatID

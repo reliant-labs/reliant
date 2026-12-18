@@ -98,6 +98,8 @@ export const launchPlanSchema = z
     // field added to LaunchPlan must be declared here too or the router throws
     // `unrecognized_keys` and the onboarding route fails to match.
     computeAutoSkipped: z.boolean().optional(),
+    // The daily brief offer's answer (LaunchPlan.brief).
+    brief: z.enum(["on", "off"]).optional(),
   })
   .strict();
 
@@ -373,6 +375,9 @@ export const SETTINGS_SECTION_IDS = [
   // editor. Split out of Appearance, which keeps theme, scheme and fonts.
   "chat-editor",
   "notifications",
+  // The morning brief (builtin://daily-brief): on/off, time, model and
+  // sources, all one schedule trigger of the person's (lib/dailyBrief.ts).
+  "daily-brief",
   "privacy",
   // What Reliant knows about you (MemoryService, MEMORY_DESIGN.md §5.5): the
   // facts it remembers, by namespace and scope, the review queue, your

@@ -93,9 +93,9 @@ func WorksInOneProject(name string) bool {
 // repositories the chat changed. Which project an edit goes to is its
 // `project`, so in such a chat an edit names it (EditsFiles; handlers'
 // groupCallNeedsProject refuses one that does not, and the conversation
-// carries on). The worktree tool takes `project` in a group chat too
-// (WorktreeTakesProject): create with it makes that project's branch
-// workspace the chat's.
+// carries on). The worktree tool takes `project` in every chat with several
+// projects (WorktreeTakesProject); in a group chat, create with it makes that
+// project's branch workspace the chat's.
 
 // editTools are the routed tools that change files in the project they run
 // in.
@@ -115,20 +115,25 @@ func EditsFiles(name string) bool {
 	return ok
 }
 
-// WorktreeTakesProject reports whether a group chat's call to the tool named
-// name may carry `project` without routing by it: the worktree tool, whose
-// `project` picks the project its worktrees are in.
+// WorktreeTakesProject reports whether a call to the tool named name may carry
+// `project` without routing by it: the worktree tool, whose `project` picks
+// which of the chat's projects (the primary or an attached one, in any chat
+// with several) its worktrees are in.
 func WorktreeTakesProject(name string) bool {
 	return name == ToolWorktree
 }
 
-// WithSpawnProjectParam is the spawn tool of a group chat's turn, offered
-// `project` beside `worktree`: which of the chat's projects (accepted) the
-// worktree is in. Like every `project`, it is the worker's, not a tool's:
-// spawn is workflow-native (a SchemaOnlyTool), and the workflow reads it from
-// the call's input. Any other tool, a spawn that is not a SchemaOnlyTool (a
-// test's), and a chat with one project are returned as they are.
-func WithSpawnProjectParam(tool Tool, accepted []string) Tool {
+// WithSpawnProjectParam is the spawn tool of a turn whose chat has several
+// projects, offered `project` beside `worktree`: which of the chat's projects
+// (accepted) the worktree is in. group says the chat was started on a project
+// group, where an omitted `project` looks in every project alike; in a chat
+// of attachments the primary's worktree of that name wins, as it did before
+// spawn could reach an attached project. Like every `project`, it is the
+// worker's, not a tool's: spawn is workflow-native (a SchemaOnlyTool), and the
+// workflow reads it from the call's input. Any other tool, a spawn that is not
+// a SchemaOnlyTool (a test's), and a chat with one project are returned as
+// they are.
+func WithSpawnProjectParam(tool Tool, accepted []string, group bool) Tool {
 	spawn, ok := tool.(*SchemaOnlyTool)
 	if !ok || spawn.name != ToolSpawn || len(accepted) < 2 || spawn.schemaMap == nil {
 		return tool
@@ -141,12 +146,15 @@ func WithSpawnProjectParam(tool Tool, accepted []string) Tool {
 	for k, v := range props {
 		nextProps[k] = v
 	}
+	omitted := "Omitted, the worktree is looked up in every one of this chat's projects, the primary first, and a name more than one of them has is refused with the choices; "
+	if !group {
+		omitted = "Omitted, the primary's worktree of that name is used when it has one, else the worktree is looked up in the attached projects, and a name more than one of them has is refused with the choices; "
+	}
 	nextProps[ProjectParam] = map[string]any{
 		"type": "string",
 		"enum": append([]string(nil), accepted...),
-		"description": "Group chats only, with `worktree`: the project the worktree is in (the system prompt lists them). " +
-			"Omitted, the worktree is looked up in every one of this chat's projects, the primary first, and a name more than one of them has is refused with the choices; " +
-			"`worktree` as `project/name` picks one too. The sub-agent then works in that project's worktree.",
+		"description": "Multi-project chats only, with `worktree`: the project the worktree is in (the system prompt lists them). " + omitted +
+			"`worktree` as `project/name` picks one too. The sub-agent then works in that project's worktree: its working directory is that worktree's checkout, and its calls run in that project.",
 	}
 	next := make(map[string]any, len(spawn.schemaMap))
 	for k, v := range spawn.schemaMap {
@@ -197,10 +205,15 @@ func WithGroupProjectParam(tool Tool, p GroupProjectParam) Tool {
 
 // WithProjectParam returns tool with `project` in the schema the model sees,
 // accepting exactly the values in accepted; primary names the project an
-// omitted `project` means. A tool that does not route by project (or whose
-// schema has no `repo`, as a bound or reshaped copy might not) is returned as
-// it is, as is every tool when there is nothing to choose between.
+// omitted `project` means (the primary, or the project the turn's thread is
+// at home in). The worktree tool takes it too (WorktreeTakesProject). Any
+// other tool that does not route by project (or whose schema has no `repo`,
+// as a bound or reshaped copy might not) is returned as it is, as is every
+// tool when there is nothing to choose between.
 func WithProjectParam(tool Tool, accepted []string, primary string) Tool {
+	if tool != nil && WorktreeTakesProject(tool.Name()) && len(accepted) >= 2 && tool.ParamSchema() != nil {
+		return projectParamTool{Tool: tool, accepted: append([]string(nil), accepted...), primary: primary}
+	}
 	if tool == nil || len(accepted) < 2 || !RoutesByProject(tool.Name()) || !hasParam(tool.ParamSchema(), "repo") {
 		return tool
 	}
@@ -268,9 +281,13 @@ func (t projectParamTool) description() (string, bool) {
 			"With it, create makes the new worktree THIS CHAT's branch workspace of that project, unless the chat has one there already: the chat then works on branches, " +
 			"its edits to that project run in the new worktree, the group folder links it in place of the project's main checkout, and each other project gets its own branch on its first edit. " +
 			"list, get and delete act on that project's worktrees. Omit it for the primary project's, and create then makes a worktree the chat does not work in.", false
+	case g == nil && WorktreeTakesProject(t.Name()):
+		return fmt.Sprintf("Multi-project chats only. The project whose worktrees the action is on (the system prompt lists them): create makes the worktree in that project, "+
+			"with one checkout per repository of it, and it appears in the Reliant sidebar under that project; list, get and delete act on that project's worktrees. "+
+			"Omit it for %s. To work in a worktree it made, pass the same project to spawn: spawn(worktree=<name>, project=<project>).", t.omitted()), false
 	case g == nil:
 		return fmt.Sprintf("Multi-project chats only. Which of this chat's projects the call runs in (the system prompt lists them). "+
-			"Omit it for the primary project, %s. The call runs in that project's main checkout, and `repo` names a repo inside it.", t.primary), false
+			"Omit it for %s. The call runs in that project's main checkout, and `repo` names a repo inside it.", t.omitted()), false
 	case g.EveryCall && g.Home != "" && g.Home != t.accepted[0]:
 		return which + " Required on every call: you work in a workspace of the project " + g.Home + ", so a call without it could only run there. " +
 			g.Home + "'s calls run in that workspace, another project's in this chat's branch workspace of it (else its main checkout), and `repo` names a repo inside the project.", true
@@ -286,6 +303,16 @@ func (t projectParamTool) description() (string, bool) {
 		return which + " Required with `repo`, which names a repo inside the project it picks; otherwise omit it unless the call must run in one project's checkout. " +
 			"Omitted, the call starts in " + g.Omitted + ", and its relative paths resolve there.", false
 	}
+}
+
+// omitted names the project an omitted `project` means in a chat of
+// attachments: the primary, or the project of the workspace the turn's
+// thread was sent to work in.
+func (t projectParamTool) omitted() string {
+	if len(t.accepted) > 0 && t.primary != "" && t.primary != t.accepted[0] {
+		return fmt.Sprintf("%s, the project of the workspace you work in (the primary is %s)", t.primary, t.accepted[0])
+	}
+	return "the primary project, " + t.primary
 }
 
 // Unwrap returns the tool inside, for the optional interfaces callers look
