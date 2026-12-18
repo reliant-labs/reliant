@@ -384,7 +384,7 @@ function AppMarks({ apps, hrefOf, testId }: { apps: readonly SeveralApp[]; hrefO
           className="no-color flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           data-testid={`app-mark-${app.app}`}
         >
-          <ProjectMark name={app.name} />
+          <ProjectMark name={app.name} id={app.key} />
         </OneAppLink>
       ))}
     </span>
