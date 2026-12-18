@@ -230,7 +230,7 @@ func (h *IdempotencyTestHelper) CreateTestWorktree(ctx context.Context, projectI
 		UpdatedAt:  now,
 		LastActive: now,
 	}
-	err := h.repo.CreateWorktree(ctx, worktree)
+	err := rowreads.Of(h.repo).CreateWorktree(ctx, worktree)
 	require.NoError(h.t, err)
 
 	chat, err := store.GetChat(ctx, h.repo.ORM(), chatID)

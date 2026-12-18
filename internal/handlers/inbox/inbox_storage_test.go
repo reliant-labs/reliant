@@ -48,12 +48,12 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 
 	now := time.Now().UTC()
 	wtID := "wt-" + uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: wtID, Name: "fix-login", Path: "/home/u/.reliant/worktrees/proj/fix-login", Branch: "feat/x", BaseBranch: "main",
 		ProjectID: f.project(), DaemonID: &daemonID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, f.repo.ArchiveWorktree(f.ctx, wtID))
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "dirty", HeldDetail: "2 changed", SizeBytes: 5_000_000}))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(f.ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "dirty", HeldDetail: "2 changed", SizeBytes: 5_000_000}))
 	putDiskReport(t, f, daemonID, &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
 		{Label: "home", Paths: []string{"/home/u"}, TotalBytes: 157 << 30, FreeBytes: 124 << 30},
 		{Label: "build caches & docker", Paths: []string{"/var/cache/workspace/go-build", "/var/lib/docker"}, TotalBytes: 40 << 30, FreeBytes: 1 << 30, Pressure: true,
@@ -96,10 +96,10 @@ func (f *inboxFixture) holdWorktree(t *testing.T, daemonID, name, reason string)
 	t.Helper()
 	now := time.Now().UTC()
 	id := "wt-" + uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{ID: id, Name: name, Path: "/x/" + name, Branch: name, BaseBranch: "main",
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{ID: id, Name: name, Path: "/x/" + name, Branch: name, BaseBranch: "main",
 		ProjectID: f.project(), DaemonID: &daemonID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, f.repo.ArchiveWorktree(f.ctx, id))
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, id, &db.CleanupMetadata{HeldReason: reason}))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(f.ctx, id))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, id, &db.CleanupMetadata{HeldReason: reason}))
 	return id
 }
 
@@ -167,7 +167,7 @@ func TestStorageItem_DismissalHoldsWhileThePictureChurns(t *testing.T) {
 	f.holdWorktree(t, daemonID, "another-branch", "unpushed")
 	assert.Empty(t, f.storage(t), "archiving another unpushed branch is not a new storage problem")
 
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "in_use"}))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "in_use"}))
 	assert.Empty(t, f.storage(t), "a kept workspace's reason changing is not a new problem")
 
 	putCacheVolume(t, f, daemonID, 1<<29, true, 0)
@@ -412,7 +412,7 @@ func TestCleanupStorage_ReturnsAtOnceAndSurvivesTheRequestContext(t *testing.T) 
 
 func TestCleanupStorage_NotRemovableWorktreesAreSkippedNotAccepted(t *testing.T) {
 	f, daemonID, wtID := storageFixture(t)
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "data"}))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "data"}))
 	sender := &neverSender{}
 	f.withSweeper(t, worktreesweep.New(realStorage(catalogpintest.Repo(t, f.repo)), sender))
 	resp, err := f.inbox.CleanupStorage(f.ctx, connect.NewRequest(&reliantv1.CleanupStorageRequest{DaemonId: daemonID, WorktreeIds: []string{wtID}}))

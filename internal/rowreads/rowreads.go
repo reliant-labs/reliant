@@ -16,8 +16,10 @@
 // usage (messages.go, context_usage.go), a thread's context windows
 // (context_window_rows.go), a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
-// the question by id (questions.go), and the machine registry: the daemons
-// rows and their attachment leases, writes included (daemons.go).
+// the question by id (questions.go), the worktree rows with the checkout
+// teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
+// and the machine registry: the daemons rows and their attachment leases,
+// writes included (daemons.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -62,6 +64,10 @@ type Reads struct {
 	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
 	toolCalls       store.ToolCallExtStore
 	toolCallResults store.ToolCallResultExtStore
+	// conn serves the worktree rows and checkout teardowns (worktrees.go,
+	// checkout_teardown.go), whose writes open their own transaction or join
+	// the one ctx carries.
+	conn orm.Context
 	// messages and contentBlocks serve a thread's messages, their blocks and
 	// its context usage (messages.go, context_usage.go); contextWindows serves
 	// that usage too, and with counters a thread's context windows and the
@@ -90,7 +96,7 @@ func New(db orm.Context) Reads {
 	}
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
-		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
+		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db), conn: db,
 		messages: store.NewMessageExtStore(db), contentBlocks: store.NewMessageContentBlockExtStore(db),
 		contextWindows: store.NewContextWindowExtStore(db), counters: store.NewMessageOrderCounterExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),

@@ -26,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
@@ -34,8 +35,8 @@ import (
 // APIHTTPRoutes are the plain-HTTP routes the API listener serves beside the
 // Connect services (the user-audience route set): the terminal websocket,
 // attachment bytes, the connection OAuth broker's callbacks, the inbound
-// trigger receivers, the connector MCP endpoint, CLI login discovery and
-// /health. They are outside the chain: each authenticates itself (a user
+// trigger receivers, the connector MCP endpoint, CLI login discovery, /health
+// and the status page's /health/workflows. They are outside the chain: each authenticates itself (a user
 // token, a connector credential, a trigger's own token or a provider
 // signature) or is public.
 //
@@ -124,7 +125,17 @@ type APIHTTPRoutesDeps struct {
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
 	// no public auth fallback.
 	GtmAssetRelay http.Handler
+	// WorkflowHealth is the public GET WorkflowHealthPath: whether a
+	// workflow run started now would run (Temporal answers and a worker
+	// polls the shared task queue), for the status page
+	// (internal/publichealth). nil answers 503: a process that cannot check
+	// workflows never reports them healthy.
+	WorkflowHealth http.Handler
 }
+
+// WorkflowHealthPath is the public workflows health endpoint the status
+// page's uptime prober reads (https://api.reliantapi.com/health/workflows).
+const WorkflowHealthPath = "/health/workflows"
 
 // TerminalPlacement is what the terminal websocket reads, besides the chat, to
 // place a terminal: its workspace, project, the project's installs and the
@@ -252,6 +263,13 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 			"auth_mode": authMode,
 		})
 	}))
+	// The workflows component of the public status page: unauthenticated,
+	// cached and terse (internal/publichealth).
+	workflowHealth := deps.WorkflowHealth
+	if workflowHealth == nil {
+		workflowHealth = publichealth.New(publichealth.Config{Name: "workflows"})
+	}
+	handle(WorkflowHealthPath, workflowHealth)
 	return r, nil
 }
 

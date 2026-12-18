@@ -1076,10 +1076,10 @@ func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatSta
 			}
 			if live == "" && wt.DeletedAt == nil {
 				// Only archive the row: the reaper still protects dirty/unpushed files.
-				return r.ArchiveWorktree(ctx, wt.ID)
+				return store.ArchiveWorktree(ctx, r.ORM(), wt.ID)
 			}
 		} else if state == ChatStateIdle && chat.State == ChatStateArchived && wt.DeletedAt != nil {
-			return r.UnarchiveWorktree(ctx, wt.ID)
+			return store.UnarchiveWorktree(ctx, r.ORM(), wt.ID)
 		}
 		return nil
 	})

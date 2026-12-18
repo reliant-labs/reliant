@@ -9,9 +9,12 @@ import { serverVersionLabel, useVersionInfo } from "../../hooks/useVersionInfo";
  * "version unknown" about a bundle that knew exactly what it was. The server
  * and the forge release sit underneath, because a bug report needs all three.
  * Everything is selectable text so it can be pasted into one.
+ *
+ * The Release row is the pair prod ships as (owner, 2026-12-18): the forge
+ * release (control-plane's train version) beside reliant's own version.
  */
 export function VersionDetails() {
-  const { app, server, release } = useVersionInfo();
+  const { app, server, releasePair } = useVersionInfo();
   return (
     <div className="mt-1 select-text">
       <p className="text-sm text-muted-foreground" data-testid="about-app-version">
@@ -24,11 +27,11 @@ export function VersionDetails() {
             {serverVersionLabel(server)}
           </dd>
         </div>
-        {release && (
+        {releasePair && (
           <div className="flex justify-center gap-1.5">
             <dt>Release</dt>
             <dd className="font-mono" data-testid="about-release">
-              {release}
+              {releasePair}
             </dd>
           </div>
         )}

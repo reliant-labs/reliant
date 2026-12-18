@@ -443,7 +443,7 @@ func mockModelTriggerParams(t *testing.T) map[string]*structpb.Value {
 // — a trigger against one records a `failed` event rather than launching.
 func createMainWorktree(t *testing.T, repo *db.Repo, projectID string, now time.Time) {
 	t.Helper()
-	require.NoError(t, repo.CreateWorktree(context.Background(), &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(context.Background(), &db.Worktree{
 		ID:         uuid.NewString(),
 		Name:       "main",
 		Path:       t.TempDir(),
