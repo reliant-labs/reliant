@@ -60,6 +60,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghusers"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -71,6 +72,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/readguard"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -336,6 +338,8 @@ type HTTPRoutesDeps struct {
 	GtmAssets *GtmAssets
 	// Gate is the GTM entitlement a relayed write's uploader must hold.
 	Gate featuregate.Gate
+	// Temporal is what /health/workflows checks; nil answers 503.
+	Temporal *TemporalClient
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -373,7 +377,20 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
 		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 	})
+}
+
+// workflowHealthHandler is the status page's /health/workflows: healthy when
+// the Temporal frontend answers and a worker polls the shared task queue the
+// workers serve (v2workflow.SharedTaskQueue; no production worker sets a
+// suffix) for workflow and activity tasks. No Temporal client answers 503.
+func workflowHealthHandler(t *TemporalClient) http.Handler {
+	var c temporal.QueueHealthChecker
+	if t != nil && t.Client != nil {
+		c = t.Client
+	}
+	return publichealth.New(publichealth.WorkflowsConfig(c, v2workflow.SharedTaskQueue))
 }
 
 // gtmAssetRelayHandler is the API server's half of the worker's GTM asset
@@ -551,7 +568,7 @@ type APIDaemonRouterDeps struct {
 //
 //forge:root-only api
 func NewAPIDaemonRouter(d APIDaemonRouterDeps) (*APIDaemonRouter, error) {
-	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(d.DB, d.ControlPlane)...)
+	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(rowreads.Of(d.DB), d.ControlPlane)...)
 	logging.Info("Using NATS daemon router — daemon services run in separate daemon-gateway process")
 	return &APIDaemonRouter{router}, nil
 }
@@ -684,7 +701,7 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
 	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(hosted)).
+		WithDelegated(delegatedAvailable(d.ControlPlane)).
 		WithOrgConnections(d.OrgConnections)
 	if hosted && d.Tokens != nil {
 		// A self-hosted store's tokens are valid only on this deployment,
@@ -726,21 +743,31 @@ func NewAPICatalogSearch(d APICatalogSearchDeps) (*APICatalogSearch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("integration catalog index: %w", err)
 	}
-	delegated := delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())
+	delegated := delegatedAvailable(d.ControlPlane)
 	return &APICatalogSearch{catalogindex.NewService(idx, d.ConnectionVault, catalogindex.DelegatedAvailable(delegated))}, nil
 }
 
 // delegatedAvailable reports which delegated brokers the worker registers.
 // The api-server holds no brokers (credentials resolve on the worker), so it
-// mirrors the worker's rule: the control-plane GitHub broker exists exactly
-// when a control plane is configured (NewWorkerIntegrationCredentials).
-func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
+// mirrors the worker's rules (credwire): the control-plane GitHub broker
+// exists exactly when a control plane is configured, and the Reliant Cloud
+// broker when, besides, its URL and secret let it mint and send tokens
+// (reliantcloud.BrokerAvailable).
+func delegatedAvailable(cp *configv1.ControlPlaneConfig) connections.DelegatedAvailable {
+	hosted := ControlPlaneEndpoint(cp).Hosted()
 	return func(brokerID string) (bool, string) {
-		if brokerID == ghdelegated.BrokerID {
+		switch brokerID {
+		case ghdelegated.BrokerID:
 			if hosted {
 				return true, ""
 			}
 			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so GitHub cannot be delegated to it"
+		case reliantcloud.BrokerID:
+			if !hosted {
+				return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
+			}
+			e := ControlPlaneEndpoint(cp)
+			return reliantcloud.BrokerAvailable(e.URL, e.InternalServiceSecret)
 		}
 		return false, "delegated broker " + brokerID + " is not registered on this deployment"
 	}
@@ -1280,7 +1307,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	o := database.ORM()
 	worktrees := store.NewWorktreeExtStore(o)
 	chats := store.NewChatExtStore(o)
-	return worktreesweep.New(worktreesweep.NewStores(database, worktrees), d.Router.NATSDaemonRouter).
+	return worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(database), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).

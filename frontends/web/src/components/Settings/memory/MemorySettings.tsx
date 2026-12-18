@@ -199,7 +199,8 @@ function OrgShareSwitch({ orgId, orgName }: { orgId: string; orgName: string }) 
 function FactsView() {
   const namespaces = useListMemoryNamespaces({});
   const [ns, setNs] = useState("general");
-  const list = useListMemories({ namespaces: [ns], limit: 200 });
+  const [offsets, setOffsets] = useState([0]);
+  const list = useListMemories({ namespaces: [ns], limit: 200, offset: offsets[offsets.length - 1] });
   const groups = useMemo(() => {
     const facts = list.data?.memories ?? [];
     return SCOPE_GROUPS.map((g) => ({ ...g, facts: facts.filter((m) => m.scope === g.scope) })).filter((g) => g.facts.length > 0);
@@ -207,7 +208,7 @@ function FactsView() {
   const tabs = (namespaces.data?.namespaces ?? []).map((n) => ({ id: n.name, label: n.displayName || n.name, badge: n.count }));
   return (
     <div className="space-y-4">
-      {tabs.length > 0 && <Tabs ariaLabel="Namespaces" variant="pills" activeTab={ns} onChange={setNs} tabs={tabs} />}
+      {tabs.length > 0 && <Tabs ariaLabel="Namespaces" variant="pills" activeTab={ns} onChange={(next) => { setNs(next); setOffsets([0]); }} tabs={tabs} />}
       {list.isLoading ? (
         <p className="text-ui text-muted-foreground" role="status">
           Loading…
@@ -232,6 +233,16 @@ function FactsView() {
             </ul>
           </section>
         ))
+      )}
+      {offsets.length > 1 && (
+        <Button variant="ghost" disabled={list.isLoading} onClick={() => setOffsets((pages) => pages.slice(0, -1))}>
+          Previous facts
+        </Button>
+      )}
+      {!list.isError && !!list.data?.nextOffset && (
+        <Button variant="ghost" disabled={list.isLoading} onClick={() => setOffsets((pages) => [...pages, list.data!.nextOffset])}>
+          Next facts
+        </Button>
       )}
     </div>
   );

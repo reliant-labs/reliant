@@ -459,6 +459,16 @@ func TestForgeInputClaimsNothingForTheTestLanes(t *testing.T) {
 	}
 }
 
+// A flake quarantine entry only narrows what the gates run (every go test
+// skips it): it must not trip the fail-safe that runs every lane in full.
+func TestQuarantineEntryWidensNoLane(t *testing.T) {
+	pl := classify("ci/quarantine/go/internal/leaf/TestFlaky.yaml")
+	if pl.Go.Full || pl.Web.Full || pl.Electron.Full {
+		t.Fatalf("a quarantine entry must not widen the test lanes: go=%v %v web=%v electron=%v",
+			pl.Go.Full, pl.Go.Reasons, pl.Web.Full, pl.Electron.Full)
+	}
+}
+
 // The hand edit #1228 made: SKILL.md is generated (tools/docgen/assembler), so
 // editing it must run the docs check, which regenerates it and fails.
 func TestHandEditedSkillMDRunsTheDocsCheck(t *testing.T) {

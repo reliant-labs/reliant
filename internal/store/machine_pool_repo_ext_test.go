@@ -29,7 +29,7 @@ func TestMachinePoolQueries(t *testing.T) {
 
 	for _, id := range []string{"mp-a", "mp-b", "mp-other"} {
 		host := id
-		if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", id, err)
 		}
 	}
@@ -43,7 +43,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	}
 	// Labels survive a re-registration (the upsert names its columns).
 	host := "mp-a-renamed"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: "mp-a", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: "mp-a", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 		t.Fatal(err)
 	}
 	if d, err := store.GetDaemon(ctx, env.Repo.ORM(), "mp-a"); err != nil || d.Labels["pool"] != "cicd" {
@@ -240,7 +240,7 @@ func TestMergeDeclaredDaemonLabels(t *testing.T) {
 		{ID: "dl-box", UserID: storetest.SeedUserID},
 		{ID: "dl-pod", UserID: storetest.SeedUserID, RequiresBoundToken: true},
 	} {
-		if err := env.Repo.UpsertDaemon(ctx, d); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, d); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", d.ID, err)
 		}
 	}

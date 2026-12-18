@@ -27,6 +27,8 @@ import {
 
 const mocks = vi.hoisted(() => ({
   facts: [] as unknown[],
+  nextOffset: 0,
+  laterFacts: [] as unknown[],
   review: [] as unknown[],
   canEdit: true,
   listReq: vi.fn(),
@@ -47,9 +49,12 @@ vi.mock("@/hooks/memories-service-hooks_gen", () => ({
       ],
     },
   }),
-  useListMemories: (req: unknown) => {
+  useListMemories: (req: { offset?: number }) => {
     mocks.listReq(req);
-    return { data: { memories: mocks.facts }, isLoading: false, isError: false };
+    return {
+      data: { memories: req.offset ? mocks.laterFacts : mocks.facts, nextOffset: req.offset ? 0 : mocks.nextOffset },
+      isLoading: false, isError: false,
+    };
   },
   useListReviewCandidates: () => ({ data: { items: mocks.review }, isLoading: false }),
   useGetMemorySettings: () => ({ data: { settings: { mode: 1 /* MemoryMode.ON */ } }, isLoading: false }),
@@ -89,6 +94,8 @@ function fact(over: MessageInitShape<typeof MemorySchema>): Memory {
 describe("MemorySettings", () => {
   beforeEach(() => {
     mocks.canEdit = true;
+    mocks.nextOffset = 0;
+    mocks.laterFacts = [];
     mocks.review = [];
     for (const fn of [mocks.listReq, mocks.revise, mocks.del, mocks.forget, mocks.resolve, mocks.updateSettings, mocks.updateOrg]) fn.mockReset();
     mocks.facts = [
@@ -140,6 +147,24 @@ describe("MemorySettings", () => {
     render(<MemorySettings />);
     fireEvent.click(screen.getByRole("tab", { name: /GTM/ }));
     expect(mocks.listReq).toHaveBeenLastCalledWith(expect.objectContaining({ namespaces: ["gtm"] }));
+  });
+
+  it("pages through the selected namespace and resets the page when switching namespaces", () => {
+    mocks.nextOffset = 200;
+    mocks.laterFacts = [fact({ id: "older", scope: MemoryScope.USER, ownerUserId: "me", subject: "An older fact" })];
+    render(<MemorySettings />);
+    fireEvent.click(screen.getByRole("tab", { name: /GTM/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Next facts" }));
+    expect(mocks.listReq).toHaveBeenLastCalledWith({ namespaces: ["gtm"], limit: 200, offset: 200 });
+    expect(screen.getByText("An older fact")).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId("memory-fact-older")).getByRole("button", { name: "Edit" }));
+    expect(screen.getByLabelText("Fact")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Next facts" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Previous facts" }));
+    expect(mocks.listReq).toHaveBeenLastCalledWith({ namespaces: ["gtm"], limit: 200, offset: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Next facts" }));
+    fireEvent.click(screen.getByRole("tab", { name: /General/ }));
+    expect(mocks.listReq).toHaveBeenLastCalledWith({ namespaces: ["general"], limit: 200, offset: 0 });
   });
 
   it("calls the right rpc for each action", () => {

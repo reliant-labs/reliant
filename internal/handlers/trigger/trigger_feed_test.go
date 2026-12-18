@@ -146,7 +146,7 @@ func TestListTriggersCarriesNamesHealthAndLastRun(t *testing.T) {
 
 	env := setupTriggerTest(t)
 	host := "build-box"
-	require.NoError(t, env.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: env.daemonID, UserID: env.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: env.daemonID, UserID: env.userID, Hostname: &host}))
 
 	failing := env.create(t, env.definition(nil))
 	healthy := env.create(t, env.definition(func(d *reliantv1.TriggerDefinition) { d.Name = "healthy one" }))

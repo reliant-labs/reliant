@@ -162,7 +162,7 @@ func TestConnectDaemonRefusesUnboundTokenOnReservedIDWithNoLiveConnection(t *tes
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	cloud := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{ID: cloud, UserID: "user-A", RequiresBoundToken: true}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: cloud, UserID: "user-A", RequiresBoundToken: true}))
 	svc := newTestService(rowreads.WithRepo(repo))
 	t.Cleanup(svc.Close)
 
@@ -261,7 +261,7 @@ func TestRegisterOutboundConnectionReservesAnUnboundRow(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	pod := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{ID: pod, UserID: "user-A"}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: pod, UserID: "user-A"}))
 	svc := newTestService(rowreads.WithRepo(repo))
 	t.Cleanup(svc.Close)
 

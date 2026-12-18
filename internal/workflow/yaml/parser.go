@@ -168,6 +168,12 @@ func unmarshalWorkflow(node *yaml.Node) (*reliantv1.Workflow, error) {
 			}
 			wf.Approval, err = unmarshalWorkflowApproval(val)
 
+		case "memory":
+			if wf.Memory != nil {
+				return nil, fmt.Errorf("workflow.memory is set twice")
+			}
+			wf.Memory, err = unmarshalWorkflowMemory(val)
+
 		case "on_failure", "onFailure":
 			wf.OnFailure, err = unmarshalWorkflow(val)
 
@@ -520,6 +526,9 @@ func marshalWorkflow(wf *reliantv1.Workflow) (*yaml.Node, error) {
 	}
 	if approval := marshalWorkflowApproval(wf.Approval); approval != nil {
 		m.Content = append(m.Content, scalarNode("approval", ""), approval)
+	}
+	if memory := marshalWorkflowMemory(wf.Memory); memory != nil {
+		m.Content = append(m.Content, scalarNode("memory", ""), memory)
 	}
 
 	// apiVersion

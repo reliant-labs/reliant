@@ -214,7 +214,7 @@ func TestTriggerNamesJoined(t *testing.T) {
 	ctx := context.Background()
 
 	host := "build-box"
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: "daemon-named", UserID: "test-user", Hostname: &host}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: "daemon-named", UserID: "test-user", Hostname: &host}))
 	named := newTestTrigger("trg-named", "test-user", "test-project", "named")
 	named.DaemonID = "daemon-named"
 	require.NoError(t, triggertest.Create(ctx, repo, named))
@@ -223,7 +223,7 @@ func TestTriggerNamesJoined(t *testing.T) {
 	require.NoError(t, triggertest.Create(ctx, repo, orphan))
 	// Someone else's daemon row under the same id must not lend its name.
 	otherHost := "not-yours"
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: orphan.DaemonID, UserID: "someone-else", Hostname: &otherHost}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: orphan.DaemonID, UserID: "someone-else", Hostname: &otherHost}))
 
 	project, err := projectaccesstest.For(repo).GetProjectWithUserCheck(ctx, "test-project", "test-user")
 	require.NoError(t, err)

@@ -307,7 +307,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=4f2071ff2e2e1f5a3fef80ff9b4a4cbac25d8e50444aafff6d34ebd1f1ba499c
+  // forge:hash=de87bcc3cafacd8eabe0243b49e1769473ac74f81ba3bfcce5fafb0c0423defd
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
@@ -438,6 +438,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/CreateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalResponseSchema>>;
     "reliant.v1.GtmService/PublishItemToBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogResponseSchema>>;
     "reliant.v1.GtmService/UnpublishItemFromBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogResponseSchema>>;
+    "reliant.v1.GtmService/ListAds"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").ListAdsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").ListAdsResponseSchema>>;
+    "reliant.v1.GtmService/SaveAdDraft"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").SaveAdDraftRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").SaveAdDraftResponseSchema>>;
+    "reliant.v1.GtmService/CreateAdPaused"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").CreateAdPausedRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").CreateAdPausedResponseSchema>>;
+    "reliant.v1.GtmService/ActivateAd"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").ActivateAdRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").ActivateAdResponseSchema>>;
+    "reliant.v1.GtmService/PauseAd"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").PauseAdRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").PauseAdResponseSchema>>;
+    "reliant.v1.GtmService/SetAdCaps"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").SetAdCapsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").SetAdCapsResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService

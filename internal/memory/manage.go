@@ -167,24 +167,33 @@ func (s *service) ForgetChat(ctx context.Context, req ForgetChatRequest) (*Forge
 	}
 	r := reviser{s: s, actor: actor, chatID: chatID, byPerson: true, source: SourceUserUI, via: SourceUserUI,
 		scope: scope, all: scope.WithNamespaces(nil, true)}
-	rows, err := store.ListMemoryItemsLearnedInChat(ctx, s.deps.DB, r.all, chatID)
-	if err != nil {
-		return nil, err
-	}
 	out := &ForgetChatResult{}
-	for _, m := range rows {
-		if r.canRevise(ctx, m) != nil {
-			out.Kept++
-			continue
-		}
-		if _, err := r.end(ctx, m, StatusRetired); err != nil {
-			// Another change ended it first: it is no longer live either way.
-			if errors.Is(err, store.ErrMemoryConflict) {
-				continue
-			}
+	var afterCreatedAt time.Time
+	var afterID string
+	for {
+		rows, err := store.ListMemoryItemsLearnedInChat(ctx, s.deps.DB, r.all, chatID, afterCreatedAt, afterID)
+		if err != nil {
 			return nil, err
 		}
-		out.Retired = append(out.Retired, m.ID)
+		if len(rows) == 0 {
+			break
+		}
+		last := rows[len(rows)-1]
+		afterCreatedAt, afterID = last.CreatedAt, last.ID
+		for _, m := range rows {
+			if r.canRevise(ctx, m) != nil {
+				out.Kept++
+				continue
+			}
+			if _, err := r.end(ctx, m, StatusRetired); err != nil {
+				// Another change ended it first: it is no longer live either way.
+				if errors.Is(err, store.ErrMemoryConflict) {
+					continue
+				}
+				return nil, err
+			}
+			out.Retired = append(out.Retired, m.ID)
+		}
 	}
 	return out, nil
 }
@@ -210,8 +219,9 @@ func (s *service) ListNamespaces(ctx context.Context, actorUserID string) ([]Nam
 			counts[r.Namespace] = r.Count
 		}
 	}
-	out := make([]NamespaceCount, 0, len(BuiltinNamespaces)+len(counts))
-	for _, b := range BuiltinNamespaces {
+	builtins := BuiltinNamespaces()
+	out := make([]NamespaceCount, 0, len(builtins)+len(counts))
+	for _, b := range builtins {
 		out = append(out, NamespaceCount{BuiltinNamespace: b, Builtin: true, Count: counts[b.Name]})
 	}
 	var custom []string
