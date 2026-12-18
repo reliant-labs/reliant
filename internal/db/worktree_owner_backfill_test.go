@@ -43,7 +43,7 @@ func TestWorktreeOwnerBackfill(t *testing.T) {
 
 	worktree := func(owner *string) string {
 		id := uuid.NewString()
-		require.NoError(t, repo.CreateWorktree(ctx, &Worktree{ID: id, Name: id, Path: "/wt/" + id, Branch: id,
+		require.NoError(t, store.InsertWorktree(ctx, repo.ORM(), &Worktree{ID: id, Name: id, Path: "/wt/" + id, Branch: id,
 			BaseBranch: "main", ProjectID: projectID, DaemonID: owner, Status: 1,
 			CreatedAt: now, UpdatedAt: now, LastActive: now}))
 		return id

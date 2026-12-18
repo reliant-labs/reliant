@@ -46,9 +46,9 @@ func TestArchiveRecoverableIdleNeverOverwritesSavedRecoveryProvenance(t *testing
 			id := *chat.WorktreeID
 			switch kind {
 			case "snapshot":
-				require.NoError(t, env.Repo.MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.SnapshotRefs = []string{"saved"}; return true }))
+				require.NoError(t, rowreads.Of(env.Repo).MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.SnapshotRefs = []string{"saved"}; return true }))
 			case "pending-fence":
-				require.NoError(t, env.Repo.MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.RetireFence = "123"; return true }))
+				require.NoError(t, rowreads.Of(env.Repo).MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.RetireFence = "123"; return true }))
 			case "catalog":
 				mustExecConv(t, env, `INSERT INTO worktree_recoveries (id,owner_user_id,source_worktree_id,project_id,daemon_id,capture_id,fence,activity_generation,observation_id,manifest_digest,idempotency_key) VALUES ('saved','test-user',$1,'test-project','daemon','capture','123',0,'obs','digest','key')`, id)
 			}
@@ -73,7 +73,7 @@ func TestArchiveRecoverableIdleExcludesSpawnedThreadAndPausedRuns(t *testing.T) 
 			ctx := context.Background()
 			chat := landedFixture(t, env, "parent-a")
 			child := &core.Worktree{ID: "child-b", ProjectID: storetest.SeedProjectID, Name: "child-b", Path: "/tmp/child-b", Branch: "child"}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, child))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
 			// The run on the spawned thread (newWorkflow's thread is its id).
 			require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, newWorkflow("child", chat.ID, nil, status, time.Now())))
 			mustExecConv(t, env, `INSERT INTO threads (id,chat_id,created_at,origin,status,worktree_id) VALUES ('child',$1,NOW(),'spawn',2,$2)`, chat.ID, child.ID)
