@@ -71,7 +71,7 @@ type DatabaseConfig struct {
 
 	// DirectURL is an optional second connection string for the SAME
 	// database, used only for work that needs a Postgres session to itself —
-	// today, the session-level advisory lock behind Repo.TryAdvisoryLock.
+	// today, dblock's session-level advisory locks (Repo.SessionPool).
 	//
 	// Set it when URL points at a transaction-pooling PgBouncer. Behind one,
 	// consecutive statements on a single client connection can run on

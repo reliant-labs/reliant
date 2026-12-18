@@ -9,7 +9,6 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
-	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -28,23 +27,10 @@ var ErrDaemonOwnedByAnotherUser = svcerr.PermissionDenied("daemon is owned by an
 // daemon-bound credentials (Daemon.RequiresBoundToken).
 var ErrDaemonRequiresBoundToken = svcerr.PermissionDenied("daemon id is reserved for daemon-bound credentials")
 
-// TryAdvisoryLock takes dblock's session-level lock on key from the session
-// pool (SessionPool).
-//
-// Only worktreesweep still reaches it through the repository, as its Store's
-// leader election; every other job takes its lock from a dblock.Locker. It goes
-// when the sweeper takes a Locker of its own.
-func (r *Repo) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, error) {
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: r.sessionPool()})
-	if err != nil {
-		return nil, false, err
-	}
-	return locker.TryLock(ctx, dblock.Key(key))
-}
-
 // SessionPool is the pool a caller that needs a Postgres session to itself
 // takes its connection from: DatabaseConfig.DirectURL's pool when the main pool
-// is transaction-pooled, the main pool otherwise.
+// is transaction-pooled, the main pool otherwise. The app's Sessions node is
+// its one reader: dblock's session-level locks take their connections there.
 func (r *Repo) SessionPool() *sql.DB { return r.sessionPool() }
 
 // ==================== Background Process Output ====================

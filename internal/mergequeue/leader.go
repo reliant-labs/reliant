@@ -26,7 +26,7 @@ var _ NamedLocker = dblock.Service(nil)
 
 // AdvisoryLeader is the [LeaderLock] over a session-level Postgres advisory
 // lock keyed by the repository's id ([LeaderKey]), taken through
-// internal/dblock on a dedicated session (db.Repo.SessionPool). A crashed
+// internal/dblock on a dedicated session (the app's Sessions node). A crashed
 // worker never strands it: the database drops it with the session.
 type AdvisoryLeader struct {
 	Locks NamedLocker
