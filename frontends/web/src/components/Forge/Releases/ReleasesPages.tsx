@@ -25,6 +25,7 @@ import { useForgeConsole } from "../Console/consoleContext";
 import { consolePath, withSearch } from "../Console/paths";
 import { CloudNotice } from "../SourceNotices";
 import { DeployRunsPanel } from "../Deploy/DeployRuns";
+import { orderEnvsBy } from "../Console/envOrder";
 import { ENV_ALL } from "../Console/envScope";
 import { usePromoteFlow } from "../Promote/usePromoteFlow";
 import { usePromoterNames } from "./useReleaseData";
@@ -33,13 +34,14 @@ import { ReleasesList, type ReleasesSearch } from "./ReleasesList";
 import { useConsoleNavExtras } from "../Console/consoleNavExtras";
 import type { ReleaseEnv } from "./releaseModel";
 
-/** The roster's recorded, deployed environments, as the Releases pages need them: prod first, previews apart. */
+/** The roster's recorded, deployed environments, as the Releases pages need them: in the console's order (envOrder.ts), previews last. */
 function useReleaseEnvs(): { envs: ReleaseEnv[]; loading: boolean } {
   const { roster } = useForgeConsole();
+  const { envOrder } = useConsoleNavExtras();
   const envs = useMemo(
     () =>
-      roster.envs
-        .flatMap((candidate): ReleaseEnv[] => {
+      orderEnvsBy(
+        roster.envs.flatMap((candidate): ReleaseEnv[] => {
           const live = candidate.live;
           // A local environment runs the working tree: it has no releases.
           if (!live || live.kind === "local") return [];
@@ -54,9 +56,11 @@ function useReleaseEnvs(): { envs: ReleaseEnv[]; loading: boolean } {
               promotedByUserId: live.promotedByUserId,
             },
           ];
-        })
-        .sort((a, b) => (a.name === "prod" ? -1 : b.name === "prod" ? 1 : a.name.localeCompare(b.name))),
-    [roster.envs]
+        }),
+        (env) => ({ name: env.name, ephemeral: env.kind === "preview" }),
+        { lead: envOrder }
+      ),
+    [roster.envs, envOrder]
   );
   return { envs, loading: roster.isLoading || roster.resolvingName };
 }

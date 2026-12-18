@@ -10,7 +10,7 @@ import (
 // MessageUpdateData is the payload for update_type="message" chat_updates —
 // the row that renders as a message in the transcript. Four call sites build
 // this payload (SaveMessage's hot path in internal/threads, EnrichMessageUpdate,
-// SaveMessageToThreadWithID, and the tool-denial message in
+// messagewrite.Service.SaveMessageToThreadWithID, and the tool-denial message in
 // internal/handlers/approval/approval.go); route all of them through this struct
 // instead of a hand-built map so a field rename (e.g. ordinal -> seq) fails to
 // compile at every call site instead of silently vanishing from the JSON.

@@ -7,7 +7,7 @@ import (
 
 	// Load Reliant's current RPC descriptors, as the API server does.
 	_ "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 func TestMCPToolsExcludesReliantRPCs(t *testing.T) {

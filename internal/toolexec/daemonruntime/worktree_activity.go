@@ -624,9 +624,9 @@ func settlesOwnWorkspaceCommand(name string) bool {
 // of disk is nearly all the time (2026-12-17, report 77e49968).
 //
 // Not here, so still refused while a worktree inside their path finalizes:
-// fs.delete and fs.copy (whole trees), fs.find_replace (writes every match
-// under its base), and the upload commands (a session's commit writes
-// somewhere under its root).
+// fs.delete and fs.copy (whole trees), fs.find_replace (unknown scope: matched
+// symlinks can write outside its base), and the upload commands (a session's
+// commit writes somewhere under its root).
 func insideOnlyCommand(name string) bool {
 	switch name {
 	case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.stat", "fs.list_dir",
@@ -759,7 +759,10 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 				if req.Source != "" && req.Destination != "" {
 					paths = []string{req.Source, req.Destination}
 				}
-			case "fs.search", "fs.glob", "fs.find_replace":
+			case "fs.find_replace":
+				// Matched file symlinks are followed when writing, so the
+				// base directory does not bound its targets. Stay unknown.
+			case "fs.search", "fs.glob":
 				// They walk opts.base_dir. Without one they walk the
 				// daemon's working directory, or a confined caller's
 				// grant, which admission cannot tell: unknown. A relative

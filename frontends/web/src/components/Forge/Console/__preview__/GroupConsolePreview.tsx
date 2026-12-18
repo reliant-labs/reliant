@@ -31,7 +31,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 
-import { ForgeBrand } from "@/components/ForgeShell/ForgeBrand";
+import { ReliantCloudBrand } from "@/components/ForgeShell/ReliantCloudBrand";
 import { ScopeBreadcrumb } from "@/components/Layout/scope/ScopeBreadcrumb";
 import { AppShellFrame, type ShellNavProps } from "@/components/Layout/shell/AppShell";
 import { SidebarOrgRow, SidebarProjectLabel } from "@/components/Layout/sidebar/primitives";
@@ -102,7 +102,7 @@ function GroupNav({ pathname, search, onNavigate }: ShellNavProps) {
       header={
         <>
           <SidebarOrgRow>
-            <ForgeBrand />
+            <ReliantCloudBrand />
           </SidebarOrgRow>
           <SidebarProjectLabel name={shell.lensName ?? "All projects"} />
         </>

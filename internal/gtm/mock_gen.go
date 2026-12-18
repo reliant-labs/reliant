@@ -5823,7 +5823,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=e9cd275022b6fa45270c12208cc73900eb86c43791553c7bed18d29032bb500a
+// forge:hash=966087b410ee49db729173ce0a3523a4df632f31ae24b1cea42573654840f6d8
 
 // MockStore is a test mock for the Store interface.
 //
@@ -6026,6 +6026,7 @@ type MockStore struct {
 	UpdateCampaignAngleFunc           func(context.Context, *store.GtmCampaignAngle, int32) error
 	DeleteCampaignAngleFunc           func(context.Context, string, string, string, int32) error
 	CreateDraftFeedbackFunc           func(context.Context, *store.GtmDraftFeedback) error
+	ListDraftFeedbackReasonsFunc      func(context.Context, string, string, int) ([]*store.GtmDraftFeedback, error)
 	CreateCRMOutboxFunc               func(context.Context, *store.GtmCrmOutbox) error
 	ListCRMOutboxFunc                 func(context.Context, string, CRMOutboxStatus, int, int) ([]*store.GtmCrmOutbox, error)
 	GetCRMOutboxFunc                  func(context.Context, string, string) (*store.GtmCrmOutbox, error)
@@ -7810,6 +7811,15 @@ func (m *MockStore) CreateDraftFeedback(ctx context.Context, row *store.GtmDraft
 		return m.CreateDraftFeedbackFunc(ctx, row)
 	}
 	return contractkit.MockNotSet("MockStore", "CreateDraftFeedback")
+}
+
+// ListDraftFeedbackReasons records the call and delegates to ListDraftFeedbackReasonsFunc when set.
+func (m *MockStore) ListDraftFeedbackReasons(ctx context.Context, orgID string, campaignID string, limit int) ([]*store.GtmDraftFeedback, error) {
+	m.Recorder.Record("ListDraftFeedbackReasons", ctx, orgID, campaignID, limit)
+	if m.ListDraftFeedbackReasonsFunc != nil {
+		return m.ListDraftFeedbackReasonsFunc(ctx, orgID, campaignID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListDraftFeedbackReasons")
 }
 
 // CreateCRMOutbox records the call and delegates to CreateCRMOutboxFunc when set.
@@ -12589,6 +12599,30 @@ func (m *MockStore) CreateDraftFeedbackCalls() []MockStoreCreateDraftFeedbackCal
 		var r MockStoreCreateDraftFeedbackCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Row, _ = c.Args[1].(*store.GtmDraftFeedback)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListDraftFeedbackReasonsCall is one recorded call of MockStore.ListDraftFeedbackReasons, one
+// field per parameter.
+type MockStoreListDraftFeedbackReasonsCall struct {
+	Ctx        context.Context
+	OrgID      string
+	CampaignID string
+	Limit      int
+}
+
+// ListDraftFeedbackReasonsCalls returns every recorded ListDraftFeedbackReasons call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDraftFeedbackReasons").
+func (m *MockStore) ListDraftFeedbackReasonsCalls() []MockStoreListDraftFeedbackReasonsCall {
+	var out []MockStoreListDraftFeedbackReasonsCall
+	for _, c := range m.Recorder.Calls("ListDraftFeedbackReasons") {
+		var r MockStoreListDraftFeedbackReasonsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.CampaignID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
 	return out

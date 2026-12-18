@@ -229,6 +229,22 @@ func TestAPIHealthReportsTheAuthMode(t *testing.T) {
 	require.Equal(t, map[string]string{"status": "ok", "service": "grpc-server", "auth_mode": auth.ModeAPIKey}, body)
 }
 
+// /health/workflows is served to an anonymous caller on the API listener,
+// beside /health and not shadowed by it, and with no workflow check wired it
+// answers 503: a process that cannot check workflows never reports them up.
+func TestAPIWorkflowHealthIsPublicAndStrict(t *testing.T) {
+	_, baseURL := startTestServer(t, testHTTPRoutes(t, testUserAuth(t)))
+
+	resp, err := h2cClient().Get(baseURL + WorkflowHealthPath)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+	var body map[string]string
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.Equal(t, map[string]string{"status": "unavailable"}, body)
+}
+
 func TestAPIHTTPRoutesRequireTheirCollaborators(t *testing.T) {
 	_, err := NewAPIHTTPRoutes(APIHTTPRoutesDeps{})
 	require.Error(t, err)

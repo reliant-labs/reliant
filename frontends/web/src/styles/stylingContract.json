@@ -117,7 +117,6 @@
       "components/Forge/Storage/StorageStates.tsx": 1,
       "components/Forge/Workloads/JobTimeline.tsx": 2,
       "components/Forge/Workloads/UsersCard.tsx": 3,
-      "components/ForgeShell/ForgeBrand.tsx": 1,
       "components/Git/CommitHistory.tsx": 2,
       "components/Git/GitStatus.tsx": 1,
       "components/Layout/ConfigHealthIndicator.tsx": 2,

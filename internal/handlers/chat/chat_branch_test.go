@@ -56,7 +56,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	// Create two worktrees
 	worktreeID1 := "wt-1-" + uuid.NewString()
 	worktreeID2 := "wt-2-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID1,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -66,7 +66,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 		UpdatedAt:  now,
 		LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID2,
 		Name:       "feature-x",
 		Path:       t.TempDir(),
@@ -217,7 +217,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	}))
 
 	worktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -323,7 +323,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 
 	daemonID := "daemon-owning-branch"
 	worktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         worktreeID,
 		Name:       "feature",
 		Path:       t.TempDir(),
@@ -411,7 +411,7 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	}))
 
 	mainWorktreeID := "wt-" + uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: mainWorktreeID, Name: "main", Path: t.TempDir(), Branch: "main", ProjectID: projectID,
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

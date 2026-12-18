@@ -62,6 +62,13 @@
 //	}
 package store
 
+import (
+	"context"
+	"fmt"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+)
+
 // MemoryThreadPolicyExtra carries fields on MemoryThreadPolicy that are NOT columns — computed
 // values, transient state, anything derived rather than stored. MemoryThreadPolicy is
 // embedded on MemoryThreadPolicyExtra (see memory_thread_policy_orm.go), so a field added here is a field on
@@ -72,4 +79,21 @@ package store
 // persist them — `bun:"-"` is Bun's own idiom for a field it must never
 // bind or scan.
 type MemoryThreadPolicyExtra struct {
+}
+
+// RecordMemoryThreadPolicy records the memory policy a thread runs under,
+// once (MEMORY_DESIGN.md §3.6): the first turn that knows it writes it, and a
+// thread that already has one keeps it. inserted reports whether this call
+// wrote the row.
+func RecordMemoryThreadPolicy(ctx context.Context, db orm.Context, threadID, chatID string, read []string, write, from string) (inserted bool, err error) {
+	res, err := db.Bun().NewRaw(`INSERT INTO memory_thread_policies (thread_id, chat_id, read_namespaces, write_namespace, resolved_from)
+VALUES (?, ?, ?::text[], ?, ?) ON CONFLICT (thread_id) DO NOTHING`, threadID, chatID, orm.Arg(read), write, from).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("record memory thread policy: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("record memory thread policy: %w", err)
+	}
+	return n > 0, nil
 }

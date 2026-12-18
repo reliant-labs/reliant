@@ -3,6 +3,7 @@ package daemonruntime
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -98,9 +99,9 @@ func TestReadsAndSingleEntryWritesAreAdmittedAboveAFinalizingWorktree(t *testing
 	}
 }
 
-// A deletion, a copy and a find-and-replace act on the whole tree under their
-// path, so a worktree finalizing inside it still refuses them; elsewhere it
-// does not.
+// A deletion and a copy act on the whole tree under their path, so a worktree
+// finalizing inside it still refuses them; elsewhere it does not.
+// Find-and-replace stays unknown-scoped even with an explicit base directory.
 func TestWholeTreeWritesStayRefusedAboveAFinalizingWorktree(t *testing.T) {
 	root := t.TempDir()
 	leased := filepath.Join(root, "projects", "worktree")
@@ -126,6 +127,7 @@ func TestWholeTreeWritesStayRefusedAboveAFinalizingWorktree(t *testing.T) {
 		{"fs.copy from the parent", "fs.copy", copyPayload(parent, elsewhere)},
 		{"fs.copy onto the parent", "fs.copy", copyPayload(elsewhere, parent)},
 		{"fs.find_replace over the parent", "fs.find_replace", baseDirPayload(parent)},
+		{"fs.find_replace elsewhere", "fs.find_replace", baseDirPayload(elsewhere)},
 		{"fs.upload_begin under the parent", daemon.UploadBeginCommand, pathPayload("path", parent)},
 		// No usable path: unknown, refused during any lease.
 		{"fs.copy with no destination", "fs.copy", copyPayload(elsewhere, "")},
@@ -141,11 +143,49 @@ func TestWholeTreeWritesStayRefusedAboveAFinalizingWorktree(t *testing.T) {
 	for _, c := range []call{
 		{"fs.delete elsewhere", "fs.delete", pathPayload("path", elsewhere)},
 		{"fs.copy elsewhere", "fs.copy", copyPayload(elsewhere, filepath.Join(root, "other"))},
-		{"fs.find_replace elsewhere", "fs.find_replace", baseDirPayload(elsewhere)},
 	} {
 		release, err := beginCommand(gate, c.command, c.payload)
 		wantAdmitted(t, c.what, release, err)
 	}
+}
+
+// A base directory beside a leased worktree can contain a matched file symlink
+// into it. Admission must refuse find-and-replace before its handler can follow
+// the symlink and write into the finalizing worktree.
+func TestFindReplaceWithSymlinkIntoFinalizingWorktreeIsRefused(t *testing.T) {
+	root := t.TempDir()
+	leased := filepath.Join(root, "worktree")
+	base := filepath.Join(root, "elsewhere")
+	for _, dir := range []string{leased, base} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target := filepath.Join(leased, "file.txt")
+	if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(base, "match.txt")); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"pattern": "x", "replacement": "y",
+		"opts": map[string]any{"base_dir": base, "file_glob": "*.txt"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paths := recoveryCommandPaths("fs.find_replace", payload); len(paths) != 0 {
+		t.Fatalf("find_replace scope = %v, want unknown", paths)
+	}
+	gate := newTestRecoveryGate()
+	lease, err := gate.acquire([]string{leased})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+	release, err := beginCommand(gate, "fs.find_replace", payload)
+	wantRefused(t, "find_replace following a symlink into the leased worktree", release, err)
 }
 
 // Terminal input is admitted where its session's processes run: a shell in
