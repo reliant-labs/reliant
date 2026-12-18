@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -264,17 +265,17 @@ func TestThreadCascadeAndReap(t *testing.T) {
 	if th := mustThread(t, env, "t-cas-p"); th.Status != core.ThreadStatusRunning {
 		t.Fatalf("reaper touched a paused run's thread: %+v", th)
 	}
-	if again, err := env.Repo.ReapOrphanedThreads(ctx); err != nil || len(again) != 0 {
+	if again, err := rowreads.StatusesOf(env.Repo).ReapOrphanedThreads(ctx); err != nil || len(again) != 0 {
 		t.Fatalf("Repo.ReapOrphanedThreads(again) = %+v, %v; want none", again, err)
 	}
 
 	// The Repository's cascade (stop reason -> thread status) lands the same
 	// way through the store.
 	mustExecConv(t, env, `UPDATE threads SET status = 2, completed_at = NULL WHERE chat_id = 'cas-chat'`)
-	if err := env.Repo.CascadeTerminalStatusToThreadSubtree(ctx, "cas-mid", core.StopReasonFailed); err != nil {
+	if err := rowreads.StatusesOf(env.Repo).CascadeTerminalStatusToThreadSubtree(ctx, "cas-mid", core.StopReasonFailed); err != nil {
 		t.Fatalf("Repo.CascadeTerminalStatusToThreadSubtree: %v", err)
 	}
-	if err := env.Repo.CascadeTerminalStatusToThreadSubtree(ctx, "cas-root", core.StopReasonPaused); err != nil {
+	if err := rowreads.StatusesOf(env.Repo).CascadeTerminalStatusToThreadSubtree(ctx, "cas-root", core.StopReasonPaused); err != nil {
 		t.Fatalf("Repo.CascadeTerminalStatusToThreadSubtree(paused): %v", err)
 	}
 	var failed []string

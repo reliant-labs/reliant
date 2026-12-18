@@ -176,7 +176,6 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
           {services} {services === 1 ? "service" : "services"}
         </span>
       )}
-      {items.length > 0 && <Status tone="warning" label={`${items.length} need${items.length === 1 ? "s" : ""} attention`} />}
     </>
   );
 
@@ -188,6 +187,7 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
         title="Overview"
         scope={scope}
         meta={scope.shown.length > 0 ? meta : undefined}
+        attention={scope.shown.length > 0 ? items.length : undefined}
         controls={
           <>
             {scope.shown.length > 0 && rangeControl}

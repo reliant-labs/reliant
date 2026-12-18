@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -44,7 +45,7 @@ func requireCountsExact(t *testing.T, env *storetest.Env, chatID string, wantTot
 	if n, err := store.CountMessagesInChat(ctx, env.ORM, chatID); err != nil || n != raw {
 		t.Fatalf("CountMessagesInChat(%s) = %d, %v; count(*) is %d", chatID, n, err, raw)
 	}
-	if n, err := env.Repo.CountMessagesInChat(ctx, chatID); err != nil || n != raw {
+	if n, err := rowreads.Of(env.Repo).CountMessagesInChat(ctx, chatID); err != nil || n != raw {
 		t.Fatalf("Repo.CountMessagesInChat(%s) = %d, %v; count(*) is %d", chatID, n, err, raw)
 	}
 	for _, thread := range append(threads, "no-such-thread") {
@@ -55,7 +56,7 @@ func requireCountsExact(t *testing.T, env *storetest.Env, chatID string, wantTot
 		if n, err := store.CountMessagesInChatOutsideThread(ctx, env.ORM, chatID, thread); err != nil || n != outside {
 			t.Fatalf("CountMessagesInChatOutsideThread(%s, %s) = %d, %v; count(*) is %d", chatID, thread, n, err, outside)
 		}
-		if n, err := env.Repo.CountMessagesInChatOutsideThread(ctx, chatID, thread); err != nil || n != outside {
+		if n, err := rowreads.Of(env.Repo).CountMessagesInChatOutsideThread(ctx, chatID, thread); err != nil || n != outside {
 			t.Fatalf("Repo.CountMessagesInChatOutsideThread(%s, %s) = %d, %v; count(*) is %d", chatID, thread, n, err, outside)
 		}
 	}

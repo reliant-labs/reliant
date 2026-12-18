@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -134,7 +135,7 @@ func TestAttentionTerminalPersistenceLossKeepsLegacyFailureVisible(t *testing.T)
 	require.Equal(t, db.Active(), wf.Status, "attention failure rolls back the false completed lifecycle")
 	// The runtime turns exhausted terminal persistence into a true Temporal
 	// failure; the existing active-row reconciler then restores failed state.
-	require.NoError(t, f.h.Repo().UpdateWorkflowStatus(ctx, chatID, db.Failed()))
+	require.NoError(t, rowreads.StatusesOf(f.h.Repo()).UpdateWorkflowStatus(ctx, chatID, db.Failed()))
 	firings, err := store.FiringsSinceLastUnmanagedSuccess(ctx, f.h.Repo().ORM(), f.userID, []string{f.triggerID}, 20)
 	require.NoError(t, err)
 	require.NotEmpty(t, firings[f.triggerID], "reconciled execution failure remains available to legacy inbox")

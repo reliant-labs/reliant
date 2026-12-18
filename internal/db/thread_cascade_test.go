@@ -60,7 +60,7 @@ func TestCascadeTerminalStatusToThreadSubtree_CascadesRecursively(t *testing.T) 
 	insertTestThreadForWorkflow(t, repo, "th-tc-grandchild", chatID, grandchildID, ThreadStatusRunning)
 	insertTestThreadForWorkflow(t, repo, "th-tc-unrelated", chatID, unrelatedID, ThreadStatusRunning)
 
-	if err := repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
+	if err := statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
 		t.Fatalf("CascadeTerminalStatusToThreadSubtree: %v", err)
 	}
 
@@ -117,7 +117,7 @@ func TestCascadeTerminalStatusToThreadSubtree_TerminationIsNotCompletion(t *test
 			insertTestWorkflowWithParent(t, repo, rootID, chatID, nil, Active())
 			insertTestThreadForWorkflow(t, repo, threadID, chatID, rootID, ThreadStatusRunning)
 
-			if err := repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, tc.reason); err != nil {
+			if err := statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, tc.reason); err != nil {
 				t.Fatalf("CascadeTerminalStatusToThreadSubtree: %v", err)
 			}
 
@@ -162,7 +162,7 @@ func TestCascadeTerminalStatusToThreadSubtree_FailClosed(t *testing.T) {
 		t.Fatalf("CreateThread: %v", err)
 	}
 
-	if err := repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
+	if err := statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
 		t.Fatalf("CascadeTerminalStatusToThreadSubtree: %v", err)
 	}
 

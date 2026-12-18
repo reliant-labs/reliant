@@ -64,7 +64,7 @@ func TestReapOrphanedWorkflowDescendants(t *testing.T) {
 	settledChild := "wf-settled-child"
 	insertTestWorkflowWithParent(t, repo, settledChild, chatID, &cancelledRoot, Completed())
 
-	reaped, err := repo.ReapOrphanedWorkflowDescendants(ctx)
+	reaped, err := statusWrites(repo).ReapOrphanedWorkflowDescendants(ctx)
 	if err != nil {
 		t.Fatalf("ReapOrphanedWorkflowDescendants: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestReapOrphanedWorkflowDescendants(t *testing.T) {
 
 	// Idempotent: a second pass over a repaired tree finds nothing, so the
 	// reconciler does not report the same anomaly on every 30s poll.
-	again, err := repo.ReapOrphanedWorkflowDescendants(ctx)
+	again, err := statusWrites(repo).ReapOrphanedWorkflowDescendants(ctx)
 	if err != nil {
 		t.Fatalf("ReapOrphanedWorkflowDescendants (second pass): %v", err)
 	}
