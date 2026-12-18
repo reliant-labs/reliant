@@ -51,6 +51,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -367,6 +368,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	// first turn); the worker above has no router either, so the activity
 	// settles as skipped_no_daemon_router without touching a filesystem.
 	chatSvc, err := chat.New(chat.Deps{
+		Locks:             locks.NewFromORM(s.Repo.ORM()),
 		ChatLists:         store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		StepExecutions:    store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:            slog.Default(),

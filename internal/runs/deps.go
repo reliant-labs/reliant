@@ -9,6 +9,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
+// RunControlLocks takes a chat's run-control lock (Service.LockRunControl).
+// locks.Service satisfies it.
+type RunControlLocks interface {
+	LockChatRunControl(ctx context.Context, chatID string) (release func(), err error)
+}
+
 // Questions reads a chat's open blocking questions, which a terminate voids.
 // store.QuestionExtStore satisfies it.
 type Questions interface {
@@ -38,6 +44,8 @@ type WorkflowLoader interface {
 type Deps struct {
 	// Repo is the chat, workflow and question-update store.
 	Repo Repository
+	// Locks takes the chat's run-control lock.
+	Locks RunControlLocks
 	// Chats reads the chat a run belongs to.
 	Chats Chats
 	// Resolver resolves the questions a terminate voids.

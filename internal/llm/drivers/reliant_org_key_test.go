@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/locks"
 )
 
 // orgMinter is control-plane's token store for one person: it records every
@@ -103,7 +104,7 @@ func newOrgKeyFixture(t *testing.T, minter *orgMinter) (*db.Repo, *ReliantKeyHea
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	return repo, NewReliantKeyHealer(db.TestAccounts(t, repo), repo, minter).WithPerOrgKeys(true)
+	return repo, NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter).WithPerOrgKeys(true)
 }
 
 // A person in two orgs gets one managed key per org (P10): each minted once,
@@ -283,7 +284,7 @@ func TestRotateOrgKeys_AFailedWriteLeavesTheStoredKeyServing(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	store := &failingUpserts{Service: db.TestAccounts(t, repo), Repo: repo}
-	h := NewReliantKeyHealer(store, store, minter).WithPerOrgKeys(true)
+	h := NewReliantKeyHealer(store, locks.NewFromORM(repo.ORM()), minter).WithPerOrgKeys(true)
 	now := minter.created
 	h.now = func() time.Time { return now }
 	ctx := context.Background()

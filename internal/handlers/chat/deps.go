@@ -142,6 +142,14 @@ type Plans interface {
 	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
 }
 
+// Locks are the named database locks the chat's runs and launches take:
+// a chat's run-control lock (runs.Service.LockRunControl) and the owner's
+// org lock a launch holds. locks.Service satisfies it.
+type Locks interface {
+	runs.RunControlLocks
+	launch.OrgLocks
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
 	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)

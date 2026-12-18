@@ -48,7 +48,7 @@ type Worktrees interface {
 }
 
 // Orgs takes the owner's org lock a chat's move to another project holds.
-// store.TriggerOwnerExtStore satisfies it.
+// locks.Service satisfies it.
 type Orgs interface {
 	LockUserOrgs(ctx context.Context, userID string, reads ...store.OrgRead) error
 }

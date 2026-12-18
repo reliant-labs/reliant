@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -131,15 +132,15 @@ func TestTransactionOpenersBeginAtTheirLevel(t *testing.T) {
 		{"Repo.MergeWorktreeCleanupMetadata", readCommitted, func(ctx context.Context) error {
 			return rowreads.Of(p.Repo).MergeWorktreeCleanupMetadata(ctx, "wt-iso", func(*core.CleanupMetadata, bool) bool { return false })
 		}},
-		{"Repo.LockChatRunControl", readCommitted, func(ctx context.Context) error {
-			release, err := p.Repo.LockChatRunControl(ctx, "chat-iso")
+		{"locks.LockChatRunControl", readCommitted, func(ctx context.Context) error {
+			release, err := locks.NewFromORM(p.Repo.ORM()).LockChatRunControl(ctx, "chat-iso")
 			if err == nil {
 				release()
 			}
 			return err
 		}},
-		{"Repo.LockProviderKey", readCommitted, func(ctx context.Context) error {
-			release, err := p.Repo.LockProviderKey(ctx, storetest.SeedUserID, "anthropic")
+		{"locks.LockProviderKey", readCommitted, func(ctx context.Context) error {
+			release, err := locks.NewFromORM(p.Repo.ORM()).LockProviderKey(ctx, storetest.SeedUserID, "anthropic")
 			if err == nil {
 				release()
 			}

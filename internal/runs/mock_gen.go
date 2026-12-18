@@ -15,6 +15,53 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
+// forge:section MockRunControlLocks
+// forge:hash=e188ebff97e294dee5e9da0f0b8fd36cf687cf9ff6f300f18a32b72d0a3173fe
+
+// MockRunControlLocks is a test mock for the RunControlLocks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRunControlLocks.<Method>Func not set" error.
+type MockRunControlLocks struct {
+	contractkit.Recorder
+	LockChatRunControlFunc func(context.Context, string) (func(), error)
+}
+
+// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
+func (m *MockRunControlLocks) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
+	m.Recorder.Record("LockChatRunControl", ctx, chatID)
+	if m.LockChatRunControlFunc != nil {
+		return m.LockChatRunControlFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockRunControlLocks", "LockChatRunControl")
+}
+
+// MockRunControlLocksLockChatRunControlCall is one recorded call of MockRunControlLocks.LockChatRunControl, one
+// field per parameter.
+type MockRunControlLocksLockChatRunControlCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockChatRunControl").
+func (m *MockRunControlLocks) LockChatRunControlCalls() []MockRunControlLocksLockChatRunControlCall {
+	var out []MockRunControlLocksLockChatRunControlCall
+	for _, c := range m.Recorder.Calls("LockChatRunControl") {
+		var r MockRunControlLocksLockChatRunControlCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ RunControlLocks = (*MockRunControlLocks)(nil)
+
 // forge:section MockQuestions
 // forge:hash=69d84509c6b1079d4aa88d5928394a945070258c2826b39b4b96e081e0443c46
 

@@ -25,9 +25,8 @@ import (
 // joins it.
 
 // WrappedDBTX holds the Repository's pool and the forge ORM client over it:
-// the transaction Repo.RunTx opens and joins, DB(ctx) for a raw statement in
-// whatever transaction ctx carries (tests), and the detached
-// BeginTxWithOptions.
+// the transaction Repo.RunTx opens and joins, and DB(ctx) for a raw statement
+// in whatever transaction ctx carries (tests).
 type WrappedDBTX struct {
 	db *sql.DB
 	// orm is the forge ORM client over db. Its transactions are the

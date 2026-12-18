@@ -48,7 +48,7 @@ func TestCreateWorktreePRLinksTheWorktreesChats(t *testing.T) {
 				calls = append(calls, call{userID, worktreeID, url})
 				return 2, linkErr
 			}}
-			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{Repo: store, Router: router, PRLinks: links})))
+			svc := worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{Locks: &worktree.MockRunControlLocks{}, Repo: store, Router: router, PRLinks: links})))
 			resp, err := svc.CreateWorktreePR(worktree.AuthedContext(t), connect.NewRequest(&reliantv1.CreateWorktreePRRequest{
 				WorktreeId: ownWorktreeID, Title: "Add it",
 			}))

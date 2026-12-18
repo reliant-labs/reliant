@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -202,7 +203,7 @@ func testDrafts(t *testing.T, repo *Repo) workflowdrafts.Service {
 	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      repo,
-		Locks:   repo,
+		Locks:   locks.NewFromORM(repo.ORM()),
 		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})

@@ -23,6 +23,7 @@ import (
 
 func subAgentGuardDeps(repo *worktree.MockRepository) worktree.Deps {
 	return worktree.WithReadRoles(worktree.Deps{
+		Locks:  &worktree.MockRunControlLocks{},
 		Logger: slog.Default(), Config: &config.Config{}, Repo: repo,
 		Refetch: &worktree.MockUserRefetch{}, Chats: &worktree.MockChats{},
 		Rows: &worktree.MockRows{}, Projects: projectaccesstest.For(repo),

@@ -97,7 +97,7 @@ func executionFixture(t *testing.T) (*fakeRepo, *chainTemporal, *Service) {
 	repo.workflow = &db.Workflow{ID: "wf-1", Status: db.Active()}
 	repo.pendingQuestions = []*db.Question{{ID: "q-1", ChatID: "chat-1", WorkflowID: "wf-1", ThreadID: "chat-1", StepID: "ask", Status: db.QuestionStatusPending}}
 	temporal := &chainTemporal{current: "run-auto", status: map[string]enumspb.WorkflowExecutionStatus{"run-auto": enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING}}
-	svc := New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	svc := New(Deps{Repo: repo, Locks: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 	clock := &fakeClock{t: clockEpoch}
 	svc.cancelGrace, svc.cancelSettle, svc.cancelPoll = testGrace, testSettle, testPoll
 	svc.now, svc.sleep = clock.now, clock.sleep

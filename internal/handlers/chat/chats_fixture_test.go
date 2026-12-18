@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -28,6 +29,14 @@ import (
 // that needs another answer names Chats itself, which always wins.
 func init() {
 	fixtureChats = func(repo Repository) chataccess.Service { return chataccesstest.For(repo) }
+	// Locks, likewise: the real locks over a *db.Repo's ORM, the generated
+	// mock over a mock repository.
+	fixtureLocks = func(repo Repository) Locks {
+		if client := ormOf(repo); client != nil {
+			return locks.NewFromORM(client)
+		}
+		return &MockLocks{}
+	}
 }
 
 // The fixture default above is a test convenience only: a production Deps

@@ -61,5 +61,5 @@ func ownedWorktreeRepo(t *testing.T) *worktree.MockRepository {
 // built on it is answered before any command is sent.
 func newOwnedWorktreeService(t *testing.T) *worktree.Service {
 	t.Helper()
-	return worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{Repo: ownedWorktreeRepo(t)})))
+	return worktree.NewTestWorktree(t, worktree.WithWorktreeDeps(worktree.WithReadRoles(worktree.Deps{Locks: &worktree.MockRunControlLocks{}, Repo: ownedWorktreeRepo(t)})))
 }

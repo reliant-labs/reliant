@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -83,7 +84,7 @@ func ChatWritesOf(repo *db.Repo) ChatWrites {
 		Chats:       store.NewChatExtStore(repo.ORM()),
 		Views:       store.NewChatsWithActivityExtStore(repo.ORM()),
 		Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
-		Orgs:        store.NewTriggerOwnerExtStore(repo.ORM()),
+		Orgs:        locks.NewFromORM(repo.ORM()),
 		Activity:    db.ChatActivity(repo),
 		UserUpdates: chatupdates.Over(repo),
 		Refetch:     chatupdates.Over(repo),

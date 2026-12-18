@@ -296,14 +296,13 @@ you need it (rule 8). The rules every query follows:
    the Repo's READ COMMITTED writers (`CreateUserUpdate`,
    `SaveMessageAtomic`, `MutateChatSelection`, the daemon registry, the
    workflow drafts) name, keeping the budget they had before the level
-   became explicit. `Repo.RunTx` is declared `//forge:tx-opener level-arg=1`
-   (and the detached `WrappedDBTX.BeginTxWithOptions` likewise), so `forge
+   became explicit. `Repo.RunTx` is declared `//forge:tx-opener level-arg=1`, so `forge
    lint`'s `forgeconv-tx-lock-under-serializable` judges its calls as it
    judges `orm.Client.RunTx`'s.
    Post-commit effects are `orm.AfterCommit`, so those registered
    by either layer run once, after the commit that keeps them. A lock that
-   needs its own transaction uses `BeginDetached` (or the Repo's
-   `BeginTxWithOptions`), refusing when `orm.InTx(ctx)`. A statement that
+   needs its own transaction uses `BeginDetached` (internal/locks),
+   refusing when `orm.InTx(ctx)`. A statement that
    must commit whatever the caller's transaction does (the write ledger)
    runs with `orm.Detached(ctx)`: on the pool, its own autocommit
    transaction. Tests that hold this: `internal/store/storetest/txbridge_test.go`.

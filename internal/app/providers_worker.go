@@ -48,6 +48,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
@@ -355,7 +356,9 @@ func NewStoredConfigProvider(d StoredConfigProviderDeps) (*reliantconfig.StoredC
 
 // RunLifecycleDeps is what runs are recorded in and driven through.
 type RunLifecycleDeps struct {
-	DB       *db.Repo
+	DB *db.Repo
+	// Locks takes a chat's run-control lock.
+	Locks    locks.Service
 	Backoff  providerbackoff.Service
 	Temporal *TemporalClient
 	Pause    *v2workflow.PauseService
@@ -364,13 +367,15 @@ type RunLifecycleDeps struct {
 // NewRunLifecycle is the run service: it records runs and drives their
 // workflows.
 func NewRunLifecycle(d RunLifecycleDeps) (*runs.Service, error) {
-	return runs.New(runs.Deps{Repo: rowreads.WithRepo(d.DB), Chats: store.NewChatsWithActivityExtStore(d.DB.ORM()), Resolver: questions.NewFromRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
+	return runs.New(runs.Deps{Repo: rowreads.WithRepo(d.DB), Locks: d.Locks, Chats: store.NewChatsWithActivityExtStore(d.DB.ORM()), Resolver: questions.NewFromRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
 }
 
 // RunLauncherDeps is what a launch creates and starts.
 type RunLauncherDeps struct {
 	Projects projectaccess.Service
 	DB       *db.Repo
+	// Locks takes the owner's org lock in a launch's transaction.
+	Locks locks.Service
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	Temporal    *TemporalClient
@@ -388,6 +393,7 @@ func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
 		Store:          catalogpin.WithRepo(d.DB, d.CatalogPins),
+		Locks:          d.Locks,
 		Messages:       d.Writer,
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
@@ -414,6 +420,9 @@ type WorkerChatDeps struct {
 	Logger *slog.Logger
 	Config *config.Config
 	DB     *db.Repo
+	// Locks are the run-control and org locks the chat's runs and launches
+	// take.
+	Locks locks.Service
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	Backoff     providerbackoff.Service
@@ -441,6 +450,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Logger:           d.Logger,
 		Config:           d.Config,
 		Repo:             catalogpin.WithRepo(d.DB, d.CatalogPins),
+		Locks:            d.Locks,
 		Writer:           d.Writer,
 		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
 		Chats:            chataccess.NewFromORM(d.DB.ORM()),

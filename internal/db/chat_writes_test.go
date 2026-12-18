@@ -4,6 +4,7 @@ package db
 import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/chatwrite"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -16,7 +17,7 @@ func chatWrites(r *Repo) chatwrite.Service {
 		Chats:       store.NewChatExtStore(r.ORM()),
 		Views:       store.NewChatsWithActivityExtStore(r.ORM()),
 		Worktrees:   store.NewWorktreeExtStore(r.ORM()),
-		Orgs:        store.NewTriggerOwnerExtStore(r.ORM()),
+		Orgs:        locks.NewFromORM(r.ORM()),
 		Activity:    ChatActivity(r),
 		UserUpdates: chatupdates.Over(r),
 		Refetch:     chatupdates.Over(r),

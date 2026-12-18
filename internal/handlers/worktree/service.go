@@ -29,6 +29,9 @@ type Deps struct {
 	// Repo reads and writes worktrees, their projects, repos and chats
 	// (deps.go).
 	Repo Repository
+	// Locks takes the run-control lock of each chat archived with a
+	// worktree (RunControlLocks, deps.go).
+	Locks RunControlLocks
 	// Refetch tells the user's clients to re-read what a write changed
 	// (UserRefetch, deps.go).
 	Refetch UserRefetch
@@ -105,6 +108,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Repo == nil {
 		return fmt.Errorf("worktree: Deps.Repo is required")
+	}
+	if d.Locks == nil {
+		return fmt.Errorf("worktree: Deps.Locks is required")
 	}
 	if d.Refetch == nil {
 		return fmt.Errorf("worktree: Deps.Refetch is required")
