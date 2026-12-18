@@ -272,7 +272,8 @@ func TestDailyBrief_ConsolidationResultsKeepOnlyWellFormedDecisions(t *testing.T
 		"memory": map[string]any{"threads": []any{map[string]any{"thread_id": "t1"}, map[string]any{"thread_id": "t2"}}},
 		"memory_extract": map[string]any{"_results": map[string]any{
 			"t1": map[string]any{"result": map[string]any{
-				"episode": map[string]any{"title": "T", "summary": 3.0, "outcome": "exploded", "refs": []any{"a.go", 4.0}},
+				"episode": map[string]any{"title": "T", "summary": 3.0, "outcome": "exploded", "refs": []any{"a.go", 4.0},
+					"goal": "Fix CI", "open_ends": []any{"retry the deploy", 7.0}},
 				"decisions": []any{
 					map[string]any{"op": "add", "fact": map[string]any{"kind": "secret", "subject": "s", "body": "b", "user_quote": "q", "extra": true}},
 					map[string]any{"op": "drop_table", "fact": map[string]any{"subject": "x"}},
@@ -285,7 +286,8 @@ func TestDailyBrief_ConsolidationResultsKeepOnlyWellFormedDecisions(t *testing.T
 	require.Len(t, got, 1, "a chat whose call failed has no result and stays unlearned")
 	r := got[0].(map[string]any)
 	assert.Equal(t, "t1", r["thread_id"])
-	assert.Equal(t, map[string]any{"title": "T", "summary": "", "outcome": "unknown", "refs": []any{"a.go"}}, r["episode"])
+	assert.Equal(t, map[string]any{"title": "T", "goal": "Fix CI", "summary": "", "outcome": "unknown",
+		"open_ends": []any{"retry the deploy"}, "refs": []any{"a.go"}}, r["episode"])
 	decisions := r["decisions"].([]any)
 	require.Len(t, decisions, 1)
 	fact := decisions[0].(map[string]any)["fact"].(map[string]any)
