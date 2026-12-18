@@ -360,8 +360,8 @@ var AllToolNames = []string{
 	"google_drive__resolve_comment_thread", "google_drive__search_files", "google_drive__share_file",
 	"google_drive__trash_file", "google_drive__update_file", "google_drive__upload_file_revision",
 	"google_docs__read_doc", "google_docs__update_doc",
-	// Derived from the google_slides, google_tasks and google_chat MCP
-	// snapshots (agent tools only, as above).
+	// Derived from the google_slides, google_tasks, google_chat and
+	// google_workspace_search MCP snapshots (agent tools only, as above).
 	"google_slides__read_presentation", "google_slides__read_slide_page", "google_slides__read_slide_page_thumbnail",
 	"google_slides__update_presentation",
 	"google_tasks__complete_task", "google_tasks__create_task", "google_tasks__create_task_list", "google_tasks__delete_task",
@@ -372,6 +372,7 @@ var AllToolNames = []string{
 	"google_chat__mark_as_read", "google_chat__mark_as_unread", "google_chat__remove_membership",
 	"google_chat__search_conversations", "google_chat__search_messages", "google_chat__send_message",
 	"google_chat__update_membership", "google_chat__update_notification_settings",
+	"google_workspace_search__search_corpus",
 	// Derived from the gmail MCP snapshot (agent tools only, as above).
 	"gmail__create_draft", "gmail__create_label", "gmail__forward", "gmail__get_draft", "gmail__get_message",
 	"gmail__get_thread", "gmail__label_message", "gmail__label_thread", "gmail__list_drafts", "gmail__list_filters",

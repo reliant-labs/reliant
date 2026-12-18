@@ -74,20 +74,20 @@ describe("productAccess", () => {
   });
 
   it("needs every one of a multi-scope product's scopes, and a broader scope does not stand in", () => {
-    const chatScope = (scope: string) => `https://www.googleapis.com/auth/chat.${scope}`;
-    const chatScopes = [chatScope("spaces.readonly"), chatScope("messages.readonly"), chatScope("messages.create"), chatScope("memberships"), chatScope("users.readstate")];
-    const chat: Integration = {
-      id: "google_chat",
-      displayName: "Google Chat",
+    const readonly = (scope: string) => `https://www.googleapis.com/auth/${scope}.readonly`;
+    const searchScopes = [readonly("drive"), readonly("calendar"), readonly("chat.messages"), readonly("chat.spaces"), readonly("chat.memberships")];
+    const search: Integration = {
+      id: "google_workspace_search",
+      displayName: "Google Workspace Search",
       methods: [],
       params: [],
       connectsThrough: "google",
-      requiredScopes: chatScopes,
+      requiredScopes: searchScopes,
     };
-    expect(productAccess(chat, google, conn({ scopes: chatScopes }))).toBe("enabled");
-    const partial = conn({ scopes: [chatScope("spaces"), ...chatScopes.slice(1, 3)] });
-    expect(productAccess(chat, google, partial)).toBe("needs_access");
-    expect(missingScopes(chat, partial)).toEqual([chatScope("spaces.readonly"), chatScope("memberships"), chatScope("users.readstate")]);
+    expect(productAccess(search, google, conn({ scopes: searchScopes }))).toBe("enabled");
+    const partial = conn({ scopes: [DRIVE, ...searchScopes.slice(1, 3)] });
+    expect(productAccess(search, google, partial)).toBe("needs_access");
+    expect(missingScopes(search, partial)).toEqual([readonly("drive"), readonly("chat.spaces"), readonly("chat.memberships")]);
   });
 
   it("asks to sign in again when the owner's connection is not active", () => {

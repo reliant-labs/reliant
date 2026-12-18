@@ -1331,7 +1331,7 @@ Google Sheets and Google Calendar moved the way Gmail did (§9.1), with no new m
 
 ### 9.3 More Google products through `use: google`
 
-Three more products connect through the shared `google` grant exactly as Drive and Docs do: a
+Four more products connect through the shared `google` grant exactly as Drive and Docs do: a
 manifest with `connection.use: {integration: google, scopes: [...]}`, an `mcp:` block with
 `elicitation: form` and `include: ["*"]`, and a checked-in snapshot. No new machinery, client ids
 or KCL: the shared client already backs them.
@@ -1341,20 +1341,24 @@ or KCL: the shared client already backs them.
 | `google_slides` | slidesmcp | `presentations` | all 4; `update_presentation`'s ~29k-char description curated like `update_doc` |
 | `google_tasks` | tasksmcp | `tasks` | all 12 |
 | `google_chat` | chatmcp | `chat.spaces.readonly`, `chat.spaces.create`, `chat.messages.readonly`, `chat.messages.create`, `chat.messages.reactions.create`, `chat.memberships`, `chat.users.readstate`, `chat.users.spacesettings` | all 14 |
+| `google_workspace_search` | workspacemcp | `drive.readonly`, `calendar.readonly`, `chat.messages.readonly`, `chat.spaces.readonly`, `chat.memberships.readonly` | `search_corpus` |
 
 - **Chat** takes the least scope set that covers every tool, never `chat.spaces` or `chat.messages`
   (edit and delete). The one input that would need `chat.spaces`, `create_conversation`'s
   `historyOn`, is ruled out by a curated description. Google documents that Chat's write tools
   need a Chat app configured in the client's GCP project; reads do not.
-- **Workspace search** (`workspacemcp`, `search_corpus`) is not an integration yet: Google offers
-  it as a Workspace Developer Preview, which fails unless the client's GCP project is enrolled in
-  the Developer Preview Program.
+- **Workspace search** asks only for read-only scopes, and for no Gmail scope: Gmail keeps its own
+  connection (§9.1), and the server searches only the products the token grants, so the
+  integration says it does not search mail. The server is a Google Workspace Developer Preview.
 - Keep (`keepmcp`) and Meet (`meetmcp`) list no tools, and Forms, People and Contacts have no MCP
   server, so none of them is an integration yet.
 
 Unverified (§11):
 - whether Slides needs a drive scope beside `presentations` (as item 8 for Docs);
-- which Chat tools fail without a configured Chat app.
+- which Chat tools fail without a configured Chat app;
+- whether search returns mail anyway for an account that granted Gmail to the same OAuth client,
+  since `include_granted_scopes=true` folds every scope the account granted that client into the
+  token.
 
 ## 10. Recovery (roll forward)
 

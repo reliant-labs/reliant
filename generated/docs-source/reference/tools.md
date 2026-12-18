@@ -46,7 +46,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (212 tools)
+- [Other Tools](#other-tools) (213 tools)
 
 ---
 
@@ -1995,6 +1995,7 @@ _Miscellaneous tools and utilities._
 | [`google_tasks__undelete_task`](#google_tasks__undelete_task) | integration | Restores a deleted task. |
 | [`google_tasks__update_task`](#google_tasks__update_task) | integration | Updates an existing task. |
 | [`google_tasks__update_task_list`](#google_tasks__update_task_list) | integration | Renames an existing task list. |
+| [`google_workspace_search__search_corpus`](#google_workspace_search__search_corpus) | integration | Searches the connected Google account's Drive files, Calendar events and Chat messages and spaces... |
 | [`growth__agent_run_create`](#growth__agent_run_create) | integration | Create an agent run record in the tenant: the workflow name, a status, why it ran, a link to the ... |
 | [`growth__agent_run_list`](#growth__agent_run_list) | integration | List the agent runs recorded in the tenant, newest first by default. A run holds the workflow nam... |
 | [`growth__inbox_status`](#growth__inbox_status) | integration | Read the approval inbox, redacted: counts of pending, expired, approved and rejected actions and ... |
@@ -4148,6 +4149,20 @@ Renames an existing task list.
 
 Use this tool when the user asks to rename a task list. The user's default task list (`"~default"`) can be renamed too.
 
+
+---
+
+### google_workspace_search__search_corpus
+
+**Tags:** `integration`
+
+Searches the connected Google account's Drive files, Calendar events and Chat messages and spaces at once, with one query.
+
+Use it when the user's question does not name a product (e.g. "where am I planning to go for my photography walks in June?"). If it returns nothing, fall back to the per-product tools, such as Drive's search_files or Chat's search_messages. When the user names one product, prefer that product's own search tool, if available, for more focused results.
+
+It does not search Gmail: for mail, use the Gmail tools.
+
+`query` is the user's search, as they would type it. Pagination is not supported: the server returns up to a fixed number of results, so narrow the query rather than asking for more.
 
 ---
 

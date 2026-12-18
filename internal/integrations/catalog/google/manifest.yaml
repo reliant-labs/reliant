@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
 # Google: the one Google grant that google_drive, google_docs, google_slides,
-# google_tasks and google_chat connect through (their `connection.use`). It has no actions of its own; it holds the connection,
+# google_tasks, google_chat and google_workspace_search connect through (their
+# `connection.use`). It has no actions of its own; it holds the connection,
 # and each consumer adds its own scopes to it the first time it is used
 # (incremental consent, dev-docs/design/integration-mcp-backend.md §6).
 #
@@ -29,14 +30,21 @@
 #                                             chat.users.readstate,
 #                                             chat.users.spacesettings
 #                                             (the rest sensitive)
+#                    google_workspace_search  drive.readonly (RESTRICTED),
+#                                             calendar.readonly,
+#                                             chat.messages.readonly (RESTRICTED),
+#                                             chat.spaces.readonly,
+#                                             chat.memberships.readonly
 #                  A RESTRICTED scope needs a CASA assessment before a public
 #                  launch; a sensitive one needs Google's app verification.
 #   APIs enabled   each product's API and its MCP API: Google Drive API +
 #                  drivemcp, Google Docs API + docsmcp, Google Slides API +
 #                  slidesmcp, tasksmcp (Google's guide needs no separate Tasks
-#                  API), and Google Chat API + chatmcp. Google Chat API also
-#                  needs a Chat app configured (Google Chat API > Configuration)
-#                  for google_chat's write tools.
+#                  API), Google Chat API + chatmcp, and workspacemcp (Developer
+#                  Preview: the project must be in the Google Workspace
+#                  Developer Preview Program). Google Chat API also needs a
+#                  Chat app configured (Google Chat API > Configuration) for
+#                  google_chat's write tools.
 #
 # Scopes: only the identity scopes, for the probe. A consumer's scopes are
 # requested on top of these when the user allows that consumer access, and
@@ -55,7 +63,7 @@
 id: google
 version: 1
 display_name: Google
-description: Your Google account, shared by Google Drive, Docs, Slides, Tasks and Chat. Connect it once; each asks for its own access the first time you use it.
+description: Your Google account, shared by Google Drive, Docs, Slides, Tasks, Chat and Workspace Search. Connect it once; each asks for its own access the first time you use it.
 icon: google
 category: productivity
 keywords: [google, google account, google workspace, gsuite]

@@ -2,8 +2,9 @@
 
 /**
  * Products that connect through another integration's connection: Google
- * Drive, Docs, Slides, Tasks and Chat have no connections of their own, they
- * use the one Google connection and need their scopes on its grant
+ * Drive, Docs, Slides, Tasks, Chat and Workspace Search have no connections of
+ * their own, they use the one Google connection and need their scopes on its
+ * grant
  * (ConnectionService.ListIntegrations `connects_through` / `required_scopes`;
  * dev-docs/design/integration-mcp-backend.md §6.2).
  *

@@ -4734,6 +4734,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"google_workspace_search__search_corpus": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"pageSize":   {},
+			"pageToken":  {},
+			"query":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"growth__agent_run_create": {
 		Bindable: map[string]struct{}{
 			"connection":     {},

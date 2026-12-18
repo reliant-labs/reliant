@@ -1,9 +1,9 @@
 ---
 title: "Google Workspace"
-description: "Google Drive, Docs, Slides, Tasks and Chat for Reliant agents, through one Google connection and Google's own MCP servers."
+description: "Google Drive, Docs, Slides, Tasks, Chat and Workspace search for Reliant agents, through one Google connection and Google's own MCP servers."
 ---
 
-Google Drive, Google Docs, Google Slides, Google Tasks and Google Chat give an agent tools that work as the Google account you connect. They all go through **one Google connection**: you connect Google once, and each product asks for its own access the first time you turn it on. Their tools come from Google's hosted MCP servers (`https://<product>mcp.googleapis.com/mcp/v1`), and Reliant calls them on its servers, so they work in [no-machine runs](/automations/no-machine-runs) too.
+Google Drive, Google Docs, Google Slides, Google Tasks, Google Chat and Google Workspace Search give an agent tools that work as the Google account you connect. They all go through **one Google connection**: you connect Google once, and each product asks for its own access the first time you turn it on. Their tools come from Google's hosted MCP servers (`https://<product>mcp.googleapis.com/mcp/v1`), and Reliant calls them on its servers, so they work in [no-machine runs](/automations/no-machine-runs) too.
 
 They are **agent tools only**. In a chat an agent loads them with `load_tool`; in a workflow or preset, list them in `preloaded_tools` or `loadable_tools` by name or by glob, such as `google_tasks__*` (see [the LLM guide](/reference/llm-guide)). A workflow `action` node can't use them: such a step is refused with a message naming the agent tool to use instead.
 
@@ -23,6 +23,7 @@ Until a product's access is allowed, its tools are hidden from agents, and a run
 | Google Slides | See, edit, create and delete your Google Slides presentations |
 | Google Tasks | Create, edit, organise and delete your tasks |
 | Google Chat | See your conversations and messages, send messages and reactions, create conversations, manage their members, and change your read state and notification settings |
+| Google Workspace Search | See (never change) your Drive files, your calendars, and your Chat conversations, messages and members |
 
 Deleting the Google connection makes Reliant forget its sign-in, but leaves your grant with Google in place, because the same Google sign-in may also back your Gmail, Calendar or Sheets connection. To remove the grant itself, use [your Google account's third-party access page](https://myaccount.google.com/permissions).
 
@@ -82,6 +83,14 @@ Each tool is named `<product>__<tool>`.
 | `google_chat__get_notification_settings`, `google_chat__update_notification_settings` | Read and change your notification and mute settings, or follow a thread |
 
 `google_chat__create_conversation` can't set a new conversation's history setting, because Reliant doesn't ask for the broader permission to edit spaces that it needs.
+
+### Google Workspace Search
+
+| Tools | What they do |
+|-------|--------------|
+| `google_workspace_search__search_corpus` | Search your Drive files, Calendar events and Chat messages and spaces at once, with one query |
+
+Workspace Search **does not search Gmail**. Reliant doesn't ask your Google connection for access to your mail, because Gmail has its own connection; use the [Gmail](/integrations/gmail) tools to search mail. It returns one page of results, so a narrower query works better than asking for more. Google offers this search as a preview, so it may be unavailable on some deployments.
 
 ## Related topics
 

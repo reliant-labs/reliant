@@ -230,6 +230,36 @@ func TestGoogleChatManifest(t *testing.T) {
 	assert.True(t, strings.HasSuffix(create.GetDescription(), declineGuidance))
 }
 
+// Workspace search asks only for read-only scopes, and none for Gmail: Gmail
+// has its own connection, and the server searches only the products the token
+// grants. Its one tool is a read, and its descriptions say mail is not
+// searched.
+func TestGoogleWorkspaceSearchManifest(t *testing.T) {
+	m := builtinManifest(t, "google_workspace_search")
+	assert.Equal(t, "google", m.GetConnection().GetUse().GetIntegration())
+	const auth = "https://www.googleapis.com/auth/"
+	scopes := m.GetConnection().GetUse().GetScopes()
+	assert.ElementsMatch(t, []string{
+		auth + "drive.readonly", auth + "calendar.readonly",
+		auth + "chat.messages.readonly", auth + "chat.spaces.readonly", auth + "chat.memberships.readonly",
+	}, scopes)
+	for _, s := range scopes {
+		assert.True(t, strings.HasSuffix(s, ".readonly"), "%s: search only reads", s)
+		assert.NotContains(t, strings.ToLower(s), "mail", "%s: Gmail is its own connection", s)
+	}
+	b := m.GetMcp()
+	assert.Equal(t, "https://workspacemcp.googleapis.com/mcp/v1", b.GetUrl())
+	assert.Equal(t, []string{manifest.McpIncludeAll}, b.GetInclude())
+	require.Len(t, m.GetActions(), 1)
+	search := action(t, m, "search_corpus")
+	assertDerived(t, m, search)
+	assert.False(t, search.GetMutates())
+	assert.Equal(t, "Search Workspace", search.GetDisplayName())
+	assert.Contains(t, m.GetDescription(), "does not search Gmail")
+	assert.Contains(t, search.GetDescription(), "does not search Gmail")
+	assert.LessOrEqual(t, utf8.RuneCountInString(search.GetDescription()), manifest.MaxMcpToolDescription)
+}
+
 // Every product that connects through the shared Google grant routes to it,
 // none asks the grant for a Gmail scope (Gmail keeps its own connection), and
 // the google manifest's description names each of them.
@@ -261,7 +291,7 @@ func TestGoogleProductsConnectThroughTheSharedGrant(t *testing.T) {
 		assert.Contains(t, builtinManifest(t, "google").GetDescription(), name, "the google manifest's description names %s", m.GetId())
 	}
 	assert.ElementsMatch(t, []string{
-		"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat",
+		"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat", "google_workspace_search",
 	}, consumers)
 }
 

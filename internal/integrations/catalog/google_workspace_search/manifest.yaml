@@ -1,0 +1,73 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google Workspace search, backed by Google's hosted Workspace MCP server
+# (https://workspacemcp.googleapis.com/mcp/v1, Google's "Universal Search MCP
+# Server"): its one tool, search_corpus, a single query fanned out across
+# Drive, Calendar and Chat, as an agent tool only
+# (dev-docs/design/integration-mcp-backend.md §4.3).
+#
+# DEVELOPER PREVIEW. Google offers this server only through the Google
+# Workspace Developer Preview Program: the GCP project of the shared OAuth
+# client must be enrolled, and workspacemcp.googleapis.com enabled in it
+# (https://developers.google.com/workspace/guides/universal-search-mcp).
+#
+# Connection: the user's Google connection (catalog/google), with the
+# read-only scopes below added the first time search is used. Until every one
+# is granted the tool is hidden (missing_scopes). The credential is sent only
+# to workspacemcp.googleapis.com. The server searches exactly the products
+# the token grants (Google's guide), so:
+#   drive.readonly             Drive (RESTRICTED: CASA)
+#   calendar.readonly          Calendar
+#   chat.messages.readonly     Chat messages (RESTRICTED)
+#   chat.spaces.readonly       Chat: who is in each conversation; without
+#   chat.memberships.readonly  these two Google treats every Chat result as
+#                              externally shared and may filter it out
+# No Gmail scope. Gmail is its own connection (catalog/gmail), with its own
+# grant, so search does not ask the shared Google grant for mail, and its
+# description says it does not search mail. UNVERIFIED: gmail and google use
+# the same OAuth client, and include_granted_scopes=true asks Google to fold
+# every scope the account granted that client into the token, so for an
+# account connected to both, Google may return mail results anyway.
+#
+# search_corpus is read-only, so nothing here asks for a confirmation.
+#
+# Refresh the snapshot with
+# `task integrations:mcp-snapshot ID=google_workspace_search`; a refresh is a
+# reviewed PR.
+id: google_workspace_search
+version: 1
+display_name: Google Workspace Search
+description: Search Google Drive, Calendar and Chat at once with one query, as the connected Google account. It does not search Gmail; use the Gmail integration for mail.
+icon: google
+category: productivity
+keywords: [search, google search, workspace search, universal search, find, drive, calendar, chat, google]
+
+connection:
+  base_url: https://workspacemcp.googleapis.com
+  use:
+    integration: google
+    scopes:
+      - https://www.googleapis.com/auth/drive.readonly
+      - https://www.googleapis.com/auth/calendar.readonly
+      - https://www.googleapis.com/auth/chat.messages.readonly
+      - https://www.googleapis.com/auth/chat.spaces.readonly
+      - https://www.googleapis.com/auth/chat.memberships.readonly
+
+mcp:
+  url: https://workspacemcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  tools:
+    # Google's description tells the model to call this tool before any
+    # per-product search and names Gmail among its corpora; this connection
+    # does not grant Gmail, so the description is Google's, less that.
+    search_corpus:
+      display_name: Search Workspace
+      description: |-
+        Searches the connected Google account's Drive files, Calendar events and Chat messages and spaces at once, with one query.
+
+        Use it when the user's question does not name a product (e.g. "where am I planning to go for my photography walks in June?"). If it returns nothing, fall back to the per-product tools, such as Drive's search_files or Chat's search_messages. When the user names one product, prefer that product's own search tool, if available, for more focused results.
+
+        It does not search Gmail: for mail, use the Gmail tools.
+
+        `query` is the user's search, as they would type it. Pagination is not supported: the server returns up to a fixed number of results, so narrow the query rather than asking for more.
+  snapshot: { $ref: mcp_tools.yaml }

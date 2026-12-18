@@ -111,7 +111,7 @@ func TestAgentOnlyToolByName(t *testing.T) {
 // only, refused by name as a workflow step with the product's display name.
 func TestBuiltinGoogleMcpProductsAreAgentOnly(t *testing.T) {
 	c := MustBuiltin()
-	for _, id := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"} {
+	for _, id := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat", "google_workspace_search"} {
 		m, err := c.Manifest(id, 1)
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)
