@@ -35,7 +35,7 @@ func WorkflowsOf(repo *db.Repo) Workflows {
 		Tx:        repo,
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		Activity:  db.ChatActivity(repo),
-		Statuses:  repo,
+		Statuses:  StatusesOf(repo),
 		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
 		Refetch:   repo.UpdateWriter(),
 	})
@@ -161,6 +161,47 @@ func (w Workflows) ResumeWorkflowsByChat(ctx context.Context, chatID string) err
 		return err
 	}
 	return svc.ResumeWorkflowsByChat(ctx, chatID)
+}
+
+// CompareAndSwapWorkflowStatus moves a workflow to newStatus only while it is
+// in expectedStatus, reporting whether it moved, and announces its chat's
+// activity when it did.
+func (w Workflows) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus core.WorkflowStatus) (bool, error) {
+	svc, err := w.service()
+	if err != nil {
+		return false, err
+	}
+	return svc.CompareAndSwapWorkflowStatus(ctx, id, newStatus, expectedStatus)
+}
+
+// MarkWorkflowStartFailed records that a PENDING workflow's start attempt
+// failed (Workflow.StartFailedAt). It announces nothing: the row is still
+// PENDING, so whether the chat is busy has not changed.
+func (w Workflows) MarkWorkflowStartFailed(ctx context.Context, id string) (bool, error) {
+	if w.workflows == nil {
+		return false, ErrNoDatabase
+	}
+	return w.workflows.MarkWorkflowStartFailed(ctx, id)
+}
+
+// ClaimWorkflowStart clears a PENDING workflow's failed-start stamp before a
+// retry of its start, reporting whether it is still PENDING (see
+// store.ClaimWorkflowStart).
+func (w Workflows) ClaimWorkflowStart(ctx context.Context, id string) (bool, error) {
+	if w.workflows == nil {
+		return false, ErrNoDatabase
+	}
+	return w.workflows.ClaimWorkflowStart(ctx, id)
+}
+
+// UpdateWorkflowName renames a workflow that has not started yet; it fails
+// when the workflow does not exist or has left PENDING
+// (store.RenamePendingWorkflow).
+func (w Workflows) UpdateWorkflowName(ctx context.Context, id string, workflowName string) error {
+	if w.workflows == nil {
+		return ErrNoDatabase
+	}
+	return w.workflows.RenamePendingWorkflow(ctx, id, workflowName)
 }
 
 // CancelStoppedSpawn cancels a stopped spawn's workflow with its subtree in

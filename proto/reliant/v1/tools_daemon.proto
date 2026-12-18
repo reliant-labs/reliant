@@ -1048,6 +1048,33 @@ message ProjectConfigSnapshot {
   // a daemon that scanned for them; unset from a daemon older than the field,
   // whose forge apps the server then asks for (repo.discover) instead.
   SyncedForgeApps forge_apps = 18;
+
+  // The agent-written memory files on the machine: every *.md under
+  // {project_path}/.claude/memory and ~/.claude/memory except the MEMORY.md
+  // index, which only lists them. They are not rules: the server imports
+  // each into the memory store as a fact (memory.ImportFiles) and never
+  // injects them as written. Empty from a daemon older than the field, or
+  // with no such files, and then nothing is imported.
+  repeated FileMemory file_memories = 19;
+}
+
+// FileMemory is one memory file an agent wrote (.claude/memory/<name>.md):
+// YAML frontmatter naming its type (user, feedback, project or reference),
+// then the fact.
+message FileMemory {
+  // path is the file's absolute path on the machine.
+  string path = 1;
+  bytes content = 2;
+  FileMemoryOrigin origin = 3;
+}
+
+// FileMemoryOrigin is which memory directory a file was read from.
+enum FileMemoryOrigin {
+  FILE_MEMORY_ORIGIN_UNSPECIFIED = 0;
+  // {project_path}/.claude/memory: facts learned in the project.
+  FILE_MEMORY_ORIGIN_PROJECT = 1;
+  // ~/.claude/memory: the machine user's own, of no one project.
+  FILE_MEMORY_ORIGIN_HOME = 2;
 }
 
 // SyncedForgeApps is a daemon's forge-app scan of one checkout, per repo.

@@ -48,7 +48,7 @@ func TestFileSystemProxy_ChatOnlyScopeReadsTheChatsWorkspaceOnItsMachine(t *test
 	machineA, machineB := "a-"+uuid.NewString(), "b-"+uuid.NewString()
 	worktreeID := uuid.NewString()
 	wtPath := "/home/workspace/.reliant/worktrees/" + worktreeID
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{ID: worktreeID, Name: "feature", Path: wtPath,
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{ID: worktreeID, Name: "feature", Path: wtPath,
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID, DaemonID: &machineA, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := uuid.NewString()
@@ -98,7 +98,7 @@ func TestFileSystemProxy_DefaultResolutionIsPinnedToTheMachineThePathCameFrom(t 
 	ctx := fsProxyContext()
 	resolved, other := "resolved-"+uuid.NewString(), "other-"+uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: resolved, UserID: fsProxyTestUser}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, resolved, "/srv/resolved/p", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, resolved, "/srv/resolved/p", nil))
 
 	router := &shiftingDefaultRouter{resolves: resolved, delivers: other}
 	svc := newProxy(t, router, repo)

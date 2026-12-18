@@ -47,7 +47,7 @@ func TestCreateWorktree_NameRule(t *testing.T) {
 	assert.Contains(t, err.Error(), "already exists")
 
 	// Archiving releases it; the old branch stays off limits, force or not.
-	require.NoError(t, repo.ArchiveWorktree(ctx, first.Msg.Worktree.Id))
+	require.NoError(t, rowreads.Of(repo).ArchiveWorktree(ctx, first.Msg.Worktree.Id))
 	for _, force := range []bool{false, true} {
 		_, err = createNamed(ctx, svc, projectID, "feat", "feat-1", force)
 		require.Error(t, err, "force=%v", force)
@@ -72,7 +72,7 @@ func TestUnarchiveWorktree_RefusesWhenTheNameIsTaken(t *testing.T) {
 	old, err := createNamed(ctx, svc, projectID, "feat", "feat-1", false)
 	require.NoError(t, err)
 	awaitWorktreeStatus(t, rowreads.WithRepo(repo), old.Msg.Worktree.Id, reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE)
-	require.NoError(t, repo.ArchiveWorktree(ctx, old.Msg.Worktree.Id))
+	require.NoError(t, rowreads.Of(repo).ArchiveWorktree(ctx, old.Msg.Worktree.Id))
 	taker, err := createNamed(ctx, svc, projectID, "feat", "feat-2", false)
 	require.NoError(t, err)
 	awaitWorktreeStatus(t, rowreads.WithRepo(repo), taker.Msg.Worktree.Id, reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE)
@@ -88,5 +88,5 @@ func TestUnarchiveWorktree_RefusesWhenTheNameIsTaken(t *testing.T) {
 	assert.NotNil(t, got.DeletedAt, "still archived")
 
 	// The store guard backs the pre-check: a raw unarchive reports the typed error.
-	require.Error(t, repo.UnarchiveWorktree(ctx, old.Msg.Worktree.Id))
+	require.Error(t, rowreads.Of(repo).UnarchiveWorktree(ctx, old.Msg.Worktree.Id))
 }

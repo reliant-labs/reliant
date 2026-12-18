@@ -521,6 +521,32 @@ func CountMessagesInChat(ctx context.Context, db orm.Context, chatID string) (in
 	return int(n), nil
 }
 
+// CountMessagesInThread is how many messages threadID holds, counted.
+func CountMessagesInThread(ctx context.Context, db orm.Context, threadID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldThreadID, threadID))
+}
+
+// CountMessagesInContextWindow is how many messages one context window holds,
+// counted: the window-chain totals add these up without fetching rows.
+func CountMessagesInContextWindow(ctx context.Context, db orm.Context, contextWindowID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID))
+}
+
+// CountMessagesInContextWindowUpToSeq is how many messages of one context
+// window have seq <= maxSeq: the count-only mirror of the fork filter that
+// resolves inherited messages.
+func CountMessagesInContextWindowUpToSeq(ctx context.Context, db orm.Context, contextWindowID string, maxSeq int64) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID), orm.WhereLte(MessageFieldSeq, maxSeq))
+}
+
+func countMessages(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (int, error) {
+	n, err := CountMessage(ctx, db, opts...)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count messages: %w", err)
+	}
+	return int(n), nil
+}
+
 // CountMessagesInChatOutsideThread is how many messages of the chat sit on
 // threads other than threadID — exactly CountMessagesOutsideThreadSQL's
 // count: the chat's total less that thread's, from the maintained counts.

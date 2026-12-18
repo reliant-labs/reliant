@@ -5,7 +5,6 @@ import (
 	"context"
 
 	"github.com/reliant-labs/forge/pkg/orm"
-	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -62,21 +61,6 @@ WHERE q.status = ?2::int
   AND NOT q.async
   AND (q.workflow_id IN (SELECT id FROM subtree)
        OR q.thread_id IN (SELECT t.id FROM threads t JOIN subtree s ON t.workflow_id = s.id))` + closeQuestionsReturning
-
-// ClosePendingQuestionsForThreads resolves, with responseData, every pending
-// question asked on one of threadIDs.
-func ClosePendingQuestionsForThreads(ctx context.Context, db orm.Context, threadIDs []string, responseData *string) ([]ClosedQuestion, error) {
-	if len(threadIDs) == 0 {
-		return nil, nil
-	}
-	return closeQuestions(ctx, db, closePendingQuestionsForThreadsSQL, responseData, bun.List(threadIDs))
-}
-
-// ClosePendingQuestionsInWorkflowSubtree resolves, with responseData, every
-// pending question of workflowID's subtree.
-func ClosePendingQuestionsInWorkflowSubtree(ctx context.Context, db orm.Context, workflowID string, responseData *string) ([]ClosedQuestion, error) {
-	return closeQuestions(ctx, db, closePendingQuestionsInWorkflowSubtreeSQL, responseData, workflowID)
-}
 
 func closeQuestions(ctx context.Context, db orm.Context, query string, responseData *string, scope interface{}) ([]ClosedQuestion, error) {
 	var closed []ClosedQuestion

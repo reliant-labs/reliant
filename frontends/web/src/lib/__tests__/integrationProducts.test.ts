@@ -73,6 +73,23 @@ describe("productAccess", () => {
     expect(productAccess(docs, google, conn({ scopes: [`${DOCS}.readonly`] }))).toBe("needs_access");
   });
 
+  it("needs every one of a multi-scope product's scopes, and a broader scope does not stand in", () => {
+    const chatScope = (scope: string) => `https://www.googleapis.com/auth/chat.${scope}`;
+    const chatScopes = [chatScope("spaces.readonly"), chatScope("messages.readonly"), chatScope("messages.create"), chatScope("memberships"), chatScope("users.readstate")];
+    const chat: Integration = {
+      id: "google_chat",
+      displayName: "Google Chat",
+      methods: [],
+      params: [],
+      connectsThrough: "google",
+      requiredScopes: chatScopes,
+    };
+    expect(productAccess(chat, google, conn({ scopes: chatScopes }))).toBe("enabled");
+    const partial = conn({ scopes: [chatScope("spaces"), ...chatScopes.slice(1, 3)] });
+    expect(productAccess(chat, google, partial)).toBe("needs_access");
+    expect(missingScopes(chat, partial)).toEqual([chatScope("spaces.readonly"), chatScope("memberships"), chatScope("users.readstate")]);
+  });
+
   it("asks to sign in again when the owner's connection is not active", () => {
     expect(productAccess(drive, google, conn({ status: "needs_reauth", scopes: [DRIVE] }))).toBe("reauth");
   });

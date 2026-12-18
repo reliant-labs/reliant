@@ -75,6 +75,15 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"GetSettingValue", "CreateSetting", "GetSetting", "ListSettings", "ListSettingsByKey", "UpdateSetting", "DeleteSetting",
 		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
 		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat",
+		"CreateProject", "ListProjectsByIDs", "GetProjectByPathAndUser", "GetProjectByRemoteURLAndUser", "AssignUnassignedOrg",
+		"ListProjects", "UpdateProject", "SetProjectForgeName", "TouchProject", "DeleteProject", "EnsureGeneralChatProject",
+		"UpsertProjectDaemon", "RecordObservedProjectDaemonInScope", "UpsertQueuedProjectDaemon", "MarkProjectDaemonInstalledInScope",
+		"FailProjectDaemonInstallInScope", "SettleProjectDaemonFromNestedReposInScope", "RecordFailedProjectDaemonRestoreInScope",
+		"ListProjectDaemonsForProject", "ListProjectDaemonsForProjects", "DeleteProjectDaemon",
+		"EnsureMainWorktree", "CreateWorktree", "GetLiveWorktreeByName", "ListWorktreesByBranch", "ListFailedWorktreesForDaemon",
+		"ListWorktrees", "ListWorktreesByIDs", "ListMainWorktreesForUser", "UpdateWorktree", "UpdateWorktreeCleanupMetadata",
+		"MergeWorktreeCleanupMetadata", "AdoptWorktreeDaemon", "ArchiveWorktree", "UnarchiveWorktree", "GetLiveChatIDForWorktree",
+		"ListWorktreeIDsWithRunningChat", "GetLiveBoundThreadRunForWorktree", "BeginCheckoutTeardown", "SettleCheckoutTeardown",
 		"CreateContextWindow", "AllocateContextWindowSequence", "GetContextWindow", "GetLatestContextWindow",
 		"GetContextWindowBySequence", "ListForkedThreadIDs", "GetMaxSequenceForThread", "SetCompactionSummaryMessage",
 		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
@@ -84,7 +93,14 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"GetUsableWorkflowBySlug", "ListUserPresetsByProject",
 		"CreateStepExecution", "ListRunNodeExecutions", "GetStepExecutionsForChat", "GetBasicStepExecutionsForChat", "ListRuns",
 		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
-		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID"} {
+		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID",
+		"GetMessage", "ListMessages", "ListMessagesByIDs", "CountMessagesInChat", "CountMessagesInChatOutsideThread",
+		"CountMessagesByContextWindow", "CountMessagesByContextWindowUpToSeq", "CountMessagesInThread", "GetEffectiveMessageCount",
+		"ListRecentTranscriptMessagesInContextWindowBeforeSeq", "ListTranscriptSiblingMessagesInRange",
+		"GetLatestMessageInThread", "ThreadAwaitsReply", "GetLatestMessageWithTokensInThread", "GetMessagesByContextWindow",
+		"GetContentBlockByToolCallID", "ListContentBlocks", "ListContentBlocksForMessages", "ListContentBlocksByIDs",
+		"GetThreadTokenCount", "GetContextUsage",
+		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}

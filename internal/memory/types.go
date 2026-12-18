@@ -125,12 +125,12 @@ const (
 // Citation anchors a fact to a source of truth. Ref's keys depend on Kind;
 // Validate names what each needs.
 type Citation struct {
-	Kind CitationKind
-	Ref  map[string]any
+	Kind CitationKind   `json:"kind"`
+	Ref  map[string]any `json:"ref"`
 	// ContentHash is sha256 of the cited lines (code only).
-	ContentHash  string
-	Verification string
-	VerifiedAt   *time.Time
+	ContentHash  string     `json:"content_hash,omitempty"`
+	Verification string     `json:"verification,omitempty"`
+	VerifiedAt   *time.Time `json:"verified_at,omitempty"`
 }
 
 // citationNeeds is the keys each kind's Ref must carry.
@@ -191,51 +191,51 @@ func asInt(v any) (int, bool) {
 
 // Source is one place a fact was learned or acted on.
 type Source struct {
-	Kind      SourceKind
-	ChatID    string
-	ThreadID  string
-	MessageID string
-	RunID     string
-	Excerpt   string
-	CreatedAt time.Time
+	Kind      SourceKind `json:"kind"`
+	ChatID    string     `json:"chat_id,omitempty"`
+	ThreadID  string     `json:"thread_id,omitempty"`
+	MessageID string     `json:"message_id,omitempty"`
+	RunID     string     `json:"run_id,omitempty"`
+	Excerpt   string     `json:"excerpt,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 // Memory is one version of a fact, as its reader may see it.
 type Memory struct {
-	ID          string
-	Scope       Scope
-	Namespace   string
-	OwnerUserID string
-	OrgID       string
-	ProjectID   string
-	RepoKey     string
-	Kind        Kind
-	Subject     string
-	Body        string
-	Tags        []string
-	Status      Status
-	Pinned      bool
-	AuthorKind  AuthorKind
-	ApprovedBy  string
-	ApprovedAt  *time.Time
+	ID          string     `json:"id"`
+	Scope       Scope      `json:"scope"`
+	Namespace   string     `json:"namespace"`
+	OwnerUserID string     `json:"owner_user_id"`
+	OrgID       string     `json:"org_id,omitempty"`
+	ProjectID   string     `json:"project_id,omitempty"`
+	RepoKey     string     `json:"repo_key,omitempty"`
+	Kind        Kind       `json:"kind"`
+	Subject     string     `json:"subject"`
+	Body        string     `json:"body"`
+	Tags        []string   `json:"tags"`
+	Status      Status     `json:"status"`
+	Pinned      bool       `json:"pinned"`
+	AuthorKind  AuthorKind `json:"author_kind"`
+	ApprovedBy  string     `json:"approved_by,omitempty"`
+	ApprovedAt  *time.Time `json:"approved_at,omitempty"`
 	// Untrusted marks a fact derived from outside-authored text (email,
 	// webhooks, web pages): render it through internal/untrusted.
-	Untrusted      bool
-	Confidence     float64
-	ValidFrom      *time.Time
-	ValidTo        *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	RetiredAt      *time.Time
-	SupersededBy   string
-	ExpiresAt      *time.Time
-	LastUsedAt     *time.Time
-	UseCount       int
-	LastVerifiedAt *time.Time
-	LastReviewedAt *time.Time
-	ContentHash    string
-	Citations      []Citation
-	Sources        []Source
+	Untrusted      bool       `json:"untrusted"`
+	Confidence     float64    `json:"confidence"`
+	ValidFrom      *time.Time `json:"valid_from,omitempty"`
+	ValidTo        *time.Time `json:"valid_to,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	RetiredAt      *time.Time `json:"retired_at,omitempty"`
+	SupersededBy   string     `json:"superseded_by,omitempty"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
+	LastUsedAt     *time.Time `json:"last_used_at,omitempty"`
+	UseCount       int        `json:"use_count"`
+	LastVerifiedAt *time.Time `json:"last_verified_at,omitempty"`
+	LastReviewedAt *time.Time `json:"last_reviewed_at,omitempty"`
+	ContentHash    string     `json:"content_hash"`
+	Citations      []Citation `json:"citations,omitempty"`
+	Sources        []Source   `json:"sources,omitempty"`
 }
 
 // Episode is one thread's digest (L3). It is exactly as visible as its chat.
@@ -318,13 +318,24 @@ type RememberRequest struct {
 	RepoKey   string
 	Subject   string
 	Body      string
+	// Tags are keys a workflow matches facts on, each 1 to 100 characters:
+	// the daily brief's routine state is tagged "brief:snooze",
+	// "brief:dismiss", "brief:less", "brief:acted" and "brief-item:<key>"
+	// (BriefTag*).
 	Tags      []string
 	Citations []Citation
 	// Supersedes replaces that fact atomically with this one.
 	Supersedes string
 	ValidFrom  *time.Time
 	ValidTo    *time.Time
-	ExpiresAt  *time.Time
+	// ExpiresAt is when the fact stops being served, read-time and with no
+	// job (a snooze's "until"); it must be in the future. nil takes the
+	// author's default: none for a person, 90 days for an agent, 30 for
+	// untrusted input.
+	ExpiresAt *time.Time
+	// neverExpires is reserved for service-owned, user-requested routine preferences.
+	// It does not override the lifetime of untrusted input.
+	neverExpires bool
 	// Untrusted marks a fact derived from outside-authored text: it stays a
 	// candidate until a person approves it.
 	Untrusted      bool

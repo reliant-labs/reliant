@@ -38,7 +38,7 @@ func saveTestSetup(t *testing.T) (context.Context, *db.Repo, *Service, string) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-save-validation-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Save Validation Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

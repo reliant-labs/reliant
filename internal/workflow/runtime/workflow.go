@@ -1356,6 +1356,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		)
 	}
 
+	// The run's memory namespaces: its preset's when the launcher applied one,
+	// else this workflow's own `memory:` (memory_policy.go).
+	if input.Inputs == nil {
+		input.Inputs = map[string]interface{}{}
+	}
+	applyWorkflowMemoryPolicy(input.Inputs, wfWithPlaceholders.GetMemory())
+
 	// Inject runtime-provided values AFTER validation (these are internal, not user-provided)
 	// These are needed by node inputs for CEL expressions like inputs.chat_id
 	if input.Inputs["chat_id"] == nil || input.Inputs["chat_id"] == "" {
@@ -3962,7 +3969,7 @@ type spawnChildWorkflowConfig struct {
 	presetName      string // Preset name from spawn tool call
 	title           string // Optional human-readable title for the thread
 	worktree        string // Optional worktree name/id the child works in instead of the chat's
-	worktreeProject string // Optional: which of a group chat's projects worktree is in (spawn's `project`)
+	worktreeProject string // Optional: which of the chat's projects worktree is in (spawn's `project`)
 	// providers is the spawn call's own provider policy; nil when absent. It
 	// beats the preset's and what the child inherits.
 	providers *preset.ProviderRouting

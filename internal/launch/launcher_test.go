@@ -9,13 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess"
-
-	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/store"
 
@@ -151,7 +150,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "launch-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     launchTestUserID,
 		Name:       "Launch Project",
@@ -162,7 +161,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 	}))
 
 	mainWorktreeID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         mainWorktreeID,
 		Name:       "main",
 		Path:       t.TempDir(),
@@ -184,7 +183,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 type launchTestStore interface {
 	Store
 	threads.Repository
-	ORM() *orm.Client
+	messagewrite.Repository
 }
 
 func projectsOf(repo launchTestStore) projectaccess.Service {
@@ -204,7 +203,7 @@ func newTestLauncher(t *testing.T, repo launchTestStore, starter *fakeStarter) (
 	}
 	recorder := &recordingRunRecorder{repo: repo, chats: chats}
 	projects := projectsOf(repo)
-	return New(Deps{Store: repo, MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
+	return New(Deps{Store: repo, Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: chats, Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projects, Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
 }
 
 // chatStartEvent is what an interactive first send produces.
@@ -220,7 +219,7 @@ func userSeed(content string) []SeedMessage {
 // blocks rather than on the row.
 func messageText(t *testing.T, ctx context.Context, repo *db.Repo, messageID string) string {
 	t.Helper()
-	blocks, err := repo.ListContentBlocks(ctx, messageID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, messageID)
 	require.NoError(t, err)
 	var text string
 	for _, block := range blocks {
@@ -289,7 +288,7 @@ func TestLaunchCreatesSessionAndStartsRun(t *testing.T) {
 	// Both seed messages landed, system first — the order matters, because the
 	// system framing has to be in view before the model reads the user's ask.
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 2)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, messages[0].Role)
@@ -492,7 +491,7 @@ func TestLaunchValidationKinds(t *testing.T) {
 	t.Run("a project with no main worktree is a failed precondition", func(t *testing.T) {
 		now := time.Now().UTC()
 		barrenProjectID := "launch-barren-" + uuid.NewString()
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         barrenProjectID,
 			UserID:     launchTestUserID,
 			Name:       "No Worktree",
@@ -645,7 +644,7 @@ func TestLaunchStartsPendingBranchAndRefusesASecondStart(t *testing.T) {
 	assert.Equal(t, chatID, result.Chat.ID)
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 1)
 	assert.Equal(t, "continue on the branch", messageText(t, ctx, repo, messages[0].ID))
@@ -748,7 +747,7 @@ func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {
 	assert.Equal(t, db.Active(), root.Status)
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the retry must not save the seed messages twice")
 	assert.Equal(t, result.EventID, eventsFor(t, ctx, repo, chatID).ID)
@@ -1019,7 +1018,7 @@ func TestConcurrentLaunchesOfTheSameEventConvergeOnOneChat(t *testing.T) {
 	assert.Equal(t, chatID, *stored.ChatID, "the event must point at the one chat")
 
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, messages, 1, "the seed message must be saved exactly once")
 

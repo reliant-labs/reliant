@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -56,7 +57,7 @@ func newResumeWakeFixture(t *testing.T, router toolexec.DaemonRouter) (*MachineR
 	base := db.NewTestRepo(t)
 	t.Cleanup(func() { base.Close() })
 	projectID, chatID := uuid.NewString(), uuid.NewString()
-	require.NoError(t, base.CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(base).CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
 		CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	require.NoError(t, base.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}))

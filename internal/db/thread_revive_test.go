@@ -55,11 +55,11 @@ func TestReviveThread(t *testing.T) {
 			insertTestThreadForWorkflow(t, repo, threadID, chatID, wfID, ThreadStatusRunning)
 
 			completedAt := time.Now().UTC()
-			if _, err := repo.UpdateThreadStatus(ctx, threadID, tc.status, &completedAt); err != nil {
+			if _, err := statusWrites(repo).UpdateThreadStatus(ctx, threadID, tc.status, &completedAt); err != nil {
 				t.Fatalf("UpdateThreadStatus: %v", err)
 			}
 
-			rows, err := repo.ReviveThread(ctx, threadID)
+			rows, err := statusWrites(repo).ReviveThread(ctx, threadID)
 			if err != nil {
 				t.Fatalf("ReviveThread: %v", err)
 			}
@@ -110,7 +110,7 @@ func TestReviveThread_LeavesLiveThreadsAlone(t *testing.T) {
 			insertTestWorkflowWithParent(t, repo, wfID, chatID, nil, Active())
 			insertTestThreadForWorkflow(t, repo, threadID, chatID, wfID, tc.status)
 
-			rows, err := repo.ReviveThread(ctx, threadID)
+			rows, err := statusWrites(repo).ReviveThread(ctx, threadID)
 			if err != nil {
 				t.Fatalf("ReviveThread: %v", err)
 			}
@@ -150,7 +150,7 @@ func TestReviveThread_OnlyTargetThread(t *testing.T) {
 	insertTestWorkflowWithParent(t, repo, "wf-scope-spawn", chatID, &parent, Completed())
 	insertTestThreadForWorkflow(t, repo, "th-scope-spawn", chatID, "wf-scope-spawn", ThreadStatusCompleted)
 
-	if _, err := repo.ReviveThread(ctx, "th-scope-main"); err != nil {
+	if _, err := statusWrites(repo).ReviveThread(ctx, "th-scope-main"); err != nil {
 		t.Fatalf("ReviveThread: %v", err)
 	}
 
@@ -173,7 +173,7 @@ func TestReviveThread_UnknownThread(t *testing.T) {
 	repo, cleanup := SetupTestDB(t)
 	defer cleanup()
 
-	rows, err := repo.ReviveThread(context.Background(), "th-does-not-exist")
+	rows, err := statusWrites(repo).ReviveThread(context.Background(), "th-does-not-exist")
 	if err != nil {
 		t.Fatalf("ReviveThread on unknown thread: %v", err)
 	}

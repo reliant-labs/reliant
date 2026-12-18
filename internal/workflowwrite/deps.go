@@ -23,6 +23,7 @@ type Workflows interface {
 	InsertWorkflowIfAbsent(ctx context.Context, w *core.Workflow) error
 	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
 	AbandonFailedWorkflowStart(ctx context.Context, id string) (bool, error)
+	CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expected core.WorkflowStatus) (bool, error)
 	PauseRunningWorkflowsByChat(ctx context.Context, chatID string) error
 	ResumeWorkflowsByChat(ctx context.Context, chatID string) error
 }
@@ -33,11 +34,10 @@ type Activity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }
 
-// Statuses moves a workflow and ends its subtree: the status CAS and the two
-// terminal cascades. *db.Repo satisfies it; the thread cascade closes the
-// subtree's questions in the same transaction.
+// Statuses ends a workflow's subtree: the two terminal cascades.
+// rowreads.Statuses (over statuswrite.Service) satisfies it; the thread
+// cascade closes the subtree's questions in the same transaction.
 type Statuses interface {
-	CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus core.WorkflowStatus) (bool, error)
 	CascadeTerminalStatusToDescendants(ctx context.Context, parentWorkflowID string, reason core.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtree(ctx context.Context, workflowID string, reason core.WorkflowStopReason) error
 }

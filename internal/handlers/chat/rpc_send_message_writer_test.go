@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -105,7 +106,7 @@ func TestSendMessage_UnnamedSendSavesThroughMessageWriter(t *testing.T) {
 	}, writer.recorded())
 	assert.Equal(t, 1, countUserMessages(t, ctx, repo, fx.chatID, "a note"))
 	assert.Equal(t, 1, countUserMessages(t, ctx, repo, fx.chatID, "hello"))
-	saved, err := repo.GetMessage(ctx, resp.Msg.MessageId)
+	saved, err := rowreads.Of(repo).GetMessage(ctx, resp.Msg.MessageId)
 	require.NoError(t, err)
 	require.NotNil(t, saved)
 	assert.Equal(t, fx.chatID, saved.ChatID)
@@ -179,7 +180,7 @@ func TestSaveIncomingMessages_OnceLoserRollsBackItsNotes(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, created)
 
-	chat, err := repo.GetChat(ctx, fx.chatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
 	req := sendNamed(t, fx.chatID, "named", id)
 	notes := []*reliantv1.InputMessage{{Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, Content: "a losing note"}}

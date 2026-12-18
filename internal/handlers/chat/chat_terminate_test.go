@@ -87,7 +87,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-terminate-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Terminate Test Project",
@@ -144,7 +144,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 	temporal := &terminateTestTemporalClient{}
 	service := &Service{
 		deps: Deps{
-			Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
+			Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),

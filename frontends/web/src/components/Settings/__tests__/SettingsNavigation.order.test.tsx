@@ -26,6 +26,7 @@ describe("SettingsNavigation order", () => {
       "privacy",
       "ai",
       "org-ai-accounts",
+      "memory",
       "integrations",
       "git-connections",
       "org-github",

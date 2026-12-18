@@ -154,6 +154,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runlimit"
@@ -280,6 +281,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
+		Memories:        g.Memory(),
 	})
 }
 
@@ -297,6 +299,13 @@ func (g *Graph) newDaemonChain() (*grpcserver.DaemonChain, error) {
 }
 
 func (g *Graph) newDaemonListener() (*grpcserver.DaemonListener, error) {
+	// The public /healthz answers from the process's readiness: its probe
+	// surface's /readyz, asked in process. Its parts, not g.Probes itself:
+	// a node handed g.Probes reads to forge as the one serving the probes.
+	var readiness publichealth.Check
+	if g.Probes != nil {
+		readiness = publichealth.ReadinessCheck(g.Probes.Drainer, g.Probes.ReadyChecks)
+	}
 	return NewDaemonListener(DaemonListenerDeps{
 		Gateway: g.GatewayConfig,
 		TLS:     g.TLSFiles(),
@@ -306,7 +315,8 @@ func (g *Graph) newDaemonListener() (*grpcserver.DaemonListener, error) {
 		// Every request's context carries membership (authz).
 		Membership: g.OrgResolver(),
 		// ... and the org policy resolver beside it (orgpolicy).
-		Policies: g.OrgPolicyResolver(),
+		Policies:  g.OrgPolicyResolver(),
+		Readiness: readiness,
 	})
 }
 
@@ -598,6 +608,7 @@ func (g *Graph) newRunLauncher() (*launch.Launcher, error) {
 		DB:          g.Database(),
 		Router:      g.WorkerDaemonRouter(),
 		Projects:    g.Projectaccess(),
+		Writer:      g.Messagewrite(),
 	})
 }
 
@@ -765,6 +776,10 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the feature gate call_llm decides gated tools with.
 		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
+		// ... and the memory store call_llm reads its core memory block from,
+		// which also binds the memory group's server actions (the daily
+		// brief's consolidation step).
+		Memory: g.Memory(),
 		// ... and the token authority whose grants say which orgs' runs
 		// are metered as Engine runs.
 		Authority: g.TokenAuthority(),
@@ -963,6 +978,7 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Membership:   g.OrgResolver(),
 		GtmAssets:    g.GtmAssets(),
 		Gate:         g.FeatureGate(),
+		Temporal:     g.TemporalClient(),
 	})
 }
 
@@ -1309,7 +1325,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	return approval.New(approval.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
@@ -2869,8 +2885,10 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 }
 
 // newMemory constructs the memory package (internal/memory): Reliant's
-// scoped memory store. It is unwired: nothing calls it yet;
-// the memory RPC, the agent tools and the daily brief bind to it.
+// scoped memory store. The worker's call_llm reads its core memory block
+// from it and the worker binds its server actions (the daily brief's
+// consolidation step); the memory RPC, agent tools and daemon gateway's
+// import of agents' memory files bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,

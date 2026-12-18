@@ -108,7 +108,8 @@
 #   test-web     task test:web  (every vitest file)
 #   test-electron task test:electron
 #   integration  task test:integration  (packages with integration-tagged
-#                tests: none today, so it runs nothing and passes)
+#                tests). A package that only lost the shared test Postgres
+#                is rerun once, alone, as in test-go (test_integration)
 #   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server)
 #   coverage     total Go statement coverage of the run, held to the floor in
 #                coverage-floor.txt (scripts/coverage-floor.sh check): the union
@@ -818,12 +819,16 @@ none_run() {
 # `forge test capture --format none` runs this script again (_step), which
 # runs the step with the environment it has unrecorded. Capture passes the
 # output through and exits with the step's status, so the step's result,
-# log and reason are the same either way.
+# log and reason are the same either way. The re-entry is a new process: it
+# sees only what is passed here, this resolver (RG_FORGE_SH) and this run's
+# log directory (RG_STEP_LOGS, the $L whose markers npm_failed writes and
+# npm_unjudged reads; unset, every such step died "L: unbound variable",
+# main red #2005).
 record_step() {
   local lane=""
   [ "${none_lanes:-0}" = 1 ] && lane=$(none_lane "$1")
   [ -n "$lane" ] || { run_step "$1"; return; }
-  RG_FORGE_SH=$forge_sh "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
+  RG_FORGE_SH=$forge_sh RG_STEP_LOGS=$L "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
 }
 
 run_step() {
@@ -904,7 +909,7 @@ run_step() {
       test_go $pkgs ;;
     test-web) npm_unjudged test-web frontends/web && return 3; task test:web ;;
     test-electron) npm_unjudged test-electron electron && return 3; task test:electron ;;
-    integration) task test:integration ;;
+    integration) test_integration ;;
     e2e) task test:e2e ;;
     coverage)
       # Every Go lane this run recorded (scripts/test-capture.sh: test-go's
@@ -1154,6 +1159,38 @@ test_go_failed() {
   echo "test-go: FAILED (not a timeout): $(go_failures_text <"$L/go-failures")"
 }
 
+# test_integration: the integration step. A package whose failed tests all
+# report the shared test Postgres going away (pg_lost_packages) is a host
+# failure here as in test_go: it is rerun once, alone, into a run of its own
+# beside the step's (go_test_run rerun-integration-<n>, lane integration), and
+# its rerun must pass. Any other failure is the step's and is never rerun
+# (main at c45047e12: the server shut down under internal/gtm/assetstore's
+# integration tests, 57P03, and only test-go knew to rerun that).
+test_integration() {
+  task test:integration && return 0
+  [ -n "${FORGE_TEST_RUN:-}" ] || return 1
+  local dir="$FORGE_TEST_RUN/integration" p r i=0 rc=0 reruns='{}'
+  local -a failed=() lost=()
+  mapfile -t failed < <(failed_packages "$dir")
+  mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "$dir") | grep -v '^$')
+  # Nothing failed by name (the task itself), or a failure the server does not explain.
+  [ "${#failed[@]}" -gt 0 ] && [ "${#lost[@]}" -eq "${#failed[@]}" ] || return 1
+  echo "integration: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
+  for p in "${lost[@]}"; do
+    i=$((i + 1))
+    echo "integration: rerunning $p once, alone"
+    if FORGE_TEST_RUN=$(go_test_run "rerun-integration-$i") task test:integration -- "$p"; then
+      r=PASS; echo "integration: $p passed its one rerun"
+    else
+      r=FAIL; rc=1; echo "integration: $p FAILED on its rerun"
+    fi
+    reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
+  done
+  [ ! -s "$L/go-reruns" ] || reruns=$(jq -c --slurpfile o "$L/go-reruns" '$o[0] + .' <<<"$reruns")
+  echo "$reruns" >"$L/go-reruns"
+  return "$rc"
+}
+
 # pinned_forge_bin builds the forge go.mod pins ONCE, before the Go tests, and
 # exports it as FORGE_BIN, unless FORGE_BIN is already given. A test that runs
 # forge (cmd/reliant/cmd's pinnedForge) otherwise builds it inside its own
@@ -1183,8 +1220,12 @@ case "$sub" in
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
   # record_step's re-entry: one step in the private checkout (the working
-  # directory), as run unrecorded, without the variables capture adds.
-  _step) unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
+  # directory), as run unrecorded, without the variables capture adds, and
+  # with the run's log directory record_step passed (RG_STEP_LOGS).
+  _step)
+    [ -d "${RG_STEP_LOGS:-}" ] || die "_step $1: RG_STEP_LOGS names no log directory (record_step passes the run's \$L)"
+    L=$RG_STEP_LOGS
+    unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
   *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac

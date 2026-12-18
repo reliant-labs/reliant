@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -45,7 +46,7 @@ func TestWorktreeRunActivities(t *testing.T) {
 	// A sub-agent's worktree: no chat is bound to it, a thread of a running
 	// chat is, and that thread's own run is active.
 	spawned := &core.Worktree{ID: "spawned", ProjectID: storetest.SeedProjectID, Name: "spawned", Path: "/tmp/spawned", Branch: "spawned"}
-	require.NoError(t, env.Repo.CreateWorktree(ctx, spawned))
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, spawned))
 	mustExecConv(t, env, `INSERT INTO threads (id, chat_id, created_at, origin, status, worktree_id) VALUES ('t-sub', $1, NOW(), 'spawn', 2, 'spawned')`, running.ID)
 	mustExecConv(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, state, stop_reason) VALUES ('wf-sub', $1, 'wf', 't-sub', NOW(), 2, 0)`, running.ID)
 
@@ -122,7 +123,7 @@ func TestReviveArchivedWorktree(t *testing.T) {
 	ok, err := store.ArchiveLandedWorktree(ctx, env.ORM, id, time.Now())
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.NoError(t, env.Repo.MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(env.Repo).MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool {
 		m.DirectoryDeleted, m.HeldReason, m.StrippedBytes = true, "dirty", 42
 		return true
 	}))
@@ -155,7 +156,7 @@ func TestReviveArchivedWorktree_NameTaken(t *testing.T) {
 	ok, err := store.ArchiveLandedWorktree(ctx, env.ORM, *c.WorktreeID, time.Now())
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.NoError(t, env.Repo.CreateWorktree(ctx, &core.Worktree{ID: "taken-2", ProjectID: storetest.SeedProjectID, Name: "taken", Path: "/tmp/taken-2", Branch: "taken-2"}))
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, &core.Worktree{ID: "taken-2", ProjectID: storetest.SeedProjectID, Name: "taken", Path: "/tmp/taken-2", Branch: "taken-2"}))
 
 	_, err = store.ReviveArchivedWorktree(ctx, env.ORM, *c.WorktreeID)
 	require.True(t, errors.Is(err, core.ErrWorktreeNameTaken), "got %v", err)

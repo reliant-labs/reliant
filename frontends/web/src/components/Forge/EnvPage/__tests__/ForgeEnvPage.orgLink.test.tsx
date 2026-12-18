@@ -8,6 +8,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The env page's Services section draws the Services table, whose module loads uPlot.
+vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMocks")).obsMocks.uplot());
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 

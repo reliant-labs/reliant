@@ -114,6 +114,15 @@ const transcript = (page: Page) => page.locator('[data-context="transcript"]')
 /** Shown once the reader is away from the end; it fades in, so wait for it. */
 const scrollToBottomButton = (page: Page) => page.getByRole('button', { name: 'Scroll to bottom' })
 
+/**
+ * Wait for the scroll-to-bottom pill to rest: it dims after two idle seconds
+ * (ScrollToBottomButton's IDLE_FADE_MS), and its shadow falls outside the
+ * mask, so a capture taken before the fade and one after it differ.
+ */
+async function scrollToBottomAtRest(page: Page) {
+  await expect(scrollToBottomButton(page)).toHaveCSS('opacity', '0.6', { timeout: 10_000 })
+}
+
 /** Two animation frames: long enough for the virtualizer to measure and correct. */
 const frames = (page: Page) =>
   page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
@@ -295,6 +304,7 @@ const SURFACES: Surface[] = [
           return page.getByTestId('pinned-user-message-header').filter({ visible: true }).count()
         })
         .toBe(0)
+      await scrollToBottomAtRest(page)
     },
   },
   {
@@ -308,6 +318,7 @@ const SURFACES: Surface[] = [
       await openFixtureChat(page)
       await scrollToText(page, 'Reviewed the change')
       await expect(scrollToBottomButton(page)).toBeVisible()
+      await scrollToBottomAtRest(page)
     },
   },
   {
@@ -907,18 +918,18 @@ const SURFACES: Surface[] = [
     harness: { storage: { 'reliant.shell': 'forge' } },
   },
   {
-    // The hybrid nav at its top level: switcher, Find, the rows and their drill-in chevrons, Settings.
+    // The nav at its top level, folded (U17): switcher, Find, the eight console groups, Settings.
     name: 'shell-nav-top',
     path: '/forge/p/shop',
     on: ['desktop'],
     ready: (page) => page.getByTestId('shell-nav').getByText('Configure', { exact: true }),
   },
   {
-    // Drilled into Observability by the route: Back, the views, the Performance & issues divider.
+    // Observability open in place on one of its views (U17): its rows, Alerts lit, the More views fold.
     name: 'shell-nav-observability',
     path: '/forge/p/shop/observability/alerts',
     on: ['desktop'],
-    ready: (page) => page.getByTestId('shell-nav').getByText('Performance & issues', { exact: true }),
+    ready: (page) => page.getByTestId('shell-nav').getByText('More views', { exact: true }),
   },
   {
     // On a phone the nav is a drawer: the page header's Show sidebar opens it over the page.
@@ -978,11 +989,11 @@ const SURFACES: Surface[] = [
     name: 'shell-m-drawer-observability',
     path: '/forge/p/shop',
     on: ['mobile'],
-    ready: (page) => page.getByTestId('nav-drill-in'),
+    ready: (page) => page.getByTestId('nav-obs-more'),
     act: async (page) => {
       await openNavDrawer(page)
-      await page.getByTestId('nav-observability').click()
-      await expect(page.getByTestId('nav-drill-in')).toBeVisible()
+      await page.getByTestId('nav-observability-toggle').click()
+      await expect(page.getByTestId('nav-observability-toggle')).toHaveAttribute('aria-expanded', 'true')
     },
   },
   {

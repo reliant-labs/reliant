@@ -596,7 +596,9 @@
         "FlowHealth",
         "JetStream",
         "ManagedReconciler",
+        "Memory",
         "NATSConn",
+        "ORM",
         "OrgPolicyResolver",
         "OrgResolver",
         "Pprof",
@@ -51080,10 +51082,70 @@
       "proto_file": "reliant/v1/memory.proto",
       "methods": [
         {
+          "id": "reliant.v1.MemoryService/DeleteMemory",
+          "name": "DeleteMemory",
+          "input": "reliant.v1.DeleteMemoryRequest",
+          "output": "reliant.v1.DeleteMemoryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/ForgetChatMemories",
+          "name": "ForgetChatMemories",
+          "input": "reliant.v1.ForgetChatMemoriesRequest",
+          "output": "reliant.v1.ForgetChatMemoriesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/GetMemory",
+          "name": "GetMemory",
+          "input": "reliant.v1.GetMemoryRequest",
+          "output": "reliant.v1.GetMemoryResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/GetMemorySettings",
+          "name": "GetMemorySettings",
+          "input": "reliant.v1.GetMemorySettingsRequest",
+          "output": "reliant.v1.GetMemorySettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/GetOrgMemorySettings",
+          "name": "GetOrgMemorySettings",
+          "input": "reliant.v1.GetOrgMemorySettingsRequest",
+          "output": "reliant.v1.GetOrgMemorySettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.MemoryService/ListMemories",
           "name": "ListMemories",
           "input": "reliant.v1.ListMemoriesRequest",
           "output": "reliant.v1.ListMemoriesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/ListMemoryNamespaces",
+          "name": "ListMemoryNamespaces",
+          "input": "reliant.v1.ListMemoryNamespacesRequest",
+          "output": "reliant.v1.ListMemoryNamespacesResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "NO_SIDE_EFFECTS",
@@ -51147,6 +51209,26 @@
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/UpdateMemorySettings",
+          "name": "UpdateMemorySettings",
+          "input": "reliant.v1.UpdateMemorySettingsRequest",
+          "output": "reliant.v1.UpdateMemorySettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.MemoryService/UpdateOrgMemorySettings",
+          "name": "UpdateOrgMemorySettings",
+          "input": "reliant.v1.UpdateOrgMemorySettingsRequest",
+          "output": "reliant.v1.UpdateOrgMemorySettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "IDEMPOTENT",
           "auth_required": true
         }
       ],
@@ -51308,11 +51390,265 @@
               "None": "a delivery receipt for the caller's own weekly review, not a change anyone else sees"
             },
             "Description": "MarkReviewShown records that the review for local_date reached the\ncaller, so it is not shown again that week. Idempotent; never moves back."
+          },
+          {
+            "Name": "GetMemory",
+            "InputType": "GetMemoryRequest",
+            "OutputType": "GetMemoryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetMemoryRequest",
+            "OutputTypeFQ": "reliant.v1.GetMemoryResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetMemory reads one fact the caller may see, in any status, with the\nversions it replaced: a supersede or a retire never erases history.\n\nscope, never through generated CRUD."
+          },
+          {
+            "Name": "DeleteMemory",
+            "InputType": "DeleteMemoryRequest",
+            "OutputType": "DeleteMemoryResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteMemoryRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteMemoryResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "erasing a fact erases its provenance with it; a person's own memory is not project history"
+            },
+            "Description": "DeleteMemory erases a fact for good: every version of it the caller\nwrote, with their sources and citations. Only its author deletes a fact,\nand only as a person; whoever else may change it retires it (Revise),\nwhich keeps its history.\n\nscope, never through generated CRUD."
+          },
+          {
+            "Name": "ForgetChatMemories",
+            "InputType": "ForgetChatMemoriesRequest",
+            "OutputType": "ForgetChatMemoriesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ForgetChatMemoriesRequest",
+            "OutputTypeFQ": "reliant.v1.ForgetChatMemoriesResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "each retired fact keeps its own history (memory_items.retired_at); a person's own memory is not project history"
+            },
+            "Description": "ForgetChatMemories retires every live fact learned in a chat that the\ncaller may change (\"forget everything learned from this chat\"): history\nis kept, and facts other people own stay. A person's act: software's\ncredential is refused."
+          },
+          {
+            "Name": "ListMemoryNamespaces",
+            "InputType": "ListMemoryNamespacesRequest",
+            "OutputType": "ListMemoryNamespacesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListMemoryNamespacesRequest",
+            "OutputTypeFQ": "reliant.v1.ListMemoryNamespacesResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListMemoryNamespaces is the Memory page's namespace switcher: every\nbuilt-in namespace, then each custom one holding a fact the caller may\nsee, with how many live facts each holds."
+          },
+          {
+            "Name": "GetMemorySettings",
+            "InputType": "GetMemorySettingsRequest",
+            "OutputType": "GetMemorySettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetMemorySettingsRequest",
+            "OutputTypeFQ": "reliant.v1.GetMemorySettingsResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetMemorySettings is the caller's own memory switches. With no choice\nmade, memory is on."
+          },
+          {
+            "Name": "UpdateMemorySettings",
+            "InputType": "UpdateMemorySettingsRequest",
+            "OutputType": "UpdateMemorySettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.v1.UpdateMemorySettingsRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateMemorySettingsResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a person's own switch, seen by no one else"
+            },
+            "Description": "UpdateMemorySettings changes the caller's own memory switches; unset\nfields keep their value. A person's act: software's credential is\nrefused."
+          },
+          {
+            "Name": "GetOrgMemorySettings",
+            "InputType": "GetOrgMemorySettingsRequest",
+            "OutputType": "GetOrgMemorySettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetOrgMemorySettingsRequest",
+            "OutputTypeFQ": "reliant.v1.GetOrgMemorySettingsResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetOrgMemorySettings is an org's memory settings, for its live members;\nanyone else gets NotFound. can_edit says whether the caller may change\nthem."
+          },
+          {
+            "Name": "UpdateOrgMemorySettings",
+            "InputType": "UpdateOrgMemorySettingsRequest",
+            "OutputType": "UpdateOrgMemorySettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENT",
+            "InputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsResponse",
+            "InputProtoFile": "reliant/v1/memory.proto",
+            "OutputProtoFile": "reliant/v1/memory.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "memory_org_settings",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateOrgMemorySettings changes an org's memory settings: an owner or\nadmin of the org, as a person. \"Share learned project facts with the\nteam\" applies at read time, to facts already written, within a minute."
           }
         ],
         "ProtoFile": "reliant/v1/memory.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
+          "DeleteMemoryRequest": [
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteMemoryResponse": [
+            {
+              "Name": "deleted",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ForgetChatMemoriesRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ForgetChatMemoriesResponse": [
+            {
+              "Name": "retired_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kept",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "GetMemoryRequest": [
+            {
+              "Name": "id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetMemoryResponse": [
+            {
+              "Name": "memory",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            },
+            {
+              "Name": "history",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Memory"
+            }
+          ],
+          "GetMemorySettingsRequest": null,
+          "GetMemorySettingsResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemorySettings"
+            }
+          ],
+          "GetOrgMemorySettingsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetOrgMemorySettingsResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.OrgMemorySettings"
+            }
+          ],
           "ListMemoriesRequest": [
             {
               "Name": "chat_id",
@@ -51371,6 +51707,15 @@
               "Name": "next_offset",
               "ProtoType": "int32",
               "IsOptional": false
+            }
+          ],
+          "ListMemoryNamespacesRequest": null,
+          "ListMemoryNamespacesResponse": [
+            {
+              "Name": "namespaces",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemoryNamespace"
             }
           ],
           "ListReviewCandidatesRequest": [
@@ -51682,10 +52027,146 @@
               "IsOptional": false,
               "MessageType": "reliant.v1.Memory"
             }
+          ],
+          "UpdateMemorySettingsRequest": [
+            {
+              "Name": "mode",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "review_enabled",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "review_weekday",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
+              "Name": "review_unused_days",
+              "ProtoType": "int32",
+              "IsOptional": true
+            },
+            {
+              "Name": "review_max_items",
+              "ProtoType": "int32",
+              "IsOptional": true
+            }
+          ],
+          "UpdateMemorySettingsResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.MemorySettings"
+            }
+          ],
+          "UpdateOrgMemorySettingsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_learned_facts",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "UpdateOrgMemorySettingsResponse": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.OrgMemorySettings"
+            }
           ]
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.DeleteMemoryRequest": [
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.DeleteMemoryResponse": [
+            {
+              "name": "deleted",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ForgetChatMemoriesRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.ForgetChatMemoriesResponse": [
+            {
+              "name": "retired_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "kept",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.GetMemoryRequest": [
+            {
+              "name": "id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetMemoryResponse": [
+            {
+              "name": "memory",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory"
+            },
+            {
+              "name": "history",
+              "kind": "message",
+              "type_name": "reliant.v1.Memory",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.GetMemorySettingsRequest": [],
+          "reliant.v1.GetMemorySettingsResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.MemorySettings"
+            }
+          ],
+          "reliant.v1.GetOrgMemorySettingsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.GetOrgMemorySettingsResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.OrgMemorySettings"
+            }
+          ],
           "reliant.v1.ListMemoriesRequest": [
             {
               "name": "chat_id",
@@ -51751,6 +52232,15 @@
             {
               "name": "next_offset",
               "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListMemoryNamespacesRequest": [],
+          "reliant.v1.ListMemoryNamespacesResponse": [
+            {
+              "name": "namespaces",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryNamespace",
+              "repeated": true
             }
           ],
           "reliant.v1.ListReviewCandidatesRequest": [
@@ -52015,6 +52505,28 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.MemoryNamespace": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "builtin",
+              "kind": "bool"
+            },
+            {
+              "name": "count",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.MemoryReviewItem": [
             {
               "name": "key",
@@ -52053,6 +52565,29 @@
               "kind": "int32"
             }
           ],
+          "reliant.v1.MemorySettings": [
+            {
+              "name": "mode",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryMode"
+            },
+            {
+              "name": "review_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "review_weekday",
+              "kind": "int32"
+            },
+            {
+              "name": "review_unused_days",
+              "kind": "int32"
+            },
+            {
+              "name": "review_max_items",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.MemorySource": [
             {
               "name": "kind",
@@ -52082,6 +52617,29 @@
               "name": "created_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.OrgMemorySettings": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "share_learned_facts",
+              "kind": "bool"
+            },
+            {
+              "name": "updated_by",
+              "kind": "string"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "can_edit",
+              "kind": "bool"
             }
           ],
           "reliant.v1.RecallMemoriesRequest": [
@@ -52347,11 +52905,90 @@
               "kind": "message",
               "type_name": "reliant.v1.Memory"
             }
+          ],
+          "reliant.v1.UpdateMemorySettingsRequest": [
+            {
+              "name": "mode",
+              "kind": "enum",
+              "type_name": "reliant.v1.MemoryMode",
+              "optional": true
+            },
+            {
+              "name": "review_enabled",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "review_weekday",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gte": "0",
+                "lte": "6"
+              }
+            },
+            {
+              "name": "review_unused_days",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gte": "7",
+                "lte": "365"
+              }
+            },
+            {
+              "name": "review_max_items",
+              "kind": "int32",
+              "optional": true,
+              "validate": {
+                "gte": "1",
+                "lte": "25"
+              }
+            }
+          ],
+          "reliant.v1.UpdateMemorySettingsResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.MemorySettings"
+            }
+          ],
+          "reliant.v1.UpdateOrgMemorySettingsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "share_learned_facts",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.UpdateOrgMemorySettingsResponse": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.OrgMemorySettings"
+            }
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.DeleteMemoryRequest": "reliant/v1/memory.proto",
+          "reliant.v1.DeleteMemoryResponse": "reliant/v1/memory.proto",
+          "reliant.v1.ForgetChatMemoriesRequest": "reliant/v1/memory.proto",
+          "reliant.v1.ForgetChatMemoriesResponse": "reliant/v1/memory.proto",
+          "reliant.v1.GetMemoryRequest": "reliant/v1/memory.proto",
+          "reliant.v1.GetMemoryResponse": "reliant/v1/memory.proto",
+          "reliant.v1.GetMemorySettingsRequest": "reliant/v1/memory.proto",
+          "reliant.v1.GetMemorySettingsResponse": "reliant/v1/memory.proto",
+          "reliant.v1.GetOrgMemorySettingsRequest": "reliant/v1/memory.proto",
+          "reliant.v1.GetOrgMemorySettingsResponse": "reliant/v1/memory.proto",
           "reliant.v1.ListMemoriesRequest": "reliant/v1/memory.proto",
           "reliant.v1.ListMemoriesResponse": "reliant/v1/memory.proto",
+          "reliant.v1.ListMemoryNamespacesRequest": "reliant/v1/memory.proto",
+          "reliant.v1.ListMemoryNamespacesResponse": "reliant/v1/memory.proto",
           "reliant.v1.ListReviewCandidatesRequest": "reliant/v1/memory.proto",
           "reliant.v1.ListReviewCandidatesResponse": "reliant/v1/memory.proto",
           "reliant.v1.MarkReviewShownRequest": "reliant/v1/memory.proto",
@@ -52359,9 +52996,12 @@
           "reliant.v1.Memory": "reliant/v1/memory.proto",
           "reliant.v1.MemoryCitation": "reliant/v1/memory.proto",
           "reliant.v1.MemoryEpisode": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryNamespace": "reliant/v1/memory.proto",
           "reliant.v1.MemoryReviewItem": "reliant/v1/memory.proto",
           "reliant.v1.MemoryReviewTotal": "reliant/v1/memory.proto",
+          "reliant.v1.MemorySettings": "reliant/v1/memory.proto",
           "reliant.v1.MemorySource": "reliant/v1/memory.proto",
+          "reliant.v1.OrgMemorySettings": "reliant/v1/memory.proto",
           "reliant.v1.RecallMemoriesRequest": "reliant/v1/memory.proto",
           "reliant.v1.RecallMemoriesResponse": "reliant/v1/memory.proto",
           "reliant.v1.RememberMemoryRequest": "reliant/v1/memory.proto",
@@ -52369,7 +53009,11 @@
           "reliant.v1.ResolveReviewRequest": "reliant/v1/memory.proto",
           "reliant.v1.ResolveReviewResponse": "reliant/v1/memory.proto",
           "reliant.v1.ReviseMemoryRequest": "reliant/v1/memory.proto",
-          "reliant.v1.ReviseMemoryResponse": "reliant/v1/memory.proto"
+          "reliant.v1.ReviseMemoryResponse": "reliant/v1/memory.proto",
+          "reliant.v1.UpdateMemorySettingsRequest": "reliant/v1/memory.proto",
+          "reliant.v1.UpdateMemorySettingsResponse": "reliant/v1/memory.proto",
+          "reliant.v1.UpdateOrgMemorySettingsRequest": "reliant/v1/memory.proto",
+          "reliant.v1.UpdateOrgMemorySettingsResponse": "reliant/v1/memory.proto"
         },
         "Enums": {
           "reliant.v1.MemoryAuthorKind": [
@@ -52388,6 +53032,12 @@
             "MEMORY_KIND_POINTER",
             "MEMORY_KIND_NOTE",
             "MEMORY_KIND_GOTCHA"
+          ],
+          "reliant.v1.MemoryMode": [
+            "MEMORY_MODE_UNSPECIFIED",
+            "MEMORY_MODE_ON",
+            "MEMORY_MODE_OFF",
+            "MEMORY_MODE_NO_LEARN"
           ],
           "reliant.v1.MemoryReviewAction": [
             "MEMORY_REVIEW_ACTION_UNSPECIFIED",
@@ -52452,6 +53102,12 @@
             6,
             7
           ],
+          "reliant.v1.MemoryMode": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.MemoryReviewAction": [
             0,
             1,
@@ -52505,6 +53161,10 @@
           "reliant.v1.MemoryKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "MemoryKind"
+          },
+          "reliant.v1.MemoryMode": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MemoryMode"
           },
           "reliant.v1.MemoryReviewAction": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -79329,6 +79989,21 @@
               "kind": "uint64"
             }
           ],
+          "reliant.v1.FileMemory": [
+            {
+              "name": "path",
+              "kind": "string"
+            },
+            {
+              "name": "content",
+              "kind": "bytes"
+            },
+            {
+              "name": "origin",
+              "kind": "enum",
+              "type_name": "reliant.v1.FileMemoryOrigin"
+            }
+          ],
           "reliant.v1.FileSystemChanged": [
             {
               "name": "project_path",
@@ -79959,6 +80634,12 @@
               "name": "forge_apps",
               "kind": "message",
               "type_name": "reliant.v1.SyncedForgeApps"
+            },
+            {
+              "name": "file_memories",
+              "kind": "message",
+              "type_name": "reliant.v1.FileMemory",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectDiscovery": [
@@ -80622,6 +81303,7 @@
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskVolume": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.FileMemory": "reliant/v1/tools_daemon.proto",
           "reliant.v1.FileSystemChanged": "reliant/v1/tools_daemon.proto",
           "reliant.v1.GatewayDrain": "reliant/v1/tools_daemon.proto",
           "reliant.v1.GatewayHello": "reliant/v1/tools_daemon.proto",
@@ -80697,6 +81379,11 @@
             "FILE_CHANGE_TYPE_UPDATED",
             "FILE_CHANGE_TYPE_DELETED"
           ],
+          "reliant.v1.FileMemoryOrigin": [
+            "FILE_MEMORY_ORIGIN_UNSPECIFIED",
+            "FILE_MEMORY_ORIGIN_PROJECT",
+            "FILE_MEMORY_ORIGIN_HOME"
+          ],
           "reliant.v1.MachineHealthState": [
             "MACHINE_HEALTH_STATE_UNSPECIFIED",
             "MACHINE_HEALTH_STATE_OK",
@@ -80737,6 +81424,11 @@
             2,
             3
           ],
+          "reliant.v1.FileMemoryOrigin": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.MachineHealthState": [
             0,
             1,
@@ -80768,6 +81460,10 @@
           "reliant.v1.FileChangeType": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "FileChangeType"
+          },
+          "reliant.v1.FileMemoryOrigin": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "FileMemoryOrigin"
           },
           "reliant.v1.MachineHealthState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -88721,6 +89417,11 @@
             {
               "name": "carry_version",
               "kind": "string"
+            },
+            {
+              "name": "memory",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowMemory"
             }
           ],
           "reliant.v1.WorkflowApprovalPolicy": [
@@ -88930,6 +89631,21 @@
               "name": "path",
               "kind": "string",
               "optional": true
+            }
+          ],
+          "reliant.v1.WorkflowMemory": [
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "read",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "write",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowPlacement": [
@@ -89176,6 +89892,7 @@
           "reliant.v1.WorkflowConcurrency": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowEventSource": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowListItem": "reliant/v1/workflow.proto",
+          "reliant.v1.WorkflowMemory": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowPlacement": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowRequirements": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowTrigger": "reliant/v1/trigger.proto",
@@ -95986,9 +96703,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96251,9 +96966,7 @@
       "field": "ChatLists",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatLists",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96286,9 +96999,7 @@
       "field": "ChatViews",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatViews",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96310,9 +97021,7 @@
       "field": "ContentBlockReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ContentBlockReads",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96354,9 +97063,7 @@
       "field": "MessageReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageReads",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96404,9 +97111,7 @@
       "field": "PersonTurns",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96631,7 +97336,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -96681,9 +97385,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -97551,9 +98253,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/file_system.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -97744,9 +98444,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -98224,7 +98922,7 @@
     {
       "consumer": "Memories",
       "field": "Memory",
-      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.Memory",
       "methods": [],
       "candidates": [
         "Memory"
@@ -98488,9 +99186,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/org_policy_impact.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -99397,9 +100093,7 @@
       "field": "ChatViews",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.ChatViews",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -99491,7 +100185,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -99655,9 +100348,7 @@
       "field": "ChatViews",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/run.ChatViews",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -99768,6 +100459,19 @@
       ],
       "providers": [
         "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
@@ -100144,9 +100848,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -100589,6 +101291,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "OrgAccounts",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/orgaccounts.Service",
       "methods": [],
@@ -100632,7 +101347,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -100867,6 +101581,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "Memories",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.FileMemoryImporter",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
       ],
       "resolution": "composition_expression"
     },
@@ -101670,7 +102397,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -102142,7 +102868,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -102310,9 +103035,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -102471,9 +103194,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

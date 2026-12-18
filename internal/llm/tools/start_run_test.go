@@ -319,7 +319,7 @@ func TestStartRun_FreeingASlotAllowsAnotherStart(t *testing.T) {
 	params := StartRunParams{Workflow: "builtin://agent", Message: "go"}
 	require.True(t, startRunCall(t, repo, &fakeRunStarter{}, caller, "toolu_full", params).IsError)
 
-	require.NoError(t, repo.UpdateWorkflowStatus(context.Background(), children[0], db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(context.Background(), children[0], db.Completed()))
 	starter := &fakeRunStarter{}
 	resp := startRunCall(t, repo, starter, caller, "toolu_freed", params)
 	require.False(t, resp.IsError, resp.Content)

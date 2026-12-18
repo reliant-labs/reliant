@@ -52,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
@@ -258,7 +259,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
 	now := time.Now().UTC()
-	require.NoError(t, s.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(s.Repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "replayfix-" + t.Name(),
 		Path:       projectPath,
@@ -273,7 +274,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	// StartChat resolves to it. Production project creation provisions this
 	// automatically; this harness must do the same or every StartChat below
 	// fails FailedPrecondition.
-	require.NoError(t, s.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(s.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       "main",
 		Path:       projectPath,
@@ -370,7 +371,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		Logger:            slog.Default(),
 		Config:            &typedconfig.Config{},
 		Repo:              catalogpin.WithRepo(s.Repo, pins),
-		Writer:            s.Repo,
+		Writer:            messagewrite.Over(s.Repo),
 		TriggerReads:      store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:             chataccess.NewFromORM(s.Repo.ORM()),
 		Projects:          projectaccess.NewFromORM(s.Repo.ORM()),
@@ -399,7 +400,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    s.Repo,
+		Writer:    messagewrite.Over(s.Repo),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
 		Repo:      rowreads.WithRepo(s.Repo),

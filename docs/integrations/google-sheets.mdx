@@ -1,6 +1,6 @@
 ---
 title: "Google Sheets"
-description: "Google Sheets integration for Reliant workflows and agents: create spreadsheets, read, write, append to and clear cell ranges, and add tabs, as one connected Google account."
+description: "Google Sheets integration for Reliant workflows and agents: create spreadsheets, read, write, append to and clear cell ranges, and change tabs, formatting, rows and columns, as one connected Google account."
 ---
 
 The Google Sheets integration works as the Google account you connect, on any spreadsheet that account can open.
@@ -8,6 +8,27 @@ The Google Sheets integration works as the Google account you connect, on any sp
 ## Connecting
 
 You sign in with Google and approve access to your spreadsheets (seeing, editing, creating and deleting them), plus the basic sign-in permissions that tell Reliant which Google account you are. The connection is labelled with the account's email address. If Google stops accepting the stored sign-in, the connection needs to be reconnected; reconnecting asks for consent again so Google issues a fresh one.
+
+## Agent tools: Google's Sheets MCP server
+
+An agent's Google Sheets tools come from Google's hosted Sheets MCP server (`https://sheetsmcp.googleapis.com/mcp/v1`) and run as your Google Sheets connection, with the same permission it already has. Each is named `google_sheets__<tool>`:
+
+| Tools | What they do |
+|-------|--------------|
+| `google_sheets__get_spreadsheet` | A spreadsheet's title, tabs (with each tab's numeric `sheetId`) and other metadata; cell data only when asked |
+| `google_sheets__get_values` | Read the values in one range |
+| `google_sheets__update_values`, `google_sheets__update_formulas` | Write values, or formulas, into a range |
+| `google_sheets__append_values` | Add rows after the last row of the table in a range |
+| `google_sheets__batch_clear_values` | Empty one or more ranges |
+| `google_sheets__insert_dimension` | Insert rows or columns |
+| `google_sheets__copy_sheet_to_another_spreadsheet` | Copy one tab into another spreadsheet |
+| `google_sheets__update_spreadsheet` | Any Sheets API `batchUpdate` request: add, rename, duplicate and delete tabs, format cells, merge, sort, find and replace, data validation, conditional formatting, charts, filters, protected ranges and more |
+
+Every tool that changes a spreadsheet asks for your approval first, as any agent tool that changes something outside Reliant does, and Google's server may ask again, in the chat, before a change it considers sensitive. No MCP tool creates a spreadsheet: `google_sheets__spreadsheet_create` stays an agent tool for that.
+
+### The earlier Google Sheets tools
+
+Before the move, agents' Google Sheets tools were the actions below. All but `google_sheets__spreadsheet_create` are deprecated and keep working: `google_sheets__spreadsheet_get`, `google_sheets__values_get`, `google_sheets__values_batch_get`, `google_sheets__values_update`, `google_sheets__values_append`, `google_sheets__values_clear` and `google_sheets__sheet_add`. An agent is no longer handed them through `tag:integration`, a glob such as `google_sheets__*`, or `loadable_tools: ["*"]`, and `load_tool` does not list them, but a workflow whose `tools` or `loadable_tools` names one exactly still gets it. The workflow actions below are unchanged.
 
 ## Actions
 

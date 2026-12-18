@@ -56,7 +56,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 func (f *moveFixture) project(userID, name string) (projectID, mainWorktreeID string) {
 	f.t.Helper()
 	projectID = "move-" + uuid.NewString()
-	require.NoError(f.t, f.repo.CreateProject(f.ctx, &db.Project{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(f.ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: name, Path: "/created/" + name,
 		IsGitRepo: true, CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
 	}))
@@ -67,7 +67,7 @@ func (f *moveFixture) project(userID, name string) (projectID, mainWorktreeID st
 func (f *moveFixture) worktree(projectID, name, path string, isMain bool) string {
 	f.t.Helper()
 	id := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: id, Name: name, Path: path, Branch: name, BaseBranch: "main", ProjectID: projectID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: isMain,
 		CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
@@ -84,7 +84,7 @@ func (f *moveFixture) machine(userID, name string) string {
 
 func (f *moveFixture) install(projectID, daemonID, path string) {
 	f.t.Helper()
-	require.NoError(f.t, f.repo.UpsertProjectDaemon(f.ctx, projectID, daemonID, path, nil))
+	require.NoError(f.t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, projectID, daemonID, path, nil))
 }
 
 // chat creates an idle chat with a finished root run, so it has a root thread
@@ -133,7 +133,7 @@ func (f *moveFixture) row(chatID string) *db.Chat {
 func (f *moveFixture) hiddenNotes(chatID string) []string {
 	f.t.Helper()
 	thread := chatID
-	messages, err := f.repo.ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(f.t, err)
 	var notes []string
 	for _, m := range messages {
@@ -141,7 +141,7 @@ func (f *moveFixture) hiddenNotes(chatID string) []string {
 			*m.DisplayStyle != reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(f.t, err)
 		require.Len(f.t, blocks, 1)
 		require.NotNil(f.t, blocks[0].Content)
@@ -399,7 +399,7 @@ func TestMoveChatToProject_PicksAMachineThatHasTheProject(t *testing.T) {
 		from, fromMain := f.project(moveUser, "billing")
 		to, _ := f.project(moveUser, "properties")
 		laptop := f.machine(moveUser, "laptop")
-		require.NoError(t, f.repo.UpsertQueuedProjectDaemon(f.ctx, to, laptop, "/srv/properties", nil, uuid.NewString(), nil))
+		require.NoError(t, rowreads.Of(f.repo).UpsertQueuedProjectDaemon(f.ctx, to, laptop, "/srv/properties", nil, uuid.NewString(), nil))
 		desktop := f.machine(moveUser, "desktop")
 		chatID := f.chat(from, fromMain, &desktop)
 

@@ -162,6 +162,7 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	everything := map[string]bool{
 		"github": true, "slack": true, "gmail": true, "twilio": true, "sentry": true, "growth": true, "attio": true, "apollo": true, "cogny": true,
 		"google_calendar": true, "google_sheets": true, "google_drive": true, "google_docs": true,
+		"google_slides": true, "google_tasks": true, "google_chat": true,
 	}
 	caps := resolve(tools.ToolAccess{LoadableAll: true, Preloaded: []string{"github__issue_get", tools.ToolFetch}}, everything)
 	assert.True(t, caps.LoadableAll, "nothing withheld: still unrestricted")
@@ -194,7 +195,7 @@ func TestUnusableIntegrationsAreWithheldByTheResolver(t *testing.T) {
 	assert.True(t, caps.CanLoad("github__issue_get"))
 	assert.True(t, caps.CanLoad(tools.ToolFetch))
 	assert.True(t, caps.CanLoad("mcp__srv__probe"), "the connected MCP tools stay loadable")
-	for _, id := range []string{"google_drive", "google_docs"} {
+	for _, id := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"} {
 		assert.Contains(t, caps.WithheldIntegrations, id, "without a Google connection %s is withheld", id)
 	}
 	assert.False(t, caps.CanLoad("google_drive__search_files"))

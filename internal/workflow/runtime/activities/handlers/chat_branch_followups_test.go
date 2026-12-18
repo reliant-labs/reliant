@@ -57,7 +57,7 @@ func (f *multiProjectChat) worktreeOf(t *testing.T, projectID, name, branch, pat
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: uuid.NewString(), Name: name, Path: path, Branch: branch, BaseBranch: "main", ProjectID: projectID, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.h.Repo().CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(context.Background(), wt))
 	return wt
 }
 
@@ -287,16 +287,6 @@ func TestSpawnWorktree_AGroupChatResolvesAcrossItsProjects(t *testing.T) {
 	assert.Contains(t, out.Refusal, `"api/only-api"`)
 }
 
-// A chat that is not a group chat looks in its primary alone, as before: an
-// attached project's worktree is not found.
-func TestSpawnWorktree_AChatThatIsNotAGroupLooksInItsPrimaryAlone(t *testing.T) {
-	t.Parallel()
-	f := newMultiProjectChat(t)
-	f.worktreeOf(t, f.api.ID, "only-api", "feat/o", t.TempDir())
-	out := f.spawnIn(t, "only-api", "")
-	assert.Contains(t, out.Refusal, "does not exist in this project")
-}
-
 // A sub-agent spawned into an attached project's worktree works as that
 // project's: a call naming it runs in its own worktree, one naming the
 // primary in the primary's checkout, and one naming neither is refused.
@@ -342,7 +332,7 @@ func TestChatBranches_ASubAgentInAnAttachedProjectsMainRunsThere(t *testing.T) {
 	require.NoError(t, err)
 	main := &db.Worktree{ID: uuid.NewString(), Name: "main", Path: f.apiDir, Branch: "main", ProjectID: f.api.ID, Status: 1, IsMain: true,
 		CreatedAt: branch.CreatedAt, UpdatedAt: branch.UpdatedAt, LastActive: branch.LastActive}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, main))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, main))
 	out := f.spawnIn(t, "main", "api")
 	require.Empty(t, out.Refusal)
 	require.Equal(t, main.ID, f.threadWorktree(t, out.ThreadID))
