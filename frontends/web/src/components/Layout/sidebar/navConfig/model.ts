@@ -9,7 +9,7 @@
 import { projectPath, projectsPath } from "@/lib/paths";
 
 import { consolePath } from "../../../Forge/Console/paths";
-import type { NavArea, NavBadge, NavBadgeOf, NavConfig, NavCtx, NavItem } from "./types";
+import type { NavArea, NavBadge, NavBadgeOf, NavConfig, NavCtx, NavGroup, NavItem } from "./types";
 
 /**
  * The usual live badge: the console's count from `source`
@@ -38,7 +38,7 @@ export function disabledReason(item: NavItem, config: NavConfig): string | undef
   const disabled = config.disabled;
   if (!disabled) return undefined;
   if (disabled.ids?.includes(item.id)) return disabled.reason;
-  if (item.kind === "row" && item.page && disabled.pages?.includes(item.page)) return disabled.reason;
+  if ((item.kind === "row" || item.kind === "group") && item.page && disabled.pages?.includes(item.page)) return disabled.reason;
   return undefined;
 }
 
@@ -54,9 +54,14 @@ export function visibleItems(items: readonly NavItem[], ctx: NavCtx): readonly N
   return items.filter((item) => isAvailable(item, ctx));
 }
 
-/** Where an item goes: a row's page; an area's own, else its first row's. A group goes nowhere (it opens in place). */
+/**
+ * Where an item goes: a row's page; an area's own, else its first row's; a
+ * group's own page (NavGroup `href`). A group without one goes nowhere (it
+ * opens in place).
+ */
 export function hrefOf(item: NavItem, ctx: NavCtx): string | undefined {
   if (item.kind === "row") return item.href(ctx);
+  if (item.kind === "group") return item.href?.(ctx);
   if (item.kind === "area") {
     const own = item.href?.(ctx);
     if (own) return own;
@@ -83,21 +88,43 @@ export function isCurrent(item: NavItem, ctx: NavCtx): boolean {
 }
 
 /**
+ * Whether a group with a page of its own (NavGroup `href`) is on that page:
+ * its `match` holds and none of its rows is the page. Its label is lit then.
+ */
+export function isGroupPage(item: NavGroup, ctx: NavCtx): boolean {
+  return !!item.href && (item.match?.(ctx) ?? false) && !childrenOf(item, ctx).some((child) => isCurrent(child, ctx));
+}
+
+/**
+ * The drill-in areas among `items` for this context, depth first: an area at
+ * the top level or inside a group (ML › in Insights), never inside an area.
+ * A disabled or unavailable group hides the areas in it.
+ */
+function areasIn(items: readonly NavItem[], ctx: NavCtx, config: NavConfig): NavArea[] {
+  return visibleItems(items, ctx).flatMap((item) => {
+    if (disabledReason(item, config)) return [];
+    if (item.kind === "area") return [item];
+    if (item.kind === "group") return areasIn(childrenOf(item, ctx), ctx, config);
+    return [];
+  });
+}
+
+/**
  * What takes the nav column on this route: the first available drill-in area
- * (top to bottom, then the footer) whose routes include it, else a section
- * page's own list (Settings). Null: the top level. A disabled area never
- * drills in.
+ * (top to bottom, groups included, then the footer) whose routes include it,
+ * else a section page's own list (Settings). Null: the top level. A disabled
+ * area never drills in.
  */
 export function activeArea(config: NavConfig, ctx: NavCtx): NavArea | null {
-  for (const item of [...config.items, ...config.footer, ...(config.sectionPages ?? [])]) {
-    if (item.kind === "area" && isAvailable(item, ctx) && !disabledReason(item, config) && item.match(ctx)) return item;
+  for (const item of [...areasIn(config.items, ctx, config), ...areasIn(config.footer, ctx, config), ...(config.sectionPages ?? [])]) {
+    if (isAvailable(item, ctx) && !disabledReason(item, config) && item.match(ctx)) return item;
   }
   return null;
 }
 
-/** The drill-in areas a config draws as rows (›): the areas among its items and footer. */
-export function drillInIds(config: NavConfig): string[] {
-  return [...config.items, ...config.footer].filter((item) => item.kind === "area").map((item) => item.id);
+/** The drill-in areas a config draws as rows (›) for this context: the areas among its items (groups included) and footer. */
+export function drillInIds(config: NavConfig, ctx: NavCtx): string[] {
+  return [...areasIn(config.items, ctx, config), ...areasIn(config.footer, ctx, config)].map((item) => item.id);
 }
 
 /** Every id a config draws for this context, depth first (tests: Dashboards appears once). */
