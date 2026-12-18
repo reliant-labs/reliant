@@ -13,11 +13,12 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/dblock"
 )
 
 // recordingDriver is a database/sql driver whose connections record every
 // statement they run, keyed by the DSN they were opened with. It answers any
-// query with a single `true`, which is all TryAdvisoryLock reads.
+// query with a single `true`, which is all dblock's TryLock reads.
 type recordingDriver struct {
 	mu   sync.Mutex
 	seen map[string][]string
@@ -113,13 +114,14 @@ func countContaining(statements []string, needle string) int {
 	return n
 }
 
-// TryAdvisoryLock takes a SESSION-level lock, so behind a transaction-pooling
+// dblock takes a SESSION-level lock, so behind a transaction-pooling
 // PgBouncer it must not run on the main pool: the lock would land on whichever
 // server backend served that one statement, the unlock on another, and a
 // second replica handed the first backend would re-enter the lock and think it
-// won. With a session pool configured (DatabaseConfig.DirectURL), the lock AND
-// its release must both go there, and nothing about it may touch the main pool.
-func TestTryAdvisoryLockTakesItsSessionFromTheSessionPool(t *testing.T) {
+// won. With a session pool configured (DatabaseConfig.DirectURL), SessionPool
+// is that pool: the lock AND its release must both go there, and nothing
+// about it may touch the main pool.
+func TestSessionPoolLocksOnTheSessionPool(t *testing.T) {
 	t.Parallel()
 
 	pooledKey, sessionKey := recorderKey(t, "pooled"), recorderKey(t, "session")
@@ -129,12 +131,12 @@ func TestTryAdvisoryLockTakesItsSessionFromTheSessionPool(t *testing.T) {
 	repo := newRecordingRepo(t, pooled).WithSessionPool(session)
 	t.Cleanup(func() { _ = repo.Close() })
 
-	release, ok, err := repo.TryAdvisoryLock(context.Background(), 42)
+	release, ok, err := tryLock(t, repo)
 	if err != nil {
-		t.Fatalf("TryAdvisoryLock: %v", err)
+		t.Fatalf("TryLock: %v", err)
 	}
 	if !ok {
-		t.Fatal("TryAdvisoryLock reported the lock as not taken; the fake answers true")
+		t.Fatal("TryLock reported the lock as not taken; the fake answers true")
 	}
 	release()
 
@@ -155,7 +157,7 @@ func TestTryAdvisoryLockTakesItsSessionFromTheSessionPool(t *testing.T) {
 
 // Without a session pool the main pool is the session pool: every deployment
 // that does not run a transaction pooler keeps behaving exactly as before.
-func TestTryAdvisoryLockUsesTheMainPoolWhenNoSessionPoolIsConfigured(t *testing.T) {
+func TestSessionPoolIsTheMainPoolWhenNoSessionPoolIsConfigured(t *testing.T) {
 	t.Parallel()
 
 	pooledKey := recorderKey(t, "pooled")
@@ -164,9 +166,9 @@ func TestTryAdvisoryLockUsesTheMainPoolWhenNoSessionPoolIsConfigured(t *testing.
 	repo := newRecordingRepo(t, pooled)
 	t.Cleanup(func() { _ = repo.Close() })
 
-	release, ok, err := repo.TryAdvisoryLock(context.Background(), 42)
+	release, ok, err := tryLock(t, repo)
 	if err != nil || !ok {
-		t.Fatalf("TryAdvisoryLock: ok=%v err=%v", ok, err)
+		t.Fatalf("TryLock: ok=%v err=%v", ok, err)
 	}
 	release()
 
@@ -174,4 +176,15 @@ func TestTryAdvisoryLockUsesTheMainPoolWhenNoSessionPoolIsConfigured(t *testing.
 	if countContaining(statements, "pg_try_advisory_lock") != 1 || countContaining(statements, "pg_advisory_unlock") != 1 {
 		t.Errorf("main pool statements = %q, want one lock and one unlock", statements)
 	}
+}
+
+// tryLock takes a dblock lock on repo's session pool, as the app's Sessions
+// node hands it to every leader-elected job.
+func tryLock(t *testing.T, repo *db.Repo) (func(), bool, error) {
+	t.Helper()
+	locks, err := dblock.New(dblock.Deps{Sessions: repo.SessionPool()})
+	if err != nil {
+		t.Fatalf("dblock.New: %v", err)
+	}
+	return locks.TryLock(context.Background(), dblock.WorktreeSweep)
 }

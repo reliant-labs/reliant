@@ -499,6 +499,8 @@ type GtmAssetSweep struct {
 type GtmAssetSweepDeps struct {
 	DB     *db.Repo
 	Assets *GtmAssets
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
 }
 
 // NewGtmAssetSweep is the sweep, or nothing (nil) with assets off.
@@ -508,13 +510,9 @@ func NewGtmAssetSweep(d GtmAssetSweepDeps) (*GtmAssetSweep, error) {
 	if d.Assets.store() == nil {
 		return nil, nil
 	}
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
 	return &GtmAssetSweep{
 		sweeper: assetstore.NewSweeper(assetstore.SweeperDeps{DB: d.DB.ORM(), Assets: d.Assets.Store}),
-		locker:  locker,
+		locker:  d.Locks,
 	}, nil
 }
 
