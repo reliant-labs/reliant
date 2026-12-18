@@ -29,6 +29,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
@@ -326,5 +327,7 @@ func deref(s *string) string {
 
 // txOptions is how this package's transactions run: one attempt at READ
 // COMMITTED, as the store's own writes (their consistency comes from row
-// locks and an advisory lock, not from snapshot isolation).
-var txOptions = orm.ReadCommitted
+// locks and an advisory lock, not from snapshot isolation). It names
+// store.RetryTxAborted as every repository transaction does; with one
+// attempt nothing is re-run.
+var txOptions = orm.ReadCommitted.WithRetryOn(store.RetryTxAborted)

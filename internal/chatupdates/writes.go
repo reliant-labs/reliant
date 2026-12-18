@@ -22,7 +22,7 @@ func (s *service) CreateUserUpdate(ctx context.Context, update *core.UserUpdate)
 	// scoped allocation of a failed attempt rolls back, so the retry takes the
 	// then-current next value.
 	callerChoseID := update.ID != ""
-	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
+	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if err := s.store.AppendUserUpdate(ctx, update, callerChoseID); err != nil {
 			if chatDeletedUnder(err) {
 				return chatGoneError{err}

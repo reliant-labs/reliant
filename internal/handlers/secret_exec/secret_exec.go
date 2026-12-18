@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretexec"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -147,7 +148,7 @@ func (s *Service) raise(ctx context.Context, chatID, threadID string, card tools
 	if threadID != "" {
 		approval.ThreadID = &threadID
 	}
-	err = s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.deps.ApprovalWrites.CreateApproval(txCtx, approval); err != nil {
 			return fmt.Errorf("create approval: %w", err)
 		}

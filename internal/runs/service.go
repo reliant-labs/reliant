@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -358,7 +359,7 @@ func (s *Service) settleClosedRun(ctx context.Context, workflowID string) {
 		return
 	}
 	reason := wf.Status.StopReason
-	if err := s.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	if err := s.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		return s.cascadeTerminal(txCtx, workflowID, reason)
 	}); err != nil {
 		logging.WarnContext(ctx, "[runs] Could not re-assert a cancelled run's terminal cascade",
@@ -659,7 +660,7 @@ func (s *Service) Reconcile(ctx context.Context, workflowID string, dbStatus, te
 	// The status and the cascade commit together: written apart, the
 	// reconciler's thread reap could run between them and close the threads
 	// itself, reporting a cascade that was one statement away as a missed one.
-	err := s.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.repo.UpdateWorkflowStatus(txCtx, workflowID, temporalStatus); err != nil {
 			return err
 		}
@@ -713,7 +714,7 @@ func (s *Service) markTerminated(ctx context.Context, workflowID string) error {
 
 	// The terminate ran no workflow code, so this is the only cascade the run
 	// gets — in the same commit as its status, like every terminal write.
-	return s.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return s.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		swapped, err := s.repo.CompareAndSwapWorkflowStatus(txCtx, workflowID, db.Cancelled(), wf.Status)
 		if err != nil {
 			return fmt.Errorf("mark terminated workflow %s: %w", workflowID, err)

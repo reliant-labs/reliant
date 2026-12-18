@@ -57,7 +57,7 @@ func New(deps Deps) (Service, error) {
 // written.
 func (s *service) RecordToolCallUsage(ctx context.Context, rec store.ToolCallUsageRecord) (bool, error) {
 	var written bool
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		var err error
 		written, err = s.deps.Tools.RecordToolCallUsage(ctx, rec)
 		return err
@@ -95,7 +95,7 @@ func (s *service) PruneToolCallUsage(ctx context.Context, now time.Time) (int64,
 // written.
 func (s *service) RecordLLMCallUsage(ctx context.Context, rec store.LLMCallUsageRecord) (bool, error) {
 	var written bool
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		var err error
 		written, err = s.deps.Ledger.RecordLLMCallUsage(ctx, rec)
 		return err
@@ -148,7 +148,7 @@ func (s *service) FoldInsights(ctx context.Context) (int64, error) {
 	} {
 		for {
 			var n int64
-			err := s.deps.Tx.RunTx(orm.Detached(ctx), orm.ReadCommitted, func(ctx context.Context) error {
+			err := s.deps.Tx.RunTx(orm.Detached(ctx), orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 				var err error
 				n, err = src.fold(ctx, foldBatch)
 				return err

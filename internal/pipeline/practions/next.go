@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // decision is pr.next's answer: `{next, head, findings, blockers, evidence,
@@ -296,7 +297,7 @@ func (s *Service) review(ctx context.Context, p *prCall, pr PullRequest, verdict
 		prior = verdicts[len(verdicts)-1]
 	}
 	key := p.req.Invocation.ExecutionKey
-	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		reviews, err := s.attempts(ctx, p.rec.ID, core.PipelineAttemptReview, attemptReview)
 		if err != nil {
 			return err
@@ -373,7 +374,7 @@ func (s *Service) fix(ctx context.Context, p *prCall, blockers, findings []prpol
 	head := p.row.StateHeadSHA
 	key := p.req.Invocation.ExecutionKey
 	var exhausted *decision
-	err := s.deps.Store.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := s.deps.Store.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		fixes, err := s.attempts(ctx, p.rec.ID, core.PipelineAttemptFix, attemptFix)
 		if err != nil {
 			return err

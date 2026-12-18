@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/workflowwrite"
 )
 
@@ -113,7 +114,7 @@ func TestCompareAndSwapWorkflowStatusAnnouncesTheChat(t *testing.T) {
 	require.Equal(t, core.Pending(), cas[0].Expected)
 	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
 	require.Equal(t, "c1", f.activity.EmitChatActivityIfChangedCalls()[0].ChatID)
-	require.Equal(t, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), f.tx.RunTxCalls()[0].Policy)
+	dbtest.RequireTxPolicy(t, f.tx.RunTxCalls()[0].Policy, orm.ReadCommitted, orm.DefaultTxMaxAttempts, false)
 
 	won = false
 	ok, err = f.svc.CompareAndSwapWorkflowStatus(context.Background(), "w1", core.Active(), core.Pending())
@@ -139,7 +140,7 @@ func TestPauseAndResumeAnnounceTheChat(t *testing.T) {
 	require.NoError(t, f.svc.PauseRunningWorkflowsByChat(context.Background(), "c1"))
 	require.EqualError(t, f.svc.ResumeWorkflowsByChat(context.Background(), "c1"), "boom")
 	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
-	require.Equal(t, orm.Serializable, f.tx.RunTxCalls()[0].Policy)
+	dbtest.RequireTxPolicy(t, f.tx.RunTxCalls()[0].Policy, orm.Serializable, orm.DefaultTxMaxAttempts, false)
 }
 
 // A stopped spawn moves from active (or, failing that, paused) to cancelled,

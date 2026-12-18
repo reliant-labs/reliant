@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // MOVING A CHAT TO ANOTHER PROJECT.
@@ -190,7 +191,7 @@ func (s *Service) MoveChatToProject(
 	// whose next turn reads the old project's paths with no warning would act
 	// on paths that no longer apply.
 	var moved bool
-	if err := s.deps.Repo.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+	if err := s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		moved, err = s.deps.Repo.MoveChatToProject(txCtx, db.ChatMove{
 			UserID:        userID,
 			ChatID:        chat.ID,

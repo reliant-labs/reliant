@@ -443,7 +443,7 @@ func (r *Repo) RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx contex
 // transaction outright, so a mislabelled path fails loudly rather than
 // silently corrupting.
 func (r *Repo) RunTxReadOnly(ctx context.Context, f func(ctx context.Context) error) error {
-	return r.RunTx(ctx, orm.Serializable.WithReadOnly(), f)
+	return r.RunTx(ctx, orm.Serializable.WithReadOnly().WithRetryOn(store.RetryTxAborted), f)
 }
 
 // attemptFailure is the error one attemptTransaction ended with: BEGIN's, or

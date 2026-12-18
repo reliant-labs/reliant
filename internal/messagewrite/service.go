@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Deps contains the transaction and generated-store roles used by the writer.
@@ -159,7 +160,7 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 
 	var savedMsg *core.Message
 	created := true
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		// The transaction is retried on a serialization conflict, and a retry
 		// starts over.
 		savedMsg, created = nil, true

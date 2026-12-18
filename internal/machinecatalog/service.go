@@ -81,7 +81,7 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 	// catalogs, so two machines pushing at once cannot each write a union
 	// missing the other's files), hence READ COMMITTED: a writer queued
 	// behind another reads the winner's commit after the lock.
-	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		stored = false
 		// The catalog lock, then the project row FOR SHARE; the org is
 		// re-read under it.

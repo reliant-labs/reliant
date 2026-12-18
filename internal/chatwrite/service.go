@@ -43,8 +43,9 @@ type Deps struct {
 }
 
 // retried is the transaction a state or unread write runs in when its caller
-// has none: READ COMMITTED on the repository's retry ladder.
-var retried = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+// has none: READ COMMITTED with the full attempt budget, re-run on the
+// failures the repository's retry ladder retries (store.RetryTxAborted).
+var retried = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted)
 
 //forge:contract
 type service struct {
@@ -177,7 +178,7 @@ func (s *service) UpdateChatState(ctx context.Context, chatID string, state core
 // chat's row lock: call it first in its transaction.
 func (s *service) MoveChatToProject(ctx context.Context, m store.ChatMove) (bool, error) {
 	var moved bool
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if err := s.deps.Orgs.LockUserOrgs(ctx, m.UserID); err != nil {
 			return err
 		}
@@ -195,7 +196,7 @@ func (s *service) MoveChatToProject(ctx context.Context, m store.ChatMove) (bool
 // chat_config_changed update SetChatDaemon sends, in the same transaction.
 func (s *service) PinChatDaemonIfUnset(ctx context.Context, chatID, daemonID string) (string, error) {
 	var stored string
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		var pinned *store.PinnedChat
 		var err error
 		stored, pinned, err = s.deps.Chats.PinChatDaemonIfUnset(txCtx, chatID, daemonID)
@@ -226,7 +227,7 @@ func (s *service) PinChatDaemonIfUnset(ctx context.Context, chatID, daemonID str
 // chat_activity_changed to make the sidebar refetch.
 func (s *service) SetChatAdopted(ctx context.Context, chatID, userID string, adopted bool) (bool, error) {
 	var owned bool
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		ok, err := s.deps.Chats.SetChatAdopted(txCtx, chatID, userID, adopted)
 		if err != nil || !ok {
 			return err
@@ -242,7 +243,7 @@ func (s *service) SetChatAdopted(ctx context.Context, chatID, userID string, ado
 // the stored value changed, so a stream of healthy tool calls costs one cheap
 // UPDATE that matches no row.
 func (s *service) SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error {
-	return s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		changed, err := s.deps.Chats.SetChatDaemonBlocked(txCtx, chatID, blocked)
 		if err != nil || !changed {
 			return err
@@ -257,7 +258,7 @@ func (s *service) SetChatDaemonBlocked(ctx context.Context, chatID string, block
 // gets it. It emits chat_activity_changed only on a change.
 func (s *service) SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error) {
 	var changed bool
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		var err error
 		changed, err = s.deps.Chats.SetChatQueuedForMachine(txCtx, chatID, queued)
 		if err != nil || !changed {
@@ -274,7 +275,7 @@ func (s *service) SetChatQueuedForMachine(ctx context.Context, chatID string, qu
 // user's. It emits chat_activity_changed only on a change.
 func (s *service) QueueChatForMachine(ctx context.Context, chatID string, machine *core.QueuedMachine) (bool, error) {
 	var changed bool
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		var err error
 		changed, err = s.deps.Chats.QueueChatForMachine(txCtx, chatID, machine)
 		if err != nil || !changed {

@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -95,7 +96,7 @@ func (s *service) RecordUsageLimitWait(ctx context.Context, chatID, threadID, pr
 	if probing {
 		reason = core.ReasonUsageLimitProbe
 	}
-	return s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.deps.Markers.RecordUsageLimitWait(txCtx, chatID, threadID, provider, reason, resumeAt, now); err != nil {
 			return fmt.Errorf("failed to record usage-limit wait: %w", err)
 		}
@@ -111,7 +112,7 @@ func (s *service) ClearUsageLimitWait(ctx context.Context, chatID, threadID stri
 	if chatID == "" {
 		return fmt.Errorf("chat ID cannot be empty")
 	}
-	return s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		n, err := s.deps.Markers.ClearUsageLimitWait(txCtx, chatID, threadID, now)
 		if err != nil {
 			return fmt.Errorf("failed to clear usage-limit wait: %w", err)

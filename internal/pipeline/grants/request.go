@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // What reliant/pipeline.request_grant@1 answers in its output's status.
@@ -209,7 +210,7 @@ func (s *Service) raiseCard(ctx context.Context, inv serveraction.Invocation, en
 		thread := inv.ThreadID
 		approval.ThreadID = &thread
 	}
-	err = s.deps.Cards.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
+	err = s.deps.Cards.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if err := s.deps.ApprovalWrites.CreateApproval(ctx, approval); err != nil {
 			return fmt.Errorf("create capability grant card: %w", err)
 		}

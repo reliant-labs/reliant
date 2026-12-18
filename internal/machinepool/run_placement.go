@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // RunPools is what placing a workflow's run reads of pools beside Store.
@@ -376,7 +377,7 @@ func (e gatedError) Error() string { return e.reason }
 // for the same (workflow, scope): that one is the answer.
 func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Member, guard func(context.Context) (string, error), from string) (PlaceRunOutput, error) {
 	var stored *core.RunMachinePlacement
-	err := p.tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := p.tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if guard != nil {
 			reason, err := guard(ctx)
 			switch {

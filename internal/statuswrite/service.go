@@ -44,7 +44,7 @@ type Deps struct {
 // conflicts with whatever else was inserting workflows, so under load a
 // run's status writes failed with SQLSTATE 40001. Called inside a caller's
 // transaction, it joins it.
-var statusWrite = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+var statusWrite = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted)
 
 //forge:contract
 type service struct {

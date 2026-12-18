@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
@@ -196,7 +197,7 @@ func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall
 		updated.ErrorMessage = &errMsg
 	}
 
-	if err := s.repo.RunTx(detached, orm.Serializable, func(txCtx context.Context) error {
+	if err := s.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.repo.UpsertToolCall(txCtx, &updated); err != nil {
 			return err
 		}

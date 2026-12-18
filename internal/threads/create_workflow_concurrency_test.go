@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
@@ -51,10 +53,9 @@ func TestCreateWorkflowWithThread_ConcurrentChildrenInOneChatDoNotConflict(t *te
 			chatID := h.createChatInWorktree(t)
 			mainThread, _ := h.createThread("", chatID)
 
-			// The recorder is safe for the children's concurrent retries: it
-			// appends under its own mutex, and Len reads under it
-			// (internal/db/testutil.go, RetryBackoffs).
-			retries := db.RecordRetryBackoffs(h.repo)
+			// The helper's counter sees every attempt of the children's
+			// transactions (each one runs its body once per attempt).
+			txsBefore, retriesBefore := h.attempts.Transactions(), h.attempts.Retries()
 			start := make(chan struct{})
 			errs := make([]error, children)
 			var wg sync.WaitGroup
@@ -88,9 +89,21 @@ func TestCreateWorkflowWithThread_ConcurrentChildrenInOneChatDoNotConflict(t *te
 			for i, err := range errs {
 				require.NoError(t, err, "child %d of %d", i+1, children)
 			}
-			assert.Zero(t, retries.Len(), "no CreateWorkflowWithThread transaction conflicted and had to be retried")
+			assert.Equal(t, children, h.attempts.Transactions()-txsBefore, "each child ran one CreateWorkflowWithThread transaction")
+			assert.Equal(t, retriesBefore, h.attempts.Retries(), "no CreateWorkflowWithThread transaction conflicted and had to be retried")
 		})
 	}
+}
+
+// countedRepository is the repository whose transactions a TxCounter opens;
+// every other method is the repository's own.
+type countedRepository struct {
+	rowreads.Repo
+	tx *dbtest.TxCounter
+}
+
+func (r countedRepository) RunTx(ctx context.Context, policy orm.TxPolicy, f func(context.Context) error) error {
+	return r.tx.RunTx(ctx, policy, f)
 }
 
 // createChatInWorktree creates a chat bound to a worktree of the helper's

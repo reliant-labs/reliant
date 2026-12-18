@@ -28,7 +28,7 @@ func (s *service) CreateMessage(ctx context.Context, msg *core.Message) error {
 	}
 	// One transaction: the insert raises the ordinal and seq counters to the
 	// row's numbers, and the two must not land apart.
-	return s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		return s.deps.Messages.InsertMessage(ctx, msg)
 	})
 }
@@ -42,7 +42,7 @@ func (s *service) CreateMessageOnce(ctx context.Context, msg *core.Message) (boo
 		return false, err
 	}
 	var created bool
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		var err error
 		created, err = s.deps.Messages.InsertMessageOnce(ctx, msg)
 		return err
@@ -75,7 +75,7 @@ func (s *service) AllocateMessageOrder(ctx context.Context, threadID, chatID str
 	if chatID == "" {
 		return 0, 0, fmt.Errorf("chat ID cannot be empty")
 	}
-	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		ordinal, seq, err = s.deps.Order.AllocateMessageOrder(ctx, threadID, chatID)
 		return err
 	})
@@ -91,7 +91,7 @@ func (s *service) CreateNumberedMessage(ctx context.Context, msg *core.Message) 
 	if msg == nil {
 		return fmt.Errorf("message cannot be nil")
 	}
-	return s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		ordinal, seq, err := s.AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
 		if err != nil {
 			return err
@@ -131,9 +131,12 @@ func (s *service) DeleteMessage(ctx context.Context, messageID string) error {
 // It runs at READ COMMITTED deliberately: this write path was the hottest
 // SERIALIZABLE transaction in the system and was responsible for the
 // overwhelming majority of observed 40001 conflicts. It asks Deps.Tx for the
-// full attempt budget, so the repository's retry ladder applies — including
-// 23505, which a seq collision with one of the writers that still allocate
-// for themselves raises and the self-healing allocator resolves on the retry.
+// full attempt budget and names the failures that spend it: the repository's
+// (store.RetryTxAborted) and 23505 (store.RetryRacedInsert), which a seq
+// collision with one of the writers that still allocate for themselves raises
+// and the self-healing allocator resolves on the retry. A caller that runs it
+// inside its own transaction joins it, so that caller's transaction must name
+// RetryRacedInsert too.
 //
 // The chat_update is published (Deps.Publisher) only after the transaction
 // commits. Notifying from inside would announce a sequence number a reader
@@ -141,7 +144,9 @@ func (s *service) DeleteMessage(ctx context.Context, messageID string) error {
 // at all.
 func (s *service) SaveMessageAtomic(ctx context.Context, w store.AtomicMessageWrite) (*store.AtomicMessageResult, error) {
 	var result *store.AtomicMessageResult
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	saveTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
+	err := s.deps.Tx.RunTx(ctx, saveTx, func(txCtx context.Context) error {
 		var err error
 		result, err = s.deps.Messages.SaveMessageAtomic(txCtx, w)
 		if err != nil {

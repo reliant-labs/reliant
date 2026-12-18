@@ -390,7 +390,7 @@ func (a *GenerateTitleActivity) Execute(ctx context.Context, input GenerateTitle
 	}
 
 	// 3. Update chat with generated title using RunTx for parallelism
-	err = a.repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
+	err = a.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		// Get the chat again inside the transaction
 		chat, err := chatviews.Of(a.repo).GetChat(ctx, input.ChatID)
 		if err != nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -615,9 +616,9 @@ func ownRowOperation(operation string) bool {
 // keeps the Repo ladder for a deadlock (40P01).
 func activationTxPolicy(operation string) orm.TxPolicy {
 	if ownRowOperation(operation) {
-		return orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+		return orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted)
 	}
-	return orm.Serializable
+	return orm.Serializable.WithRetryOn(store.RetryTxAborted)
 }
 
 func (s *Service) manageActivationAtomic(ctx context.Context, user, operation string, p tools.ActivationParams, approvedHash string) (tools.TriggerSummary, error) {

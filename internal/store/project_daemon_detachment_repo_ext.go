@@ -150,9 +150,8 @@ type ProjectDaemonDetachmentExtra struct {
 // advisory locks taken inside are what serialize the writers, re-run on a deadlock between them
 // and on the conflicts a body that creates rows can hit (a unique violation from a racing
 // create, a swallowed statement error, a commit that rolled back).
-var detachTx = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(func(err error) bool {
-	return orm.RetryOnSQLState("40002", "25P02", "23505")(err) || orm.RetryOnCommitRollback(err)
-})
+var detachTx = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+	WithRetryOn(RetryTxAborted).WithRetryOn(RetryRacedInsert)
 
 // DetachProjectFromDaemon deletes the project's checkout record on the
 // machine and that machine's synced config of the project, and records the

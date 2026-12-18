@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/prpolicy"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -163,7 +164,7 @@ func (s *Service) Verdict(ctx context.Context, req *serveraction.Request) (*serv
 	}
 
 	var written *core.PRHeadVerdictRecord
-	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		v, err := s.deps.PRs.InsertPRHeadVerdict(ctx, core.PRHeadVerdictRecord{
 			OrgID: p.repo.OrgID, ProjectID: p.repo.ProjectID, RecordID: p.rec.ID, HeadSHA: head, Round: round,
 			Verdict: verdict, Rule: core.PRVerdictRuleModel, RiskTier: risk, FindingsJSON: findings,
