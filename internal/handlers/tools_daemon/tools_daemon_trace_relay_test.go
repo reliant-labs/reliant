@@ -89,8 +89,8 @@ func TestRelayedSpansOfADispatchedTraceAreForwardedAsTheGatewaySaysWho(t *testin
 	require.True(t, fwd.Enabled())
 
 	s := relayService(fwd)
-	require.True(t, s.acceptsTraceSpans(), "a gateway that exports traces asks its daemons for spans")
 	conn := &daemonConnection{daemonID: "daemon-1", daemonType: "local", orgID: "org-1"}
+	require.True(t, s.acceptsTraceSpans(conn), "a gateway that exports traces asks its daemons for spans")
 
 	dispatched, unknown := sampledContext(0xa1), sampledContext(0xb2)
 	dispatchTraceContext(dispatched, conn)
@@ -119,28 +119,6 @@ func TestRelayedSpansOfADispatchedTraceAreForwardedAsTheGatewaySaysWho(t *testin
 		"only the dispatched trace's span is forwarded")
 }
 
-func TestRelayedSpansCannotClaimAnOrgOnAnEmptyOrgConnection(t *testing.T) {
-	received := collector(t)
-	fwd, err := forgeobserve.NewTraceForwarder(context.Background(), forgeobserve.Config{ServiceName: "daemon-gateway"})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = fwd.Shutdown(context.Background()) })
-
-	conn := &daemonConnection{daemonID: "daemon-no-org", daemonType: "local"}
-	ctx := sampledContext(0xa1)
-	dispatchTraceContext(ctx, conn)
-	relayService(fwd).relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: daemonPayload(t, ctx)})
-	req := testkit.Receive(t, "the forwarded empty-org batch", received)
-	require.NotEmpty(t, req.GetResourceSpans())
-	for _, rs := range req.GetResourceSpans() {
-		attrs := map[string]string{}
-		for _, kv := range rs.GetResource().GetAttributes() {
-			attrs[kv.GetKey()] = kv.GetValue().GetStringValue()
-		}
-		require.Contains(t, attrs, attrOrgID)
-		require.Empty(t, attrs[attrOrgID], "an unknown org must overwrite the daemon's other-org claim")
-	}
-}
-
 // A batch whose every span is of a trace never dispatched on the connection
 // sends nothing.
 func TestRelayedSpansOfAnUnknownTraceAreDropped(t *testing.T) {
@@ -150,8 +128,8 @@ func TestRelayedSpansOfAnUnknownTraceAreDropped(t *testing.T) {
 	t.Cleanup(func() { _ = fwd.Shutdown(context.Background()) })
 
 	s := relayService(fwd)
-	conn := &daemonConnection{daemonID: "daemon-1", daemonType: "managed"}
-	other := &daemonConnection{daemonID: "daemon-2", daemonType: "managed"}
+	conn := &daemonConnection{daemonID: "daemon-1", daemonType: "managed", orgID: "org-1"}
+	other := &daemonConnection{daemonID: "daemon-2", daemonType: "managed", orgID: "org-1"}
 	elsewhere := sampledContext(0xc3)
 	dispatchTraceContext(elsewhere, other) // dispatched, but to another daemon
 
@@ -192,7 +170,7 @@ func TestRelayDaemonSpansNeverBlocksTheReceiveLoop(t *testing.T) {
 	relay := &blockingRelay{entered: make(chan struct{}, traceRelayWorkers), release: make(chan struct{})}
 	t.Cleanup(func() { close(relay.release) })
 	s := relayService(relay)
-	conn := &daemonConnection{daemonID: "daemon-1"}
+	conn := &daemonConnection{daemonID: "daemon-1", orgID: "org-1"}
 	batch := &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}}
 
 	for range traceRelayWorkers {
@@ -213,38 +191,13 @@ func TestRelayDaemonSpansNeverBlocksTheReceiveLoop(t *testing.T) {
 	require.EqualValues(t, 1, s.traceRelay.dropped.Load())
 }
 
-func TestRelayDaemonSpansRejectsOversizedBatchesBeforeQueueing(t *testing.T) {
-	relay := &blockingRelay{entered: make(chan struct{}, traceRelayWorkers), release: make(chan struct{})}
-	t.Cleanup(func() { close(relay.release) })
-	s := relayService(relay)
-	conn := &daemonConnection{daemonID: "daemon-1"}
-	for range traceRelayWorkers {
-		s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}})
-	}
-	for range traceRelayWorkers {
-		testkit.Receive(t, "a forwarder busy", relay.entered)
-	}
-
-	oversized := &reliantv1.DaemonTraceSpans{OtlpTraces: make([]byte, traceRelayMaxPayloadBytes+1)}
-	for range traceRelayQueueSize + 1 {
-		s.relayDaemonSpans(conn, oversized)
-	}
-	require.Empty(t, s.traceRelay.jobs, "oversized batches must never occupy queue slots")
-	require.Zero(t, s.traceRelay.dropped.Load(), "oversized batches must not reach offer even when workers are blocked")
-
-	atLimit := make([]byte, traceRelayMaxPayloadBytes)
-	s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: atLimit})
-	job := testkit.Receive(t, "the batch at the size limit", s.traceRelay.jobs)
-	require.Len(t, job.payload, traceRelayMaxPayloadBytes)
-	require.Equal(t, traceRelayMaxPayloadBytes, job.policy.MaxPayloadBytes)
-}
-
 // Without a forwarder the gateway takes relayed spans and drops them.
 func TestRelayDaemonSpansWithoutAForwarderDropsThem(t *testing.T) {
 	s := relayService(nil)
 	require.Nil(t, s.traceRelay)
-	require.False(t, s.acceptsTraceSpans(), "a gateway with nowhere to forward asks its daemons for none")
-	s.relayDaemonSpans(&daemonConnection{daemonID: "d"}, &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}})
+	conn := &daemonConnection{daemonID: "d", orgID: "org-1"}
+	require.False(t, s.acceptsTraceSpans(conn), "a gateway with nowhere to forward asks its daemons for none")
+	s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}})
 }
 
 func TestDispatchedTracesExpireAndStayBounded(t *testing.T) {
@@ -295,5 +248,78 @@ func TestGatewayWithTraceExportOffAcceptsNoSpans(t *testing.T) {
 	fwd, err := forgeobserve.NewTraceForwarder(context.Background(), forgeobserve.Config{ServiceName: "daemon-gateway"})
 	require.NoError(t, err)
 	require.False(t, fwd.Enabled())
-	require.False(t, relayService(fwd).acceptsTraceSpans())
+	require.False(t, relayService(fwd).acceptsTraceSpans(&daemonConnection{daemonID: "d", orgID: "org-1"}))
+}
+
+// busyRelay is a service whose every forwarder is held inside Forward, so
+// whatever is queued after it stays queued.
+func busyRelay(t *testing.T) *Service {
+	t.Helper()
+	relay := &blockingRelay{entered: make(chan struct{}, traceRelayWorkers), release: make(chan struct{})}
+	t.Cleanup(func() { close(relay.release) })
+	s := relayService(relay)
+	for range traceRelayWorkers {
+		require.True(t, s.traceRelay.offer(traceRelayJob{payload: []byte{1}}))
+	}
+	for range traceRelayWorkers {
+		testkit.Receive(t, "a forwarder busy", relay.entered)
+	}
+	return s
+}
+
+// A batch over the size limit is dropped before it is queued, so a daemon
+// cannot park large payloads in the gateway's memory while the forwarders
+// are busy; a batch at the limit is queued.
+func TestOversizeRelayedBatchNeverEntersTheQueue(t *testing.T) {
+	s := busyRelay(t)
+	conn := &daemonConnection{daemonID: "daemon-1", orgID: "org-1"}
+
+	s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: make([]byte, traceRelayMaxPayloadBytes+1)})
+	require.Empty(t, s.traceRelay.jobs, "the oversize batch was queued")
+	require.EqualValues(t, 0, s.traceRelay.queuedBytes.Load())
+	require.EqualValues(t, 1, s.traceRelay.dropped.Load())
+
+	s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: make([]byte, traceRelayMaxPayloadBytes)})
+	require.Len(t, s.traceRelay.jobs, 1, "a batch at the limit is queued")
+	require.EqualValues(t, traceRelayMaxPayloadBytes, s.traceRelay.queuedBytes.Load())
+	job := <-s.traceRelay.jobs
+	require.Equal(t, traceRelayMaxPayloadBytes, job.policy.MaxPayloadBytes, "the forwarder checks the same limit")
+}
+
+// The queue holds at most traceRelayQueueMaxBytes, whatever its slot count.
+func TestRelayQueueHoldsABoundedNumberOfBytes(t *testing.T) {
+	s := busyRelay(t)
+	payload := make([]byte, traceRelayMaxPayloadBytes)
+	fits := traceRelayQueueMaxBytes / traceRelayMaxPayloadBytes
+	require.Less(t, fits, traceRelayQueueSize, "the byte budget, not the slots, is what binds here")
+	for range fits {
+		require.True(t, s.traceRelay.offer(traceRelayJob{payload: payload}))
+	}
+	require.False(t, s.traceRelay.offer(traceRelayJob{payload: payload}), "a batch past the byte budget is dropped")
+	require.EqualValues(t, traceRelayQueueMaxBytes, s.traceRelay.queuedBytes.Load())
+	require.False(t, s.traceRelay.offer(traceRelayJob{payload: []byte{1}}), "the budget is spent, even for a small batch")
+}
+
+// A connection whose org the gateway does not know relays nothing: the org
+// on a relayed span is always the gateway's, never the daemon's claim.
+func TestRelayFromAConnectionWithNoKnownOrgIsDropped(t *testing.T) {
+	received := collector(t)
+	fwd, err := forgeobserve.NewTraceForwarder(context.Background(), forgeobserve.Config{ServiceName: "daemon-gateway"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fwd.Shutdown(context.Background()) })
+
+	s := relayService(fwd)
+	conn := &daemonConnection{daemonID: "daemon-1", daemonType: "managed"} // orgID unknown
+	require.False(t, s.acceptsTraceSpans(conn), "a daemon with no known org is asked for no spans")
+
+	dispatched := sampledContext(0xe5)
+	dispatchTraceContext(dispatched, conn)
+	// The payload's resource claims reliant.org.id=other-org (daemonPayload).
+	s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: daemonPayload(t, dispatched)})
+	select {
+	case req := <-received:
+		t.Fatalf("a span from a connection with no known org was forwarded: %v", req)
+	case <-time.After(200 * time.Millisecond):
+	}
+	require.EqualValues(t, 1, s.traceRelay.dropped.Load())
 }
