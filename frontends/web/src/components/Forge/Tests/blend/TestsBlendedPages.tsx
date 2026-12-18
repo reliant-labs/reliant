@@ -386,7 +386,7 @@ export function TestsBlendedOverviewPage(props: BlendedPageProps) {
   const portfolio = useTestPortfolio(shown);
   return (
     <div className="min-w-0 space-y-6" data-testid="tests-blended">
-      <BlendHeader title="Tests" scope={scope} meta={<span className="text-meta text-ink-muted">each on its default branch</span>} />
+      <BlendHeader title="Tests" scope={scope} meta="each on its default branch" />
       {scope.shown.length === 0 || !shown ? (
         <NothingShown scope={scope} />
       ) : (
@@ -644,7 +644,7 @@ export function TestsBlendedCoveragePage(props: BlendedPageProps) {
   const portfolio = useTestPortfolio(shown);
   return (
     <div className="min-w-0 space-y-6" data-testid="tests-coverage-blended">
-      <BlendHeader title="Coverage" scope={scope} meta={<span className="text-meta text-ink-muted">the newest report on each app&apos;s default branch, generated code left out</span>} />
+      <BlendHeader title="Coverage" scope={scope} meta="the newest report on each app's default branch, generated code left out" />
       {scope.shown.length === 0 || !shown ? (
         <NothingShown scope={scope} />
       ) : (
@@ -810,7 +810,7 @@ export function TestsBlendedRunsPage(props: BlendedPageProps) {
         title="Runs"
         scope={scope}
         meta={
-          <span className="text-meta text-ink-muted" data-testid="tests-runs-blended-count">
+          <span data-testid="tests-runs-blended-count">
             {totalCount === null ? "newest first" : `${plural(totalCount, "run")}, newest first`}
           </span>
         }
@@ -893,7 +893,7 @@ export function TestsBlendedFlakyPage(props: BlendedPageProps) {
   const now = list.dataUpdatedAt || Date.now();
   return (
     <div className="min-w-0 space-y-5" data-testid="tests-flaky-blended">
-      <BlendHeader title="Flaky tests" scope={scope} meta={<span className="text-meta text-ink-muted">failed and then passed on the same code, last 30 days</span>} />
+      <BlendHeader title="Flaky tests" scope={scope} meta="failed and then passed on the same code, last 30 days" />
       {scope.shown.length === 0 || !shown ? (
         <NothingShown scope={scope} />
       ) : (
