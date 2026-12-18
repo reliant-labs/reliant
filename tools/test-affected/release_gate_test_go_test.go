@@ -25,9 +25,11 @@ import (
 const fakeTask = `#!/usr/bin/env bash
 set -u
 lane=; to=300s
-for a in "$@"; do case "$a" in TEST_LANE=*) lane=${a#TEST_LANE=} ;; --) break ;; esac; done
-while [ "$1" != -- ]; do shift; done; shift
+for a in "$@"; do case "$a" in TEST_LANE=*) lane=${a#TEST_LANE=} ;; test:integration) lane=integration ;; --) break ;; esac; done
+while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; [ $# -eq 0 ] || shift
 [ "${1:-}" = -timeout ] && { to=$2; shift 2; }
+# test:integration with no packages runs every one there is.
+[ $# -gt 0 ] || set -- $(cat "$STATE/names")
 echo "run=$(basename "$FORGE_TEST_RUN") lane=$lane timeout=$to pkgs=$*" >>"$STATE/log"
 mkdir -p "$FORGE_TEST_RUN/$lane"; out="$FORGE_TEST_RUN/$lane/results.json"; : >"$out"
 rc=0
@@ -201,12 +203,19 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 // directory: state/log holds the invocations, L the step's files.
 func runTestGo(t *testing.T, budgets string, outcomes map[string]string, pkgs ...string) (string, []byte, error) {
 	t.Helper()
+	return runGateStep(t, "test_go", budgets, outcomes, pkgs...)
+}
+
+// runGateStep is runTestGo for any of release-gate.sh's Go test steps
+// (test_go, test_integration), called with pkgs as its arguments.
+func runGateStep(t *testing.T, step, budgets string, outcomes map[string]string, pkgs ...string) (string, []byte, error) {
+	t.Helper()
 	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "release-gate.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var fns []string
-	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go"} {
+	for _, name := range []string{"go_budgets", "lane_packages", "timed_out_packages", "pg_lost_packages", "host_budget_packages", "attributed_failure_packages", "failed_packages", "go_failures", "go_failures_text", "go_test_run", "go_test_lane", "test_go_failed", "test_go", "test_integration"} {
 		fn := regexp.MustCompile(`(?s)\n` + name + `\(\) \{[^\n]*\}\n|\n` + name + `\(\) \{\n.*?\n\}\n`).FindString(string(b))
 		if fn == "" {
 			t.Fatalf("release-gate.sh has no %s function", name)
@@ -234,7 +243,7 @@ func runTestGo(t *testing.T, budgets string, outcomes map[string]string, pkgs ..
 	for i, p := range pkgs {
 		write(filepath.Join(state, strconv.Itoa(i+1)), strings.ReplaceAll(outcomes[p], " ", "\n")+"\n", 0o644)
 	}
-	cmd := exec.Command("bash", append([]string{"-c", strings.Join(fns, "") + "\ntest_go \"$@\"", "bash"}, pkgs...)...)
+	cmd := exec.Command("bash", append([]string{"-c", strings.Join(fns, "") + "\n" + step + " \"$@\"", "bash"}, pkgs...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "STATE="+state, "FORGE_TEST_RUN="+run, "L="+l)
 	out, err := cmd.CombinedOutput()
@@ -267,5 +276,52 @@ func TestReleaseGateTestGoRecordsOneLane(t *testing.T) {
 	}
 	if want := map[string]bool{"run": true, "run-budget-1": true, "run-budget-2": true, "run-rerun-1": true, "run-rerun-2": true}; !maps.Equal(runs, want) {
 		t.Errorf("runs = %v, want %v:\n%s", runs, want, out)
+	}
+}
+
+// test_integration (the integration step) reruns, once and alone, a package
+// whose failed tests all lost the shared test Postgres, as test_go does, into
+// a run of its own beside the step's; any other failure fails the step unrerun.
+func TestReleaseGateIntegrationRerunsALostPostgres(t *testing.T) {
+	testkit.Slow(t, "runs release-gate.sh's test_integration in bash against a fake task",
+		testkit.Inputs("scripts/release-gate.sh"))
+	const a, c = "example.com/a", "example.com/c"
+	for _, tc := range []struct {
+		name     string
+		outcomes map[string]string
+		wantOK   bool
+		wantLog  []string
+		reruns   string
+	}{
+		{"green: nothing is rerun",
+			map[string]string{a: "pass", c: "pass"}, true,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c}, ""},
+		{"a package that lost the shared test Postgres is rerun once, and its passing rerun is green",
+			map[string]string{a: "pglost pass", c: "pass"}, true,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c, "run=run-rerun-integration-1 lane=integration timeout=300s pkgs=" + a}, `{"` + a + `":"PASS"}`},
+		{"a lost Postgres whose rerun fails stays red",
+			map[string]string{a: "pglost fail", c: "pass"}, false,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c, "run=run-rerun-integration-1 lane=integration timeout=300s pkgs=" + a}, `{"` + a + `":"FAIL"}`},
+		{"a lost Postgres beside an unrelated failure is never rerun",
+			map[string]string{a: "pglost pass", c: "fail"}, false,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c}, ""},
+		{"mixed failures in one package are never rerun",
+			map[string]string{a: "mixed pass", c: "pass"}, false,
+			[]string{"run=run lane=integration timeout=300s pkgs=" + a + " " + c}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, out, err := runGateStep(t, "test_integration", "", tc.outcomes, a, c)
+			if (err == nil) != tc.wantOK {
+				t.Fatalf("test_integration: err=%v, want ok=%v:\n%s", err, tc.wantOK, out)
+			}
+			log, _ := os.ReadFile(filepath.Join(dir, "state", "log"))
+			if got := strings.TrimSpace(string(log)); got != strings.Join(tc.wantLog, "\n") {
+				t.Fatalf("invocations:\n%s\nwant:\n%s\noutput:\n%s", got, strings.Join(tc.wantLog, "\n"), out)
+			}
+			b, _ := os.ReadFile(filepath.Join(dir, "L", "go-reruns"))
+			if got := strings.TrimSpace(string(b)); got != tc.reruns {
+				t.Errorf("go-reruns = %q, want %q", got, tc.reruns)
+			}
+		})
 	}
 }

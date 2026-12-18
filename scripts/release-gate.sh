@@ -108,7 +108,8 @@
 #   test-web     task test:web  (every vitest file)
 #   test-electron task test:electron
 #   integration  task test:integration  (packages with integration-tagged
-#                tests: none today, so it runs nothing and passes)
+#                tests). A package that only lost the shared test Postgres
+#                is rerun once, alone, as in test-go (test_integration)
 #   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server)
 #   coverage     total Go statement coverage of the run, held to the floor in
 #                coverage-floor.txt (scripts/coverage-floor.sh check): the union
@@ -908,7 +909,7 @@ run_step() {
       test_go $pkgs ;;
     test-web) npm_unjudged test-web frontends/web && return 3; task test:web ;;
     test-electron) npm_unjudged test-electron electron && return 3; task test:electron ;;
-    integration) task test:integration ;;
+    integration) test_integration ;;
     e2e) task test:e2e ;;
     coverage)
       # Every Go lane this run recorded (scripts/test-capture.sh: test-go's
@@ -1156,6 +1157,38 @@ test_go_failed() {
   [ "${#unexplained[@]}" -gt 0 ] || return 0
   go_failures "$(printf '%s\n' "${unexplained[@]}")" "$@" >"$L/go-failures"
   echo "test-go: FAILED (not a timeout): $(go_failures_text <"$L/go-failures")"
+}
+
+# test_integration: the integration step. A package whose failed tests all
+# report the shared test Postgres going away (pg_lost_packages) is a host
+# failure here as in test_go: it is rerun once, alone, into a run of its own
+# beside the step's (go_test_run rerun-integration-<n>, lane integration), and
+# its rerun must pass. Any other failure is the step's and is never rerun
+# (main at c45047e12: the server shut down under internal/gtm/assetstore's
+# integration tests, 57P03, and only test-go knew to rerun that).
+test_integration() {
+  task test:integration && return 0
+  [ -n "${FORGE_TEST_RUN:-}" ] || return 1
+  local dir="$FORGE_TEST_RUN/integration" p r i=0 rc=0 reruns='{}'
+  local -a failed=() lost=()
+  mapfile -t failed < <(failed_packages "$dir")
+  mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "$dir") | grep -v '^$')
+  # Nothing failed by name (the task itself), or a failure the server does not explain.
+  [ "${#failed[@]}" -gt 0 ] && [ "${#lost[@]}" -eq "${#failed[@]}" ] || return 1
+  echo "integration: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
+  for p in "${lost[@]}"; do
+    i=$((i + 1))
+    echo "integration: rerunning $p once, alone"
+    if FORGE_TEST_RUN=$(go_test_run "rerun-integration-$i") task test:integration -- "$p"; then
+      r=PASS; echo "integration: $p passed its one rerun"
+    else
+      r=FAIL; rc=1; echo "integration: $p FAILED on its rerun"
+    fi
+    reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
+  done
+  [ ! -s "$L/go-reruns" ] || reruns=$(jq -c --slurpfile o "$L/go-reruns" '$o[0] + .' <<<"$reruns")
+  echo "$reruns" >"$L/go-reruns"
+  return "$rc"
 }
 
 # pinned_forge_bin builds the forge go.mod pins ONCE, before the Go tests, and
