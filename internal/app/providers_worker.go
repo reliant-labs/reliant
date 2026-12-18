@@ -378,6 +378,8 @@ type RunLauncherDeps struct {
 	// Router places a run's chat on a machine before it starts, so a trigger
 	// or scheduled run is pinned like an interactive one.
 	Router *WorkerDaemonRouter
+	// Writer saves a launch's seed messages (internal/messagewrite).
+	Writer messagewrite.Service
 }
 
 // NewRunLauncher launches runs on the shared task queue: the launcher the
@@ -386,6 +388,7 @@ func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
 		Store:          catalogpin.WithRepo(d.DB, d.CatalogPins),
+		Messages:       d.Writer,
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
@@ -1000,6 +1003,11 @@ type TemporalWorkerDeps struct {
 	// built for a test).
 	// forge:optional-dep
 	Vault vault.Service
+	// Memory implements the memory group's server actions (the daily brief's
+	// consolidation step, memory.ServerActions); nil leaves them unbound, so
+	// the dispatcher refuses them as unavailable on this worker.
+	// forge:optional-dep
+	Memory memory.Service
 }
 
 // webhookDeliveryActivities are the webhook delivery workflow's activities:
@@ -1172,18 +1180,20 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 // only when the pipeline switch is. Its handlers are bound by
 // NewTemporalWorker (workerServerActionHandlers); the dispatcher refuses
 // every call in a group that is off, bound or not. A group outside the
-// pipeline (none yet) is switched on its own here, in Config.Groups. The
-// dispatcher's resolver is workersetup's, over the worker's database.
+// pipeline is switched on its own here, in Config.Groups: memory's
+// (serveraction.DefaultGroups) is on for everyone. The dispatcher's resolver
+// is workersetup's, over the worker's database.
 func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
 	enabled := pipeline.GetEnabled()
 	if enabled {
 		slog.Default().Info("Reliant server actions are ON (pipeline.enabled)")
 	}
-	return serveraction.Config{Enabled: enabled}
+	return serveraction.Config{Enabled: enabled, Groups: serveraction.DefaultGroups()}
 }
 
-// workerServerActionHandlers binds the pipeline's server actions this
-// worker implements: the pr.* actions (internal/pipeline/practions), with
+// workerServerActionHandlers binds the server actions this worker
+// implements: memory's (memory.ServerActions, when the worker has memory),
+// and the pipeline's: the pr.* actions (internal/pipeline/practions), with
 // pr.verdict's approve check and reliant/pipeline.request_grant@1 over the
 // capability grants (internal/pipeline/grants), over
 // the worker's database, GitHub through the integration catalog with the
@@ -1224,6 +1234,11 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 	handlers := actions.Handlers()
 	for name, h := range capabilityGrants.Handlers() {
 		handlers[name] = h
+	}
+	if d.Memory != nil {
+		for name, h := range memory.ServerActions(d.Memory) {
+			handlers[name] = h
+		}
 	}
 	return handlers, nil
 }

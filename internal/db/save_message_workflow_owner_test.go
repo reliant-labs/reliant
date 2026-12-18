@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/stretchr/testify/require"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // A message saved to a spawned thread must carry THAT thread's workflow, not
@@ -52,7 +54,7 @@ func TestSaveMessageToThread_UsesThreadsOwnWorkflow(t *testing.T) {
 	}))
 
 	// The caller hands over the PARENT's workflow, as SendMessage does.
-	saved, err := repo.SaveMessageToThread(ctx, chatID, spawnThreadID,
+	saved, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, spawnThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "continue", &parentWorkflowID, nil, nil)
 	require.NoError(t, err)
 
@@ -87,7 +89,7 @@ func TestSaveMessageToThread_MainThreadKeepsCallerWorkflow(t *testing.T) {
 		Thread: mainThreadID, Status: Active(), CreatedAt: now,
 	}))
 
-	saved, err := repo.SaveMessageToThread(ctx, chatID, mainThreadID,
+	saved, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, mainThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", &mainThreadID, nil, nil)
 	require.NoError(t, err)
 
@@ -122,7 +124,7 @@ func TestSaveMessageToThread_NoWorkflowRowKeepsCallerValue(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	saved, err := repo.SaveMessageToThread(ctx, chatID, freshThreadID,
+	saved, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, freshThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "first", &parentWorkflowID, nil, nil)
 	require.NoError(t, err)
 

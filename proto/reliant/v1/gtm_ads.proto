@@ -1,0 +1,263 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// The messages of GtmService's ads (gtm.proto imports this file; the rpcs are
+// in gtm.proto). An ad is an AD item on a campaign plus the platform spec
+// stored beside it (research/gtm/phase4/design-mcp-approval-and-ads.md §3):
+// the exact call that creates the platform campaign through the org's Cogny
+// connection (the cogny catalog integration), its budget caps and dates.
+// Nothing is created or spent without a person's press on a card showing the
+// exact calls, bound to them by a hash: "Create paused" creates the campaign
+// paused, "Activate" starts it, "Pause" stops it. Reliant checks the budget
+// against the ad's caps and the org's ad caps before each call. Everything
+// GtmService's own comment says holds here too: the gate, org scoping,
+// NotFound on refusal, and optimistic revisions.
+
+// GtmAdPlatform is the ad platform an ad runs on (through Cogny).
+enum GtmAdPlatform {
+  GTM_AD_PLATFORM_UNSPECIFIED = 0;
+  GTM_AD_PLATFORM_GOOGLE_ADS = 1;
+  GTM_AD_PLATFORM_META_ADS = 2;
+  GTM_AD_PLATFORM_OPENAI_ADS = 3;
+  GTM_AD_PLATFORM_X_ADS = 4;
+  GTM_AD_PLATFORM_LINKEDIN_ADS = 5;
+  GTM_AD_PLATFORM_REDDIT_ADS = 6;
+}
+
+// GtmAdStatus is where an ad's platform campaign stands.
+enum GtmAdStatus {
+  GTM_AD_STATUS_UNSPECIFIED = 0;
+  // Drafted: no platform campaign yet. The next press is Create paused.
+  GTM_AD_STATUS_DRAFT = 1;
+  // A Create paused press is calling the platform (a hold: the ad cannot be
+  // pressed again meanwhile).
+  GTM_AD_STATUS_CREATING = 2;
+  // The platform campaign exists, paused. The next press is Activate.
+  GTM_AD_STATUS_PAUSED = 3;
+  // An Activate or Pause press is calling the platform (a hold).
+  GTM_AD_STATUS_UPDATING = 4;
+  // The platform campaign is running. The next press is Pause.
+  GTM_AD_STATUS_ACTIVE = 5;
+  // Past its end date and paused, or stopped for good.
+  GTM_AD_STATUS_ENDED = 6;
+  // A call failed or its outcome could not be confirmed: last_error says
+  // what, and platform_campaign_id names the campaign when one exists (the
+  // next press is then Pause). A FAILED ad without a campaign can be
+  // drafted again.
+  GTM_AD_STATUS_FAILED = 7;
+}
+
+// GtmAdPressKind is what a press does.
+enum GtmAdPressKind {
+  GTM_AD_PRESS_KIND_UNSPECIFIED = 0;
+  // Create the platform campaign, paused (and, on Reddit, set its budget).
+  // Also approves the AD item's content.
+  GTM_AD_PRESS_KIND_CREATE_PAUSED = 1;
+  // Start the paused campaign. An org owner or admin's press. Also
+  // pre-approves one pause of this campaign when its synced spend reaches
+  // the lifetime cap (auto_pause).
+  GTM_AD_PRESS_KIND_ACTIVATE = 2;
+  // Pause the campaign. No cap check.
+  GTM_AD_PRESS_KIND_PAUSE = 3;
+}
+
+// GtmAdCall is one call a press makes: the Cogny action and its exact
+// arguments.
+message GtmAdCall {
+  // The integration action, e.g. "cogny/google_ads_create_campaign@1".
+  string action = 1;
+  // The agent tool name of the same action, e.g.
+  // "cogny__google_ads_create_campaign".
+  string tool = 2;
+  // The arguments, as indented JSON, exactly as they are sent.
+  string arguments_json = 3;
+}
+
+// GtmAdPress is the press an ad waits for: the calls it makes and the hash
+// that binds them. A press names the hash it was shown (expected_hash); a
+// spec, item or campaign that changed since is Aborted (stale card).
+message GtmAdPress {
+  GtmAdPressKind kind = 1;
+  repeated GtmAdCall calls = 2;
+  string hash = 3;
+  // Only an org owner or admin may press it (Activate).
+  bool needs_admin = 4;
+  // What else the press approves, in a sentence (Activate's bound pause).
+  string note = 5;
+  // Why it cannot be pressed now, in a sentence (the caps are not set, the
+  // start date passed); empty when it can.
+  string blocked_reason = 6;
+}
+
+// GtmAdSpend is an ad's synced results, summed over the days synced.
+message GtmAdSpend {
+  // Minor units of the ad's currency (cents for USD).
+  int64 spend_minor = 1;
+  int64 impressions = 2;
+  int64 clicks = 3;
+  // The platform's own conversion count; 0 when it reports none.
+  double platform_conversions = 4;
+  // The first and last day synced (YYYY-MM-DD).
+  string first_day = 5;
+  string last_day = 6;
+  google.protobuf.Timestamp fetched_at = 7;
+}
+
+// GtmAd is an AD item's platform spec and state (gtm_ad_specs).
+message GtmAd {
+  string id = 1;
+  // The AD item (GtmItem.id) and its campaign.
+  string item_id = 2;
+  string campaign_id = 3;
+  GtmAdPlatform platform = 4;
+  // The platform account (Google customer id, Meta ad account, ...).
+  string account_id = 5;
+  // The org's Cogny connection the calls go through.
+  string connection_id = 6;
+  // The create call: the Cogny action and its arguments, as stored. The
+  // platform's status field always says paused.
+  GtmAdCall create = 7;
+  // Reddit only: the budget call made right after the create.
+  GtmAdCall budget = 8;
+  // ISO 4217, upper case.
+  string currency = 9;
+  // The caps, in minor units of currency: the platform budget may not ask
+  // for more.
+  int64 daily_cap_minor = 10;
+  int64 lifetime_cap_minor = 11;
+  // YYYY-MM-DD; empty when open.
+  string starts_on = 12;
+  string ends_on = 13;
+  // Where the ad points, with the item's UTM tags (link tagging).
+  string final_url = 14;
+  GtmAdStatus status = 15;
+  string platform_campaign_id = 16;
+  int32 revision = 17;
+  // The next press, when there is one (DRAFT, PAUSED, ACTIVE, and FAILED
+  // with a campaign).
+  GtmAdPress next_press = 18;
+  // Activate armed a pause of this campaign at the lifetime cap that has
+  // not run yet.
+  bool auto_pause_armed = 19;
+  GtmAdSpend spend = 20;
+  string last_error = 21;
+  string created_by = 22;
+  google.protobuf.Timestamp created_at = 23;
+  string activated_by = 24;
+  google.protobuf.Timestamp activated_at = 25;
+  google.protobuf.Timestamp updated_at = 26;
+}
+
+// GtmAdCaps are the org's ad caps: no ad may cap its budget above them. Unset
+// (both 0) is no ads: a press is refused until an owner or admin sets them.
+message GtmAdCaps {
+  // ISO 4217: every ad's currency must be this one.
+  string currency = 1;
+  int64 max_daily_minor = 2;
+  int64 max_lifetime_minor = 3;
+  string updated_by = 4;
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+message ListAdsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // Only this campaign's ads.
+  optional string campaign_id = 2;
+  // Only this item's ad.
+  optional string item_id = 3;
+}
+
+message ListAdsResponse {
+  repeated GtmAd ads = 1;
+  // The org's ad caps; unset when none are set.
+  GtmAdCaps caps = 2;
+}
+
+message SaveAdDraftRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The AD item (DRAFT or REVIEW) the spec belongs to.
+  string item_id = 2 [(buf.validate.field).required = true];
+  // 0 drafts a new spec; otherwise the spec's revision read.
+  int32 expected_revision = 3 [(buf.validate.field).int32.gte = 0];
+  GtmAdPlatform platform = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string account_id = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // The org's Cogny connection (ConnectionService), owned by the org.
+  string connection_id = 6 [(buf.validate.field).required = true];
+  // The create call's arguments as a JSON object, for the platform's
+  // create_campaign tool. The status field is set to paused whatever it
+  // says.
+  string create_arguments_json = 7 [(buf.validate.field).string = {
+    min_len: 2
+    max_len: 32768
+  }];
+  // Reddit only: update_campaign_budget's arguments as a JSON object
+  // (without ad_account_id and campaign_id, which Reliant fills).
+  string budget_arguments_json = 8 [(buf.validate.field).string.max_len = 4096];
+  string currency = 9 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  int64 daily_cap_minor = 10 [(buf.validate.field).int64.gt = 0];
+  int64 lifetime_cap_minor = 11 [(buf.validate.field).int64.gt = 0];
+  string starts_on = 12;
+  string ends_on = 13;
+  string final_url = 14 [(buf.validate.field).string.max_len = 2048];
+}
+
+message SaveAdDraftResponse {
+  GtmAd ad = 1;
+}
+
+message CreateAdPausedRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  // The ad (GtmAd.id).
+  string id = 2 [(buf.validate.field).required = true];
+  // The press's hash as shown (GtmAd.next_press.hash).
+  string expected_hash = 3 [(buf.validate.field).required = true];
+}
+
+message CreateAdPausedResponse {
+  GtmAd ad = 1;
+}
+
+message ActivateAdRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  string expected_hash = 3 [(buf.validate.field).required = true];
+}
+
+message ActivateAdResponse {
+  GtmAd ad = 1;
+}
+
+message PauseAdRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  string expected_hash = 3 [(buf.validate.field).required = true];
+}
+
+message PauseAdResponse {
+  GtmAd ad = 1;
+}
+
+message SetAdCapsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+  string currency = 2 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  // 0 for both turns ads off.
+  int64 max_daily_minor = 3 [(buf.validate.field).int64.gte = 0];
+  int64 max_lifetime_minor = 4 [(buf.validate.field).int64.gte = 0];
+}
+
+message SetAdCapsResponse {
+  GtmAdCaps caps = 1;
+}

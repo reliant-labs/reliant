@@ -16,6 +16,10 @@
  * oldest loaded events), so a quiet app's older event never lands above a
  * busy app's newer one still to be read. "Show older" reads the next page of
  * each feed that has one.
+ *
+ * The audit log's filters (Activity/activityUrl-model.ts, in the URL) go to
+ * every app's read alike, so each feed and each of its pages is filtered by
+ * the server, and the merge only orders what they return.
  */
 
 import { useMemo } from "react";
@@ -25,6 +29,7 @@ import { useActivity, useObservabilityOrg } from "@/hooks/observability-queries"
 import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
 
 import { ActivityRow } from "../Activity/ActivityFeed";
+import { ActivityFilterBar, useActivityFacets, useActivitySearch } from "../Activity/ActivityFilterBar";
 import { Panel } from "../EnvPage/EnvTabPanels";
 import { ObsLoadingRows } from "../Observability/ObsStates";
 import { AppTag, BlendHeader, blendTagged, useBlendScope, useFanOut, type BlendedPageProps } from "./blend";
@@ -89,9 +94,10 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
       ),
     [orgId, scope.shown, scope.env],
   );
+  const { search, onSearch, filters, filtered, onFilter } = useActivitySearch();
 
   const useAppActivity = (app: SeveralApp): AppActivity => {
-    const feed = useActivity(feedScopes.get(app.app) ?? null);
+    const feed = useActivity(feedScopes.get(app.app) ?? null, filters);
     const pages = feed.data?.pages;
     const events = useMemo(() => pages?.flatMap((page) => page.events), [pages]);
     const error = feed.error && !feed.data ? (feed.error as Error).message || "The control plane did not answer." : null;
@@ -110,11 +116,16 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   const loading = scope.loading || feeds.some(({ feed }) => !feed || feed.loading);
   const now = Date.now();
   const tagged = blendTagged(scope);
+  const facets = useActivityFacets(
+    useMemo(() => events.map(({ event }) => event), [events]),
+    `${orgId}|${scope.shown.map((app) => app.app).join(",")}`,
+  );
 
   return (
     <div className="space-y-6" data-testid="activity-blended">
       <BlendHeader title="Activity" scope={scope} />
       {fan.probes}
+      {scope.shown.length > 0 && <ActivityFilterBar search={search} onSearch={onSearch} facets={facets} />}
       {scope.shown.length > 0 && (
         <Panel
           title="Everything that changed"
@@ -131,7 +142,7 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
             <ObsLoadingRows rows={3} testId="activity-blend-loading" />
           ) : events.length === 0 ? (
             <p className="px-4 py-5 text-sm text-ink-muted" data-testid="activity-blend-empty">
-              Nothing recorded yet in {scope.shown.length === 1 ? scope.shown[0]!.name : "these apps"}.
+              {filtered ? "No events match these filters in" : "Nothing recorded yet in"} {scope.shown.length === 1 ? scope.shown[0]!.name : "these apps"}.
             </p>
           ) : (
             <div data-testid="activity-blend-feed">
@@ -141,6 +152,7 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
                     key={event.id}
                     event={event}
                     now={now}
+                    onFilter={onFilter}
                     tag={
                       app ? (
                         tagged && <AppTag app={app} href={consolePath(app.app, { kind: "activity" })} />
