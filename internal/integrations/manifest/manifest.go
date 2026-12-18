@@ -483,6 +483,9 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 			return err
 		}
 	}
+	if err := validateAccessScopes("required_scopes", a.GetRequiredScopes()); err != nil {
+		return err
+	}
 	if a.GetExecutor() != "" {
 		if _, ok := ExecutorName(a); !ok {
 			return fmt.Errorf("executor %q must be go:<name> (%s)", a.GetExecutor(), ExecutorPattern)

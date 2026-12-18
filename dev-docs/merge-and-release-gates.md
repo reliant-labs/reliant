@@ -960,6 +960,13 @@ single-parent squash commit on top of the entry ahead of it (or main). When it
 does not hold, the script exits 2 naming the parent count or the ancestry it
 expected: it refuses, it never passes a break it could not isolate.
 
+**No Go API check, on purpose.** The Go import API of reliant's `pkg/` is not a
+v1 surface (owner, 2026-12-17; `reliant.md`): control-plane is its only importer
+outside this module, so a `pkg/` change that breaks it ships in a minor with no
+deprecation shim and no label, and the next control-plane pin bump fixes the
+importers. Code no other module imports lives in `internal/`. The SDK
+(`sdk/go`, `sdk/ts`) is not `pkg/` and stays a public surface.
+
 **One `buf breaking` finding is additive, not a waiver.** buf's FILE rules
 report any change of an rpc's `idempotency_level` (`RPC_SAME_IDEMPOTENCY_LEVEL`),
 including an rpc that declared none now declaring `NO_SIDE_EFFECTS` or

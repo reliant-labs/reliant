@@ -167,7 +167,7 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 	require.NoError(h.t, err)
 
 	// Create context window for the chatID thread
-	_, err = h.repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.repo.ORM(), &db.ContextWindow{
 		ID:       chatID + ":" + chatID + ":0",
 		ThreadID: chatID,
 		Sequence: 0,
@@ -182,7 +182,7 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 	require.NoError(h.t, err)
 
 	// Create context window for the "0" thread
-	_, err = h.repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.repo.ORM(), &db.ContextWindow{
 		ID:       chatID + ":0:0",
 		ThreadID: "0",
 		Sequence: 0,
@@ -230,7 +230,7 @@ func (h *IdempotencyTestHelper) CreateTestWorktree(ctx context.Context, projectI
 		UpdatedAt:  now,
 		LastActive: now,
 	}
-	err := h.repo.CreateWorktree(ctx, worktree)
+	err := rowreads.Of(h.repo).CreateWorktree(ctx, worktree)
 	require.NoError(h.t, err)
 
 	chat, err := store.GetChat(ctx, h.repo.ORM(), chatID)
@@ -269,7 +269,7 @@ func (h *IdempotencyTestHelper) CreateTestThreadAndContextWindow(ctx context.Con
 
 	// Create context window (may already exist)
 	contextWindowID := chatID + ":" + threadID + ":0"
-	_, err := h.repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err := store.InsertContextWindow(ctx, h.repo.ORM(), &db.ContextWindow{
 		ID:       contextWindowID,
 		ThreadID: threadID,
 		Sequence: 0,

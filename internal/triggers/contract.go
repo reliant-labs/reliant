@@ -47,14 +47,27 @@ type OwnerSource interface {
 // run time with "receipt-aware event store is required".
 type ReceiptStore interface {
 	TriggerDeliveryEvent(ctx context.Context, id, triggerID, userID string) (*core.TriggerEvent, error)
-	RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent) (stored *core.TriggerEvent, created bool, err error)
+	// RecordDeliveryTriggerEvent admits the event under adm (see
+	// AdmissionStore) in the transaction that links it to the receipt.
+	RecordDeliveryTriggerEvent(ctx context.Context, id, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error)
 }
 
-// IntakeRepo is what Intake needs: the inbound event repository and the
-// delivery receipts, both required.
+// AdmissionStore records an arrived event under its declaration's admission
+// rules — a declared dedupe_key's window and a rate_limit — in one
+// transaction with the insert, so every replica agrees (store.AdmitTriggerEvent).
+// The zero admission is CreateTriggerEvent's insert-if-absent. stored is the
+// row standing for the event: ev as admitted when created, else the row
+// already recorded under its key.
+type AdmissionStore interface {
+	AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (stored *core.TriggerEvent, created bool, err error)
+}
+
+// IntakeRepo is what Intake needs: the inbound event repository, the
+// delivery receipts and the admission of an event, all required.
 type IntakeRepo interface {
 	EventRepo
 	ReceiptStore
+	AdmissionStore
 }
 
 // Repo is the slice of the repository this package reads and writes. The

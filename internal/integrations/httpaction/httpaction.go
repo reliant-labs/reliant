@@ -17,11 +17,11 @@ import (
 	"unicode/utf8"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/guardedhttp"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/toolinput"
-	"github.com/reliant-labs/reliant/pkg/guardedhttp"
 
 	gojsonschema "github.com/google/jsonschema-go/jsonschema"
 )

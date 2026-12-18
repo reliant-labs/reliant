@@ -46,7 +46,7 @@ export function ChooseAppMenu({
             label: "Which app?",
             items: apps.map((app) => ({
               label: app.name,
-              icon: <ProjectMark name={app.name} />,
+              icon: <ProjectMark name={app.name} id={app.key} />,
               hint: app.app !== app.name ? app.app : undefined,
               href: hrefOf(app),
               testId: `${testId}-${app.app}`,

@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import { START_VALUES } from "./components/Apps/appStart";
+import { pickActivitySearch, type ActivitySearch } from "./components/Forge/Activity/activityUrl-model";
 import type { LaunchPlan } from "./components/OnboardingFlow/types";
 import { DASHBOARD_GROUPS } from "./components/Forge/Observability/Dashboards/dashboardGroups";
 import { COMPARE_MODES, REFRESH_INTERVALS } from "./components/Forge/Observability/Dashboards/dashboardModel";
@@ -751,15 +752,25 @@ export const forgeConsoleReleasesSearchSchema = z.object({
   deploy: textParam,
 });
 
-/**
- * Activity: the scope, and the target an object's History link pre-filters to
- * (`release:<version>`) — kept in the URL so the link means
- * the same thing once the Activity page reads it.
- */
+/** Activity: the console scope and every audit filter, validated by the URL model. */
+const activitySearchShape = {
+  actor: z.unknown().optional(),
+  actorKind: z.unknown().optional(),
+  verb: z.unknown().optional(),
+  kind: z.unknown().optional(),
+  target: z.unknown().optional(),
+  via: z.unknown().optional(),
+  period: z.unknown().optional(),
+  from: z.unknown().optional(),
+  to: z.unknown().optional(),
+} satisfies Record<keyof ActivitySearch, z.ZodTypeAny>;
 export const forgeConsoleActivitySearchSchema = z.object({
   env: envScopeParam,
-  target: textParam,
-});
+  ...activitySearchShape,
+}).transform(({ env, ...search }) => ({ env, ...pickActivitySearch(search) }));
+
+export type _ActivitySchemaCoversSearch = AssertNoDrift<Exclude<keyof ActivitySearch, keyof typeof activitySearchShape>>;
+export type _ActivitySearchCoversSchema = AssertNoDrift<Exclude<keyof typeof activitySearchShape, keyof ActivitySearch>>;
 
 /**
  * One release: the scope, the tab, the release Changes compares with, and the

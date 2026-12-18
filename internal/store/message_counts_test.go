@@ -255,7 +255,7 @@ func TestMessageCounts_BranchCountsOnlyItsOwnRows(t *testing.T) {
 	if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginFork, ParentThreadID: &f.main, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, Sequence: 1, ParentContextWindowID: &f.mainCW1, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertContextWindow(ctx, f.env.Repo.ORM(), &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, Sequence: 1, ParentContextWindowID: &f.mainCW1, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SeedSeqCounterForFork(ctx, f.env.ORM, branch, branch+":cw"); err != nil {

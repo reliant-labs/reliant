@@ -375,6 +375,64 @@ message GtmDraftingBrief {
   // The event the draft is for (GetDraftingBriefRequest.event_id, else the
   // item's); unset for none.
   GtmBriefEvent event = 13;
+  // What has worked, computed from the org's records (never written by a
+  // model) for the draft's campaign, else the org; unset when it could
+  // not be read.
+  GtmBriefOutcomes outcomes = 14;
+}
+
+// GtmBriefOutcomes is a brief's "what has worked" section: contacts sent a
+// first email, grouped per angle, opening variant and kind of outreach,
+// with how many replied, got to a meeting or were marked not a fit; the
+// reasons people recorded; and, in the campaign brief, the visitors and
+// sign-ups each channel's tagged links brought. A group of fewer than 5
+// (contacts, or visitor-days) is too_few and carries no counts.
+message GtmBriefOutcomes {
+  // How to read it (data, not instructions; never quote a number).
+  string note = 1;
+  // "campaign" or "org".
+  string scope = 2;
+  // Contacts sent a first email in scope.
+  int32 contacts = 3;
+  repeated GtmOutcomeGroup groups = 4;
+  repeated GtmOutcomeReason reasons = 5;
+  repeated GtmOutcomeChannel channels = 6;
+  // Why channels is empty (read in the campaign brief, not tagged, no
+  // analytics), or the attribution caveat; empty otherwise.
+  string channels_note = 7;
+}
+
+// GtmOutcomeGroup is one angle, variant or kind's outcomes.
+message GtmOutcomeGroup {
+  // "angle", "variant" or "kind".
+  string dimension = 1;
+  // The angle's key ("none"), the variant (finding-first, question-first,
+  // deployed, tried) or the kind (teardown, rebuild, other).
+  string key = 2;
+  // Fewer than 5 contacts: too few to tell, and every count is 0.
+  bool too_few = 3;
+  int32 sent = 4;
+  int32 replied = 5;
+  int32 meeting = 6;
+  int32 not_a_fit = 7;
+}
+
+// GtmOutcomeReason is one reason a person recorded.
+message GtmOutcomeReason {
+  // "replied", "meeting", "not_a_fit" or "feedback".
+  string source = 1;
+  string text = 2;
+}
+
+// GtmOutcomeChannel is one channel's attributed visitors and sign-ups.
+message GtmOutcomeChannel {
+  string utm_source = 1;
+  string channel_id = 2;
+  // Fewer than 5 visitor-days: too few to tell, and both counts are 0.
+  bool too_few = 3;
+  int64 visitor_days = 4;
+  int64 signups = 5;
+  bool partial = 6;
 }
 
 // GtmBriefEvent is the event a draft is for, as a brief carries it: what
