@@ -208,7 +208,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, chats, len(before), "no branch chat survives")
 	require.NotEmpty(t, branchChatID, "the note was written")
-	messages, err := repo.ListMessages(ctx, branchChatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, branchChatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, messages, "the note saved before the failure rolled back with the branch")
 }

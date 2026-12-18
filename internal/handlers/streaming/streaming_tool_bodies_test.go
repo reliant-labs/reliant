@@ -52,7 +52,7 @@ func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.Repo) tool
 	f := toolBodiesStreamFixture{TranscriptBodies: dbtest.SeedTranscriptBodies(t, ctx, repo, raceTestUserID)}
 	require.NoError(t, repo.CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_TOOL_CALL, "filler", `{}`))
 	for _, msgID := range []string{f.AssistantMessageID, f.ToolMessageID} {
-		blocks, err := repo.ListContentBlocks(ctx, msgID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 		require.NoError(t, err)
 		data, err := json.Marshal(map[string]any{
 			"id": msgID, "chat_id": f.ChatID, "content_blocks": db.ContentBlockPayloadsWithToolCalls(blocks, nil),

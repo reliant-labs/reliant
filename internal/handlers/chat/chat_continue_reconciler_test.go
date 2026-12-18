@@ -85,14 +85,14 @@ func newTerminatedRunFixture(t *testing.T) (continueFixture, *reconciliation.Rec
 func (f continueFixture) systemNotes(t *testing.T) []string {
 	t.Helper()
 	thread := f.threadID
-	messages, err := f.repo.ListMessages(f.ctx, f.chatID, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, f.chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(t, err)
 	var notes []string
 	for _, m := range messages {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

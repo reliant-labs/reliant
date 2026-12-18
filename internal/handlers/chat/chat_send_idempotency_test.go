@@ -625,7 +625,7 @@ func TestStartChat_RepeatedWithTheSameIDMakesOneChatAndOneRun(t *testing.T) {
 
 	// The first message is the client's id, which is what lets a SendMessage
 	// that races it find it.
-	msg, err := e.repo.GetMessage(e.ctx, id)
+	msg, err := rowreads.Of(e.repo).GetMessage(e.ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, first.Msg.Chat.Id, msg.ChatID)
 }
