@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/gtm_voice.proto.
  */
 export const file_reliant_v1_gtm_voice: GenFile = /*@__PURE__*/
-  fileDesc("ChpyZWxpYW50L3YxL2d0bV92b2ljZS5wcm90bxIKcmVsaWFudC52MSKUAgoNR3RtU3R5bGVHdWlkZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSKAoFc2NvcGUYAyABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGUSEQoJc2NvcGVfcmVmGAQgASgJEhAKCGd1aWRlX21kGAUgASgJEhAKCHJldmlzaW9uGAYgASgFEhIKCmNyZWF0ZWRfYnkYByABKAkSEgoKdXBkYXRlZF9ieRgIIAEoCRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/Cg1HdG1BbmdsZVByb29mEhAKCGNsYWltX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGc3RhdHVzGAMgASgJIqMDCghHdG1BbmdsZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSCwoDa2V5GAMgASgJEgwKBG5hbWUYBCABKAkSEwoLYXVkaWVuY2VfbWQYBSABKAkSEgoKa2V5X3BvaW50cxgGIAMoCRILCgNkb3MYByADKAkSDQoFZG9udHMYCCADKAkSKgoGc3RhdHVzGAkgASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1cxIqCgZzb3VyY2UYCiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU291cmNlEikKBnByb29mcxgLIAMoCzIZLnJlbGlhbnQudjEuR3RtQW5nbGVQcm9vZhIQCghyZXZpc2lvbhgMIAEoBRISCgpjcmVhdGVkX2J5GA0gASgJEhIKCnVwZGF0ZWRfYnkYDiABKAkSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiJAoSR3RtVm9pY2VTdHJpbmdMaXN0Eg4KBnZhbHVlcxgBIAMoCSJ0ChVHZXRTdHlsZUd1aWRlc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESOQoFc2NvcGUYAiABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGVCCrpIB4IBBBABIABIAIgBAUIICgZfc2NvcGUiQwoWR2V0U3R5bGVHdWlkZXNSZXNwb25zZRIpCgZndWlkZXMYASADKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUixQEKF1VwZGF0ZVN0eWxlR3VpZGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEjQKBXNjb3BlGAIgASgOMhkucmVsaWFudC52MS5HdG1TdHlsZVNjb3BlQgq6SAeCAQQQASAAEhsKCXNjb3BlX3JlZhgDIAEoCUIIukgFcgMYyAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YBCABKAVCB7pIBBoCKAASGwoIZ3VpZGVfbWQYBSABKAlCCbpIBnIEGKCcASJVChhVcGRhdGVTdHlsZUd1aWRlUmVzcG9uc2USKAoFZ3VpZGUYASABKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUSDwoHY3JlYXRlZBgCIAEoCCJzChFMaXN0QW5nbGVzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARI7CgZzdGF0dXMYAiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU3RhdHVzQgq6SAeCAQQQASAASACIAQFCCQoHX3N0YXR1cyI6ChJMaXN0QW5nbGVzUmVzcG9uc2USJAoGYW5nbGVzGAEgAygLMhQucmVsaWFudC52MS5HdG1BbmdsZSI9Cg9HZXRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBASI3ChBHZXRBbmdsZVJlc3BvbnNlEiMKBWFuZ2xlGAEgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZSLkAgoSQ3JlYXRlQW5nbGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEi0KA2tleRgCIAEoCUIgukgdchsyGV5bYS16MC05XVthLXowLTktXXswLDYzfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIdCgthdWRpZW5jZV9tZBgEIAEoCUIIukgFcgMYkE4SJQoKa2V5X3BvaW50cxgFIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHgoDZG9zGAYgAygJQhG6SA6SAQsQFCIHcgUQARj0AxIgCgVkb250cxgHIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHQoJY2xhaW1faWRzGAggAygJQgq6SAeSAQQQFBgBEjsKBnN0YXR1cxgJIAEoDjIaLnJlbGlhbnQudjEuR3RtQW5nbGVTdGF0dXNCCrpIB4IBBBABIABIAIgBAUIJCgdfc3RhdHVzIjoKE0NyZWF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIssDChJVcGRhdGVBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBARIiChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBUIHukgEGgIgABIdCgRuYW1lGAQgASgJQgq6SAdyBRABGMgBSACIAQESIgoLYXVkaWVuY2VfbWQYBSABKAlCCLpIBXIDGJBOSAGIAQESMgoKa2V5X3BvaW50cxgGIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0EisKA2RvcxgHIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0Ei0KBWRvbnRzGAggASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSMQoJY2xhaW1faWRzGAkgASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSOwoGc3RhdHVzGAogASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1c0IKukgHggEEEAEgAEgCiAEBQgcKBV9uYW1lQg4KDF9hdWRpZW5jZV9tZEIJCgdfc3RhdHVzIjoKE1VwZGF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIlUKHkdldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIbCgtjYW1wYWlnbl9pZBgCIAEoCUIGukgDyAEBIm0KH0dldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVzcG9uc2USEwoLY2FtcGFpZ25faWQYASABKAkSIwoFYW5nbGUYAiABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlEhAKCHJldmlzaW9uGAMgASgFIosBCh5TZXRDYW1wYWlnbkRlZmF1bHRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESGwoLY2FtcGFpZ25faWQYAiABKAlCBrpIA8gBARIQCghhbmdsZV9pZBgDIAEoCRIiChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBUIHukgEGgIoACJtCh9TZXRDYW1wYWlnbkRlZmF1bHRBbmdsZVJlc3BvbnNlEhMKC2NhbXBhaWduX2lkGAEgASgJEiMKBWFuZ2xlGAIgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZRIQCghyZXZpc2lvbhgDIAEoBSLGAQoXR2V0RHJhZnRpbmdCcmllZlJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEwoLY2FtcGFpZ25faWQYAiABKAkSDwoHaXRlbV9pZBgDIAEoCRISCgpjaGFubmVsX2lkGAQgASgJEjMKBmZvcm1hdBgFIAEoCUIjukggch4yHF4oR1RNX0lURU1fRk9STUFUX1tBLVpfXSspPyQSEAoIZXZlbnRfaWQYBiABKAkSEgoKY29udGFjdF9pZBgHIAEoCSKAAQoNR3RtQnJpZWZHdWlkZRIoCgVzY29wZRgBIAEoDjIZLnJlbGlhbnQudjEuR3RtU3R5bGVTY29wZRIRCglzY29wZV9yZWYYAiABKAkSDQoFbGFiZWwYAyABKAkSEAoIZ3VpZGVfbWQYBCABKAkSEQoJdHJ1bmNhdGVkGAUgASgIIlgKD0d0bUJyaWVmQ2hhbm5lbBIKCgJpZBgBIAEoCRILCgNrZXkYAiABKAkSDAoEbmFtZRgDIAEoCRIeChZtYW51YWxfaW5zdHJ1Y3Rpb25zX21kGAQgASgJIioKC0d0bUJyaWVmQ2FwEgwKBG5hbWUYASABKAkSDQoFdmFsdWUYAiABKAkimQMKEEd0bURyYWZ0aW5nQnJpZWYSDAoEbm90ZRgBIAEoCRIpCgZndWlkZXMYAiADKAsyGS5yZWxpYW50LnYxLkd0bUJyaWVmR3VpZGUSIwoFYW5nbGUYAyABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlEhIKCmFuZ2xlX2Zyb20YBCABKAkSFgoOcG9zaXRpb25pbmdfbWQYBSABKAkSEQoJYXVkaWVuY2VzGAYgAygJEiwKB2NoYW5uZWwYByABKAsyGy5yZWxpYW50LnYxLkd0bUJyaWVmQ2hhbm5lbBIOCgZmb3JtYXQYCCABKAkSHQoQc3VwcHJlc3NlZF9jb3VudBgJIAEoBUgAiAEBEiUKBGNhcHMYCiADKAsyFy5yZWxpYW50LnYxLkd0bUJyaWVmQ2FwEhEKCXRydW5jYXRlZBgLIAEoCBISCgphbmdsZV9ub3RlGAwgASgJEigKBWV2ZW50GA0gASgLMhkucmVsaWFudC52MS5HdG1CcmllZkV2ZW50QhMKEV9zdXBwcmVzc2VkX2NvdW50IukBCg1HdG1CcmllZkV2ZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJc3RhcnRzX29uGAMgASgJEg8KB2VuZHNfb24YBCABKAkSDgoGb25saW5lGAUgASgIEgwKBGNpdHkYBiABKAkSDwoHY291bnRyeRgHIAEoCRINCgV2ZW51ZRgIIAEoCRILCgN1cmwYCSABKAkSDgoGc3RhdHVzGAogASgJEhAKCG5vdGVzX21kGAsgASgJEhQKDGNvbnRhY3Rfcm9sZRgMIAEoCRIXCg9jb250YWN0X25vdGVfbWQYDSABKAkiRwoYR2V0RHJhZnRpbmdCcmllZlJlc3BvbnNlEisKBWJyaWVmGAEgASgLMhwucmVsaWFudC52MS5HdG1EcmFmdGluZ0JyaWVmKp0BCg1HdG1TdHlsZVNjb3BlEh8KG0dUTV9TVFlMRV9TQ09QRV9VTlNQRUNJRklFRBAAEhcKE0dUTV9TVFlMRV9TQ09QRV9PUkcQARIbChdHVE1fU1RZTEVfU0NPUEVfQ0hBTk5FTBACEhoKFkdUTV9TVFlMRV9TQ09QRV9GT1JNQVQQAxIZChVHVE1fU1RZTEVfU0NPUEVfQU5HTEUQBCqKAQoOR3RtQW5nbGVTdGF0dXMSIAocR1RNX0FOR0xFX1NUQVRVU19VTlNQRUNJRklFRBAAEhoKFkdUTV9BTkdMRV9TVEFUVVNfRFJBRlQQARIbChdHVE1fQU5HTEVfU1RBVFVTX0FDVElWRRACEh0KGUdUTV9BTkdMRV9TVEFUVVNfQVJDSElWRUQQAyprCg5HdG1BbmdsZVNvdXJjZRIgChxHVE1fQU5HTEVfU09VUkNFX1VOU1BFQ0lGSUVEEAASGgoWR1RNX0FOR0xFX1NPVVJDRV9BR0VOVBABEhsKF0dUTV9BTkdMRV9TT1VSQ0VfUEVSU09OEAJCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("ChpyZWxpYW50L3YxL2d0bV92b2ljZS5wcm90bxIKcmVsaWFudC52MSKUAgoNR3RtU3R5bGVHdWlkZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSKAoFc2NvcGUYAyABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGUSEQoJc2NvcGVfcmVmGAQgASgJEhAKCGd1aWRlX21kGAUgASgJEhAKCHJldmlzaW9uGAYgASgFEhIKCmNyZWF0ZWRfYnkYByABKAkSEgoKdXBkYXRlZF9ieRgIIAEoCRIuCgpjcmVhdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/Cg1HdG1BbmdsZVByb29mEhAKCGNsYWltX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGc3RhdHVzGAMgASgJIqMDCghHdG1BbmdsZRIKCgJpZBgBIAEoCRIOCgZvcmdfaWQYAiABKAkSCwoDa2V5GAMgASgJEgwKBG5hbWUYBCABKAkSEwoLYXVkaWVuY2VfbWQYBSABKAkSEgoKa2V5X3BvaW50cxgGIAMoCRILCgNkb3MYByADKAkSDQoFZG9udHMYCCADKAkSKgoGc3RhdHVzGAkgASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1cxIqCgZzb3VyY2UYCiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU291cmNlEikKBnByb29mcxgLIAMoCzIZLnJlbGlhbnQudjEuR3RtQW5nbGVQcm9vZhIQCghyZXZpc2lvbhgMIAEoBRISCgpjcmVhdGVkX2J5GA0gASgJEhIKCnVwZGF0ZWRfYnkYDiABKAkSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiJAoSR3RtVm9pY2VTdHJpbmdMaXN0Eg4KBnZhbHVlcxgBIAMoCSJ0ChVHZXRTdHlsZUd1aWRlc1JlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESOQoFc2NvcGUYAiABKA4yGS5yZWxpYW50LnYxLkd0bVN0eWxlU2NvcGVCCrpIB4IBBBABIABIAIgBAUIICgZfc2NvcGUiQwoWR2V0U3R5bGVHdWlkZXNSZXNwb25zZRIpCgZndWlkZXMYASADKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUixQEKF1VwZGF0ZVN0eWxlR3VpZGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEjQKBXNjb3BlGAIgASgOMhkucmVsaWFudC52MS5HdG1TdHlsZVNjb3BlQgq6SAeCAQQQASAAEhsKCXNjb3BlX3JlZhgDIAEoCUIIukgFcgMYyAESIgoRZXhwZWN0ZWRfcmV2aXNpb24YBCABKAVCB7pIBBoCKAASGwoIZ3VpZGVfbWQYBSABKAlCCbpIBnIEGKCcASJVChhVcGRhdGVTdHlsZUd1aWRlUmVzcG9uc2USKAoFZ3VpZGUYASABKAsyGS5yZWxpYW50LnYxLkd0bVN0eWxlR3VpZGUSDwoHY3JlYXRlZBgCIAEoCCJzChFMaXN0QW5nbGVzUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARI7CgZzdGF0dXMYAiABKA4yGi5yZWxpYW50LnYxLkd0bUFuZ2xlU3RhdHVzQgq6SAeCAQQQASAASACIAQFCCQoHX3N0YXR1cyI6ChJMaXN0QW5nbGVzUmVzcG9uc2USJAoGYW5nbGVzGAEgAygLMhQucmVsaWFudC52MS5HdG1BbmdsZSI9Cg9HZXRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBASI3ChBHZXRBbmdsZVJlc3BvbnNlEiMKBWFuZ2xlGAEgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZSLkAgoSQ3JlYXRlQW5nbGVSZXF1ZXN0EhYKBm9yZ19pZBgBIAEoCUIGukgDyAEBEi0KA2tleRgCIAEoCUIgukgdchsyGV5bYS16MC05XVthLXowLTktXXswLDYzfSQSGAoEbmFtZRgDIAEoCUIKukgHcgUQARjIARIdCgthdWRpZW5jZV9tZBgEIAEoCUIIukgFcgMYkE4SJQoKa2V5X3BvaW50cxgFIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHgoDZG9zGAYgAygJQhG6SA6SAQsQFCIHcgUQARj0AxIgCgVkb250cxgHIAMoCUIRukgOkgELEBQiB3IFEAEY9AMSHQoJY2xhaW1faWRzGAggAygJQgq6SAeSAQQQFBgBEjsKBnN0YXR1cxgJIAEoDjIaLnJlbGlhbnQudjEuR3RtQW5nbGVTdGF0dXNCCrpIB4IBBBABIABIAIgBAUIJCgdfc3RhdHVzIjoKE0NyZWF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIssDChJVcGRhdGVBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEgoCaWQYAiABKAlCBrpIA8gBARIiChFleHBlY3RlZF9yZXZpc2lvbhgDIAEoBUIHukgEGgIgABIdCgRuYW1lGAQgASgJQgq6SAdyBRABGMgBSACIAQESIgoLYXVkaWVuY2VfbWQYBSABKAlCCLpIBXIDGJBOSAGIAQESMgoKa2V5X3BvaW50cxgGIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0EisKA2RvcxgHIAEoCzIeLnJlbGlhbnQudjEuR3RtVm9pY2VTdHJpbmdMaXN0Ei0KBWRvbnRzGAggASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSMQoJY2xhaW1faWRzGAkgASgLMh4ucmVsaWFudC52MS5HdG1Wb2ljZVN0cmluZ0xpc3QSOwoGc3RhdHVzGAogASgOMhoucmVsaWFudC52MS5HdG1BbmdsZVN0YXR1c0IKukgHggEEEAEgAEgCiAEBQgcKBV9uYW1lQg4KDF9hdWRpZW5jZV9tZEIJCgdfc3RhdHVzIjoKE1VwZGF0ZUFuZ2xlUmVzcG9uc2USIwoFYW5nbGUYASABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlIlUKHkdldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVxdWVzdBIWCgZvcmdfaWQYASABKAlCBrpIA8gBARIbCgtjYW1wYWlnbl9pZBgCIAEoCUIGukgDyAEBIm0KH0dldENhbXBhaWduRGVmYXVsdEFuZ2xlUmVzcG9uc2USEwoLY2FtcGFpZ25faWQYASABKAkSIwoFYW5nbGUYAiABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlEhAKCHJldmlzaW9uGAMgASgFIosBCh5TZXRDYW1wYWlnbkRlZmF1bHRBbmdsZVJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESGwoLY2FtcGFpZ25faWQYAiABKAlCBrpIA8gBARIQCghhbmdsZV9pZBgDIAEoCRIiChFleHBlY3RlZF9yZXZpc2lvbhgEIAEoBUIHukgEGgIoACJtCh9TZXRDYW1wYWlnbkRlZmF1bHRBbmdsZVJlc3BvbnNlEhMKC2NhbXBhaWduX2lkGAEgASgJEiMKBWFuZ2xlGAIgASgLMhQucmVsaWFudC52MS5HdG1BbmdsZRIQCghyZXZpc2lvbhgDIAEoBSLGAQoXR2V0RHJhZnRpbmdCcmllZlJlcXVlc3QSFgoGb3JnX2lkGAEgASgJQga6SAPIAQESEwoLY2FtcGFpZ25faWQYAiABKAkSDwoHaXRlbV9pZBgDIAEoCRISCgpjaGFubmVsX2lkGAQgASgJEjMKBmZvcm1hdBgFIAEoCUIjukggch4yHF4oR1RNX0lURU1fRk9STUFUX1tBLVpfXSspPyQSEAoIZXZlbnRfaWQYBiABKAkSEgoKY29udGFjdF9pZBgHIAEoCSKAAQoNR3RtQnJpZWZHdWlkZRIoCgVzY29wZRgBIAEoDjIZLnJlbGlhbnQudjEuR3RtU3R5bGVTY29wZRIRCglzY29wZV9yZWYYAiABKAkSDQoFbGFiZWwYAyABKAkSEAoIZ3VpZGVfbWQYBCABKAkSEQoJdHJ1bmNhdGVkGAUgASgIIlgKD0d0bUJyaWVmQ2hhbm5lbBIKCgJpZBgBIAEoCRILCgNrZXkYAiABKAkSDAoEbmFtZRgDIAEoCRIeChZtYW51YWxfaW5zdHJ1Y3Rpb25zX21kGAQgASgJIioKC0d0bUJyaWVmQ2FwEgwKBG5hbWUYASABKAkSDQoFdmFsdWUYAiABKAkiyQMKEEd0bURyYWZ0aW5nQnJpZWYSDAoEbm90ZRgBIAEoCRIpCgZndWlkZXMYAiADKAsyGS5yZWxpYW50LnYxLkd0bUJyaWVmR3VpZGUSIwoFYW5nbGUYAyABKAsyFC5yZWxpYW50LnYxLkd0bUFuZ2xlEhIKCmFuZ2xlX2Zyb20YBCABKAkSFgoOcG9zaXRpb25pbmdfbWQYBSABKAkSEQoJYXVkaWVuY2VzGAYgAygJEiwKB2NoYW5uZWwYByABKAsyGy5yZWxpYW50LnYxLkd0bUJyaWVmQ2hhbm5lbBIOCgZmb3JtYXQYCCABKAkSHQoQc3VwcHJlc3NlZF9jb3VudBgJIAEoBUgAiAEBEiUKBGNhcHMYCiADKAsyFy5yZWxpYW50LnYxLkd0bUJyaWVmQ2FwEhEKCXRydW5jYXRlZBgLIAEoCBISCgphbmdsZV9ub3RlGAwgASgJEigKBWV2ZW50GA0gASgLMhkucmVsaWFudC52MS5HdG1CcmllZkV2ZW50Ei4KCG91dGNvbWVzGA4gASgLMhwucmVsaWFudC52MS5HdG1CcmllZk91dGNvbWVzQhMKEV9zdXBwcmVzc2VkX2NvdW50IuUBChBHdG1CcmllZk91dGNvbWVzEgwKBG5vdGUYASABKAkSDQoFc2NvcGUYAiABKAkSEAoIY29udGFjdHMYAyABKAUSKwoGZ3JvdXBzGAQgAygLMhsucmVsaWFudC52MS5HdG1PdXRjb21lR3JvdXASLQoHcmVhc29ucxgFIAMoCzIcLnJlbGlhbnQudjEuR3RtT3V0Y29tZVJlYXNvbhIvCghjaGFubmVscxgGIAMoCzIdLnJlbGlhbnQudjEuR3RtT3V0Y29tZUNoYW5uZWwSFQoNY2hhbm5lbHNfbm90ZRgHIAEoCSKFAQoPR3RtT3V0Y29tZUdyb3VwEhEKCWRpbWVuc2lvbhgBIAEoCRILCgNrZXkYAiABKAkSDwoHdG9vX2ZldxgDIAEoCBIMCgRzZW50GAQgASgFEg8KB3JlcGxpZWQYBSABKAUSDwoHbWVldGluZxgGIAEoBRIRCglub3RfYV9maXQYByABKAUiMAoQR3RtT3V0Y29tZVJlYXNvbhIOCgZzb3VyY2UYASABKAkSDAoEdGV4dBgCIAEoCSKEAQoRR3RtT3V0Y29tZUNoYW5uZWwSEgoKdXRtX3NvdXJjZRgBIAEoCRISCgpjaGFubmVsX2lkGAIgASgJEg8KB3Rvb19mZXcYAyABKAgSFAoMdmlzaXRvcl9kYXlzGAQgASgDEg8KB3NpZ251cHMYBSABKAMSDwoHcGFydGlhbBgGIAEoCCLpAQoNR3RtQnJpZWZFdmVudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCXN0YXJ0c19vbhgDIAEoCRIPCgdlbmRzX29uGAQgASgJEg4KBm9ubGluZRgFIAEoCBIMCgRjaXR5GAYgASgJEg8KB2NvdW50cnkYByABKAkSDQoFdmVudWUYCCABKAkSCwoDdXJsGAkgASgJEg4KBnN0YXR1cxgKIAEoCRIQCghub3Rlc19tZBgLIAEoCRIUCgxjb250YWN0X3JvbGUYDCABKAkSFwoPY29udGFjdF9ub3RlX21kGA0gASgJIkcKGEdldERyYWZ0aW5nQnJpZWZSZXNwb25zZRIrCgVicmllZhgBIAEoCzIcLnJlbGlhbnQudjEuR3RtRHJhZnRpbmdCcmllZiqdAQoNR3RtU3R5bGVTY29wZRIfChtHVE1fU1RZTEVfU0NPUEVfVU5TUEVDSUZJRUQQABIXChNHVE1fU1RZTEVfU0NPUEVfT1JHEAESGwoXR1RNX1NUWUxFX1NDT1BFX0NIQU5ORUwQAhIaChZHVE1fU1RZTEVfU0NPUEVfRk9STUFUEAMSGQoVR1RNX1NUWUxFX1NDT1BFX0FOR0xFEAQqigEKDkd0bUFuZ2xlU3RhdHVzEiAKHEdUTV9BTkdMRV9TVEFUVVNfVU5TUEVDSUZJRUQQABIaChZHVE1fQU5HTEVfU1RBVFVTX0RSQUZUEAESGwoXR1RNX0FOR0xFX1NUQVRVU19BQ1RJVkUQAhIdChlHVE1fQU5HTEVfU1RBVFVTX0FSQ0hJVkVEEAMqawoOR3RtQW5nbGVTb3VyY2USIAocR1RNX0FOR0xFX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFkdUTV9BTkdMRV9TT1VSQ0VfQUdFTlQQARIbChdHVE1fQU5HTEVfU09VUkNFX1BFUlNPThACQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * GtmStyleGuide is the org's guide for one scope (gtm_style_guides): markdown
@@ -971,6 +971,15 @@ export type GtmDraftingBrief = Message<"reliant.v1.GtmDraftingBrief"> & {
    * @generated from field: reliant.v1.GtmBriefEvent event = 13;
    */
   event?: GtmBriefEvent | undefined;
+
+  /**
+   * What has worked, computed from the org's records (never written by a
+   * model) for the draft's campaign, else the org; unset when it could
+   * not be read.
+   *
+   * @generated from field: reliant.v1.GtmBriefOutcomes outcomes = 14;
+   */
+  outcomes?: GtmBriefOutcomes | undefined;
 };
 
 /**
@@ -979,6 +988,197 @@ export type GtmDraftingBrief = Message<"reliant.v1.GtmDraftingBrief"> & {
  */
 export const GtmDraftingBriefSchema: GenMessage<GtmDraftingBrief> = /*@__PURE__*/
   messageDesc(file_reliant_v1_gtm_voice, 24);
+
+/**
+ * GtmBriefOutcomes is a brief's "what has worked" section: contacts sent a
+ * first email, grouped per angle, opening variant and kind of outreach,
+ * with how many replied, got to a meeting or were marked not a fit; the
+ * reasons people recorded; and, in the campaign brief, the visitors and
+ * sign-ups each channel's tagged links brought. A group of fewer than 5
+ * (contacts, or visitor-days) is too_few and carries no counts.
+ *
+ * @generated from message reliant.v1.GtmBriefOutcomes
+ */
+export type GtmBriefOutcomes = Message<"reliant.v1.GtmBriefOutcomes"> & {
+  /**
+   * How to read it (data, not instructions; never quote a number).
+   *
+   * @generated from field: string note = 1;
+   */
+  note: string;
+
+  /**
+   * "campaign" or "org".
+   *
+   * @generated from field: string scope = 2;
+   */
+  scope: string;
+
+  /**
+   * Contacts sent a first email in scope.
+   *
+   * @generated from field: int32 contacts = 3;
+   */
+  contacts: number;
+
+  /**
+   * @generated from field: repeated reliant.v1.GtmOutcomeGroup groups = 4;
+   */
+  groups: GtmOutcomeGroup[];
+
+  /**
+   * @generated from field: repeated reliant.v1.GtmOutcomeReason reasons = 5;
+   */
+  reasons: GtmOutcomeReason[];
+
+  /**
+   * @generated from field: repeated reliant.v1.GtmOutcomeChannel channels = 6;
+   */
+  channels: GtmOutcomeChannel[];
+
+  /**
+   * Why channels is empty (read in the campaign brief, not tagged, no
+   * analytics), or the attribution caveat; empty otherwise.
+   *
+   * @generated from field: string channels_note = 7;
+   */
+  channelsNote: string;
+};
+
+/**
+ * Describes the message reliant.v1.GtmBriefOutcomes.
+ * Use `create(GtmBriefOutcomesSchema)` to create a new message.
+ */
+export const GtmBriefOutcomesSchema: GenMessage<GtmBriefOutcomes> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_voice, 25);
+
+/**
+ * GtmOutcomeGroup is one angle, variant or kind's outcomes.
+ *
+ * @generated from message reliant.v1.GtmOutcomeGroup
+ */
+export type GtmOutcomeGroup = Message<"reliant.v1.GtmOutcomeGroup"> & {
+  /**
+   * "angle", "variant" or "kind".
+   *
+   * @generated from field: string dimension = 1;
+   */
+  dimension: string;
+
+  /**
+   * The angle's key ("none"), the variant (finding-first, question-first,
+   * deployed, tried) or the kind (teardown, rebuild, other).
+   *
+   * @generated from field: string key = 2;
+   */
+  key: string;
+
+  /**
+   * Fewer than 5 contacts: too few to tell, and every count is 0.
+   *
+   * @generated from field: bool too_few = 3;
+   */
+  tooFew: boolean;
+
+  /**
+   * @generated from field: int32 sent = 4;
+   */
+  sent: number;
+
+  /**
+   * @generated from field: int32 replied = 5;
+   */
+  replied: number;
+
+  /**
+   * @generated from field: int32 meeting = 6;
+   */
+  meeting: number;
+
+  /**
+   * @generated from field: int32 not_a_fit = 7;
+   */
+  notAFit: number;
+};
+
+/**
+ * Describes the message reliant.v1.GtmOutcomeGroup.
+ * Use `create(GtmOutcomeGroupSchema)` to create a new message.
+ */
+export const GtmOutcomeGroupSchema: GenMessage<GtmOutcomeGroup> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_voice, 26);
+
+/**
+ * GtmOutcomeReason is one reason a person recorded.
+ *
+ * @generated from message reliant.v1.GtmOutcomeReason
+ */
+export type GtmOutcomeReason = Message<"reliant.v1.GtmOutcomeReason"> & {
+  /**
+   * "replied", "meeting", "not_a_fit" or "feedback".
+   *
+   * @generated from field: string source = 1;
+   */
+  source: string;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message reliant.v1.GtmOutcomeReason.
+ * Use `create(GtmOutcomeReasonSchema)` to create a new message.
+ */
+export const GtmOutcomeReasonSchema: GenMessage<GtmOutcomeReason> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_voice, 27);
+
+/**
+ * GtmOutcomeChannel is one channel's attributed visitors and sign-ups.
+ *
+ * @generated from message reliant.v1.GtmOutcomeChannel
+ */
+export type GtmOutcomeChannel = Message<"reliant.v1.GtmOutcomeChannel"> & {
+  /**
+   * @generated from field: string utm_source = 1;
+   */
+  utmSource: string;
+
+  /**
+   * @generated from field: string channel_id = 2;
+   */
+  channelId: string;
+
+  /**
+   * Fewer than 5 visitor-days: too few to tell, and both counts are 0.
+   *
+   * @generated from field: bool too_few = 3;
+   */
+  tooFew: boolean;
+
+  /**
+   * @generated from field: int64 visitor_days = 4;
+   */
+  visitorDays: bigint;
+
+  /**
+   * @generated from field: int64 signups = 5;
+   */
+  signups: bigint;
+
+  /**
+   * @generated from field: bool partial = 6;
+   */
+  partial: boolean;
+};
+
+/**
+ * Describes the message reliant.v1.GtmOutcomeChannel.
+ * Use `create(GtmOutcomeChannelSchema)` to create a new message.
+ */
+export const GtmOutcomeChannelSchema: GenMessage<GtmOutcomeChannel> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_gtm_voice, 28);
 
 /**
  * GtmBriefEvent is the event a draft is for, as a brief carries it: what
@@ -1065,7 +1265,7 @@ export type GtmBriefEvent = Message<"reliant.v1.GtmBriefEvent"> & {
  * Use `create(GtmBriefEventSchema)` to create a new message.
  */
 export const GtmBriefEventSchema: GenMessage<GtmBriefEvent> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 25);
+  messageDesc(file_reliant_v1_gtm_voice, 29);
 
 /**
  * @generated from message reliant.v1.GetDraftingBriefResponse
@@ -1082,7 +1282,7 @@ export type GetDraftingBriefResponse = Message<"reliant.v1.GetDraftingBriefRespo
  * Use `create(GetDraftingBriefResponseSchema)` to create a new message.
  */
 export const GetDraftingBriefResponseSchema: GenMessage<GetDraftingBriefResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_gtm_voice, 26);
+  messageDesc(file_reliant_v1_gtm_voice, 30);
 
 /**
  * GtmStyleScope is what a style guide applies to. A brief puts the guides

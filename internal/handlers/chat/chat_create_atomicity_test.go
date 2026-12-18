@@ -127,7 +127,7 @@ func TestChatService_CreateChat_AtomicOnMidTransactionFailure(t *testing.T) {
 	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: true}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
-		deps: Deps{
+		deps: Deps{Writer: testMessageWriter(repo),
 			Repo: failingRepo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
@@ -212,7 +212,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: false}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
-		deps: Deps{
+		deps: Deps{Writer: testMessageWriter(repo),
 			Repo: failingRepo, Chats: chataccesstest.For(repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),

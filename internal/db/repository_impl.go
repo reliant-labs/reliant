@@ -23,20 +23,6 @@ import (
 
 // ==================== Chats ====================
 
-// GetChat returns the chat with its computed state.
-//
-// Deprecated: use store.ChatsWithActivityExtStore.GetChat.
-func (r *Repo) GetChat(ctx context.Context, id string) (*Chat, error) {
-	return store.GetChat(ctx, r.ORM(), id)
-}
-
-// GetChatWithUserCheck returns the chat only when userID owns it.
-//
-// Deprecated: use store.ChatsWithActivityExtStore.GetChatWithUserCheck.
-func (r *Repo) GetChatWithUserCheck(ctx context.Context, id, userID string) (*Chat, error) {
-	return store.GetChatWithUserCheck(ctx, r.ORM(), id, userID)
-}
-
 // GetLiveChatIDForWorktree returns one non-archived bound chat, or an empty string.
 //
 // Deprecated: use store.ChatExtStore.GetLiveChatIDForWorktree.
@@ -50,28 +36,6 @@ func (r *Repo) GetLiveChatIDForWorktree(ctx context.Context, worktreeID string) 
 // Deprecated: use store.ChatExtStore.ListWorktreeIDsWithRunningChat.
 func (r *Repo) ListWorktreeIDsWithRunningChat(ctx context.Context, worktreeIDs []string) (map[string]bool, error) {
 	return store.ListWorktreeIDsWithRunningChat(ctx, r.ORM(), worktreeIDs)
-}
-
-// ResolveThreadAmbientMemoryExclusion reads and latches the thread's memory exclusion policy.
-//
-// Deprecated: use store.ThreadExtStore.ResolveThreadAmbientMemoryExclusion.
-func (r *Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return store.ResolveThreadAmbientMemoryExclusion(ctx, r.ORM(), chatID, threadID, requested)
-}
-
-// Deprecated: use store.ChatsWithActivityExtStore.ListChats.
-func (r *Repo) ListChats(ctx context.Context, filters core.ChatFilters) ([]*core.Chat, error) {
-	return store.ListChats(ctx, r.ORM(), filters)
-}
-
-// Deprecated: use store.ChatsWithActivityExtStore.SearchChats.
-func (r *Repo) SearchChats(ctx context.Context, filters core.ChatSearchFilters) ([]*core.Chat, error) {
-	return store.SearchChats(ctx, r.ORM(), filters)
-}
-
-// Deprecated: use store.ChatsWithActivityExtStore.ListArchivedChats.
-func (r *Repo) ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page core.ArchivedChatPage) ([]*core.ArchivedChatInfo, bool, error) {
-	return store.ListArchivedChats(ctx, r.ORM(), userID, org, page)
 }
 
 // Deprecated: use store.MessageContentBlockExtStore.ListContentBlocksByIDs.
@@ -119,7 +83,7 @@ func (r *Repo) DeleteChat(ctx context.Context, id string) error {
 
 // CreateMessage creates a message record in the database.
 //
-// WARNING: Prefer SaveMessageToThread for most use cases outside workflow activities,
+// WARNING: Prefer messagewrite.Service.SaveMessageToThread for most use cases outside workflow activities,
 // and CreateNumberedMessage for a message you build yourself. This low-level
 // function writes the Ordinal and Seq you set, which must come from
 // AllocateMessageOrder (never from the highest number already written); it
@@ -146,7 +110,7 @@ func (r *Repo) CreateMessage(ctx context.Context, msg *Message) error {
 // told, because a caller that lost the race must not go on to write the rest
 // of the message (content blocks, the chat_update) a second time.
 //
-// WARNING: Same caveats as CreateMessage - prefer SaveMessageToThreadOnce.
+// WARNING: Same caveats as CreateMessage - prefer messagewrite.Service.SaveMessageToThreadOnce.
 func (r *Repo) CreateMessageOnce(ctx context.Context, msg *Message) (bool, error) {
 	if msg == nil {
 		return false, fmt.Errorf("message cannot be nil")
@@ -164,340 +128,6 @@ func (r *Repo) CreateMessageOnce(ctx context.Context, msg *Message) (bool, error
 		return err
 	})
 	return created, err
-}
-
-// SaveMessageToThread atomically creates a message with text and optional image content blocks.
-// This is the PREFERRED method for saving messages outside of workflow activities.
-// It automatically handles:
-//   - Getting the next ordinal for the thread
-//   - Determining the correct context_sequence (including fork inheritance)
-//   - Creating content blocks atomically
-//   - Creating chat_update for frontend streaming
-//
-// Use this instead of CreateMessage directly to avoid context_sequence bugs.
-// attachmentIDs are optional - if provided, image blocks are created for each attachment.
-func int32DisplayStyleToProto(value *int32) *reliantv1.DisplayStyle {
-	if value == nil {
-		return nil
-	}
-	displayStyle := reliantv1.DisplayStyle(*value)
-	return &displayStyle
-}
-
-// SaveMessageToThread atomically creates a message with text and optional image content blocks.
-// This is the PREFERRED method for saving messages outside of workflow activities.
-// It automatically handles:
-//   - Getting the next ordinal for the thread
-//   - Determining the correct context_sequence (including fork inheritance)
-//   - Creating content blocks atomically
-//   - Creating chat_update for frontend streaming
-//
-// Use this instead of CreateMessage directly to avoid context_sequence bugs.
-// attachmentIDs are optional - if provided, image blocks are created for each attachment.
-// displayStyle is optional - if provided, sets the UI display style (info/warning/success/hidden).
-func (r *Repo) SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*Message, error) {
-	return r.SaveMessageToThreadWithID(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, "")
-}
-
-// SaveMessageToThreadWithID is SaveMessageToThread with a caller-supplied
-// message id (delta identity protocol). Empty messageID generates a uuid.
-func (r *Repo) SaveMessageToThreadWithID(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*Message, error) {
-	msg, _, err := r.saveMessageToThread(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID, false)
-	return msg, err
-}
-
-// SaveMessageToThreadOnce saves a message under an id the CLIENT chose, and is
-// safe to repeat: when a row already holds the id it writes nothing (no
-// message, no content blocks, no chat_update) and returns created=false with a
-// nil message. The id is the arbiter between two repeats racing each other, so
-// exactly one of them creates the row.
-//
-// It does not check that the existing row is the same message or is in the
-// same chat; the caller decides what a taken id means.
-func (r *Repo) SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*Message, bool, error) {
-	if messageID == "" {
-		return nil, false, fmt.Errorf("messageID cannot be empty")
-	}
-	return r.saveMessageToThread(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID, true)
-}
-
-func (r *Repo) saveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string, once bool) (*Message, bool, error) {
-	if chatID == "" {
-		return nil, false, fmt.Errorf("chatID cannot be empty")
-	}
-	if thread == "" {
-		return nil, false, fmt.Errorf("thread cannot be empty")
-	}
-	if role == 0 {
-		return nil, false, fmt.Errorf("role cannot be unspecified")
-	}
-	// An LLM-only delivery (an async ask_user answer) is the model's input and
-	// shown elsewhere, on the question card, so it is saved hidden.
-	if displayStyle == nil && reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER {
-		displayStyle = QueuedDisplayStyle(ctx)
-	}
-
-	// A message's workflow_id must name the workflow running THIS thread.
-	//
-	// Callers pass the workflow they are operating on, which for a message
-	// addressed to a spawned thread is the PARENT's root workflow — the spawn
-	// runs inline inside it and has no Temporal execution of its own. Storing
-	// that made a "continue" sent to a spawn look like the thread had changed
-	// workflows, and the timeline draws a "handoff" divider on exactly that
-	// signal (workflow_id changed on the same thread). Measured here: 203 user
-	// messages across 51 chats carried the parent's id, and those accounted for
-	// every one of the 7 threads that appeared to span multiple workflows.
-	//
-	// The thread's own workflow row is the authority, so ask it. Best-effort:
-	// if no workflow row exists for this thread yet (the first message of a
-	// brand-new thread), the caller's value stands.
-	if workflowID != nil && *workflowID != "" && *workflowID != thread {
-		if wf, err := store.FindWorkflowByThread(ctx, r.ORM(), chatID, thread); err == nil && wf != nil && wf.ID != "" {
-			owning := wf.ID
-			workflowID = &owning
-		}
-	}
-
-	var savedMsg *Message
-	created := true
-	err := r.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		// The transaction is retried on a serialization conflict, and a retry
-		// starts over.
-		savedMsg, created = nil, true
-
-		// The thread's ordinal and the chat's seq come from
-		// message_order_counters, never from the highest number already
-		// written (store.AllocateMessageOrder). When an id already taken makes
-		// a once-save write nothing, the numbers it took are a gap.
-		ordinal, seq, err := store.AllocateMessageOrder(txCtx, r.ORM(), thread, chatID)
-		if err != nil {
-			return err
-		}
-
-		// Get the current context_sequence for the thread
-		// This ensures user messages are saved at the same context_sequence as other messages
-		// (important after compaction when context_sequence > 0)
-		contextSequence, err := r.getMaxContextSequenceInThread(txCtx, thread)
-		if err != nil {
-			return fmt.Errorf("failed to get context sequence: %w", err)
-		}
-
-		// Get or create context window for this thread at this sequence
-		contextWindowID := fmt.Sprintf("%s:%s:%d", chatID, thread, contextSequence)
-		cw, err := store.GetContextWindow(txCtx, r.ORM(), contextWindowID)
-		if err != nil || cw == nil {
-			// Create new context window
-			now := time.Now().UTC()
-			newCW := &ContextWindow{
-				ID:        contextWindowID,
-				ThreadID:  thread,
-				Sequence:  contextSequence,
-				CreatedAt: now,
-			}
-			if _, err := store.InsertContextWindow(txCtx, r.ORM(), newCW); err != nil {
-				return fmt.Errorf("failed to create context window: %w", err)
-			}
-		}
-
-		// Create the message
-		now := time.Now().UTC()
-		msgID := uuid.New().String()
-		if messageID != "" {
-			msgID = messageID
-		}
-		msg := &Message{
-			ID:              msgID,
-			ChatID:          chatID,
-			Ordinal:         ordinal,
-			Seq:             seq,
-			ThreadID:        thread,
-			ContextWindowID: contextWindowID,
-			Role:            reliantv1.MessageRole(role),
-			DisplayStyle:    int32DisplayStyleToProto(displayStyle),
-			WorkflowID:      workflowID,
-			CreatedAt:       now,
-			UpdatedAt:       now,
-		}
-		// A user-role message an agent sent through the human's send path
-		// (send_to_run) names its sender, so it is never shown as the human's.
-		origin, attributed := MessageOriginFrom(ctx)
-		attributed = attributed && reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER
-		if attributed {
-			kind := origin.Kind
-			msg.SenderThreadID = &origin.ThreadID
-			msg.SenderKind = &kind
-			if origin.Subject != "" {
-				msg.SenderSubject = &origin.Subject
-			}
-		}
-
-		if once {
-			// Under SERIALIZABLE a repeat whose twin committed after this
-			// snapshot does not get here: Postgres fails the insert with a
-			// serialization error and the retry above finds the row already
-			// visible. DO NOTHING covers the row that was visible from the
-			// start.
-			ok, err := r.CreateMessageOnce(txCtx, msg)
-			if err != nil {
-				return fmt.Errorf("failed to create message: %w", err)
-			}
-			if !ok {
-				created = false
-				return nil
-			}
-		} else if err := r.CreateMessage(txCtx, msg); err != nil {
-			return fmt.Errorf("failed to create message: %w", err)
-		}
-
-		position := 0
-
-		// Create text content block if there's content
-		if content != "" {
-			block := &MessageContentBlock{
-				ID:        uuid.New().String(),
-				MessageID: msgID,
-				Position:  position,
-				BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
-				Content:   &content,
-			}
-
-			if err := r.CreateContentBlock(txCtx, block); err != nil {
-				return fmt.Errorf("failed to create text content block: %w", err)
-			}
-			position++
-		}
-
-		// Create attachment content blocks for each attachment based on stored attachment type
-		type attachmentBlockDescriptor struct {
-			id        string
-			blockType reliantv1.ContentBlockType
-		}
-		attachmentBlocks := make([]attachmentBlockDescriptor, 0, len(attachmentIDs))
-		for _, attachmentID := range attachmentIDs {
-			att, err := store.GetAttachment(txCtx, r.ORM(), attachmentID)
-			if err != nil {
-				return fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
-			}
-
-			// Duplicate of the switch in threads/save_message.go
-			// (createContentBlocks) — the two must accept the same set of
-			// attachment types or first-message saves diverge from
-			// follow-up saves.
-			var blockType reliantv1.ContentBlockType
-			switch att.AttachmentType {
-			case "image":
-				blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE
-			case "file_reference":
-				blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE
-			case "document":
-				blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT
-			default:
-				return fmt.Errorf("invalid attachment type %q for attachment %s", att.AttachmentType, attachmentID)
-			}
-
-			attID := attachmentID // Capture for pointer
-			block := &MessageContentBlock{
-				ID:        uuid.New().String(),
-				MessageID: msgID,
-				Position:  position,
-				BlockType: blockType,
-				Content:   &attID,
-			}
-
-			if err := r.CreateContentBlock(txCtx, block); err != nil {
-				return fmt.Errorf("failed to create attachment content block: %w", err)
-			}
-			attachmentBlocks = append(attachmentBlocks, attachmentBlockDescriptor{id: attID, blockType: blockType})
-			position++
-		}
-
-		// Create chat_update for streaming to frontend
-		// Build content blocks array
-		contentBlocks := []map[string]interface{}{}
-		blockIndex := 0
-		if content != "" {
-			contentBlocks = append(contentBlocks, map[string]interface{}{
-				"id":      uuid.New().String(),
-				"type":    reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
-				"index":   blockIndex,
-				"content": content,
-			})
-			blockIndex++
-		}
-		attachmentBlockTypeByID := make(map[string]reliantv1.ContentBlockType, len(attachmentBlocks))
-		attachmentIDsForMetadata := make([]string, 0, len(attachmentBlocks))
-		for _, block := range attachmentBlocks {
-			contentBlocks = append(contentBlocks, map[string]interface{}{
-				"id":      uuid.New().String(),
-				"type":    block.blockType,
-				"index":   blockIndex,
-				"content": block.id,
-			})
-			attachmentIDsForMetadata = append(attachmentIDsForMetadata, block.id)
-			attachmentBlockTypeByID[block.id] = block.blockType
-			blockIndex++
-		}
-
-		// Fetch attachment metadata for attachment blocks
-		attachments := []map[string]interface{}{}
-		if len(attachmentIDsForMetadata) > 0 {
-			attachmentsData, err := store.GetAttachmentsByIDs(txCtx, r.ORM(), attachmentIDsForMetadata)
-			if err != nil {
-				return fmt.Errorf("failed to get attachment metadata: %w", err)
-			}
-			for _, att := range attachmentsData {
-				attachments = append(attachments, map[string]interface{}{
-					"id":        att.ID,
-					"filename":  att.Filename,
-					"size":      att.Size,
-					"mime_type": att.MimeType,
-					"url":       fmt.Sprintf("/api/attachments/%s", att.ID),
-				})
-			}
-		}
-
-		// Build update data matching the streaming service expectations
-		updateData := MessageUpdateData{
-			UpdateType: "message",
-			ID:         msgID,
-			Role:       role,
-			// seq is what the client sorts by; without it this message
-			// deserializes at seq 0 and jumps to the top of the transcript.
-			Seq:             seq,
-			Ordinal:         ordinal,
-			Thread:          thread,
-			ContextSequence: &contextSequence,
-			CreatedAt:       now.Format("2006-01-02T15:04:05.999999999Z07:00"),
-			UpdatedAt:       now.Format("2006-01-02T15:04:05.999999999Z07:00"),
-			ContentBlocks:   contentBlocks,
-			Attachments:     &attachments,
-			// A HIDDEN message is LLM-context only, and both filters that
-			// enforce that (ListMessages and the timeline) read display_style.
-			// Omitting it here delivers the message with displayStyle
-			// undefined, so it renders live and only disappears on reload.
-			DisplayStyle: displayStyle,
-		}
-		if attributed {
-			updateData.Sender = NewMessageSenderPayload(origin.ThreadID, r.senderTitle(txCtx, origin.ThreadID), origin.Kind, origin.Subject)
-		}
-
-		updateDataJSON, err := updateData.Marshal()
-		if err != nil {
-			return fmt.Errorf("failed to marshal chat_update data: %w", err)
-		}
-
-		if err := r.CreateChatUpdate(txCtx, chatID, UpdateTypeMessage, msgID, updateDataJSON); err != nil {
-			return fmt.Errorf("failed to create chat_update: %w", err)
-		}
-
-		savedMsg = msg
-		return nil
-	})
-
-	if err != nil {
-		return nil, false, err
-	}
-	return savedMsg, created, nil
 }
 
 func (r *Repo) GetMessage(ctx context.Context, id string) (*Message, error) {
@@ -824,13 +454,6 @@ func (r *Repo) DeleteMessage(ctx context.Context, messageID string) error {
 }
 
 // ==================== Approval Methods ====================
-
-// ListPendingApprovalsByChat retrieves all pending approvals for a chat.
-//
-// Deprecated: use store.ListPendingApprovalsByChat with r.ORM().
-func (r *Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*Approval, error) {
-	return store.ListPendingApprovalsByChat(ctx, r.ORM(), chatID)
-}
 
 // ErrDaemonOwnedByAnotherUser is returned when a daemon write names an id whose
 // row (or attachment) already belongs to a different user. Ownership is
@@ -1246,51 +869,13 @@ func (r *Repo) resolveThreadCompactionThreshold(ctx context.Context, thread stri
 
 // workflowStatusWrite is the transaction a workflow status write runs in when
 // its caller has none. READ COMMITTED is enough: each write is ONE UPDATE of
-// one row by id — a CAS keeps its expected status in the UPDATE's own WHERE,
-// which Postgres re-checks against the row it waited for — and the read that
-// follows only finds the chat to announce, after the commit. SERIALIZABLE
+// one row by id, and the read that follows only finds the chat to announce,
+// after the commit. SERIALIZABLE
 // added nothing to that and made every status write a party to predicate-lock
 // conflicts with whatever else was inserting workflows, so under load a run's
 // status writes (its launch's mark-active, its terminal status) failed with
 // SQLSTATE 40001. Called inside a caller's transaction, they join it.
 var workflowStatusWrite = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
-
-func (r *Repo) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus WorkflowStatus) (bool, error) {
-	var swapped bool
-	err := r.RunTx(ctx, workflowStatusWrite, func(txCtx context.Context) error {
-		ok, err := store.CompareAndSwapWorkflowStatus(txCtx, r.ORM(), id, newStatus, expectedStatus)
-		if err != nil {
-			return err
-		}
-		swapped = ok
-		if !ok {
-			return nil // CAS failed, nothing to emit
-		}
-		wf, err := store.LoadWorkflow(txCtx, r.ORM(), id)
-		if err != nil {
-			return err
-		}
-		if wf.ChatID == "" {
-			return nil
-		}
-		return r.emitChatActivityIfChanged(txCtx, wf.ChatID)
-	})
-	return swapped, err
-}
-
-// MarkWorkflowStartFailed records that a PENDING workflow's start attempt
-// failed (Workflow.StartFailedAt). No chat-activity emit: the row is still
-// PENDING, so whether the chat is busy has not changed.
-func (r *Repo) MarkWorkflowStartFailed(ctx context.Context, id string) (bool, error) {
-	return store.MarkWorkflowStartFailed(ctx, r.ORM(), id)
-}
-
-// ClaimWorkflowStart clears a PENDING workflow's failed-start stamp before a
-// retry of its start, reporting whether it is still PENDING (see
-// store.ClaimWorkflowStart).
-func (r *Repo) ClaimWorkflowStart(ctx context.Context, id string) (bool, error) {
-	return store.ClaimWorkflowStart(ctx, r.ORM(), id)
-}
 
 func (r *Repo) UpdateWorkflowStatus(ctx context.Context, id string, status WorkflowStatus) error {
 	return r.RunTx(ctx, workflowStatusWrite, func(txCtx context.Context) error {
@@ -1342,12 +927,6 @@ func (r *Repo) EnsureWorkflowRunning(ctx context.Context, workflowID, chatID str
 			"error", err,
 		)
 	}
-}
-
-// UpdateWorkflowName updates the workflow name. Only allowed when status is 'pending'.
-// Returns error if workflow doesn't exist or status is not pending.
-func (r *Repo) UpdateWorkflowName(ctx context.Context, id string, workflowName string) error {
-	return store.RenamePendingWorkflow(ctx, r.ORM(), id, workflowName)
 }
 
 // CascadeTerminalStatusToDescendants moves every running/paused descendant

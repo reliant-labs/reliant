@@ -12,12 +12,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 import Card from "@/components/forge-ui/card";
+import type { DataTableColumn } from "@/components/forge-ui/data_table";
 import Link from "@/components/forge-ui/link";
 import Status from "@/components/forge-ui/status";
 import Tag from "@/components/forge-ui/tag";
 import Modal from "@/components/forge-ui/modal";
 import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 import { cn } from "@/lib/utils";
+import type { ReleaseRecord } from "@/services/forge/releases";
 
 import { formatAgo } from "../Observability/format";
 import { shortVersion, type ChecksSummary, type EnvCell, type ReleaseEnv, type ReleaseRow, type TimelineEntry } from "./releaseModel";
@@ -133,6 +135,182 @@ export function ReleaseTags({ row }: { row: Pick<ReleaseRow, "scoped" | "rolledB
         </Tag>
       ))}
     </>
+  );
+}
+
+// ── The release list ────────────────────────────────────────────────────────
+
+/** Where a release runs now: a long-lived environment (`partial` after a scoped deploy), or a preview. */
+export interface LivePlace {
+  name: string;
+  partial?: boolean;
+  preview?: boolean;
+}
+
+/** A row of a release list, one app's or several apps' (ReleasesList, ReleasesBlendedPage). */
+export interface ReleaseListRow extends Record<string, unknown> {
+  key: string;
+  version: string;
+  release: ReleaseRecord;
+  /** The app model's row for it; null when it is older than the listed window or the model is loading. */
+  row: ReleaseRow | null;
+  /** Where it runs now, long-lived environments in the console's order, then previews. */
+  live: LivePlace[];
+}
+
+/** The places a model row runs now: its live and partly live environments, in `longEnvs`' order, then its previews. */
+export function livePlacesOf(row: ReleaseRow, longEnvs: readonly ReleaseEnv[]): LivePlace[] {
+  const places: LivePlace[] = [];
+  for (const env of longEnvs) {
+    const state = row.cells[env.name]?.state;
+    if (state === "live") places.push({ name: env.name });
+    else if (state === "partial") places.push({ name: env.name, partial: true });
+  }
+  for (const name of row.previewsLive) places.push({ name, preview: true });
+  return places;
+}
+
+/** "● prod ● staging": where a release runs now, each environment a live dot and its name; the scoped one in medium weight. */
+export function LiveIn({ places, env, testId }: { places: readonly LivePlace[]; env: string; testId?: string }) {
+  if (places.length === 0) {
+    return (
+      <span className="text-ink-muted" data-testid={testId}>
+        not live
+      </span>
+    );
+  }
+  const long = places.filter((place) => !place.preview);
+  const previews = places.filter((place) => place.preview);
+  return (
+    // A block flex line at the row's line height (as ONE_LINE): an inline-flex sits on the baseline, a pixel below its neighbours.
+    <span className="flex h-5 items-center gap-3 whitespace-nowrap text-ink" data-testid={testId}>
+      {long.map((place) => {
+        const title = place.partial ? `Live in ${place.name} for some components (scoped deploy)` : `Live in ${place.name}`;
+        return (
+          <span key={place.name} title={title} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", place.partial ? "border border-info" : "bg-info")} />
+            <span className={cn(place.name === env && "font-medium")}>{place.name}</span>
+            {place.partial && <span className="sr-only"> (some components)</span>}
+          </span>
+        );
+      })}
+      {previews.length > 0 && (
+        <span title={`Live in ${previews.map((place) => place.name).join(", ")}`} className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-info" />
+          <span className={cn(previews.some((place) => place.name === env) && "font-medium")}>
+            {previews.length === 1 ? previews[0]!.name : `${previews.length} previews`}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A cell holding a control taller than a line of text (an app tag, a tag, the
+ * row menu) keeps the line's height, the control centred on it, so every row
+ * is the table's one row height (--table-row-h) whatever it holds.
+ */
+const ONE_LINE = "flex h-5 items-center";
+
+/**
+ * The release list's columns, the same on one app's page and across apps:
+ * version, its app (only across several), the commit subject (the one
+ * flexible column, truncating), Tests, Checks, where it is live, author and
+ * age, then the row menu. One line per row, at the table's row height.
+ */
+export function releaseListColumns<T extends ReleaseListRow>({
+  env,
+  app,
+  tests,
+  menu,
+}: {
+  env: string;
+  /** The App column's cell; omitted with one app. */
+  app?: ((row: T) => ReactNode) | null;
+  /** The Tests column; null while it does not show. */
+  tests?: DataTableColumn<T> | null;
+  menu: (row: T) => ReactNode;
+}): DataTableColumn<T>[] {
+  return [
+    {
+      key: "version",
+      header: "Version",
+      render: (_, r) => (
+        <span className="font-medium tabular-nums" title={r.version}>
+          {shortVersion(r.version)}
+        </span>
+      ),
+    },
+    ...(app ? [{ key: "app", header: "App", interactive: true, render: (_: unknown, r: T) => <span className={ONE_LINE}>{app(r)}</span> } satisfies DataTableColumn<T>] : []),
+    {
+      key: "subject",
+      header: "Commit",
+      stackTitle: true,
+      className: "w-full max-w-0",
+      render: (_, r) => (
+        <span className={cn(ONE_LINE, "min-w-0 gap-2")}>
+          <span className="min-w-0 truncate" title={r.release.subject || undefined}>
+            {r.release.subject || <span className="text-ink-muted">No commit subject recorded</span>}
+          </span>
+          {r.row && <ReleaseTags row={r.row} />}
+        </span>
+      ),
+    },
+    ...(tests ? [tests] : []),
+    { key: "checks", header: "Checks", render: (_, r) => (r.row ? <ChecksMark checks={r.row.checks} /> : <span className="text-ink-muted">—</span>) },
+    { key: "live", header: "Live in", render: (_, r) => <LiveIn places={r.live} env={env} testId={`release-live-${r.key}`} /> },
+    {
+      key: "author",
+      header: "Author",
+      render: (_, r) =>
+        r.release.author ? (
+          <span className="block max-w-36 truncate" title={r.release.author}>
+            {r.release.author}
+          </span>
+        ) : (
+          <span className="text-ink-muted">unknown</span>
+        ),
+    },
+    { key: "age", header: "Age", render: (_, r) => <Ago at={r.release.createdAt} className="text-ink-muted" /> },
+    { key: "actions", header: "Actions", srHeader: true, interactive: true, width: "2.5rem", className: "px-2", render: (_, r) => <span className={ONE_LINE}>{menu(r)}</span> },
+  ];
+}
+
+/**
+ * Which releases the list shows: the ones that ran in the scoped
+ * environment, or all of them. A segmented control whose selected segment
+ * is an ink wash (a selection, not an action).
+ */
+export function RanInToggle({ env, every, onChange, testId }: { env: string; every: boolean; onChange: (every: boolean) => void; testId?: string }) {
+  const segment = (on: boolean) =>
+    cn(
+      "inline-flex h-6 items-center whitespace-nowrap rounded px-2.5 text-meta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      on ? "bg-ink/10 font-medium text-ink" : "text-ink-muted hover:bg-ink/5 hover:text-ink"
+    );
+  return (
+    <div role="group" aria-label="Which releases" className="inline-flex h-8 items-center gap-0.5 rounded-md border border-border bg-surface p-0.5" data-testid={testId}>
+      <button
+        type="button"
+        aria-pressed={!every}
+        onClick={() => onChange(false)}
+        className={segment(!every)}
+        title={`Show only the releases that ran in ${env}`}
+        data-testid={testId ? `${testId}-ran` : undefined}
+      >
+        Ran in {env}
+      </button>
+      <button
+        type="button"
+        aria-pressed={every}
+        onClick={() => onChange(true)}
+        className={segment(every)}
+        title="Show every release"
+        data-testid={testId ? `${testId}-every` : undefined}
+      >
+        All releases
+      </button>
+    </div>
   );
 }
 

@@ -116,7 +116,7 @@ import { useObsQuota } from "@/services/controlPlane/observability/ObsQuotaConte
 import type { ListActivityResponse } from "@/gen/controlplane/services/activity/v1/activity_pb";
 import { activityServiceKeys, useListActivityInfinite } from "@/hooks/controlplane/activity-service-hooks_gen";
 import { deliveryInsightsServiceKeys, useGetDoraMetrics, useListReleases } from "@/hooks/controlplane/delivery-insights-service-hooks_gen";
-import { activityRequest, toActivityList, type ActivityList } from "@/services/controlPlane/observability/activityApi";
+import { activityRequest, toActivityList, type ActivityFilters, type ActivityList } from "@/services/controlPlane/observability/activityApi";
 import type { DeliveryScope, ReleaseHealth } from "@/services/controlPlane/observability/deliveryTypes";
 import { alertingRetry, FilterUnsupportedError, issuesRetry, obsRetry, obsRetryDelay, releaseHealthRetry } from "@/services/controlPlane/observability/errors";
 import type {
@@ -1556,9 +1556,13 @@ export const ACTIVITY_PAGE_SIZE = 50;
 
 const activityPages = (data: InfiniteData<ListActivityResponse, string>): InfiniteData<ActivityList, string> => ({ ...data, pages: data.pages.map(toActivityList) });
 
-/** The scope's activity, newest first; narrowed to one object for its History. */
-export function useActivity(scope: DeliveryScope | null, target: { kind?: string; id?: string } = {}, options: { enabled?: boolean } = {}) {
-  return useListActivityInfinite(activityRequest({ ...(scope ?? NO_DELIVERY_SCOPE), targetKind: target.kind, targetId: target.id, pageSize: ACTIVITY_PAGE_SIZE }), {
+/**
+ * The scope's activity, newest first, narrowed by `filters`: one object for
+ * its History, the Activity page's filter bar for the audit log. Every page,
+ * the next ones included, is read with the same filters.
+ */
+export function useActivity(scope: DeliveryScope | null, filters: ActivityFilters = {}, options: { enabled?: boolean } = {}) {
+  return useListActivityInfinite(activityRequest({ ...(scope ?? NO_DELIVERY_SCOPE), ...filters, pageSize: ACTIVITY_PAGE_SIZE }), {
     select: activityPages,
     enabled: !!scope && (options.enabled ?? true),
     staleTime: 30_000,

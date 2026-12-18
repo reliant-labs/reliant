@@ -149,7 +149,7 @@ describe("ActivityService's feed on its generated infinite hook", () => {
     const { activity, client, wrapper } = setup(conflict);
     const { result } = renderHook(() => ({
       feed: useActivity(SCOPE),
-      history: useActivity(SCOPE, { kind: "issue", id: "iss-1" }),
+      history: useActivity(SCOPE, { targetKind: "issue", targetId: "iss-1" }),
       status: useUpdateIssueStatus(),
       assign: useAssignIssue(),
     }), { wrapper });
@@ -180,7 +180,7 @@ describe("ActivityService's feed on its generated infinite hook", () => {
 
   it("pages by token on the scope and target it names, mapped in select, and the activity root re-reads it", async () => {
     const { activity, client, wrapper } = setup();
-    const feed = renderHook(() => useActivity(SCOPE, { kind: "issue", id: "iss-1" }), { wrapper });
+    const feed = renderHook(() => useActivity(SCOPE, { targetKind: "issue", targetId: "iss-1" }), { wrapper });
     await waitFor(() => expect(feed.result.current.isSuccess).toBe(true));
     expect(feed.result.current.data?.pages[0]).toEqual({
       events: [expect.objectContaining({ id: "e1", verb: "promote", actor: { id: "u1", name: "Maya", kind: "user" }, target: { kind: "release", id: "v1.2.0", label: "v1.2.0" }, env: null })],
@@ -197,6 +197,20 @@ describe("ActivityService's feed on its generated infinite hook", () => {
     await client.invalidateQueries({ queryKey: activityKeys.root() });
     await waitFor(() => expect(activity.length).toBeGreaterThan(2));
     expect(appCalls).toEqual([]);
+  });
+
+  it("asks every page with the audit log's filters: actor, kind, verb, via and the window", async () => {
+    const { activity, wrapper } = setup();
+    const filters = { actorId: "u1", actorKind: "user", verb: "promote", targetKind: "release", via: "cli", window: { lastMs: 7 * 86_400_000 } } as const;
+    const feed = renderHook(() => useActivity(SCOPE, filters), { wrapper });
+    // Read data before paging: the result re-renders only on the fields it has been read for.
+    await waitFor(() => expect(feed.result.current.data?.pages).toHaveLength(1));
+    await feed.result.current.fetchNextPage();
+    await waitFor(() => expect(feed.result.current.data?.pages).toHaveLength(2));
+    expect(activity.map((r) => [r.pageToken, r.actorId, r.actorKind, r.verb, r.targetKind, r.via, r.scope?.timeRange?.relative?.last?.seconds])).toEqual([
+      ["", "u1", ActivityActorKind.USER, "promote", "release", "cli", BigInt(7 * 86_400)],
+      ["p2", "u1", ActivityActorKind.USER, "promote", "release", "cli", BigInt(7 * 86_400)],
+    ]);
   });
 });
 

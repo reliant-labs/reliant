@@ -4,6 +4,7 @@ package memory
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -132,6 +133,36 @@ func (d Date) String() string { return d.Time().Format(time.DateOnly) }
 // Weekday is d's day of the week.
 func (d Date) Weekday() time.Weekday { return d.Time().Weekday() }
 
+// MarshalJSON writes d as "YYYY-MM-DD" ("" for the zero Date).
+func (d Date) MarshalJSON() ([]byte, error) {
+	if d.IsZero() {
+		return []byte(`""`), nil
+	}
+	return []byte(`"` + d.String() + `"`), nil
+}
+
+// UnmarshalJSON reads "YYYY-MM-DD"; "" and null are the zero Date.
+func (d *Date) UnmarshalJSON(b []byte) error {
+	var s string
+	if string(b) == "null" {
+		*d = Date{}
+		return nil
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	if s == "" {
+		*d = Date{}
+		return nil
+	}
+	v, err := ParseDate(s)
+	if err != nil {
+		return fmt.Errorf("a date is YYYY-MM-DD: %w", err)
+	}
+	*d = v
+	return nil
+}
+
 // AddDays is d moved n days.
 func (d Date) AddDays(n int) Date { return DateOf(d.Time().AddDate(0, 0, n)) }
 
@@ -239,23 +270,23 @@ type ReviewRequest struct {
 
 // ReviewSet is the review: whether it is due and its capped, ordered items.
 type ReviewSet struct {
-	Due        bool
-	SkipReason string
+	Due        bool   `json:"due"`
+	SkipReason string `json:"skip_reason,omitempty"`
 	// PausedSince is set when a pause was overridden by the 30-day cap.
-	PausedSince *Date
-	Items       []ReviewItem
-	Totals      map[ReviewKind]int
+	PausedSince *Date              `json:"paused_since,omitempty"`
+	Items       []ReviewItem       `json:"items"`
+	Totals      map[ReviewKind]int `json:"totals"`
 }
 
 // ReviewItem is one thing for the person to decide.
 type ReviewItem struct {
 	// Key is stable, "memrev:<kind>:<memory or flag id>": the brief's item_key.
-	Key  string
-	Kind ReviewKind
+	Key  string     `json:"key"`
+	Kind ReviewKind `json:"kind"`
 	// Facts is one fact, or two (A then B) for a conflict or duplicate.
-	Facts   []*Memory
-	Detail  string
-	Actions []ReviewAction
+	Facts   []*Memory      `json:"facts"`
+	Detail  string         `json:"detail"`
+	Actions []ReviewAction `json:"actions"`
 }
 
 // ResolveReviewRequest applies one decision to one review item.

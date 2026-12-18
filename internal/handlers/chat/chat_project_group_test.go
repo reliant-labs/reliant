@@ -187,7 +187,7 @@ func TestStartChatOnGroupNeverWorksInASharedProject(t *testing.T) {
 	f := viewertest.New(t, repo)
 	o := repo.ORM()
 	svc := &Service{deps: Deps{
-		Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
+		Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo),
 		ProjectGroups: store.NewProjectGroupExtStore(o),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
 	}}

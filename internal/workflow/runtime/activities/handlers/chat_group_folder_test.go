@@ -135,7 +135,7 @@ func TestGroupFolder_AdvertisedFolderCannotSilentlyFallBack(t *testing.T) {
 	ctx := context.Background()
 	projects := []chatProject{{project: &db.Project{ID: f.project, Name: "Test Project"}, primary: true, value: "Test Project"}, {project: f.api, value: "api"}}
 	checkouts := []callCheckout{{main: projectcheckout.Target{Path: f.primaryDir}}, {main: projectcheckout.Target{Path: f.apiDir}}}
-	chat, err := f.h.Repo().GetChat(ctx, f.chat)
+	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	folder := ensureGroupFolder(ctx, router, chat, "u", &toolexec.DaemonSelector{ID: "cloud-box"}, projects, checkouts)
 	require.NotNil(t, folder, "turn ensure succeeded")

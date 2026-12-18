@@ -1,0 +1,6 @@
+type: array
+maxItems: 50
+items: { type: string, minLength: 1, maxLength: 256 }
+title: Services
+description: Only these services (their service.name). Omit for every service.
+examples: [["api"]]

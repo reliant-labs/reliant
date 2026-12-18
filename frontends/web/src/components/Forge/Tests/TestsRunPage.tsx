@@ -187,7 +187,21 @@ function RunFacts({ run, hrefs, now, packageCount }: { run: TestRun; hrefs: Test
           )}
         </Fact>
         <Fact label="Ran">{at === null ? "—" : <span title={formatWhen(at, now)}>{formatAgo(at, now)}</span>}</Fact>
-        <Fact label="Duration">{took === null ? "—" : formatDuration(took)}</Fact>
+        <Fact label="Duration">
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            <span>{took === null ? "—" : formatDuration(took)}</span>
+            {run.gitCommit && (
+              <Link
+                href={hrefs.runs({ commit: run.gitCommit })}
+                className={cn(linkClass, "text-meta text-ink-muted")}
+                title={`Every lane of ${shortSha(run.gitCommit)} on a timeline: which ran side by side, which waited`}
+                data-testid="tests-run-timeline"
+              >
+                Commit timeline
+              </Link>
+            )}
+          </span>
+        </Fact>
         <Fact label="Coverage">{run.coveragePercent === null ? <span className="text-ink-muted">none recorded</span> : formatPercent(run.coveragePercent)}</Fact>
         <Fact label="Exit code">
           <span className="font-mono text-code">{run.exitCode}</span>

@@ -89,6 +89,10 @@ func (r *messageEventRepo) CreateTriggerEvent(_ context.Context, event *core.Tri
 	r.event = event
 	return true, nil
 }
+func (r *messageEventRepo) AdmitTriggerEvent(ctx context.Context, event *core.TriggerEvent, _ core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	created, err := r.CreateTriggerEvent(ctx, event)
+	return event, created, err
+}
 func (r *messageEventRepo) GetTriggerEventByDedupe(_ context.Context, kind core.TriggerEventKind, key string) (*core.TriggerEvent, error) {
 	if r.event == nil || r.event.Kind != kind || r.event.DedupeKey != key {
 		return nil, core.ErrTriggerEventNotFound

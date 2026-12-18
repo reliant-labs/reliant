@@ -120,7 +120,10 @@ func (s *Service) Get(ctx context.Context, userID, ref string) (*Entry, bool, er
 //     integration still declares (a connection needing re-auth is not usable:
 //     a run would fail on it); and
 //   - an integration with a delegated method whose broker this deployment
-//     serves, which needs no connection row at all.
+//     serves, which needs no connection row at all; and
+//   - by ref ("reliant_cloud/issue.list@1"), each action a scoped delegated
+//     method serves (manifest.DelegatedServes): the rest of its integration
+//     still needs a connection.
 //
 // It is one indexed query per search (connections_user), and the catalog
 // lookups are in memory.
@@ -129,9 +132,22 @@ func (s *Service) Usable(ctx context.Context, userID string) (map[string]bool, e
 	if s.delegated != nil {
 		for id, in := range s.index.integrations {
 			for _, a := range in.connection.GetAuth() {
-				if d := a.GetDelegated(); d != nil {
-					if ok, _ := s.delegated(d.GetBroker()); ok {
-						usable[id] = true
+				d := a.GetDelegated()
+				if d == nil {
+					continue
+				}
+				if ok, _ := s.delegated(d.GetBroker()); !ok {
+					continue
+				}
+				if !manifest.ScopedDelegated(a) {
+					usable[id] = true
+					continue
+				}
+				// A scoped authority makes usable only the actions it serves,
+				// keyed by their ref (Entry.Connected).
+				for _, e := range s.index.byRef {
+					if e.Kind == KindAction && e.IntegrationID() == id && manifest.DelegatedServes(a, e.Action.GetRequiredScopes()) {
+						usable[e.Ref] = true
 					}
 				}
 			}

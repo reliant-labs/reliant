@@ -38,12 +38,9 @@ var userScopedReads = map[string]string{
 	// (rowreads.Drafts serves them to the store roles), whose
 	// TestReads_AreScopedThroughAuthz pins their org scope.
 
-	// Deprecated chat read forwarders retain the store's owner scope; callers
-	// must decide each row's org visibility before showing or acting on it.
-	"GetChatWithUserCheck":     readCallersFilter,
-	"ListArchivedChats":        readCallersFilter,
-	"ListChats":                readCallersFilter,
-	"SearchChats":              readCallersFilter,
+	// GetChatWithUserCheck, ListArchivedChats, ListChats and SearchChats left
+	// the facade for store.ChatsWithActivityExtStore (chataccess serves the
+	// owner check): their callers still decide each row through authz.
 	"ListMainWorktreesForUser": readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).

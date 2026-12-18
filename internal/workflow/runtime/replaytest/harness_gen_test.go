@@ -52,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
@@ -370,7 +371,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		Logger:            slog.Default(),
 		Config:            &typedconfig.Config{},
 		Repo:              catalogpin.WithRepo(s.Repo, pins),
-		Writer:            s.Repo,
+		Writer:            messagewrite.Over(s.Repo),
 		TriggerReads:      store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:             chataccess.NewFromORM(s.Repo.ORM()),
 		Projects:          projectaccess.NewFromORM(s.Repo.ORM()),
@@ -399,7 +400,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    s.Repo,
+		Writer:    messagewrite.Over(s.Repo),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
 		Repo:      rowreads.WithRepo(s.Repo),
