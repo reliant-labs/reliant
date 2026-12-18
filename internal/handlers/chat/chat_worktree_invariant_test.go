@@ -40,7 +40,7 @@ func newInvariantTestProject(t *testing.T, ctx context.Context, repo *db.Repo, w
 
 	now := time.Now().UTC()
 	projectID := "wt-invariant-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Worktree Invariant Project",

@@ -87,7 +87,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-terminate-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Terminate Test Project",
@@ -100,7 +100,7 @@ func TestTerminateChat_DrainsTheWholeSubtree(t *testing.T) {
 
 	chatID := uuid.NewString()
 	rootID := chatID
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Terminate me",

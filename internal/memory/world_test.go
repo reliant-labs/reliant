@@ -16,10 +16,25 @@ import (
 )
 
 // orgs is control-plane's membership, in memory: org → person → role
-// ("owner", "admin" or "member").
+// ("owner", "admin" or "member"), and person → default org.
 type orgs struct {
-	mu    sync.Mutex
-	roles map[string]map[string]string
+	mu       sync.Mutex
+	roles    map[string]map[string]string
+	defaults map[string]string
+}
+
+func (o *orgs) setDefault(user, org string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.defaults[user] = org
+}
+
+// DefaultOrg implements authz's default-org lookup. It answers whatever was
+// set, member or not, as a stale answer might.
+func (o *orgs) DefaultOrg(_ context.Context, user string) (string, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.defaults[user], nil
 }
 
 func (o *orgs) set(org, user, role string) {
@@ -70,7 +85,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	env := storetest.New(t)
-	o := &orgs{roles: map[string]map[string]string{}}
+	o := &orgs{roles: map[string]map[string]string{}, defaults: map[string]string{}}
 	c := &clock{t: time.Now()}
 	w := &world{t: t, env: env, orgs: o, clock: c}
 	svc, err := memory.New(memory.Deps{DB: env.ORM, Now: c.now, NewID: w.id})

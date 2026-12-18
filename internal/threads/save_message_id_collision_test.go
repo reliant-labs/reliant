@@ -7,6 +7,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // An interrupted turn is persisted twice under one pre-allocated message id:
@@ -73,7 +74,7 @@ func TestSaveMessage_FixedID_SecondWriterDifferentActivityID(t *testing.T) {
 	}
 
 	// One turn, one row.
-	msgs, err := h.repo.ListMessages(ctx, h.chatID, db.MessageListOptions{Thread: &thread.ID})
+	msgs, err := rowreads.Of(h.repo).ListMessages(ctx, h.chatID, db.MessageListOptions{Thread: &thread.ID})
 	if err != nil {
 		t.Fatalf("failed to list messages: %v", err)
 	}

@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/db
+test: TestQueriesUnderASpanAreTraced
+issue: https://github.com/reliant-labs/reliant/issues/4804
+reason: failed, then passed on the same tree
+signature: d66a92f299089121
+quarantined_at: 2026-12-18T13:05:10Z
+expires_at: 2026-12-20T13:05:10Z
+commit: 20ebf5fb02d2049387ebae3a5ff2ebd27b33cfd7
+run: tests-run-14413

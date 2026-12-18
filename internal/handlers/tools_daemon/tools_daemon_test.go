@@ -561,7 +561,7 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 		UserID: "test-user",
 	}))
 
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "test",
@@ -641,7 +641,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 		UserID: userID,
 	}))
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "pr5-smoke",
@@ -653,7 +653,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "pr5 smoke",
 		ProjectID:  projectID,
@@ -791,7 +791,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			UserID: userID,
 		}))
 
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         projectID,
 			UserID:     userID,
 			Name:       "test-fs",

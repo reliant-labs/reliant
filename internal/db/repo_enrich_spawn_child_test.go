@@ -42,15 +42,15 @@ func TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID(t *testing.T) {
 	childThreadID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "spawn live", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &threadID,
 		Origin: core.ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -123,11 +123,11 @@ func TestEnrichMessageUpdate_NonSpawnToolCallHasNoChildWorkflowID(t *testing.T) 
 	messageID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "plain tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)

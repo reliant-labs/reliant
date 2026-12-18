@@ -62,12 +62,12 @@ func seedRunningChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	projectID := "test-project-ghost-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Ghost", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "running", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now,
 	}))

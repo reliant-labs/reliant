@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -85,7 +86,7 @@ func seedScenarioDraft(t *testing.T, repo *db.Repo, definition string) (*db.Work
 	now := time.Now()
 	chatID := uuid.New().String()
 	workflowName := "test-workflow"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "Test Chat", ProjectID: "test-project", UserID: "test-user",
 		WorkflowName: &workflowName, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -55,7 +55,7 @@ import { ArrowRight, Boxes, CircleCheck, RotateCcw } from "lucide-react";
 import { FilterBar, FilterChip, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
 import Link from "@/components/forge-ui/link";
 import { DOCS, GettingStarted } from "@/components/Forge/GettingStarted";
-import PageHeader from "@/components/forge-ui/page_header";
+import { ConsolePageHeader } from "../Console/severalSectionContext";
 import Status from "@/components/forge-ui/status";
 import { useAlerts, useObservabilityOrg, useServiceOverview, useWorkloads } from "@/hooks/observability-queries";
 import { useProjectReleases } from "@/hooks/release-queries";
@@ -325,13 +325,14 @@ export function OverviewHome({
       <RangeCapNote range={range} read="overview" subject="Requests and errors are" testId="overview-range-cap" />
     </span>
   );
-  // One compact row: the title, its counts inline, the window on the right.
+  // The console page header: the title, its counts and status inline, the window on the right; under
+  // it one sentence, the led summary once it is known and the page's subtitle until then.
   const header = (
     <>
-    <PageHeader
+    <ConsolePageHeader
       density="compact"
       title="Overview"
-      subtitle={overviewSubtitle ?? undefined}
+      subtitle={ledSummary ? undefined : (overviewSubtitle ?? undefined)}
       meta={
         unread ? undefined : empty ? (
           <span data-testid="overview-counts">Not deployed</span>
@@ -342,15 +343,15 @@ export function OverviewHome({
             <span data-testid="overview-counts">
               {services.length} {services.length === 1 ? "service" : "services"} and {jobs.length} {jobs.length === 1 ? "job" : "jobs"} in {where}
             </span>
-            {unhealthy > 0 && <Status tone="warning" label={`${unhealthy} need${unhealthy === 1 ? "s" : ""} attention`} />}
             {listed.data && <ObsAsOf updatedAt={listed.dataUpdatedAt} />}
           </>
         )
       }
+      attention={unread || empty || loading ? undefined : unhealthy}
       controls={empty ? undefined : rangeControl}
+      below={ledSummary && <SummaryLine tone={ledSummary.tone}>{ledSummary.text}</SummaryLine>}
       className="mb-0"
     />
-    {ledSummary && <SummaryLine tone={ledSummary.tone}>{ledSummary.text}</SummaryLine>}
     {extras.intro?.("overview")}
     </>
   );

@@ -344,7 +344,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	ctx := auth.WithCredential(context.WithValue(context.Background(), auth.UserIDContextKey, userID), auth.CredentialSession)
 
 	now := time.Now().UTC()
-	require.NoError(t, s.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(s.Repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "e2e-" + t.Name(),
 		Path:       projectPath,
@@ -360,7 +360,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// for this machine.
 	machineID := "e2e-machine-" + shortID()
 	require.NoError(t, rowreads.Of(s.Repo).UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
-	require.NoError(t, s.Repo.UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
+	require.NoError(t, rowreads.Of(s.Repo).UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
 	require.NoError(t, rowreads.Of(s.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       "main",
@@ -502,7 +502,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	approvalSvc, err := approval.New(approval.Deps{
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
-		Repo:           s.Repo,
+		Repo:           rowreads.WithRepo(s.Repo),
 		Approvals:      store.NewApprovalExtStore(s.Repo.ORM()),
 		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
@@ -934,11 +934,11 @@ type MessageWithBlocks struct {
 
 func (h *Harness) Messages(chatID, thread string) []MessageWithBlocks {
 	h.T.Helper()
-	msgs, err := h.Stack.Repo.ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
+	msgs, err := rowreads.Of(h.Stack.Repo).ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(h.T, err, "list messages")
 	out := make([]MessageWithBlocks, 0, len(msgs))
 	for _, m := range msgs {
-		blocks, err := h.Stack.Repo.ListContentBlocks(h.Ctx, m.ID)
+		blocks, err := rowreads.Of(h.Stack.Repo).ListContentBlocks(h.Ctx, m.ID)
 		require.NoError(h.T, err, "list content blocks for %s", m.ID)
 		out = append(out, MessageWithBlocks{Message: m, Blocks: blocks})
 	}

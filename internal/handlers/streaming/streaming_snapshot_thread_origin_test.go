@@ -46,14 +46,14 @@ func TestChatSnapshot_ThreadUpdateCarriesOriginFromThreadsTable(t *testing.T) {
 	mainThreadID := chatID
 	spawnThreadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "spawns", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	spawnTitle := "Fix blank pause screen"
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Title: &spawnTitle, Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -115,20 +115,20 @@ func TestChatSnapshot_ThreadUpdateUsesThreadsTableLifecycle(t *testing.T) {
 	spawnWorkflowID := uuid.New().String()
 	threadTitle := "Durable spawn title"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "completed spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: spawnThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		WorkflowID: &spawnWorkflowID, Title: &threadTitle,
 		Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
 	require.NoError(t, err)
 	completedAt := now.Add(time.Minute)
-	_, err = repo.UpdateThreadStatus(ctx, spawnThreadID, db.ThreadStatusCompleted, &completedAt)
+	_, err = rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, spawnThreadID, db.ThreadStatusCompleted, &completedAt)
 	require.NoError(t, err)
 
 	stale, err := json.Marshal(map[string]any{
@@ -177,13 +177,13 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredOrigin(t *testing.T) {
 	mainThreadID := chatID
 	threadID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "forks", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Origin: db.ThreadOriginNode, CreatedAt: now,
 	})

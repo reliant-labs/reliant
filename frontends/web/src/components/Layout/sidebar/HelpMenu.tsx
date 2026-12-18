@@ -3,8 +3,10 @@
 /**
  * The nav footer's Help row, beside Settings: a small menu of the ways to
  * learn the app. Take a tour opens the journey picker (`?tour=pick:menu`,
- * Onboarding/JOURNEYS.md); Docs opens docs.reliantlabs.io; Keyboard shortcuts
- * opens Settings › Keyboard shortcuts. While the Setup Guide is dismissed and
+ * Onboarding/JOURNEYS.md); Docs opens docs.reliantlabs.io; System status opens
+ * the managed service's status page (only where there is one:
+ * services/controlPlane/systemStatus.ts); Keyboard shortcuts opens
+ * Settings › Keyboard shortcuts. While the Setup Guide is dismissed and
  * still has work left, "Show setup guide" brings it back into the footer.
  *
  * Before it, the picker's only entries were the command palette, Settings ›
@@ -12,13 +14,14 @@
  * nothing in the shell's own chrome.
  */
 
-import { BookOpen, CircleHelp, Compass, Keyboard, ListChecks } from "lucide-react";
+import { Activity, BookOpen, CircleHelp, Compass, Keyboard, ListChecks } from "lucide-react";
 
 import DropdownMenu, { type MenuGroup } from "@/components/forge-ui/dropdown_menu";
 import { useSetupGuideRevivable } from "@/components/Onboarding/OnboardingChecklist";
 import { DOCS_ORIGIN } from "@/lib/learnLinks";
 import { settingsPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
+import { openStatusPage, systemStatusLinks } from "@/services/controlPlane/systemStatus";
 import { useOnboardingChecklistStore } from "@/store/onboardingChecklistStore";
 
 import { externalMark } from "./navConfig/items";
@@ -33,6 +36,7 @@ export function HelpMenu({
   onOpenTours?: () => void;
 }) {
   const revivable = useSetupGuideRevivable();
+  const statusPageUrl = systemStatusLinks()?.pageUrl;
 
   const groups: MenuGroup[] = [
     {
@@ -45,6 +49,17 @@ export function HelpMenu({
           onClick: () => void window.open(`${DOCS_ORIGIN}/`, "_blank", "noopener,noreferrer"),
           testId: "help-menu-docs",
         },
+        ...(statusPageUrl
+          ? [
+              {
+                label: "System status",
+                icon: <Activity className="size-4" />,
+                hint: externalMark,
+                onClick: () => openStatusPage(statusPageUrl),
+                testId: "help-menu-status",
+              },
+            ]
+          : []),
         {
           label: "Keyboard shortcuts",
           icon: <Keyboard className="size-4" />,

@@ -65,12 +65,13 @@ func withChatProjectParam(available []tools.Tool, projects []chatProject, scope 
 	}
 	out := make([]tools.Tool, len(available))
 	for i, t := range available {
+		// spawn's `worktree` may be any of the chat's projects'
+		// (resolveChatProjectsThreadWorktree), and the worktree tool takes
+		// `project` to make one there.
 		if scope == notGroupChat {
-			out[i] = tools.WithProjectParam(t, values, values[0])
+			out[i] = tools.WithSpawnProjectParam(tools.WithProjectParam(t, values, homeValue(projects)), values, false)
 		} else {
-			// spawn's `worktree` may be any of the group's projects'
-			// (resolveGroupThreadWorktree).
-			out[i] = tools.WithSpawnProjectParam(tools.WithGroupProjectParam(t, group), values)
+			out[i] = tools.WithSpawnProjectParam(tools.WithGroupProjectParam(t, group), values, true)
 		}
 	}
 	return out
@@ -141,9 +142,21 @@ func (a *CallLLMActivity) chatProjectsNote(ctx context.Context, projects []chatP
 		fmt.Fprintf(&b, "The projects (by the `%s` value that names each):", tools.ProjectParam)
 
 	default:
-		fmt.Fprintf(&b, "This chat works across several projects. File, search and shell tools take a `%s` parameter that picks the project a call runs in; omit it for the primary project, which your working directory above belongs to. "+
-			"A call to another project runs in that project's main checkout, and `repo` then names a repo inside that project. ",
-			tools.ProjectParam)
+		if home := homeValue(projects); scope == notGroupChat && !projects[0].home {
+			// A thread spawned into a worktree of an attached project.
+			fmt.Fprintf(&b, "This chat works across several projects, and your working directory above is a workspace of the project %s, where you were sent to work. "+
+				"File, search and shell tools take a `%s` parameter that picks the project a call runs in; omit it for %s, whose calls run in this workspace. "+
+				"A call to another project runs in that project's main checkout, and `repo` then names a repo inside that project. ",
+				home, tools.ProjectParam, home)
+		} else {
+			fmt.Fprintf(&b, "This chat works across several projects. File, search and shell tools take a `%s` parameter that picks the project a call runs in; omit it for the primary project, which your working directory above belongs to. "+
+				"A call to another project runs in that project's main checkout, and `repo` then names a repo inside that project. ",
+				tools.ProjectParam)
+		}
+		if scope == notGroupChat && canWorktree {
+			fmt.Fprintf(&b, "To work on a branch of another project, create a worktree of it with the worktree tool (action create, with `%s`) and spawn a sub-agent in it with spawn(worktree=<name>, %s=<project>). ",
+				tools.ProjectParam, tools.ProjectParam)
+		}
 		if scope == groupInPrimary {
 			b.WriteString(groupProjectRequired + " " + groupBranchesNote(onBranches, canWorktree))
 		}

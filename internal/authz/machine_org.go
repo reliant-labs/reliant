@@ -120,6 +120,18 @@ func MachineOrg(machine *core.Daemon) string {
 	return *machine.OrgID
 }
 
+// DefaultOrg is userID's default org by ctx's membership (the org a request
+// naming none acts in): "" in a deployment with none, ErrDefaultOrgUnavailable
+// when it cannot be read, and ErrDenied for an end-user session. It names a
+// candidate, never a grant: a caller admitting anything by it still asks
+// OrgMemberDenial.
+func DefaultOrg(ctx context.Context, userID string) (string, error) {
+	if endUserBound(ctx) {
+		return "", ErrDenied
+	}
+	return defaultOrg(ctx, userID)
+}
+
 // defaultOrg is userID's default org, "" in a deployment with none. A
 // process that wired no membership at all (every server process wires one:
 // app.NewOrgResolver) is read as one with no orgs, and logged at ERROR as

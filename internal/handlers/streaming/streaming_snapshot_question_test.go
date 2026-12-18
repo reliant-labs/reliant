@@ -46,7 +46,7 @@ func seedQuestionChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC()
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "question flash", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 		WorkflowID: &chatID,

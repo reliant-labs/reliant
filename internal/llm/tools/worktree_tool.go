@@ -201,6 +201,11 @@ WORKING IN A WORKTREE:
 - Or use the absolute paths from the result with commands that take a path (cd <path> && ...).
 - Commit and push from inside the worktree; each repository's checkout is on its own branch.
 
+WHICH PROJECT AND REPOSITORIES:
+- A worktree is always of one of this chat's projects, with a checkout of every repository of that project (a multi-repo project's nested repositories included).
+- In a chat with several projects (the system prompt lists them), pass project=<project> to create, list, get or delete that project's worktrees, and pass the same project to spawn: spawn(worktree=<name>, project=<project>) runs the sub-agent in that project's worktree.
+- A repository outside this chat's projects (a directory beside the project root, say) cannot get a worktree here. Ask the user to attach its project to this chat in the Reliant UI (or to start the chat on a project group that holds it), then use project=<it>.
+
 FILE COPYING:
 - copy_files: exact paths relative to the project root, for gitignored files a fresh checkout lacks (the new worktree mirrors the project's layout)
 - Nothing is searched for: ".env" copies only the root .env; name "frontend/.env" to copy that one

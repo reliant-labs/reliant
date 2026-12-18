@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,20 +28,20 @@ func TestProjectDaemonsDropOrphans(t *testing.T) {
 
 	user := "u-" + uuid.NewString()
 	projectID := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &Project{ID: projectID, Name: "my-project", Path: "/p", UserID: user,
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{ID: projectID, Name: "my-project", Path: "/p", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	live, foreign := "live-"+user, "foreign-"+user
 	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: live, UserID: user}))
 	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: foreign, UserID: "someone-else"}))
 	removed := "removed-" + user // a machine replaced before removal released its rows
 	for _, id := range []string{live, foreign, removed} {
-		require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, id, "/p", nil))
+		require.NoError(t, store.AttachProjectDaemon(ctx, repo.ORM(), projectID, id, "/p", nil))
 	}
 
 	_, err = raw.ExecContext(ctx, string(sqlBytes))
 	require.NoError(t, err)
 
-	rows, err := repo.ListProjectDaemonsForProject(ctx, projectID)
+	rows, err := store.ListProjectDaemonsForProject(ctx, repo.ORM(), projectID)
 	require.NoError(t, err)
 	var kept []string
 	for _, r := range rows {
@@ -59,19 +60,19 @@ func TestRemoveDaemonDeletesItsProjectInstalls(t *testing.T) {
 
 	user := "u-" + uuid.NewString()
 	projectID := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &Project{ID: projectID, Name: "my-project", Path: "/p", UserID: user,
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{ID: projectID, Name: "my-project", Path: "/p", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	old, replacement := "old-"+user, "new-"+user
 	for _, id := range []string{old, replacement} {
 		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id, UserID: user}))
-		require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, id, "/p", nil))
+		require.NoError(t, store.AttachProjectDaemon(ctx, repo.ORM(), projectID, id, "/p", nil))
 	}
 
 	_, removed, err := daemonmirrortest.New(t, repo).RemoveDaemon(ctx, old)
 	require.NoError(t, err)
 	require.True(t, removed)
 
-	rows, err := repo.ListProjectDaemonsForProject(ctx, projectID)
+	rows, err := store.ListProjectDaemonsForProject(ctx, repo.ORM(), projectID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, replacement, rows[0].DaemonID)

@@ -17,7 +17,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/memory.proto.
  */
 export const file_reliant_v1_memory: GenFile = /*@__PURE__*/
-  fileDesc("ChdyZWxpYW50L3YxL21lbW9yeS5wcm90bxIKcmVsaWFudC52MSKLAQoOTWVtb3J5Q2l0YXRpb24SDAoEa2luZBgBIAEoCRIkCgNyZWYYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhQKDHZlcmlmaWNhdGlvbhgDIAEoCRIvCgt2ZXJpZmllZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAipQEKDE1lbW9yeVNvdXJjZRIMCgRraW5kGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSEQoJdGhyZWFkX2lkGAMgASgJEhIKCm1lc3NhZ2VfaWQYBCABKAkSDgoGcnVuX2lkGAUgASgJEg8KB2V4Y2VycHQYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiiQgKBk1lbW9yeRIKCgJpZBgBIAEoCRImCgVzY29wZRgCIAEoDjIXLnJlbGlhbnQudjEuTWVtb3J5U2NvcGUSEQoJbmFtZXNwYWNlGAMgASgJEhUKDW93bmVyX3VzZXJfaWQYBCABKAkSDgoGb3JnX2lkGAUgASgJEhIKCnByb2plY3RfaWQYBiABKAkSEAoIcmVwb19rZXkYByABKAkSJAoEa2luZBgIIAEoDjIWLnJlbGlhbnQudjEuTWVtb3J5S2luZBIPCgdzdWJqZWN0GAkgASgJEgwKBGJvZHkYCiABKAkSDAoEdGFncxgLIAMoCRIoCgZzdGF0dXMYDCABKA4yGC5yZWxpYW50LnYxLk1lbW9yeVN0YXR1cxIOCgZwaW5uZWQYDSABKAgSMQoLYXV0aG9yX2tpbmQYDiABKA4yHC5yZWxpYW50LnYxLk1lbW9yeUF1dGhvcktpbmQSEwoLYXBwcm92ZWRfYnkYDyABKAkSLwoLYXBwcm92ZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXVudHJ1c3RlZBgRIAEoCBISCgpjb25maWRlbmNlGBIgASgBEi4KCnZhbGlkX2Zyb20YEyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCHZhbGlkX3RvGBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpjcmVhdGVkX2F0GBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GBYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXRpcmVkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1zdXBlcnNlZGVkX2J5GBggASgJEi4KCmV4cGlyZXNfYXQYGSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgaIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdXNlX2NvdW50GBsgASgFEjQKEGxhc3RfdmVyaWZpZWRfYXQYHCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEGxhc3RfcmV2aWV3ZWRfYXQYHSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi0KCWNpdGF0aW9ucxgeIAMoCzIaLnJlbGlhbnQudjEuTWVtb3J5Q2l0YXRpb24SKQoHc291cmNlcxgfIAMoCzIYLnJlbGlhbnQudjEuTWVtb3J5U291cmNlIuEBCg1NZW1vcnlFcGlzb2RlEgoKAmlkGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSEQoJdGhyZWFkX2lkGAMgASgJEhEKCW5hbWVzcGFjZRgEIAEoCRINCgV0aXRsZRgFIAEoCRIPCgdzdW1tYXJ5GAYgASgJEg8KB291dGNvbWUYByABKAkSLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIrUCChVSZWNhbGxNZW1vcmllc1JlcXVlc3QSFwoFcXVlcnkYASABKAlCCLpIBXIDGOgHEg8KB2NoYXRfaWQYAiABKAkSEQoJdGhyZWFkX2lkGAMgASgJEhIKCnByb2plY3RfaWQYBCABKAkSHAoKbmFtZXNwYWNlcxgFIAMoCUIIukgFkgECEBASJQoFa2luZHMYBiADKA4yFi5yZWxpYW50LnYxLk1lbW9yeUtpbmQSJwoGc2NvcGVzGAcgAygOMhcucmVsaWFudC52MS5NZW1vcnlTY29wZRIYChBpbmNsdWRlX2VwaXNvZGVzGAggASgIEikKBXNpbmNlGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYCgVsaW1pdBgKIAEoBUIJukgGGgQYFCgAImsKFlJlY2FsbE1lbW9yaWVzUmVzcG9uc2USJAoIbWVtb3JpZXMYASADKAsyEi5yZWxpYW50LnYxLk1lbW9yeRIrCghlcGlzb2RlcxgCIAMoCzIZLnJlbGlhbnQudjEuTWVtb3J5RXBpc29kZSK5BAoVUmVtZW1iZXJNZW1vcnlSZXF1ZXN0EhsKB3N1YmplY3QYASABKAlCCrpIB3IFEAEYyAESGAoEYm9keRgCIAEoCUIKukgHcgUQARjQDxIwCgRraW5kGAMgASgOMhYucmVsaWFudC52MS5NZW1vcnlLaW5kQgq6SAeCAQQQASAAEjAKBXNjb3BlGAQgASgOMhcucmVsaWFudC52MS5NZW1vcnlTY29wZUIIukgFggECEAESEQoJbmFtZXNwYWNlGAUgASgJEg8KB2NoYXRfaWQYBiABKAkSEQoJdGhyZWFkX2lkGAcgASgJEhIKCm1lc3NhZ2VfaWQYCCABKAkSEgoKcHJvamVjdF9pZBgJIAEoCRIQCghyZXBvX2tleRgKIAEoCRIWCgR0YWdzGAsgAygJQgi6SAWSAQIQEBI3CgljaXRhdGlvbnMYDCADKAsyGi5yZWxpYW50LnYxLk1lbW9yeUNpdGF0aW9uQgi6SAWSAQIQEBISCgpzdXBlcnNlZGVzGA0gASgJEi4KCnZhbGlkX2Zyb20YDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCHZhbGlkX3RvGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIhCg9pZGVtcG90ZW5jeV9rZXkYESABKAlCCLpIBXIDGMgBIjwKFlJlbWVtYmVyTWVtb3J5UmVzcG9uc2USIgoGbWVtb3J5GAEgASgLMhIucmVsaWFudC52MS5NZW1vcnki8gEKE1JldmlzZU1lbW9yeVJlcXVlc3QSEwoCaWQYASABKAlCB7pIBHICEAESOgoGYWN0aW9uGAIgASgOMh4ucmVsaWFudC52MS5SZXZpc2VNZW1vcnlBY3Rpb25CCrpIB4IBBBABIAASHQoLbmV3X3N1YmplY3QYAyABKAlCCLpIBXIDGMgBEhoKCG5ld19ib2R5GAQgASgJQgi6SAVyAxjQDxIRCgluYW1lc3BhY2UYBSABKAkSGAoGcmVhc29uGAYgASgJQgi6SAVyAxj0AxIPCgdjaGF0X2lkGAcgASgJEhEKCXRocmVhZF9pZBgIIAEoCSI6ChRSZXZpc2VNZW1vcnlSZXNwb25zZRIiCgZtZW1vcnkYASABKAsyEi5yZWxpYW50LnYxLk1lbW9yeSKhAgoTTGlzdE1lbW9yaWVzUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSHAoKbmFtZXNwYWNlcxgDIAMoCUIIukgFkgECEBASJwoGc2NvcGVzGAQgAygOMhcucmVsaWFudC52MS5NZW1vcnlTY29wZRIlCgVraW5kcxgFIAMoDjIWLnJlbGlhbnQudjEuTWVtb3J5S2luZBIqCghzdGF0dXNlcxgGIAMoDjIYLnJlbGlhbnQudjEuTWVtb3J5U3RhdHVzEhcKBXF1ZXJ5GAcgASgJQgi6SAVyAxjoBxIZCgVsaW1pdBgIIAEoBUIKukgHGgUYyAEoABIXCgZvZmZzZXQYCSABKAVCB7pIBBoCKAAiUQoUTGlzdE1lbW9yaWVzUmVzcG9uc2USJAoIbWVtb3JpZXMYASADKAsyEi5yZWxpYW50LnYxLk1lbW9yeRITCgtuZXh0X29mZnNldBgCIAEoBSKvAQoQTWVtb3J5UmV2aWV3SXRlbRILCgNrZXkYASABKAkSKgoEa2luZBgCIAEoDjIcLnJlbGlhbnQudjEuTWVtb3J5UmV2aWV3S2luZBIhCgVmYWN0cxgDIAMoCzISLnJlbGlhbnQudjEuTWVtb3J5Eg4KBmRldGFpbBgEIAEoCRIvCgdhY3Rpb25zGAUgAygOMh4ucmVsaWFudC52MS5NZW1vcnlSZXZpZXdBY3Rpb24iTgoRTWVtb3J5UmV2aWV3VG90YWwSKgoEa2luZBgBIAEoDjIcLnJlbGlhbnQudjEuTWVtb3J5UmV2aWV3S2luZBINCgVjb3VudBgCIAEoBSKDAQobTGlzdFJldmlld0NhbmRpZGF0ZXNSZXF1ZXN0EjcKCmxvY2FsX2RhdGUYASABKAlCI7pIIHIeMhxeWzAtOV17NH0tWzAtOV17Mn0tWzAtOV17Mn0kEg0KBWZvcmNlGAIgASgIEhwKCW1heF9pdGVtcxgDIAEoBUIJukgGGgQYZCgAIrIBChxMaXN0UmV2aWV3Q2FuZGlkYXRlc1Jlc3BvbnNlEgsKA2R1ZRgBIAEoCBITCgtza2lwX3JlYXNvbhgCIAEoCRIUCgxwYXVzZWRfc2luY2UYAyABKAkSKwoFaXRlbXMYBCADKAsyHC5yZWxpYW50LnYxLk1lbW9yeVJldmlld0l0ZW0SLQoGdG90YWxzGAUgAygLMh0ucmVsaWFudC52MS5NZW1vcnlSZXZpZXdUb3RhbCK8AQoUUmVzb2x2ZVJldmlld1JlcXVlc3QSHAoIaXRlbV9rZXkYASABKAlCCrpIB3IFEAEYyAESOgoGYWN0aW9uGAIgASgOMh4ucmVsaWFudC52MS5NZW1vcnlSZXZpZXdBY3Rpb25CCrpIB4IBBBABIAASHQoLbmV3X3N1YmplY3QYAyABKAlCCLpIBXIDGMgBEhoKCG5ld19ib2R5GAQgASgJQgi6SAVyAxjQDxIPCgdjaGF0X2lkGAUgASgJIksKFVJlc29sdmVSZXZpZXdSZXNwb25zZRIhCgVmYWN0cxgBIAMoCzISLnJlbGlhbnQudjEuTWVtb3J5Eg8KB2NoYW5nZWQYAiABKAgiUQoWTWFya1Jldmlld1Nob3duUmVxdWVzdBI3Cgpsb2NhbF9kYXRlGAEgASgJQiO6SCByHjIcXlswLTldezR9LVswLTldezJ9LVswLTldezJ9JCIZChdNYXJrUmV2aWV3U2hvd25SZXNwb25zZSqJAQoLTWVtb3J5U2NvcGUSHAoYTUVNT1JZX1NDT1BFX1VOU1BFQ0lGSUVEEAASFQoRTUVNT1JZX1NDT1BFX1VTRVIQARIYChRNRU1PUllfU0NPUEVfUFJPSkVDVBACEhUKEU1FTU9SWV9TQ09QRV9SRVBPEAMSFAoQTUVNT1JZX1NDT1BFX09SRxAEKtYBCgpNZW1vcnlLaW5kEhsKF01FTU9SWV9LSU5EX1VOU1BFQ0lGSUVEEAASGgoWTUVNT1JZX0tJTkRfUFJFRkVSRU5DRRABEhQKEE1FTU9SWV9LSU5EX0ZBQ1QQAhIYChRNRU1PUllfS0lORF9ERUNJU0lPThADEhgKFE1FTU9SWV9LSU5EX0ZFRURCQUNLEAQSFwoTTUVNT1JZX0tJTkRfUE9JTlRFUhAFEhQKEE1FTU9SWV9LSU5EX05PVEUQBhIWChJNRU1PUllfS0lORF9HT1RDSEEQByq5AQoMTWVtb3J5U3RhdHVzEh0KGU1FTU9SWV9TVEFUVVNfVU5TUEVDSUZJRUQQABIbChdNRU1PUllfU1RBVFVTX0NBTkRJREFURRABEhgKFE1FTU9SWV9TVEFUVVNfQUNUSVZFEAISHAoYTUVNT1JZX1NUQVRVU19TVVBFUlNFREVEEAMSGQoVTUVNT1JZX1NUQVRVU19SRVRJUkVEEAQSGgoWTUVNT1JZX1NUQVRVU19SRUpFQ1RFRBAFKrUBChBNZW1vcnlBdXRob3JLaW5kEiIKHk1FTU9SWV9BVVRIT1JfS0lORF9VTlNQRUNJRklFRBAAEhsKF01FTU9SWV9BVVRIT1JfS0lORF9VU0VSEAESHAoYTUVNT1JZX0FVVEhPUl9LSU5EX0FHRU5UEAISIwofTUVNT1JZX0FVVEhPUl9LSU5EX0NPTlNPTElEQVRPUhADEh0KGU1FTU9SWV9BVVRIT1JfS0lORF9JTVBPUlQQBCqDAgoSUmV2aXNlTWVtb3J5QWN0aW9uEiQKIFJFVklTRV9NRU1PUllfQUNUSU9OX1VOU1BFQ0lGSUVEEAASIAocUkVWSVNFX01FTU9SWV9BQ1RJT05fQ09ORklSTRABEiIKHlJFVklTRV9NRU1PUllfQUNUSU9OX1NVUEVSU0VERRACEh0KGVJFVklTRV9NRU1PUllfQUNUSU9OX01PVkUQAxIfChtSRVZJU0VfTUVNT1JZX0FDVElPTl9SRVRJUkUQBBIgChxSRVZJU0VfTUVNT1JZX0FDVElPTl9BUFBST1ZFEAUSHwobUkVWSVNFX01FTU9SWV9BQ1RJT05fUkVKRUNUEAYq4AEKEE1lbW9yeVJldmlld0tpbmQSIgoeTUVNT1JZX1JFVklFV19LSU5EX1VOU1BFQ0lGSUVEEAASHwobTUVNT1JZX1JFVklFV19LSU5EX0NPTkZMSUNUEAESJQohTUVNT1JZX1JFVklFV19LSU5EX1NUQUxFX0NJVEFUSU9OEAISIAocTUVNT1JZX1JFVklFV19LSU5EX0RVUExJQ0FURRADEh0KGU1FTU9SWV9SRVZJRVdfS0lORF9VTlVTRUQQBBIfChtNRU1PUllfUkVWSUVXX0tJTkRfUFJPUE9TQUwQBSriAgoSTWVtb3J5UmV2aWV3QWN0aW9uEiQKIE1FTU9SWV9SRVZJRVdfQUNUSU9OX1VOU1BFQ0lGSUVEEAASHQoZTUVNT1JZX1JFVklFV19BQ1RJT05fS0VFUBABEh8KG01FTU9SWV9SRVZJRVdfQUNUSU9OX1JFVElSRRACEh0KGU1FTU9SWV9SRVZJRVdfQUNUSU9OX0VESVQQAxIfChtNRU1PUllfUkVWSUVXX0FDVElPTl9LRUVQX0EQBBIfChtNRU1PUllfUkVWSUVXX0FDVElPTl9LRUVQX0IQBRIiCh5NRU1PUllfUkVWSUVXX0FDVElPTl9LRUVQX0JPVEgQBhIeChpNRU1PUllfUkVWSUVXX0FDVElPTl9NRVJHRRAHEiAKHE1FTU9SWV9SRVZJRVdfQUNUSU9OX0FQUFJPVkUQCBIfChtNRU1PUllfUkVWSUVXX0FDVElPTl9SRUpFQ1QQCTKfCQoNTWVtb3J5U2VydmljZRLGAQoGUmVjYWxsEiEucmVsaWFudC52MS5SZWNhbGxNZW1vcmllc1JlcXVlc3QaIi5yZWxpYW50LnYxLlJlY2FsbE1lbW9yaWVzUmVzcG9uc2UidaK7GHE6bzptYSBzZWFyY2g7IG1lbW9yeSByZWNvcmRzIGl0cyBvd24gdXNlIG9mIGVhY2ggZmFjdCAobWVtb3J5X3VzZXMpLCBhbmQgYSBwZXJzb24ncyByZWFkcyBhcmUgbm90IHByb2plY3QgaGlzdG9yeRLMAQoIUmVtZW1iZXISIS5yZWxpYW50LnYxLlJlbWVtYmVyTWVtb3J5UmVxdWVzdBoiLnJlbGlhbnQudjEuUmVtZW1iZXJNZW1vcnlSZXNwb25zZSJ5orsYdTpzOnFtZW1vcnkga2VlcHMgZWFjaCBmYWN0J3MgcHJvdmVuYW5jZSBpdHNlbGYgKG1lbW9yeV9zb3VyY2VzKTsgYSBwZXJzb25hbCBmYWN0J3MgZXhpc3RlbmNlIGlzIG5vdCBhbiBvcmcncyBhY3Rpdml0eRKmAQoGUmV2aXNlEh8ucmVsaWFudC52MS5SZXZpc2VNZW1vcnlSZXF1ZXN0GiAucmVsaWFudC52MS5SZXZpc2VNZW1vcnlSZXNwb25zZSJZorsYVTpTOlFtZW1vcnkga2VlcHMgZWFjaCBmYWN0J3MgcHJvdmVuYW5jZSBhbmQgc3VwZXJzZWRlIGhpc3RvcnkgaXRzZWxmIChtZW1vcnlfc291cmNlcykSVgoMTGlzdE1lbW9yaWVzEh8ucmVsaWFudC52MS5MaXN0TWVtb3JpZXNSZXF1ZXN0GiAucmVsaWFudC52MS5MaXN0TWVtb3JpZXNSZXNwb25zZSIDkAIBEm4KFExpc3RSZXZpZXdDYW5kaWRhdGVzEicucmVsaWFudC52MS5MaXN0UmV2aWV3Q2FuZGlkYXRlc1JlcXVlc3QaKC5yZWxpYW50LnYxLkxpc3RSZXZpZXdDYW5kaWRhdGVzUmVzcG9uc2UiA5ACARK5AQoNUmVzb2x2ZVJldmlldxIgLnJlbGlhbnQudjEuUmVzb2x2ZVJldmlld1JlcXVlc3QaIS5yZWxpYW50LnYxLlJlc29sdmVSZXZpZXdSZXNwb25zZSJjorsYXzpdOlttZW1vcnkgcmVjb3JkcyBlYWNoIHJldmlldyBkZWNpc2lvbiBhcyBhIHNvdXJjZSBvZiBraW5kIHJldmlldyBvbiB0aGUgZmFjdCAobWVtb3J5X3NvdXJjZXMpErgBCg9NYXJrUmV2aWV3U2hvd24SIi5yZWxpYW50LnYxLk1hcmtSZXZpZXdTaG93blJlcXVlc3QaIy5yZWxpYW50LnYxLk1hcmtSZXZpZXdTaG93blJlc3BvbnNlIlyiuxhYOlY6VGEgZGVsaXZlcnkgcmVjZWlwdCBmb3IgdGhlIGNhbGxlcidzIG93biB3ZWVrbHkgcmV2aWV3LCBub3QgYSBjaGFuZ2UgYW55b25lIGVsc2Ugc2VlcxoOgrUYCkoITWVtb3JpZXNCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChdyZWxpYW50L3YxL21lbW9yeS5wcm90bxIKcmVsaWFudC52MSKLAQoOTWVtb3J5Q2l0YXRpb24SDAoEa2luZBgBIAEoCRIkCgNyZWYYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhQKDHZlcmlmaWNhdGlvbhgDIAEoCRIvCgt2ZXJpZmllZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAipQEKDE1lbW9yeVNvdXJjZRIMCgRraW5kGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSEQoJdGhyZWFkX2lkGAMgASgJEhIKCm1lc3NhZ2VfaWQYBCABKAkSDgoGcnVuX2lkGAUgASgJEg8KB2V4Y2VycHQYBiABKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiiQgKBk1lbW9yeRIKCgJpZBgBIAEoCRImCgVzY29wZRgCIAEoDjIXLnJlbGlhbnQudjEuTWVtb3J5U2NvcGUSEQoJbmFtZXNwYWNlGAMgASgJEhUKDW93bmVyX3VzZXJfaWQYBCABKAkSDgoGb3JnX2lkGAUgASgJEhIKCnByb2plY3RfaWQYBiABKAkSEAoIcmVwb19rZXkYByABKAkSJAoEa2luZBgIIAEoDjIWLnJlbGlhbnQudjEuTWVtb3J5S2luZBIPCgdzdWJqZWN0GAkgASgJEgwKBGJvZHkYCiABKAkSDAoEdGFncxgLIAMoCRIoCgZzdGF0dXMYDCABKA4yGC5yZWxpYW50LnYxLk1lbW9yeVN0YXR1cxIOCgZwaW5uZWQYDSABKAgSMQoLYXV0aG9yX2tpbmQYDiABKA4yHC5yZWxpYW50LnYxLk1lbW9yeUF1dGhvcktpbmQSEwoLYXBwcm92ZWRfYnkYDyABKAkSLwoLYXBwcm92ZWRfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXVudHJ1c3RlZBgRIAEoCBISCgpjb25maWRlbmNlGBIgASgBEi4KCnZhbGlkX2Zyb20YEyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCHZhbGlkX3RvGBQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpjcmVhdGVkX2F0GBUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GBYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZXRpcmVkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1zdXBlcnNlZGVkX2J5GBggASgJEi4KCmV4cGlyZXNfYXQYGSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3RfdXNlZF9hdBgaIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJdXNlX2NvdW50GBsgASgFEjQKEGxhc3RfdmVyaWZpZWRfYXQYHCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjQKEGxhc3RfcmV2aWV3ZWRfYXQYHSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi0KCWNpdGF0aW9ucxgeIAMoCzIaLnJlbGlhbnQudjEuTWVtb3J5Q2l0YXRpb24SKQoHc291cmNlcxgfIAMoCzIYLnJlbGlhbnQudjEuTWVtb3J5U291cmNlIuEBCg1NZW1vcnlFcGlzb2RlEgoKAmlkGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSEQoJdGhyZWFkX2lkGAMgASgJEhEKCW5hbWVzcGFjZRgEIAEoCRINCgV0aXRsZRgFIAEoCRIPCgdzdW1tYXJ5GAYgASgJEg8KB291dGNvbWUYByABKAkSLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIrUCChVSZWNhbGxNZW1vcmllc1JlcXVlc3QSFwoFcXVlcnkYASABKAlCCLpIBXIDGOgHEg8KB2NoYXRfaWQYAiABKAkSEQoJdGhyZWFkX2lkGAMgASgJEhIKCnByb2plY3RfaWQYBCABKAkSHAoKbmFtZXNwYWNlcxgFIAMoCUIIukgFkgECEBASJQoFa2luZHMYBiADKA4yFi5yZWxpYW50LnYxLk1lbW9yeUtpbmQSJwoGc2NvcGVzGAcgAygOMhcucmVsaWFudC52MS5NZW1vcnlTY29wZRIYChBpbmNsdWRlX2VwaXNvZGVzGAggASgIEikKBXNpbmNlGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYCgVsaW1pdBgKIAEoBUIJukgGGgQYFCgAImsKFlJlY2FsbE1lbW9yaWVzUmVzcG9uc2USJAoIbWVtb3JpZXMYASADKAsyEi5yZWxpYW50LnYxLk1lbW9yeRIrCghlcGlzb2RlcxgCIAMoCzIZLnJlbGlhbnQudjEuTWVtb3J5RXBpc29kZSK5BAoVUmVtZW1iZXJNZW1vcnlSZXF1ZXN0EhsKB3N1YmplY3QYASABKAlCCrpIB3IFEAEYyAESGAoEYm9keRgCIAEoCUIKukgHcgUQARjQDxIwCgRraW5kGAMgASgOMhYucmVsaWFudC52MS5NZW1vcnlLaW5kQgq6SAeCAQQQASAAEjAKBXNjb3BlGAQgASgOMhcucmVsaWFudC52MS5NZW1vcnlTY29wZUIIukgFggECEAESEQoJbmFtZXNwYWNlGAUgASgJEg8KB2NoYXRfaWQYBiABKAkSEQoJdGhyZWFkX2lkGAcgASgJEhIKCm1lc3NhZ2VfaWQYCCABKAkSEgoKcHJvamVjdF9pZBgJIAEoCRIQCghyZXBvX2tleRgKIAEoCRIWCgR0YWdzGAsgAygJQgi6SAWSAQIQEBI3CgljaXRhdGlvbnMYDCADKAsyGi5yZWxpYW50LnYxLk1lbW9yeUNpdGF0aW9uQgi6SAWSAQIQEBISCgpzdXBlcnNlZGVzGA0gASgJEi4KCnZhbGlkX2Zyb20YDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCHZhbGlkX3RvGA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIhCg9pZGVtcG90ZW5jeV9rZXkYESABKAlCCLpIBXIDGMgBIjwKFlJlbWVtYmVyTWVtb3J5UmVzcG9uc2USIgoGbWVtb3J5GAEgASgLMhIucmVsaWFudC52MS5NZW1vcnki8gEKE1JldmlzZU1lbW9yeVJlcXVlc3QSEwoCaWQYASABKAlCB7pIBHICEAESOgoGYWN0aW9uGAIgASgOMh4ucmVsaWFudC52MS5SZXZpc2VNZW1vcnlBY3Rpb25CCrpIB4IBBBABIAASHQoLbmV3X3N1YmplY3QYAyABKAlCCLpIBXIDGMgBEhoKCG5ld19ib2R5GAQgASgJQgi6SAVyAxjQDxIRCgluYW1lc3BhY2UYBSABKAkSGAoGcmVhc29uGAYgASgJQgi6SAVyAxj0AxIPCgdjaGF0X2lkGAcgASgJEhEKCXRocmVhZF9pZBgIIAEoCSI6ChRSZXZpc2VNZW1vcnlSZXNwb25zZRIiCgZtZW1vcnkYASABKAsyEi5yZWxpYW50LnYxLk1lbW9yeSKhAgoTTGlzdE1lbW9yaWVzUmVxdWVzdBIPCgdjaGF0X2lkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSHAoKbmFtZXNwYWNlcxgDIAMoCUIIukgFkgECEBASJwoGc2NvcGVzGAQgAygOMhcucmVsaWFudC52MS5NZW1vcnlTY29wZRIlCgVraW5kcxgFIAMoDjIWLnJlbGlhbnQudjEuTWVtb3J5S2luZBIqCghzdGF0dXNlcxgGIAMoDjIYLnJlbGlhbnQudjEuTWVtb3J5U3RhdHVzEhcKBXF1ZXJ5GAcgASgJQgi6SAVyAxjoBxIZCgVsaW1pdBgIIAEoBUIKukgHGgUYyAEoABIXCgZvZmZzZXQYCSABKAVCB7pIBBoCKAAiUQoUTGlzdE1lbW9yaWVzUmVzcG9uc2USJAoIbWVtb3JpZXMYASADKAsyEi5yZWxpYW50LnYxLk1lbW9yeRITCgtuZXh0X29mZnNldBgCIAEoBSKvAQoQTWVtb3J5UmV2aWV3SXRlbRILCgNrZXkYASABKAkSKgoEa2luZBgCIAEoDjIcLnJlbGlhbnQudjEuTWVtb3J5UmV2aWV3S2luZBIhCgVmYWN0cxgDIAMoCzISLnJlbGlhbnQudjEuTWVtb3J5Eg4KBmRldGFpbBgEIAEoCRIvCgdhY3Rpb25zGAUgAygOMh4ucmVsaWFudC52MS5NZW1vcnlSZXZpZXdBY3Rpb24iTgoRTWVtb3J5UmV2aWV3VG90YWwSKgoEa2luZBgBIAEoDjIcLnJlbGlhbnQudjEuTWVtb3J5UmV2aWV3S2luZBINCgVjb3VudBgCIAEoBSKDAQobTGlzdFJldmlld0NhbmRpZGF0ZXNSZXF1ZXN0EjcKCmxvY2FsX2RhdGUYASABKAlCI7pIIHIeMhxeWzAtOV17NH0tWzAtOV17Mn0tWzAtOV17Mn0kEg0KBWZvcmNlGAIgASgIEhwKCW1heF9pdGVtcxgDIAEoBUIJukgGGgQYZCgAIrIBChxMaXN0UmV2aWV3Q2FuZGlkYXRlc1Jlc3BvbnNlEgsKA2R1ZRgBIAEoCBITCgtza2lwX3JlYXNvbhgCIAEoCRIUCgxwYXVzZWRfc2luY2UYAyABKAkSKwoFaXRlbXMYBCADKAsyHC5yZWxpYW50LnYxLk1lbW9yeVJldmlld0l0ZW0SLQoGdG90YWxzGAUgAygLMh0ucmVsaWFudC52MS5NZW1vcnlSZXZpZXdUb3RhbCK8AQoUUmVzb2x2ZVJldmlld1JlcXVlc3QSHAoIaXRlbV9rZXkYASABKAlCCrpIB3IFEAEYyAESOgoGYWN0aW9uGAIgASgOMh4ucmVsaWFudC52MS5NZW1vcnlSZXZpZXdBY3Rpb25CCrpIB4IBBBABIAASHQoLbmV3X3N1YmplY3QYAyABKAlCCLpIBXIDGMgBEhoKCG5ld19ib2R5GAQgASgJQgi6SAVyAxjQDxIPCgdjaGF0X2lkGAUgASgJIksKFVJlc29sdmVSZXZpZXdSZXNwb25zZRIhCgVmYWN0cxgBIAMoCzISLnJlbGlhbnQudjEuTWVtb3J5Eg8KB2NoYW5nZWQYAiABKAgiUQoWTWFya1Jldmlld1Nob3duUmVxdWVzdBI3Cgpsb2NhbF9kYXRlGAEgASgJQiO6SCByHjIcXlswLTldezR9LVswLTldezJ9LVswLTldezJ9JCIZChdNYXJrUmV2aWV3U2hvd25SZXNwb25zZSInChBHZXRNZW1vcnlSZXF1ZXN0EhMKAmlkGAEgASgJQge6SARyAhABIlwKEUdldE1lbW9yeVJlc3BvbnNlEiIKBm1lbW9yeRgBIAEoCzISLnJlbGlhbnQudjEuTWVtb3J5EiMKB2hpc3RvcnkYAiADKAsyEi5yZWxpYW50LnYxLk1lbW9yeSIqChNEZWxldGVNZW1vcnlSZXF1ZXN0EhMKAmlkGAEgASgJQge6SARyAhABIicKFERlbGV0ZU1lbW9yeVJlc3BvbnNlEg8KB2RlbGV0ZWQYASABKAUiNQoZRm9yZ2V0Q2hhdE1lbW9yaWVzUmVxdWVzdBIYCgdjaGF0X2lkGAEgASgJQge6SARyAhABIj8KGkZvcmdldENoYXRNZW1vcmllc1Jlc3BvbnNlEhMKC3JldGlyZWRfaWRzGAEgAygJEgwKBGtlcHQYAiABKAUiagoPTWVtb3J5TmFtZXNwYWNlEgwKBG5hbWUYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB2J1aWx0aW4YBCABKAgSDQoFY291bnQYBSABKAUiHQobTGlzdE1lbW9yeU5hbWVzcGFjZXNSZXF1ZXN0Ik8KHExpc3RNZW1vcnlOYW1lc3BhY2VzUmVzcG9uc2USLwoKbmFtZXNwYWNlcxgBIAMoCzIbLnJlbGlhbnQudjEuTWVtb3J5TmFtZXNwYWNlIpwBCg5NZW1vcnlTZXR0aW5ncxIkCgRtb2RlGAEgASgOMhYucmVsaWFudC52MS5NZW1vcnlNb2RlEhYKDnJldmlld19lbmFibGVkGAIgASgIEhYKDnJldmlld193ZWVrZGF5GAMgASgFEhoKEnJldmlld191bnVzZWRfZGF5cxgEIAEoBRIYChByZXZpZXdfbWF4X2l0ZW1zGAUgASgFIhoKGEdldE1lbW9yeVNldHRpbmdzUmVxdWVzdCJJChlHZXRNZW1vcnlTZXR0aW5nc1Jlc3BvbnNlEiwKCHNldHRpbmdzGAEgASgLMhoucmVsaWFudC52MS5NZW1vcnlTZXR0aW5ncyLLAgobVXBkYXRlTWVtb3J5U2V0dGluZ3NSZXF1ZXN0EjUKBG1vZGUYASABKA4yFi5yZWxpYW50LnYxLk1lbW9yeU1vZGVCCrpIB4IBBBABIABIAIgBARIbCg5yZXZpZXdfZW5hYmxlZBgCIAEoCEgBiAEBEiYKDnJldmlld193ZWVrZGF5GAMgASgFQgm6SAYaBBgGKABIAogBARIrChJyZXZpZXdfdW51c2VkX2RheXMYBCABKAVCCrpIBxoFGO0CKAdIA4gBARIoChByZXZpZXdfbWF4X2l0ZW1zGAUgASgFQgm6SAYaBBgZKAFIBIgBAUIHCgVfbW9kZUIRCg9fcmV2aWV3X2VuYWJsZWRCEQoPX3Jldmlld193ZWVrZGF5QhUKE19yZXZpZXdfdW51c2VkX2RheXNCEwoRX3Jldmlld19tYXhfaXRlbXMiTAocVXBkYXRlTWVtb3J5U2V0dGluZ3NSZXNwb25zZRIsCghzZXR0aW5ncxgBIAEoCzIaLnJlbGlhbnQudjEuTWVtb3J5U2V0dGluZ3MilgEKEU9yZ01lbW9yeVNldHRpbmdzEg4KBm9yZ19pZBgBIAEoCRIbChNzaGFyZV9sZWFybmVkX2ZhY3RzGAIgASgIEhIKCnVwZGF0ZWRfYnkYAyABKAkSLgoKdXBkYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIY2FuX2VkaXQYBSABKAgiNgobR2V0T3JnTWVtb3J5U2V0dGluZ3NSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQASJPChxHZXRPcmdNZW1vcnlTZXR0aW5nc1Jlc3BvbnNlEi8KCHNldHRpbmdzGAEgASgLMh0ucmVsaWFudC52MS5PcmdNZW1vcnlTZXR0aW5ncyJWCh5VcGRhdGVPcmdNZW1vcnlTZXR0aW5nc1JlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhsKE3NoYXJlX2xlYXJuZWRfZmFjdHMYAiABKAgiUgofVXBkYXRlT3JnTWVtb3J5U2V0dGluZ3NSZXNwb25zZRIvCghzZXR0aW5ncxgBIAEoCzIdLnJlbGlhbnQudjEuT3JnTWVtb3J5U2V0dGluZ3MqiQEKC01lbW9yeVNjb3BlEhwKGE1FTU9SWV9TQ09QRV9VTlNQRUNJRklFRBAAEhUKEU1FTU9SWV9TQ09QRV9VU0VSEAESGAoUTUVNT1JZX1NDT1BFX1BST0pFQ1QQAhIVChFNRU1PUllfU0NPUEVfUkVQTxADEhQKEE1FTU9SWV9TQ09QRV9PUkcQBCrWAQoKTWVtb3J5S2luZBIbChdNRU1PUllfS0lORF9VTlNQRUNJRklFRBAAEhoKFk1FTU9SWV9LSU5EX1BSRUZFUkVOQ0UQARIUChBNRU1PUllfS0lORF9GQUNUEAISGAoUTUVNT1JZX0tJTkRfREVDSVNJT04QAxIYChRNRU1PUllfS0lORF9GRUVEQkFDSxAEEhcKE01FTU9SWV9LSU5EX1BPSU5URVIQBRIUChBNRU1PUllfS0lORF9OT1RFEAYSFgoSTUVNT1JZX0tJTkRfR09UQ0hBEAcquQEKDE1lbW9yeVN0YXR1cxIdChlNRU1PUllfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGwoXTUVNT1JZX1NUQVRVU19DQU5ESURBVEUQARIYChRNRU1PUllfU1RBVFVTX0FDVElWRRACEhwKGE1FTU9SWV9TVEFUVVNfU1VQRVJTRURFRBADEhkKFU1FTU9SWV9TVEFUVVNfUkVUSVJFRBAEEhoKFk1FTU9SWV9TVEFUVVNfUkVKRUNURUQQBSq1AQoQTWVtb3J5QXV0aG9yS2luZBIiCh5NRU1PUllfQVVUSE9SX0tJTkRfVU5TUEVDSUZJRUQQABIbChdNRU1PUllfQVVUSE9SX0tJTkRfVVNFUhABEhwKGE1FTU9SWV9BVVRIT1JfS0lORF9BR0VOVBACEiMKH01FTU9SWV9BVVRIT1JfS0lORF9DT05TT0xJREFUT1IQAxIdChlNRU1PUllfQVVUSE9SX0tJTkRfSU1QT1JUEAQqgwIKElJldmlzZU1lbW9yeUFjdGlvbhIkCiBSRVZJU0VfTUVNT1JZX0FDVElPTl9VTlNQRUNJRklFRBAAEiAKHFJFVklTRV9NRU1PUllfQUNUSU9OX0NPTkZJUk0QARIiCh5SRVZJU0VfTUVNT1JZX0FDVElPTl9TVVBFUlNFREUQAhIdChlSRVZJU0VfTUVNT1JZX0FDVElPTl9NT1ZFEAMSHwobUkVWSVNFX01FTU9SWV9BQ1RJT05fUkVUSVJFEAQSIAocUkVWSVNFX01FTU9SWV9BQ1RJT05fQVBQUk9WRRAFEh8KG1JFVklTRV9NRU1PUllfQUNUSU9OX1JFSkVDVBAGKuABChBNZW1vcnlSZXZpZXdLaW5kEiIKHk1FTU9SWV9SRVZJRVdfS0lORF9VTlNQRUNJRklFRBAAEh8KG01FTU9SWV9SRVZJRVdfS0lORF9DT05GTElDVBABEiUKIU1FTU9SWV9SRVZJRVdfS0lORF9TVEFMRV9DSVRBVElPThACEiAKHE1FTU9SWV9SRVZJRVdfS0lORF9EVVBMSUNBVEUQAxIdChlNRU1PUllfUkVWSUVXX0tJTkRfVU5VU0VEEAQSHwobTUVNT1JZX1JFVklFV19LSU5EX1BST1BPU0FMEAUq4gIKEk1lbW9yeVJldmlld0FjdGlvbhIkCiBNRU1PUllfUkVWSUVXX0FDVElPTl9VTlNQRUNJRklFRBAAEh0KGU1FTU9SWV9SRVZJRVdfQUNUSU9OX0tFRVAQARIfChtNRU1PUllfUkVWSUVXX0FDVElPTl9SRVRJUkUQAhIdChlNRU1PUllfUkVWSUVXX0FDVElPTl9FRElUEAMSHwobTUVNT1JZX1JFVklFV19BQ1RJT05fS0VFUF9BEAQSHwobTUVNT1JZX1JFVklFV19BQ1RJT05fS0VFUF9CEAUSIgoeTUVNT1JZX1JFVklFV19BQ1RJT05fS0VFUF9CT1RIEAYSHgoaTUVNT1JZX1JFVklFV19BQ1RJT05fTUVSR0UQBxIgChxNRU1PUllfUkVWSUVXX0FDVElPTl9BUFBST1ZFEAgSHwobTUVNT1JZX1JFVklFV19BQ1RJT05fUkVKRUNUEAkqbAoKTWVtb3J5TW9kZRIbChdNRU1PUllfTU9ERV9VTlNQRUNJRklFRBAAEhIKDk1FTU9SWV9NT0RFX09OEAESEwoPTUVNT1JZX01PREVfT0ZGEAISGAoUTUVNT1JZX01PREVfTk9fTEVBUk4QAzKzEgoNTWVtb3J5U2VydmljZRLGAQoGUmVjYWxsEiEucmVsaWFudC52MS5SZWNhbGxNZW1vcmllc1JlcXVlc3QaIi5yZWxpYW50LnYxLlJlY2FsbE1lbW9yaWVzUmVzcG9uc2UidaK7GHE6bzptYSBzZWFyY2g7IG1lbW9yeSByZWNvcmRzIGl0cyBvd24gdXNlIG9mIGVhY2ggZmFjdCAobWVtb3J5X3VzZXMpLCBhbmQgYSBwZXJzb24ncyByZWFkcyBhcmUgbm90IHByb2plY3QgaGlzdG9yeRLMAQoIUmVtZW1iZXISIS5yZWxpYW50LnYxLlJlbWVtYmVyTWVtb3J5UmVxdWVzdBoiLnJlbGlhbnQudjEuUmVtZW1iZXJNZW1vcnlSZXNwb25zZSJ5orsYdTpzOnFtZW1vcnkga2VlcHMgZWFjaCBmYWN0J3MgcHJvdmVuYW5jZSBpdHNlbGYgKG1lbW9yeV9zb3VyY2VzKTsgYSBwZXJzb25hbCBmYWN0J3MgZXhpc3RlbmNlIGlzIG5vdCBhbiBvcmcncyBhY3Rpdml0eRKmAQoGUmV2aXNlEh8ucmVsaWFudC52MS5SZXZpc2VNZW1vcnlSZXF1ZXN0GiAucmVsaWFudC52MS5SZXZpc2VNZW1vcnlSZXNwb25zZSJZorsYVTpTOlFtZW1vcnkga2VlcHMgZWFjaCBmYWN0J3MgcHJvdmVuYW5jZSBhbmQgc3VwZXJzZWRlIGhpc3RvcnkgaXRzZWxmIChtZW1vcnlfc291cmNlcykSVgoMTGlzdE1lbW9yaWVzEh8ucmVsaWFudC52MS5MaXN0TWVtb3JpZXNSZXF1ZXN0GiAucmVsaWFudC52MS5MaXN0TWVtb3JpZXNSZXNwb25zZSIDkAIBEm4KFExpc3RSZXZpZXdDYW5kaWRhdGVzEicucmVsaWFudC52MS5MaXN0UmV2aWV3Q2FuZGlkYXRlc1JlcXVlc3QaKC5yZWxpYW50LnYxLkxpc3RSZXZpZXdDYW5kaWRhdGVzUmVzcG9uc2UiA5ACARK5AQoNUmVzb2x2ZVJldmlldxIgLnJlbGlhbnQudjEuUmVzb2x2ZVJldmlld1JlcXVlc3QaIS5yZWxpYW50LnYxLlJlc29sdmVSZXZpZXdSZXNwb25zZSJjorsYXzpdOlttZW1vcnkgcmVjb3JkcyBlYWNoIHJldmlldyBkZWNpc2lvbiBhcyBhIHNvdXJjZSBvZiBraW5kIHJldmlldyBvbiB0aGUgZmFjdCAobWVtb3J5X3NvdXJjZXMpErgBCg9NYXJrUmV2aWV3U2hvd24SIi5yZWxpYW50LnYxLk1hcmtSZXZpZXdTaG93blJlcXVlc3QaIy5yZWxpYW50LnYxLk1hcmtSZXZpZXdTaG93blJlc3BvbnNlIlyiuxhYOlY6VGEgZGVsaXZlcnkgcmVjZWlwdCBmb3IgdGhlIGNhbGxlcidzIG93biB3ZWVrbHkgcmV2aWV3LCBub3QgYSBjaGFuZ2UgYW55b25lIGVsc2Ugc2VlcxJNCglHZXRNZW1vcnkSHC5yZWxpYW50LnYxLkdldE1lbW9yeVJlcXVlc3QaHS5yZWxpYW50LnYxLkdldE1lbW9yeVJlc3BvbnNlIgOQAgEStQEKDERlbGV0ZU1lbW9yeRIfLnJlbGlhbnQudjEuRGVsZXRlTWVtb3J5UmVxdWVzdBogLnJlbGlhbnQudjEuRGVsZXRlTWVtb3J5UmVzcG9uc2UiYqK7GF46XDpaZXJhc2luZyBhIGZhY3QgZXJhc2VzIGl0cyBwcm92ZW5hbmNlIHdpdGggaXQ7IGEgcGVyc29uJ3Mgb3duIG1lbW9yeSBpcyBub3QgcHJvamVjdCBoaXN0b3J5EtwBChJGb3JnZXRDaGF0TWVtb3JpZXMSJS5yZWxpYW50LnYxLkZvcmdldENoYXRNZW1vcmllc1JlcXVlc3QaJi5yZWxpYW50LnYxLkZvcmdldENoYXRNZW1vcmllc1Jlc3BvbnNlIneiuxhzOnE6b2VhY2ggcmV0aXJlZCBmYWN0IGtlZXBzIGl0cyBvd24gaGlzdG9yeSAobWVtb3J5X2l0ZW1zLnJldGlyZWRfYXQpOyBhIHBlcnNvbidzIG93biBtZW1vcnkgaXMgbm90IHByb2plY3QgaGlzdG9yeRJuChRMaXN0TWVtb3J5TmFtZXNwYWNlcxInLnJlbGlhbnQudjEuTGlzdE1lbW9yeU5hbWVzcGFjZXNSZXF1ZXN0GigucmVsaWFudC52MS5MaXN0TWVtb3J5TmFtZXNwYWNlc1Jlc3BvbnNlIgOQAgESZQoRR2V0TWVtb3J5U2V0dGluZ3MSJC5yZWxpYW50LnYxLkdldE1lbW9yeVNldHRpbmdzUmVxdWVzdBolLnJlbGlhbnQudjEuR2V0TWVtb3J5U2V0dGluZ3NSZXNwb25zZSIDkAIBEqABChRVcGRhdGVNZW1vcnlTZXR0aW5ncxInLnJlbGlhbnQudjEuVXBkYXRlTWVtb3J5U2V0dGluZ3NSZXF1ZXN0GigucmVsaWFudC52MS5VcGRhdGVNZW1vcnlTZXR0aW5nc1Jlc3BvbnNlIjWQAgKiuxguOiw6KmEgcGVyc29uJ3Mgb3duIHN3aXRjaCwgc2VlbiBieSBubyBvbmUgZWxzZRJuChRHZXRPcmdNZW1vcnlTZXR0aW5ncxInLnJlbGlhbnQudjEuR2V0T3JnTWVtb3J5U2V0dGluZ3NSZXF1ZXN0GigucmVsaWFudC52MS5HZXRPcmdNZW1vcnlTZXR0aW5nc1Jlc3BvbnNlIgOQAgESwQEKF1VwZGF0ZU9yZ01lbW9yeVNldHRpbmdzEioucmVsaWFudC52MS5VcGRhdGVPcmdNZW1vcnlTZXR0aW5nc1JlcXVlc3QaKy5yZWxpYW50LnYxLlVwZGF0ZU9yZ01lbW9yeVNldHRpbmdzUmVzcG9uc2UiTZACAqK7GEY6RAoGdXBkYXRlEh0KE21lbW9yeV9vcmdfc2V0dGluZ3MSBm9yZ19pZCIGb3JnX2lkKhNzaGFyZV9sZWFybmVkX2ZhY3RzGg6CtRgKSghNZW1vcmllc0I6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * MemoryCitation anchors a fact to a source of truth.
@@ -991,6 +991,452 @@ export const MarkReviewShownResponseSchema: GenMessage<MarkReviewShownResponse> 
   messageDesc(file_reliant_v1_memory, 19);
 
 /**
+ * @generated from message reliant.v1.GetMemoryRequest
+ */
+export type GetMemoryRequest = Message<"reliant.v1.GetMemoryRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message reliant.v1.GetMemoryRequest.
+ * Use `create(GetMemoryRequestSchema)` to create a new message.
+ */
+export const GetMemoryRequestSchema: GenMessage<GetMemoryRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 20);
+
+/**
+ * @generated from message reliant.v1.GetMemoryResponse
+ */
+export type GetMemoryResponse = Message<"reliant.v1.GetMemoryResponse"> & {
+  /**
+   * @generated from field: reliant.v1.Memory memory = 1;
+   */
+  memory?: Memory | undefined;
+
+  /**
+   * The versions it replaced, newest first: each one's superseded_by names
+   * the version after it. Only the versions the caller may see.
+   *
+   * @generated from field: repeated reliant.v1.Memory history = 2;
+   */
+  history: Memory[];
+};
+
+/**
+ * Describes the message reliant.v1.GetMemoryResponse.
+ * Use `create(GetMemoryResponseSchema)` to create a new message.
+ */
+export const GetMemoryResponseSchema: GenMessage<GetMemoryResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 21);
+
+/**
+ * @generated from message reliant.v1.DeleteMemoryRequest
+ */
+export type DeleteMemoryRequest = Message<"reliant.v1.DeleteMemoryRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message reliant.v1.DeleteMemoryRequest.
+ * Use `create(DeleteMemoryRequestSchema)` to create a new message.
+ */
+export const DeleteMemoryRequestSchema: GenMessage<DeleteMemoryRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 22);
+
+/**
+ * @generated from message reliant.v1.DeleteMemoryResponse
+ */
+export type DeleteMemoryResponse = Message<"reliant.v1.DeleteMemoryResponse"> & {
+  /**
+   * How many versions were erased.
+   *
+   * @generated from field: int32 deleted = 1;
+   */
+  deleted: number;
+};
+
+/**
+ * Describes the message reliant.v1.DeleteMemoryResponse.
+ * Use `create(DeleteMemoryResponseSchema)` to create a new message.
+ */
+export const DeleteMemoryResponseSchema: GenMessage<DeleteMemoryResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 23);
+
+/**
+ * @generated from message reliant.v1.ForgetChatMemoriesRequest
+ */
+export type ForgetChatMemoriesRequest = Message<"reliant.v1.ForgetChatMemoriesRequest"> & {
+  /**
+   * @generated from field: string chat_id = 1;
+   */
+  chatId: string;
+};
+
+/**
+ * Describes the message reliant.v1.ForgetChatMemoriesRequest.
+ * Use `create(ForgetChatMemoriesRequestSchema)` to create a new message.
+ */
+export const ForgetChatMemoriesRequestSchema: GenMessage<ForgetChatMemoriesRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 24);
+
+/**
+ * @generated from message reliant.v1.ForgetChatMemoriesResponse
+ */
+export type ForgetChatMemoriesResponse = Message<"reliant.v1.ForgetChatMemoriesResponse"> & {
+  /**
+   * The facts retired.
+   *
+   * @generated from field: repeated string retired_ids = 1;
+   */
+  retiredIds: string[];
+
+  /**
+   * Facts learned in the chat that the caller may not change (another
+   * person's), left as they are.
+   *
+   * @generated from field: int32 kept = 2;
+   */
+  kept: number;
+};
+
+/**
+ * Describes the message reliant.v1.ForgetChatMemoriesResponse.
+ * Use `create(ForgetChatMemoriesResponseSchema)` to create a new message.
+ */
+export const ForgetChatMemoriesResponseSchema: GenMessage<ForgetChatMemoriesResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 25);
+
+/**
+ * MemoryNamespace is one namespace of the switcher.
+ *
+ * @generated from message reliant.v1.MemoryNamespace
+ */
+export type MemoryNamespace = Message<"reliant.v1.MemoryNamespace"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * What the page shows: a built-in's name, else name.
+   *
+   * @generated from field: string display_name = 2;
+   */
+  displayName: string;
+
+  /**
+   * @generated from field: string description = 3;
+   */
+  description: string;
+
+  /**
+   * @generated from field: bool builtin = 4;
+   */
+  builtin: boolean;
+
+  /**
+   * Live facts (active or candidate) the caller may see in it.
+   *
+   * @generated from field: int32 count = 5;
+   */
+  count: number;
+};
+
+/**
+ * Describes the message reliant.v1.MemoryNamespace.
+ * Use `create(MemoryNamespaceSchema)` to create a new message.
+ */
+export const MemoryNamespaceSchema: GenMessage<MemoryNamespace> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 26);
+
+/**
+ * @generated from message reliant.v1.ListMemoryNamespacesRequest
+ */
+export type ListMemoryNamespacesRequest = Message<"reliant.v1.ListMemoryNamespacesRequest"> & {
+};
+
+/**
+ * Describes the message reliant.v1.ListMemoryNamespacesRequest.
+ * Use `create(ListMemoryNamespacesRequestSchema)` to create a new message.
+ */
+export const ListMemoryNamespacesRequestSchema: GenMessage<ListMemoryNamespacesRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 27);
+
+/**
+ * @generated from message reliant.v1.ListMemoryNamespacesResponse
+ */
+export type ListMemoryNamespacesResponse = Message<"reliant.v1.ListMemoryNamespacesResponse"> & {
+  /**
+   * The built-ins in their order, then custom namespaces by name.
+   *
+   * @generated from field: repeated reliant.v1.MemoryNamespace namespaces = 1;
+   */
+  namespaces: MemoryNamespace[];
+};
+
+/**
+ * Describes the message reliant.v1.ListMemoryNamespacesResponse.
+ * Use `create(ListMemoryNamespacesResponseSchema)` to create a new message.
+ */
+export const ListMemoryNamespacesResponseSchema: GenMessage<ListMemoryNamespacesResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 28);
+
+/**
+ * MemorySettings is a person's memory switches.
+ *
+ * @generated from message reliant.v1.MemorySettings
+ */
+export type MemorySettings = Message<"reliant.v1.MemorySettings"> & {
+  /**
+   * @generated from field: reliant.v1.MemoryMode mode = 1;
+   */
+  mode: MemoryMode;
+
+  /**
+   * The weekly memory review in the daily brief.
+   *
+   * @generated from field: bool review_enabled = 2;
+   */
+  reviewEnabled: boolean;
+
+  /**
+   * 0 is Sunday.
+   *
+   * @generated from field: int32 review_weekday = 3;
+   */
+  reviewWeekday: number;
+
+  /**
+   * A fact unused this many days is offered for review.
+   *
+   * @generated from field: int32 review_unused_days = 4;
+   */
+  reviewUnusedDays: number;
+
+  /**
+   * @generated from field: int32 review_max_items = 5;
+   */
+  reviewMaxItems: number;
+};
+
+/**
+ * Describes the message reliant.v1.MemorySettings.
+ * Use `create(MemorySettingsSchema)` to create a new message.
+ */
+export const MemorySettingsSchema: GenMessage<MemorySettings> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 29);
+
+/**
+ * @generated from message reliant.v1.GetMemorySettingsRequest
+ */
+export type GetMemorySettingsRequest = Message<"reliant.v1.GetMemorySettingsRequest"> & {
+};
+
+/**
+ * Describes the message reliant.v1.GetMemorySettingsRequest.
+ * Use `create(GetMemorySettingsRequestSchema)` to create a new message.
+ */
+export const GetMemorySettingsRequestSchema: GenMessage<GetMemorySettingsRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 30);
+
+/**
+ * @generated from message reliant.v1.GetMemorySettingsResponse
+ */
+export type GetMemorySettingsResponse = Message<"reliant.v1.GetMemorySettingsResponse"> & {
+  /**
+   * @generated from field: reliant.v1.MemorySettings settings = 1;
+   */
+  settings?: MemorySettings | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.GetMemorySettingsResponse.
+ * Use `create(GetMemorySettingsResponseSchema)` to create a new message.
+ */
+export const GetMemorySettingsResponseSchema: GenMessage<GetMemorySettingsResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 31);
+
+/**
+ * @generated from message reliant.v1.UpdateMemorySettingsRequest
+ */
+export type UpdateMemorySettingsRequest = Message<"reliant.v1.UpdateMemorySettingsRequest"> & {
+  /**
+   * @generated from field: optional reliant.v1.MemoryMode mode = 1;
+   */
+  mode?: MemoryMode | undefined;
+
+  /**
+   * @generated from field: optional bool review_enabled = 2;
+   */
+  reviewEnabled?: boolean | undefined;
+
+  /**
+   * @generated from field: optional int32 review_weekday = 3;
+   */
+  reviewWeekday?: number | undefined;
+
+  /**
+   * @generated from field: optional int32 review_unused_days = 4;
+   */
+  reviewUnusedDays?: number | undefined;
+
+  /**
+   * @generated from field: optional int32 review_max_items = 5;
+   */
+  reviewMaxItems?: number | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.UpdateMemorySettingsRequest.
+ * Use `create(UpdateMemorySettingsRequestSchema)` to create a new message.
+ */
+export const UpdateMemorySettingsRequestSchema: GenMessage<UpdateMemorySettingsRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 32);
+
+/**
+ * @generated from message reliant.v1.UpdateMemorySettingsResponse
+ */
+export type UpdateMemorySettingsResponse = Message<"reliant.v1.UpdateMemorySettingsResponse"> & {
+  /**
+   * @generated from field: reliant.v1.MemorySettings settings = 1;
+   */
+  settings?: MemorySettings | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.UpdateMemorySettingsResponse.
+ * Use `create(UpdateMemorySettingsResponseSchema)` to create a new message.
+ */
+export const UpdateMemorySettingsResponseSchema: GenMessage<UpdateMemorySettingsResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 33);
+
+/**
+ * OrgMemorySettings is an org's memory settings.
+ *
+ * @generated from message reliant.v1.OrgMemorySettings
+ */
+export type OrgMemorySettings = Message<"reliant.v1.OrgMemorySettings"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * "Share learned project facts with the team" (default on): off, a fact an
+   * agent learned in a project is its author's alone until a person
+   * promotes it.
+   *
+   * @generated from field: bool share_learned_facts = 2;
+   */
+  shareLearnedFacts: boolean;
+
+  /**
+   * Who last changed them; unset while they are the defaults.
+   *
+   * @generated from field: string updated_by = 3;
+   */
+  updatedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 4;
+   */
+  updatedAt?: Timestamp | undefined;
+
+  /**
+   * Whether the caller may change them (an owner or admin, as a person).
+   *
+   * @generated from field: bool can_edit = 5;
+   */
+  canEdit: boolean;
+};
+
+/**
+ * Describes the message reliant.v1.OrgMemorySettings.
+ * Use `create(OrgMemorySettingsSchema)` to create a new message.
+ */
+export const OrgMemorySettingsSchema: GenMessage<OrgMemorySettings> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 34);
+
+/**
+ * @generated from message reliant.v1.GetOrgMemorySettingsRequest
+ */
+export type GetOrgMemorySettingsRequest = Message<"reliant.v1.GetOrgMemorySettingsRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+};
+
+/**
+ * Describes the message reliant.v1.GetOrgMemorySettingsRequest.
+ * Use `create(GetOrgMemorySettingsRequestSchema)` to create a new message.
+ */
+export const GetOrgMemorySettingsRequestSchema: GenMessage<GetOrgMemorySettingsRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 35);
+
+/**
+ * @generated from message reliant.v1.GetOrgMemorySettingsResponse
+ */
+export type GetOrgMemorySettingsResponse = Message<"reliant.v1.GetOrgMemorySettingsResponse"> & {
+  /**
+   * @generated from field: reliant.v1.OrgMemorySettings settings = 1;
+   */
+  settings?: OrgMemorySettings | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.GetOrgMemorySettingsResponse.
+ * Use `create(GetOrgMemorySettingsResponseSchema)` to create a new message.
+ */
+export const GetOrgMemorySettingsResponseSchema: GenMessage<GetOrgMemorySettingsResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 36);
+
+/**
+ * @generated from message reliant.v1.UpdateOrgMemorySettingsRequest
+ */
+export type UpdateOrgMemorySettingsRequest = Message<"reliant.v1.UpdateOrgMemorySettingsRequest"> & {
+  /**
+   * @generated from field: string org_id = 1;
+   */
+  orgId: string;
+
+  /**
+   * @generated from field: bool share_learned_facts = 2;
+   */
+  shareLearnedFacts: boolean;
+};
+
+/**
+ * Describes the message reliant.v1.UpdateOrgMemorySettingsRequest.
+ * Use `create(UpdateOrgMemorySettingsRequestSchema)` to create a new message.
+ */
+export const UpdateOrgMemorySettingsRequestSchema: GenMessage<UpdateOrgMemorySettingsRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 37);
+
+/**
+ * @generated from message reliant.v1.UpdateOrgMemorySettingsResponse
+ */
+export type UpdateOrgMemorySettingsResponse = Message<"reliant.v1.UpdateOrgMemorySettingsResponse"> & {
+  /**
+   * @generated from field: reliant.v1.OrgMemorySettings settings = 1;
+   */
+  settings?: OrgMemorySettings | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.UpdateOrgMemorySettingsResponse.
+ * Use `create(UpdateOrgMemorySettingsResponseSchema)` to create a new message.
+ */
+export const UpdateOrgMemorySettingsResponseSchema: GenMessage<UpdateOrgMemorySettingsResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_memory, 38);
+
+/**
  * MemoryScope is who may see a fact.
  *
  * @generated from enum reliant.v1.MemoryScope
@@ -1345,6 +1791,45 @@ export const MemoryReviewActionSchema: GenEnum<MemoryReviewAction> = /*@__PURE__
   enumDesc(file_reliant_v1_memory, 6);
 
 /**
+ * MemoryMode is a person's memory switch.
+ *
+ * @generated from enum reliant.v1.MemoryMode
+ */
+export enum MemoryMode {
+  /**
+   * @generated from enum value: MEMORY_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Memory is read and learned (the default).
+   *
+   * @generated from enum value: MEMORY_MODE_ON = 1;
+   */
+  ON = 1,
+
+  /**
+   * Nothing is read or written.
+   *
+   * @generated from enum value: MEMORY_MODE_OFF = 2;
+   */
+  OFF = 2,
+
+  /**
+   * Memory is read; only the person's own writes land, nothing is learned.
+   *
+   * @generated from enum value: MEMORY_MODE_NO_LEARN = 3;
+   */
+  NO_LEARN = 3,
+}
+
+/**
+ * Describes the enum reliant.v1.MemoryMode.
+ */
+export const MemoryModeSchema: GenEnum<MemoryMode> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_memory, 7);
+
+/**
  * MemoryService is what Reliant remembers, for the person it remembers it
  * for: the Memory page, voice and any client a person signs in to
  * (MEMORY_DESIGN.md §6.1). It mirrors internal/memory's contract; agents
@@ -1458,6 +1943,108 @@ export const MemoryService: GenService<{
     methodKind: "unary";
     input: typeof MarkReviewShownRequestSchema;
     output: typeof MarkReviewShownResponseSchema;
+  },
+  /**
+   * GetMemory reads one fact the caller may see, in any status, with the
+   * versions it replaced: a supersede or a retire never erases history.
+   *
+   * forge:custom — memory_items is read only through the memory service's
+   * scope, never through generated CRUD.
+   *
+   * @generated from rpc reliant.v1.MemoryService.GetMemory
+   */
+  getMemory: {
+    methodKind: "unary";
+    input: typeof GetMemoryRequestSchema;
+    output: typeof GetMemoryResponseSchema;
+  },
+  /**
+   * DeleteMemory erases a fact for good: every version of it the caller
+   * wrote, with their sources and citations. Only its author deletes a fact,
+   * and only as a person; whoever else may change it retires it (Revise),
+   * which keeps its history.
+   *
+   * forge:custom — memory_items is changed only through the memory service's
+   * scope, never through generated CRUD.
+   *
+   * @generated from rpc reliant.v1.MemoryService.DeleteMemory
+   */
+  deleteMemory: {
+    methodKind: "unary";
+    input: typeof DeleteMemoryRequestSchema;
+    output: typeof DeleteMemoryResponseSchema;
+  },
+  /**
+   * ForgetChatMemories retires every live fact learned in a chat that the
+   * caller may change ("forget everything learned from this chat"): history
+   * is kept, and facts other people own stay. A person's act: software's
+   * credential is refused.
+   *
+   * @generated from rpc reliant.v1.MemoryService.ForgetChatMemories
+   */
+  forgetChatMemories: {
+    methodKind: "unary";
+    input: typeof ForgetChatMemoriesRequestSchema;
+    output: typeof ForgetChatMemoriesResponseSchema;
+  },
+  /**
+   * ListMemoryNamespaces is the Memory page's namespace switcher: every
+   * built-in namespace, then each custom one holding a fact the caller may
+   * see, with how many live facts each holds.
+   *
+   * @generated from rpc reliant.v1.MemoryService.ListMemoryNamespaces
+   */
+  listMemoryNamespaces: {
+    methodKind: "unary";
+    input: typeof ListMemoryNamespacesRequestSchema;
+    output: typeof ListMemoryNamespacesResponseSchema;
+  },
+  /**
+   * GetMemorySettings is the caller's own memory switches. With no choice
+   * made, memory is on.
+   *
+   * @generated from rpc reliant.v1.MemoryService.GetMemorySettings
+   */
+  getMemorySettings: {
+    methodKind: "unary";
+    input: typeof GetMemorySettingsRequestSchema;
+    output: typeof GetMemorySettingsResponseSchema;
+  },
+  /**
+   * UpdateMemorySettings changes the caller's own memory switches; unset
+   * fields keep their value. A person's act: software's credential is
+   * refused.
+   *
+   * @generated from rpc reliant.v1.MemoryService.UpdateMemorySettings
+   */
+  updateMemorySettings: {
+    methodKind: "unary";
+    input: typeof UpdateMemorySettingsRequestSchema;
+    output: typeof UpdateMemorySettingsResponseSchema;
+  },
+  /**
+   * GetOrgMemorySettings is an org's memory settings, for its live members;
+   * anyone else gets NotFound. can_edit says whether the caller may change
+   * them.
+   *
+   * @generated from rpc reliant.v1.MemoryService.GetOrgMemorySettings
+   */
+  getOrgMemorySettings: {
+    methodKind: "unary";
+    input: typeof GetOrgMemorySettingsRequestSchema;
+    output: typeof GetOrgMemorySettingsResponseSchema;
+  },
+  /**
+   * UpdateOrgMemorySettings changes an org's memory settings: an owner or
+   * admin of the org, as a person. "Share learned project facts with the
+   * team" applies at read time, to facts already written, within a minute.
+   *
+   * @generated from rpc reliant.v1.MemoryService.UpdateOrgMemorySettings
+   */
+  updateOrgMemorySettings: {
+    methodKind: "unary";
+    input: typeof UpdateOrgMemorySettingsRequestSchema;
+    output: typeof UpdateOrgMemorySettingsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_reliant_v1_memory, 0);

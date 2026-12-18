@@ -106,13 +106,13 @@ func TestListChats_AppNameFilter(t *testing.T) {
 	suffix := uuid.NewString()[:8]
 	projects := map[string]string{"alice": "app-alice-" + suffix, "bob": "app-bob-" + suffix}
 	for user, id := range projects {
-		require.NoError(t, repo.CreateProject(alice, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(alice, &db.Project{
 			ID: id, UserID: user, Name: "p", Path: "/p/" + id, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 	}
 	seed := func(id, user string, org, app *string) string {
 		id += "-" + suffix
-		require.NoError(t, repo.CreateChat(alice, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(alice, &db.Chat{
 			ID: id, UserID: user, OrgID: org, AppName: app, Title: id, ProjectID: projects[user],
 			State: db.ChatStateIdle, Origin: db.ChatOriginUser, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -159,7 +159,7 @@ func TestBranchChat_KeepsTheAppName(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	projectID := "test-project-branch-app-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch App", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -203,11 +203,11 @@ func TestChatsAppNameCheck(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	projectID := "app-check-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "p", Path: "/p/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	insert := func(app string) error {
-		return repo.CreateChat(ctx, &db.Chat{
+		return rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: uuid.NewString(), UserID: "test-user", ProjectID: projectID, AppName: proto.String(app),
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		})

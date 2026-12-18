@@ -71,7 +71,7 @@ func TestChatSnapshot_UpdateHeadsDoNotHoldUpTheTranscript(t *testing.T) {
 	chat, err := store.GetChat(ctx, repo.ORM(), fixture.ChatID)
 	require.NoError(t, err)
 	chat.WorkflowID = &fixture.ThreadID
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	gate := &headsGateRepo{Repository: rowreads.WithRepo(repo), blocksAsked: make(chan struct{})}
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: gate, ChatRows: store.NewChatExtStore(repo.ORM()), Heads: headsGate{Heads: store.NewChatUpdateExtStore(repo.ORM()), gate: gate}}))).buildChatSnapshotByID(ctx, fixture.ChatID)

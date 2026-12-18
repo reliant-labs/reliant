@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinepreflight"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
 
@@ -38,9 +39,9 @@ func TestMachinePreflightActivity(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	defer repo.Close()
 	projectID := "p-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, Name: "P", Path: "/tmp/p", UserID: "u", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, Name: "P", Path: "/tmp/p", UserID: "u", CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u", Title: "c", ProjectID: projectID, State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u", Title: "c", ProjectID: projectID, State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 
 	result := func(r machinepreflight.Result) func([]byte) ([]byte, error) {
 		return func([]byte) ([]byte, error) { return json.Marshal(r) }
@@ -86,7 +87,7 @@ func TestMachinePreflightActivity(t *testing.T) {
 			var payloads []string
 			inner := router.answer
 			router.answer = func(p []byte) ([]byte, error) { payloads = append(payloads, string(p)); return inner(p) }
-			act := NewMachinePreflightActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), router)
+			act := NewMachinePreflightActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), router)
 
 			got, err := act.Execute(ctx, MachinePreflightInput{ChatID: chatID, WorkflowID: "wf", NodePath: "fix",
 				Spec: machinepreflight.Spec{Tools: []string{"task"}}.WithDefaults()})
@@ -105,7 +106,7 @@ func TestMachinePreflightActivity(t *testing.T) {
 	}
 
 	t.Run("no router has no machine to check", func(t *testing.T) {
-		got, err := NewMachinePreflightActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), nil).Execute(ctx, MachinePreflightInput{ChatID: chatID})
+		got, err := NewMachinePreflightActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), nil).Execute(ctx, MachinePreflightInput{ChatID: chatID})
 		require.NoError(t, err)
 		assert.False(t, got.Failed)
 	})

@@ -67,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(orm),
+		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(orm),
 		Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)
@@ -172,10 +172,10 @@ func (f *fixture) run(user string) (chatID, runID string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: "/tmp/" + projectID,
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: "/tmp/" + projectID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID, runID = uuid.NewString(), uuid.NewString()
-	require.NoError(f.t, f.repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "chat", ProjectID: projectID, UserID: user, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "chat", ProjectID: projectID, UserID: user, CreatedAt: now, UpdatedAt: now}))
 	require.NoError(f.t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "w", Thread: runID, Status: db.Active(), CreatedAt: now, OwnerUserID: &user}))
 	return chatID, runID
 }
@@ -189,6 +189,6 @@ func (f *fixture) project(owner, org string) string {
 	if org != "" {
 		pr.OrgID = &org
 	}
-	require.NoError(f.t, f.repo.CreateProject(context.Background(), pr))
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(context.Background(), pr))
 	return pr.ID
 }

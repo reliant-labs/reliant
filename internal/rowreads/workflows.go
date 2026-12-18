@@ -35,7 +35,7 @@ func WorkflowsOf(repo *db.Repo) Workflows {
 		Tx:        repo,
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
 		Activity:  db.ChatActivity(repo),
-		Statuses:  repo,
+		Statuses:  StatusesOf(repo),
 		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
 		Refetch:   repo.UpdateWriter(),
 	})

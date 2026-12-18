@@ -19,7 +19,7 @@ func seedChatForRun(t *testing.T, repo *Repo, ctx context.Context, userID string
 	now := time.Now().UTC()
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "run owner", ProjectID: "test-project", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

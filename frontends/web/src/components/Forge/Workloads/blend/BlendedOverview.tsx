@@ -196,7 +196,6 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
           {services} {services === 1 ? "service" : "services"}
         </span>
       )}
-      {items.length > 0 && <Status tone="warning" label={`${items.length} need${items.length === 1 ? "s" : ""} attention`} />}
     </>
   );
 
@@ -209,6 +208,7 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
         title="Overview"
         scope={scope}
         meta={scope.shown.length > 0 ? meta : undefined}
+        attention={scope.shown.length > 0 ? items.length : undefined}
         controls={
           <>
             {scope.shown.length > 0 && rangeControl}
@@ -622,7 +622,7 @@ function RequestsByApp({
 
 // ── The rail ────────────────────────────────────────────────────────────────
 
-/** The newest releases across the apps, one read, each tagged and saying where it is live in its app. */
+/** The newest complete version groups across the apps, each tagged with where it is live. */
 function RecentReleasesAcross({
   shown,
   solo,

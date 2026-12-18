@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -87,7 +88,7 @@ func TestGtmWorkflowLinkQueries(t *testing.T) {
 		for i, at := range []time.Time{base, base.Add(time.Minute)} {
 			ev := newStoreTriggerEvent("ev-a1-"+string(rune('0'+i)), "trg-a1", core.TriggerEventLaunched, at)
 			chat := "chat-gtm-" + string(rune('0'+i))
-			if err := env.Repo.CreateChat(ctx, &db.Chat{ID: chat, Title: "run", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
+			if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: chat, Title: "run", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 				CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 				t.Fatalf("CreateChat: %v", err)
 			}

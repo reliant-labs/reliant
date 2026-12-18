@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -263,6 +264,34 @@ func TestLeakAndIsolationMatrix(t *testing.T) {
 		require.NoError(t, store.SetMemoryShareLearnedFacts(person, w.env.ORM, "o17b", true, "admin17"))
 		w.clock.advance(memory.ShareSettingCacheTTL + time.Second)
 		require.Equal(t, []string{"Seventeen learned"}, w.list(person, "bob17", "p17"))
+	})
+
+	t.Run("18 approved org fact, a member who owns nothing in the org: visible; a non-member never", func(t *testing.T) {
+		w.orgs.set("o18", "ada18", "admin")
+		w.orgs.set("o18", "bob18", "member")
+		w.orgs.set("o18", "cy18", "member")
+		w.orgs.set("o18x", "cy18", "member")
+		w.orgs.set("o18x", "eve18", "member")
+		w.orgs.setDefault("bob18", "o18")
+		w.orgs.setDefault("cy18", "o18x")
+		w.orgs.setDefault("eve18", "o18x")
+		w.orgs.setDefault("mal18", "o18") // a stale default: no longer a member
+		w.project("p18", "ada18", "o18", false, "")
+		w.fact(fact{scope: "org", owner: "ada18", org: "o18", author: "user", approvedBy: "ada18", subject: "Eighteen org rule"})
+		w.fact(fact{scope: "org", owner: "ada18", org: "o18", status: "candidate", subject: "Eighteen proposal"})
+		w.fact(fact{scope: "user", owner: "ada18", subject: "Ada18 own preference"})
+		w.fact(fact{scope: "user", owner: "bob18", subject: "Bob18 own preference"})
+		// bob18 owns no project and no fact in o18; his default org names it.
+		require.Equal(t, []string{"Bob18 own preference", "Eighteen org rule"}, w.list(person, "bob18", ""))
+		// cy18 acts in o18 through a credential bound to it.
+		require.Equal(t, []string{"Eighteen org rule"}, w.list(authz.WithCredentialOrg(person, "o18"), "cy18", ""))
+		// Non-members never: another org's member, a stale default, a
+		// credential bound to an org its user has left.
+		require.Empty(t, w.list(person, "eve18", ""))
+		require.Empty(t, w.list(person, "mal18", ""))
+		require.Empty(t, w.list(authz.WithCredentialOrg(person, "o18"), "eve18", ""))
+		// Personal facts stay their owner's.
+		require.Equal(t, []string{"Ada18 own preference", "Eighteen org rule", "Eighteen proposal"}, w.list(person, "ada18", ""))
 	})
 }
 
