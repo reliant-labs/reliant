@@ -72,6 +72,12 @@ func collector(t *testing.T) chan *coltracepb.ExportTraceServiceRequest {
 	return received
 }
 
+// relayService builds a Service holding only its span relay, as newService
+// would from Deps{TraceRelay: relay}: the relay's methods read nothing else.
+func relayService(relay TraceRelay) *Service {
+	return &Service{traceRelay: newTraceRelayQueue(relay)}
+}
+
 // A daemon's spans of a trace the gateway dispatched to it reach the
 // collector, filed under the identity the gateway knows; spans of a trace it
 // never dispatched there are dropped.
@@ -82,7 +88,7 @@ func TestRelayedSpansOfADispatchedTraceAreForwardedAsTheGatewaySaysWho(t *testin
 	t.Cleanup(func() { _ = fwd.Shutdown(context.Background()) })
 	require.True(t, fwd.Enabled())
 
-	s := newService(Deps{TraceRelay: fwd})
+	s := relayService(fwd)
 	require.True(t, s.acceptsTraceSpans(), "a gateway that exports traces asks its daemons for spans")
 	conn := &daemonConnection{daemonID: "daemon-1", daemonType: "local", orgID: "org-1"}
 
@@ -121,7 +127,7 @@ func TestRelayedSpansOfAnUnknownTraceAreDropped(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = fwd.Shutdown(context.Background()) })
 
-	s := newService(Deps{TraceRelay: fwd})
+	s := relayService(fwd)
 	conn := &daemonConnection{daemonID: "daemon-1", daemonType: "managed"}
 	other := &daemonConnection{daemonID: "daemon-2", daemonType: "managed"}
 	elsewhere := sampledContext(0xc3)
@@ -163,7 +169,7 @@ func (b *blockingRelay) Forward(ctx context.Context, _ []byte, _ forgeobserve.Re
 func TestRelayDaemonSpansNeverBlocksTheReceiveLoop(t *testing.T) {
 	relay := &blockingRelay{entered: make(chan struct{}, traceRelayWorkers), release: make(chan struct{})}
 	t.Cleanup(func() { close(relay.release) })
-	s := newService(Deps{TraceRelay: relay})
+	s := relayService(relay)
 	conn := &daemonConnection{daemonID: "daemon-1"}
 	batch := &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}}
 
@@ -187,7 +193,7 @@ func TestRelayDaemonSpansNeverBlocksTheReceiveLoop(t *testing.T) {
 
 // Without a forwarder the gateway takes relayed spans and drops them.
 func TestRelayDaemonSpansWithoutAForwarderDropsThem(t *testing.T) {
-	s := newService(Deps{})
+	s := relayService(nil)
 	require.Nil(t, s.traceRelay)
 	require.False(t, s.acceptsTraceSpans(), "a gateway with nowhere to forward asks its daemons for none")
 	s.relayDaemonSpans(&daemonConnection{daemonID: "d"}, &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}})
@@ -241,5 +247,5 @@ func TestGatewayWithTraceExportOffAcceptsNoSpans(t *testing.T) {
 	fwd, err := forgeobserve.NewTraceForwarder(context.Background(), forgeobserve.Config{ServiceName: "daemon-gateway"})
 	require.NoError(t, err)
 	require.False(t, fwd.Enabled())
-	require.False(t, newService(Deps{TraceRelay: fwd}).acceptsTraceSpans())
+	require.False(t, relayService(fwd).acceptsTraceSpans())
 }
