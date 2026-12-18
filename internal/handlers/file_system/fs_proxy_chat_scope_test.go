@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // machineRecordingRouter records the machine every command went to.
@@ -47,11 +48,11 @@ func TestFileSystemProxy_ChatOnlyScopeReadsTheChatsWorkspaceOnItsMachine(t *test
 	machineA, machineB := "a-"+uuid.NewString(), "b-"+uuid.NewString()
 	worktreeID := uuid.NewString()
 	wtPath := "/home/workspace/.reliant/worktrees/" + worktreeID
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{ID: worktreeID, Name: "feature", Path: wtPath,
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{ID: worktreeID, Name: "feature", Path: wtPath,
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID, DaemonID: &machineA, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
 		WorktreeID: &worktreeID, ActiveDaemonID: &machineB, // a pin from before StartChat refused it
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
@@ -96,8 +97,8 @@ func TestFileSystemProxy_DefaultResolutionIsPinnedToTheMachineThePathCameFrom(t 
 	repo, projectID, _ := seedFSProxyProject(t)
 	ctx := fsProxyContext()
 	resolved, other := "resolved-"+uuid.NewString(), "other-"+uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: resolved, UserID: fsProxyTestUser}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, resolved, "/srv/resolved/p", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: resolved, UserID: fsProxyTestUser}))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, resolved, "/srv/resolved/p", nil))
 
 	router := &shiftingDefaultRouter{resolves: resolved, delivers: other}
 	svc := newProxy(t, router, repo)

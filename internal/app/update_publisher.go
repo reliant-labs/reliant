@@ -8,9 +8,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/streaming"
 )
 
-// hubPublisher is chatupdates.Publisher over the two update hubs: each
-// committed user and chat update goes out to the web clients watching it, as
-// RepoUpdateFeed does for what the repository itself writes.
+// hubPublisher is core.UpdatePublisher over the two update hubs: each
+// committed user and chat update goes out to the web clients watching it. The
+// graph's chatupdates service publishes through it, and RepoUpdateFeed makes
+// it the repository's update publisher.
 type hubPublisher struct {
 	users *UserUpdateHub
 	chats *ChatUpdateHub

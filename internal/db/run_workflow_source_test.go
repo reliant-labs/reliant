@@ -43,17 +43,17 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 		State: ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	runID := uuid.NewString()
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID: runID, ChatID: chatID, WorkflowName: "release", Thread: runID, Status: Active(), CreatedAt: now,
 	}))
 
@@ -92,7 +92,7 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 	assert.True(t, svcerr.IsNotFound(err), "an unknown run is not found: %v", err)
 
 	// Listing a chat's runs never reads the source.
-	runs, err := repo.ListWorkflowsByChat(ctx, chatID)
+	runs, err := store.ListChatWorkflows(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
 }

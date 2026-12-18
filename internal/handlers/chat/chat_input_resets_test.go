@@ -47,12 +47,12 @@ func TestThreadResetUsesThreadBaselineNotRootPreset(t *testing.T) {
 	childID := uuid.NewString()
 	require.NotEqual(t, fx.rootThreadID, childID)
 	now := time.Now()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childID, ChatID: fx.chatID, ParentThreadID: &fx.rootThreadID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childID, ChatID: fx.chatID, Thread: childID,
 		WorkflowName: "builtin://agent", Status: db.Active(), CreatedAt: now,
 	}))
@@ -89,7 +89,7 @@ func TestModeResetUsesPresetAndFreshSendRemovesStoredOverride(t *testing.T) {
 	_, err = rowreads.Of(repo).CreatePreset(ctx, &db.Preset{ID: uuid.NewString(), UserID: "test-user", ProjectID: &chat.ProjectID, Name: "Plan default", Slug: "plan-default", Tag: "agent", Params: map[string]interface{}{"mode": "plan"}})
 	require.NoError(t, err)
 	chat.SelectedPresets = map[string]string{"default": "plan-default"}
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 	setSelection(t, ctx, repo, fx.chatID, map[string]any{"mode": "manual"})
 	_, err = service.SendMessage(ctx, sendContinue(fx.chatID, paramsOf(t, map[string]any{"mode": nil})))
 	require.NoError(t, err)

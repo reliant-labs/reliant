@@ -87,7 +87,7 @@ function ScopeProjectRow({ row, current, onOpen }: { row: ProjectCatalogRow; cur
   const worst = services?.find((s) => s.health !== "healthy" && HEALTH_DOT[s.health])?.health ?? (services?.length ? "healthy" : undefined);
   return (
     <SidebarRow
-      icon={<ProjectMark name={row.name} className="size-4" />}
+      icon={<ProjectMark name={row.name} id={row.key} className="size-4" />}
       label={row.name}
       onClick={onOpen}
       current={current}

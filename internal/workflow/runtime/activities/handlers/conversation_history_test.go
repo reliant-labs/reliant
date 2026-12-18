@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -15,7 +13,10 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // =============================================================================
@@ -45,7 +46,7 @@ func createTestChatForConversation(t *testing.T, repo *db.Repo) string {
 	ctx := context.Background()
 	chatID := uuid.New().String()
 
-	err := repo.CreateChat(ctx, &db.Chat{
+	err := rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -74,7 +75,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 
 	var forkAtMessageID *string
 	if forkAtOrdinal != nil && forkAtContextWindowID != nil {
-		msgs, err := repo.GetMessagesByContextWindow(ctx, *forkAtContextWindowID, nil)
+		msgs, err := rowreads.Of(repo).GetMessagesByContextWindow(ctx, *forkAtContextWindowID, nil)
 		require.NoError(t, err)
 		for _, m := range msgs {
 			if m.Ordinal == *forkAtOrdinal {
@@ -86,7 +87,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 	}
 
 	// Create thread
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:              threadID,
 		ChatID:          chatID,
 		ParentThreadID:  parentThreadID,
@@ -96,7 +97,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 	require.NoError(t, err)
 
 	// Create context window with CW lineage for forked threads
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:                    contextWindowID,
 		ThreadID:              threadID,
 		Sequence:              sequence,
@@ -113,7 +114,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 	t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
 	msg := &db.Message{
@@ -128,7 +129,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 		UpdatedAt:       time.Now(),
 	}
 
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 
 	// Create text content block
@@ -141,7 +142,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	err = repo.CreateContentBlock(ctx, block)
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	return msg
@@ -152,7 +153,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 	t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
 	msg := &db.Message{
@@ -167,7 +168,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 		UpdatedAt:       time.Now(),
 	}
 
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 
 	// Create tool_call content block
@@ -182,7 +183,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
-	err = repo.CreateContentBlock(ctx, block)
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	return msg
@@ -193,7 +194,7 @@ func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, 
 	t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
 	msg := &db.Message{
@@ -208,7 +209,7 @@ func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, 
 		UpdatedAt:       time.Now(),
 	}
 
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 
 	// Create tool_result content block
@@ -222,7 +223,7 @@ func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, 
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
-	err = repo.CreateContentBlock(ctx, block)
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	return msg
@@ -318,7 +319,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 				// Create second context window (post-compaction)
 				ctx := context.Background()
 				contextWindowID1 := uuid.New().String()
-				_, err := repo.CreateContextWindow(ctx, &db.ContextWindow{
+				_, err := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 					ID:       contextWindowID1,
 					ThreadID: threadID,
 					Sequence: 1,

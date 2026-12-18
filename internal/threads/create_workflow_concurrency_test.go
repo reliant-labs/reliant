@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A workflow that starts several children at once in one chat (a parallel
@@ -100,13 +101,13 @@ func (h *testHelper) createChatInWorktree(t *testing.T) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	worktreeID := uuid.NewString()
-	require.NoError(t, h.repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(h.repo).CreateWorktree(ctx, &db.Worktree{
 		ID: worktreeID, Name: "wt-" + worktreeID[:8], Path: t.TempDir(), Branch: "b-" + worktreeID[:8], BaseBranch: "main",
 		ProjectID: h.projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
-	require.NoError(t, h.repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(h.repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: h.projectID, Title: "Concurrent children", WorktreeID: &worktreeID,
 	}))
 	return chatID

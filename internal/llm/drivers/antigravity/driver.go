@@ -156,7 +156,7 @@ func convertMessages(messages []message.Message) []*content {
 			// here discarded the only copy and the next request 400'd.
 			//
 			// A signature with no readable text is still emitted — the store
-			// deliberately keeps those rows (see db.IsBlockValid), and they
+			// deliberately keeps those rows (see core.IsBlockValid), and they
 			// are exactly the ones that keep a thread moving.
 			if reasoning := msg.ReasoningContent(); reasoning.Thinking != "" || reasoning.Signature != "" {
 				parts = append(parts, &part{

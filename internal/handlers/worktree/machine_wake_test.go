@@ -189,7 +189,7 @@ func newAsleepFixture(t *testing.T, asleep ...string) *asleepFixture {
 	router := newAsleepRouter(asleep...)
 	auth.SetUserJWT(pf.userID, "user-jwt")
 	t.Cleanup(func() { auth.SetUserJWT(pf.userID, "") })
-	require.NoError(t, pf.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: asleepMachineB, UserID: pf.userID}))
+	require.NoError(t, rowreads.Of(pf.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: asleepMachineB, UserID: pf.userID}))
 	return &asleepFixture{
 		placementFixture: pf,
 		router:           router,
@@ -206,7 +206,7 @@ func (f *asleepFixture) noMachineChat(t *testing.T) string {
 		ID: uuid.NewString(), UserID: f.userID, Title: "No machine", ProjectID: f.projectID,
 		State: db.ChatStateIdle, NoMachine: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 
@@ -332,7 +332,7 @@ func TestCreateWorktree_NoMachineChatWithRequestedMachine_NeverWakes(t *testing.
 // user.
 func TestFileSystemProxy_AnotherUsersMachine_NeverWakes(t *testing.T) {
 	f := newAsleepFixture(t, "daemon-foreign")
-	require.NoError(t, f.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: "daemon-foreign", UserID: uuid.NewString()}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: "daemon-foreign", UserID: uuid.NewString()}))
 	wt := f.worktree(t, "daemon-foreign")
 
 	err := f.getTree(&wt.ID, nil)
@@ -444,7 +444,7 @@ func TestCreateWorktree_AsleepChatMachine_WakesBeforeRecordingAnything(t *testin
 
 	_, err := create()
 	requireWaking(t, err, asleepMachineB)
-	rows, lerr := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
+	rows, lerr := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.projectID, IncludeArchived: true})
 	require.NoError(t, lerr)
 	assert.Empty(t, rows, "nothing is recorded while the machine is asleep")
 	assert.Empty(t, f.router.daemonsFor("worktree.create"))

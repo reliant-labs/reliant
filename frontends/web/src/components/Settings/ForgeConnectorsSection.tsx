@@ -8,15 +8,16 @@ import {
 import { useActiveOrg } from "../../hooks/useOrgs";
 import Card from "../forge-ui/card";
 import Button from "@/components/forge-ui/button";
+import { RELIANT_CLOUD } from "../ForgeShell/ReliantCloudBrand";
 
 /**
- * The hosted Reliant Forge MCP endpoint people paste into their client: the
+ * The hosted Reliant Cloud MCP endpoint people paste into their client: the
  * production api host's /forge/mcp (internal/mcpserver ForgeMountPath).
  */
 const FORGE_MCP_URL = "https://api.reliantapi.com/forge/mcp";
 
 /**
- * The Reliant Forge connectors: applications that read this person's forge
+ * The Reliant Cloud connectors: applications that read this person's forge
  * monitoring, releases and environments over MCP (/forge/mcp). Each is a
  * grant chosen on the consent screen — an organization, optionally some
  * projects, and tools — and revoking it stops the application's next call.
@@ -34,7 +35,7 @@ export function ForgeConnectorsSection() {
     <Card padding="none">
       <div className="p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-semibold">Reliant Forge connectors</h3>
+          <h3 className="text-sm font-semibold">{RELIANT_CLOUD} connectors</h3>
           <p className="text-xs text-muted-foreground mt-1">
             Applications that read your forge monitoring and releases over MCP. Add{" "}
             <span className="font-mono">{FORGE_MCP_URL}</span>{" "}

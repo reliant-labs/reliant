@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	workflowpkg "github.com/reliant-labs/reliant/internal/workflow"
 )
@@ -53,7 +54,7 @@ func setupTestApprovalService(t *testing.T) (*Service, *db.Repo) {
 
 	repo := db.NewTestRepo(t)
 	// The harness stubs Signals: these tests resolve approvals no run waits on.
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM())}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM())}))
 	return service, repo
 }
 
@@ -64,8 +65,8 @@ func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.Repo, *
 
 	repo := db.NewTestRepo(t)
 	mockClient := &mockTemporalSignalClient{}
-	pauseService := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())})
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
+	pauseService := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
 	return service, repo, mockClient
 }
 
@@ -78,7 +79,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	workflowID = uuid.New().String()
 	now := time.Now().UTC()
 
-	err := repo.CreateProject(context.Background(), &db.Project{
+	err := rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Test Project",
@@ -89,7 +90,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	})
 	require.NoError(t, err)
 
-	err = repo.CreateChat(context.Background(), &db.Chat{
+	err = rowreads.Of(repo).CreateChat(context.Background(), &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: projectID,
@@ -99,7 +100,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	})
 	require.NoError(t, err)
 
-	err = repo.CreateWorkflow(context.Background(), &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(context.Background(), &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: "test-workflow",
@@ -300,13 +301,13 @@ func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.R
 			service, repo, mockClient := setupTestApprovalServiceWithMockClient(t)
 			f := dbtest.SeedToolCall(t, ctx, repo, `{"channel":"#general","text":"Ship it"}`)
 			workflowID := uuid.NewString()
-			require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{ID: workflowID, ChatID: f.ChatID, WorkflowName: "agent", Thread: f.ThreadID, Status: db.Active()}))
+			require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{ID: workflowID, ChatID: f.ChatID, WorkflowName: "agent", Thread: f.ThreadID, Status: db.Active()}))
 
 			retired := create(t, repo, f.ChatID, workflowID)
-			before, err := repo.ListMessages(ctx, f.ChatID, db.MessageListOptions{})
+			before, err := rowreads.Of(repo).ListMessages(ctx, f.ChatID, db.MessageListOptions{})
 			require.NoError(t, err)
 			require.NoError(t, deny(service, retired))
-			after, err := repo.ListMessages(ctx, f.ChatID, db.MessageListOptions{})
+			after, err := rowreads.Of(repo).ListMessages(ctx, f.ChatID, db.MessageListOptions{})
 			require.NoError(t, err)
 			assert.Len(t, after, len(before), "the run answers the call; no denial message")
 			signal, ok := mockClient.signalArg.(map[string]interface{})
@@ -315,7 +316,7 @@ func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.R
 
 			step := createTestApproval(t, repo, f.ChatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
 			require.NoError(t, deny(service, step))
-			afterStep, err := repo.ListMessages(ctx, f.ChatID, db.MessageListOptions{})
+			afterStep, err := rowreads.Of(repo).ListMessages(ctx, f.ChatID, db.MessageListOptions{})
 			require.NoError(t, err)
 			assert.Len(t, afterStep, len(after)+1, "a step approval's denial still writes its message")
 		})

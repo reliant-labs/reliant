@@ -15,6 +15,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -44,7 +46,7 @@ func requireCountsExact(t *testing.T, env *storetest.Env, chatID string, wantTot
 	if n, err := store.CountMessagesInChat(ctx, env.ORM, chatID); err != nil || n != raw {
 		t.Fatalf("CountMessagesInChat(%s) = %d, %v; count(*) is %d", chatID, n, err, raw)
 	}
-	if n, err := env.Repo.CountMessagesInChat(ctx, chatID); err != nil || n != raw {
+	if n, err := rowreads.Of(env.Repo).CountMessagesInChat(ctx, chatID); err != nil || n != raw {
 		t.Fatalf("Repo.CountMessagesInChat(%s) = %d, %v; count(*) is %d", chatID, n, err, raw)
 	}
 	for _, thread := range append(threads, "no-such-thread") {
@@ -55,7 +57,7 @@ func requireCountsExact(t *testing.T, env *storetest.Env, chatID string, wantTot
 		if n, err := store.CountMessagesInChatOutsideThread(ctx, env.ORM, chatID, thread); err != nil || n != outside {
 			t.Fatalf("CountMessagesInChatOutsideThread(%s, %s) = %d, %v; count(*) is %d", chatID, thread, n, err, outside)
 		}
-		if n, err := env.Repo.CountMessagesInChatOutsideThread(ctx, chatID, thread); err != nil || n != outside {
+		if n, err := rowreads.Of(env.Repo).CountMessagesInChatOutsideThread(ctx, chatID, thread); err != nil || n != outside {
 			t.Fatalf("Repo.CountMessagesInChatOutsideThread(%s, %s) = %d, %v; count(*) is %d", chatID, thread, n, err, outside)
 		}
 	}
@@ -113,7 +115,7 @@ func TestMessageCounts_EveryInsertWriter(t *testing.T) {
 	requireCountsExact(t, f.env, f.chat, 9, f.main, f.node, f.spawn)
 
 	for i := 0; i < 2; i++ {
-		if _, err := f.env.Repo.SaveMessageAtomic(ctx, atomicWrite(f, fmt.Sprintf("a%d", i), 2)); err != nil {
+		if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, atomicWrite(f, fmt.Sprintf("a%d", i), 2)); err != nil {
 			t.Fatalf("SaveMessageAtomic: %v", err)
 		}
 	}
@@ -175,7 +177,7 @@ func TestMessageCounts_ConcurrentWriters(t *testing.T) {
 			defer wg.Done()
 			w := atomicWrite(f, fmt.Sprintf("race%d", i), 1)
 			w.ThreadID, w.ContextWindowID = threads[i%3].thread, threads[i%3].cw
-			if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); err != nil {
+			if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); err != nil {
 				errs <- err
 			}
 		}(i)
@@ -197,7 +199,7 @@ func TestMessageCounts_Deletes(t *testing.T) {
 	ctx := context.Background()
 	f.seedTranscript(t)
 
-	if err := f.env.Repo.DeleteMessage(ctx, "m7"); err != nil {
+	if err := messagewrite.Over(f.env.Repo).DeleteMessage(ctx, "m7"); err != nil {
 		t.Fatal(err)
 	}
 	requireCountsExact(t, f.env, f.chat, 7, f.main, f.node, f.spawn)
@@ -245,17 +247,17 @@ func TestMessageCounts_BranchCountsOnlyItsOwnRows(t *testing.T) {
 	f.seedTranscript(t)
 
 	branch := "chat-count-fork-branch"
-	if err := f.env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(f.env.Repo).CreateChat(ctx, &db.Chat{
 		ID: branch, Title: branch, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	m7 := "m7"
-	if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginFork, ParentThreadID: &f.main, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginFork, ParentThreadID: &f.main, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, Sequence: 1, ParentContextWindowID: &f.mainCW1, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertContextWindow(ctx, f.env.Repo.ORM(), &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, Sequence: 1, ParentContextWindowID: &f.mainCW1, ForkAtMessageID: &m7, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SeedSeqCounterForFork(ctx, f.env.ORM, branch, branch+":cw"); err != nil {
@@ -266,7 +268,7 @@ func TestMessageCounts_BranchCountsOnlyItsOwnRows(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		w := atomicWrite(f, fmt.Sprintf("b%d", i), 1)
 		w.ChatID, w.ThreadID, w.ContextWindowID = branch, branch, branch+":cw"
-		if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); err != nil {
+		if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); err != nil {
 			t.Fatalf("SaveMessageAtomic(branch): %v", err)
 		}
 	}
@@ -344,10 +346,10 @@ func TestMessageCounts_PendingChatInitializesOnFirstRead(t *testing.T) {
 	requirePending(t, f.env, f.chat, true)
 
 	// After the triggers: an older node message goes, a new main one comes.
-	if err := f.env.Repo.DeleteMessage(ctx, "n2"); err != nil {
+	if err := messagewrite.Over(f.env.Repo).DeleteMessage(ctx, "n2"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.SaveMessageAtomic(ctx, atomicWrite(f, "after", 1)); err != nil {
+	if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, atomicWrite(f, "after", 1)); err != nil {
 		t.Fatal(err)
 	}
 	if got := groupedRows(t, f.env, `SELECT chat_id, thread_id, message_count FROM chat_thread_message_counts ORDER BY chat_id, thread_id`); got != fmt.Sprintf("%s %s 1\n%s %s -1\n", f.chat, f.main, f.chat, f.node) {
@@ -373,7 +375,7 @@ func TestMessageCounts_PendingChatInitializesOnFirstRead(t *testing.T) {
 	requirePending(t, f.env, f.chat, false)
 
 	// Initialized: writes now keep counts.
-	if err := f.env.Repo.DeleteMessage(ctx, "s3"); err != nil {
+	if err := messagewrite.Over(f.env.Repo).DeleteMessage(ctx, "s3"); err != nil {
 		t.Fatal(err)
 	}
 	requireCountsExact(t, f.env, f.chat, 7, f.main, f.node, f.spawn)
@@ -402,7 +404,7 @@ func TestMessageCounts_ConcurrentInitialization(t *testing.T) {
 			defer wg.Done()
 			w := atomicWrite(f, fmt.Sprintf("init-race%d", i), 1)
 			w.ThreadID, w.ContextWindowID = f.spawn, f.spawnCW
-			if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); err != nil {
+			if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); err != nil {
 				errs <- err
 			}
 		}(i)
@@ -424,7 +426,7 @@ func TestMessageCounts_TruncateLeavesNothingToCount(t *testing.T) {
 	ctx := context.Background()
 	f.seedTranscript(t)
 	installCountsOverExistingMessages(t, f.env)
-	if err := f.env.Repo.DeleteMessage(ctx, "n2"); err != nil {
+	if err := messagewrite.Over(f.env.Repo).DeleteMessage(ctx, "n2"); err != nil {
 		t.Fatal(err)
 	}
 

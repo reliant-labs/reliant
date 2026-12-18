@@ -68,8 +68,10 @@ vi.mock("../../hooks/chat-queries", () => ({
 
 import { useWorkspaceStateStore } from "../workspaceStateStore";
 import { useChatProjectFilterStore } from "../../hooks/useChatProjectFilter";
-import { ChatProjectUnavailableError, newChatTargetProjectId, openChat, openNewChat } from "../openChat";
+import { ChatProjectUnavailableError, newChatTargetProjectId, openChat, openNewChat, openNewGroupChat } from "../openChat";
+import { followShellGroup, getNewChatGroupId, resetNewChatScopeForTests } from "../newChatScopeStore";
 import { openChatInWorkspace } from "../../lib/openChatInWorkspace";
+import { useShellScopeStore } from "../../lib/urlState/shellScopeStore";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -258,5 +260,66 @@ describe("openNewChat", () => {
     await openNewChat();
     expect(mocks.selectProject).not.toHaveBeenCalled();
     expect(mocks.clearCurrentChat).toHaveBeenCalledWith("wt-current");
+  });
+});
+
+// A project group's `+` in the sidebar (lib/chatScope.ts: a chat starts on one
+// project or one group): the new-chat view opens with the group as its scope.
+describe("openNewGroupChat", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetNewChatScopeForTests();
+    useShellScopeStore.setState({ published: null });
+    mocks.state.currentProject = { id: "p1" };
+    mocks.state.activeChatId = null;
+  });
+
+  it("opens the new-chat view started on the group, in the current context", async () => {
+    await openNewGroupChat("g-platform");
+    expect(getNewChatGroupId()).toBe("g-platform");
+    expect(mocks.selectProject).not.toHaveBeenCalled();
+    expect(mocks.clearCurrentChat).toHaveBeenCalledWith("wt-current");
+  });
+
+  it("keeps the group when the new-chat view first follows a shell on no group", async () => {
+    await openNewGroupChat("g-platform");
+    followShellGroup(null);
+    expect(getNewChatGroupId()).toBe("g-platform");
+    // A later move of the shell is a move: the draft follows it.
+    followShellGroup("g-other");
+    expect(getNewChatGroupId()).toBe("g-other");
+  });
+
+  it.each([null, "g-destination"])("keeps an explicit group after an absent view's shell moves to %s", async (shellGroupId) => {
+    followShellGroup("g-previous");
+    await openChat({ id: "existing", projectId: "p1" } as never);
+    // The shell moves while NewChatView is absent, so it cannot follow yet.
+    useShellScopeStore.setState({ published: {
+      scope: { mode: "all" }, focus: null,
+      lens: shellGroupId ? { kind: "group", groupId: shellGroupId } : null,
+    } });
+    await openNewGroupChat("g-platform");
+    followShellGroup(shellGroupId);
+    followShellGroup(shellGroupId);
+    expect(getNewChatGroupId()).toBe("g-platform");
+    followShellGroup("g-next");
+    expect(getNewChatGroupId()).toBe("g-next");
+    followShellGroup(null);
+    expect(getNewChatGroupId()).toBeNull();
+  });
+
+  it("does not swallow the next shell change when opened in an already mounted view", async () => {
+    followShellGroup(null);
+    await openNewGroupChat("g-platform");
+    followShellGroup("g-next");
+    expect(getNewChatGroupId()).toBe("g-next");
+  });
+
+  it("is replaced by a project's New chat, which starts on the project", async () => {
+    await openNewGroupChat("g-platform");
+    followShellGroup("g-previous");
+    await openNewChat({ projectId: "p1" });
+    followShellGroup(null);
+    expect(getNewChatGroupId()).toBeNull();
   });
 });

@@ -44,7 +44,7 @@ const migrationsTable = "schema_migrations"
 // run lock, which takes replicas and `db migrate up` one at a time, and
 // golang-migrate's own. Behind a
 // transaction-pooling PgBouncer a session lock lands on a backend the caller
-// does not keep, exactly as for TryAdvisoryLock, so migrations need the
+// does not keep, exactly as for dblock's locks, so migrations need the
 // session-capable URL whenever there is one.
 func (c DatabaseConfig) MigrationURL() string {
 	if c.DirectURL != "" {

@@ -50,8 +50,10 @@ type shareAnswer struct {
 //     same repository in another project the actor can read. An agent-learned,
 //     unpromoted fact is the author's alone while its project's org does not
 //     share learned facts (checked now, cached ShareSettingCacheTTL).
-//   - Org facts: the chat's org (or, with no chat, the orgs of the actor's
-//     projects and facts) while the actor is a live member; proposals only
+//   - Org facts: the chat's org (or, with no chat, the actor's default org
+//     and their credential's, from the membership source, plus the orgs of
+//     their projects and facts) while the actor is a live member, whether
+//     or not they own anything there; proposals only
 //     to their owner and, in the review, the org's administrators.
 //   - Memory turned off for the actor: an empty scope, which reads nothing.
 //
@@ -178,6 +180,25 @@ func memberOrgs(ctx context.Context, actor string, orgs []string) []string {
 	return out
 }
 
+// membershipOrgs are the orgs the membership source (control-plane, through
+// authz) names for actor: the org their credential acts in and their default
+// org. Candidates only; memberOrgs keeps the ones actor is a live member of.
+// A default org that cannot be read narrows the scope, never fails it.
+func (s *service) membershipOrgs(ctx context.Context, actor string) []string {
+	var out []string
+	if org, bound := authz.CredentialOrg(ctx); bound {
+		out = append(out, org)
+	}
+	def, err := authz.DefaultOrg(ctx, actor)
+	if err != nil && s.deps.Logger != nil {
+		s.deps.Logger.WarnContext(ctx, "memory: could not read the default org; its org facts are left out of this scope", "user_id", actor, "error", err)
+	}
+	if def != "" {
+		out = append(out, def)
+	}
+	return out
+}
+
 func projectIDs(ps []*core.Project) []string {
 	out := make([]string, 0, len(ps))
 	for _, p := range ps {
@@ -249,7 +270,8 @@ func (s *service) projectGrant(ctx context.Context, g *memscope.Grant, projectID
 // ownSurfacesGrant is the actor reading their own memory with no chat (the
 // Memory page, the brief acting for its owner): every personal fact, every
 // project they can read (their own and those shared with their orgs), and
-// their orgs' facts.
+// their orgs' facts. Their orgs are the ones membership names (membershipOrgs)
+// and those of what they own, each kept only while they are a live member.
 func (s *service) ownSurfacesGrant(ctx context.Context, g *memscope.Grant) ([]*core.Project, error) {
 	own, err := store.ListProjects(ctx, s.deps.DB, core.ProjectFilters{UserID: g.Actor, All: true})
 	if err != nil {
@@ -259,7 +281,10 @@ func (s *service) ownSurfacesGrant(ctx context.Context, g *memscope.Grant) ([]*c
 	if err != nil {
 		return nil, err
 	}
-	orgs := memberOrgs(ctx, g.Actor, append(projectOrgs(own), factOrgs...))
+	// Membership, not ownership, makes an org's facts readable: a member who
+	// owns nothing in their org still reads its approved facts.
+	named := append(s.membershipOrgs(ctx, g.Actor), projectOrgs(own)...)
+	orgs := memberOrgs(ctx, g.Actor, append(named, factOrgs...))
 	candidates := projectIDs(own)
 	for _, org := range orgs {
 		shared, err := store.ListSharedProjects(ctx, s.deps.DB, core.SharedProjectFilters{OrgID: org, ViewerUserID: g.Actor, Limit: 200})

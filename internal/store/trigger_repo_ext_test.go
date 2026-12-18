@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -48,7 +49,7 @@ func TestTriggerQueries(t *testing.T) {
 	ctx := context.Background()
 	base := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	host := "build-box"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: "daemon-trg", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-trg", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 		t.Fatalf("UpsertDaemon: %v", err)
 	}
 
@@ -86,7 +87,7 @@ func TestTriggerQueries(t *testing.T) {
 	}
 
 	// Another project's trigger, for the project filter.
-	if err := env.Repo.CreateProject(ctx, &db.Project{ID: "proj-trg-2", Name: "second", Path: "/tmp/second", UserID: storetest.SeedUserID}); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &db.Project{ID: "proj-trg-2", Name: "second", Path: "/tmp/second", UserID: storetest.SeedUserID}); err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
 	c := newStoreTrigger("trg-c", "c", base.Add(2*time.Minute))

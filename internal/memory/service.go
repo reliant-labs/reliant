@@ -7,9 +7,12 @@
 // never instead of — the human-written rule files (reliant.md, global and
 // repo memory), which internal/config and call_llm keep injecting as before.
 //
-// PR1 is unwired: this package, its schema and account purge. Nothing
-// calls it yet; the RPC (PR2), the agent tools (PR3), the namespace policy
-// plumbing (PR4) and core injection (PR5) do.
+// call_llm injects the core memory block (CoreBlock) into every turn not
+// excluded from ambient memory, under the run's namespace policy
+// (internal/memory/mempolicy). The daily brief's consolidation step reaches
+// it through the memory server actions (consolidate.go, actions.go); the RPC
+// and the agent tools bind to the rest. There is no feature gate: memory is
+// on for everyone.
 //
 // Access control lives in ScopeFor, the only constructor of a ReadScope, and
 // in the one SQL predicate the store applies it with: no caller can read
@@ -43,6 +46,7 @@ const (
 	MaxSubjectLen      = 200
 	MaxBodyLen         = 2000
 	MaxTags            = 16
+	MaxTagLen          = 100
 	MaxExcerptLen      = 500
 	// recallCandidates is how many full-text hits are ranked before the
 	// limit: ranking folds in recency, confidence and namespace, which the
@@ -203,12 +207,7 @@ func (s *service) episodes(ctx context.Context, scope ReadScope, query string, s
 		if !ok {
 			continue
 		}
-		ns := NamespaceGeneral
-		if e.Namespace != nil {
-			ns = *e.Namespace
-		}
-		out = append(out, &Episode{ID: e.ID, ChatID: e.ChatID, ThreadID: e.ThreadID, Namespace: ns, Title: e.Title,
-			Summary: e.Summary, Outcome: e.Outcome, StartedAt: e.StartedAt, EndedAt: e.EndedAt})
+		out = append(out, toEpisode(e))
 		if len(out) == limit {
 			break
 		}
@@ -275,6 +274,12 @@ func (s *service) ListMemories(ctx context.Context, req ListRequest) (*ListResul
 // a candidate a person must approve. A personal fact cannot be written from a
 // chat another person can see.
 func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, error) {
+	return s.remember(ctx, req, "")
+}
+
+// remember optionally gives a dated note its own dedupe identity. Ordinary
+// facts still deduplicate by content; dated notes deduplicate only by date.
+func (s *service) remember(ctx context.Context, req RememberRequest, datedIdentity string) (*Memory, error) {
 	if s.deps.DB == nil {
 		return nil, ErrUnavailable
 	}
@@ -295,7 +300,16 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 		return nil, svcerr.InvalidArgument("scope is user, project, repo or org")
 	case req.ValidFrom != nil && req.ValidTo != nil && !req.ValidTo.After(*req.ValidFrom):
 		return nil, svcerr.InvalidArgument("valid_to is after valid_from")
+	case req.ExpiresAt != nil && !req.ExpiresAt.After(s.now()):
+		// An expiry is when a fact stops being served (a snooze's end): one
+		// already past would write a fact no read ever returns.
+		return nil, svcerr.InvalidArgument("expires_at is in the future")
 	}
+	tags, err := cleanTags(req.Tags)
+	if err != nil {
+		return nil, err
+	}
+	req.Tags = tags
 	source := req.Source
 	if source == "" {
 		source = SourceTool
@@ -333,10 +347,13 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 		actor: actor, chatID: req.ChatID, projectID: req.ProjectID, scope: req.Scope, namespace: ns, kind: req.Kind,
 		repoKey: req.RepoKey, subject: subject, body: body, tags: req.Tags, citations: req.Citations,
 		byPerson: req.ByPerson, source: source, untrusted: req.Untrusted, validFrom: req.ValidFrom, validTo: req.ValidTo,
-		expiresAt: req.ExpiresAt, idempotencyKey: req.IdempotencyKey,
+		expiresAt: req.ExpiresAt, neverExpires: req.neverExpires, idempotencyKey: req.IdempotencyKey,
 	})
 	if err != nil {
 		return nil, err
+	}
+	if datedIdentity != "" {
+		w.Item.ContentHash = ContentHash("dated-note", datedIdentity)
 	}
 	w.Source = s.sourceRow(source, req.ChatID, req.ThreadID, req.MessageID, req.RunID, req.Excerpt)
 	var row *store.MemoryItem
@@ -365,6 +382,23 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 		return nil, err
 	}
 	return m, nil
+}
+
+// cleanTags trims each tag and drops repeats, keeping the first order. A tag
+// is a key the daily brief matches on ("brief:snooze",
+// "brief-item:<key>"), so an empty or overlong one is refused, not dropped.
+func cleanTags(tags []string) ([]string, error) {
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		t = trimmed(t)
+		if t == "" || len(t) > MaxTagLen {
+			return nil, svcerr.InvalidArgument("a tag is 1 to 100 characters")
+		}
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 // agentPath is a write an agent made in a chat (the remember tool), as
@@ -413,6 +447,7 @@ type writeInput struct {
 	untrusted                bool
 	validFrom, validTo       *time.Time
 	expiresAt                *time.Time
+	neverExpires             bool
 	idempotencyKey           string
 	// keep* carry an existing fact's identity through a move.
 	keepAuthor   AuthorKind
@@ -502,7 +537,7 @@ func (s *service) newWrite(ctx context.Context, scope ReadScope, in writeInput) 
 	case in.untrusted:
 		e := now.Add(UntrustedFactTTL)
 		it.ExpiresAt = &e
-	case author != AuthorUser:
+	case author != AuthorUser && !in.neverExpires:
 		e := now.Add(AgentFactTTL)
 		it.ExpiresAt = &e
 	}
@@ -892,7 +927,7 @@ func (r *reviser) move(ctx context.Context, m *store.MemoryItem, ns string) (*st
 	w, err := r.s.newWrite(ctx, r.all, writeInput{
 		actor: r.actor, namespace: ns, kind: Kind(m.Kind), subject: m.Subject, body: m.Body, tags: m.Tags,
 		byPerson: false, source: r.source, untrusted: m.UntrustedSource, validFrom: m.ValidFrom, validTo: m.ValidTo,
-		expiresAt: m.ExpiresAt, keepAuthor: AuthorKind(m.AuthorKind), keepApproved: m, keepScope: m,
+		expiresAt: m.ExpiresAt, neverExpires: m.ExpiresAt == nil, keepAuthor: AuthorKind(m.AuthorKind), keepApproved: m, keepScope: m,
 	})
 	if err != nil {
 		return nil, err

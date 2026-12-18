@@ -9,19 +9,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -55,7 +56,7 @@ func (c *isolationChats) chat(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
 	chatID := uuid.New().String()
-	require.NoError(t, c.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: c.projectID, UserID: c.userID}))
+	require.NoError(t, rowreads.Of(c.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: c.projectID, UserID: c.userID}))
 	c.thread(t, chatID, chatID, nil)
 	return chatID
 }
@@ -63,9 +64,9 @@ func (c *isolationChats) chat(t *testing.T) string {
 func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *string) {
 	t.Helper()
 	ctx := context.Background()
-	_, err := c.h.Repo().CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
+	_, err := rowreads.Of(c.h.Repo()).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
 	require.NoError(t, err)
-	_, err = c.h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
+	_, err = store.InsertContextWindow(ctx, c.h.Repo().ORM(), &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
 	require.NoError(t, err)
 }
 
@@ -74,11 +75,11 @@ func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *s
 func (c *isolationChats) assistantMessage(t *testing.T, chatID, thread string) string {
 	t.Helper()
 	ctx := context.Background()
-	ordinal, seq, err := c.h.Repo().AllocateMessageOrder(ctx, thread, chatID)
+	ordinal, seq, err := messagewrite.Over(c.h.Repo()).AllocateMessageOrder(ctx, thread, chatID)
 	require.NoError(t, err)
 	id := uuid.New().String()
 	now := time.Now().UTC()
-	require.NoError(t, c.h.Repo().CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(c.h.Repo()).CreateMessage(ctx, &db.Message{
 		ID: id, ChatID: chatID, ThreadID: thread, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		Ordinal: ordinal, Seq: seq, ContextWindowID: chatID + ":" + thread + ":0", CreatedAt: now, UpdatedAt: now,
 	}))
@@ -205,7 +206,7 @@ func TestToolCallIDIsolation_RedispatchInTheSameThreadIsStillNotReExecuted(t *te
 func (c *isolationChats) spawnReportFor(t *testing.T, chatID, child, parent, toolCallID, body string) error {
 	t.Helper()
 	var out EnqueueAgentMessageOutput
-	return c.h.ExecuteActivity(NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(c.h.Repo().ORM()), Announcer: c.h.Repo().UpdateWriter()})}).Execute, EnqueueAgentMessageInput{
+	return c.h.ExecuteActivity(NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(c.h.Repo().ORM()), Announcer: chatupdates.Over(c.h.Repo())})}).Execute, EnqueueAgentMessageInput{
 		ChatID: chatID, FromThreadID: child, ToThreadID: parent,
 		Kind: int32(core.AgentMessageKindCompletion), Body: body, ToolCallID: toolCallID,
 	}, &out)

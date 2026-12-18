@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 )
@@ -10,7 +11,9 @@ import (
 type durableRepo struct {
 	*db.Repo
 	store.ToolCallExtStore
+	store.ToolCallResultExtStore
 	catalogpin.Service
+	rowreads.Workflows
 }
 
 func withSpawnTree(repo *db.Repo) durableRepo {
@@ -18,5 +21,5 @@ func withSpawnTree(repo *db.Repo) durableRepo {
 	if err != nil {
 		panic(err)
 	}
-	return durableRepo{Repo: repo, ToolCallExtStore: store.NewToolCallExtStore(repo.ORM()), Service: pins}
+	return durableRepo{Repo: repo, ToolCallExtStore: store.NewToolCallExtStore(repo.ORM()), ToolCallResultExtStore: store.NewToolCallResultExtStore(repo.ORM()), Service: pins, Workflows: rowreads.WorkflowsOf(repo)}
 }

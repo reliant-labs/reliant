@@ -19,7 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/grpc/interceptors"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
-	"github.com/reliant-labs/reliant/pkg/middleware"
+	"github.com/reliant-labs/reliant/internal/middleware"
 )
 
 // UserAuth authenticates the user audience: a JWT — Supabase's, or, with

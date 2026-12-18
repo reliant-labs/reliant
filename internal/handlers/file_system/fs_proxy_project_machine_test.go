@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // placingRouter is a router whose default resolution names def — project
@@ -51,7 +52,7 @@ func TestFileSystemProxy_ChatlessTreeIsReadOnAMachineThatHasIt(t *testing.T) {
 		t.Run(tc.desc, func(t *testing.T) {
 			repo, projectID, _ := seedFSProxyProjectOn(t, tc.installed...)
 			ctx := fsProxyContext()
-			require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
+			require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
 
 			router := &placingRouter{def: mac}
 			svc := newProxy(t, router, repo)
@@ -69,11 +70,11 @@ func TestFileSystemProxy_AChatPinnedToAMachineWithoutTheCheckoutIsRefused(t *tes
 	const mac = "46e3682b-33cd-4e88-aecb-52a3a919a354"
 	repo, projectID, _ := seedFSProxyProjectOn(t, "cicd")
 	ctx := fsProxyContext()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) // a fixture, not the wall clock
 	pinned := mac
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: fsProxyTestUser,
 		ActiveDaemonID: &pinned, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	router := &placingRouter{def: mac}
@@ -142,10 +143,10 @@ func TestFileSystemProxy_ChatlessRequestForAProjectTheCallerMayNotUseIsNotFound(
 			setup := authz.WithMembership(context.Background(), authz.NoOrgs{})
 			projectID := "fs-proxy-" + uuid.NewString()
 			remote := "https://github.com/secret-org/secret-repo"
-			require.NoError(t, repo.CreateProject(setup, &db.Project{
+			require.NoError(t, rowreads.Of(repo).CreateProject(setup, &db.Project{
 				ID: projectID, Name: "secret-project", Path: t.TempDir(), UserID: tc.owner, OrgID: tc.orgID, RemoteURL: &remote,
 			}))
-			require.NoError(t, repo.UpsertDaemon(setup, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
+			require.NoError(t, rowreads.Of(repo).UpsertDaemon(setup, &db.Daemon{ID: mac, UserID: fsProxyTestUser}))
 
 			router := &placingRouter{def: mac}
 			svc := newProxy(t, router, repo)

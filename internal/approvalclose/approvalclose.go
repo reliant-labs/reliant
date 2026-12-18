@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -65,7 +66,11 @@ func New(repo Repo, approvals store.ApprovalExtStore, activity ChatActivity) *Cl
 
 // NewFromRepo returns a Closer over the repository's own approvals.
 func NewFromRepo(r *db.Repo) *Closer {
-	return New(r, store.NewApprovalExtStore(r.ORM()), db.ChatActivity(r))
+	writes := struct {
+		*db.Repo
+		chatupdates.Service
+	}{r, chatupdates.Over(r)}
+	return New(writes, store.NewApprovalExtStore(r.ORM()), db.ChatActivity(r))
 }
 
 // ResolvePendingApproval closes a pending approval no one can act on any more

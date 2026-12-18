@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
@@ -31,7 +32,7 @@ func TestCancelToolCall_DeliversCancelToDaemonAndSucceeds(t *testing.T) {
 	blockID := uuid.New().String()
 	toolCallID := "tool-call-1"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "Cancel test",
 		ProjectID:  "test-project",
@@ -41,13 +42,13 @@ func TestCancelToolCall_DeliversCancelToDaemonAndSucceeds(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -59,7 +60,7 @@ func TestCancelToolCall_DeliversCancelToDaemonAndSucceeds(t *testing.T) {
 		UpdatedAt:       now,
 	}))
 
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         blockID,
 		MessageID:  messageID,
 		Position:   0,

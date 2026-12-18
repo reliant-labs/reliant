@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Delta identity: producers without a Temporal workflow (e.g. streaming producers)
@@ -24,7 +26,7 @@ func TestSaveMessageToThreadWithID(t *testing.T) {
 
 	t.Run("honors provided message id", func(t *testing.T) {
 		fixedID := "preallocated-id"
-		msg, err := repo.SaveMessageToThreadWithID(ctx, chatID, thread,
+		msg, err := messagewrite.Over(repo).SaveMessageToThreadWithID(ctx, chatID, thread,
 			int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), "streamed reply", nil, nil, nil, fixedID)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -32,14 +34,14 @@ func TestSaveMessageToThreadWithID(t *testing.T) {
 		if msg.ID != fixedID {
 			t.Errorf("message ID = %q, want %q", msg.ID, fixedID)
 		}
-		got, err := repo.GetMessage(ctx, fixedID)
+		got, err := store.FindMessage(ctx, repo.ORM(), fixedID)
 		if err != nil || got == nil {
 			t.Fatalf("message not persisted under fixed id: %v", err)
 		}
 	})
 
 	t.Run("empty id falls back to uuid", func(t *testing.T) {
-		msg, err := repo.SaveMessageToThreadWithID(ctx, chatID, thread,
+		msg, err := messagewrite.Over(repo).SaveMessageToThreadWithID(ctx, chatID, thread,
 			int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), "no fixed id", nil, nil, nil, "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -50,7 +52,7 @@ func TestSaveMessageToThreadWithID(t *testing.T) {
 	})
 
 	t.Run("SaveMessageToThread delegates with empty id", func(t *testing.T) {
-		msg, err := repo.SaveMessageToThread(ctx, chatID, thread,
+		msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, thread,
 			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "legacy path", nil, nil, nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)

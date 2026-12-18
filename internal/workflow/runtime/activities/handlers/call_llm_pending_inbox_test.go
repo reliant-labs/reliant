@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -201,10 +202,10 @@ func saveTextOnlyAssistantMessage(t *testing.T, h *IdempotencyTestHelper, chatID
 	ctx := context.Background()
 
 	msgID := uuid.New().String()
-	ordinal, seq, err := h.Repo().AllocateMessageOrder(ctx, threadID, chatID)
+	ordinal, seq, err := messagewrite.Over(h.Repo()).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
-	require.NoError(t, h.Repo().CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(h.Repo()).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		Role:            reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
@@ -216,7 +217,7 @@ func saveTextOnlyAssistantMessage(t *testing.T, h *IdempotencyTestHelper, chatID
 		UpdatedAt:       time.Now().UTC(),
 	}))
 
-	require.NoError(t, h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: msgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,

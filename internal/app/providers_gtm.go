@@ -150,6 +150,9 @@ type GtmDomainDeps struct {
 	// Network is ServerProcessConfig.network: the egress policy an agent's
 	// evidence for a fact is read under (an access token verifying one).
 	Network *configv1.NetworkConfig
+	// WriteLedger records a person's ad presses' calls before they are
+	// made; without it the presses are unavailable.
+	WriteLedger writeledger.Service
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -160,6 +163,10 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 	sendAs, threads, err := gtmGmailReaders(d)
 	if err != nil {
 		return nil, err
+	}
+	var adResolver *connections.Resolver
+	if d.Connections != nil && d.Connections.Tokens != nil && d.DB != nil {
+		adResolver = connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(d.DB.ORM()), Runs: store.NewWorkflowExtStore(d.DB.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens})
 	}
 	return &GtmDomain{gtmsvc.NewInstrumented(gtmsvc.Deps{
 		Store:       gtmsvc.NewStore(d.DB.ORM()),
@@ -177,6 +184,9 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Tools:     gtmToolCatalog{},
 		BlogHost:  gtmBlogHost(d.ControlPlane),
 		Evidence:  gtmEvidence(d.Network),
+		// A person's ad presses (CreateAdPaused, ActivateAd, PauseAd).
+		Ads:    gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
+		Admins: gtmOrgAdmins{},
 	})}, nil
 }
 
@@ -279,11 +289,23 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		// The blog publisher's run publishes held posts as the worker.
 		BlogHost: gtmBlogHost(d.ControlPlane),
 		Evidence: gtmEvidence(d.Network),
+		// The ads-results sync's reads and its armed pause.
+		Ads:    gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
+		Admins: gtmOrgAdmins{},
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
 		Email:   email.NewApprover(svc, email.NewConnectionAccounts(d.ConnectionVault)),
 	}, nil
+}
+
+// gtmWorkerAdCalls is the worker's ad calls, over the resolver under its
+// credential source, or nil.
+func gtmWorkerAdCalls(creds *WorkerIntegrationCredentials, ledger writeledger.Service, log *slog.Logger) gtmsvc.AdCalls {
+	if creds == nil {
+		return gtmAdCalls(nil, ledger, log)
+	}
+	return gtmAdCalls(creds.Runs, ledger, log)
 }
 
 // gtmWorkerThreads is the reader of a sent email's Gmail thread on the
@@ -477,6 +499,8 @@ type GtmAssetSweep struct {
 type GtmAssetSweepDeps struct {
 	DB     *db.Repo
 	Assets *GtmAssets
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
 }
 
 // NewGtmAssetSweep is the sweep, or nothing (nil) with assets off.
@@ -486,13 +510,9 @@ func NewGtmAssetSweep(d GtmAssetSweepDeps) (*GtmAssetSweep, error) {
 	if d.Assets.store() == nil {
 		return nil, nil
 	}
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
 	return &GtmAssetSweep{
 		sweeper: assetstore.NewSweeper(assetstore.SweeperDeps{DB: d.DB.ORM(), Assets: d.Assets.Store}),
-		locker:  locker,
+		locker:  d.Locks,
 	}, nil
 }
 

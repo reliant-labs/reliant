@@ -10,13 +10,138 @@ package serveraction
 // one of them is in a pipeline group, so runs only while the server's
 // pipeline.enabled switch is on.
 func builtinSpecs() []Spec {
-	return append(append(append(prSpecs(), queueSpecs()...), sweepSpecs()...), grantSpecs()...)
+	return append(append(append(append(prSpecs(), queueSpecs()...), sweepSpecs()...), grantSpecs()...), memorySpecs()...)
 }
 
 // pipelineGroups are the action groups (namespaces) the pipeline.enabled
 // switch turns on and off together. Any other group is switched on its own
 // by Config.Groups, and is off unless it is (TestEveryBuiltinActionHasAGroup).
 var pipelineGroups = map[string]bool{"pipeline": true, "pr": true, "queue": true, "sweep": true}
+
+// GroupMemory is memory's actions (reliant/memory.*): the daily brief's
+// consolidation step.
+const GroupMemory = "memory"
+
+// DefaultGroups is the groups outside the pipeline that every server runs
+// unless told otherwise, as Config.Groups (app.WorkerServerActions). Memory
+// is on for everyone (owner ruling): its actions act only on the run owner's
+// own memory.
+func DefaultGroups() map[string]bool {
+	return map[string]bool{GroupMemory: true}
+}
+
+// The memory group's actions (internal/memory: PrepareConsolidation and
+// ApplyConsolidation; MEMORY_DESIGN.md §5.4). Consolidation is a step of the
+// owner's own daily brief run, never a Reliant job: prepare reads, the run's
+// own model step extracts (on the owner's billing), apply writes.
+const (
+	MemoryPrepareConsolidation = "reliant/memory.prepare_consolidation@1"
+	MemoryApplyConsolidation   = "reliant/memory.apply_consolidation@1"
+)
+
+func memorySpecs() []Spec {
+	date := func(what string) map[string]any {
+		return map[string]any{"type": "string", "pattern": `^\d{4}-\d{2}-\d{2}$`, "description": what}
+	}
+	str := func(minLen, maxLen int, what string) map[string]any {
+		return map[string]any{"type": "string", "minLength": minLen, "maxLength": maxLen, "description": what}
+	}
+	tags := map[string]any{"type": "array", "maxItems": 16, "items": str(1, 100, "A tag."),
+		"description": `Tags a workflow matches on: "brief:snooze", "brief:dismiss", "brief:less", "brief:acted", "brief-item:<key>", "brief-section:<id>".`}
+	timestamp := func(what string) map[string]any {
+		return map[string]any{"type": "string", "format": "date-time", "description": what}
+	}
+	// A model's output is passed through: its objects may carry keys this
+	// version does not read.
+	open := func(required []string, props map[string]any) map[string]any {
+		schema := map[string]any{"type": "object", "properties": props}
+		if len(required) > 0 {
+			schema["required"] = required
+		}
+		return schema
+	}
+	fact := open(nil, map[string]any{
+		"kind": map[string]any{"type": "string", "enum": []any{"preference", "fact", "decision", "feedback", "pointer", "note", "gotcha"}},
+		"scope": map[string]any{"type": "string", "enum": []any{"", "user", "project", "repo", "org"},
+			"description": "A suggestion; never widened past what the thread's chat permits."},
+		"about_person": map[string]any{"type": "boolean", "description": "File it in general rather than the thread's namespace."},
+		"subject":      map[string]any{"type": "string"},
+		"body":         map[string]any{"type": "string"},
+		"citations":    map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+		"user_quote": map[string]any{"type": "string",
+			"description": "The owner's own words the fact rests on, verbatim; without it a fact needs a code citation."},
+	})
+	result := open([]string{"thread_id"}, map[string]any{
+		"thread_id": str(1, 200, "The batch thread this result is for."),
+		"episode": open(nil, map[string]any{
+			"title":     map[string]any{"type": "string"},
+			"goal":      map[string]any{"type": "string", "description": "What the chat set out to do."},
+			"summary":   map[string]any{"type": "string"},
+			"outcome":   map[string]any{"type": "string"},
+			"open_ends": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "What it left unfinished or undecided."},
+			"refs": map[string]any{"type": "array",
+				"description": "What it touched (strings or {kind, ref}); stored after the refs memory reads from the chat's own tool calls."},
+		}),
+		"decisions": map[string]any{"type": "array", "maxItems": 20, "items": open([]string{"op"}, map[string]any{
+			"op":        map[string]any{"type": "string", "enum": []any{"add", "reinforce", "supersede", "noop", "conflict", "duplicate"}},
+			"target_id": map[string]any{"type": "string"},
+			"fact":      fact,
+		})},
+	})
+	return []Spec{
+		{
+			Name: MemoryPrepareConsolidation,
+			Description: "Select the run owner's chats to learn from since the last consolidation, with the facts each is " +
+				"reconciled against, plus the owner's weekly memory review and routine facts. Reads only; makes no model call.",
+			Params: map[string]any{
+				"type": "object", "additionalProperties": false, "required": []any{"local_date"},
+				"properties": map[string]any{
+					"local_date":       date("The run's date in its trigger's time zone (YYYY-MM-DD)."),
+					"max_threads":      map[string]any{"type": "integer", "minimum": 1, "maximum": 40},
+					"max_input_tokens": map[string]any{"type": "integer", "minimum": 1000, "maximum": 250000},
+				},
+			},
+		},
+		{
+			Name: MemoryApplyConsolidation,
+			Description: "Write what the run's model step learned from the owner's chats (as candidates unless corroborated), " +
+				"retire expired facts, flag near-duplicates for the weekly review, advance the watermark; and write the run's " +
+				"own memory: the review shown, the dated note, routine facts. Idempotent on the batch.",
+			Params: map[string]any{
+				"type": "object", "additionalProperties": false,
+				"properties": map[string]any{
+					"batch_id":        str(1, 400, "prepare_consolidation's batch_id; absent applies only the run's own writes."),
+					"results":         map[string]any{"type": "array", "maxItems": 100, "items": result},
+					"model_cost_usd":  map[string]any{"type": "number", "minimum": 0},
+					"review_shown_on": date("Mark the weekly review shown on this date."),
+					"daily_note": map[string]any{
+						"type": "object", "additionalProperties": false, "required": []any{"local_date", "subject", "body"},
+						"properties": map[string]any{
+							"local_date": date("The brief's date: one note per date."),
+							"subject":    str(1, 200, "The note's subject."),
+							"body":       str(1, 2000, "The note."),
+							"tags":       tags,
+						},
+					},
+					"routine_facts": map[string]any{"type": "array", "maxItems": 20, "items": map[string]any{
+						"type": "object", "additionalProperties": false, "required": []any{"kind", "subject", "body"},
+						"properties": map[string]any{
+							"kind":            map[string]any{"type": "string", "enum": []any{"note", "preference"}},
+							"subject":         str(1, 200, "The fact's subject."),
+							"body":            str(1, 2000, "The fact."),
+							"tags":            tags,
+							"expires_at":      timestamp("When it stops being served (a snooze's end); in the future."),
+							"valid_from":      timestamp("Start of its validity window."),
+							"valid_to":        timestamp("End of its validity window."),
+							"idempotency_key": str(1, 200, "Written once per key."),
+						},
+					}},
+				},
+			},
+			Mutates: true,
+		},
+	}
+}
 
 // PipelineRequestGrant asks the run's owner, with an approval card in the
 // run's chat, to grant pipeline capabilities to the run's activation on its

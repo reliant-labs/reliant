@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -103,16 +104,16 @@ func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, chi
 	ctx := context.Background()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "project-" + chatID, UserID: "user-" + chatID, Name: "Grants", Path: "/project"}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: project.UserID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: project.UserID}))
 	for _, thread := range []string{chatID, parentThread, childThread} {
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID, CreatedAt: now})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID, CreatedAt: now})
 		require.NoError(t, err)
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: root, ChatID: chatID, WorkflowName: "agent", Thread: parentThread, Status: db.Failed(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThread, ParentID: &root, ChatID: chatID, WorkflowName: "agent", Thread: childThread,
 		Status: db.Failed(), CreatedAt: now,
 	}))
@@ -153,11 +154,11 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, userID := "project-restart-pin", "user-restart-pin"
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := "daemon-restart-pin"
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	push := func(version string, at time.Time) {
 		wj := `[{"slug":"w","name":"w","relative_path":".reliant/workflows/w.yaml","yaml_content":"name: w\ndescription: ` + version + `\n"}]`
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)

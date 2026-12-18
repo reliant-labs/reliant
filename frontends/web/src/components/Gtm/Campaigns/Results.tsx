@@ -10,6 +10,10 @@
  * States: a campaign none of whose links was tagged says how tagging starts
  * (GTM settings, Links); product analytics not configured (Unavailable) says
  * so; a read that found nothing says so.
+ *
+ * Ads: the campaign's synced ad spend over the window, the cost per sign-up
+ * when the server could work it out, each ad's spend, and a Spend column on
+ * the rows and channels that spent.
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -19,7 +23,10 @@ import { GtmItemFormat, type GetCampaignAttributionResponse, type GtmAttribution
 import { useGetCampaignAttribution } from "@/hooks/gtm-service-hooks_gen";
 import { gtmPath } from "@/lib/paths";
 
+import { platformLabel } from "../shared/AdCard";
+
 import { useGtmOrgId } from "../shared/GtmShell";
+import { formatMinor } from "../shared/money";
 import { channelColor, formatLabel } from "../shared/ui";
 
 /** A count, or "<3" when it was withheld. */
@@ -74,19 +81,25 @@ export function ResultsPanel({ campaignId, name, channels }: { campaignId: strin
 
 function ResultsBody({ res, channels }: { res: GetCampaignAttributionResponse; channels: GtmChannel[] }) {
   if (res.notTagged) {
+    // An ad's synced spend is the platform's, tagged links or not.
     return (
-      <p className="text-sm text-ink-muted" data-testid="gtm-results-not-tagged">
-        None of this campaign&apos;s links has been tagged yet. Turn on link tagging in{" "}
-        <Link href={gtmPath("settings")} className="font-medium text-ink underline underline-offset-2">
-          GTM settings
-        </Link>
-        : links to your sites in its drafts are then tagged when they are saved.
-      </p>
+      <div className="space-y-3">
+        <AdSpend res={res} />
+        <p className="text-sm text-ink-muted" data-testid="gtm-results-not-tagged">
+          None of this campaign&apos;s links has been tagged yet. Turn on link tagging in{" "}
+          <Link href={gtmPath("settings")} className="font-medium text-ink underline underline-offset-2">
+            GTM settings
+          </Link>
+          : links to your sites in its drafts are then tagged when they are saved.
+        </p>
+      </div>
     );
   }
+  const cur = res.spendCurrency;
   const hidden = res.hiddenGroups > 0 ? ` ${res.hiddenGroups} small ${res.hiddenGroups === 1 ? "group is" : "groups are"} hidden or withheld (fewer than 3).` : "";
   return (
     <div className="space-y-3">
+      <AdSpend res={res} />
       {res.rows.length === 0 ? (
         <p className="text-sm text-ink-muted" data-testid="gtm-results-empty">
           No visits or sign-ups came through this campaign&apos;s tagged links in the window.
@@ -102,6 +115,7 @@ function ResultsBody({ res, channels }: { res: GetCampaignAttributionResponse; c
               visitors: countText(c.visitorDays, false) + (c.partial ? "+" : ""),
               signups: countText(c.signups, false) + (c.partial ? "+" : ""),
               conversion: c.partial ? "" : conversionText(c.visitorDays, false, c.signups, false),
+              spend: c.spendMinor > 0n && cur ? formatMinor(c.spendMinor, cur) : "",
             }))}
             channels={channels}
           />
@@ -115,6 +129,7 @@ function ResultsBody({ res, channels }: { res: GetCampaignAttributionResponse; c
               visitors: countText(r.visitorDays, r.visitorDaysHidden),
               signups: countText(r.signups, r.signupsHidden),
               conversion: conversionText(r.visitorDays, r.visitorDaysHidden, r.signups, r.signupsHidden),
+              spend: r.spendMinor > 0n && r.currency ? formatMinor(r.spendMinor, r.currency) : "",
             }))}
             channels={channels}
           />
@@ -137,9 +152,12 @@ interface ResultsLine {
   visitors: string;
   signups: string;
   conversion: string;
+  /** Formatted spend; "" when the line spent nothing. */
+  spend?: string;
 }
 
 function ResultsTable({ label, rows, channels }: { label: string; rows: ResultsLine[]; channels: GtmChannel[] }) {
+  const withSpend = rows.some((r) => r.spend);
   return (
     <table className="w-full rounded-lg border border-border bg-surface text-sm" aria-label={label}>
       <thead>
@@ -148,6 +166,7 @@ function ResultsTable({ label, rows, channels }: { label: string; rows: ResultsL
           <th className="px-3 py-2 text-right font-medium">Visitor-days</th>
           <th className="px-3 py-2 text-right font-medium">Sign-ups</th>
           <th className="px-3 py-2 text-right font-medium">Conversion</th>
+          {withSpend && <th className="px-3 py-2 text-right font-medium">Spend</th>}
         </tr>
       </thead>
       <tbody className="divide-y divide-border-subtle">
@@ -167,9 +186,54 @@ function ResultsTable({ label, rows, channels }: { label: string; rows: ResultsL
             <td className="px-3 py-2 text-right tabular-nums text-ink">{r.visitors}</td>
             <td className="px-3 py-2 text-right tabular-nums text-ink">{r.signups}</td>
             <td className="px-3 py-2 text-right tabular-nums text-ink-muted">{r.conversion}</td>
+            {withSpend && <td className="px-3 py-2 text-right tabular-nums text-ink">{r.spend}</td>}
           </tr>
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** The campaign's ad spend: the total, the cost per sign-up when there is one, and each ad's spend. Nothing when it has no ads. */
+function AdSpend({ res }: { res: GetCampaignAttributionResponse }) {
+  if (res.adSpend.length === 0 && res.spendMinor === 0n) return null;
+  return (
+    <div className="space-y-2" data-testid="gtm-results-ad-spend">
+      {res.spendCurrency && (
+        <p className="text-sm text-ink">
+          Ad spend: <span className="font-medium tabular-nums">{formatMinor(res.spendMinor, res.spendCurrency)}</span>
+          {res.costPerSignupMinor > 0n && (
+            <>
+              {" "}
+              · Cost per sign-up: <span className="font-medium tabular-nums">{formatMinor(res.costPerSignupMinor, res.spendCurrency)}</span>
+            </>
+          )}
+        </p>
+      )}
+      {res.adSpend.length > 0 && (
+        <table className="w-full rounded-lg border border-border bg-surface text-sm" aria-label="Ad spend">
+          <thead>
+            <tr className="border-b border-border text-left text-xs text-ink-muted">
+              <th className="px-3 py-2 font-medium">Ad</th>
+              <th className="px-3 py-2 text-right font-medium">Impressions</th>
+              <th className="px-3 py-2 text-right font-medium">Clicks</th>
+              <th className="px-3 py-2 text-right font-medium">Spend</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-subtle">
+            {res.adSpend.map((a) => (
+              <tr key={a.itemId}>
+                <td className="px-3 py-2">
+                  <span className="text-ink">{a.itemTitle || "Untitled ad"}</span> <span className="text-xs text-ink-muted">{platformLabel(a.platform)}</span>
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums text-ink">{a.impressions.toLocaleString()}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-ink">{a.clicks.toLocaleString()}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-ink">{formatMinor(a.spendMinor, a.currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

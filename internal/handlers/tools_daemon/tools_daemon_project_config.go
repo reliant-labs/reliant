@@ -482,6 +482,8 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 		s.recordSnapshotForgeFacts(ctx, conn, project, projectPath, snapshot)
 		// The checkout's git flag rides on the snapshot (tools_daemon_git_flag.go).
 		s.reconcileSnapshotGitRepo(ctx, conn, project, projectPath, snapshot)
+		// So do the machine's memory files (tools_daemon_file_memories.go).
+		s.importSnapshotFileMemories(ctx, conn, project, snapshot)
 	}
 	return err
 }

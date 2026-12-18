@@ -189,6 +189,38 @@ function issueFacts(d: Record<string, string>): string[] {
   return out;
 }
 
+/** A verb as a filter option names it, out of a sentence: "Promoted", "Queried a database". */
+const VERB_LABEL: Record<string, string> = {
+  resolve: "Resolved",
+  ignore: "Ignored",
+  unresolve: "Reopened",
+  issue_opened: "Saw a new issue",
+  issue_regressed: "Saw an issue regress",
+  query_database: "Queried a database",
+  describe_database: "Opened a database",
+  browse_table: "Browsed a table",
+  open_bucket: "Opened a bucket",
+  download_object: "Downloaded a file",
+};
+
+function capitalized(text: string): string {
+  return text ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
+export function verbLabel(verb: string): string {
+  return VERB_LABEL[verb] ?? capitalized(SIMPLE[verb] ?? words(verb));
+}
+
+/** A target kind as a filter option names it: "Release", "Alert receiver". */
+export function targetKindLabel(kind: string): string {
+  return capitalized(words(kind));
+}
+
+/** A channel's name: "CLI", "Console", "Reliant". */
+export function viaLabel(via: string): string {
+  return VIA_LABEL[via] ?? capitalized(via);
+}
+
 /** The whole sentence, for a title attribute or a screen reader. */
 export function activitySentence(e: ActivityEvent): string {
   const t = activityText(e);
@@ -196,3 +228,6 @@ export function activitySentence(e: ActivityEvent): string {
   const where = e.env?.name && !ENV_IN_SENTENCE.has(e.verb) ? ` in ${e.env.name}` : "";
   return `${t.actor} ${t.action} ${t.object}${tail}${where}${t.via ? ` ${t.via}` : ""}`;
 }
+
+/** What the Activity page is, under its title (the one-app page's and the blended page's header). */
+export const ACTIVITY_ABOUT = "Who did what, and through what: promotions, triage, database queries, issues Reliant opened.";

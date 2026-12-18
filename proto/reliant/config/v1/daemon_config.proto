@@ -492,6 +492,19 @@ message DaemonConfig {
     },
     (buf.validate.field).duration.gte = {}
   ];
+
+  // Turn off the span relay. By default the daemon records a span around
+  // each tool call and command the platform dispatches to it (name, ids,
+  // outcome, error code, timing; never inputs, outputs, paths or command
+  // lines) and sends it to the gateway over its existing stream, continuing
+  // the platform's trace; it starts no trace of its own. Set, the daemon
+  // records and sends no spans. OTEL_SDK_DISABLED=true or
+  // OTEL_TRACES_EXPORTER=none turn it off too.
+  bool no_trace_relay = 44 [(forge.v1.config) = {
+    env_var: "RELIANT_DAEMON_NO_TRACE_RELAY"
+    flag: "no-trace-relay"
+    description: "Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)"
+  }];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/stretchr/testify/require"
@@ -18,10 +19,10 @@ func boundFixture(t *testing.T, env *storetest.Env, id string, main bool) *core.
 	t.Helper()
 	ctx := context.Background()
 	wt := &core.Worktree{ID: id, ProjectID: storetest.SeedProjectID, Name: id, Path: "/tmp/" + id, Branch: id, IsMain: main}
-	require.NoError(t, env.Repo.CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, wt))
 	c := convChat("chat-"+id, time.Now().UTC())
 	c.WorktreeID = &wt.ID
-	require.NoError(t, env.Repo.CreateChat(ctx, c))
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, c))
 	return c
 }
 
@@ -32,7 +33,7 @@ func TestGetLiveChatIDForWorktree(t *testing.T) {
 	c := boundFixture(t, env, "bound", false)
 	// Older bound chats must remain visible regardless of unrelated project size.
 	for i := 0; i < 1001; i++ {
-		require.NoError(t, env.Repo.CreateChat(ctx, convChat(fmt.Sprintf("unrelated-%d", i), time.Now().UTC())))
+		require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, convChat(fmt.Sprintf("unrelated-%d", i), time.Now().UTC())))
 	}
 	id, err := store.GetLiveChatIDForWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 	require.NoError(t, err)
@@ -40,7 +41,7 @@ func TestGetLiveChatIDForWorktree(t *testing.T) {
 	id, err = store.GetLiveChatIDForWorktree(ctx, env.Repo.ORM(), "unused")
 	require.NoError(t, err)
 	require.Empty(t, id)
-	require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 	id, err = store.GetLiveChatIDForWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 	require.NoError(t, err)
 	require.Empty(t, id)
@@ -59,11 +60,11 @@ func TestListWorktreeIDsWithRunningChat(t *testing.T) {
 	} {
 		if status == nil {
 			wt := &core.Worktree{ID: id, ProjectID: storetest.SeedProjectID, Name: id, Path: "/tmp/" + id, Branch: id}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, wt))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, wt))
 			continue
 		}
 		c := boundFixture(t, env, id, false)
-		require.NoError(t, env.Repo.CreateWorkflow(ctx, newWorkflow("wf-"+id, c.ID, nil, *status, now)))
+		require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, newWorkflow("wf-"+id, c.ID, nil, *status, now)))
 	}
 	got, err := store.ListWorktreeIDsWithRunningChat(ctx, env.Repo.ORM(), []string{"active", "pending", "done", "paused", "nochat", "missing"})
 	require.NoError(t, err)
@@ -85,15 +86,15 @@ func TestRunningChatExcludesSpawnedThreadWorkspaceOverride(t *testing.T) {
 			ctx := context.Background()
 			chat := boundFixture(t, env, "chat-workspace-a", false)
 			child := &core.Worktree{ID: "thread-workspace-b", ProjectID: storetest.SeedProjectID, Name: "child", Path: "/tmp/child", Branch: "child"}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, child))
-			require.NoError(t, env.Repo.CreateWorkflow(ctx, newWorkflow("wf-parent", chat.ID, nil, status, time.Now().UTC())))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
+			require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, newWorkflow("wf-parent", chat.ID, nil, status, time.Now().UTC())))
 			mustExecConv(t, env, `INSERT INTO threads (id, chat_id, created_at, origin, status, worktree_id) VALUES ('spawn-child', $1, NOW(), 'spawn', 2, $2)`, chat.ID, child.ID)
 			got, err := store.ListWorktreeIDsWithRunningChat(ctx, env.Repo.ORM(), []string{*chat.WorktreeID, child.ID})
 			require.NoError(t, err)
 			require.Equal(t, map[string]bool{*chat.WorktreeID: true}, got, "the parent chat's run holds only the chat's workspace")
 
 			wf := newWorkflow("spawn-child", chat.ID, ptr("wf-parent"), status, time.Now().UTC())
-			require.NoError(t, env.Repo.CreateWorkflow(ctx, wf))
+			require.NoError(t, rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, wf))
 			got, err = store.ListWorktreeIDsWithRunningChat(ctx, env.Repo.ORM(), []string{*chat.WorktreeID, child.ID})
 			require.NoError(t, err)
 			require.Equal(t, map[string]bool{*chat.WorktreeID: true, child.ID: true}, got, "the spawned thread's own run holds its workspace")
@@ -108,7 +109,7 @@ func TestChatWorktreeArchiveSymmetry(t *testing.T) {
 			env := storetest.New(t)
 			ctx := context.Background()
 			c := boundFixture(t, env, "symmetry", main)
-			require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+			require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 			wt, err := store.GetWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 			require.NoError(t, err)
 			if main {
@@ -116,7 +117,7 @@ func TestChatWorktreeArchiveSymmetry(t *testing.T) {
 			} else {
 				require.NotNil(t, wt.DeletedAt)
 			}
-			require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateIdle, "test"))
+			require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateIdle, "test"))
 			wt, err = store.GetWorktree(ctx, env.Repo.ORM(), *c.WorktreeID)
 			require.NoError(t, err)
 			require.Nil(t, wt.DeletedAt)
@@ -131,12 +132,12 @@ func TestChatArchiveSharedWorktree(t *testing.T) {
 	a := boundFixture(t, env, "shared", false)
 	b := convChat("second", time.Now().UTC())
 	b.WorktreeID = a.WorktreeID
-	require.NoError(t, env.Repo.CreateChat(ctx, b))
-	require.NoError(t, env.Repo.UpdateChatState(ctx, a.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, b))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, a.ID, core.ChatStateArchived, "test"))
 	wt, err := store.GetWorktree(ctx, env.Repo.ORM(), *a.WorktreeID)
 	require.NoError(t, err)
 	require.Nil(t, wt.DeletedAt)
-	require.NoError(t, env.Repo.UpdateChatState(ctx, b.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, b.ID, core.ChatStateArchived, "test"))
 	wt, err = store.GetWorktree(ctx, env.Repo.ORM(), *a.WorktreeID)
 	require.NoError(t, err)
 	require.NotNil(t, wt.DeletedAt)
@@ -151,13 +152,13 @@ func TestChatWorktreeTransitionFailureRollsBack(t *testing.T) {
 			c := boundFixture(t, env, "failure", false)
 			before, after := core.ChatStateIdle, core.ChatStateArchived
 			if !archive {
-				require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+				require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 				before, after = after, before
 			}
 			_, err := env.SQL.Exec(`CREATE FUNCTION reject_worktree_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$;
 CREATE TRIGGER reject_worktree_update BEFORE UPDATE ON worktrees FOR EACH ROW EXECUTE FUNCTION reject_worktree_update()`)
 			require.NoError(t, err)
-			require.Error(t, env.Repo.UpdateChatState(ctx, c.ID, after, "test"))
+			require.Error(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, after, "test"))
 			got, err := store.GetChat(ctx, env.Repo.ORM(), c.ID)
 			require.NoError(t, err)
 			require.Equal(t, before, got.State)
@@ -182,7 +183,7 @@ func TestListChatsForWorktree(t *testing.T) {
 	require.Equal(t, c.Title, chats[0].Title)
 	require.Equal(t, core.ChatStateIdle, chats[0].State)
 
-	require.NoError(t, env.Repo.UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(env.Repo).UpdateChatState(ctx, c.ID, core.ChatStateArchived, "test"))
 	chats, err = store.ListChatsForWorktree(ctx, env.ORM, storetest.SeedUserID, *c.WorktreeID, 10)
 	require.NoError(t, err)
 	require.Len(t, chats, 1)

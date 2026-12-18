@@ -2,6 +2,7 @@ package manifest
 
 import (
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -139,7 +140,7 @@ func expandMcp(root *yaml.Node, m *reliantv1.IntegrationManifest, trust Trust) e
 	if b == nil {
 		return nil
 	}
-	if err := validateMcpBlock(b, trust); err != nil {
+	if err := validateMcpBlock(b, declaredParams(m.GetConnection()), trust); err != nil {
 		return err
 	}
 	ids := map[string]bool{}
@@ -193,12 +194,19 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 		McpTool:     t.GetName(),
 		Mutates:     mutates,
 		Confirm:     mcpConfirm(b, o, mutates),
-		Tool:        &reliantv1.ToolSpec{Expose: true, Name: o.GetToolName(), Tags: slices.Clone(o.GetTags())},
+		Tool:        &reliantv1.ToolSpec{Expose: true, Name: o.GetToolName(), Tags: slices.Clone(o.GetTags()), Deprecated: o.GetDeprecated()},
 	}
 	params := mcpInputSchema(t)
 	paramOrder, err := rewriteMcpParams(t.GetName(), params, o.GetParams(), order)
 	if err != nil {
 		return nil, err
+	}
+	for name, value := range o.GetParamDefaults().GetFields() {
+		prop := params.GetFields()["properties"].GetStructValue().GetFields()[name].GetStructValue()
+		if prop == nil {
+			return nil, fmt.Errorf("mcp.tools.%s.param_defaults: unknown property %q", t.GetName(), name)
+		}
+		prop.Fields["default"] = proto.Clone(value).(*structpb.Value)
 	}
 	a.ParamOrder = paramOrder
 	if withConnection {
@@ -409,6 +417,72 @@ func validateMcpReadTools(b *reliantv1.McpBackend) error {
 	return nil
 }
 
+// validateDispatchParam holds an override's dispatch_param to a string
+// property of the tool's input schema, on a tool that classifies as a write:
+// only a call's argument may make it a read (McpCallReads).
+func validateDispatchParam(b *reliantv1.McpBackend, t *reliantv1.McpToolSnapshot, o *reliantv1.McpToolOverride) error {
+	dp := o.GetDispatchParam()
+	if dp == "" {
+		return nil
+	}
+	n := t.GetName()
+	prop := t.GetInputSchema().GetFields()["properties"].GetStructValue().GetFields()[dp].GetStructValue()
+	if prop == nil {
+		return fmt.Errorf("mcp.tools.%s.dispatch_param %q is not a property of the tool's input schema", n, dp)
+	}
+	if prop.GetFields()["type"].GetStringValue() != "string" {
+		return fmt.Errorf("mcp.tools.%s.dispatch_param %q must name a string property", n, dp)
+	}
+	if !McpToolMutates(b, t) {
+		return fmt.Errorf("mcp.tools.%s.dispatch_param: the tool classifies as a read; a dispatcher stays a write at load (only a call's target makes it a read), so drop it from read_tools or set mutates: true", n)
+	}
+	return nil
+}
+
+// McpDispatchTarget is the snapshot tool a call of action a dispatches to,
+// for an action derived from m's mcp block whose override sets
+// dispatch_param: the tool the argument names. ok is false for any other
+// action, and for a missing, non-string or unknown argument.
+func McpDispatchTarget(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any) (t *reliantv1.McpToolSnapshot, ok bool) {
+	if !AgentOnly(m, a) {
+		return nil, false
+	}
+	dp := m.GetMcp().GetTools()[a.GetMcpTool()].GetDispatchParam()
+	if dp == "" {
+		return nil, false
+	}
+	name, isString := params[dp].(string)
+	if !isString || name == "" {
+		return nil, false
+	}
+	return McpSnapshotTool(m, name)
+}
+
+// IsMcpDispatcher reports whether a is a derived MCP action whose override
+// sets dispatch_param.
+func IsMcpDispatcher(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec) bool {
+	return AgentOnly(m, a) && m.GetMcp().GetTools()[a.GetMcpTool()].GetDispatchParam() != ""
+}
+
+// McpCallReads reports whether one call of action a, with these arguments,
+// only reads: a is a derived MCP action whose override sets dispatch_param
+// and not confirm: always, and the argument names a snapshot tool this
+// backend classifies as a read. Anything else is false (fail closed).
+func McpCallReads(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any) bool {
+	t, ok := McpDispatchTarget(m, a, params)
+	if !ok {
+		return false
+	}
+	b := m.GetMcp()
+	if b.GetTools()[a.GetMcpTool()].GetConfirm() == ConfirmAlways {
+		return false
+	}
+	if b.GetTools()[t.GetName()].GetDispatchParam() != "" {
+		return false
+	}
+	return !McpToolMutates(b, t)
+}
+
 // mcpConfirm resolves a derived action's confirmation policy: the tool's
 // override, else mcp.confirm, where mutating means always for an action that
 // mutates and never otherwise.
@@ -495,18 +569,79 @@ func firstNonEmpty(vs ...string) string {
 	return ""
 }
 
+// mcpURLShape checks an mcp.url: https with a literal host, and in its path
+// only {{ connection.params.<name> }} of a declared param. It returns the
+// url with each template replaced by a placeholder segment, so its host can
+// be checked against the connection's.
+func mcpURLShape(raw string, params map[string]bool) (*url.URL, error) {
+	_, rest, ok := strings.Cut(raw, "://")
+	if !ok {
+		return nil, fmt.Errorf("%q must be an https URL", raw)
+	}
+	hostEnd := strings.IndexAny(rest, "/?#")
+	if hostEnd < 0 {
+		hostEnd = len(rest)
+	}
+	if tmpl.HasExpr(rest[:hostEnd]) {
+		return nil, fmt.Errorf("%q: only path segments may be templated; the host stays literal", raw)
+	}
+	tail := rest[hostEnd:]
+	if i := strings.IndexAny(tail, "?#"); i >= 0 && tmpl.HasExpr(tail[i:]) {
+		return nil, fmt.Errorf("%q: only path segments may be templated, not the query or fragment", raw)
+	}
+	for _, seg := range templateSegments(tail) {
+		name, ok := urlParamName(seg)
+		if !ok {
+			return nil, fmt.Errorf("only {{ connection.params.<name> }} may be interpolated, not %s", seg)
+		}
+		if !params[name] {
+			return nil, fmt.Errorf("unknown connection param %q: declare it in connection.connection_params", name)
+		}
+	}
+	shape := raw
+	for _, seg := range templateSegments(tail) {
+		shape = strings.Replace(shape, seg, "x", 1)
+	}
+	return parseHTTPS(shape)
+}
+
+// declaredParams is the set of conn's connection param names.
+func declaredParams(conn *reliantv1.ConnectionSpec) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range conn.GetConnectionParams() {
+		out[p.GetName()] = true
+	}
+	return out
+}
+
+// McpURL is b's endpoint for a connection with the given params: mcp.url with
+// each {{ connection.params.<name> }} filled in (path-escaped). A literal url
+// is returned as is; a templated one needs every param it names.
+func McpURL(b *reliantv1.McpBackend, params map[string]string) (string, error) {
+	raw := b.GetUrl()
+	if !tmpl.HasExpr(raw) {
+		return raw, nil
+	}
+	values := make(map[string]string, len(params))
+	for k, v := range params {
+		values[ParamVar+k] = v
+	}
+	u, err := ExpandURL(raw, values)
+	if err != nil {
+		return "", fmt.Errorf("mcp.url: %w", err)
+	}
+	return u.String(), nil
+}
+
 // validateMcpBlock applies the rules of an mcp block that need nothing
-// outside it: trust, the endpoint's form, enums and bounds, the snapshot,
+// outside it but the declared connection params: trust, the endpoint's form, enums and bounds, the snapshot,
 // the tool names it selects and overrides, and the per-tool rules (reserved
 // param, description length, param overrides).
-func validateMcpBlock(b *reliantv1.McpBackend, trust Trust) error {
+func validateMcpBlock(b *reliantv1.McpBackend, params map[string]bool, trust Trust) error {
 	if trust != TrustCurated {
 		return fmt.Errorf("mcp may only be declared by curated integrations")
 	}
-	if tmpl.HasExpr(b.GetUrl()) {
-		return fmt.Errorf("mcp.url must be a literal URL, not templated")
-	}
-	if _, err := parseHTTPS(b.GetUrl()); err != nil {
+	if _, err := mcpURLShape(b.GetUrl(), params); err != nil {
 		return fmt.Errorf("mcp.url: %w", err)
 	}
 	for _, c := range []struct {
@@ -588,6 +723,9 @@ func validateMcpBlock(b *reliantv1.McpBackend, trust Trust) error {
 		if _, err := rewriteMcpParams(n, mcpInputSchema(snap[n]), o.GetParams(), nil); err != nil {
 			return err
 		}
+		if err := validateDispatchParam(b, snap[n], o); err != nil {
+			return err
+		}
 	}
 	for _, t := range selectedMcpTools(b) {
 		n := t.GetName()
@@ -610,12 +748,13 @@ func validateMcp(m *reliantv1.IntegrationManifest, conn *reliantv1.ConnectionSpe
 	if b == nil {
 		return nil
 	}
-	if err := validateMcpBlock(b, trust); err != nil {
+	params := declaredParams(conn)
+	if err := validateMcpBlock(b, params, trust); err != nil {
 		return err
 	}
 	// The same SSRF rule as a request's url (checkHost): the credential is
 	// pinned to the connection's hosts.
-	u, err := parseHTTPS(b.GetUrl())
+	u, err := mcpURLShape(b.GetUrl(), params)
 	if err != nil {
 		return fmt.Errorf("mcp.url: %w", err)
 	}

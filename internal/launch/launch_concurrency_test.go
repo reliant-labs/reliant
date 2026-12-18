@@ -16,7 +16,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -28,11 +30,11 @@ func seedLaunchUser(t *testing.T, repo *db.Repo, userID string) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "launch-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Launch Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main",
 		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -55,7 +57,7 @@ func launchFor(ctx context.Context, launcher *Launcher, params map[string]*struc
 // activityEvents is chatID's chat_activity_changed events in userID's ledger.
 func activityEvents(t *testing.T, repo *db.Repo, userID, chatID string) []db.UserUpdate {
 	t.Helper()
-	updates, err := repo.GetUserUpdatesSince(context.Background(), userID, 0, 1000)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)
 	var out []db.UserUpdate
 	for _, u := range updates {
@@ -171,7 +173,7 @@ func TestLaunchSucceedsWhenThePostCommitActivityEmitFails(t *testing.T) {
 	require.NoError(t, err, "and so did its root workflow")
 	assert.Empty(t, activityEvents(t, repo, userID, result.Chat.ID), "the injected failure refused the activity event")
 
-	updates, err := repo.GetUserUpdatesSince(context.Background(), userID, 0, 1000)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)
 	var created bool
 	for _, u := range updates {

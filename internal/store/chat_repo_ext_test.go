@@ -11,6 +11,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -100,7 +102,7 @@ func TestChatCreateGetUpdateDelete(t *testing.T) {
 	requireSameChat(t, "GetChat vs Repo.GetChat", got, twin)
 
 	// Written by the Repository, read by the store.
-	if err := env.Repo.CreateChat(ctx, convChat("chat-b", at)); err != nil {
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, convChat("chat-b", at)); err != nil {
 		t.Fatalf("Repo.CreateChat: %v", err)
 	}
 	twin, err = store.GetChat(ctx, env.Repo.ORM(), "chat-b")
@@ -148,7 +150,7 @@ func TestChatCreateGetUpdateDelete(t *testing.T) {
 		t.Fatalf("after SaveChat Repo.GetChat = %+v", twin)
 	}
 	edit.Title = "renamed by repo"
-	if err := env.Repo.UpdateChat(ctx, edit); err != nil {
+	if err := rowreads.Of(env.Repo).UpdateChat(ctx, edit); err != nil {
 		t.Fatalf("Repo.UpdateChat: %v", err)
 	}
 	if got, err := store.GetChat(ctx, env.ORM, "chat-b"); err != nil || got.Title != "renamed by repo" {
@@ -228,7 +230,7 @@ func TestChatListAndSearch(t *testing.T) {
 		UserID: "other-user", CreatedAt: base, UpdatedAt: base, LastActive: base}); err != nil {
 		t.Fatalf("InsertChat(other user): %v", err)
 	}
-	if err := env.Repo.UpdateChatState(ctx, "l-2", core.ChatStateArchived, "test"); err != nil {
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "l-2", core.ChatStateArchived, "test"); err != nil {
 		t.Fatalf("archive l-2: %v", err)
 	}
 	// An automation launch that is not adopted is not listed in the sidebar.
@@ -278,10 +280,10 @@ func TestChatListAndSearch(t *testing.T) {
 	}
 
 	// Search matches the title, or the text of a message in the chat.
-	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-l-1", ChatID: "l-1", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, &core.Thread{ID: "thread-l-1", ChatID: "l-1", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
-	if _, err := env.Repo.SaveMessageToThread(ctx, "l-1", "thread-l-1", 1, "a NEEDLE? no: a needle in a message", nil, nil, nil); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, "l-1", "thread-l-1", 1, "a NEEDLE? no: a needle in a message", nil, nil, nil); err != nil {
 		t.Fatalf("SaveMessageToThread: %v", err)
 	}
 	for _, f := range []core.ChatSearchFilters{
@@ -363,10 +365,10 @@ func TestSearchChatsIgnoresCaseAndMatchesLiterally(t *testing.T) {
 			t.Fatalf("InsertChat(%s): %v", id, err)
 		}
 	}
-	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-s", ChatID: "s-message", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, &core.Thread{ID: "thread-s", ChatID: "s-message", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
-	if _, err := env.Repo.SaveMessageToThread(ctx, "s-message", "thread-s", 1, "Fixed the 100% CPU bug in Make_File", nil, nil, nil); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, "s-message", "thread-s", 1, "Fixed the 100% CPU bug in Make_File", nil, nil, nil); err != nil {
 		t.Fatalf("SaveMessageToThread: %v", err)
 	}
 
@@ -499,7 +501,7 @@ func TestChatMachineMarkers(t *testing.T) {
 	if err != nil || first.AdoptedAt == nil {
 		t.Fatalf("Repo.GetChat after adopt = %+v, %v", first, err)
 	}
-	if ok, err := env.Repo.SetChatAdopted(ctx, "m-1", storetest.SeedUserID, true); err != nil || !ok {
+	if ok, err := rowreads.WithRepo(env.Repo).SetChatAdopted(ctx, "m-1", storetest.SeedUserID, true); err != nil || !ok {
 		t.Fatalf("Repo.SetChatAdopted(again) = %v, %v", ok, err)
 	}
 	if got, err := store.GetChat(ctx, env.ORM, "m-1"); err != nil || got.AdoptedAt == nil || !got.AdoptedAt.Equal(*first.AdoptedAt) {
@@ -548,13 +550,13 @@ func TestChatMachineMarkers(t *testing.T) {
 			t.Fatalf("%s(m-3): %v", m.name, err)
 		}
 	}
-	if err := env.Repo.UpdateChatState(ctx, "m-3", core.ChatStateArchived, "test"); err != nil {
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "m-3", core.ChatStateArchived, "test"); err != nil {
 		t.Fatalf("archive m-3: %v", err)
 	}
 	// Archiving drops every machine marker, so unarchiving starts nothing:
 	// a queued message or breaker pause left set would be delivered, or
 	// resumed, the moment the chat left the archive.
-	if err := env.Repo.UpdateChatState(ctx, "m-3", core.ChatStateIdle, "test"); err != nil {
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "m-3", core.ChatStateIdle, "test"); err != nil {
 		t.Fatalf("unarchive m-3: %v", err)
 	}
 	var markersLeft int
@@ -562,7 +564,7 @@ func TestChatMachineMarkers(t *testing.T) {
 FROM chats WHERE id = 'm-3'`).Scan(ctx, &markersLeft); err != nil || markersLeft != 0 {
 		t.Fatalf("after archive+unarchive m-3 holds %d machine markers (%v); want none", markersLeft, err)
 	}
-	if err := env.Repo.UpdateChatState(ctx, "m-3", core.ChatStateArchived, "test"); err != nil {
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "m-3", core.ChatStateArchived, "test"); err != nil {
 		t.Fatalf("re-archive m-3: %v", err)
 	}
 	if _, err := store.SetChatQueuedForMachine(ctx, env.ORM, "m-3", true); err != nil {

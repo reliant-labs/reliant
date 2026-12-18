@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/messageproto"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -131,10 +132,10 @@ func (s *Service) GetContentBlockBodies(
 // contentBlockBody is block's body as a FULL transcript read sends it: input
 // whole, a tool result as its display preview (messageproto.PreviewToolResult)
 // unless full asks for it as stored, provider-only content
-// (db.ProviderOnlyContent) blank even with full, everything else as stored.
+// (core.ProviderOnlyContent) blank even with full, everything else as stored.
 func contentBlockBody(block *db.MessageContentBlock, toolName string, full bool) *pb.ContentBlockBody {
 	body := &pb.ContentBlockBody{BlockId: block.ID, Input: block.ToolInput, Content: block.Content}
-	if block.Content != nil && db.ProviderOnlyContent(block.BlockType) {
+	if block.Content != nil && core.ProviderOnlyContent(block.BlockType) {
 		body.Content = ptr.Of("")
 		return body
 	}

@@ -14,7 +14,7 @@ func createQuestionAnnounced(ctx context.Context, r *Repo, q *Question) error {
 	if err := store.InsertQuestion(ctx, r.ORM(), q); err != nil {
 		return err
 	}
-	_ = r.emitChatActivityIfChanged(ctx, q.ChatID)
+	_ = ChatActivity(r).EmitChatActivityIfChanged(ctx, q.ChatID)
 	return nil
 }
 
@@ -23,7 +23,7 @@ func resolveQuestionAnnounced(ctx context.Context, r *Repo, id string, responseD
 		return err
 	}
 	if q, err := store.GetQuestion(ctx, r.ORM(), id); err == nil && q != nil {
-		_ = r.emitChatActivityIfChanged(ctx, q.ChatID)
+		_ = ChatActivity(r).EmitChatActivityIfChanged(ctx, q.ChatID)
 	}
 	return nil
 }

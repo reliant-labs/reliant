@@ -50,6 +50,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
@@ -343,7 +344,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	ctx := auth.WithCredential(context.WithValue(context.Background(), auth.UserIDContextKey, userID), auth.CredentialSession)
 
 	now := time.Now().UTC()
-	require.NoError(t, s.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(s.Repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "e2e-" + t.Name(),
 		Path:       projectPath,
@@ -358,9 +359,9 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// project no machine of the user's holds. The local executor stands in
 	// for this machine.
 	machineID := "e2e-machine-" + shortID()
-	require.NoError(t, s.Repo.UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
-	require.NoError(t, s.Repo.UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
-	require.NoError(t, s.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(s.Repo).UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
+	require.NoError(t, rowreads.Of(s.Repo).UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
+	require.NoError(t, rowreads.Of(s.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       "main",
 		Path:       projectPath,
@@ -406,8 +407,8 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// One catalog-pins service, as in production: the launcher and the worker
 	// share its cache.
 	pins := catalogpintest.New(t, s.Repo)
-	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
-	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
+	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: rowreads.WithRepo(s.Repo), Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
+	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Messages: messagewrite.Over(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(s.Repo), Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
@@ -457,7 +458,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
 		Repo:             catalogpin.WithRepo(s.Repo, pins),
-		Writer:           s.Repo,
+		Writer:           messagewrite.Over(s.Repo),
 		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
 		Projects:         projectaccess.NewFromORM(s.Repo.ORM()),
@@ -468,7 +469,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Worktrees:        store.NewWorktreeExtStore(s.Repo.ORM()),
 		ProjectRows:      store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Backoff:           providerbackofftest.New(t, s.Repo),
-		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		AgentMessages:     store.NewAgentMessageExtStore(s.Repo.ORM()),
 		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
 		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
@@ -485,7 +486,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    s.Repo,
+		Writer:    messagewrite.Over(s.Repo),
 		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
@@ -493,7 +494,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
-		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		Signals:  pause,
 		Messages: chatSvc,
 	})
@@ -501,7 +502,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	approvalSvc, err := approval.New(approval.Deps{
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
-		Repo:           s.Repo,
+		Repo:           rowreads.WithRepo(s.Repo),
 		Approvals:      store.NewApprovalExtStore(s.Repo.ORM()),
 		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
@@ -933,11 +934,11 @@ type MessageWithBlocks struct {
 
 func (h *Harness) Messages(chatID, thread string) []MessageWithBlocks {
 	h.T.Helper()
-	msgs, err := h.Stack.Repo.ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
+	msgs, err := rowreads.Of(h.Stack.Repo).ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(h.T, err, "list messages")
 	out := make([]MessageWithBlocks, 0, len(msgs))
 	for _, m := range msgs {
-		blocks, err := h.Stack.Repo.ListContentBlocks(h.Ctx, m.ID)
+		blocks, err := rowreads.Of(h.Stack.Repo).ListContentBlocks(h.Ctx, m.ID)
 		require.NoError(h.T, err, "list content blocks for %s", m.ID)
 		out = append(out, MessageWithBlocks{Message: m, Blocks: blocks})
 	}

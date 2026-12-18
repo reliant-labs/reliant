@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretrequests"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
@@ -41,7 +42,7 @@ func secretRequests(repo *db.Repo, pins catalogpin.Service, authority tokenautho
 	svc, err := secretrequests.New(secretrequests.Deps{
 		Minter:         authority,
 		ControlPlane:   cp,
-		Cards:          repo,
+		Cards:          rowreads.WithRepo(repo),
 		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		Approvals:      store.NewApprovalExtStore(orm),
 		Tx:             repo,

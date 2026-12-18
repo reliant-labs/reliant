@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
@@ -32,9 +33,9 @@ func TestLoadWorkflowActivity_LoadsFromTheRunsMachine(t *testing.T) {
 	projectID := "project-" + uuid.NewString()
 	cicd, laptop, fresh := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop, fresh} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -81,7 +82,7 @@ nodes:
 
 	chatOn := func(daemonID *string) string {
 		id := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: userID, ProjectID: projectID, Title: "run",
 			State: db.ChatStateIdle, ActiveDaemonID: daemonID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,

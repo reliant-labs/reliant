@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -42,26 +43,26 @@ func TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID(t *testing.T) {
 	childThreadID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "spawn live", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &threadID,
 		Origin: core.ThreadOriginSpawn, CreatedAt: now,
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &MessageContentBlock{
 		ID: uuid.New().String(), MessageID: messageID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: ptr.Of(toolCallID),
@@ -80,7 +81,7 @@ func TestEnrichMessageUpdate_CarriesSpawnChildWorkflowID(t *testing.T) {
 		RequestedAt:     now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID:         uuid.New().String(),
 		ChatID:     chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,
@@ -123,21 +124,21 @@ func TestEnrichMessageUpdate_NonSpawnToolCallHasNoChildWorkflowID(t *testing.T) 
 	messageID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "plain tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &MessageContentBlock{
 		ID: uuid.New().String(), MessageID: messageID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: ptr.Of(toolCallID),
@@ -151,7 +152,7 @@ func TestEnrichMessageUpdate_NonSpawnToolCallHasNoChildWorkflowID(t *testing.T) 
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID: uuid.New().String(), ChatID: chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,
 		EntityID:   messageID,

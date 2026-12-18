@@ -7,10 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
-	"github.com/reliant-labs/reliant/internal/store"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,7 +23,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -92,8 +91,10 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 	resume := v2.ResumeInputFromDurableState(ctx, struct {
 		*db.Repo
 		store.ToolCallExtStore
+		store.ToolCallResultExtStore
 		catalogpin.Service
-	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo)}, chatID, chatID)
+		rowreads.Workflows
+	}{repo, store.NewToolCallExtStore(repo.ORM()), store.NewToolCallResultExtStore(repo.ORM()), catalogpintest.New(t, repo), rowreads.WorkflowsOf(repo)}, chatID, chatID)
 	require.Equal(t, "agent_loop", resume.NodeID, "the checkpoint run 1 wrote")
 	require.Equal(t, 1, resume.LoopIteration, "turn N+1's iteration")
 
@@ -190,24 +191,24 @@ func seedGrantsChat(t *testing.T, repo *db.Repo) string {
 	chatID := "chat-" + uuid.NewString()
 	userID := "user-" + uuid.NewString()
 	project := &db.Project{ID: "project-" + uuid.NewString(), UserID: userID, Name: "Grants", Path: "/tmp/grants"}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: userID}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: userID}))
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(t, err)
 	contextWindowID := chatID + ":" + chatID + ":0"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
 	require.NoError(t, err)
 
-	ordinal, seq, err := repo.AllocateMessageOrder(ctx, chatID, chatID)
+	ordinal, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, chatID, chatID)
 	require.NoError(t, err)
 	msgID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, ThreadID: chatID, ContextWindowID: contextWindowID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: ordinal, Seq: seq,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.NewString(), MessageID: msgID, Position: 0,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrTo("search the repo"),
 		CreatedAt: now, UpdatedAt: now,

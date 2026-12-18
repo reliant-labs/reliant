@@ -1,0 +1,691 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// MemoryService is what Reliant remembers, for the person it remembers it
+// for: the Memory page, voice and any client a person signs in to
+// (MEMORY_DESIGN.md §6.1). It mirrors internal/memory's contract; agents
+// reach the same store through their tools, and the daily brief in process,
+// never through this service.
+//
+// Who may see what:
+//
+//   - The caller is the actor. Every rpc resolves what the caller may read
+//     through the memory service's one access point (ScopeFor), so a fact
+//     another person may not see answers NotFound, never PermissionDenied,
+//     and is never listed.
+//   - chat_id (and thread_id) read memory as an agent in that chat would: a
+//     chat the caller cannot read is NotFound, and in a chat another person
+//     can see (shared with the org, or with a member) the caller's own
+//     personal facts are not read, and none can be written.
+//   - Without a chat the rpc acts on the caller's own surfaces: their own
+//     personal facts, the projects they can read and their orgs' facts.
+//   - Approving or rejecting a candidate, and every review decision, is a
+//     person's act: a credential software can hold (the CLI login, an access
+//     token) is PermissionDenied with reason person_required. A write made
+//     with such a credential is recorded as software's (source api): an org
+//     fact it writes is only a proposal.
+//
+// Memory is on for everyone; a person who turned it off reads nothing and
+// writes nothing (FailedPrecondition).
+service MemoryService {
+  // The handlers live in internal/handlers/memories: internal/memory is the
+  // memory service itself, and both cannot take the generated name Memory.
+  option (forge.v1.service) = {codegen_name: "Memories"};
+
+  // Recall searches the facts (and, with include_episodes, the past
+  // threads) the caller may read, best first. Words are OR'ed. Each fact
+  // returned counts as used; in a chat's thread the turn's uses are recorded.
+  rpc Recall(RecallMemoriesRequest) returns (RecallMemoriesResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "a search; memory records its own use of each fact (memory_uses), and a person's reads are not project history"}
+    };
+  }
+
+  // Remember writes one fact and returns it as stored: check its status. The
+  // same fact already live (same scope, namespace and content) or written
+  // under the same idempotency_key comes back instead, with a new source.
+  rpc Remember(RememberMemoryRequest) returns (RememberMemoryResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "memory keeps each fact's provenance itself (memory_sources); a personal fact's existence is not an org's activity"}
+    };
+  }
+
+  // Revise changes one fact: confirm, supersede (new text, a new version),
+  // move (another namespace, a new version), retire, approve or reject.
+  // Retiring a retired fact, or approving an approved one, changes nothing.
+  rpc Revise(ReviseMemoryRequest) returns (ReviseMemoryResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "memory keeps each fact's provenance and supersede history itself (memory_sources)"}
+    };
+  }
+
+  // ListMemories pages the facts the caller may read, newest first (or by
+  // relevance with a query, every word required).
+  //
+  // forge:custom — memory_items is read only through the memory service's
+  // scope, never through generated CRUD.
+  rpc ListMemories(ListMemoriesRequest) returns (ListMemoriesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListReviewCandidates is the weekly memory review: whether it is due on
+  // local_date and what to look at, capped and ordered. force answers on any
+  // day (the Memory page's Review tab).
+  rpc ListReviewCandidates(ListReviewCandidatesRequest) returns (ListReviewCandidatesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ResolveReview applies the caller's decision to one review item. It is
+  // idempotent: a decision already applied changes nothing (changed false).
+  rpc ResolveReview(ResolveReviewRequest) returns (ResolveReviewResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "memory records each review decision as a source of kind review on the fact (memory_sources)"}
+    };
+  }
+
+  // MarkReviewShown records that the review for local_date reached the
+  // caller, so it is not shown again that week. Idempotent; never moves back.
+  rpc MarkReviewShown(MarkReviewShownRequest) returns (MarkReviewShownResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "a delivery receipt for the caller's own weekly review, not a change anyone else sees"}
+    };
+  }
+
+  // GetMemory reads one fact the caller may see, in any status, with the
+  // versions it replaced: a supersede or a retire never erases history.
+  //
+  // forge:custom — memory_items is read only through the memory service's
+  // scope, never through generated CRUD.
+  rpc GetMemory(GetMemoryRequest) returns (GetMemoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // DeleteMemory erases a fact for good: every version of it the caller
+  // wrote, with their sources and citations. Only its author deletes a fact,
+  // and only as a person; whoever else may change it retires it (Revise),
+  // which keeps its history.
+  //
+  // forge:custom — memory_items is changed only through the memory service's
+  // scope, never through generated CRUD.
+  rpc DeleteMemory(DeleteMemoryRequest) returns (DeleteMemoryResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "erasing a fact erases its provenance with it; a person's own memory is not project history"}
+    };
+  }
+
+  // ForgetChatMemories retires every live fact learned in a chat that the
+  // caller may change ("forget everything learned from this chat"): history
+  // is kept, and facts other people own stay. A person's act: software's
+  // credential is refused.
+  rpc ForgetChatMemories(ForgetChatMemoriesRequest) returns (ForgetChatMemoriesResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "each retired fact keeps its own history (memory_items.retired_at); a person's own memory is not project history"}
+    };
+  }
+
+  // ListMemoryNamespaces is the Memory page's namespace switcher: every
+  // built-in namespace, then each custom one holding a fact the caller may
+  // see, with how many live facts each holds.
+  rpc ListMemoryNamespaces(ListMemoryNamespacesRequest) returns (ListMemoryNamespacesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetMemorySettings is the caller's own memory switches. With no choice
+  // made, memory is on.
+  rpc GetMemorySettings(GetMemorySettingsRequest) returns (GetMemorySettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdateMemorySettings changes the caller's own memory switches; unset
+  // fields keep their value. A person's act: software's credential is
+  // refused.
+  rpc UpdateMemorySettings(UpdateMemorySettingsRequest) returns (UpdateMemorySettingsResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      activity: {none: "a person's own switch, seen by no one else"}
+    };
+  }
+
+  // GetOrgMemorySettings is an org's memory settings, for its live members;
+  // anyone else gets NotFound. can_edit says whether the caller may change
+  // them.
+  rpc GetOrgMemorySettings(GetOrgMemorySettingsRequest) returns (GetOrgMemorySettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdateOrgMemorySettings changes an org's memory settings: an owner or
+  // admin of the org, as a person. "Share learned project facts with the
+  // team" applies at read time, to facts already written, within a minute.
+  rpc UpdateOrgMemorySettings(UpdateOrgMemorySettingsRequest) returns (UpdateOrgMemorySettingsResponse) {
+    option idempotency_level = IDEMPOTENT;
+    option (forge.v1.method) = {
+      activity: {
+        verb: "update"
+        target: {
+          kind: "memory_org_settings"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["share_learned_facts"]
+      }
+    };
+  }
+}
+
+// MemoryScope is who may see a fact.
+enum MemoryScope {
+  MEMORY_SCOPE_UNSPECIFIED = 0;
+  // The person alone, and only where no one else can see the chat.
+  MEMORY_SCOPE_USER = 1;
+  // Whoever can read the project.
+  MEMORY_SCOPE_PROJECT = 2;
+  // Whoever can read a project of the same repository.
+  MEMORY_SCOPE_REPO = 3;
+  // Every member of the org, once a person approves it.
+  MEMORY_SCOPE_ORG = 4;
+}
+
+// MemoryKind is what sort of fact it is.
+enum MemoryKind {
+  MEMORY_KIND_UNSPECIFIED = 0;
+  MEMORY_KIND_PREFERENCE = 1;
+  MEMORY_KIND_FACT = 2;
+  MEMORY_KIND_DECISION = 3;
+  MEMORY_KIND_FEEDBACK = 4;
+  MEMORY_KIND_POINTER = 5;
+  MEMORY_KIND_NOTE = 6;
+  MEMORY_KIND_GOTCHA = 7;
+}
+
+// MemoryStatus is where a fact is in its life.
+enum MemoryStatus {
+  MEMORY_STATUS_UNSPECIFIED = 0;
+  // Waiting for a person to approve it (an org proposal, an untrusted fact).
+  MEMORY_STATUS_CANDIDATE = 1;
+  MEMORY_STATUS_ACTIVE = 2;
+  // Replaced by a newer version (superseded_by).
+  MEMORY_STATUS_SUPERSEDED = 3;
+  MEMORY_STATUS_RETIRED = 4;
+  MEMORY_STATUS_REJECTED = 5;
+}
+
+// MemoryAuthorKind is who wrote a fact.
+enum MemoryAuthorKind {
+  MEMORY_AUTHOR_KIND_UNSPECIFIED = 0;
+  MEMORY_AUTHOR_KIND_USER = 1;
+  MEMORY_AUTHOR_KIND_AGENT = 2;
+  // The daily brief's consolidation step.
+  MEMORY_AUTHOR_KIND_CONSOLIDATOR = 3;
+  // Imported from a memory file.
+  MEMORY_AUTHOR_KIND_IMPORT = 4;
+}
+
+// MemoryCitation anchors a fact to a source of truth.
+message MemoryCitation {
+  // code, obs, deploy, skill, pr, issue, chat or url.
+  string kind = 1;
+  // The anchor; its keys depend on kind (code: repo_key, path and optional
+  // line_start/line_end; url: an https url; pr and issue: repo, number).
+  google.protobuf.Struct ref = 2;
+  // verified, stale, unverifiable or unchecked; output only.
+  string verification = 3;
+  google.protobuf.Timestamp verified_at = 4;
+}
+
+// MemorySource is one place a fact was learned or acted on.
+message MemorySource {
+  // chat, tool, brief, voice, consolidation, import_file, user_ui, api or
+  // review.
+  string kind = 1;
+  string chat_id = 2;
+  string thread_id = 3;
+  string message_id = 4;
+  string run_id = 5;
+  string excerpt = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+// Memory is one version of a fact, as the caller may see it.
+message Memory {
+  string id = 1;
+  MemoryScope scope = 2;
+  string namespace = 3;
+  string owner_user_id = 4;
+  string org_id = 5;
+  string project_id = 6;
+  string repo_key = 7;
+  MemoryKind kind = 8;
+  string subject = 9;
+  string body = 10;
+  repeated string tags = 11;
+  MemoryStatus status = 12;
+  bool pinned = 13;
+  MemoryAuthorKind author_kind = 14;
+  string approved_by = 15;
+  google.protobuf.Timestamp approved_at = 16;
+  // Derived from outside-authored text (email, webhooks, web pages): render
+  // it as untrusted.
+  bool untrusted = 17;
+  double confidence = 18;
+  google.protobuf.Timestamp valid_from = 19;
+  google.protobuf.Timestamp valid_to = 20;
+  google.protobuf.Timestamp created_at = 21;
+  google.protobuf.Timestamp updated_at = 22;
+  google.protobuf.Timestamp retired_at = 23;
+  string superseded_by = 24;
+  google.protobuf.Timestamp expires_at = 25;
+  google.protobuf.Timestamp last_used_at = 26;
+  int32 use_count = 27;
+  google.protobuf.Timestamp last_verified_at = 28;
+  google.protobuf.Timestamp last_reviewed_at = 29;
+  repeated MemoryCitation citations = 30;
+  repeated MemorySource sources = 31;
+}
+
+// MemoryEpisode is one past thread's digest; exactly as visible as its chat.
+// chat_id and thread_id open the chat it summarises.
+message MemoryEpisode {
+  string id = 1;
+  string chat_id = 2;
+  string thread_id = 3;
+  string namespace = 4;
+  string title = 5;
+  string summary = 6;
+  string outcome = 7;
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp ended_at = 9;
+  // What the thread set out to do; empty for a digest written before it was
+  // recorded.
+  string goal = 10;
+  // What it left unfinished or undecided.
+  repeated string open_ends = 11;
+  // What it touched: files, pull requests, deploys, issues.
+  repeated MemoryEpisodeRef refs = 12;
+}
+
+// MemoryEpisodeRef is one thing a past thread touched.
+message MemoryEpisodeRef {
+  // file, pr, deploy, issue, url or other.
+  string kind = 1;
+  // A path, a URL, or an environment for a deploy.
+  string ref = 2;
+}
+
+message RecallMemoriesRequest {
+  // The search; words are OR'ed. Empty lists the best-ranked facts.
+  string query = 1 [(buf.validate.field).string.max_len = 1000];
+  // The chat to read in, as its agent would; unset for the caller's own
+  // surfaces.
+  string chat_id = 2;
+  // The chat's thread: picks its memory policy and records this turn's uses.
+  // Needs chat_id.
+  string thread_id = 3;
+  // Narrows a chat-less read to one project.
+  string project_id = 4;
+  // Overrides the read set (purpose, not security). Empty: the thread's
+  // policy, else general.
+  repeated string namespaces = 5 [(buf.validate.field).repeated.max_items = 16];
+  repeated MemoryKind kinds = 6;
+  repeated MemoryScope scopes = 7;
+  bool include_episodes = 8;
+  // Only facts written since.
+  google.protobuf.Timestamp since = 9;
+  // At most 20; default 10.
+  int32 limit = 10 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 20
+  }];
+}
+
+message RecallMemoriesResponse {
+  repeated Memory memories = 1;
+  repeated MemoryEpisode episodes = 2;
+}
+
+message RememberMemoryRequest {
+  string subject = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  // The fact itself.
+  string body = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 2000
+  }];
+  MemoryKind kind = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Unset is inferred: a preference or feedback is the caller's own, a fact
+  // with a repo the repo's, else the project's, else personal.
+  MemoryScope scope = 4 [(buf.validate.field).enum.defined_only = true];
+  // Unset: the thread's write namespace, else general.
+  string namespace = 5;
+  // The chat (and thread, message) it was learned in; unset for the
+  // caller's own surfaces.
+  string chat_id = 6;
+  string thread_id = 7;
+  string message_id = 8;
+  // The project a chat-less project or repo fact is about.
+  string project_id = 9;
+  string repo_key = 10;
+  repeated string tags = 11 [(buf.validate.field).repeated.max_items = 16];
+  repeated MemoryCitation citations = 12 [(buf.validate.field).repeated.max_items = 16];
+  // Replaces that fact atomically with this one.
+  string supersedes = 13;
+  google.protobuf.Timestamp valid_from = 14;
+  google.protobuf.Timestamp valid_to = 15;
+  google.protobuf.Timestamp expires_at = 16;
+  // Makes a retry return the first write instead of a second one.
+  string idempotency_key = 17 [(buf.validate.field).string.max_len = 200];
+}
+
+message RememberMemoryResponse {
+  Memory memory = 1;
+}
+
+// ReviseMemoryAction is what Revise does to a fact.
+enum ReviseMemoryAction {
+  REVISE_MEMORY_ACTION_UNSPECIFIED = 0;
+  // Verified now; its expiry renewed.
+  REVISE_MEMORY_ACTION_CONFIRM = 1;
+  // New text, as a new version.
+  REVISE_MEMORY_ACTION_SUPERSEDE = 2;
+  // Another namespace, as a new version.
+  REVISE_MEMORY_ACTION_MOVE = 3;
+  // Stop believing it ("forget").
+  REVISE_MEMORY_ACTION_RETIRE = 4;
+  // A person approving a candidate, or promoting an author-only fact.
+  REVISE_MEMORY_ACTION_APPROVE = 5;
+  // A person turning a candidate down.
+  REVISE_MEMORY_ACTION_REJECT = 6;
+}
+
+message ReviseMemoryRequest {
+  string id = 1 [(buf.validate.field).string.min_len = 1];
+  ReviseMemoryAction action = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // supersede: the new text; empty keeps that part.
+  string new_subject = 3 [(buf.validate.field).string.max_len = 200];
+  string new_body = 4 [(buf.validate.field).string.max_len = 2000];
+  // move: the target namespace.
+  string namespace = 5;
+  string reason = 6 [(buf.validate.field).string.max_len = 500];
+  // The chat the change is made from; unset for the caller's own surfaces.
+  string chat_id = 7;
+  string thread_id = 8;
+}
+
+message ReviseMemoryResponse {
+  // The fact as it is now: the new version after a supersede or move.
+  Memory memory = 1;
+}
+
+message ListMemoriesRequest {
+  // The chat to list in, as its agent would read; unset for the caller's own
+  // surfaces.
+  string chat_id = 1;
+  // Narrows a chat-less list to one project.
+  string project_id = 2;
+  // Empty: every namespace (chat-less), else the chat's read set.
+  repeated string namespaces = 3 [(buf.validate.field).repeated.max_items = 16];
+  repeated MemoryScope scopes = 4;
+  repeated MemoryKind kinds = 5;
+  // Empty: candidate and active.
+  repeated MemoryStatus statuses = 6;
+  // Every word required.
+  string query = 7 [(buf.validate.field).string.max_len = 1000];
+  // At most 200; default 50.
+  int32 limit = 8 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+  int32 offset = 9 [(buf.validate.field).int32.gte = 0];
+}
+
+message ListMemoriesResponse {
+  repeated Memory memories = 1;
+  // The next page's offset; 0 after the last.
+  int32 next_offset = 2;
+}
+
+// MemoryReviewKind is one sort of review item, in display order.
+enum MemoryReviewKind {
+  MEMORY_REVIEW_KIND_UNSPECIFIED = 0;
+  MEMORY_REVIEW_KIND_CONFLICT = 1;
+  MEMORY_REVIEW_KIND_STALE_CITATION = 2;
+  MEMORY_REVIEW_KIND_DUPLICATE = 3;
+  MEMORY_REVIEW_KIND_UNUSED = 4;
+  MEMORY_REVIEW_KIND_PROPOSAL = 5;
+}
+
+// MemoryReviewAction is a person's decision on a review item.
+enum MemoryReviewAction {
+  MEMORY_REVIEW_ACTION_UNSPECIFIED = 0;
+  MEMORY_REVIEW_ACTION_KEEP = 1;
+  MEMORY_REVIEW_ACTION_RETIRE = 2;
+  MEMORY_REVIEW_ACTION_EDIT = 3;
+  MEMORY_REVIEW_ACTION_KEEP_A = 4;
+  MEMORY_REVIEW_ACTION_KEEP_B = 5;
+  MEMORY_REVIEW_ACTION_KEEP_BOTH = 6;
+  MEMORY_REVIEW_ACTION_MERGE = 7;
+  MEMORY_REVIEW_ACTION_APPROVE = 8;
+  MEMORY_REVIEW_ACTION_REJECT = 9;
+}
+
+// MemoryReviewItem is one thing for the person to decide.
+message MemoryReviewItem {
+  // Stable: memrev:<kind>:<id>. ResolveReview takes it.
+  string key = 1;
+  MemoryReviewKind kind = 2;
+  // One fact, or two (A then B) for a conflict or duplicate.
+  repeated Memory facts = 3;
+  string detail = 4;
+  // The decisions this item offers.
+  repeated MemoryReviewAction actions = 5;
+}
+
+// MemoryReviewTotal is how many items of one kind the review holds, before
+// the cap.
+message MemoryReviewTotal {
+  MemoryReviewKind kind = 1;
+  int32 count = 2;
+}
+
+message ListReviewCandidatesRequest {
+  // The caller's local date, YYYY-MM-DD.
+  string local_date = 1 [(buf.validate.field).string.pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"];
+  // Answer whether or not it is due.
+  bool force = 2;
+  // 0: the caller's setting.
+  int32 max_items = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+}
+
+message ListReviewCandidatesResponse {
+  bool due = 1;
+  // Why it is not due: disabled, not_due or paused_until:YYYY-MM-DD.
+  string skip_reason = 2;
+  // Set when a pause was overridden by its 30-day cap (YYYY-MM-DD).
+  string paused_since = 3;
+  repeated MemoryReviewItem items = 4;
+  repeated MemoryReviewTotal totals = 5;
+}
+
+message ResolveReviewRequest {
+  // MemoryReviewItem.key.
+  string item_key = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  MemoryReviewAction action = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // edit: the new text; empty keeps that part.
+  string new_subject = 3 [(buf.validate.field).string.max_len = 200];
+  string new_body = 4 [(buf.validate.field).string.max_len = 2000];
+  // The chat the decision was made in (the brief's), for provenance.
+  string chat_id = 5;
+}
+
+message ResolveReviewResponse {
+  // The item's facts as they are now.
+  repeated Memory facts = 1;
+  // False when the decision had already been applied.
+  bool changed = 2;
+}
+
+message MarkReviewShownRequest {
+  // The caller's local date, YYYY-MM-DD.
+  string local_date = 1 [(buf.validate.field).string.pattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"];
+}
+
+message MarkReviewShownResponse {}
+
+message GetMemoryRequest {
+  string id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetMemoryResponse {
+  Memory memory = 1;
+  // The versions it replaced, newest first: each one's superseded_by names
+  // the version after it. Only the versions the caller may see.
+  repeated Memory history = 2;
+}
+
+message DeleteMemoryRequest {
+  string id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message DeleteMemoryResponse {
+  // How many versions were erased.
+  int32 deleted = 1;
+}
+
+message ForgetChatMemoriesRequest {
+  string chat_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message ForgetChatMemoriesResponse {
+  // The facts retired.
+  repeated string retired_ids = 1;
+  // Facts learned in the chat that the caller may not change (another
+  // person's), left as they are.
+  int32 kept = 2;
+}
+
+// MemoryNamespace is one namespace of the switcher.
+message MemoryNamespace {
+  string name = 1;
+  // What the page shows: a built-in's name, else name.
+  string display_name = 2;
+  string description = 3;
+  bool builtin = 4;
+  // Live facts (active or candidate) the caller may see in it.
+  int32 count = 5;
+}
+
+message ListMemoryNamespacesRequest {}
+
+message ListMemoryNamespacesResponse {
+  // The built-ins in their order, then custom namespaces by name.
+  repeated MemoryNamespace namespaces = 1;
+}
+
+// MemoryMode is a person's memory switch.
+enum MemoryMode {
+  MEMORY_MODE_UNSPECIFIED = 0;
+  // Memory is read and learned (the default).
+  MEMORY_MODE_ON = 1;
+  // Nothing is read or written.
+  MEMORY_MODE_OFF = 2;
+  // Memory is read; only the person's own writes land, nothing is learned.
+  MEMORY_MODE_NO_LEARN = 3;
+}
+
+// MemorySettings is a person's memory switches.
+message MemorySettings {
+  MemoryMode mode = 1;
+  // The weekly memory review in the daily brief.
+  bool review_enabled = 2;
+  // 0 is Sunday.
+  int32 review_weekday = 3;
+  // A fact unused this many days is offered for review.
+  int32 review_unused_days = 4;
+  int32 review_max_items = 5;
+}
+
+message GetMemorySettingsRequest {}
+
+message GetMemorySettingsResponse {
+  MemorySettings settings = 1;
+}
+
+message UpdateMemorySettingsRequest {
+  optional MemoryMode mode = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  optional bool review_enabled = 2;
+  optional int32 review_weekday = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 6
+  }];
+  optional int32 review_unused_days = 4 [(buf.validate.field).int32 = {
+    gte: 7
+    lte: 365
+  }];
+  optional int32 review_max_items = 5 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 25
+  }];
+}
+
+message UpdateMemorySettingsResponse {
+  MemorySettings settings = 1;
+}
+
+// OrgMemorySettings is an org's memory settings.
+message OrgMemorySettings {
+  string org_id = 1;
+  // "Share learned project facts with the team" (default on): off, a fact an
+  // agent learned in a project is its author's alone until a person
+  // promotes it.
+  bool share_learned_facts = 2;
+  // Who last changed them; unset while they are the defaults.
+  string updated_by = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  // Whether the caller may change them (an owner or admin, as a person).
+  bool can_edit = 5;
+}
+
+message GetOrgMemorySettingsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetOrgMemorySettingsResponse {
+  OrgMemorySettings settings = 1;
+}
+
+message UpdateOrgMemorySettingsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  bool share_learned_facts = 2;
+}
+
+message UpdateOrgMemorySettingsResponse {
+  OrgMemorySettings settings = 1;
+}

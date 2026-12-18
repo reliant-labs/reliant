@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -167,14 +168,14 @@ func TestUnifiedWorkflow_SaveUserMessage_CallLLM(t *testing.T) {
 		// Verify user message was created
 		assert.NotEmpty(t, saveOutput.MessageId)
 
-		userMsg, err := h.Repo().GetMessage(ctx, saveOutput.MessageId)
+		userMsg, err := rowreads.Of(h.Repo()).GetMessage(ctx, saveOutput.MessageId)
 		require.NoError(t, err)
 		assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, userMsg.Role)
 		assert.Equal(t, int64(0), userMsg.Ordinal)
 		assert.NotEmpty(t, userMsg.ContextWindowID, "Message should have context window ID")
 
 		// Verify content block
-		blocks, err := h.Repo().ListContentBlocks(ctx, saveOutput.MessageId)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, saveOutput.MessageId)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, blocks[0].BlockType)
@@ -193,7 +194,7 @@ func TestUnifiedWorkflow_SaveUserMessage_CallLLM(t *testing.T) {
 		// 4. Return CallLLMOutput with message_id and any tool_calls
 
 		// Verify user message is in database with correct ordinal
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -204,7 +205,7 @@ func TestUnifiedWorkflow_SaveUserMessage_CallLLM(t *testing.T) {
 
 	// STEP 3: Verify data flows correctly between activities
 	t.Run("Verify message sequence and data flow", func(t *testing.T) {
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -215,7 +216,7 @@ func TestUnifiedWorkflow_SaveUserMessage_CallLLM(t *testing.T) {
 		assert.Equal(t, int64(0), messages[0].Ordinal)
 
 		// Verify content blocks exist and are complete
-		blocks, err := h.Repo().ListContentBlocks(ctx, messages[0].ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, messages[0].ID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, blocks[0].BlockType)
@@ -285,7 +286,7 @@ func TestUnifiedWorkflow_ExecuteTools_SaveToolResults(t *testing.T) {
 	// Create tool_call content blocks
 	toolName1 := "Read"
 	toolInput1 := `{"file_path": "/tmp/test.txt"}`
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  assistantMsgID,
 		Position:   0,
@@ -300,7 +301,7 @@ func TestUnifiedWorkflow_ExecuteTools_SaveToolResults(t *testing.T) {
 
 	toolName2 := "Write"
 	toolInput2 := `{"file_path": "/tmp/output.txt", "content": "test"}`
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  assistantMsgID,
 		Position:   1,
@@ -405,13 +406,13 @@ func TestUnifiedWorkflow_ExecuteTools_SaveToolResults(t *testing.T) {
 		// Verify tool message was created
 		assert.NotEmpty(t, saveOutput.MessageId)
 
-		toolMsg, err := h.Repo().GetMessage(ctx, saveOutput.MessageId)
+		toolMsg, err := rowreads.Of(h.Repo()).GetMessage(ctx, saveOutput.MessageId)
 		require.NoError(t, err)
 		assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_TOOL, toolMsg.Role)
 		assert.Equal(t, int64(2), toolMsg.Ordinal) // After user (0) and assistant (1)
 
 		// Verify tool_result content blocks
-		blocks, err := h.Repo().ListContentBlocks(ctx, saveOutput.MessageId)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, saveOutput.MessageId)
 		require.NoError(t, err)
 		require.Len(t, blocks, 2)
 
@@ -430,7 +431,7 @@ func TestUnifiedWorkflow_ExecuteTools_SaveToolResults(t *testing.T) {
 
 	// STEP 4: Verify complete message sequence
 	t.Run("Verify complete message sequence", func(t *testing.T) {
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -505,7 +506,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 	var toolCallIDs []string
 	t.Run("Step 2: Assistant responds with tool calls", func(t *testing.T) {
 		// Get the context window from the user message
-		userMsg, err := h.Repo().GetMessage(ctx, userMessageID)
+		userMsg, err := rowreads.Of(h.Repo()).GetMessage(ctx, userMessageID)
 		require.NoError(t, err)
 		contextWindowID := userMsg.ContextWindowID
 
@@ -527,7 +528,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 
 		// Create text content block
 		textContent := "Let me count for you using the Counter tool."
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:        uuid.New().String(),
 			MessageID: assistantMsgID,
 			Position:  0,
@@ -541,7 +542,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 		// Create tool_call block
 		toolName := "Counter"
 		toolInput := `{"max": 3}`
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  assistantMsgID,
 			Position:   1,
@@ -624,7 +625,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 
 	// STEP 5: Verify complete conversation history
 	t.Run("Step 5: Verify complete conversation history", func(t *testing.T) {
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -647,7 +648,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 
 		// Verify all messages have content blocks
 		for _, msg := range messages {
-			blocks, err := h.Repo().ListContentBlocks(ctx, msg.ID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msg.ID)
 			require.NoError(t, err)
 			assert.Greater(t, len(blocks), 0, "Message %s (%s) should have content blocks", msg.ID, msg.Role)
 		}
@@ -704,7 +705,7 @@ func TestUnifiedWorkflow_DataFlowThroughOutputs(t *testing.T) {
 
 		toolName1 := "Glob"
 		toolInput1 := `{"pattern": "*.go"}`
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  assistantMsgID,
 			Position:   0,
@@ -719,7 +720,7 @@ func TestUnifiedWorkflow_DataFlowThroughOutputs(t *testing.T) {
 
 		toolName2 := "Read"
 		toolInput2 := `{"file_path": "/tmp/test.go"}`
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  assistantMsgID,
 			Position:   1,
@@ -832,7 +833,7 @@ func TestUnifiedWorkflow_DataFlowThroughOutputs(t *testing.T) {
 		// SaveMessage.output.message_id → CallLLM.input (implicitly through thread)
 
 		// Verify final message count and sequence
-		messages, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{
+		messages, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{
 			Thread: &thread,
 		})
 		require.NoError(t, err)
@@ -848,7 +849,7 @@ func TestUnifiedWorkflow_DataFlowThroughOutputs(t *testing.T) {
 
 		// Verify all messages have complete content blocks
 		for _, msg := range messages {
-			blocks, err := h.Repo().ListContentBlocks(ctx, msg.ID)
+			blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, msg.ID)
 			require.NoError(t, err)
 			assert.Greater(t, len(blocks), 0, "Message %s should have content blocks", msg.ID)
 

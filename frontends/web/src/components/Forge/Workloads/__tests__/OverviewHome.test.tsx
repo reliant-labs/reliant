@@ -108,10 +108,11 @@ describe("the Overview", () => {
     const harness = renderOverview();
     await ready();
     const attention = screen.getByTestId("overview-attention");
-    const rows = within(attention).getAllByRole("row");
-    expect(rows.map((row) => row.getAttribute("data-tone"))).toEqual(["warning", "warning", "danger", "warning"]);
-    expect(rows[2]).toHaveTextContent("reliant-temporal-worker crash-looping");
-    await userEvent.click(within(rows[2]!).getByText(/Restarting repeatedly \(14 times in the last 24 hours\)/));
+    const rows = within(attention).getAllByRole("listitem");
+    // Broken first (the crash loop), then the alerts firing, then what is degraded.
+    expect(rows.map((row) => row.getAttribute("data-tone"))).toEqual(["danger", "warning", "warning", "warning"]);
+    expect(rows[0]).toHaveTextContent("reliant-temporal-worker crash-looping");
+    await userEvent.click(within(rows[0]!).getByText(/Restarting repeatedly \(14 times in the last 24 hours\)/));
     expect(harness.navigateTo).toHaveBeenCalledWith("/w/prod/reliant-temporal-worker");
   });
 
@@ -223,7 +224,7 @@ describe("its states", () => {
   it("offers Ask Reliant on every row that needs attention", async () => {
     renderOverview();
     await ready();
-    const rows = within(screen.getByTestId("overview-attention")).getAllByRole("row");
+    const rows = within(screen.getByTestId("overview-attention")).getAllByRole("listitem");
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(within(row).getByTestId("ask-reliant-menu")).toBeInTheDocument();
   });
@@ -245,7 +246,7 @@ describe("its states", () => {
     expect(screen.getByTestId("overview-jobs-empty")).toHaveTextContent("No job has run in prod");
     expect(screen.getByTestId("overview-env-prod")).toHaveTextContent("No data");
     // The alerts still firing are all that needs attention: no workload is listed as failing.
-    const attention = within(screen.getByTestId("overview-attention")).getAllByRole("row");
+    const attention = within(screen.getByTestId("overview-attention")).getAllByRole("listitem");
     expect(attention.every((row) => row.getAttribute("data-testid")?.startsWith("attention-alert/"))).toBe(true);
   });
 
@@ -274,8 +275,8 @@ describe("its states", () => {
     });
     await waitFor(() => expect(screen.getByTestId("overview")).toHaveAttribute("data-state", "error"));
     const attention = screen.getByTestId("overview-attention");
-    await waitFor(() => expect(within(attention).getAllByRole("row").length).toBeGreaterThan(0));
-    const rows = within(attention).getAllByRole("row");
+    await waitFor(() => expect(within(attention).getAllByRole("listitem").length).toBeGreaterThan(0));
+    const rows = within(attention).getAllByRole("listitem");
     expect(rows.every((row) => row.getAttribute("data-testid")?.startsWith("attention-alert/"))).toBe(true);
     expect(within(attention).getByTestId("overview-attention-unread")).toHaveTextContent("only the firing alerts are listed");
   });

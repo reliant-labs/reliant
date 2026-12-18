@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/memory/memscope"
@@ -233,6 +234,61 @@ func TestMemorySupersedeIsAtomicUnderARace(t *testing.T) {
 
 // A move is a supersede into another namespace that carries the old row's
 // sources and citations, and the lineage reads back newest first.
+// Hold a person's lifecycle write uncommitted until the importer is waiting
+// on its predecessor. The import must re-read that decision, not overwrite it.
+func TestMemoryImportRespectsConcurrentLifecycle(t *testing.T) {
+	for _, edit := range []bool{false, true} {
+		t.Run(fmt.Sprintf("edit=%t", edit), func(t *testing.T) {
+			env := storetest.New(t)
+			ctx := context.Background()
+			scope := memOwnScope("ada")
+			old := memFact("ada", "general", "Database", "PG15")
+			old.LegacyRef = ptr("file:/home/ada/db.md")
+			_, _, err := store.ImportMemoryItem(ctx, env.ORM, scope, store.MemoryWrite{Item: old})
+			require.NoError(t, err)
+			next := memFact("ada", "general", "Database", "PG16")
+			next.LegacyRef = old.LegacyRef
+			person := memFact("ada", "general", "Database", "Person's correction")
+			done := make(chan error, 1)
+			var successor string
+			err = env.ORM.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+				if edit {
+					got, err := store.SupersedeMemoryItem(ctx, env.ORM, scope, old.ID, store.MemoryWrite{Item: person}, false)
+					if err != nil {
+						return err
+					}
+					successor = got.ID
+				} else {
+					if _, _, err := store.SetMemoryItemStatus(ctx, env.ORM, scope, old.ID, []string{"active"}, "retired"); err != nil {
+						return err
+					}
+				}
+				go func() {
+					_, _, err := store.ImportMemoryItem(context.Background(), env.ORM, scope, store.MemoryWrite{Item: next})
+					done <- err
+				}()
+				testkit.Eventually(t, "import to wait on the person's lifecycle write", func() bool {
+					var waiting int
+					err := env.SQL.QueryRow(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+					return err == nil && waiting > 0
+				})
+				return nil
+			})
+			require.NoError(t, err)
+			require.NoError(t, <-done)
+			got, err := store.GetMemoryItemScoped(ctx, env.ORM, scope, old.ID)
+			require.NoError(t, err)
+			if edit {
+				require.Equal(t, "superseded", got.Status)
+				require.Equal(t, successor, *got.SupersededBy)
+			} else {
+				require.Equal(t, "retired", got.Status)
+				require.Nil(t, got.SupersededBy)
+			}
+		})
+	}
+}
+
 func TestMemoryMoveCarriesProvenanceAndLineage(t *testing.T) {
 	env := storetest.New(t)
 	ctx := context.Background()
@@ -380,25 +436,28 @@ func TestMemorySearchUsesTheFTSIndex(t *testing.T) {
 // there is no unscoped list or search of memory.
 func TestMemoryRepoExtTakesAReadScope(t *testing.T) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "memory_repo_ext.go", nil, parser.SkipObjectResolution)
-	require.NoError(t, err)
 	var missing, checked []string
-	for _, decl := range f.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || !fn.Name.IsExported() {
-			continue
-		}
-		checked = append(checked, fn.Name.Name)
-		found := false
-		for _, p := range fn.Type.Params.List {
-			if sel, ok := p.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ReadScope" {
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "memscope" {
-					found = true
+	for _, file := range []string{"memory_repo_ext.go", "memory_consolidate_repo_ext.go"} {
+		f, err := parser.ParseFile(fset, file, nil, parser.SkipObjectResolution)
+		require.NoError(t, err)
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !fn.Name.IsExported() {
+				continue
+			}
+			checked = append(checked, fn.Name.Name)
+			found := false
+			for _, p := range fn.Type.Params.List {
+				if sel, ok := p.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ReadScope" {
+					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "memscope" {
+						found = true
+					}
 				}
 			}
-		}
-		if !found {
-			missing = append(missing, fn.Name.Name)
+			if !found {
+				missing = append(missing, fn.Name.Name)
+			}
+
 		}
 	}
 	sort.Strings(missing)

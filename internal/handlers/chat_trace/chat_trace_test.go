@@ -107,7 +107,7 @@ func setup(t *testing.T, spans Spans) (*viewertest.Fixture, *Service) {
 		chatCreated, chatCreated.Add(time.Minute), f.ChatID).Exec(context.Background())
 	require.NoError(t, err)
 	svc, err := New(Deps{
-		Logger: slog.New(slog.DiscardHandler), Config: &config.Config{}, Store: repo, Chats: store.NewChatExtStore(repo.ORM()), Spans: spans,
+		Logger: slog.New(slog.DiscardHandler), Config: &config.Config{}, Store: store.NewLlmCallUsageExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Spans: spans,
 		Now: func() time.Time { return now },
 	})
 	require.NoError(t, err)

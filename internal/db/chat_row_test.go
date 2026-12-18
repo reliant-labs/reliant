@@ -32,7 +32,7 @@ func TestGetChatRowWithUserCheck_ReadsTheRowAndHidesOthersChats(t *testing.T) {
 		WorkflowID: &workflowID, NoMachine: true, State: ChatStateArchived,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), chat))
 
 	row, err := store.GetChatRowWithUserCheck(ctx, repo.ORM(), chat.ID, "owner")
 	require.NoError(t, err)

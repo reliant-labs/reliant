@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
@@ -94,6 +95,7 @@ import (
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
+	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
@@ -153,6 +155,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runlimit"
@@ -279,6 +282,8 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		MachineStats:    machineStatsSelection(g.GatewayConfig),
 		ClientVersions:  g.ServerProcessConfig.GetClientVersions(),
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
+		Memories:        g.Memory(),
+		TraceRelay:      daemonTraceRelay(),
 	})
 }
 
@@ -296,6 +301,13 @@ func (g *Graph) newDaemonChain() (*grpcserver.DaemonChain, error) {
 }
 
 func (g *Graph) newDaemonListener() (*grpcserver.DaemonListener, error) {
+	// The public /healthz answers from the process's readiness: its probe
+	// surface's /readyz, asked in process. Its parts, not g.Probes itself:
+	// a node handed g.Probes reads to forge as the one serving the probes.
+	var readiness publichealth.Check
+	if g.Probes != nil {
+		readiness = publichealth.ReadinessCheck(g.Probes.Drainer, g.Probes.ReadyChecks)
+	}
 	return NewDaemonListener(DaemonListenerDeps{
 		Gateway: g.GatewayConfig,
 		TLS:     g.TLSFiles(),
@@ -305,7 +317,8 @@ func (g *Graph) newDaemonListener() (*grpcserver.DaemonListener, error) {
 		// Every request's context carries membership (authz).
 		Membership: g.OrgResolver(),
 		// ... and the org policy resolver beside it (orgpolicy).
-		Policies: g.OrgPolicyResolver(),
+		Policies:  g.OrgPolicyResolver(),
+		Readiness: readiness,
 	})
 }
 
@@ -415,7 +428,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
 		TagPrefs:           rowreads.WithRepo(g.Database()),
-		LocalModels:        local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:        local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
@@ -597,6 +610,7 @@ func (g *Graph) newRunLauncher() (*launch.Launcher, error) {
 		DB:          g.Database(),
 		Router:      g.WorkerDaemonRouter(),
 		Projects:    g.Projectaccess(),
+		Writer:      g.Messagewrite(),
 	})
 }
 
@@ -673,6 +687,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		MachineController:  g.MachineController(),
 		WorkflowDrafts:     g.Workflowdrafts(),
 		GTM:                g.WorkerGtmDomain(),
+		Memory:             g.Memory(),
 		SecretLister:       g.SecretLister(),
 		SecretExecResolver: g.SecretExecResolver(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
@@ -763,6 +778,10 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the feature gate call_llm decides gated tools with.
 		Gate:     g.FeatureGate(),
 		OrgMoves: g.OrgMoves(),
+		// ... and the memory store call_llm reads its core memory block from,
+		// which also binds the memory group's server actions (the daily
+		// brief's consolidation step).
+		Memory: g.Memory(),
 		// ... and the token authority whose grants say which orgs' runs
 		// are metered as Engine runs.
 		Authority: g.TokenAuthority(),
@@ -827,6 +846,7 @@ func (g *Graph) newMergeQueue() (*MergeQueue, error) {
 		// names them (pkg/config Roots).
 		Pipeline:     g.ServerProcessConfig.GetPipeline(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+		Locks:        g.DBLocks(),
 	})
 }
 
@@ -961,6 +981,7 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Membership:   g.OrgResolver(),
 		GtmAssets:    g.GtmAssets(),
 		Gate:         g.FeatureGate(),
+		Temporal:     g.TemporalClient(),
 	})
 }
 
@@ -1072,6 +1093,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 		Integrations: g.IntegrationSettings(),
 		DB:           g.Database(),
 		Vault:        g.Vault(),
+		Locks:        g.DBLocks(),
 	})
 }
 
@@ -1124,6 +1146,7 @@ func (g *Graph) newWorktreeSweep() (*worktreesweep.Sweeper, error) {
 		Router:       g.APIDaemonRouter(),
 		Settings:     g.APISettings(),
 		DB:           g.Database(),
+		Locks:        g.DBLocks(),
 	})
 }
 
@@ -1194,7 +1217,7 @@ func (g *Graph) newLLMUsageRetention() (*LLMUsageRetention, error) {
 func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error) {
 	return NewConnectionEventRetention(ConnectionEventRetentionDeps{
 		ConnectionVault: g.CredentialsConnectionvault(),
-		DB:              g.Database(),
+		Locks:           g.DBLocks(),
 	})
 }
 
@@ -1267,6 +1290,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineWebhookEndpoint: g.EngineWebhookEndpoint(),
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
+		Memories:              g.Memories(),
 	})
 }
 
@@ -1306,7 +1330,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	return approval.New(approval.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
@@ -1434,7 +1458,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Temporal:          g.TemporalClient().Client,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:       local.NewRepoDirectory(g.Database(), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
 		Orgs:              g.OrgResolver(),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: g.chatUpdates()}),
 		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
@@ -1608,7 +1632,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
 		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),
-		Storage:       worktreesweep.NewStores(g.Database(), store.NewWorktreeExtStore(g.Database().ORM())),
+		Storage:       worktreesweep.NewStores(rowreads.WithRepo(g.Database()), store.NewWorktreeExtStore(g.Database().ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
 		// The caller's live orgs, asked of the control plane as the caller;
@@ -1681,7 +1705,7 @@ func (g *Graph) newPackageCommands() (*package_commands.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
-		Repo:      g.Database(),
+		Repo:      rowreads.Of(g.Database()),
 		Favorites: store.NewCommandFavoriteExtStore(g.Database().ORM()),
 		Placement: daemonplacement.NewRecords(g.Database().ORM()),
 	})
@@ -1821,7 +1845,7 @@ func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 	return secret_exec.New(secret_exec.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		ApprovalWrites: g.Approvalwrite(),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),
@@ -1978,9 +2002,9 @@ func (g *Graph) newWorkflowCatalogpin() (catalogpin.Service, error) {
 
 // newWorkflowdrafts constructs the workflowdrafts package
 // (internal/workflowdrafts): the one writer of saved workflows, which reads
-// them scoped to what a caller may see. The Repo is its transaction runner,
-// org locker and user-update publisher, so each write runs in the Repo's
-// retry ladder, as it did on the facade.
+// them scoped to what a caller may see. The Repo is its transaction runner
+// and org locker, so each write runs in the Repo's retry ladder, as it did on
+// the facade; its user updates publish through the Repo's update publisher.
 func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
 	repo := g.Database()
 	return workflowdrafts.NewInstrumented(workflowdrafts.Deps{
@@ -1988,7 +2012,7 @@ func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
 		Config:  g.Cfg,
 		Tx:      repo,
 		Locks:   repo,
-		Updates: repo,
+		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 }
@@ -2029,7 +2053,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 	return worktree_reclaim.New(worktree_reclaim.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    g.Database(),
+		Repo:    rowreads.Of(g.Database()),
 		Chats:   store.NewChatExtStore(g.Database().ORM()),
 		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
@@ -2039,7 +2063,8 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 // newChatUpdateHeadsBackfill constructs the ChatUpdateHeadsBackfill provider (NewChatUpdateHeadsBackfill, internal/app/providers_api.go).
 func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	return NewChatUpdateHeadsBackfill(ChatUpdateHeadsBackfillDeps{
-		DB: g.Database(),
+		Updates: g.chatUpdates(),
+		Locks:   g.DBLocks(),
 	})
 }
 
@@ -2158,8 +2183,8 @@ func (g *Graph) newDaemonmirror() (daemonmirror.Service, error) {
 		Config:    g.Cfg,
 		Daemons:   daemonmirror.NewStores(o),
 		Tx:        g.Database(),
-		Lifecycle: g.Database(),
-		Updates:   g.Database(),
+		Lifecycle: rowreads.Of(g.Database()),
+		Updates:   chatupdates.Over(g.Database()),
 	})
 	if err != nil {
 		return nil, err
@@ -2424,7 +2449,7 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	return chat_trace.New(chat_trace.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Store:  g.Database(),
+		Store:  store.NewLlmCallUsageExtStore(g.Database().ORM()),
 		Chats:  store.NewChatExtStore(g.Database().ORM()),
 		Spans:  ChatTraceSpans(g.ServerProcessConfig.GetControlPlane()),
 		Now:    nil, // optional — no provider
@@ -2460,9 +2485,10 @@ func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
 }
 
 // newMessagewrite constructs the transactional message writer
-// (internal/messagewrite) over the generated stores. Tx and Updates are the
-// repository: its RunTx keeps the retry classification, and its
-// CreateChatUpdate publishes after the commit of the context it is handed.
+// (internal/messagewrite) over the generated stores. Tx is the repository,
+// whose RunTx keeps the retry classification; Updates (chatupdates over the
+// repository) and Publisher publish through the repository's update publisher
+// after the commit of the context they are handed.
 func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
 	o := g.Database().ORM()
 	svc, err := messagewrite.New(messagewrite.Deps{
@@ -2474,7 +2500,8 @@ func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
 		Workflows:   store.NewWorkflowExtStore(o),
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
-		Updates:     g.Database(),
+		Updates:     chatupdates.Over(g.Database()),
+		Publisher:   g.Database().UpdatePublisher(),
 	})
 	if err != nil {
 		return nil, err
@@ -2519,6 +2546,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
+		WriteLedger:     g.IntegrationsWriteledger(),
 	})
 }
 
@@ -2538,6 +2566,7 @@ func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
 	return NewGtmAssetSweep(GtmAssetSweepDeps{
 		DB:     g.Database(),
 		Assets: g.GtmAssets(),
+		Locks:  g.DBLocks(),
 	})
 }
 
@@ -2865,8 +2894,10 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 }
 
 // newMemory constructs the memory package (internal/memory): Reliant's
-// scoped memory store. It is unwired: nothing calls it yet;
-// the memory RPC, the agent tools and the daily brief bind to it.
+// scoped memory store. The worker's call_llm reads its core memory block
+// from it and the worker binds its server actions (the daily brief's
+// consolidation step); the memory RPC, agent tools and daemon gateway's
+// import of agents' memory files bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
 	svc, err := memory.New(memory.Deps{
 		Logger: g.Log,
@@ -2900,5 +2931,30 @@ func (g *Graph) newWait() (*wait.Service, error) {
 	return wait.New(wait.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
+	})
+}
+
+// newMemories constructs the memories handler (internal/handlers/memories):
+// reliant.v1.MemoryService over the memory store.
+func (g *Graph) newMemories() (*memories.Service, error) {
+	return memories.New(memories.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Memory: g.Memory(),
+		Chats:  store.NewChatExtStore(g.Database().ORM()),
+	})
+}
+
+// newDBLocks constructs the DBLocks provider (NewDBLocks, internal/app/providers.go).
+func (g *Graph) newDBLocks() (dblock.Service, error) {
+	return NewDBLocks(DBLocksDeps{
+		Sessions: g.Sessions(),
+	})
+}
+
+// newSessions constructs the Sessions provider (NewSessions, internal/app/providers.go).
+func (g *Graph) newSessions() (*Sessions, error) {
+	return NewSessions(SessionsDeps{
+		Pool: g.DBRepo(),
 	})
 }

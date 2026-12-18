@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
@@ -73,7 +74,7 @@ func TestLegacyAllocatorBaseline_StillConflicts(t *testing.T) {
 						return err
 					}
 					ts := time.Now().UTC()
-					return h.repo.CreateMessage(txCtx, &db.Message{
+					return messagewrite.Over(h.repo).CreateMessage(txCtx, &db.Message{
 						ID:              fmt.Sprintf("legacy-%d-%d", writerIdx, m),
 						ChatID:          h.chatID,
 						Ordinal:         ordinal,

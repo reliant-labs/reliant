@@ -328,6 +328,7 @@ triggers:
       events: [issues.opened]                    # "issues.*" or "*" also match
       match: {repository: {input: repos}}        # scope by an input: only the repositories the user picked. A plain value (repository: acme/app) must equal the attribute
     filter: "!('wontfix' in trigger.payload.data.issue.labels)"
+    rate_limit: {runs: 6, per: 1h}  # storm control: at most 6 runs per activation in any hour; see below
     inputs:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
@@ -381,13 +382,21 @@ triggers:
 - **`match: {attribute: {input: name}}` scopes a trigger by an input.** The event is routed only when its attribute is one of the input's values, so an event for any other repository is dropped before a firing is recorded. The attribute and the input must have the same type (`repository` is a `github.repository`; validation checks it), the input must not be one the trigger maps from the event, and it should be `required`. It combines with literal `match:` entries and runs before `filter`. Keep `filter` for what a scope cannot say: drafts, labels, trust. Do not write `trigger.payload.attributes.repository in trigger.activation.params.repos` in a filter; validation warns and points at `match:`.
 - **Trust by id**: `trigger.sender.id` is the GitHub numeric id, a string. `trigger.sender.verified && (trigger.sender.id == trigger.activation.owner.github_id || trigger.sender.id in trigger.activation.params.trusted_ids)` admits you and the people in a `github.user` input. The event attribute `sender_id` (a `github.user`) is the same id: `match: {sender_id: {input: allowed}}` scopes a trigger to the people a `github.user` input lists, on the events that declare `sender_id`. Use the filter, as above, when the owner is trusted without being listed.
 
-**`dedupe_key`** (webhook triggers only) is a `{{ }}` template over `trigger` that names the event a delivery is about. Use
-it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body: the
-default key (an idempotency header, else the body hash within one minute) would make every repeat a new run. Deliveries
-whose keys render the same within one `dedupe_window` are ONE event (the first starts a run; the rest are recorded as
-duplicates). The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h, so it is the longest a repeat is
-suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back to the default key. It needs a
+**`dedupe_key`** (webhook and integration triggers) is a `{{ }}` template over `trigger` that names the event a delivery is about. Use
+it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body (the
+default key, an idempotency header else the body hash within one minute, would make every repeat a new run), or to run
+once per thing an integration reports many events about (`{{ trigger.payload.data.issue.id }}` on `issues.*`). Deliveries
+whose keys render the same within one `dedupe_window` are ONE event: the first starts a run; each later one is recorded
+SKIPPED, `deduplicated:` naming the event that ran. The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h,
+so it is the longest a repeat is suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back
+to the default key. Only an event that runs holds the key (a filtered or rate-limited one does not). It needs a
 `{{ }}`, and `dedupe_window` needs a `dedupe_key`.
+
+**`rate_limit: {runs: N, per: <duration>}`** (any event-driven trigger, never a schedule) caps the runs ONE activation starts in
+any sliding window of `per` (runs 1-1000, per 1m-168h); an event over it is recorded SKIPPED, `rate_limited:`, and can be
+replayed. Order: origin_filter, filter, dedupe_key, rate_limit, then `concurrency:` (which caps runs in flight and queues the
+rest instead). Give anything that fires on alerts, errors or busy repositories a rate_limit; unset means no limit. A
+manual Run now is never limited, but counts.
 
 **Test a trigger before handing it over.** `cel_eval` with `integration` + `event` generates `trigger.payload` from the payload that
 event declares (add `trigger_payload` to override only the fields your expression reads), and `scope: trigger` gives a
@@ -946,6 +955,7 @@ condition: "nodes.check.exit_code == 0"
 | `autopilot-set-labels` | Adds and removes labels on an issue or pull request, one atomic request per label. Building block of the Autopilot pack; not meant to be started on its own. |
 | `build-workflow` | Build Workflow — create a custom Reliant workflow from a conversation. |
 | `conversation` | A general conversation without a project agent or work tools. |
+| `daily-brief` | Your morning brief, in one chat: what needs you today across your Reliant runs, your GitHub pull requests, your unread email and the next 24 hours of your calendar. Each source is read by a step with no model (the runs with list_runs, the rest with the GitHub, Gmail and Google Calendar actions on your own connections); a source you have not connected is one line in the brief, never a failure. |
 | `fix-flaky-test` | Fixes one flaky Go test, the way the owner's policy says: make it deterministic, or delete it. It makes a worktree from the default branch, reads what `reliant forge test flakes` and the quarantine list know about the test (and the flake issue, when one is given), and lets an agent with a credential-free shell fix it. The fix is then verified by running the test 50 times under -race (`go test -run '^<Test>$' -count=50 -race`), plus `reliant forge test flakes gate --full` over every test the change touched. A red verify goes back to the agent with the failures, a bounded number of times, and is reported, never published. A green one removes the test's quarantine entry (`reliant forge test quarantine remove`) in the same change and opens a PR. If the agent concludes the test is worthless, deleting it waits for your approval; once approved, the deletion is published with a `flake:removed` issue carrying the test's body and failure signature. Started by you, never by itself. Needs the project to pin a forge that has `forge test`. |
 | `forge-migrate` | Migrate an existing codebase into a Forge project. Distinct from `migrate` (which imports Claude Code/Cursor/Codex config into Reliant) and from `forge-one-shot` (which builds a greenfield app from a conversation). |
 | `forge-one-shot` | Build a production Forge app from a conversation, in ONE get-it-right loop: SCOPE → SCAFFOLD → VERIFY GREEN → FAN OUT → SYNTHESIZE → VERIFY. |
@@ -1068,6 +1078,7 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `approval` | WorkflowApprovalPolicy | No | *Who may decide the run's approvals (Reliant Engine): `approval: {decider: end_user}` (the default: today's rules, and a Reliant Engine run's end user decides through Engine with an end-user session token) or `{decider: org_member}` (for high-risk steps: a live member of the run's organization decides, signed in to the Reliant app; Engine refuses its end users). Only the run's root workflow's applies.* |
 | `carry` | map[string]string | No | - |
 | `carry_version` | string | No | - |
+| `memory` | WorkflowMemory | No | - |
 
 ## Edge
 

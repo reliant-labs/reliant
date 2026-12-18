@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
@@ -40,7 +41,7 @@ func TestApprovalCreate_DoesNotWaitOnAWriterReferencingTheChat(t *testing.T) {
 	t.Parallel()
 
 	f := newRunEventFixture(t, true)
-	repo := &attemptCountingRepo{Repo: f.h.Repo()}
+	repo := &attemptCountingRepo{Repo: rowreads.WithRepo(f.h.Repo())}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	rawDB := f.h.DB()
@@ -96,7 +97,7 @@ func TestApprovalCreate_ParallelApprovalsBesideChatWritersCommitFirstTime(t *tes
 
 	const approvals, writers, writesEach = 12, 6, 4
 	f := newRunEventFixture(t, true)
-	repo := &attemptCountingRepo{Repo: f.h.Repo()}
+	repo := &attemptCountingRepo{Repo: rowreads.WithRepo(f.h.Repo())}
 	ormClient := f.h.Repo().ORM()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

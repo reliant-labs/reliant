@@ -25,6 +25,10 @@ type Deps struct {
 	Blocks      Blocks
 	Attachments Attachments
 	Updates     Updates
+	// Publisher announces the chat update SaveMessageAtomic commits; with
+	// none, that update is written and not announced.
+	// forge:optional-dep
+	Publisher Publisher
 }
 
 // ─── The contract ───────────────────────────────────────────────────

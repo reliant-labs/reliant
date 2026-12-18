@@ -93,12 +93,12 @@ func setupWorkspaceRecoveryFixture(t *testing.T) *workspaceRecoveryFixture {
 	h.CreateTestProjectWithPath(ctx, projectID, userID, projectPath)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	wt := h.CreateTestWorktree(ctx, projectID, chatID, workspace)
-	_, err := h.Repo().AdoptWorktreeDaemon(ctx, wt.ID, "daemon-owner")
+	_, err := rowreads.Of(h.Repo()).AdoptWorktreeDaemon(ctx, wt.ID, "daemon-owner")
 	require.NoError(t, err)
 	// The owner holds the project's checkout too: a workspace is rebuilt
 	// from its owner's repos.
-	require.NoError(t, h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: "daemon-owner", UserID: userID}))
-	require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, projectID, "daemon-owner", projectPath, nil))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-owner", UserID: userID}))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, projectID, "daemon-owner", projectPath, nil))
 
 	return &workspaceRecoveryFixture{h: h, chatID: chatID, projectPath: projectPath, workspace: workspace, worktreeID: wt.ID}
 }

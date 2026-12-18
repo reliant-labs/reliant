@@ -77,18 +77,18 @@ func newNestedAgentFixture(t *testing.T, noMachine bool) *nestedAgentFixture {
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
 
 	owner := userID
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: chat.ID, ChatID: chat.ID, WorkflowName: "pr-review", Thread: chat.ID,
 		Status: db.Active(), CreatedAt: time.Now().UTC(), OwnerUserID: &owner,
 	}))
 	nested := uuid.NewString()
 	rootWorkflow := chat.ID
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID: nested, ChatID: chat.ID, WorkflowID: &rootWorkflow, Origin: db.ThreadOriginNode,
 		CreatedAt: time.Now().UTC(),
 	})
 	require.NoError(t, err)
-	_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: chat.ID + ":" + nested + ":0", ThreadID: nested, Sequence: 0})
+	_, err = dbstore.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{ID: chat.ID + ":" + nested + ":0", ThreadID: nested, Sequence: 0})
 	require.NoError(t, err)
 	h.CreateTestUserMessage(ctx, chat.ID, nested)
 

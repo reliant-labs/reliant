@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 const orgInstallation = "controlplane:github-app:4242"
@@ -68,15 +69,15 @@ func (e *env) newOrgRun(userID, orgID string) string {
 	if orgID != "" {
 		chat.OrgID = &orgID
 	}
-	require.NoError(e.t, e.repo.CreateChat(ctx, chat))
-	_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(e.t, rowreads.Of(e.repo).CreateChat(ctx, chat))
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(e.t, err)
 	owner := userID
 	wf := &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active(), CreatedAt: now, OwnerUserID: &owner}
 	if orgID != "" {
 		wf.OrgID = &orgID
 	}
-	require.NoError(e.t, e.repo.CreateWorkflow(ctx, wf))
+	require.NoError(e.t, rowreads.WorkflowsOf(e.repo).CreateWorkflow(ctx, wf))
 	return chatID
 }
 

@@ -43,7 +43,7 @@ func newInitGitProject(t *testing.T, repo *db.Repo, userID, projectID string) {
 	t.Helper()
 	now := time.Now().UTC()
 	path := t.TempDir()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -55,8 +55,8 @@ func newInitGitProject(t *testing.T, repo *db.Repo, userID, projectID string) {
 	}))
 	// The checkout git init runs in: the project on one of the user's machines.
 	daemonID := "daemon-" + projectID
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{ID: daemonID, UserID: userID, CreatedAt: now, UpdatedAt: now}))
-	require.NoError(t, repo.UpsertProjectDaemon(context.Background(), projectID, daemonID, path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: daemonID, UserID: userID, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(context.Background(), projectID, daemonID, path, nil))
 }
 
 // TestInitializeGitRepoDoesNotPolluteNestedRepos pins the multi-repo case: when

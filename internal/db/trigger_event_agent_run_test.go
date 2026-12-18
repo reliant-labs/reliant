@@ -97,7 +97,7 @@ func TestCountLiveLaunchedRuns_CountsOnlyLiveRunsOfThatKindAndUser(t *testing.T)
 			chat, err := store.GetChat(ctx, repo.ORM(), id)
 			require.NoError(t, err)
 			chat.UserID = user
-			require.NoError(t, repo.UpdateChat(ctx, chat))
+			require.NoError(t, store.SaveChat(ctx, repo.ORM(), chat))
 		}
 		_, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 			ID: uuid.NewString(), UserID: user, Kind: kind, DedupeKey: id,
@@ -140,11 +140,11 @@ func TestListChats_NilProjectMeansEveryProject(t *testing.T) {
 	for _, project := range []string{"project-a", "project-b"} {
 		id := uuid.NewString()
 		now := time.Now()
-		require.NoError(t, repo.CreateProject(ctx, &Project{
+		require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 			ID: project, Name: project, Path: "/tmp/" + project, UserID: "list-user",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		require.NoError(t, repo.CreateChat(ctx, &Chat{
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 			ID: id, Title: project, ProjectID: project, UserID: "list-user",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

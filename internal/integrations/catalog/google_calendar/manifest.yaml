@@ -22,7 +22,10 @@
 #   scopes         every scope below must be on the OAuth consent screen.
 #   API enabled    "Google Calendar API" must be enabled in the Google Cloud
 #                  project that owns the client, or every call is a 403
-#                  accessNotConfigured.
+#                  accessNotConfigured. The agent tools (the mcp block) also
+#                  need the "Google Calendar MCP API" (calendarmcp.googleapis.com)
+#                  enabled there; without it only they fail, and the REST
+#                  actions keep working.
 #
 # Scopes (Google's classification; both SENSITIVE, none RESTRICTED, so no CASA
 # assessment, only the standard sensitive-scope verification):
@@ -40,10 +43,11 @@
 # meant asking every user for read access to all their calendars just to learn
 # their address. The email is both the external account id and the label.
 #
-# Free/busy (freeBusy.query) is a later addition. calendar.events does not
-# authorise it; it needs calendar.freebusy (or calendar.events.freebusy), a new
-# scope that must first be added to the consent screen. Until then, List events
-# over a time window answers "what is on my calendar".
+# Free/busy: the REST freeBusy.query is not declared here; calendar.events
+# does not authorise it (it needs calendar.freebusy or
+# calendar.events.freebusy). The MCP server's suggest_time answers "when are
+# we all free" instead, and Google lists calendar.events among the scopes that
+# authorise it (see the mcp block).
 #
 # No trigger yet. A new/changed-event trigger would be POLLED like Gmail's
 # (events.list with a syncToken, then updatedMin); push via events.watch is the
@@ -67,13 +71,15 @@
 id: google_calendar
 version: 1
 display_name: Google Calendar
-description: List calendars, find, create, change and delete events, and check when people are free, as the connected Google account.
+description: List calendars, find, create, change and delete events, and find times when people are free, as the connected Google account.
 icon: google_calendar
 category: communication
 keywords: [calendar, google, events, meetings, schedule, availability, appointments, meet]
 
 connection:
   base_url: https://www.googleapis.com/calendar/v3
+  # The Calendar MCP server's host: the connection's token is sent there too.
+  allowed_hosts: [calendarmcp.googleapis.com]
   default_headers:
     Accept: application/json
   auth:
@@ -98,6 +104,62 @@ connection:
     external_id: response.id
     label: response.id
 
+# Agents' Calendar READ tools are Google's hosted Calendar MCP server's
+# (google_calendar__list_events, google_calendar__suggest_time, …), from
+# mcp_tools.yaml, the checked-in snapshot of its tools/list, run on the server
+# by the go:mcp executor as this connection. They are agent tools only; a
+# workflow action node uses the REST actions below. The three REST read tools
+# they cover are deprecated (tool.deprecated): a workflow that names one
+# exactly still gets it, and nothing hands it out by tag, glob or load_tool any
+# more, so an agent sees one Calendar read tool set.
+#
+# MCP writes remain deprecated, exact-name-only compatibility tools. Their
+# vendor default emails ALL guests; we instead resolve notificationLevel to
+# NONE before approval and execution. REST writes remain the discoverable set.
+#
+# Scopes: Google's MCP reference (…/mcp/tools_list/<tool>) lists, for each
+# tool, the scopes any one of which authorises it, and this connection's two
+# cover every exposed tool: list_calendars by calendar.calendarlist.readonly,
+# the rest (suggest_time included, despite the REST freeBusy.query not
+# accepting it) by calendar.events. UNVERIFIED against an authenticated call;
+# if suggest_time is refused with 403 insufficient scope, exclude it here with
+# that reason rather than widen the grant.
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_calendar`
+# (tools/list is served anonymously); a refresh is a reviewed PR.
+mcp:
+  url: https://calendarmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  snapshot: { $ref: mcp_tools.yaml }
+  tools:
+    create_event:
+      deprecated: "Use google_calendar__event_create."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    update_event:
+      deprecated: "Use google_calendar__event_update."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    delete_event:
+      deprecated: "Use google_calendar__event_delete."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    respond_to_event:
+      deprecated: "Use google_calendar__event_update to change attendance."
+      confirm: always
+      param_defaults: { notificationLevel: NONE }
+    list_calendars:
+      display_name: List calendars
+    list_events:
+      display_name: List events
+    search_events:
+      display_name: Search events
+    get_event:
+      display_name: Get event
+    suggest_time:
+      display_name: Suggest meeting times
+
 actions:
   - id: calendar.list
     display_name: List calendars
@@ -115,6 +177,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use google_calendar__list_calendars."
     params:
       type: object
       additionalProperties: false
@@ -232,6 +295,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use google_calendar__list_events (google_calendar__search_events to search by topic)."
     params:
       type: object
       additionalProperties: false
@@ -367,6 +431,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use google_calendar__get_event."
     params:
       type: object
       additionalProperties: false

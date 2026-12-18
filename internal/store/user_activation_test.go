@@ -9,6 +9,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -27,7 +28,7 @@ func TestClaimUserActivation(t *testing.T) {
 
 	chat := func(id, owner string, origin core.ChatOrigin) *msgFixture {
 		t.Helper()
-		if err := env.Repo.CreateChat(ctx, &db.Chat{
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: owner, Origin: origin,
 			State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: t0, UpdatedAt: t0, LastActive: t0,
 		}); err != nil {
@@ -42,10 +43,10 @@ func TestClaimUserActivation(t *testing.T) {
 			id     string
 			origin core.ThreadOrigin
 		}{{f.main, core.ThreadOriginMain}, {f.node, core.ThreadOriginNode}} {
-			if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: th.id, ChatID: id, Origin: th.origin, CreatedAt: t0}); err != nil {
+			if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: th.id, ChatID: id, Origin: th.origin, CreatedAt: t0}); err != nil {
 				t.Fatalf("thread %s: %v", th.id, err)
 			}
-			if _, err := env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: th.id + ":cw", ThreadID: th.id, CreatedAt: t0}); err != nil {
+			if _, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: th.id + ":cw", ThreadID: th.id, CreatedAt: t0}); err != nil {
 				t.Fatalf("context window %s: %v", th.id, err)
 			}
 		}

@@ -61,11 +61,11 @@ func newProvenanceProject(t *testing.T) *provenanceProject {
 	p := &provenanceProject{repo: repo, pins: catalogpintest.Repo(t, repo), ctx: ctx, userID: uuid.NewString(), daemonID: uuid.NewString()}
 	p.projectID = "p-" + p.userID
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: p.projectID, UserID: p.userID, Name: "proj", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	host := "cicd"
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: p.daemonID, UserID: p.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: p.daemonID, UserID: p.userID, Hostname: &host}))
 	p.push(t, 1000, provenanceWorkflow)
 
 	nightly := "nightly"
@@ -323,7 +323,7 @@ func TestResumedFireRelaunchesOnTheRecordedSnapshot(t *testing.T) {
 func TestPoolBoundFiringPinsTheAgreedMembersCatalog(t *testing.T) {
 	p := newProvenanceProject(t)
 	other, host := uuid.NewString(), "laptop"
-	require.NoError(t, p.repo.UpsertDaemon(p.ctx, &db.Daemon{ID: other, UserID: p.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(p.repo).UpsertDaemon(p.ctx, &db.Daemon{ID: other, UserID: p.userID, Hostname: &host}))
 	newer := strings.Replace(provenanceWorkflow, "args: {title: ok}", "args: {title: newer}", 1)
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: newer}})
 	require.NoError(t, err)

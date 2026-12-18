@@ -89,6 +89,8 @@ Each entry has a unique `name` and exactly one source. The fields around the sou
 | `origin_filter` | A CEL expression over `trigger`, evaluated before `filter`, that decides by *who caused the event*. The default ignores the workflow's own echoes. See [Telling your own writes apart](#telling-your-own-writes-apart). Not allowed on schedules |
 | `inputs` | Sets workflow inputs from the event: input name to a template over `trigger` |
 | `prompt` | The first message of the run, as a template over `trigger`. The prompt you write when enabling overrides it |
+| `dedupe_key`, `dedupe_window` | A template over `trigger` naming the real-world event, so repeats of it within the window start one run. Webhook and integration triggers only. See [Storm control](#storm-control-dedupe-and-rate-limits) |
+| `rate_limit` | At most `runs` runs per activation in any window of `per`, e.g. `{runs: 6, per: 1h}`. Not allowed on schedules. See [Storm control](#storm-control-dedupe-and-rate-limits) |
 
 Inside templates and filters, `trigger.payload` is the event's data and `trigger.kind` says what fired. Unknown keys in a `triggers:` block are errors, not ignored: a mistyped `filtr:` would otherwise mean a trigger that fires on everything.
 
@@ -160,6 +162,29 @@ triggers:
 ```
 
 With no `trusted_ids` set, only you can start it. If you have no GitHub identity at all, `github_id` is empty, which never equals a verified sender's id, so only `trusted_ids` admit anyone; the skipped event says "owner has no linked GitHub identity", and enabling the workflow warns about it. Comparing a sender id with a number is an error when the workflow is saved.
+
+## Storm control: dedupe and rate limits
+
+A source can fire far faster than anyone wants runs: an issue that is labelled, edited and commented on in a minute, an alert that flaps, a busy repository. Two fields keep that to the runs you mean, and neither drops anything: an event they turn away is recorded **skipped** with the reason, so the history explains it.
+
+```yaml
+triggers:
+  - name: issue-activity
+    integration:
+      integration: github
+      events: [issues.*]
+      match: {repository: {input: repos}}
+    dedupe_key: "{{ trigger.payload.data.issue.id }}"   # one run per issue...
+    dedupe_window: 24h                                   # ...per day
+    rate_limit: {runs: 6, per: 1h}                       # and at most 6 runs an hour, across issues
+    prompt: "Look at issue #{{ trigger.payload.data.issue.number }}."
+```
+
+**`dedupe_key`** (webhook and integration triggers) is a `{{ }}` template over `trigger` that names what the event is about. Events that render the same key within one `dedupe_window` are one event: the first starts a run, and each later one is recorded skipped with `deduplicated: the dedupe_key names event <id>, already recorded in this window`. The window defaults to 1 hour, at most 24 hours, and is a fixed UTC-aligned clock bucket, not a sliding window, so it is the longest a repeat is suppressed (two events that straddle a bucket boundary are two runs). A key that cannot render for an event (the field is missing, or it renders empty) falls back to the event's own id for that event, so it never merges or drops events. Only an event that runs holds the key: one its filter skipped or the rate limit turned away does not, so a later event about the same thing still runs.
+
+**`rate_limit`** (every event-driven trigger) caps the runs one activation starts: at most `runs` (1 to 1000) in any sliding window of `per` (1m to 168h). Events that launched or are about to count; one that failed to launch does not. An event over the cap is recorded skipped with `rate_limited: this activation already started 6 runs in the last 1h (rate_limit: 6 per 1h)`, and you can replay it from the history. It holds across every server replica. `concurrency:` is different: it caps the runs in flight at once, and holds the extra firings until a slot frees rather than skipping them.
+
+The order is fixed: `origin_filter`, then `filter`, then `dedupe_key`, then `rate_limit`, then `concurrency:`. So an event a filter turns away never uses up the rate limit, and a repeat is reported as deduplicated rather than rate limited. **Run now** is a person's deliberate start: it is never deduplicated or limited, but it counts towards the limit. Without either field a trigger behaves as before: every distinct event can start a run.
 
 ## Telling your own writes apart
 

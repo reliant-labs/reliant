@@ -16,6 +16,7 @@
  */
 
 import { create } from "zustand";
+import { useShellScopeStore } from "../lib/urlState/shellScopeStore";
 
 interface Draft {
   /** The draft's group; null for the current project. */
@@ -40,10 +41,25 @@ export function setNewChatGroup(groupId: string | null): void {
   useDraftStore.setState({ groupId });
 }
 
-/** Follow the shell's group: a change of it becomes the draft's scope. */
+/** An explicit New chat action starts from the shell's current baseline. */
+export function setNewChatGroupForNavigation(groupId: string | null): void {
+  const lens = useShellScopeStore.getState().published?.lens;
+  const followed = lens?.kind === "group" ? lens.groupId : null;
+  useDraftStore.setState({ groupId, followed });
+}
+
+/**
+ * Follow the shell's group: a change of it becomes the draft's scope. An
+ * explicit navigation establishes a fresh baseline, even after an earlier
+ * visit followed a different shell group.
+ */
 export function followShellGroup(shellGroupId: string | null): void {
-  const { followed } = useDraftStore.getState();
+  const { followed, groupId } = useDraftStore.getState();
   if (followed === shellGroupId) return;
+  if (followed === undefined && groupId !== null) {
+    useDraftStore.setState({ followed: shellGroupId });
+    return;
+  }
   useDraftStore.setState({ followed: shellGroupId, groupId: shellGroupId });
 }
 

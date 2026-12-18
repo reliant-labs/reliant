@@ -63,6 +63,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/netguard"
@@ -164,7 +165,7 @@ func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error
 	repo := d.DB
 	// A tool call that finds its machine away waits for it from when a
 	// gateway dropped its stream, too (toolexec.WithStreamDropWatch).
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(rowreads.Of(repo)), toolexec.WithStreamDropWatch()}
 	var cpService controlplane.Service
 	cpURL := ""
 	if cp := ControlPlaneEndpoint(d.ControlPlane); cp.Hosted() {
@@ -363,7 +364,7 @@ type RunLifecycleDeps struct {
 // NewRunLifecycle is the run service: it records runs and drives their
 // workflows.
 func NewRunLifecycle(d RunLifecycleDeps) (*runs.Service, error) {
-	return runs.New(runs.Deps{Repo: d.DB, Chats: store.NewChatsWithActivityExtStore(d.DB.ORM()), Resolver: questions.NewFromRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
+	return runs.New(runs.Deps{Repo: rowreads.WithRepo(d.DB), Chats: store.NewChatsWithActivityExtStore(d.DB.ORM()), Resolver: questions.NewFromRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
 }
 
 // RunLauncherDeps is what a launch creates and starts.
@@ -377,6 +378,8 @@ type RunLauncherDeps struct {
 	// Router places a run's chat on a machine before it starts, so a trigger
 	// or scheduled run is pinned like an interactive one.
 	Router *WorkerDaemonRouter
+	// Writer saves a launch's seed messages (internal/messagewrite).
+	Writer messagewrite.Service
 }
 
 // NewRunLauncher launches runs on the shared task queue: the launcher the
@@ -385,6 +388,7 @@ func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
 	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
 		Store:          catalogpin.WithRepo(d.DB, d.CatalogPins),
+		Messages:       d.Writer,
 		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
 		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
@@ -462,7 +466,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Temporal:          d.Temporal.Client,
 		Pause:             d.Pause,
 		Router:            d.Router,
-		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(d.DB), store.NewModelEndpointExtStore(d.DB.ORM())),
 		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
 		// A chat started on a project group, as the api's chat service.
 		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
@@ -683,6 +687,9 @@ type WorkerToolsFactoryDeps struct {
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// Memory is the memory store recall, remember and revise_memory act
+	// on, as an agent for the chat's owner.
+	Memory memory.Service
 	// ControlPlane is where request_credential files its request; nil
 	// when self-hosted, and the tool says secret requests are unavailable.
 	ControlPlane *configv1.ControlPlaneConfig
@@ -747,7 +754,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		Repo:               repo,
 		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
 		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 		Scenarios:          store.NewWorkflowScenarioExtStore(repo.ORM()),
 		LaunchedRuns:       store.NewTriggerEventExtStore(repo.ORM()),
 		WorktreeChats:      store.NewChatExtStore(repo.ORM()),
@@ -767,7 +774,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// spawn_stop executes here too, and the stop is NOT best-effort: with
 		// no stopper the tool reports that it cannot stop anything rather than
 		// claiming a cancellation that never left the process.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), rowreads.WorkflowsOf(repo)),
 		// generate_image executes here, inside the ExecuteTools activity, so
 		// this is the wiring that actually decides whether the tool works.
 		ImageGeneratorResolver: resolveImageGenerator,
@@ -823,13 +830,18 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		MachineObserver: runMachine,
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
-		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
+		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
 			WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(repo)}),
 		// The GTM tools execute here, as an agent for the calling chat's
 		// user and org; they are feature-gated, and the domain re-checks
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// The memory tools execute here, for the chat's owner; remember
+		// reads the thread's tool calls to tell whether outside text may
+		// have reached it.
+		Memory:            d.Memory,
+		MemoryToolHistory: store.NewToolCallExtStore(repo.ORM()),
 		// request_credential files a control-plane credential request as the
 		// chat's owner; an owner or admin of the org decides it, as a person.
 		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
@@ -975,6 +987,13 @@ type TemporalWorkerDeps struct {
 	// Gate decides which feature-gated tools call_llm offers a run's owner
 	// (NewFeatureGate).
 	Gate featuregate.Gate
+	// Memory builds call_llm's core memory block (CallLLMActivity.WithCoreMemory)
+	// and implements the memory group's server actions (the daily brief's
+	// consolidation step, memory.ServerActions); nil injects no block and
+	// leaves the actions unbound, so the dispatcher refuses them as
+	// unavailable on this worker.
+	// forge:optional-dep
+	Memory memory.Service
 	// Authority is the token authority: control-plane's
 	// AccessTokenInternalService on a hosted deployment, whose
 	// ResolveEntitledOrgs says which orgs hold Reliant Engine, so their runs
@@ -1163,18 +1182,20 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 // only when the pipeline switch is. Its handlers are bound by
 // NewTemporalWorker (workerServerActionHandlers); the dispatcher refuses
 // every call in a group that is off, bound or not. A group outside the
-// pipeline (none yet) is switched on its own here, in Config.Groups. The
-// dispatcher's resolver is workersetup's, over the worker's database.
+// pipeline is switched on its own here, in Config.Groups: memory's
+// (serveraction.DefaultGroups) is on for everyone. The dispatcher's resolver
+// is workersetup's, over the worker's database.
 func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
 	enabled := pipeline.GetEnabled()
 	if enabled {
 		slog.Default().Info("Reliant server actions are ON (pipeline.enabled)")
 	}
-	return serveraction.Config{Enabled: enabled}
+	return serveraction.Config{Enabled: enabled, Groups: serveraction.DefaultGroups()}
 }
 
-// workerServerActionHandlers binds the pipeline's server actions this
-// worker implements: the pr.* actions (internal/pipeline/practions), with
+// workerServerActionHandlers binds the server actions this worker
+// implements: memory's (memory.ServerActions, when the worker has memory),
+// and the pipeline's: the pr.* actions (internal/pipeline/practions), with
 // pr.verdict's approve check and reliant/pipeline.request_grant@1 over the
 // capability grants (internal/pipeline/grants), over
 // the worker's database, GitHub through the integration catalog with the
@@ -1204,7 +1225,7 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 		GitHub:    &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
 		Files:     files,
 		Inbox: practions.QuestionInbox{
-			Writer: questions.NewFromRepo(d.DB), Reader: store.NewQuestionExtStore(d.DB.ORM()), Refetch: d.DB.UpdateWriter(),
+			Writer: questions.NewFromRepo(d.DB), Reader: store.NewQuestionExtStore(d.DB.ORM()), Refetch: chatupdates.Over(d.DB),
 		},
 		Grants: capabilityGrants,
 		Logger: slog.Default(),
@@ -1215,6 +1236,11 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 	handlers := actions.Handlers()
 	for name, h := range capabilityGrants.Handlers() {
 		handlers[name] = h
+	}
+	if d.Memory != nil {
+		for name, h := range memory.ServerActions(d.Memory) {
+			handlers[name] = h
+		}
 	}
 	return handlers, nil
 }
@@ -1283,6 +1309,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
 		FeatureGate:         d.Gate,
+		CoreMemory:          coreMemory(d.Memory),
 		TriggerPollers:      d.Pollers,
 		TriggerPollInbox:    webhook.PollInbox{Store: store.NewTriggerDeliveryExtStore(d.DB.ORM())},
 		TriggerCredentials:  triggerCredentials(creds),
@@ -2001,4 +2028,13 @@ func newToolPlanning(logger *slog.Logger, cfg *config.Config, repo *db.Repo) (pl
 		Tasks:        store.NewTaskExtStore(repo.ORM()),
 		Dependencies: store.NewTaskDependencyExtStore(repo.ORM()),
 	})
+}
+
+// coreMemory is the memory service as call_llm's core memory builder; a nil
+// service stays a nil interface, so the worker injects no block.
+func coreMemory(m memory.Service) handlers.CoreMemory {
+	if m == nil {
+		return nil
+	}
+	return m
 }

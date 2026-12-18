@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -53,7 +54,7 @@ func TestCompactChatUpdates_KeepsEveryUpdateHead(t *testing.T) {
 		complete := fmt.Sprintf("chat-compact-heads-%d", seed)
 		for i := 0; i < 150; i++ {
 			typ, entity, data := w.next()
-			if err := env.Repo.CreateChatUpdate(ctx, complete, typ, entity, data); err != nil {
+			if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, complete, typ, entity, data); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -70,7 +71,7 @@ func TestCompactChatUpdates_KeepsEveryUpdateHead(t *testing.T) {
 		for i := 0; i < 150; i++ {
 			typ, entity, data := w.next()
 			if w.rng.Intn(3) == 0 {
-				if err := env.Repo.CreateChatUpdate(ctx, mixed, typ, entity, data); err != nil {
+				if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, mixed, typ, entity, data); err != nil {
 					t.Fatal(err)
 				}
 				continue

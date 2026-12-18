@@ -36,11 +36,11 @@ func TestRunStep_SelectorAwayFromTheBranchWorkspaceExplainsTheFailure(t *testing
 		Branch: "feature", BaseBranch: "main", ProjectID: f.project, ChatID: &f.chat, DaemonID: &owner,
 		Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.h.Repo().UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpdateChat(ctx, chat))
 
 	run := func(t *testing.T, selector string, workDir string, resp mockRunResponse) ExecuteRunStepOutput {
 		t.Helper()

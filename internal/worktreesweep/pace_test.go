@@ -115,9 +115,6 @@ func (f *fakeStore) ListDaemonStorageState(context.Context, string) (map[string]
 	defer f.mu.Unlock()
 	return f.disk, nil
 }
-func (f *fakeStore) TryAdvisoryLock(context.Context, int64) (func(), bool, error) {
-	return func() {}, true, nil
-}
 
 // AutoArchiveStore.
 func (f *fakeStore) GetLiveChatIDForWorktree(_ context.Context, id string) (string, error) {

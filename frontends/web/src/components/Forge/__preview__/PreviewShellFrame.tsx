@@ -29,20 +29,16 @@
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 
-import { ForgeBrand } from "@/components/ForgeShell/ForgeBrand";
+import { ReliantCloudBrand } from "@/components/ForgeShell/ReliantCloudBrand";
 import { AppShellFrame, type ShellNavProps } from "@/components/Layout/shell/AppShell";
 import {
-  analyticsGroup,
-  auth,
   configureGroup,
-  dashboards,
-  data,
-  deploymentsGroup,
-  mlArea,
-  observabilityArea,
+  dataGroup,
+  insightsGroup,
+  observabilityGroup,
   overview,
   securityGroup,
-  storage,
+  servicesGroup,
 } from "@/components/Layout/sidebar/navConfig/items";
 import { testsGroup } from "@/components/Layout/sidebar/navConfig/tests";
 import type { NavConfig } from "@/components/Layout/sidebar/navConfig/types";
@@ -68,7 +64,7 @@ const PREVIEW_SESSION = fixedSession({ id: "preview", email: "preview@example.co
  * billing, which a preview of the console has nothing behind.
  */
 export const PREVIEW_NAV: NavConfig = {
-  items: [overview, dashboards, observabilityArea, mlArea, analyticsGroup, deploymentsGroup, testsGroup, data, storage, auth, securityGroup, configureGroup],
+  items: [overview, servicesGroup, observabilityGroup, testsGroup, dataGroup, insightsGroup, securityGroup, configureGroup],
   footer: [],
 };
 
@@ -97,7 +93,7 @@ function PreviewNav({ pathname, search, onNavigate }: ShellNavProps) {
       header={
         <>
           <SidebarOrgRow>
-            <ForgeBrand />
+            <ReliantCloudBrand />
           </SidebarOrgRow>
           <SidebarProjectLabel name={DEMO_PROJECT} />
         </>

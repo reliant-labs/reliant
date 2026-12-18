@@ -33,7 +33,7 @@ func TestGetStoppedSpawnAgent(t *testing.T) {
 	now := time.Now().UTC()
 	spawnThread := func(id, parent string, status ThreadStatus, worktreeID *string) {
 		t.Helper()
-		if _, err := repo.CreateThread(ctx, &Thread{
+		if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 			ID: id, ChatID: chatID, ParentThreadID: &parent, Origin: ThreadOriginSpawn,
 			Status: status, WorkflowID: &id, WorktreeID: worktreeID, CreatedAt: now,
 		}); err != nil {
@@ -42,7 +42,7 @@ func TestGetStoppedSpawnAgent(t *testing.T) {
 	}
 	spawnRun := func(rowID, thread, issuer, toolCallID, issuingThread string, status WorkflowStatus, createdAt time.Time, input string) {
 		t.Helper()
-		if err := repo.CreateWorkflow(ctx, &Workflow{
+		if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 			ID: rowID, ParentID: &issuer, ChatID: chatID, WorkflowName: "builtin://agent",
 			Thread: thread, Status: status, CreatedAt: createdAt,
 		}); err != nil {
@@ -67,7 +67,7 @@ func TestGetStoppedSpawnAgent(t *testing.T) {
 	// A top-level agent that stopped on a usage limit, in its own worktree,
 	// already resumed by messages twice (slots 1 and 3; 2 never reported).
 	worktreeID := "wt-stopped-agent"
-	if err := repo.CreateWorktree(ctx, &Worktree{
+	if err := store.InsertWorktree(ctx, repo.ORM(), &Worktree{
 		ID: worktreeID, Name: "agent-wt", Path: "/worktrees/agent-wt", Branch: "agent", BaseBranch: "main",
 		ProjectID: "test-project", Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {

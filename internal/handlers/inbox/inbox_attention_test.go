@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/stretchr/testify/assert"
@@ -158,11 +159,11 @@ func TestInboxAttention_CancelledObserverWithLostTerminalStaysVisibleOnceReconci
 	require.NoError(t, err)
 	require.False(t, managed["cancelled-observer-job"], "a bare observer start cannot own the run's attention")
 
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, "cancelled-observer-job", db.Cancelled()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, "cancelled-observer-job", db.Cancelled()))
 	assert.Empty(t, inboxByKind(f.list(t, nil).Items, reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING),
 		"a Cancelled repair is not a failure to the legacy projection: the run must not end CANCELED")
 
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, "cancelled-observer-job", db.Failed()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, "cancelled-observer-job", db.Failed()))
 	for range 2 {
 		items := inboxByKind(f.list(t, nil).Items, reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING)
 		require.Len(t, items, 1, "the reconciled execution failure stays visible")
@@ -173,7 +174,7 @@ func TestInboxAttention_CancelledObserverWithLostTerminalStaysVisibleOnceReconci
 
 func attentionIncidents(t *testing.T, f *inboxFixture) []*core.AttentionIncident {
 	t.Helper()
-	items, err := f.repo.ListAttentionIncidents(f.ctx, f.userID)
+	items, err := store.ListAttentionIncidents(f.ctx, f.repo.ORM(), f.userID)
 	require.NoError(t, err)
 	return items
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // A message saved with DISPLAY_STYLE_HIDDEN is LLM-context only: the transcript
@@ -31,7 +32,7 @@ func TestSaveMessageToThread_UpdateCarriesDisplayStyle(t *testing.T) {
 	createActivityTestChat(t, repo, chatID)
 
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
 		"Some of your params have changed, which may include mode, tools, temperature, or something else. Please continue as planned.",
 		nil, nil, &hidden)
@@ -57,14 +58,14 @@ func TestEnrichMessageUpdate_CarriesDisplayStyle(t *testing.T) {
 	createActivityTestChat(t, repo, chatID)
 
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "hidden context", nil, nil, &hidden)
 	if err != nil {
 		t.Fatalf("save: %v", err)
 	}
 
 	raw, _ := json.Marshal(map[string]any{"id": msg.ID})
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		Data: raw, EntityID: msg.ID, CreatedAt: time.Now(),
 	})
 	if err != nil {
@@ -91,7 +92,7 @@ func TestSaveMessageToThread_UpdateCarriesVisibleDisplayStyle(t *testing.T) {
 	createActivityTestChat(t, repo, chatID)
 
 	info := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_INFO)
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "max turns reached", nil, nil, &info)
 	if err != nil {
 		t.Fatalf("save: %v", err)
@@ -119,7 +120,7 @@ func TestSaveMessageToThread_UpdateOmitsAbsentDisplayStyle(t *testing.T) {
 	chatID := "chat-display-style-absent"
 	createActivityTestChat(t, repo, chatID)
 
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "plain message", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("save: %v", err)

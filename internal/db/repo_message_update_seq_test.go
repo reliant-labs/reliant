@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // A live message update must carry the chat-global seq the client sorts by.
@@ -21,12 +23,12 @@ func TestEnrichMessageUpdate_CarriesSeq(t *testing.T) {
 	chatID := "chat-seq-payload"
 	createActivityTestChat(t, repo, chatID)
 
-	if _, err := repo.SaveMessageToThread(ctx, chatID, chatID, 1, "hello", nil, nil, nil); err != nil {
+	if _, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, 1, "hello", nil, nil, nil); err != nil {
 		t.Fatalf("save: %v", err)
 	}
 	// Save a second message so seq is non-zero and thus distinguishable from
 	// an absent field defaulting to 0.
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID, 1, "second", nil, nil, nil)
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, 1, "second", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("save 2: %v", err)
 	}
@@ -35,7 +37,7 @@ func TestEnrichMessageUpdate_CarriesSeq(t *testing.T) {
 	}
 
 	raw, _ := json.Marshal(map[string]any{"id": msg.ID})
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		Data: raw, EntityID: msg.ID, CreatedAt: time.Now(),
 	})
 	if err != nil {

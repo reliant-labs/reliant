@@ -420,7 +420,7 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 	defer svc.Close()
 
 	daemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     daemonID,
 		UserID: "test-user",
 	}))
@@ -485,7 +485,7 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 	defer svc.Close()
 
 	daemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     daemonID,
 		UserID: "test-user",
 	}))
@@ -556,12 +556,12 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 	daemonID := uuid.New().String()
 	projectID := uuid.New().String()
 	projectPath := "/tmp/test-" + uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     daemonID,
 		UserID: "test-user",
 	}))
 
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "test",
@@ -636,12 +636,12 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	projectID := uuid.New().String()
 	projectPath := "/tmp/pr5-smoke-" + uuid.New().String()
 
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{
 		ID:     daemonID,
 		UserID: userID,
 	}))
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "pr5-smoke",
@@ -653,7 +653,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "pr5 smoke",
 		ProjectID:  projectID,
@@ -733,7 +733,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleFileSystemChanged(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -750,7 +750,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -767,7 +767,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "/tmp/does-not-exist-" + uuid.New().String(),
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -786,12 +786,12 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		projectID := uuid.New().String()
 		projectPath := "/tmp/test-fs-" + uuid.New().String()
 
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{
 			ID:     daemonID,
 			UserID: userID,
 		}))
 
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         projectID,
 			UserID:     userID,
 			Name:       "test-fs",
@@ -816,7 +816,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: projectPath,
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.NotEmpty(t, updates, "expected a user update for RefetchFileTree")
 
@@ -854,7 +854,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleDaemonCommandFailed(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -878,7 +878,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 			ErrorMessage: "git clone failed: authentication required",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.Len(t, updates, 1)
 
@@ -969,14 +969,14 @@ func TestSweepStaleConnectionsRemovesHalfOpenAndFiresListeners(t *testing.T) {
 	// Pre-seed daemon rows so the lease writes have an owner to check.
 	staleUserID := "stale-user"
 	staleDaemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     staleDaemonID,
 		UserID: staleUserID,
 	}))
 
 	freshUserID := "fresh-user"
 	freshDaemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     freshDaemonID,
 		UserID: freshUserID,
 	}))

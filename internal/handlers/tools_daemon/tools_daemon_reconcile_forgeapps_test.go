@@ -28,7 +28,7 @@ func TestReconcileProjectDaemonsRecordsForgeAppsOnConnect(t *testing.T) {
 	ctx := context.Background()
 	const userID = "reconcile-forgeapps-user"
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	now := time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC) // fixed: read from no clock
 	newer := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "newer",
@@ -36,7 +36,7 @@ func TestReconcileProjectDaemonsRecordsForgeAppsOnConnect(t *testing.T) {
 	older := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "older",
 		Path: "/tmp/older-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
 	for _, p := range []*db.Project{newer, older} {
-		require.NoError(t, repo.CreateProject(ctx, p))
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: p.ID, Name: "api",
 			RelativePath: "api", CreatedAt: now, UpdatedAt: now}))
 	}

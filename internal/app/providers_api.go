@@ -60,6 +60,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghusers"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -71,6 +72,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/readguard"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -336,6 +338,8 @@ type HTTPRoutesDeps struct {
 	GtmAssets *GtmAssets
 	// Gate is the GTM entitlement a relayed write's uploader must hold.
 	Gate featuregate.Gate
+	// Temporal is what /health/workflows checks; nil answers 503.
+	Temporal *TemporalClient
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -373,7 +377,20 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
 		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 	})
+}
+
+// workflowHealthHandler is the status page's /health/workflows: healthy when
+// the Temporal frontend answers and a worker polls the shared task queue the
+// workers serve (v2workflow.SharedTaskQueue; no production worker sets a
+// suffix) for workflow and activity tasks. No Temporal client answers 503.
+func workflowHealthHandler(t *TemporalClient) http.Handler {
+	var c temporal.QueueHealthChecker
+	if t != nil && t.Client != nil {
+		c = t.Client
+	}
+	return publichealth.New(publichealth.WorkflowsConfig(c, v2workflow.SharedTaskQueue))
 }
 
 // gtmAssetRelayHandler is the API server's half of the worker's GTM asset
@@ -551,7 +568,7 @@ type APIDaemonRouterDeps struct {
 //
 //forge:root-only api
 func NewAPIDaemonRouter(d APIDaemonRouterDeps) (*APIDaemonRouter, error) {
-	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(d.DB, d.ControlPlane)...)
+	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(rowreads.Of(d.DB), d.ControlPlane)...)
 	logging.Info("Using NATS daemon router — daemon services run in separate daemon-gateway process")
 	return &APIDaemonRouter{router}, nil
 }
@@ -597,14 +614,14 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 		Repo:               repo,
 		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
 		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// Lets spawn_send wake a parent parked on its sub-agents instead of
 		// leaving the message queued until one of them finishes.
 		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
 		// Lets spawn_stop reach the root workflow running a sub-agent. Shares
 		// the one implementation the UI's cancel path uses.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), rowreads.WorkflowsOf(repo)),
 		// Binds generate_image to the driver layer's image-model selection.
 		// Injected rather than imported: internal/llm/drivers already imports
 		// internal/llm/tools, so the tool cannot reach drivers directly.
@@ -684,7 +701,7 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
 	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(hosted)).
+		WithDelegated(delegatedAvailable(d.ControlPlane)).
 		WithOrgConnections(d.OrgConnections)
 	if hosted && d.Tokens != nil {
 		// A self-hosted store's tokens are valid only on this deployment,
@@ -726,21 +743,31 @@ func NewAPICatalogSearch(d APICatalogSearchDeps) (*APICatalogSearch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("integration catalog index: %w", err)
 	}
-	delegated := delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())
+	delegated := delegatedAvailable(d.ControlPlane)
 	return &APICatalogSearch{catalogindex.NewService(idx, d.ConnectionVault, catalogindex.DelegatedAvailable(delegated))}, nil
 }
 
 // delegatedAvailable reports which delegated brokers the worker registers.
 // The api-server holds no brokers (credentials resolve on the worker), so it
-// mirrors the worker's rule: the control-plane GitHub broker exists exactly
-// when a control plane is configured (NewWorkerIntegrationCredentials).
-func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
+// mirrors the worker's rules (credwire): the control-plane GitHub broker
+// exists exactly when a control plane is configured, and the Reliant Cloud
+// broker when, besides, its URL and secret let it mint and send tokens
+// (reliantcloud.BrokerAvailable).
+func delegatedAvailable(cp *configv1.ControlPlaneConfig) connections.DelegatedAvailable {
+	hosted := ControlPlaneEndpoint(cp).Hosted()
 	return func(brokerID string) (bool, string) {
-		if brokerID == ghdelegated.BrokerID {
+		switch brokerID {
+		case ghdelegated.BrokerID:
 			if hosted {
 				return true, ""
 			}
 			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so GitHub cannot be delegated to it"
+		case reliantcloud.BrokerID:
+			if !hosted {
+				return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
+			}
+			e := ControlPlaneEndpoint(cp)
+			return reliantcloud.BrokerAvailable(e.URL, e.InternalServiceSecret)
 		}
 		return false, "delegated broker " + brokerID + " is not registered on this deployment"
 	}
@@ -1007,6 +1034,8 @@ type TriggerAlertingDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
 	Vault        vault.Service
+	// Locks elects the replica that reconciles the receivers.
+	Locks dblock.Service
 }
 
 // NewTriggerAlerting builds the provisioner of `source: alerting` webhook
@@ -1019,11 +1048,11 @@ type TriggerAlertingDeps struct {
 //
 //forge:root-only api
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
-	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL, d.Vault)
+	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1047,10 +1076,6 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: repo.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
 	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Sealer: sealer,
 		Locker: locker, PublicURL: publicURL}), nil
 }
@@ -1211,6 +1236,8 @@ type WorktreeSweepDeps struct {
 	Settings     *APISettings
 	// Updates tells the user's clients a worktree changed.
 	Updates chatupdates.Service
+	// Locks elects the replica that sweeps.
+	Locks dblock.Service
 }
 
 // The sweep records the use a daemon reports through the optional UseStore;
@@ -1280,7 +1307,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	o := database.ORM()
 	worktrees := store.NewWorktreeExtStore(o)
 	chats := store.NewChatExtStore(o)
-	return worktreesweep.New(worktreesweep.NewStores(database, worktrees), d.Router.NATSDaemonRouter).
+	return worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(database), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
@@ -1294,7 +1321,8 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 				}
 			}).
 		WithLandedIdle(d.Settings.WorktreeLandedIdle).
-		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace), nil
+		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
+		WithLeaderLock(d.Locks), nil
 }
 
 // worktreeSweepInterval is how often the server asks each daemon to settle its
@@ -1545,7 +1573,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		ToolCalls:        store.NewToolCallExtStore(d.DB.ORM()),
 		RunEvents:        runevents.NewStore(d.DB.ORM()),
 		Questions:        store.NewQuestionExtStore(d.DB.ORM()),
-		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.DB.UpdateWriter()}),
+		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: chatupdates.Over(d.DB)}),
 		Orphans:          store.NewAgentMessageExtStore(d.DB.ORM()),
 		Temporal:         d.Temporal.Client,
 		Config:           cfg,
@@ -1644,29 +1672,28 @@ const (
 // ChatUpdateHeadsBackfill brings every chat's materialized snapshot heads up
 // to its log: the chats that predate chat_update_heads, and any the previous
 // release writes to during a rollout or after a rollback
-// (db.Repo.BackfillIncompleteChatUpdateHeads, dev-docs/design/
+// (chatupdates.Service.BackfillIncompleteChatUpdateHeads, dev-docs/design/
 // chat-update-heads.md). Until a chat is backfilled its snapshot reads the
 // log, as before, so this only makes opens faster; nothing waits on it. One
 // replica runs a pass at a time; the others skip theirs.
 type ChatUpdateHeadsBackfill struct {
-	repo   *db.Repo
-	locker dblock.Service
+	updates chatupdates.Service
+	locker  dblock.Service
 }
 
-// ChatUpdateHeadsBackfillDeps is the repository whose heads are backfilled.
+// ChatUpdateHeadsBackfillDeps is the update streams that backfill the heads,
+// and the lock a pass runs under.
 type ChatUpdateHeadsBackfillDeps struct {
-	DB *db.Repo
+	Updates chatupdates.Service
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
 }
 
 // NewChatUpdateHeadsBackfill is the backfill loop.
 //
 //forge:root-only api
 func NewChatUpdateHeadsBackfill(d ChatUpdateHeadsBackfillDeps) (*ChatUpdateHeadsBackfill, error) {
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
-	return &ChatUpdateHeadsBackfill{repo: d.DB, locker: locker}, nil
+	return &ChatUpdateHeadsBackfill{updates: d.Updates, locker: d.Locks}, nil
 }
 
 // Run backfills until ctx ends.
@@ -1693,7 +1720,7 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 		return
 	}
 	defer release()
-	report, err := b.repo.BackfillIncompleteChatUpdateHeads(ctx, chatUpdateHeadsBackfillBatch, chatUpdateHeadsBackfillPause)
+	report, err := b.updates.BackfillIncompleteChatUpdateHeads(ctx, chatUpdateHeadsBackfillBatch, chatUpdateHeadsBackfillPause)
 	if err != nil && ctx.Err() == nil {
 		logging.WarnContext(ctx, "chat snapshot heads backfill pass failed",
 			"backfilled", report.Backfilled, "failed", report.Failed, "error", err)

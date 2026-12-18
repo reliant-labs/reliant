@@ -134,7 +134,7 @@ func TestHeartbeatOnALiveStreamRecreatesAReapedLease(t *testing.T) {
 	ctx := context.Background()
 
 	userID, daemonID := "lease-user", uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	leases, _ := realLeases(repo)
 	probe := newLeaseProbe(leases)
@@ -143,7 +143,7 @@ func TestHeartbeatOnALiveStreamRecreatesAReapedLease(t *testing.T) {
 	svc.deps.UserUpdateHub = hub
 	stream := newParkedStream()
 	conn := newTestConn(userID, daemonID, stream)
-	require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 		DaemonID: daemonID, UserID: userID, Source: db.DaemonAttachmentSourceInbound,
 		AttachedAt: conn.attachedAt, LastStreamActivity: conn.attachedAt,
 	}))
@@ -185,7 +185,7 @@ func TestHeartbeatOnALiveStreamRecreatesAReapedLease(t *testing.T) {
 	require.True(t, awaitProbe(t, probe.renewed, "renew the lease for the heartbeat after the reap"),
 		"a heartbeat read off a live stream must re-create the lease the reaper deleted; "+
 			"otherwise ListDaemons reports the daemon DISCONNECTED until it happens to reconnect")
-	attached, err := repo.IsDaemonIDAttached(ctx, daemonID, daemon_registry.AttachmentStaleThreshold)
+	attached, err := rowreads.Of(repo).IsDaemonIDAttached(ctx, daemonID, daemon_registry.AttachmentStaleThreshold)
 	require.NoError(t, err)
 	require.True(t, attached, "the re-created lease does not read as attached")
 	// Announced right after the re-creating write returns, in memory.

@@ -39,9 +39,9 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	project := &db.Project{ID: uuid.NewString(), UserID: "test-user", Name: "force-proof", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	chat := &db.Chat{ID: uuid.NewString(), ProjectID: project.ID, UserID: "test-user", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 	rc := rctx.NewToolContext(ctx, chat.ID, chat.ID, &rctx.Project{ID: project.ID, Name: project.Name, Checkout: project.Path}, nil)
 	machine := &forceToolMachine{}
 	oldHeads := map[string]string{}
@@ -69,7 +69,7 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 
 	made := call("again", "main")
 	require.False(t, made.IsError, made.Content)
-	rows, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &project.ID, IncludeArchived: true})
+	rows, err := rowreads.Of(repo).ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &project.ID, IncludeArchived: true})
 	require.NoError(t, err)
 	var created *db.Worktree
 	for _, row := range rows {

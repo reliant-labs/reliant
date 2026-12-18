@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // =============================================================================
@@ -126,7 +128,7 @@ func TestSaveMessage_UserMessage(t *testing.T) {
 		}
 
 		// Check content block was created via DB query
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -154,7 +156,7 @@ func TestSaveMessage_UserMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -180,7 +182,7 @@ func TestSaveMessage_UserMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -218,7 +220,7 @@ func TestSaveMessage_AssistantMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -245,7 +247,7 @@ func TestSaveMessage_AssistantMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -282,7 +284,7 @@ func TestSaveMessage_AssistantMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -367,7 +369,7 @@ func TestSaveMessage_ToolMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -403,7 +405,7 @@ func TestSaveMessage_ToolMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -436,7 +438,7 @@ func TestSaveMessage_SystemMessage(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		msg, err := h.repo.GetMessage(ctx, result.MessageID)
+		msg, err := rowreads.Of(h.repo).GetMessage(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to get message: %v", err)
 		}
@@ -554,7 +556,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 		}
 
 		// Query chat updates from the database
-		updates, err := h.repo.GetUpdatesSince(ctx, h.chatID, 0, 10)
+		updates, err := chatupdates.Over(h.repo).GetUpdatesSince(ctx, h.chatID, 0, 10)
 		if err != nil {
 			t.Fatalf("failed to get chat updates: %v", err)
 		}
@@ -607,7 +609,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		updates, err := h.repo.GetUpdatesSince(ctx, h.chatID, 0, 100)
+		updates, err := chatupdates.Over(h.repo).GetUpdatesSince(ctx, h.chatID, 0, 100)
 		if err != nil {
 			t.Fatalf("failed to get chat updates: %v", err)
 		}
@@ -631,7 +633,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 			t.Errorf("compaction_threshold = %v, want %v (the serving model's)", data["compaction_threshold"], want)
 		}
 
-		usage, err := h.repo.GetContextUsage(ctx, h.chatID, thread.ID)
+		usage, err := rowreads.Of(h.repo).GetContextUsage(ctx, h.chatID, thread.ID)
 		if err != nil {
 			t.Fatalf("GetContextUsage: %v", err)
 		}
@@ -654,7 +656,7 @@ func TestSaveMessage_ChatUpdate(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		updates, err := h.repo.GetUpdatesSince(ctx, h.chatID, 0, 50)
+		updates, err := chatupdates.Over(h.repo).GetUpdatesSince(ctx, h.chatID, 0, 50)
 		if err != nil {
 			t.Fatalf("failed to get chat updates: %v", err)
 		}
@@ -755,7 +757,7 @@ func TestSaveMessage_FileReference(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		blocks, err := h.repo.ListContentBlocks(ctx, result.MessageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, result.MessageID)
 		if err != nil {
 			t.Fatalf("failed to list content blocks: %v", err)
 		}
@@ -803,7 +805,7 @@ func TestSaveMessage_PersistsCost(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	msg, err := h.repo.GetMessage(ctx, result.MessageID)
+	msg, err := rowreads.Of(h.repo).GetMessage(ctx, result.MessageID)
 	if err != nil {
 		t.Fatalf("failed to get saved message: %v", err)
 	}

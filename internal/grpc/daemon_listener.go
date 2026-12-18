@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/errclass"
 	"github.com/reliant-labs/reliant/internal/grpc/interceptors"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 )
 
 // The daemon-gateway's daemon-facing listener, as forge components: a
@@ -162,7 +163,20 @@ type DaemonListenerDeps struct {
 	// Policies is put on every request's context beside Membership
 	// (orgpolicy.WithResolver). nil is a deployment with no org policies.
 	Policies *orgpolicy.Resolver
+	// Health is the public GET DaemonListenerHealthPath: whether this
+	// replica can take daemon connections, for the status page
+	// (internal/publichealth). Served in front of the edge and the chain,
+	// like a probe: no credentials. nil answers 503.
+	Health http.Handler
 }
+
+// DaemonListenerHealthPath is the daemon listener's public health endpoint,
+// which the status page's uptime prober reads through the public gateway host
+// (https://gateway.reliantapi.com/healthz). The listener's probes are on the
+// separate, cluster-internal health port; this is the one route a client
+// outside the cluster can reach without a daemon credential. No daemon
+// procedure collides with it: every one is under /<package>.<Service>/.
+const DaemonListenerHealthPath = "/healthz"
 
 // NewDaemonListener builds the daemon listener; it binds nothing until it
 // runs. Its connection settings are the daemon streams' own:
@@ -196,6 +210,10 @@ func NewDaemonListener(deps DaemonListenerDeps) (*DaemonListener, error) {
 	cfg.TLSCertPath, cfg.TLSKeyPath = deps.TLSCertFile, deps.TLSKeyFile
 	cfg.RedialOnDrain = []string{reliantv1connect.ToolsDaemonServiceName}
 
+	health := deps.Health
+	if health == nil {
+		health = publichealth.New(publichealth.Config{Name: "daemon-gateway"})
+	}
 	l, err := serverkit.NewListener(serverkit.ListenerDeps{
 		Config: cfg,
 		Chain:  deps.Chain.Chain,
@@ -204,6 +222,7 @@ func NewDaemonListener(deps DaemonListenerDeps) (*DaemonListener, error) {
 		Edge: func(h http.Handler) http.Handler {
 			return withMembership(deps.Membership, deps.Policies, securityHeaders(h))
 		},
+		Front: map[string]http.Handler{DaemonListenerHealthPath: health},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("daemon listener: %w", err)

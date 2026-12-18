@@ -3,6 +3,7 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -125,15 +126,17 @@ func Init(cfg Config) (*Provider, error) {
 	if cfg.OTLPEnabled {
 		endpoint = cfg.OTLPEndpoint
 	}
-	shutdown, _, err := forgeobserve.Setup(context.Background(), forgeobserve.Config{
+	forgeCfg := forgeobserve.Config{
 		ServiceName:    cfg.ServiceName,
 		ServiceVersion: cfg.Version,
 		OTLPEndpoint:   endpoint,
 		InstanceID:     cfg.InstanceID,
-	})
+	}
+	shutdown, _, err := forgeobserve.Setup(context.Background(), forgeCfg)
 	if err != nil {
 		return nil, fmt.Errorf("setup Forge observability: %w", err)
 	}
+	setTraceRelayConfig(forgeCfg)
 	return &Provider{config: cfg, shutdownFn: shutdown}, nil
 }
 
@@ -144,7 +147,7 @@ func (p *Provider) Shutdown() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return p.shutdownFn(ctx)
+	return errors.Join(p.shutdownFn(ctx), shutdownTraceForwarder(ctx))
 }
 
 // MetricsHandler returns the application Prometheus endpoint when enabled. It

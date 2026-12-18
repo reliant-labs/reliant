@@ -123,7 +123,7 @@ func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
 	}
 	workflowName := "builtin://agent"
 	workflowID := seed.id
-	err := repo.CreateChat(ctx, &db.Chat{
+	err := rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: seed.id, Title: seed.title, ProjectID: seed.project, UserID: seed.user,
 		WorkflowName: &workflowName, WorkflowID: &workflowID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -131,11 +131,11 @@ func seedRun(t *testing.T, repo *db.Repo, seed runSeed) {
 	if t != nil {
 		require.NoError(t, err)
 	}
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: seed.id, ChatID: seed.id, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: seed.id, ChatID: seed.id, CreatedAt: now})
 	if t != nil {
 		require.NoError(t, err)
 	}
-	err = repo.CreateWorkflow(ctx, &db.Workflow{
+	err = rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: seed.id, ChatID: seed.id, WorkflowName: workflowName, Thread: seed.id,
 		Status: seed.status, CreatedAt: now,
 	})

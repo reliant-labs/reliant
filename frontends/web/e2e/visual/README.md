@@ -7,7 +7,7 @@ touched nothing else.
 
 | Project | Viewport | Surfaces |
 |---|---|---|
-| `desktop-dark` | 1440×900, dark | home + sidebar, chat (simplified and detailed), app overview, app code card, observability errors, environment, the project selector, the scope switcher, a group as the scope, a new chat on a group, Projects, a project's page, billing, usage, Organization GitHub |
+| `desktop-dark` | 1440×900, dark | home + sidebar, chat (simplified and detailed), app overview, app code card, observability errors, environment, the project selector, the scope switcher, a group as the scope, a new chat on a group, a group's chats in the sidebar (its `+` hovered), Projects, a project's page, billing, usage, Organization GitHub |
 
 | `desktop-light` | 1440×900, light | the same |
 | `mobile-dark` | 390×844, dark, touch | chat list, chat, app overview, app code card, observability errors, environment, the project selector (the console's app switcher), Projects, a project's page |
@@ -37,7 +37,7 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `project-pickers` | both projects on the cloud machine, and the ListChats/StartChat requests noted for `mobile-project-pickers.visual.ts` (StartChat still refused) |
 | `empty-reads` | every page: a read no fixture answers gets the empty response, as a quiet backend would |
 | `chat-attached-projects` | the fixture chat with docs attached beside shop before groups (the composer's read-only scope line) |
-| `chat-scope` | project groups Platform, Web and Mobile, four more projects, and the fixture chat started on Platform (the new chat's scope picker, a group chat's composer) |
+| `chat-scope` | project groups Platform, Web and Mobile, four more projects, and the fixture chat started on Platform (the new chat's scope picker, a group chat's composer, the group's section in the chat list) |
 | `new-chat-installs` | where Alex's projects are checked out, for the phone's new chat |
 | `chat-agents` | a chat opened by URL, never listed: one turn that starts twelve sub-agents (8 done, 3 running, 1 failed) |
 | `chat-waits`, `chat-waits-degraded` | a chat opened by URL (`/c/shop-chat-waits`), never listed: an agent that waits instead of polling (wait_for), one wait met, one timed out, one open; in the second, the open wait needs GitHub reconnected. The hosted preview's (`?fixtures=chat-waits`); no surface captures it yet |

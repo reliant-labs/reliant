@@ -316,7 +316,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	//   - the idempotency read is outside the transaction, and entity_id is
 	//     UNIQUE (approvals_entity_id_key), so a duplicate insert fails;
 	//   - each counter allocation is one UPDATE whose row lock orders the
-	//     sequence numbers by commit (Repo.CreateChatUpdate);
+	//     sequence numbers by commit (chatupdates.Service.CreateChatUpdate);
 	//   - unread=true is an idempotent UPDATE that writes (and row-locks)
 	//     the chat only when the flag is not already set, so N siblings do
 	//     not queue on the chats row once the first has committed it;
