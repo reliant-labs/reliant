@@ -46,8 +46,30 @@ describe("VersionDetails", () => {
 
     expect(screen.getByTestId("about-app-version")).toHaveTextContent("v1.8.2-dev+10c676b6");
     expect(screen.queryByText("version unknown")).not.toBeInTheDocument();
-    expect(screen.getByTestId("about-release")).toHaveTextContent("20261011.184732-0b1d2c3e4f5a");
+    expect(screen.getByTestId("about-release")).toHaveTextContent(
+      "20261011.184732-0b1d2c3e4f5a · reliant v1.8.2-dev+10c676b6",
+    );
     expect(await screen.findByText("unknown")).toBeInTheDocument();
+  });
+
+  it("shows the release as the pair prod ships: train version · reliant version (2026-12-18)", async () => {
+    appBuild.mockReturnValue({
+      version: "1.60.0",
+      commit: SHA,
+      ref: "v1.60.0",
+      release: "v1.59.1-rc.1",
+      built: "2026-12-18T00:00:00.000Z",
+    });
+    version.mockResolvedValue({ version: "1.60.0", commit: SHA });
+
+    render(<VersionDetails />);
+
+    // The headline and the Server row are reliant's alone, as before.
+    expect(screen.getByTestId("about-app-version")).toHaveTextContent(/^v1\.60\.0$/);
+    expect(screen.getByTestId("about-release")).toHaveTextContent(/^v1\.59\.1-rc\.1 · reliant v1\.60\.0$/);
+    await waitFor(() =>
+      expect(screen.getByTestId("about-server-version")).toHaveTextContent(/^v1\.60\.0$/),
+    );
   });
 
   it("shows the server's release identity once it answers", async () => {

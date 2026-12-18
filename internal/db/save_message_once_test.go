@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -45,7 +46,7 @@ func TestSaveMessageToThreadOnce_SecondCallWritesNothing(t *testing.T) {
 	id := uuid.NewString()
 	user := int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
 
-	msg, created, err := repo.SaveMessageToThreadOnce(ctx, chatID, chatID, user, "hello", nil, nil, nil, id)
+	msg, created, err := messagewrite.Over(repo).SaveMessageToThreadOnce(ctx, chatID, chatID, user, "hello", nil, nil, nil, id)
 	require.NoError(t, err)
 	require.True(t, created)
 	assert.Equal(t, id, msg.ID)
@@ -53,7 +54,7 @@ func TestSaveMessageToThreadOnce_SecondCallWritesNothing(t *testing.T) {
 	var updatesBefore int
 	require.NoError(t, repo.DB.DB(ctx).QueryRowContext(ctx, `SELECT count(*) FROM chat_updates WHERE chat_id = $1`, chatID).Scan(&updatesBefore))
 
-	msg, created, err = repo.SaveMessageToThreadOnce(ctx, chatID, chatID, user, "hello", nil, nil, nil, id)
+	msg, created, err = messagewrite.Over(repo).SaveMessageToThreadOnce(ctx, chatID, chatID, user, "hello", nil, nil, nil, id)
 	require.NoError(t, err, "a taken id is an outcome, not an error")
 	assert.False(t, created)
 	assert.Nil(t, msg)
@@ -87,7 +88,7 @@ func TestSaveMessageToThreadOnce_ConcurrentCallsCreateOneRow(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_, created[i], errs[i] = repo.SaveMessageToThreadOnce(ctx, chatID, chatID, user, "race", nil, nil, nil, id)
+			_, created[i], errs[i] = messagewrite.Over(repo).SaveMessageToThreadOnce(ctx, chatID, chatID, user, "race", nil, nil, nil, id)
 		}(i)
 	}
 	close(start)
@@ -130,7 +131,7 @@ func TestSaveMessageToThreadOnce_DistinctMessagesAllLand(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			_, _, errs[i] = repo.SaveMessageToThreadOnce(ctx, chatID, chatID, user, "distinct", nil, nil, nil, ids[i])
+			_, _, errs[i] = messagewrite.Over(repo).SaveMessageToThreadOnce(ctx, chatID, chatID, user, "distinct", nil, nil, nil, ids[i])
 		}(i)
 	}
 	close(start)
@@ -147,7 +148,7 @@ func TestSaveMessageToThreadOnce_RequiresAnID(t *testing.T) {
 
 	repo, _, cleanup := setupTestRepo(t)
 	defer cleanup()
-	_, _, err := repo.SaveMessageToThreadOnce(context.Background(), "c", "c", int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "x", nil, nil, nil, "")
+	_, _, err := messagewrite.Over(repo).SaveMessageToThreadOnce(context.Background(), "c", "c", int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "x", nil, nil, nil, "")
 	require.Error(t, err)
 }
 
@@ -283,20 +284,20 @@ func TestIsLatestTurnInThread(t *testing.T) {
 	system := int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM)
 	assistant := int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
 
-	first, err := repo.SaveMessageToThread(ctx, chatID, chatID, user, "question", nil, nil, nil)
+	first, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, user, "question", nil, nil, nil)
 	require.NoError(t, err)
 
 	latest, err := isLatestTurn(ctx, t, repo, chatID, first.ID)
 	require.NoError(t, err)
 	assert.True(t, latest, "nothing follows the message")
 
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID, system, "a note about the run", nil, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, system, "a note about the run", nil, nil, nil)
 	require.NoError(t, err)
 	latest, err = isLatestTurn(ctx, t, repo, chatID, first.ID)
 	require.NoError(t, err)
 	assert.True(t, latest, "a system note is not a turn, so it does not make the message look answered")
 
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID, assistant, "answer", nil, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, assistant, "answer", nil, nil, nil)
 	require.NoError(t, err)
 	latest, err = isLatestTurn(ctx, t, repo, chatID, first.ID)
 	require.NoError(t, err)

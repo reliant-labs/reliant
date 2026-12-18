@@ -43,7 +43,7 @@ func TestListPendingQuestionsRejectsUnknownChat(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-questions-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Questions Test Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -107,7 +107,7 @@ func TestListPendingQuestionsReturnsEveryThreadsQuestion(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	projectID := "test-project-questions-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Questions Test Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -155,7 +155,7 @@ func TestListPendingQuestionsChatIDIsAFilter(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	projectID := "test-project-questions-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Questions Filter Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -79,7 +79,7 @@ func seedWorkspaceProject(t *testing.T, repo *db.Repo, userID string) (*db.Proje
 		ID: uuid.NewString(), Name: "reliant-labs", UserID: userID, IsGitRepo: true,
 		Path: "/home/workspace/projects/reliant-labs-" + uuid.NewString(),
 	}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	repos := map[string]*core.Repo{}
 	for _, rel := range []string{"control-plane", "forge", "reliant"} {
 		r := &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: rel, RelativePath: rel,

@@ -1,0 +1,86 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google Slides, backed by Google's hosted Slides MCP server
+# (https://slidesmcp.googleapis.com/mcp/v1): read_presentation,
+# read_slide_page, read_slide_page_thumbnail and update_presentation, from the
+# checked-in snapshot mcp_tools.yaml, as agent tools only
+# (dev-docs/design/integration-mcp-backend.md §4.3).
+#
+# Connection: the user's Google connection (catalog/google), with the
+# presentations scope (sensitive) added the first time Slides is used. Until
+# it is granted the Slides tools are hidden (missing_scopes). The credential is
+# sent only to slidesmcp.googleapis.com.
+#
+# UNVERIFIED: that presentations alone covers every tool. Google's setup guide
+# lists drive.readonly and drive.file beside it for the Slides server; like
+# google_docs (design §11 item 8), this asks for the product scope only, and a
+# tool Google refuses for want of a drive scope is the signal to add one.
+#
+# update_presentation's vendor description is ~29,000 characters, a full
+# reference of every batchUpdate request, over the 4,096 a tool description
+# may hold, so it is curated below: the common requests in full, the rest by
+# name, and the read-modify-verify workflow Google's own description
+# recommends. Like every curated description of a write tool it ends with
+# Google's guidance for a declined confirmation (design §4.2).
+#
+# Writes: Google asks the user to confirm them through MCP form elicitation,
+# shown as an approval card (elicitation: form), so Reliant adds no
+# confirmation of its own (confirm defaults to never).
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_slides`;
+# a refresh is a reviewed PR. Re-read the vendor description of
+# update_presentation then, and carry over what changed.
+id: google_slides
+version: 1
+display_name: Google Slides
+description: Read Google Slides presentations and edit their slides, text, shapes, tables, images and comments, as the connected Google account.
+icon: google_slides
+category: productivity
+keywords: [slides, google slides, presentation, deck, slideshow, edit, google]
+
+connection:
+  base_url: https://slidesmcp.googleapis.com
+  use:
+    integration: google
+    scopes: [https://www.googleapis.com/auth/presentations]
+
+mcp:
+  url: https://slidesmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  tools:
+    # Google's titles all start "Google Slides: ", which the integration's own
+    # name already says.
+    read_presentation:
+      display_name: Read presentation
+    read_slide_page:
+      display_name: Read slide
+    read_slide_page_thumbnail:
+      display_name: Read slide thumbnail
+    update_presentation:
+      display_name: Update presentation
+      summary: Edit a Google Slides presentation by applying a batch of Slides API update requests.
+      keywords: [edit, write, insert, replace, format, update, slide]
+      description: |-
+        Edits a Google Slides presentation by applying a presentations.batchUpdate request. `presentationId` is the presentation's ID (a Drive file ID). `requests` is a list of Slides API Request objects (https://developers.google.com/workspace/slides/api/reference/rest/v1/presentations/request), applied in order and atomically: if any request is invalid, none is applied.
+
+        Read the presentation with read_presentation first, with a targeted `fields` mask, to find the object IDs you need, and again afterwards to check the result; read_slide_page_thumbnail shows how a slide looks.
+
+        Slides and page elements (shapes, tables, images, lines) are addressed by object ID. An ID you supply must be unique, 5 to 50 characters of [a-zA-Z0-9_-:], and later requests in the batch may use it; omit it to have one generated. Sizes are `{"magnitude": n, "unit": "PT"}` and positions an AffineTransform (scaleX, scaleY, shearX, shearY, translateX, translateY, unit). Text indexes are zero-based within one shape, or one table cell (`cellLocation: {"rowIndex": r, "columnIndex": c}`); a `textRange` is `{"type": "ALL"}` or `{"type": "FIXED_RANGE", "startIndex": a, "endIndex": b}`.
+
+        Common requests (each is an object with one key):
+        - `{"createSlide": {"objectId": "...", "insertionIndex": 1, "slideLayoutReference": {"predefinedLayout": "TITLE_AND_BODY"}}}` (or BLANK, TITLE, SECTION_HEADER, ...); `placeholderIdMappings` names the layout's placeholders so the batch can fill them.
+        - `{"createShape": {"objectId": "...", "shapeType": "TEXT_BOX", "elementProperties": {"pageObjectId": "...", "size": {...}, "transform": {...}}}}`
+        - `{"insertText": {"objectId": "...", "text": "...", "insertionIndex": 0}}`; deleteText takes an objectId and a textRange.
+        - `{"replaceAllText": {"containsText": {"text": "{{title}}", "matchCase": true}, "replaceText": "...", "pageObjectIds": [...]}}`
+        - `{"updateTextStyle": {"objectId": "...", "textRange": {...}, "style": {"bold": true}, "fields": "bold"}}`. `fields` names what to change (`"*"` for everything). style takes bold, italic, underline, strikethrough, smallCaps, baselineOffset, fontFamily, fontSize, foregroundColor and backgroundColor `{"opaqueColor": {"rgbColor": {"red": 1, "green": 0, "blue": 0}}}`, and link `{"url": "..."}`.
+        - `{"updateParagraphStyle": {"objectId": "...", "textRange": {...}, "style": {"alignment": "CENTER"}, "fields": "alignment"}}`; create/deleteParagraphBullets take an objectId and a textRange.
+        - `{"createTable": {"objectId": "...", "rows": 2, "columns": 3, "elementProperties": {"pageObjectId": "..."}}}`, then insertTableRows, insertTableColumns, deleteTableRow, deleteTableColumn, mergeTableCells, unmergeTableCells, updateTableCellProperties, updateTableBorderProperties, updateTableRowProperties and updateTableColumnProperties.
+        - `{"createImage": {"url": "https://...", "elementProperties": {"pageObjectId": "..."}}}` (a public URL), replaceImage and replaceAllShapesWithImage.
+        - `{"deleteObject": {"objectId": "..."}}`, duplicateObject and `{"updateSlidesPosition": {"slideObjectIds": [...], "insertionIndex": 0}}`.
+
+        Also supported, with the fields the Request reference gives: updatePageElementTransform, createLine, updateLineProperties, updateLineCategory, rerouteLine, createVideo, updateVideoProperties, createAudio, updateAudioProperties, createSheetsChart, refreshSheetsChart, replaceAllShapesWithSheetsChart, updateShapeProperties, updateImageProperties, updatePageProperties, updateSlideProperties, updatePageElementAltText, updatePageElementsZOrder, groupObjects, ungroupObjects, importSlides, insertComment, addCommentReply, updateCommentPost, deleteComment and deleteCommentReply.
+
+        Pitfalls: when one batch inserts or deletes text in several places of one shape, order its requests from the highest index to the lowest, since each edit shifts the indexes after it. `writeControl.requiredRevisionId` makes the update fail if the presentation changed since you read it.
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
+  snapshot: { $ref: mcp_tools.yaml }

@@ -79,7 +79,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 	workflowID = uuid.New().String()
 	now := time.Now().UTC()
 
-	err := repo.CreateProject(context.Background(), &db.Project{
+	err := rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Test Project",

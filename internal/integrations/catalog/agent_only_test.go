@@ -107,6 +107,33 @@ func TestAgentOnlyToolByName(t *testing.T) {
 	}
 }
 
+// Every tool of the Google products on Google's MCP servers is an agent tool
+// only, refused by name as a workflow step with the product's display name.
+func TestBuiltinGoogleMcpProductsAreAgentOnly(t *testing.T) {
+	c := MustBuiltin()
+	for _, id := range []string{"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat"} {
+		m, err := c.Manifest(id, 1)
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		if len(m.GetActions()) == 0 {
+			t.Errorf("%s has no actions", id)
+		}
+		for _, a := range m.GetActions() {
+			name := manifest.ToolName(m, a)
+			refusal, ok := c.AgentOnlyTool(name)
+			if !ok {
+				t.Errorf("%s not reported agent-only", name)
+				continue
+			}
+			want := name + " is an agent tool from " + m.GetDisplayName() + "'s MCP server and can't be used as a workflow step; give it to an agent node's tools instead"
+			if refusal.Error() != want {
+				t.Errorf("message:\n got %q\nwant %q", refusal.Error(), want)
+			}
+		}
+	}
+}
+
 // No embedded workflow-usable action becomes agent-only by accident: every
 // agent-only action in the builtin catalog is MCP-derived by definition, and
 // ResolveStep accepts every other one.

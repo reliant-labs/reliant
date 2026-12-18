@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/retry"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
@@ -922,7 +923,7 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 	if msg.TokenCount != nil {
 		enrichedData.TokenCount = msg.TokenCount
 	}
-	// See the note in SaveMessageToThreadWithID: dropping display_style here
+	// See the note in messagewrite.SaveMessageToThreadWithID: dropping display_style here
 	// makes a HIDDEN message render until the next reload.
 	if msg.DisplayStyle != nil {
 		style := int32(*msg.DisplayStyle)
@@ -1072,10 +1073,10 @@ func (r *Repo) UpdateChatState(ctx context.Context, chatID string, state ChatSta
 			}
 			if live == "" && wt.DeletedAt == nil {
 				// Only archive the row: the reaper still protects dirty/unpushed files.
-				return r.ArchiveWorktree(ctx, wt.ID)
+				return store.ArchiveWorktree(ctx, r.ORM(), wt.ID)
 			}
 		} else if state == ChatStateIdle && chat.State == ChatStateArchived && wt.DeletedAt != nil {
-			return r.UnarchiveWorktree(ctx, wt.ID)
+			return store.UnarchiveWorktree(ctx, r.ORM(), wt.ID)
 		}
 		return nil
 	})

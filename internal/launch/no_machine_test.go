@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -18,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -135,7 +135,7 @@ func TestLaunchNoMachineRefusesAMachineBoundWorktree(t *testing.T) {
 	daemonID := "daemon-" + uuid.NewString()
 	branchWorktreeID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: branchWorktreeID, Name: "feature", Path: t.TempDir(), Branch: "feature", BaseBranch: "main",
 		ProjectID: projectID, DaemonID: &daemonID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
@@ -296,11 +296,11 @@ func TestLaunchInAProjectWithNoCheckoutRunsWithNoMachine(t *testing.T) {
 	repo, ctx, _, _ := launchFixture(t)
 	now := time.Now().UTC()
 	projectID := "no-checkout-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: launchTestUserID, Name: "GTM", Path: "/reliant/no-checkout/" + projectID,
 		NoCheckout: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: "/reliant/no-checkout/" + projectID, Branch: "main", BaseBranch: "main",
 		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

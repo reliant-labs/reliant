@@ -360,6 +360,18 @@ var AllToolNames = []string{
 	"google_drive__resolve_comment_thread", "google_drive__search_files", "google_drive__share_file",
 	"google_drive__trash_file", "google_drive__update_file", "google_drive__upload_file_revision",
 	"google_docs__read_doc", "google_docs__update_doc",
+	// Derived from the google_slides, google_tasks and google_chat MCP
+	// snapshots (agent tools only, as above).
+	"google_slides__read_presentation", "google_slides__read_slide_page", "google_slides__read_slide_page_thumbnail",
+	"google_slides__update_presentation",
+	"google_tasks__complete_task", "google_tasks__create_task", "google_tasks__create_task_list", "google_tasks__delete_task",
+	"google_tasks__get_task", "google_tasks__list_task_lists", "google_tasks__list_tasks", "google_tasks__move_task",
+	"google_tasks__uncomplete_task", "google_tasks__undelete_task", "google_tasks__update_task", "google_tasks__update_task_list",
+	"google_chat__add_membership", "google_chat__add_reaction", "google_chat__create_conversation",
+	"google_chat__get_notification_settings", "google_chat__list_memberships", "google_chat__list_messages",
+	"google_chat__mark_as_read", "google_chat__mark_as_unread", "google_chat__remove_membership",
+	"google_chat__search_conversations", "google_chat__search_messages", "google_chat__send_message",
+	"google_chat__update_membership", "google_chat__update_notification_settings",
 	// Derived from the gmail MCP snapshot (agent tools only, as above).
 	"gmail__create_draft", "gmail__create_label", "gmail__forward", "gmail__get_draft", "gmail__get_message",
 	"gmail__get_thread", "gmail__label_message", "gmail__label_thread", "gmail__list_drafts", "gmail__list_filters",
@@ -367,6 +379,14 @@ var AllToolNames = []string{
 	"gmail__send_message", "gmail__trash_message", "gmail__trash_thread", "gmail__unlabel_message", "gmail__unlabel_thread",
 	"gmail__unmark_message_spam", "gmail__unmark_thread_spam", "gmail__untrash_message", "gmail__untrash_thread",
 	"gmail__update_draft", "gmail__update_label", "gmail__update_message_labels",
+	// Derived from the google_sheets and google_calendar MCP snapshots (agent
+	// tools only, as above).
+	"google_sheets__append_values", "google_sheets__batch_clear_values", "google_sheets__copy_sheet_to_another_spreadsheet",
+	"google_sheets__get_spreadsheet", "google_sheets__get_values", "google_sheets__insert_dimension",
+	"google_sheets__update_formulas", "google_sheets__update_spreadsheet", "google_sheets__update_values",
+	"google_calendar__create_event", "google_calendar__delete_event", "google_calendar__get_event",
+	"google_calendar__list_calendars", "google_calendar__list_events", "google_calendar__respond_to_event",
+	"google_calendar__search_events", "google_calendar__suggest_time", "google_calendar__update_event",
 	"slack__message_post", "slack__message_reply", "slack__message_update", "slack__reaction_add",
 	"slack__user_lookup_by_email", "slack__conversations_list", "slack__conversations_history",
 	"slack__conversations_replies",

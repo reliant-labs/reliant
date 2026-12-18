@@ -228,7 +228,7 @@ func setupCatchupDB(t *testing.T) *db.Repo {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID: catchupOtherProject, Name: "Other Project", Path: "/tmp/reliant-test-other-project", UserID: raceTestUserID,
 	}))
 	return repo

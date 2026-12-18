@@ -3,10 +3,12 @@ package rowreads
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
@@ -21,7 +23,8 @@ func TestRepoAnswersTheWorkflowRows(t *testing.T) {
 	for _, name := range []string{"CreateWorkflow", "GetWorkflowByThread", "ListWorkflowsByChat", "ListChildWorkflows",
 		"ListRootWorkflows", "CancelStoppedSpawn", "AbandonFailedWorkflowStart", "ListStrandedWorkflowStarts",
 		"PauseRunningWorkflowsByChat", "ResumeWorkflowsByChat", "ListWorkflowsByStatus",
-		"GetWorkflowCheckpoint", "DeleteWorkflowCheckpoint"} {
+		"GetWorkflowCheckpoint", "DeleteWorkflowCheckpoint",
+		"CompareAndSwapWorkflowStatus", "MarkWorkflowStartFailed", "ClaimWorkflowStart", "UpdateWorkflowName"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
 		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
 	}
@@ -36,7 +39,7 @@ func TestWorkflowRows(t *testing.T) {
 	ctx := context.Background()
 	w := WorkflowsOf(repo)
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: "p1", UserID: "u1", Name: "p", Path: "/p/1", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, Of(repo).CreateProject(ctx, &db.Project{ID: "p1", UserID: "u1", Name: "p", Path: "/p/1", CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	root := "chat-1"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: root, ProjectID: "p1", UserID: "u1", WorkflowID: &root, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	for _, th := range []string{root, "spawn-1"} {
@@ -90,6 +93,62 @@ func TestWorkflowRows(t *testing.T) {
 	require.Nil(t, cp)
 }
 
+// A launch's root moves through the start writes: renamed while PENDING, its
+// failed start recorded and claimed back, then swapped to active, after which
+// it can be neither renamed nor stamped. A swap inside a transaction joins it,
+// so a rollback leaves the row as it was.
+func TestWorkflowStartWrites(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	w := WorkflowsOf(repo)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, Of(repo).CreateProject(ctx, &db.Project{ID: "p1", UserID: "u1", Name: "p", Path: "/p/1", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	root := "chat-start"
+	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: root, ProjectID: "p1", UserID: "u1", WorkflowID: &root, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	_, err := repo.CreateThread(ctx, &db.Thread{ID: root, ChatID: root, WorkflowID: &root, Status: db.ThreadStatusRunning, CreatedAt: now})
+	require.NoError(t, err)
+	require.NoError(t, w.CreateWorkflow(ctx, &db.Workflow{ID: root, ChatID: root, WorkflowName: "wf", Thread: root, Status: db.Pending(), CreatedAt: now}))
+
+	require.NoError(t, w.UpdateWorkflowName(ctx, root, "renamed"))
+	marked, err := w.MarkWorkflowStartFailed(ctx, root)
+	require.NoError(t, err)
+	require.True(t, marked)
+	claimed, err := w.ClaimWorkflowStart(ctx, root)
+	require.NoError(t, err)
+	require.True(t, claimed)
+
+	rolledBack := errors.New("roll back")
+	require.ErrorIs(t, repo.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+		swapped, err := w.CompareAndSwapWorkflowStatus(txCtx, root, db.Active(), db.Pending())
+		require.NoError(t, err)
+		require.True(t, swapped)
+		return rolledBack
+	}), rolledBack)
+	wf, err := store.LoadWorkflow(ctx, repo.ORM(), root)
+	require.NoError(t, err)
+	require.Equal(t, db.Pending(), wf.Status, "the swap joined the rolled-back transaction")
+	require.Equal(t, "renamed", wf.WorkflowName)
+
+	swapped, err := w.CompareAndSwapWorkflowStatus(ctx, root, db.Active(), db.Pending())
+	require.NoError(t, err)
+	require.True(t, swapped)
+	swapped, err = w.CompareAndSwapWorkflowStatus(ctx, root, db.Active(), db.Pending())
+	require.NoError(t, err)
+	require.False(t, swapped, "the row already left PENDING")
+	wf, err = store.LoadWorkflow(ctx, repo.ORM(), root)
+	require.NoError(t, err)
+	require.Equal(t, db.Active(), wf.Status)
+
+	require.Error(t, w.UpdateWorkflowName(ctx, root, "late"), "a started workflow keeps its name")
+	marked, err = w.MarkWorkflowStartFailed(ctx, root)
+	require.NoError(t, err)
+	require.False(t, marked)
+	claimed, err = w.ClaimWorkflowStart(ctx, root)
+	require.NoError(t, err)
+	require.False(t, claimed)
+}
+
 // A Workflows with no database fails every read and write.
 func TestWorkflowRowsNoDatabase(t *testing.T) {
 	ctx := context.Background()
@@ -102,4 +161,11 @@ func TestWorkflowRowsNoDatabase(t *testing.T) {
 	_, err = w.CancelStoppedSpawn(ctx, "w")
 	require.ErrorIs(t, err, ErrNoDatabase)
 	require.ErrorIs(t, w.PauseRunningWorkflowsByChat(ctx, "c"), ErrNoDatabase)
+	_, err = w.CompareAndSwapWorkflowStatus(ctx, "w", db.Active(), db.Pending())
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, err = w.MarkWorkflowStartFailed(ctx, "w")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	_, err = w.ClaimWorkflowStart(ctx, "w")
+	require.ErrorIs(t, err, ErrNoDatabase)
+	require.ErrorIs(t, w.UpdateWorkflowName(ctx, "w", "n"), ErrNoDatabase)
 }

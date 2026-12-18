@@ -88721,6 +88721,11 @@
             {
               "name": "carry_version",
               "kind": "string"
+            },
+            {
+              "name": "memory",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkflowMemory"
             }
           ],
           "reliant.v1.WorkflowApprovalPolicy": [
@@ -88930,6 +88935,21 @@
               "name": "path",
               "kind": "string",
               "optional": true
+            }
+          ],
+          "reliant.v1.WorkflowMemory": [
+            {
+              "name": "namespace",
+              "kind": "string"
+            },
+            {
+              "name": "read",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "write",
+              "kind": "string"
             }
           ],
           "reliant.v1.WorkflowPlacement": [
@@ -89176,6 +89196,7 @@
           "reliant.v1.WorkflowConcurrency": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowEventSource": "reliant/v1/trigger.proto",
           "reliant.v1.WorkflowListItem": "reliant/v1/workflow.proto",
+          "reliant.v1.WorkflowMemory": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowPlacement": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowRequirements": "reliant/v1/workflow_v2.proto",
           "reliant.v1.WorkflowTrigger": "reliant/v1/trigger.proto",
@@ -96625,7 +96646,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -98212,7 +98232,7 @@
     {
       "consumer": "Memories",
       "field": "Memory",
-      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.Memory",
       "methods": [],
       "candidates": [
         "Memory"
@@ -99475,7 +99495,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -99750,6 +99769,19 @@
       ],
       "providers": [
         "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
@@ -100569,6 +100601,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "OrgAccounts",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/orgaccounts.Service",
       "methods": [],
@@ -100612,7 +100657,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -101650,7 +101694,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -102122,7 +102165,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -102449,9 +102491,7 @@
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim.Chats",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],

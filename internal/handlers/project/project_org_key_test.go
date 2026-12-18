@@ -117,7 +117,7 @@ func TestCreateProject_NamedMachine_IgnoresAnotherOrgsProjectAtThePath(t *testin
 	path := "/home/workspace/projects/dbpwathces-" + uuid.NewString()
 	acme, err := f.create(t, path, "acme", nil)
 	require.NoError(t, err)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, acme.Project.Id, f.cloud, path, nil)) // the stale cross-org record
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, acme.Project.Id, f.cloud, path, nil)) // the stale cross-org record
 	f.disk.folder(f.cloud, path, "")
 
 	globex, err := f.create(t, path, "globex", &f.cloud)
@@ -172,7 +172,7 @@ func TestCreateProject_DefaultMachineOfAnotherOrg_RefusedBeforeAnyCommand(t *tes
 	assert.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 	assert.Contains(t, err.Error(), "organization globex")
 	assert.Empty(t, f.disk.callsTo(f.laptop), "a command reached the machine of another org")
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
 	require.NoError(t, err)
 	for _, p := range projects {
 		assert.NotEqual(t, path, p.Path, "the project was created")

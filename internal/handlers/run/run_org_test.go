@@ -235,7 +235,7 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 	ctx := authz.WithMembership(run.AuthedContext(t), resolver)
 	user := "test-user"
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: "p-last", UserID: user, Name: "proj", Path: t.TempDir(), CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
 	for _, c := range []struct {

@@ -36,7 +36,7 @@ func (e *startDaemonEnv) ownedWorktree(t *testing.T, ownerDaemonID string) strin
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, e.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(context.Background(), wt))
 	return wt.ID
 }
 
@@ -93,7 +93,7 @@ func TestStartChatWithAnotherUsersWorkspaceNamesNoMachine(t *testing.T) {
 	now := time.Now().UTC()
 	otherUser := "other-" + uuid.NewString()[:8]
 	foreignProject := &db.Project{ID: uuid.NewString(), Name: "theirs", Path: t.TempDir(), UserID: otherUser, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateProject(context.Background(), foreignProject))
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(context.Background(), foreignProject))
 	foreignHost := "their-secret-host"
 	selfHosted := "self_hosted"
 	foreignDaemon := uuid.NewString()
@@ -104,7 +104,7 @@ func TestStartChatWithAnotherUsersWorkspaceNamesNoMachine(t *testing.T) {
 		Status:    int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, e.repo.CreateWorktree(context.Background(), foreign))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(context.Background(), foreign))
 
 	_, err := e.start(t, func(r *reliantv1.StartChatRequest) {
 		r.WorktreeId = &foreign.ID

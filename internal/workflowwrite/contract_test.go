@@ -89,6 +89,46 @@ func TestAbandonFailedWorkflowStart(t *testing.T) {
 	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
 }
 
+// A status swap that moved the row announces its chat, on the status write's
+// READ COMMITTED transaction; a lost swap, or a row with no chat, announces
+// nothing.
+func TestCompareAndSwapWorkflowStatusAnnouncesTheChat(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	won := true
+	f.workflows.CompareAndSwapWorkflowStatusFunc = func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error) {
+		return won, nil
+	}
+	chatID := "c1"
+	f.workflows.LoadWorkflowFunc = func(_ context.Context, id string) (*core.Workflow, error) {
+		return &core.Workflow{ID: id, ChatID: chatID}, nil
+	}
+
+	ok, err := f.svc.CompareAndSwapWorkflowStatus(context.Background(), "w1", core.Active(), core.Pending())
+	require.NoError(t, err)
+	require.True(t, ok)
+	cas := f.workflows.CompareAndSwapWorkflowStatusCalls()
+	require.Len(t, cas, 1)
+	require.Equal(t, core.Active(), cas[0].NewStatus)
+	require.Equal(t, core.Pending(), cas[0].Expected)
+	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
+	require.Equal(t, "c1", f.activity.EmitChatActivityIfChangedCalls()[0].ChatID)
+	require.Equal(t, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), f.tx.RunTxCalls()[0].Policy)
+
+	won = false
+	ok, err = f.svc.CompareAndSwapWorkflowStatus(context.Background(), "w1", core.Active(), core.Pending())
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Len(t, f.workflows.LoadWorkflowCalls(), 1, "a lost swap reads nothing")
+	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
+
+	won, chatID = true, ""
+	ok, err = f.svc.CompareAndSwapWorkflowStatus(context.Background(), "w2", core.Active(), core.Pending())
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1, "a workflow with no chat announces nothing")
+}
+
 // Pausing and resuming a chat announce its activity; a failed write does not.
 func TestPauseAndResumeAnnounceTheChat(t *testing.T) {
 	t.Parallel()
@@ -108,7 +148,7 @@ func TestPauseAndResumeAnnounceTheChat(t *testing.T) {
 func TestCancelStoppedSpawn(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.statuses.CompareAndSwapWorkflowStatusFunc = func(_ context.Context, _ string, _, expected core.WorkflowStatus) (bool, error) {
+	f.workflows.CompareAndSwapWorkflowStatusFunc = func(_ context.Context, _ string, _, expected core.WorkflowStatus) (bool, error) {
 		return expected == core.Paused(), nil
 	}
 	f.statuses.CascadeTerminalStatusToDescendantsFunc = func(context.Context, string, core.WorkflowStopReason) error { return nil }
@@ -121,15 +161,16 @@ func TestCancelStoppedSpawn(t *testing.T) {
 	swapped, err := f.svc.CancelStoppedSpawn(context.Background(), "spawn")
 	require.NoError(t, err)
 	require.True(t, swapped)
-	cas := f.statuses.CompareAndSwapWorkflowStatusCalls()
+	cas := f.workflows.CompareAndSwapWorkflowStatusCalls()
 	require.Len(t, cas, 2)
-	require.Equal(t, core.Active(), cas[0].ExpectedStatus)
-	require.Equal(t, core.Paused(), cas[1].ExpectedStatus)
+	require.Equal(t, core.Active(), cas[0].Expected)
+	require.Equal(t, core.Paused(), cas[1].Expected)
 	require.Equal(t, core.Cancelled(), cas[1].NewStatus)
 	require.Equal(t, core.StopReasonCancelled, f.statuses.CascadeTerminalStatusToDescendantsCalls()[0].Reason)
 	require.Equal(t, core.StopReasonCancelled, f.statuses.CascadeTerminalStatusToThreadSubtreeCalls()[0].Reason)
 	require.Len(t, f.refetch.EmitChatRefetchCalls(), 1)
 	require.Equal(t, core.RefetchAgentMailbox, f.refetch.EmitChatRefetchCalls()[0].RefetchType)
+	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1, "the swap announces the chat")
 	require.Len(t, f.tx.RunTxCalls(), 1, "the stop is one commit")
 }
 
@@ -137,7 +178,7 @@ func TestCancelStoppedSpawn(t *testing.T) {
 func TestCancelStoppedSpawnLeavesASettledSpawn(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.statuses.CompareAndSwapWorkflowStatusFunc = func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error) {
+	f.workflows.CompareAndSwapWorkflowStatusFunc = func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error) {
 		return false, nil
 	}
 

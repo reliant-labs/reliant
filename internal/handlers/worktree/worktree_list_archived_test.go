@@ -151,7 +151,7 @@ func TestListWorktrees_RepairsLegacyProjectAfterMigrations(t *testing.T) {
 	userID, projectID := uuid.NewString(), uuid.NewString()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "legacy", Path: "/work/legacy",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

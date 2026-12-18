@@ -32,7 +32,7 @@ func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string,
 	now := time.Now().UTC()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Scenario Test Project",

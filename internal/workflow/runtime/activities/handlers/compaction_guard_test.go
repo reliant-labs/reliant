@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -85,7 +86,7 @@ func TestCompact_SkipsCompactionThatCannotShrinkTheContext(t *testing.T) {
 	ctx := context.Background()
 
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser,
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser,
 		"Work in reliant-compose-stack branch fix/docker-compose-stack. Apply the previously described compose fixes comprehensively.",
 		&thread, nil, nil)
 	require.NoError(t, err)
@@ -124,7 +125,7 @@ func TestCompact_ForceCompactsEvenWhenItCannotShrinkTheContext(t *testing.T) {
 	ctx := context.Background()
 
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
 	require.NoError(t, err)
 	saveTurn(t, svc, chatID, thread, "call_1", 246_838, 8_707)
 
@@ -153,7 +154,7 @@ func TestCompact_CompactsWhenHistoryIsReclaimable(t *testing.T) {
 	ctx := context.Background()
 
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Refactor the billing module.", &thread, nil, nil)
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Refactor the billing module.", &thread, nil, nil)
 	require.NoError(t, err)
 	saveTurn(t, svc, chatID, thread, "call_1", 40_000, 4_000)
 	saveTurn(t, svc, chatID, thread, "call_2", 231_500, 2_000)

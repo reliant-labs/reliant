@@ -23,7 +23,10 @@
 #                  INCLUDING the two identity scopes (openid, email).
 #   API enabled    "Google Sheets API" must be enabled in the Google Cloud
 #                  project that owns the client, or every call is a 403
-#                  accessNotConfigured.
+#                  accessNotConfigured. The agent tools (the mcp block) also
+#                  need the "Google Sheets MCP API" (sheetsmcp.googleapis.com)
+#                  enabled there; without it only they fail, and the REST
+#                  actions keep working.
 #
 # Scopes:
 #   spreadsheets   SENSITIVE. Read and write the values and structure of every
@@ -50,10 +53,11 @@
 # the same Google account replaces its connection instead of adding a second);
 # the email is the label a user recognises.
 #
-# Not exposed: formatting, charts, ranges by data filter, developer metadata,
-# copying sheets and spreadsheets.batchUpdate beyond adding a tab. spreadsheet.get
-# always sends includeGridData=false: grid data is the whole sheet's cells with
-# formatting and can be enormous; read cell values with values.get.
+# The REST actions below cover values, creating a spreadsheet and adding a tab;
+# formatting, charts, filters and the rest of spreadsheets.batchUpdate are the
+# MCP tools' (update_spreadsheet). spreadsheet.get always sends
+# includeGridData=false: grid data is the whole sheet's cells with formatting
+# and can be enormous; read cell values with values.get.
 #
 # Errors are Google's JSON error model,
 # {"error": {"code", "message", "status", "errors": [{"reason", "domain"}]}},
@@ -75,14 +79,16 @@
 id: google_sheets
 version: 1
 display_name: Google Sheets
-description: Create spreadsheets, read, write, append to and clear cell ranges, and add tabs, as the connected Google account.
+description: Create spreadsheets, read, write, append to and clear cell ranges, and change tabs, formatting, rows and columns, as the connected Google account.
 icon: google_sheets
 category: productivity
 keywords: [sheets, spreadsheet, google, excel, cells, rows, table, data, csv, tab]
 
 connection:
   base_url: https://sheets.googleapis.com/v4
-  allowed_hosts: [openidconnect.googleapis.com]
+  # openidconnect for the identity probe; sheetsmcp, the Sheets MCP server's
+  # host, for the agent tools: the connection's token is sent there too.
+  allowed_hosts: [openidconnect.googleapis.com, sheetsmcp.googleapis.com]
   default_headers:
     Accept: application/json
   auth:
@@ -107,6 +113,86 @@ connection:
     url: https://openidconnect.googleapis.com/v1/userinfo
     external_id: response.sub
     label: response.?email.orValue(response.sub)
+
+# Agents' Sheets tools are Google's hosted Sheets MCP server's
+# (google_sheets__get_values, google_sheets__update_spreadsheet, …): every
+# tool of mcp_tools.yaml, the checked-in snapshot of its tools/list, run on
+# the server by the go:mcp executor as this connection. They are agent tools
+# only; a workflow action node uses the REST actions below. The REST tools the
+# MCP set covers are deprecated (tool.deprecated): a workflow that names one
+# exactly still gets it, and nothing hands it out by tag, glob or load_tool
+# any more, so an agent sees one Sheets tool set. spreadsheet.create stays
+# undeprecated: no MCP tool creates a spreadsheet.
+#
+# Nothing is left out. Google's MCP reference
+# (developers.google.com/workspace/sheets/api/reference/mcp/tools_list/<tool>)
+# lists spreadsheets among the scopes that authorise every one of the nine
+# tools, copy_sheet_to_another_spreadsheet included, so this connection's
+# grant needs no new scope. UNVERIFIED against an authenticated call.
+#
+# update_spreadsheet's vendor description is ~20,700 characters, a reference
+# of every batchUpdate request, over the 4,096 a tool description may hold, so
+# it is curated below: the common requests in full, the rest by name, and the
+# pitfalls of the Sheets API. Like every curated description of a write tool
+# it ends with Google's guidance for a declined confirmation (design §4.2).
+# Its note that the DataSource requests need BigQuery access (which this
+# connection does not request) is from the Sheets API's Connected Sheets
+# documentation, UNVERIFIED against this server.
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_sheets`
+# (tools/list is served anonymously); a refresh is a reviewed PR. Re-read the
+# vendor description of update_spreadsheet then, and carry over what changed.
+mcp:
+  url: https://sheetsmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  snapshot: { $ref: mcp_tools.yaml }
+  tools:
+    get_spreadsheet:
+      display_name: Read spreadsheet
+    get_values:
+      display_name: Read range
+    update_values:
+      display_name: Write values
+    update_formulas:
+      display_name: Write formulas
+    append_values:
+      display_name: Append values
+    batch_clear_values:
+      display_name: Clear ranges
+    insert_dimension:
+      display_name: Insert rows or columns
+    copy_sheet_to_another_spreadsheet:
+      display_name: Copy tab to another spreadsheet
+    update_spreadsheet:
+      display_name: Update spreadsheet
+      summary: Change a spreadsheet's tabs, formatting, rows and columns, filters, charts and more with Sheets API batchUpdate requests.
+      keywords: [format, tab, sheet, add sheet, rename, sort, merge, chart, filter, validation, batch update]
+      description: |-
+        Edits a spreadsheet with a spreadsheets.batchUpdate request. `spreadsheetId` is the spreadsheet's ID. `requests` is a list of Sheets API Request objects (https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/request), each an object with one key, applied in order and atomically: if any request is invalid, none is applied.
+
+        For cell values use update_values, update_formulas, append_values or batch_clear_values.
+
+        Call get_spreadsheet first for each tab's numeric `sheetId`: requests name a tab by sheetId, never by title.
+
+        A GridRange is `{"sheetId": n, "startRowIndex": a, "endRowIndex": b, "startColumnIndex": c, "endColumnIndex": d}`, zero-based and half-open: A1:B2 is rows 0-2 and columns 0-2. A DimensionRange is `{"sheetId": n, "dimension": "ROWS" or "COLUMNS", "startIndex": a, "endIndex": b}`. A color is `{"rgbColor": {"red": 1, "green": 0.5, "blue": 0}}`, each part from 0 to 1.
+
+        Common requests:
+        - `{"addSheet": {"properties": {"title": "Q4"}}}` (the reply has its sheetId); `{"deleteSheet": {"sheetId": n}}`; duplicateSheet.
+        - `{"updateSheetProperties": {"properties": {"sheetId": n, "title": "New name", "gridProperties": {"frozenRowCount": 1}}, "fields": "title,gridProperties.frozenRowCount"}}`. updateSpreadsheetProperties takes title, locale and timeZone the same way.
+        - `{"repeatCell": {"range": GridRange, "cell": {"userEnteredFormat": {"textFormat": {"bold": true}, "backgroundColorStyle": color, "horizontalAlignment": "CENTER"}}, "fields": "userEnteredFormat(textFormat,backgroundColorStyle,horizontalAlignment)"}}`.
+        - `{"updateBorders": {"range": GridRange, "top": {"style": "SOLID"}, "bottom": {"style": "SOLID"}}}`, `{"mergeCells": {"range": GridRange, "mergeType": "MERGE_ALL"}}`, unmergeCells.
+        - `{"insertDimension": {"range": DimensionRange}}`, deleteDimension the same, `{"moveDimension": {"source": DimensionRange, "destinationIndex": n}}`, `{"autoResizeDimensions": {"dimensions": DimensionRange}}`, `{"updateDimensionProperties": {"range": DimensionRange, "properties": {"pixelSize": 120}, "fields": "pixelSize"}}`.
+        - `{"sortRange": {"range": GridRange, "sortSpecs": [{"dimensionIndex": 0, "sortOrder": "ASCENDING"}]}}`.
+        - `{"findReplace": {"find": "old", "replacement": "new", "allSheets": true}}` (or sheetId, or range; matchCase, searchByRegex, ...).
+        - `{"setDataValidation": {"range": GridRange, "rule": {"condition": {"type": "ONE_OF_LIST", "values": [{"userEnteredValue": "Yes"}, {"userEnteredValue": "No"}]}, "showCustomUi": true}}}`; no rule clears it.
+        - `{"addConditionalFormatRule": {"rule": {"ranges": [GridRange], "booleanRule": {"condition": {"type": "NUMBER_GREATER", "values": [{"userEnteredValue": "100"}]}, "format": {"backgroundColorStyle": color}}}, "index": 0}}`.
+
+        Also supported, as the Request reference gives them: updateCells, appendCells, appendDimension, pasteData, copyPaste, cutPaste, autoFill, insertRange, deleteRange, textToColumns, trimWhitespace, deleteDuplicates, randomizeRange; add, update and delete of NamedRange, FilterView (and duplicateFilterView), ProtectedRange, Banding, DimensionGroup, Table and DataSource (and refreshDataSource, cancelDataSourceRefresh); create, update and deleteDeveloperMetadata; setBasicFilter, clearBasicFilter; update and deleteConditionalFormatRule; addChart, updateChartSpec, deleteEmbeddedObject, updateEmbeddedObjectPosition, updateEmbeddedObjectBorder; addSlicer, updateSlicerSpec; insertComment, addCommentReply, updateCommentPost, deleteComment, deleteCommentReply.
+
+        Pitfalls: every update request takes `fields`, a mask naming exactly what to change; `"*"` also resets every field you leave out. When one batch inserts or deletes rows or columns in several places, order its requests from the highest index to the lowest: each shifts every index after it. The DataSource requests need BigQuery access this connection lacks. `writeControl.requiredRevisionId` makes the update fail if the spreadsheet changed since you read it.
+
+        If the user declines the confirmation, stop and acknowledge; do not retry or use another write tool unless asked.
 
 actions:
   - id: spreadsheet.create
@@ -232,6 +318,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use google_sheets__get_spreadsheet."
     params:
       type: object
       additionalProperties: false
@@ -270,6 +357,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use google_sheets__get_values."
     params:
       type: object
       additionalProperties: false
@@ -335,6 +423,7 @@ actions:
     mutates: false
     tool:
       expose: true
+      deprecated: "Use google_sheets__get_values, once per range."
     params:
       type: object
       additionalProperties: false
@@ -401,6 +490,7 @@ actions:
     mutates: true
     tool:
       expose: true
+      deprecated: "Use google_sheets__update_values (google_sheets__update_formulas for formulas)."
     params:
       type: object
       additionalProperties: false
@@ -475,6 +565,7 @@ actions:
     mutates: true
     tool:
       expose: true
+      deprecated: "Use google_sheets__append_values."
     params:
       type: object
       additionalProperties: false
@@ -538,6 +629,7 @@ actions:
     mutates: true
     tool:
       expose: true
+      deprecated: "Use google_sheets__batch_clear_values."
     params:
       type: object
       additionalProperties: false
@@ -580,6 +672,7 @@ actions:
     mutates: true
     tool:
       expose: true
+      deprecated: "Use google_sheets__update_spreadsheet with an addSheet request."
     params:
       type: object
       additionalProperties: false

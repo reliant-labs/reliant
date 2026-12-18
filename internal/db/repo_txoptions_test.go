@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 )
 
@@ -137,7 +139,7 @@ func TestReadOnlyTransactionTakesNoPredicateLocks(t *testing.T) {
 	chatID := "chat-predlocks"
 	createActivityTestChat(t, repo, chatID)
 	for i := 0; i < 50; i++ {
-		if _, err := repo.SaveMessageToThread(context.Background(), chatID, chatID, 1, "m", nil, nil, nil); err != nil {
+		if _, err := messagewrite.Over(repo).SaveMessageToThread(context.Background(), chatID, chatID, 1, "m", nil, nil, nil); err != nil {
 			t.Fatalf("seed %d: %v", i, err)
 		}
 	}
