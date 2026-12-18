@@ -77,7 +77,7 @@ func (c *liveGateChat) run(rowID, thread string, status WorkflowStatus, createdA
 
 func (c *liveGateChat) setStatus(rowID string, status WorkflowStatus) {
 	c.t.Helper()
-	if err := c.repo.UpdateWorkflowStatus(context.Background(), rowID, status); err != nil {
+	if err := statusWrites(c.repo).UpdateWorkflowStatus(context.Background(), rowID, status); err != nil {
 		c.t.Fatalf("UpdateWorkflowStatus(%s): %v", rowID, err)
 	}
 }
