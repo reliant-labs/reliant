@@ -12,13 +12,14 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
 func draftUpdates(t *testing.T, repo *Repo, userID string) []UserUpdate {
 	t.Helper()
-	all, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), userID, 0, 100)
+	all, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 100)
 	require.NoError(t, err)
 	var out []UserUpdate
 	for _, u := range all {
@@ -202,7 +203,7 @@ func testDrafts(t *testing.T, repo *Repo) workflowdrafts.Service {
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      repo,
 		Locks:   repo,
-		Updates: repo,
+		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 	require.NoError(t, err)

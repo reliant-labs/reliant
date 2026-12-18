@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -118,7 +119,7 @@ func TestCompactThreadUpdate_CarriesPersistedThreadMetadata(t *testing.T) {
 
 	NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(repo), Store: tools.WithChats(repo), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), DriverResolver: nil}).emitThreadUpdate(ctx, chatID, threadID, "active", "Compact")
 
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 	require.Len(t, updates, 1)
 

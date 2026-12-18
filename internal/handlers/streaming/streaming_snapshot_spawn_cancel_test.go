@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
@@ -103,7 +104,7 @@ func TestChatSnapshot_ThreadUpdateCarriesSpawnedByToolCallID(t *testing.T) {
 		"thread_title": spawnTitle,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(lifecycle)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(lifecycle)))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, chatID)
 	require.NoError(t, err)
@@ -193,7 +194,7 @@ func TestChatSnapshot_ResumedSpawnUsesNewestToolCallID(t *testing.T) {
 		"status":      "running",
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, firstWorkflowID, string(lifecycle)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, firstWorkflowID, string(lifecycle)))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, chatID)
 	require.NoError(t, err)
@@ -265,7 +266,7 @@ func TestChatSnapshot_ThreadUpdateKeepsStoredSpawnedByToolCallID(t *testing.T) {
 		"spawned_by_tool_call_id": statedToolCallID,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(stated)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, spawnWorkflowID, string(stated)))
 
 	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, chatID)
 	require.NoError(t, err)

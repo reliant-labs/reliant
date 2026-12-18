@@ -7,12 +7,15 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/stretchr/testify/require"
+
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/stretchr/testify/require"
 )
 
 func TestMessageWriteCommitRollbackAndIdempotency(t *testing.T) {
@@ -25,9 +28,9 @@ func TestMessageWriteCommitRollbackAndIdempotency(t *testing.T) {
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	var notifications int
-	repo.SetUpdateNotifiers(nil, func(string, int64, db.ChatUpdate) { notifications++ })
+	repo.SetUpdatePublisher(dbtest.Publisher{Chat: func(string, int64, db.ChatUpdate) { notifications++ }})
 	o := repo.ORM()
-	svc, err := messagewrite.New(messagewrite.Deps{Tx: repo, Order: store.NewMessageOrderCounterExtStore(o), Messages: store.NewMessageExtStore(o), Windows: store.NewContextWindowExtStore(o), Threads: store.NewThreadExtStore(o), Workflows: store.NewWorkflowExtStore(o), Blocks: store.NewMessageContentBlockExtStore(o), Attachments: store.NewAttachmentExtStore(o), Updates: repo})
+	svc, err := messagewrite.New(messagewrite.Deps{Tx: repo, Order: store.NewMessageOrderCounterExtStore(o), Messages: store.NewMessageExtStore(o), Windows: store.NewContextWindowExtStore(o), Threads: store.NewThreadExtStore(o), Workflows: store.NewWorkflowExtStore(o), Blocks: store.NewMessageContentBlockExtStore(o), Attachments: store.NewAttachmentExtStore(o), Updates: chatupdates.Over(repo)})
 	require.NoError(t, err)
 	role := int32(pb.MessageRole_MESSAGE_ROLE_USER)
 	rollback := errors.New("abort outer transaction")

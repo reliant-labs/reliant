@@ -8,6 +8,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
@@ -23,7 +24,7 @@ func TestQuestionServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()})}))
+	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)})}))
 	viewertest.RunService(t, f, svc, "reliant.v1.QuestionService", nil)
 }
 
@@ -51,7 +52,7 @@ func TestViewerQuestionsCarryNoResolvedPrompt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()})}))
+	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)})}))
 	list := func(ctx context.Context) map[string]*reliantv1.QuestionInfo {
 		resp, err := svc.ListAsyncQuestions(ctx, connect.NewRequest(&reliantv1.ListAsyncQuestionsRequest{ChatId: f.ChatID}))
 		if err != nil {

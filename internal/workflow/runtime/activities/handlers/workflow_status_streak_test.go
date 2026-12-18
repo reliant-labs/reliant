@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -133,7 +134,7 @@ func (f *streakFixture) report(chatID, status string, launchRun bool) (bool, str
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), chatID)
 	require.NoError(f.t, err)
 	reason := ""
-	updates, err := f.h.Repo().UpdateWriter().GetUserUpdatesSince(ctx, f.userID, 0, 200)
+	updates, err := chatupdates.Over(f.h.Repo()).GetUserUpdatesSince(ctx, f.userID, 0, 200)
 	require.NoError(f.t, err)
 	for _, u := range updates {
 		var data struct {

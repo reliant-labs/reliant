@@ -97840,9 +97840,7 @@
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.UserUpdates",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -99049,9 +99047,7 @@
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Publisher",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -99085,9 +99081,7 @@
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Updates",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -103072,9 +103066,7 @@
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.UserUpdates",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -141,7 +142,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		"status":      "completed",
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, f.spawnThreadID, string(threadUpdate)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, f.spawnThreadID, string(threadUpdate)))
 
 	return f
 }

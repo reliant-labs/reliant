@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/models/message"
@@ -231,7 +232,7 @@ func TestDrainAgentMessages_AnnouncesDrainedRowIDs(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 2, output.Count)
 
-	updates, err := h.Repo().UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	var announcements []db.AgentMessagesDrainedUpdate
@@ -274,7 +275,7 @@ func TestDrainAgentMessages_NoAnnouncementWithoutADrain(t *testing.T) {
 		DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.False(t, output.HasMessages)
 
-	updates, err := h.Repo().UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 	for _, u := range updates {
 		assert.NotEqual(t, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_AGENT_MESSAGES_DRAINED, u.UpdateType,

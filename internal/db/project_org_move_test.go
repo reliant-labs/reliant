@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -49,7 +50,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 func (f *moveFixture) commit(ctx context.Context, c core.ProjectOrgMoveCommit) (*core.ProjectOrgMoveResult, error) {
 	return store.CommitProjectOrgMove(ctx, f.repo.ORM(), c, func(ctx context.Context, res *core.ProjectOrgMoveResult) error {
 		projectID := res.Move.ProjectID
-		return f.repo.UpdateWriter().EmitUserRefetch(ctx, res.Move.OwnerUserID, RefetchProjectOrgMoved, RefetchOpts{ProjectID: &projectID})
+		return chatupdates.Over(f.repo).EmitUserRefetch(ctx, res.Move.OwnerUserID, RefetchProjectOrgMoved, RefetchOpts{ProjectID: &projectID})
 	})
 }
 
@@ -203,7 +204,7 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	draft := newDraftForTest(moveOwner)
 	require.NoError(t, testDrafts(t, f.repo).CreateWorkflowDraft(ctx, draft))
 	f.exec(`UPDATE workflow_drafts SET org_id = $1 WHERE id = $2`, moveSrc, draft.ID)
-	require.NoError(t, f.repo.CreateUserUpdate(ctx, &UserUpdate{
+	require.NoError(t, chatupdates.Over(f.repo).CreateUserUpdate(ctx, &UserUpdate{
 		UserID: moveOwner, ProjectID: strp("p-move"), UpdateType: UserUpdateProjectSettingsChanged,
 		EntityType: EntityTypeProject, EntityID: "p-move", Data: []byte(`{}`),
 	}))

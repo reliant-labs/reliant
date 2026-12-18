@@ -1,15 +1,19 @@
 // Copyright (c) 2025 Reliant Labs
 
-// Package chatupdates is the one writer of the chat_updates and user_updates
-// logs and of the hub publication that follows each write (facade plan: side
-// effects and emission). A refetch or typed update is appended in a transaction
-// of its own, or in the caller's when ctx carries one, and published to the
-// hubs with orm.AfterCommit: a client is told only after the row it should read
-// has committed, and an attempt that rolls back publishes nothing.
+// Package chatupdates is the one writer and reader of the chat_updates and
+// user_updates logs and of the hub publication that follows each write (facade
+// plan: side effects and emission). An update is appended in a transaction of
+// its own, or in the caller's when ctx carries one, and published to the hubs
+// with orm.AfterCommit: a client is told only after the row it should read has
+// committed, and an attempt that rolls back publishes nothing. The publisher is
+// the server's hubs (Deps.Publisher); a service built over a *db.Repo (Over)
+// publishes through the repository's, which the server sets to the same hubs
+// (db.Repo.SetUpdatePublisher).
 //
 // internal/architecture/chat_updates_writers_test.go still holds the single
 // writer line for the chat_updates table itself: the append lives in
-// internal/store, and this package is its only caller outside the facade.
+// internal/store, and this package is its only caller besides the message
+// writer's SaveMessageAtomic.
 //
 //forge:provided
 package chatupdates
@@ -25,9 +29,40 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// Service writes refetch signals to the chat and user streams, and reads
-// those streams back.
+// Service writes the chat and user streams, publishing each update once it
+// commits, and reads those streams back.
 type Service interface {
+	// CreateChatUpdate appends one update to chatID's stream, in ctx's
+	// transaction or one of its own, and publishes it after the commit.
+	//
+	// A transaction of its own runs at READ COMMITTED: every update for a
+	// chat is allocated from ONE counter row, and every thread, tool call and
+	// sub-agent of the chat writes through it. Under SERIALIZABLE each commit
+	// on that row aborts every writer waiting behind it with SQLSTATE 40001;
+	// prod's reliant-pg logged thousands a day from this statement. At READ
+	// COMMITTED a waiter takes the next number in its one transaction, the
+	// row lock still keeps sequence order equal to commit order, and the
+	// insert reads nothing but the value the upsert returned. A call that
+	// joins an outer transaction inherits its isolation.
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
+
+	// CreateUserUpdate appends update to its user's stream, in ctx's
+	// transaction or one of its own (READ COMMITTED, for the reason
+	// CreateChatUpdate gives: one counter row per user, which every chat of
+	// a multi-spawn run contends on), and publishes it after the commit. It
+	// sets update.SequenceNumber, and update.ID unless the caller chose one.
+	// An update refused because its chat row is gone (a delete racing the
+	// write) fails with the driver's foreign-key error, which
+	// orm.ConstraintName reads, and is not logged as a transaction failure:
+	// the caller decides.
+	CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error
+
+	// EmitNodeExecutionEvent appends a workflow node's execution state to its
+	// chat's stream (a NODE_EXECUTION update keyed "<workflow>:<node>"), when
+	// the node starts, makes progress or ends: eventType is "started",
+	// "progress", "completed" or "failed".
+	EmitNodeExecutionEvent(ctx context.Context, eventType string, state *core.NodeExecutionState) error
+
 	// EmitChatRefetch tells clients watching chatID to re-read data of the
 	// given type (chat_updates, per-chat stream).
 	EmitChatRefetch(ctx context.Context, chatID string, refetchType core.RefetchType) error

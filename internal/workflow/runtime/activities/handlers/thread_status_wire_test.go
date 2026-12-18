@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -202,7 +203,7 @@ func latestThreadUpdateStatus(t *testing.T, h *IdempotencyTestHelper, chatID, th
 func latestThreadUpdateField(t *testing.T, h *IdempotencyTestHelper, chatID, threadID, field string) string {
 	t.Helper()
 
-	updates, err := h.Repo().UpdateWriter().GetUpdatesSince(context.Background(), chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(context.Background(), chatID, 0, 100)
 	require.NoError(t, err)
 
 	value := ""
