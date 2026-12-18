@@ -98,7 +98,7 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, chatID, runID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chat := &db.Chat{ID: chatID, Title: "run", ProjectID: projectID, UserID: owner, OrgID: &org, CreatedAt: now, UpdatedAt: now}
 	if endUser != "" {
 		chat.EndUserID = &endUser

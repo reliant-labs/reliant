@@ -1235,11 +1235,12 @@ implementation. It settles §11, changes manifests only, and does not block the 
 - binary content as attachments;
 - more Google products via `use: google`;
 - more `mcp_oauth` vendors;
-- migrating gmail, sheets and calendar;
+- migrating gmail, sheets and calendar (since shipped: §9.1, §9.2);
 - user-added remote MCP;
 - a Google Picker.
 
-Gmail and "binary content as attachments" since shipped; see §9.1.
+Gmail and "binary content as attachments" since shipped; see §9.1. Sheets and Calendar followed; see
+§9.2. More Google products via `use: google` since shipped too; see §9.3.
 
 ### 9.1 Gmail on Google's Gmail MCP server, and attachments by reference
 
@@ -1303,6 +1304,57 @@ That id can then go to read_attachment, save_attachment, or the send tools above
 (never replacing a file), as generate_image's `save_to` does. The action does not mutate, but
 `tool.file_write_params: [save_to]` makes a call that sets it ask for approval, since it writes the
 user's disk.
+
+### 9.2 Sheets and Calendar on Google's MCP servers
+
+Google Sheets and Google Calendar moved the way Gmail did (§9.1), with no new manifest feature.
+
+- Each manifest gained an `mcp:` block (`sheetsmcp.googleapis.com/mcp/v1`,
+  `calendarmcp.googleapis.com/mcp/v1`, `elicitation: form`, every snapshot tool) on its existing
+  oauth2 connection, and the MCP host joined `allowed_hosts`. `use: google` was rejected for the
+  same reason as Gmail's: it would orphan every saved connection.
+- No scope was added, and no tool is excluded. Google's MCP reference lists, per tool, the scopes
+  any one of which authorises it: `spreadsheets` covers all nine Sheets tools, and
+  `calendar.events` plus `calendar.calendarlist.readonly` cover all nine Calendar tools,
+  `suggest_time` included (the REST `freeBusy.query` does not accept `calendar.events`). Not yet
+  checked against an authenticated account.
+- Every REST action stays for workflow nodes. Their tools are deprecated where an MCP tool
+  covers them, each naming its replacement: all six Calendar tools, and seven of the eight Sheets
+  tools (`sheet.add` points at `update_spreadsheet`'s `addSheet`). `spreadsheet.create` stays
+  undeprecated: no MCP tool creates a spreadsheet.
+- `update_spreadsheet`'s ~20,700-character vendor description is curated under the 4,096 cap, the
+  way `update_doc`'s is.
+- The Calendar MCP write tools default `notificationLevel` to `ALL`, where the REST actions'
+  `send_updates` defaults to `none`; the docs say so.
+- The owner enables the "Google Sheets MCP API" and "Google Calendar MCP API" in the GCP project
+  of the shared Google OAuth client. Until then only the agent tools fail.
+
+### 9.3 More Google products through `use: google`
+
+Three more products connect through the shared `google` grant exactly as Drive and Docs do: a
+manifest with `connection.use: {integration: google, scopes: [...]}`, an `mcp:` block with
+`elicitation: form` and `include: ["*"]`, and a checked-in snapshot. No new machinery, client ids
+or KCL: the shared client already backs them.
+
+| id | Server | Scopes requested | Tools |
+|---|---|---|---|
+| `google_slides` | slidesmcp | `presentations` | all 4; `update_presentation`'s ~29k-char description curated like `update_doc` |
+| `google_tasks` | tasksmcp | `tasks` | all 12 |
+| `google_chat` | chatmcp | `chat.spaces.readonly`, `chat.spaces.create`, `chat.messages.readonly`, `chat.messages.create`, `chat.messages.reactions.create`, `chat.memberships`, `chat.users.readstate`, `chat.users.spacesettings` | all 14 |
+
+- **Chat** takes the least scope set that covers every tool, never `chat.spaces` or `chat.messages`
+  (edit and delete). The one input that would need `chat.spaces`, `create_conversation`'s
+  `historyOn`, is ruled out by a curated description. Google documents that Chat's write tools
+  need a Chat app configured in the client's GCP project; reads do not.
+- **Workspace search** (`workspacemcp`, `search_corpus`) is not an integration yet: Google offers
+  it as a Workspace Developer Preview, which fails unless the client's GCP project is enrolled in
+  the Developer Preview Program.
+- Keep (`keepmcp`) and Meet (`meetmcp`) list no tools, and Forms, People and Contacts have no MCP
+  server, so none of them is an integration yet.
+
+Unverified (§11):
+- whether Slides needs a drive scope beside `presentations` (as item 8 for Docs);
+- which Chat tools fail without a configured Chat app.
 
 ## 10. Recovery (roll forward)
 

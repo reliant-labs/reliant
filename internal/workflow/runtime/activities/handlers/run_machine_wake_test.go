@@ -67,7 +67,7 @@ func TestRunMachineWake_AStaleSessionPinWakesTheWorkspaceOwner(t *testing.T) {
 	t.Cleanup(func() { base.Close() })
 	now := time.Now()
 	projectID, chatID, worktreeID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, base.CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(base).CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
 		CreatedAt: now, UpdatedAt: now}))
 	owner, pin := "owner-b", "pin-a"
 	require.NoError(t, rowreads.Of(base).CreateWorktree(ctx, &core.Worktree{ID: worktreeID, Name: "f", Path: "/tmp/wt/f",

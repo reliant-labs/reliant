@@ -42,7 +42,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Test Project",
@@ -205,7 +205,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-same-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Same Chat Project",
@@ -311,7 +311,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-daemon-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Daemon Project",
@@ -405,7 +405,7 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-inherit-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Inherit Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -473,7 +473,7 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	now := time.Now().UTC()
 
 	projectID := "test-project-branch-multithread-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Multi-Thread Project",

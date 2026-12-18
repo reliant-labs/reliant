@@ -18,7 +18,7 @@ func selectionTestChat(t *testing.T, repo *Repo, id string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: "p-" + id, UserID: "u1", Name: "P", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	wf := "builtin://agent"

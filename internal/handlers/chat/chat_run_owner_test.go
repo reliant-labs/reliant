@@ -33,7 +33,7 @@ func newRunOwnerProject(t *testing.T, ctx context.Context, repo *db.Repo) string
 	t.Helper()
 	now := time.Now().UTC()
 	projectID := "test-project-run-owner-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Run Owner Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

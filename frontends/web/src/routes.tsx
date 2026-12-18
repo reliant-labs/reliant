@@ -98,7 +98,7 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 //     homeTarget; the desktop home's rule is the same on both brands);
 //   - page_visited carries `brand_journey` and `brand_entry` (PageVisitTracker;
 //     the service is `reliant-web` for both brands), and the brand mark is
-//     ForgeBrand (the nav, AuthLayout).
+//     Reliant Cloud's (ForgeShell/ReliantCloudBrand: the nav, AuthLayout).
 //
 // Brand is fixed for the page load, so it is read once, here.
 const forgeBrand = isForgeShell()

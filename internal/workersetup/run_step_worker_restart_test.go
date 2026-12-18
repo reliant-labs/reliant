@@ -200,9 +200,9 @@ func newRestartRig(t *testing.T) *restartRig {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC) // row timestamps only; nothing reads them
 	projectID := uuid.NewString()
-	require.NoError(t, rig.repo.CreateProject(ctx, &db.Project{ID: projectID, Name: "restart-rig", Path: rig.checkout,
+	require.NoError(t, rowreads.Of(rig.repo).CreateProject(ctx, &db.Project{ID: projectID, Name: "restart-rig", Path: rig.checkout,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, rig.repo.UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
+	require.NoError(t, rowreads.Of(rig.repo).UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
 	rig.chatID = uuid.NewString()
 	require.NoError(t, rowreads.Of(rig.repo).CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now}))

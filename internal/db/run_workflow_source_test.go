@@ -43,7 +43,7 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

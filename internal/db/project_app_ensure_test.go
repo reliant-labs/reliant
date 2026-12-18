@@ -58,7 +58,7 @@ func TestEnsureProjectForApp_CreatesOnceThenReuses(t *testing.T) {
 	require.NotNil(t, p.RemoteURL)
 	assert.Equal(t, "https://github.com/acme/shop", *p.RemoteURL)
 	assert.False(t, p.CreatedAt.IsZero())
-	daemons, err := r.ListProjectDaemonsForProject(ctx, p.ID)
+	daemons, err := store.ListProjectDaemonsForProject(ctx, r.ORM(), p.ID)
 	require.NoError(t, err)
 	assert.Empty(t, daemons)
 	assert.Equal(t, []string{"apps/web=shop"}, forgeApps(t, r, p.ID))
@@ -106,7 +106,7 @@ func TestEnsureProjectForApp_RetriesOutsideProjectNameRace(t *testing.T) {
 	hook := &projectInsertRaceHook{before: func() {
 		// Background has no ensure transaction: this writer commits before
 		// the pending insert and does not take the ensure advisory locks.
-		require.NoError(t, r.CreateProject(context.Background(), &Project{
+		require.NoError(t, store.InsertProject(context.Background(), r.ORM(), &Project{
 			ID: "outside", Name: "shop", Path: "/home/workspace/projects/shop",
 			UserID: "u1", OrgID: &org, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -161,7 +161,7 @@ func TestEnsureProjectForApp_ReusesAnotherUsersProjectInTheOrg(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx := context.Background()
 	org, remote, now := "org-a", "git@github.com:acme/shop.git", time.Now().UTC()
-	require.NoError(t, r.CreateProject(ctx, &Project{ID: "theirs", Name: "Shop", Path: "/src/shop", UserID: "u2",
+	require.NoError(t, store.InsertProject(ctx, r.ORM(), &Project{ID: "theirs", Name: "Shop", Path: "/src/shop", UserID: "u2",
 		OrgID: &org, RemoteURL: &remote, IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	res, err := store.EnsureProjectForApp(ctx, r.ORM(), ensureInput(org, "u1"))
@@ -180,7 +180,7 @@ func TestEnsureProjectForApp_NeverMatchesAnotherOrg(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx := context.Background()
 	other, remote, now := "org-b", "https://github.com/acme/shop", time.Now().UTC()
-	require.NoError(t, r.CreateProject(ctx, &Project{ID: "elsewhere", Name: "shop", Path: "/home/workspace/projects/shop", UserID: "u1",
+	require.NoError(t, store.InsertProject(ctx, r.ORM(), &Project{ID: "elsewhere", Name: "shop", Path: "/home/workspace/projects/shop", UserID: "u1",
 		OrgID: &other, RemoteURL: &remote, IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	res, err := store.EnsureProjectForApp(ctx, r.ORM(), ensureInput("org-a", "u1"))
@@ -203,7 +203,7 @@ func TestEnsureProjectForApp_MatchesAnySpellingOfTheRemote(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx := context.Background()
 	org, remote, now := "org-a", "https://deploy:tok@GitHub.com:443/acme/shop.git/", time.Now().UTC()
-	require.NoError(t, r.CreateProject(ctx, &Project{ID: "spelled", Name: "Shop", Path: "/src/shop", UserID: "u2",
+	require.NoError(t, store.InsertProject(ctx, r.ORM(), &Project{ID: "spelled", Name: "Shop", Path: "/src/shop", UserID: "u2",
 		OrgID: &org, RemoteURL: &remote, IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	res, err := store.EnsureProjectForApp(ctx, r.ORM(), ensureInput(org, "u1"))

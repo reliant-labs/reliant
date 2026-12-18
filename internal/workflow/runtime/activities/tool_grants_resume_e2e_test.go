@@ -189,7 +189,7 @@ func seedGrantsChat(t *testing.T, repo *db.Repo) string {
 	chatID := "chat-" + uuid.NewString()
 	userID := "user-" + uuid.NewString()
 	project := &db.Project{ID: "project-" + uuid.NewString(), UserID: userID, Name: "Grants", Path: "/tmp/grants"}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: userID}))
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(t, err)

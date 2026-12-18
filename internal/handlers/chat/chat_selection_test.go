@@ -375,7 +375,7 @@ func branchTestContext(t *testing.T, repo *db.Repo) (context.Context, string) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	projectID := "test-project-selection-branch-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Selection Branch", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

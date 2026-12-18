@@ -32,7 +32,7 @@ func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 	now := time.Now().UTC()
 	user, org := "owner-"+uuid.NewString(), "org-"+uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir(), OrgID: &org,
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir(), OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * 1-5"}, Timezone: "UTC", Overlap: core.ScheduleOverlapSkip})

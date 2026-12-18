@@ -42,7 +42,7 @@ func (f *moveFixture) withOrgs() *moveFixture {
 func (f *moveFixture) orgProject(name string, orgID *string) (projectID, mainWorktreeID string) {
 	f.t.Helper()
 	projectID = "move-" + uuid.NewString()
-	require.NoError(f.t, f.repo.CreateProject(f.ctx, &db.Project{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(f.ctx, &db.Project{
 		ID: projectID, UserID: moveUser, OrgID: orgID, Name: name, Path: "/created/" + name,
 		IsGitRepo: true, CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
 	}))
@@ -147,7 +147,7 @@ func TestMoveChatToProject_StampBetweenReadAndWriteWins(t *testing.T) {
 
 	// A backfill stamps the other chat (through its project) with acme
 	// between the decision and the write.
-	require.NoError(t, f.repo.AssignUnassignedOrg(f.ctx, moveUser, acme))
+	require.NoError(t, rowreads.Of(f.repo).AssignUnassignedOrg(f.ctx, moveUser, acme))
 	require.Equal(t, &acme, f.row(chatID).OrgID)
 
 	moved, err = rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, decided(chatID))

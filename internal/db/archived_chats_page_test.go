@@ -25,7 +25,7 @@ func TestListArchivedChatsPages(t *testing.T) {
 	ctx := context.Background()
 	base := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC) // fixture data, not a clock
 
-	require.NoError(t, repo.CreateProject(ctx, &Project{
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 		ID: "p", Name: "p", Path: "/tmp/p", UserID: "owner",
 		CreatedAt: base, UpdatedAt: base, LastActive: base,
 	}))
@@ -94,7 +94,7 @@ func TestListArchivedChatsPagesStayOwnerScoped(t *testing.T) {
 
 	users := []string{"alice", "bob"}
 	for _, u := range users {
-		require.NoError(t, repo.CreateProject(ctx, &Project{
+		require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 			ID: "p-" + u, Name: u, Path: "/tmp/" + u, UserID: u,
 			CreatedAt: base, UpdatedAt: base, LastActive: base,
 		}))

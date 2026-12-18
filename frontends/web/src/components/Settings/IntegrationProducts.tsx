@@ -3,7 +3,7 @@
 /**
  * Settings → Integrations: the products that use another integration's
  * connection, under that connection ("Uses your Google connection": Google
- * Drive, Google Docs). A product has no connection of its own, so its row
+ * Drive, Docs, Slides, Tasks, Chat). A product has no connection of its own, so its row
  * says where it stands against the caller's Google connection
  * (lib/integrationProducts.ts) and offers the one fix that state needs:
  *

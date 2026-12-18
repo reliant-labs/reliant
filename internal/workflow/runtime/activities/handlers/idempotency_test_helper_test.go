@@ -205,7 +205,7 @@ func (h *IdempotencyTestHelper) CreateTestProjectWithPath(ctx context.Context, p
 		Name:   "Test Project",
 		Path:   projectPath,
 	}
-	err := h.repo.CreateProject(ctx, project)
+	err := rowreads.Of(h.repo).CreateProject(ctx, project)
 	require.NoError(h.t, err)
 	installTestCheckout(h.t, h.repo, projectID, userID, projectPath)
 	return project

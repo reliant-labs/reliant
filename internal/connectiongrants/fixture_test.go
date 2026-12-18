@@ -172,7 +172,7 @@ func (f *fixture) run(user string) (chatID, runID string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: "/tmp/" + projectID,
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: "/tmp/" + projectID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID, runID = uuid.NewString(), uuid.NewString()
 	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "chat", ProjectID: projectID, UserID: user, CreatedAt: now, UpdatedAt: now}))
@@ -189,6 +189,6 @@ func (f *fixture) project(owner, org string) string {
 	if org != "" {
 		pr.OrgID = &org
 	}
-	require.NoError(f.t, f.repo.CreateProject(context.Background(), pr))
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(context.Background(), pr))
 	return pr.ID
 }

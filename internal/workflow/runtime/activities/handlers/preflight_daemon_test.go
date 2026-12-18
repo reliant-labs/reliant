@@ -35,7 +35,7 @@ func TestPreflightDaemonCheck_NonRemoteExecutor(t *testing.T) {
 	defer repo.Close()
 
 	projectID := "test-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",

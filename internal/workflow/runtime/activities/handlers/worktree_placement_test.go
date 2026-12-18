@@ -116,7 +116,7 @@ func newUnregisteredActivityPlacementFixture(t *testing.T) *activityPlacementFix
 	}
 	now := time.Now().UTC()
 	ctx := context.Background()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{
 		ID: f.projectID, Name: "P", Path: "/home/u/projects/p", UserID: f.userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -137,7 +137,7 @@ func (f *activityPlacementFixture) installOn(t *testing.T, daemonID, path string
 	if d, err := store.GetDaemon(ctx, f.repo.ORM(), daemonID); err != nil || d == nil {
 		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	}
-	require.NoError(t, f.repo.UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
 }
 
 func (f *activityPlacementFixture) worktree(t *testing.T, name, ownerDaemonID string) string {

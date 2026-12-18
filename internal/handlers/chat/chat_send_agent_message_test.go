@@ -46,7 +46,7 @@ func setupSendAgentMessageFixture(t *testing.T, repo *db.Repo, userID string) (c
 	now := time.Now().UTC()
 
 	projectID := "test-project-sam-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "SendAgentMessage Test",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

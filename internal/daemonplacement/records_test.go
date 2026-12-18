@@ -37,7 +37,7 @@ func TestRecordsWorkspaceDaemonChatOwnership(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	for _, userID := range []string{"owner", "other"} {
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID: "project-" + userID, UserID: userID, Name: userID,
 			Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

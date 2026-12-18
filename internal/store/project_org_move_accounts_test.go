@@ -43,7 +43,7 @@ func (f *credFixture) mvProject(id string) {
 	f.t.Helper()
 	now := credT0
 	org := mvSrc
-	require.NoError(f.t, f.env.Repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(f.t, store.InsertProject(context.Background(), f.env.Repo.ORM(), &db.Project{
 		ID: id, Name: id, Path: "/tmp/" + id, UserID: mvOwner, OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

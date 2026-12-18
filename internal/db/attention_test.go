@@ -232,7 +232,7 @@ func TestAttentionScopeIdentityAndNanosecondFence(t *testing.T) {
 	ctx := context.Background()
 	at := time.Now().UTC()
 	for _, scope := range []struct{ project, user string }{{"project-a", "test-user"}, {"project-b", "test-user"}, {"project-c", "other-user"}} {
-		require.NoError(t, r.CreateProject(ctx, &Project{ID: scope.project, UserID: scope.user, Name: scope.project, Path: "/tmp/" + scope.project, CreatedAt: at, UpdatedAt: at, LastActive: at}))
+		require.NoError(t, store.InsertProject(ctx, r.ORM(), &Project{ID: scope.project, UserID: scope.user, Name: scope.project, Path: "/tmp/" + scope.project, CreatedAt: at, UpdatedAt: at, LastActive: at}))
 		chat := "chat-" + scope.project
 		require.NoError(t, store.InsertChat(ctx, r.ORM(), &Chat{ID: chat, UserID: scope.user, ProjectID: scope.project, Title: chat, State: 2, CreatedAt: at, UpdatedAt: at, LastActive: at}))
 		_, err := store.InsertTriggerEventIfAbsent(ctx, r.ORM(), &core.TriggerEvent{ID: "event-" + chat, ChatID: &chat, UserID: scope.user, Kind: core.TriggerEventKindSchedule, DedupeKey: chat, OccurredAt: at, CreatedAt: at, Outcome: core.TriggerEventLaunched})

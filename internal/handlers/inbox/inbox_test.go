@@ -56,7 +56,7 @@ func (f *inboxFixture) otherUser(t *testing.T) (context.Context, string, string)
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()
 	projectID := "p-" + userID
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "other", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -649,7 +649,7 @@ func TestListInbox_ExcludesItemsWhoseProjectWasDeleted(t *testing.T) {
 	f := newInboxFixture(t)
 	now := time.Now().UTC().Add(-time.Minute)
 	gone := "p-gone-" + f.userID
-	require.NoError(t, f.repo.CreateProject(f.ctx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, &db.Project{
 		ID: gone, UserID: f.userID, Name: "gone", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -675,7 +675,7 @@ func TestListInbox_ExcludesItemsWhoseProjectWasDeleted(t *testing.T) {
 	f.question(t, "q-live", "c-live", now)
 	require.Len(t, f.list(t, nil).Items, 4)
 
-	require.NoError(t, f.repo.DeleteProject(f.ctx, gone, f.userID))
+	require.NoError(t, rowreads.Of(f.repo).DeleteProject(f.ctx, gone, f.userID))
 	resp := f.list(t, nil)
 	require.Len(t, resp.Items, 1)
 	assert.Equal(t, "c-live", resp.Items[0].ChatId)
@@ -706,7 +706,7 @@ func TestListInbox_ProjectScopeAndOtherProjectsCount(t *testing.T) {
 	f := newInboxFixture(t)
 	now := time.Now().UTC().Add(-time.Minute)
 	second := "p-second-" + f.userID
-	require.NoError(t, f.repo.CreateProject(f.ctx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, &db.Project{
 		ID: second, UserID: f.userID, Name: "second", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

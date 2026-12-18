@@ -50,9 +50,9 @@ func (f *multiProjectChat) attach(t *testing.T, name, machine, dir string) *db.P
 	t.Helper()
 	ctx := context.Background()
 	p := &db.Project{ID: uuid.NewString(), UserID: f.user, Name: name, Path: "/creator/" + name}
-	require.NoError(t, f.h.Repo().CreateProject(ctx, p))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateProject(ctx, p))
 	if dir != "" {
-		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, p.ID, machine, dir, nil))
+		require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(ctx, p.ID, machine, dir, nil))
 	}
 	require.NoError(t, store.AttachChatProject(ctx, f.h.Repo().ORM(), &core.ChatProject{ChatID: f.chat, ProjectID: p.ID, DaemonID: &machine, CreatedAt: time.Now()}))
 	return p

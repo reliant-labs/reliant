@@ -27,7 +27,7 @@ func TestProviderSwitchClearsOnlyIncompatibleThreadAccountPins(t *testing.T) {
 	ctx := context.Background()
 	user, chatID := uuid.NewString(), uuid.NewString()
 	projectID := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "switch", Path: t.TempDir()}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "switch", Path: t.TempDir()}))
 	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))
 	thread := uuid.NewString()
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID})

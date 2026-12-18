@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
@@ -171,7 +172,7 @@ func (e *pollCredEnv) githubTrigger(t *testing.T, userID string, connID string) 
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "proj-" + uuid.NewString()
-	require.NoError(t, e.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	cfg, err := json.Marshal(core.IntegrationConfig{Integration: "github", Events: []string{"issues.opened"}})
 	require.NoError(t, err)
 	trigger := &core.Trigger{

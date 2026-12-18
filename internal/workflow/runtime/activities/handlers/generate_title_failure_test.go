@@ -67,7 +67,7 @@ func seedTitleChat(t *testing.T, repo *db.Repo) string {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

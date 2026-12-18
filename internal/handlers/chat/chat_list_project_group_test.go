@@ -62,7 +62,7 @@ func TestListChats_ProjectGroup(t *testing.T) {
 	plain := newChat("test-user", p1, nil)
 	newChat("test-user", p3, &otherGroup)
 	othersProject := "others-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: othersProject, UserID: "other-user", Name: "theirs", Path: "/p/" + othersProject,
 		CreatedAt: base, UpdatedAt: base, LastActive: base,
 	}))

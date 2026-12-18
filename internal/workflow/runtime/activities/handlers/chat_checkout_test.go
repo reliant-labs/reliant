@@ -51,7 +51,7 @@ func (f *chatCheckoutFixture) machine(t *testing.T, id, checkout string) {
 	ctx := context.Background()
 	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
 	if checkout != "" {
-		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, checkout, nil))
+		require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(ctx, f.project, id, checkout, nil))
 	}
 }
 
@@ -203,7 +203,7 @@ func TestExecuteTools_NoCheckoutOnTheChatsMachineRefusesWithTheWayOutThenRecover
 	assert.NotContains(t, result.GetContent(), f.creationDir, "the creating machine's path is never offered as this machine's")
 
 	cloned := t.TempDir()
-	require.NoError(t, f.h.Repo().UpsertProjectDaemon(context.Background(), f.project, "bare-box", cloned, nil))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(context.Background(), f.project, "bare-box", cloned, nil))
 	result = f.run(t, executor)
 	require.False(t, result.GetIsError(), result.GetContent())
 	require.Len(t, executor.requests, 1)

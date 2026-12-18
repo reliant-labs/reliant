@@ -102,7 +102,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "test-project-interrupt-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Interrupt Test",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

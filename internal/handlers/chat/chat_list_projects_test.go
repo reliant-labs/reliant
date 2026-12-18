@@ -62,7 +62,7 @@ func TestListChats_SeveralProjects(t *testing.T) {
 
 	// Another user's project and chat: naming it lists nothing of theirs.
 	othersProject := "others-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: othersProject, UserID: "other-user", Name: "theirs", Path: "/p/" + othersProject,
 		CreatedAt: base, UpdatedAt: base, LastActive: base,
 	}))
