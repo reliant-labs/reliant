@@ -278,7 +278,7 @@ describe("the forge journey", () => {
         ["fg-data", "/forge/p/sample_shop/data"],
         ["fg-tests", "/forge/p/sample_shop/tests"],
         ["fg-security", "/forge/p/sample_shop/security/vulnerabilities"],
-        ["fg-configure", "/forge/p/sample_shop/secrets"],
+        ["fg-configure", "/forge/p/sample_shop/domains"],
       ] as const) {
         expect(step(id).route?.path, id).toBe(path);
         expect((step(id).route?.open as RouteTarget).to, id).toBe(path);
@@ -296,7 +296,7 @@ describe("the forge journey", () => {
         ["fg-deployments", "/forge/p/shop/releases"],
         ["fg-analytics", "/forge/p/shop/analytics"],
         ["fg-tests", "/forge/p/shop/tests"],
-        ["fg-configure", "/forge/p/shop/secrets"],
+        ["fg-configure", "/forge/p/shop/domains"],
       ] as const) {
         expect(step(id).route?.path, id).toBe(path);
       }
@@ -307,7 +307,7 @@ describe("the forge journey", () => {
 
     it("spotlights the shell nav's own anchors: the main nav, then each section's group", () => {
       expect(step("fg-nav").target).toBe("[data-tour='forge-console-nav']");
-      expect(step("fg-deployments").target).toBe("[data-tour='nav-deployments']");
+      expect(step("fg-deployments").target).toBe("[data-tour='nav-services']");
       expect(step("fg-tests").target).toBe("[data-tour='nav-tests']");
       expect(step("fg-security").target).toBe("[data-tour='nav-security']");
       expect(step("fg-configure").target).toBe("[data-tour='nav-configure']");

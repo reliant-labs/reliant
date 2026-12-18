@@ -3969,7 +3969,7 @@ type spawnChildWorkflowConfig struct {
 	presetName      string // Preset name from spawn tool call
 	title           string // Optional human-readable title for the thread
 	worktree        string // Optional worktree name/id the child works in instead of the chat's
-	worktreeProject string // Optional: which of a group chat's projects worktree is in (spawn's `project`)
+	worktreeProject string // Optional: which of the chat's projects worktree is in (spawn's `project`)
 	// providers is the spawn call's own provider policy; nil when absent. It
 	// beats the preset's and what the child inherits.
 	providers *preset.ProviderRouting

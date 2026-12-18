@@ -186,7 +186,7 @@ func TestBranchChat_LiveSpawn_DoesNotRepairSourceThread(t *testing.T) {
 		"branching must not move a running spawn out of EXECUTING")
 
 	// And no extra tool-role message may have been appended to the source thread.
-	msgs, err := repo.ListMessages(ctx, f.chatID, db.MessageListOptions{Limit: 100})
+	msgs, err := rowreads.Of(repo).ListMessages(ctx, f.chatID, db.MessageListOptions{Limit: 100})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		require.NotEqual(t, reliantv1.MessageRole_MESSAGE_ROLE_TOOL, m.Role,

@@ -128,7 +128,7 @@ func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, 
 	p.resets++
 	p.mu.Unlock()
 	// As PauseService does: the reset run is running.
-	if err := p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Active()); err != nil {
+	if err := rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Active()); err != nil {
 		return "", err
 	}
 	return "run-reset", nil
@@ -248,7 +248,7 @@ func TestContinueQueued_WedgedRunsUnansweredMessageStartsOneRunAtTheCheckpoint(t
 
 	f := newContinueFixture(t, false)
 	now := time.Now().UTC()
-	_, err := f.repo.UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusFailed, &now)
+	_, err := rowreads.StatusesOf(f.repo).UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusFailed, &now)
 	require.NoError(t, err)
 	threadStatusAtStart := db.ThreadStatus(-1)
 	f.temporal.onStart = func() {
@@ -324,7 +324,7 @@ func TestContinueQueued_StoppedRunIsNotResumed(t *testing.T) {
 
 	f := newContinueFixture(t, true)
 	f.queueForMachine(t)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Cancelled()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Cancelled()))
 
 	started, err := f.svc.ContinueQueued(f.ctx, f.chatID)
 
@@ -342,7 +342,7 @@ func TestAbandonMachineWait_DropsTheQueueAndEndsTheWait(t *testing.T) {
 
 	f := newContinueFixture(t, true)
 	f.queueForMachine(t)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
 	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, f.chatID, true))
 	chat, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
@@ -362,7 +362,7 @@ func TestAbandonMachineWait_LeavesARunThatIsNotWaiting(t *testing.T) {
 	t.Parallel()
 
 	f := newContinueFixture(t, true)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
 	chat, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 

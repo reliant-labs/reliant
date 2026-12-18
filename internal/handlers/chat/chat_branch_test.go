@@ -588,9 +588,9 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 
 	// Sanity: confirm ordinal and seq genuinely diverge for both messages
 	// involved, so this test exercises the divergence it's designed to catch.
-	assistantMsg, err := repo.GetMessage(ctx, assistantMsgID)
+	assistantMsg, err := rowreads.Of(repo).GetMessage(ctx, assistantMsgID)
 	require.NoError(t, err)
-	toolResultMsg, err := repo.GetMessage(ctx, toolResultMsgID)
+	toolResultMsg, err := rowreads.Of(repo).GetMessage(ctx, toolResultMsgID)
 	require.NoError(t, err)
 	require.NotEqual(t, assistantMsg.Ordinal, assistantMsg.Seq, "test setup invalid: assistant message ordinal must differ from seq")
 	require.NotEqual(t, toolResultMsg.Ordinal, toolResultMsg.Seq, "test setup invalid: tool result ordinal must differ from seq")

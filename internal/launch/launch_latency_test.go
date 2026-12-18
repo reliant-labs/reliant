@@ -251,7 +251,7 @@ func TestLaunchHandsTheGreenfieldProbeToTheRun(t *testing.T) {
 	assert.True(t, input.GreenfieldProbe, "the run, not the launch, probes the first turn")
 
 	rootThread := result.Chat.ID
-	messages, err := repo.ListMessages(ctx, result.Chat.ID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, result.Chat.ID, db.MessageListOptions{Thread: &rootThread, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, messages, 1, "the launch seeds only what was asked for; the run adds any guidance")
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, messages[0].Role)

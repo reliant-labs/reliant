@@ -141,7 +141,7 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 	newCWID := fmt.Sprintf("%s:%s:%d", chatID, threadID, newSeq)
 
 	// Get max ordinal for summary message
-	msgs, err := e.repo.GetMessagesByContextWindow(e.ctx, currentCW.ID, nil)
+	msgs, err := rowreads.Of(e.repo).GetMessagesByContextWindow(e.ctx, currentCW.ID, nil)
 	require.NoError(e.t, err)
 	maxOrdinal := int64(0)
 	for _, m := range msgs {
@@ -177,7 +177,7 @@ func (e *testEnv) compact(chatID, threadID string) *db.ContextWindow {
 // 20260803010000_fork_points_reference_messages.sql's backfill.
 func (e *testEnv) forkMessageIDAtOrdinal(cwID string, forkAtOrdinal int64) *string {
 	e.t.Helper()
-	msgs, err := e.repo.GetMessagesByContextWindow(e.ctx, cwID, nil)
+	msgs, err := rowreads.Of(e.repo).GetMessagesByContextWindow(e.ctx, cwID, nil)
 	require.NoError(e.t, err)
 	for _, m := range msgs {
 		if m.Ordinal == forkAtOrdinal {

@@ -804,13 +804,16 @@ func (r *Repo) enrichMessageUpdate(ctx context.Context, update ChatUpdate) (json
 	}
 
 	// Fetch message details
-	msg, err := r.GetMessage(ctx, messageID)
+	msg, err := store.FindMessage(ctx, r.ORM(), messageID)
+	if err == nil && msg == nil {
+		err = fmt.Errorf("%w: %s", svcerr.NotFound("message"), messageID)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get message: %w", err)
 	}
 
 	// Fetch content blocks
-	blocks, err := r.ListContentBlocks(ctx, messageID)
+	blocks, err := store.ListContentBlocks(ctx, r.ORM(), messageID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get content blocks: %w", err)
 	}

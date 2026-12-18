@@ -526,6 +526,29 @@ func TestSchemaTypeChecker_ValidOperations(t *testing.T) {
 		workflow string
 	}{
 		{
+			// cel.bind expands to a comprehension whose result is its body, a
+			// string here: not the list a map or filter returns.
+			name: "string plus cel.bind of a string",
+			workflow: `
+name: test-valid-bind-concat
+entry: [step1]
+inputs:
+  config:
+    type: object
+    properties:
+      name:
+        type: string
+nodes:
+  - id: step1
+    type: call_llm
+    model:
+      tags: [flagship]
+outputs:
+  greeting: "{{ 'Hello ' + cel.bind(n, inputs.config.name, n + '!') + ' ' + string([1, 2].exists(x, x > 1)) }}"
+  listed: "{{ size([1, 2].map(x, x * 2)) + 1 }}"
+`,
+		},
+		{
 			name: "integer arithmetic",
 			workflow: `
 name: test-valid-int-arithmetic

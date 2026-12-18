@@ -12,8 +12,9 @@
 // repo rows and their forge apps ride here too, writes included (repos.go),
 // as do the trigger_events ledger's dedupe read and insert (trigger_events.go),
 // the settings and presets (settings.go, presets.go), the tool-call rows
-// (tool_calls.go), a thread's context windows (context_window_rows.go),
-// a run's step executions and the run list (runs.go),
+// (tool_calls.go), a thread's messages, their content blocks and its context
+// usage (messages.go, context_usage.go), a thread's context windows
+// (context_window_rows.go), a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
 // the question by id (questions.go), the worktree rows with the checkout
 // teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
@@ -75,8 +76,12 @@ type Reads struct {
 	// checkout_teardown.go), whose writes open their own transaction or join
 	// the one ctx carries.
 	conn orm.Context
-	// contextWindows and counters serve a thread's context windows and the
+	// messages and contentBlocks serve a thread's messages, their blocks and
+	// its context usage (messages.go, context_usage.go); contextWindows serves
+	// that usage too, and with counters a thread's context windows and the
 	// counter that numbers them (context_window_rows.go).
+	messages       store.MessageExtStore
+	contentBlocks  store.MessageContentBlockExtStore
 	contextWindows store.ContextWindowExtStore
 	counters       store.MessageOrderCounterExtStore
 	// stepExecutions and runLists serve a run's node attempts and the run
@@ -102,6 +107,7 @@ func New(db orm.Context) Reads {
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
 		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db), conn: db,
+		messages: store.NewMessageExtStore(db), contentBlocks: store.NewMessageContentBlockExtStore(db),
 		contextWindows: store.NewContextWindowExtStore(db), counters: store.NewMessageOrderCounterExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
@@ -201,6 +207,9 @@ type Repo struct {
 	// ChatWrites are the chat writes that announce themselves to clients
 	// (chat_writes.go).
 	ChatWrites
+	// Statuses are the status writes of a run's workflow and thread rows
+	// (statuses.go).
+	Statuses
 	catalogreads.Catalog
 }
 
@@ -231,5 +240,5 @@ func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), ChatWrites: ChatWritesOf(repo), Catalog: catalogreads.Over(repo.ORM())}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), ChatWrites: ChatWritesOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM())}
 }

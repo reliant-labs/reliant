@@ -94,6 +94,12 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"CreateStepExecution", "ListRunNodeExecutions", "GetStepExecutionsForChat", "GetBasicStepExecutionsForChat", "ListRuns",
 		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
 		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID",
+		"GetMessage", "ListMessages", "ListMessagesByIDs", "CountMessagesInChat", "CountMessagesInChatOutsideThread",
+		"CountMessagesByContextWindow", "CountMessagesByContextWindowUpToSeq", "CountMessagesInThread", "GetEffectiveMessageCount",
+		"ListRecentTranscriptMessagesInContextWindowBeforeSeq", "ListTranscriptSiblingMessagesInRange",
+		"GetLatestMessageInThread", "ThreadAwaitsReply", "GetLatestMessageWithTokensInThread", "GetMessagesByContextWindow",
+		"GetContentBlockByToolCallID", "ListContentBlocks", "ListContentBlocksForMessages", "ListContentBlocksByIDs",
+		"GetThreadTokenCount", "GetContextUsage",
 		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion",
 		"CreateChat", "UpdateChat", "DeleteChat", "RecordChatPersonTurn", "UpdateChatState", "MoveChatToProject", "PinChatDaemonIfUnset",
 		"SetChatAdopted", "SetChatDaemonBlocked", "SetChatQueuedForMachine", "QueueChatForMachine", "UpdateChatUnread"} {
