@@ -13,6 +13,68 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.62.0" description="December 18, 2026">
+### 18 new features, 6 fixes and 22 other changes
+
+Every pull request merged since v1.61.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **daemon: CPU tier parent cgroups: placement.tier and the daemon setting cpu_tiers** [#4708](https://github.com/reliant-labs/reliant/pull/4708)
+- **memory: memory store, scoped service and account purge (unwired)** [#4639](https://github.com/reliant-labs/reliant/pull/4639)
+- **integrations: Gmail MCP send tools take a file path as well as an attachment id** [#4674](https://github.com/reliant-labs/reliant/pull/4674)
+- **gtm: rebuild-outreach, event-calendar and investor-finder templates; event finder digest, calendar links and CFP to-dos in the Inbox** [#4606](https://github.com/reliant-labs/reliant/pull/4606)
+- **workflow: daily brief built-in workflow** [#4719](https://github.com/reliant-labs/reliant/pull/4719)
+- **memory: reliant.v1.MemoryService over the memory store (memory PR2)** [#4727](https://github.com/reliant-labs/reliant/pull/4727)
+- **skills: skill search ranks with forge's exported pkg/skills.Search; reliant's port and parity fixture removed** [#4676](https://github.com/reliant-labs/reliant/pull/4676)
+- **memory: recall, remember and revise_memory agent tools (memory PR3)** [#4721](https://github.com/reliant-labs/reliant/pull/4721)
+- **web: every app has a face, and the scope has one name (console U14)** [#4734](https://github.com/reliant-labs/reliant/pull/4734)
+- **web: order the console's environments by the declared release pipeline** [#4716](https://github.com/reliant-labs/reliant/pull/4716)
+- **web: the forge console's Tests › Runs shows a commit's lanes on a timeline, so a gate's wall time is visible lane by lane** [#4743](https://github.com/reliant-labs/reliant/pull/4743)
+- **gtm: Cogny ads integration, ad drafts with two hash-bound presses, and ads results in campaign attribution** [#4604](https://github.com/reliant-labs/reliant/pull/4604)
+- **triggers: rate-limit and deduplicate trigger firings per activation** [#4686](https://github.com/reliant-labs/reliant/pull/4686)
+- **web: filter the console Activity page (the audit log) by actor, action, object, channel and time** [#4772](https://github.com/reliant-labs/reliant/pull/4772)
+- **web: one "what's live where" matrix on Environments; Releases rows are one line with a DORA strip** [#4759](https://github.com/reliant-labs/reliant/pull/4759)
+- **gtm: every seed template is safe across runs, and drafting briefs carry what has worked** [#4765](https://github.com/reliant-labs/reliant/pull/4765)
+- **integrations: reliant_cloud read actions + delegated controlplane-user broker (brief B3)** [#4692](https://github.com/reliant-labs/reliant/pull/4692)
+- **memory: daily brief consolidation step, memory server actions, routine fields (stacked on #4639)** [#4682](https://github.com/reliant-labs/reliant/pull/4682)
+
+#### Changed
+
+- **enable rowserrcheck, sqlclosecheck, copyloopvar, wastedassign, durationcheck, nilnesserr and misspell, and fix what they find** [#4681](https://github.com/reliant-labs/reliant/pull/4681)
+- **db: RecordRunWorkflowSource, MarkRunShadowedChildren and GetRunWorkflowSource leave the facade; callers use the generated workflow store** [#4565](https://github.com/reliant-labs/reliant/pull/4565)
+- **pin: forge@629d4abedfa6 (newest full-green forge main)** [#4649](https://github.com/reliant-labs/reliant/pull/4649)
+- **db: the run-list, step-execution, node-observation, usable-workflow and project-preset methods leave the facade; callers use rowreads and the generated stores** [#4689](https://github.com/reliant-labs/reliant/pull/4689)
+- **gtm: skip the mixed-repository rebuild test on an engine without sysbox-runc** [#4728](https://github.com/reliant-labs/reliant/pull/4728)
+- **web: repair the visual suite: blended-Overview Add project, GTM TouchProject, a demo-tour flake, and the baselines main drifted from** [#4725](https://github.com/reliant-labs/reliant/pull/4725)
+- **quarantine flaky TestWaitForCredentialsNonInteractive_RespectsCancellation (cmd/reliant/cmd)** [#4732](https://github.com/reliant-labs/reliant/pull/4732)
+- **release-gate: every lint, build and install check runs after the first failure, so one gate round names every cause** [#4723](https://github.com/reliant-labs/reliant/pull/4723)
+- **quarantine flaky TestResolveDataDir_AllFourCommandsAgree (cmd/reliant/cmd)** [#4730](https://github.com/reliant-labs/reliant/pull/4730)
+- **gates: record the lint, static, build and vet lanes of the release and merge gates as forge test lanes** [#4634](https://github.com/reliant-labs/reliant/pull/4634)
+- **db: workflow row reads and activity-announcing workflow writes leave the facade; callers use rowreads.Workflows over internal/workflowwrite** [#4700](https://github.com/reliant-labs/reliant/pull/4700)
+- **release-gate: run build:web:verify uncoloured in test-release-gate-steps.sh** [#4746](https://github.com/reliant-labs/reliant/pull/4746)
+- **refactor(db): the machine-registry methods leave the facade; callers use rowreads over the generated daemon and attachment stores (#4678)** [#4699](https://github.com/reliant-labs/reliant/pull/4699)
+- **gates: the release and merge gates skip the tests ci/quarantine/ names, and say so** [#4741](https://github.com/reliant-labs/reliant/pull/4741)
+- **db: context-window methods leave the facade; callers use rowreads and the generated context-window store** [#4683](https://github.com/reliant-labs/reliant/pull/4683)
+- **quarantine flaky TestMergeGateRecordsEveryPhaseAsALane (tools/test-affected)** [#4764](https://github.com/reliant-labs/reliant/pull/4764)
+- **quarantine flaky TestTestCaptureScript (tools/test-affected)** [#4768](https://github.com/reliant-labs/reliant/pull/4768)
+- **handlers: count Cogny among the usable integrations in the resolver withholding test** [#4773](https://github.com/reliant-labs/reliant/pull/4773)
+- **deps: bump openai-go to v3.111.0** [#4774](https://github.com/reliant-labs/reliant/pull/4774)
+- **pkg: move packages only reliant imports to internal/, and say pkg/ is not a compat surface** [#4769](https://github.com/reliant-labs/reliant/pull/4769)
+- **db: the chat reads leave the facade; callers use the generated chat stores and rowreads** [#4736](https://github.com/reliant-labs/reliant/pull/4736)
+- **db: SaveMessageToThread*, CompareAndSwapWorkflowStatus, ClaimWorkflowStart, MarkWorkflowStartFailed and UpdateWorkflowName leave the facade; the launcher uses messagewrite and rowreads.Workflows** [#4726](https://github.com/reliant-labs/reliant/pull/4726)
+
+#### Fixed
+
+- **db: FormatWaited splits whole seconds instead of multiplying durations (durationcheck)** [#4718](https://github.com/reliant-labs/reliant/pull/4718)
+- **web: chart legends are a static series key, never placeholder values** [#4707](https://github.com/reliant-labs/reliant/pull/4707)
+- **ci: main red (#2005): the group-console shots spec makes its dir only when opted in; FormatWaited passes durationcheck** [#4714](https://github.com/reliant-labs/reliant/pull/4714)
+- **web: a scope that shows one app opens that app's own console page** [#4717](https://github.com/reliant-labs/reliant/pull/4717)
+- **web: the Overview health band is one StatStrip grid, and its deltas colour only past a threshold** [#4715](https://github.com/reliant-labs/reliant/pull/4715)
+- **pin: pin-forge.sh accepts the release tag go records for a tagged forge commit** [#4754](https://github.com/reliant-labs/reliant/pull/4754)
+
+</Update>
+
 <Update label="v1.61.0" description="December 17, 2026">
 ### 28 new features, 20 fixes and 23 other changes
 
