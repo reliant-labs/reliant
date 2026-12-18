@@ -391,6 +391,11 @@ type McpToolOverride struct {
 	// leaves it a write. Its load-time class stays a write (fail closed). The
 	// argument must be a string property of the tool's input schema.
 	DispatchParam string `protobuf:"bytes,11,opt,name=dispatch_param,json=dispatchParam,proto3" json:"dispatch_param,omitempty"`
+	// Deprecated tools remain available by exact name only.
+	Deprecated string `protobuf:"bytes,12,opt,name=deprecated,proto3" json:"deprecated,omitempty"`
+	// ParamDefaults supplies explicit top-level argument defaults, applied to
+	// the action schema and resolved before confirmation and execution.
+	ParamDefaults *structpb.Struct `protobuf:"bytes,13,opt,name=param_defaults,json=paramDefaults,proto3" json:"param_defaults,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -500,6 +505,20 @@ func (x *McpToolOverride) GetDispatchParam() string {
 		return x.DispatchParam
 	}
 	return ""
+}
+
+func (x *McpToolOverride) GetDeprecated() string {
+	if x != nil {
+		return x.Deprecated
+	}
+	return ""
+}
+
+func (x *McpToolOverride) GetParamDefaults() *structpb.Struct {
+	if x != nil {
+		return x.ParamDefaults
+	}
+	return nil
 }
 
 // McpParamOverride rewrites one property of an MCP tool's input. Exactly one
@@ -3616,7 +3635,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
 	"\x05value\x18\x02 \x01(\v2\x1b.reliant.v1.McpToolOverrideR\x05value:\x028\x01B\x14\n" +
-	"\x12_trust_annotations\"\xd3\x03\n" +
+	"\x12_trust_annotations\"\xb3\x04\n" +
 	"\x0fMcpToolOverride\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolName\x12\x1d\n" +
@@ -3629,7 +3648,11 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\aconfirm\x18\t \x01(\tR\aconfirm\x12?\n" +
 	"\x06params\x18\n" +
 	" \x03(\v2'.reliant.v1.McpToolOverride.ParamsEntryR\x06params\x12%\n" +
-	"\x0edispatch_param\x18\v \x01(\tR\rdispatchParam\x1aW\n" +
+	"\x0edispatch_param\x18\v \x01(\tR\rdispatchParam\x12\x1e\n" +
+	"\n" +
+	"deprecated\x18\f \x01(\tR\n" +
+	"deprecated\x12>\n" +
+	"\x0eparam_defaults\x18\r \x01(\v2\x17.google.protobuf.StructR\rparamDefaults\x1aW\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
 	"\x05value\x18\x02 \x01(\v2\x1c.reliant.v1.McpParamOverrideR\x05value:\x028\x01B\n" +
@@ -3992,56 +4015,57 @@ var file_reliant_v1_integration_proto_depIdxs = []int32{
 	34, // 5: reliant.v1.McpBackend.tools:type_name -> reliant.v1.McpBackend.ToolsEntry
 	5,  // 6: reliant.v1.McpBackend.snapshot:type_name -> reliant.v1.McpToolSnapshot
 	35, // 7: reliant.v1.McpToolOverride.params:type_name -> reliant.v1.McpToolOverride.ParamsEntry
-	4,  // 8: reliant.v1.McpParamOverride.from_attachment:type_name -> reliant.v1.McpAttachmentParam
-	46, // 9: reliant.v1.McpToolSnapshot.input_schema:type_name -> google.protobuf.Struct
-	46, // 10: reliant.v1.McpToolSnapshot.output_schema:type_name -> google.protobuf.Struct
-	6,  // 11: reliant.v1.McpToolSnapshot.annotations:type_name -> reliant.v1.McpToolAnnotations
-	46, // 12: reliant.v1.TypeSpec.value:type_name -> google.protobuf.Struct
-	8,  // 13: reliant.v1.TypeSpec.options:type_name -> reliant.v1.TypeOptionsSpec
-	36, // 14: reliant.v1.TypeOptionsSpec.params:type_name -> reliant.v1.TypeOptionsSpec.ParamsEntry
-	37, // 15: reliant.v1.TypeOptionsSpec.annotations:type_name -> reliant.v1.TypeOptionsSpec.AnnotationsEntry
-	9,  // 16: reliant.v1.TypeOptionsSpec.warnings:type_name -> reliant.v1.TypeWarningSpec
-	10, // 17: reliant.v1.TypeOptionsSpec.paging:type_name -> reliant.v1.TypeOptionsPaging
-	38, // 18: reliant.v1.TypeOptionsSpec.scope:type_name -> reliant.v1.TypeOptionsSpec.ScopeEntry
-	12, // 19: reliant.v1.TypeOptionsSpec.resolve:type_name -> reliant.v1.TypeResolveSpec
-	39, // 20: reliant.v1.TypeResolveSpec.params:type_name -> reliant.v1.TypeResolveSpec.ParamsEntry
-	40, // 21: reliant.v1.ConnectionSpec.default_headers:type_name -> reliant.v1.ConnectionSpec.DefaultHeadersEntry
-	15, // 22: reliant.v1.ConnectionSpec.auth:type_name -> reliant.v1.AuthMethod
-	23, // 23: reliant.v1.ConnectionSpec.connection_params:type_name -> reliant.v1.ConnectionParam
-	24, // 24: reliant.v1.ConnectionSpec.probe:type_name -> reliant.v1.IdentityProbe
-	14, // 25: reliant.v1.ConnectionSpec.use:type_name -> reliant.v1.ConnectionUse
-	17, // 26: reliant.v1.AuthMethod.oauth2:type_name -> reliant.v1.OAuth2Auth
-	19, // 27: reliant.v1.AuthMethod.api_key:type_name -> reliant.v1.ApiKeyAuth
-	21, // 28: reliant.v1.AuthMethod.basic:type_name -> reliant.v1.BasicAuth
-	22, // 29: reliant.v1.AuthMethod.delegated:type_name -> reliant.v1.DelegatedAuth
-	16, // 30: reliant.v1.AuthMethod.mcp_oauth:type_name -> reliant.v1.McpOAuthAuth
-	41, // 31: reliant.v1.McpOAuthAuth.authorize_params:type_name -> reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
-	42, // 32: reliant.v1.OAuth2Auth.authorize_params:type_name -> reliant.v1.OAuth2Auth.AuthorizeParamsEntry
-	18, // 33: reliant.v1.OAuth2Auth.revoke:type_name -> reliant.v1.RevokeSpec
-	20, // 34: reliant.v1.ApiKeyAuth.reliant_token:type_name -> reliant.v1.ReliantTokenMint
-	43, // 35: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
-	26, // 36: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
-	46, // 37: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
-	27, // 38: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	31, // 39: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
-	44, // 40: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
-	45, // 41: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
-	47, // 42: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
-	29, // 43: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
-	30, // 44: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
-	28, // 45: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
-	27, // 46: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
-	46, // 47: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
-	33, // 48: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
-	46, // 49: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
-	2,  // 50: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
-	3,  // 51: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
-	11, // 52: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
-	53, // [53:53] is the sub-list for method output_type
-	53, // [53:53] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	46, // 8: reliant.v1.McpToolOverride.param_defaults:type_name -> google.protobuf.Struct
+	4,  // 9: reliant.v1.McpParamOverride.from_attachment:type_name -> reliant.v1.McpAttachmentParam
+	46, // 10: reliant.v1.McpToolSnapshot.input_schema:type_name -> google.protobuf.Struct
+	46, // 11: reliant.v1.McpToolSnapshot.output_schema:type_name -> google.protobuf.Struct
+	6,  // 12: reliant.v1.McpToolSnapshot.annotations:type_name -> reliant.v1.McpToolAnnotations
+	46, // 13: reliant.v1.TypeSpec.value:type_name -> google.protobuf.Struct
+	8,  // 14: reliant.v1.TypeSpec.options:type_name -> reliant.v1.TypeOptionsSpec
+	36, // 15: reliant.v1.TypeOptionsSpec.params:type_name -> reliant.v1.TypeOptionsSpec.ParamsEntry
+	37, // 16: reliant.v1.TypeOptionsSpec.annotations:type_name -> reliant.v1.TypeOptionsSpec.AnnotationsEntry
+	9,  // 17: reliant.v1.TypeOptionsSpec.warnings:type_name -> reliant.v1.TypeWarningSpec
+	10, // 18: reliant.v1.TypeOptionsSpec.paging:type_name -> reliant.v1.TypeOptionsPaging
+	38, // 19: reliant.v1.TypeOptionsSpec.scope:type_name -> reliant.v1.TypeOptionsSpec.ScopeEntry
+	12, // 20: reliant.v1.TypeOptionsSpec.resolve:type_name -> reliant.v1.TypeResolveSpec
+	39, // 21: reliant.v1.TypeResolveSpec.params:type_name -> reliant.v1.TypeResolveSpec.ParamsEntry
+	40, // 22: reliant.v1.ConnectionSpec.default_headers:type_name -> reliant.v1.ConnectionSpec.DefaultHeadersEntry
+	15, // 23: reliant.v1.ConnectionSpec.auth:type_name -> reliant.v1.AuthMethod
+	23, // 24: reliant.v1.ConnectionSpec.connection_params:type_name -> reliant.v1.ConnectionParam
+	24, // 25: reliant.v1.ConnectionSpec.probe:type_name -> reliant.v1.IdentityProbe
+	14, // 26: reliant.v1.ConnectionSpec.use:type_name -> reliant.v1.ConnectionUse
+	17, // 27: reliant.v1.AuthMethod.oauth2:type_name -> reliant.v1.OAuth2Auth
+	19, // 28: reliant.v1.AuthMethod.api_key:type_name -> reliant.v1.ApiKeyAuth
+	21, // 29: reliant.v1.AuthMethod.basic:type_name -> reliant.v1.BasicAuth
+	22, // 30: reliant.v1.AuthMethod.delegated:type_name -> reliant.v1.DelegatedAuth
+	16, // 31: reliant.v1.AuthMethod.mcp_oauth:type_name -> reliant.v1.McpOAuthAuth
+	41, // 32: reliant.v1.McpOAuthAuth.authorize_params:type_name -> reliant.v1.McpOAuthAuth.AuthorizeParamsEntry
+	42, // 33: reliant.v1.OAuth2Auth.authorize_params:type_name -> reliant.v1.OAuth2Auth.AuthorizeParamsEntry
+	18, // 34: reliant.v1.OAuth2Auth.revoke:type_name -> reliant.v1.RevokeSpec
+	20, // 35: reliant.v1.ApiKeyAuth.reliant_token:type_name -> reliant.v1.ReliantTokenMint
+	43, // 36: reliant.v1.IdentityProbe.headers:type_name -> reliant.v1.IdentityProbe.HeadersEntry
+	26, // 37: reliant.v1.ActionSpec.tool:type_name -> reliant.v1.ToolSpec
+	46, // 38: reliant.v1.ActionSpec.params:type_name -> google.protobuf.Struct
+	27, // 39: reliant.v1.ActionSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	31, // 40: reliant.v1.ActionSpec.output:type_name -> reliant.v1.OutputSpec
+	44, // 41: reliant.v1.HttpRequestSpec.query:type_name -> reliant.v1.HttpRequestSpec.QueryEntry
+	45, // 42: reliant.v1.HttpRequestSpec.headers:type_name -> reliant.v1.HttpRequestSpec.HeadersEntry
+	47, // 43: reliant.v1.HttpRequestSpec.body:type_name -> google.protobuf.Value
+	29, // 44: reliant.v1.HttpRequestSpec.pagination:type_name -> reliant.v1.PaginationSpec
+	30, // 45: reliant.v1.HttpRequestSpec.errors:type_name -> reliant.v1.ErrorRule
+	28, // 46: reliant.v1.HttpRequestSpec.fan_out:type_name -> reliant.v1.FanOutSpec
+	27, // 47: reliant.v1.FanOutSpec.request:type_name -> reliant.v1.HttpRequestSpec
+	46, // 48: reliant.v1.OutputSpec.schema:type_name -> google.protobuf.Struct
+	33, // 49: reliant.v1.TriggerSpec.attributes:type_name -> reliant.v1.TriggerAttribute
+	46, // 50: reliant.v1.TriggerSpec.data:type_name -> google.protobuf.Struct
+	2,  // 51: reliant.v1.McpBackend.ToolsEntry.value:type_name -> reliant.v1.McpToolOverride
+	3,  // 52: reliant.v1.McpToolOverride.ParamsEntry.value:type_name -> reliant.v1.McpParamOverride
+	11, // 53: reliant.v1.TypeOptionsSpec.ScopeEntry.value:type_name -> reliant.v1.TypeScopeSpec
+	54, // [54:54] is the sub-list for method output_type
+	54, // [54:54] is the sub-list for method input_type
+	54, // [54:54] is the sub-list for extension type_name
+	54, // [54:54] is the sub-list for extension extendee
+	0,  // [0:54] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_integration_proto_init() }

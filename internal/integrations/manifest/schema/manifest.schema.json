@@ -2012,6 +2012,17 @@
           ],
           "description": "Confirm is \"\" (inherit mcp.confirm), \"never\" or \"always\"."
         },
+        "deprecated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Deprecated tools remain available by exact name only."
+        },
         "description": {
           "anyOf": [
             {
@@ -2089,6 +2100,17 @@
             }
           ],
           "description": "Mutates decides whether the tool's action mutates, over read_tools and the annotations (see McpBackend.read_tools and trust_annotations)."
+        },
+        "param_defaults": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "ParamDefaults supplies explicit top-level argument defaults, applied to the action schema and resolved before confirmation and execution."
         },
         "params": {
           "anyOf": [
