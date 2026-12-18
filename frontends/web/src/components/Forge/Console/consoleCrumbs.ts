@@ -15,7 +15,7 @@ import { shortVersion } from "../Releases/releaseModel";
 import { testIdParts } from "../Tests/flakyModel";
 import type { ProductAnalyticsHub } from "./consoleNavModel";
 import { consoleNavEntries } from "./consoleNavRegistry";
-import { ANALYTICS_TAB_LABELS, AUTH_TAB_LABELS, consolePath, OBS_NAV_LABELS, OBS_NAV_VIEWS, SITE_INSIGHTS_VIEW_LABELS, withSearch, type ConsolePage, type ObsNavView } from "./paths";
+import { adminActionSegment, ANALYTICS_TAB_LABELS, AUTH_TAB_LABELS, consolePath, OBS_NAV_LABELS, OBS_NAV_VIEWS, SITE_INSIGHTS_VIEW_LABELS, withSearch, type ConsolePage, type ObsNavView } from "./paths";
 
 export type Crumb = { label: string; href?: string };
 
@@ -44,6 +44,7 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   storage: "Your app's object storage buckets: files, uploads and assets",
   experiments: "Turn things on for some people, and compare versions",
   runbooks: "What your team knows about each alert, service and dependency",
+  "admin-actions": "Run your app's own admin operations on an environment, with a reason and an audit record",
 };
 
 /**
@@ -139,6 +140,10 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
       return [{ label: "Security" }, { label: "Vulnerabilities", href: href({ kind: "vulnerabilities" }) }, { label: page.advisory }];
     case "sboms":
       return [{ label: "Security" }, { label: "SBOMs" }];
+    case "admin-actions":
+      return [{ label: "Admin actions" }];
+    case "admin-action":
+      return [{ label: "Admin actions", href: href({ kind: "admin-actions" }) }, { label: adminActionSegment(page.procedure).split(".").pop() ?? page.procedure }];
     case "runbooks":
       return [{ label: "Observability", href: href({ kind: "obs-view", view: OBS_NAV_VIEWS[0] }) }, { label: "Runbooks" }];
     case "runbook":

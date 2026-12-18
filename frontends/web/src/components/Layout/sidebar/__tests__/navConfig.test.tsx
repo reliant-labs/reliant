@@ -32,6 +32,8 @@ const changesUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => changesUI.on }));
 const runbooksUI = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/runbooksFeature", () => ({ runbooksUIEnabled: () => runbooksUI.on }));
+const adminActionsUI = vi.hoisted(() => ({ on: false }));
+vi.mock("@/lib/adminActionsFeature", () => ({ adminActionsUIEnabled: () => adminActionsUI.on }));
 
 // The tab's org, as GetGtmAccess names it.
 vi.mock("@/lib/orgScope", async (importOriginal) => ({
@@ -75,6 +77,27 @@ describe("the hybrid nav's shape", () => {
       "auth",
       "configure",
     ]);
+  });
+
+  it("lists Admin actions after Auth behind ADMIN_ACTIONS_UI, and always on its own pages", () => {
+    const actions = consolePath("shopfront", { kind: "admin-actions" });
+    const one = consolePath("shopfront", { kind: "admin-action", procedure: "/orders.v1.OrderService/RefundOrder" });
+    expect(topIds()).not.toContain("admin-actions");
+    // Opened from a link with the flag off, it is still where you are.
+    expect(topIds(ctxAt(one))).toContain("admin-actions");
+    adminActionsUI.on = true;
+    try {
+      const ids = topIds();
+      expect(ids.indexOf("admin-actions")).toBe(ids.indexOf("auth") + 1);
+      const row = hybridNav.items.find((item) => item.id === "admin-actions")!;
+      expect(hrefOf(row, ctxAt(inboxPath()))).toBe(actions);
+      expect(isCurrent(row, ctxAt(one))).toBe(true);
+      expect(isCurrent(row, ctxAt(`${actions}?view=runs`))).toBe(true);
+      // No app, no row.
+      expect(topIds(ctxAt(inboxPath(), { app: null }))).not.toContain("admin-actions");
+    } finally {
+      adminActionsUI.on = false;
+    }
   });
 
   it("puts Tests right after Deployments", () => {

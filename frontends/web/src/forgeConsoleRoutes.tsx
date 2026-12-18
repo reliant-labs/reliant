@@ -46,6 +46,8 @@
  *       /tests/runs[/$run]                  recorded runs (`branch`, `commit`, `release`, `lane`, `source`, `status`), and one run
  *       /tests/flaky[/$test]                flaky tests (`state`), and one test (its id as base64url)
  *       /tests/cost                         where CI time goes: lanes and tests by cost (`window`, `event`)
+ *       /actions, /actions/$action          Admin actions: the scoped environment's (`view=runs`, `status`), and
+ *                                           one action (`pkg.Service.Method`)
  *       /observability, /monitoring, /settings → retired, redirected (paths.ts)
  *
  * The path builders and the redirect mapping live in
@@ -72,6 +74,7 @@ import { memberOnly } from './lib/routeOrg'
 import { isAnalyticsTab, isAuthTab, isMlView, isObsNavView, isSiteInsightsView, ML_VIEWS, mlViewOf, OBS_NAV_VIEWS, orgUsagePath, SITE_INSIGHTS_SEGMENT, SPEED_INSIGHTS_SEGMENT } from './components/Forge/Console/paths'
 import {
   forgeConsoleActivitySearchSchema,
+  forgeConsoleAdminActionsSearchSchema,
   forgeConsoleAnalyticsSearchSchema,
   forgeConsoleDashboardSearchSchema,
   forgeConsoleDashboardsSearchSchema,
@@ -165,6 +168,9 @@ export interface ForgeConsoleComponents {
   /** Observability › Runbooks: the project's runbook pages, and one page. Optional: a host without them leaves the routes empty. */
   runbooks?: RouteComponent
   runbook?: RouteComponent
+  /** Admin actions: the scoped environment's actions and runs, and one action. Optional: a host without them leaves the routes empty. */
+  adminActions?: RouteComponent
+  adminAction?: RouteComponent
   /** Security › Vulnerabilities: the findings of the scope's releases. */
   vulnerabilities: RouteComponent
   /** One advisory in the project. */
@@ -569,6 +575,20 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     validateSearch: forgeConsoleExperimentsSearchSchema,
     component: components.experiment,
   })
+  // Admin actions (components/Forge/Actions). The nav row is behind the web config's
+  // ADMIN_ACTIONS_UI; the routes are always mounted, so a link opens and says what it needs.
+  const adminActionsRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'actions',
+    validateSearch: forgeConsoleAdminActionsSearchSchema,
+    component: components.adminActions,
+  })
+  const adminActionRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'actions/$action',
+    validateSearch: forgeConsoleAdminActionsSearchSchema,
+    component: components.adminAction,
+  })
   // Security (components/Forge/Security). The section has no page of its
   // own: its first page is where /security lands.
   const securityRoute = createRoute({
@@ -704,6 +724,8 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       speedInsightsRoute,
       experimentsRoute,
       experimentRoute,
+      adminActionsRoute,
+      adminActionRoute,
       securityRoute,
       vulnerabilitiesRoute,
       vulnerabilityRoute,

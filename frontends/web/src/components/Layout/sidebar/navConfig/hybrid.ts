@@ -7,7 +7,7 @@
  *   Overview · Inbox (count) · Agents › ·
  *   Dashboards ▾ · Observability › · ML › · Analytics ▾ ·
  *   Deployments ▾ (Services, Releases, Environments, Previews) ·
- *   Data · Storage · Auth ·
+ *   Data · Storage · Auth · Admin actions (ADMIN_ACTIONS_UI) ·
  *   Security ▾ · GTM › (org-gated) · Configure ▾ (Secrets, Domains, Usage, Activity)
  *   footer: Usage & billing · Help · Settings
  *
@@ -38,6 +38,7 @@ import {
   securityGroup,
   storage,
 } from "./items";
+import { adminActions } from "./adminActions";
 // The one importer of Settings' sections: they are the app's (settings.tsx).
 import { settingsSections } from "./settings";
 import { testsGroup } from "./tests";
@@ -57,6 +58,7 @@ export const hybridNav: NavConfig = {
     data,
     storage,
     auth,
+    adminActions,
     securityGroup,
     gtmArea,
     configureGroup,
