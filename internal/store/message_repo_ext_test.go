@@ -48,7 +48,7 @@ func newMsgFixture(t *testing.T, chatID string) *msgFixture {
 		id     string
 		origin core.ThreadOrigin
 	}{{f.main, core.ThreadOriginMain}, {f.node, core.ThreadOriginNode}, {f.spawn, core.ThreadOriginSpawn}} {
-		if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: th.id, ChatID: chatID, Origin: th.origin, CreatedAt: t0}); err != nil {
+		if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: th.id, ChatID: chatID, Origin: th.origin, CreatedAt: t0}); err != nil {
 			t.Fatalf("thread %s: %v", th.id, err)
 		}
 	}
@@ -389,7 +389,7 @@ func TestSeedSeqCounterForFork_ClearsInheritedForkHistory(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
+	if _, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: branch, ChatID: branch, Origin: core.ThreadOriginMain, CreatedAt: t0}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.InsertContextWindow(ctx, f.env.Repo.ORM(), &db.ContextWindow{ID: branch + ":cw", ThreadID: branch, ParentContextWindowID: &f.mainCW1, CreatedAt: t0}); err != nil {

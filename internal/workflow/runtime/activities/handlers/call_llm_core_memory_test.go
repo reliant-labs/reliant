@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -132,7 +133,7 @@ func TestCallLLM_CoreMemoryProviderBoundary(t *testing.T) {
 				require.NoError(t, err)
 				parent := w.chat.ID
 				thread = uuid.NewString()
-				_, err = w.h.Repo().CreateThread(ctx, &db.Thread{ID: thread, ChatID: w.chat.ID, ParentThreadID: &parent})
+				_, err = rowreads.Of(w.h.Repo()).CreateThread(ctx, &db.Thread{ID: thread, ChatID: w.chat.ID, ParentThreadID: &parent})
 				require.NoError(t, err)
 				_, err = store.InsertContextWindow(ctx, w.h.Repo().ORM(), &db.ContextWindow{ID: w.chat.ID + ":" + thread + ":0", ThreadID: thread, Sequence: 0})
 				require.NoError(t, err)

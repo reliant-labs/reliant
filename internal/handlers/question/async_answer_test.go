@@ -416,13 +416,13 @@ func TestResolveAsyncQuestion_ThreadParkedOnABlockingQuestionGetsItInItsMailboxO
 			ctx := context.Background()
 			// The mailbox row names threads: the main thread (its sender)
 			// and the asker.
-			_, err := f.repo.CreateThread(ctx, &db.Thread{
+			_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 				ID: f.mainID, ChatID: f.chatID, Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 			})
 			require.NoError(t, err)
 			if asker != f.mainID {
 				parent := f.mainID
-				_, err := f.repo.CreateThread(ctx, &db.Thread{
+				_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 					ID: asker, ChatID: f.chatID, ParentThreadID: &parent, Origin: db.ThreadOriginSpawn,
 					Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 				})

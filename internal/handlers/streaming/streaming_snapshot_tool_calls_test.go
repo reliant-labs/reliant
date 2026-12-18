@@ -106,7 +106,7 @@ func TestChatSnapshot_InWindowInheritedInFlightCallIsCancelledLikeItsBlock(t *te
 	// reports CANCELLED to this viewer, and the synthesized update must agree.
 	now := time.Now().UTC()
 	otherThread := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: otherThread, ChatID: fixture.ChatID, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: otherThread, ChatID: fixture.ChatID, CreatedAt: now})
 	require.NoError(t, err)
 	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: fixture.ToolCallID, ChatID: fixture.ChatID, ThreadID: &otherThread, MessageID: &fixture.MessageID,

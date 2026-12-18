@@ -69,7 +69,7 @@ func orgChatFixture(t *testing.T, repo *db.Repo, org string) (context.Context, s
 	workflowName := "builtin://agent"
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, Title: "Floor", ProjectID: projectID, OrgID: orgID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, WorkflowName: &workflowName, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: uuid.NewString(), ThreadID: chatID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)

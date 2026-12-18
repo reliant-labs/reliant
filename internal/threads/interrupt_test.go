@@ -114,7 +114,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 		State: db.ChatStateIdle, WorkflowID: &rootThreadID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: rootThreadID, ChatID: chatID, WorkflowID: &rootThreadID,
 		Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
@@ -129,7 +129,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 	}))
 
 	childThreadID := uuid.NewString()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &rootThreadID,
 		WorkflowID: &childThreadID, Origin: db.ThreadOriginSpawn,
 		Status: db.ThreadStatusRunning, CreatedAt: now,

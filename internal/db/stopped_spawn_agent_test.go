@@ -33,7 +33,7 @@ func TestGetStoppedSpawnAgent(t *testing.T) {
 	now := time.Now().UTC()
 	spawnThread := func(id, parent string, status ThreadStatus, worktreeID *string) {
 		t.Helper()
-		if _, err := repo.CreateThread(ctx, &Thread{
+		if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 			ID: id, ChatID: chatID, ParentThreadID: &parent, Origin: ThreadOriginSpawn,
 			Status: status, WorkflowID: &id, WorktreeID: worktreeID, CreatedAt: now,
 		}); err != nil {

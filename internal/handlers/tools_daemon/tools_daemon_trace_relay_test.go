@@ -119,6 +119,28 @@ func TestRelayedSpansOfADispatchedTraceAreForwardedAsTheGatewaySaysWho(t *testin
 		"only the dispatched trace's span is forwarded")
 }
 
+func TestRelayedSpansCannotClaimAnOrgOnAnEmptyOrgConnection(t *testing.T) {
+	received := collector(t)
+	fwd, err := forgeobserve.NewTraceForwarder(context.Background(), forgeobserve.Config{ServiceName: "daemon-gateway"})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = fwd.Shutdown(context.Background()) })
+
+	conn := &daemonConnection{daemonID: "daemon-no-org", daemonType: "local"}
+	ctx := sampledContext(0xa1)
+	dispatchTraceContext(ctx, conn)
+	relayService(fwd).relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: daemonPayload(t, ctx)})
+	req := testkit.Receive(t, "the forwarded empty-org batch", received)
+	require.NotEmpty(t, req.GetResourceSpans())
+	for _, rs := range req.GetResourceSpans() {
+		attrs := map[string]string{}
+		for _, kv := range rs.GetResource().GetAttributes() {
+			attrs[kv.GetKey()] = kv.GetValue().GetStringValue()
+		}
+		require.Contains(t, attrs, attrOrgID)
+		require.Empty(t, attrs[attrOrgID], "an unknown org must overwrite the daemon's other-org claim")
+	}
+}
+
 // A batch whose every span is of a trace never dispatched on the connection
 // sends nothing.
 func TestRelayedSpansOfAnUnknownTraceAreDropped(t *testing.T) {
@@ -189,6 +211,32 @@ func TestRelayDaemonSpansNeverBlocksTheReceiveLoop(t *testing.T) {
 	}()
 	testkit.Receive(t, "the overflowing batch returns at once", done)
 	require.EqualValues(t, 1, s.traceRelay.dropped.Load())
+}
+
+func TestRelayDaemonSpansRejectsOversizedBatchesBeforeQueueing(t *testing.T) {
+	relay := &blockingRelay{entered: make(chan struct{}, traceRelayWorkers), release: make(chan struct{})}
+	t.Cleanup(func() { close(relay.release) })
+	s := relayService(relay)
+	conn := &daemonConnection{daemonID: "daemon-1"}
+	for range traceRelayWorkers {
+		s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: []byte{1}})
+	}
+	for range traceRelayWorkers {
+		testkit.Receive(t, "a forwarder busy", relay.entered)
+	}
+
+	oversized := &reliantv1.DaemonTraceSpans{OtlpTraces: make([]byte, traceRelayMaxPayloadBytes+1)}
+	for range traceRelayQueueSize + 1 {
+		s.relayDaemonSpans(conn, oversized)
+	}
+	require.Empty(t, s.traceRelay.jobs, "oversized batches must never occupy queue slots")
+	require.Zero(t, s.traceRelay.dropped.Load(), "oversized batches must not reach offer even when workers are blocked")
+
+	atLimit := make([]byte, traceRelayMaxPayloadBytes)
+	s.relayDaemonSpans(conn, &reliantv1.DaemonTraceSpans{OtlpTraces: atLimit})
+	job := testkit.Receive(t, "the batch at the size limit", s.traceRelay.jobs)
+	require.Len(t, job.payload, traceRelayMaxPayloadBytes)
+	require.Equal(t, traceRelayMaxPayloadBytes, job.policy.MaxPayloadBytes)
 }
 
 // Without a forwarder the gateway takes relayed spans and drops them.

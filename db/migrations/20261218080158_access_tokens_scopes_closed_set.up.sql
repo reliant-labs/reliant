@@ -1,6 +1,6 @@
 -- forge:backward-compatible — widens access_tokens_scopes to exactly accesstoken.AllScopes (adds 'status:write', 'status:publish'); every row the previous release wrote still satisfies it.
 -- Migration: access_tokens_scopes_closed_set
--- Created: 2026-12-18T11:46:56Z
+-- Created: 2026-12-18T08:01:58Z
 --
 -- The schema is the 400 migration(s) in this directory, applied in order (newest: 20261217100737_trigger_event_delivery_identity_index.up.sql). To read it:
 --   forge project shapes --kind table          every table, with the file:line declaring it

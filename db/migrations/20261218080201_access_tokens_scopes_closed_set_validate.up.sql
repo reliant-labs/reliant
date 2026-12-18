@@ -1,8 +1,8 @@
 -- forge:backward-compatible — validates existing rows against the widened access_tokens_scopes; every row already satisfied the narrower CHECK it replaced, and nothing is written.
 -- Migration: access_tokens_scopes_closed_set_validate
--- Created: 2026-12-18T11:46:56Z
+-- Created: 2026-12-18T08:02:01Z
 --
--- The schema is the 401 migration(s) in this directory, applied in order (newest: 20261218114656_access_tokens_scopes_closed_set.up.sql). To read it:
+-- The schema is the 401 migration(s) in this directory, applied in order (newest: 20261218080158_access_tokens_scopes_closed_set.up.sql). To read it:
 --   forge project shapes --kind table          every table, with the file:line declaring it
 --   forge db introspect --dsn "$DATABASE_URL"  the schema a database actually has
 --   forge db migration new <name> --context    a new file with the schema written into it

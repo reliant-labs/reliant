@@ -36,9 +36,10 @@ func TestExchangeToken_AllUserOrgCapabilities(t *testing.T) {
 		// held by every member like obs:read and clipped like the rest.
 		// runbooks:review is a person's grant and is never exchangeable.
 		fat.ScopeRunbooksRead, fat.ScopeRunbooksWrite,
-		// forge status page: drafting an incident and its updates, never
-		// public (developer bundle and up), clipped like the rest.
-		// status:publish needs a person's session and is never exchangeable.
+		// forge #3766: drafting a status page incident or update. A standard
+		// org permission (developer bundle and up) that rides a daemon and
+		// acts as no one, clipped like the rest. status:publish never rides
+		// a daemon and is never exchangeable.
 		fat.ScopeStatusWrite)
 	if got := fat.SetOf(exchangeableScopes...); !reflect.DeepEqual(got, want) {
 		t.Fatalf("exchangeable = %s, want %s", got, want)

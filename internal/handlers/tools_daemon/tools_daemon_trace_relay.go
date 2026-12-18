@@ -62,6 +62,9 @@ const (
 	// traceRelayQueueSize bounds the batches waiting for a forwarder, across
 	// every connection of this gateway; a batch that finds it full is dropped.
 	traceRelayQueueSize = 256
+	// traceRelayMaxPayloadBytes bounds retained bytes per queued batch and
+	// matches the forwarder's defensive admission limit.
+	traceRelayMaxPayloadBytes = 1 << 20
 	// traceRelayWorkers is how many batches are forwarded at once.
 	traceRelayWorkers = 2
 	// traceRelayForwardTimeout bounds one forward to the collector.
@@ -159,9 +162,7 @@ func daemonRelayResource(conn *daemonConnection) []attribute.KeyValue {
 		attribute.String("service.name", daemonRelayServiceName),
 		attribute.String(attrDaemonID, conn.daemonID),
 		attribute.String(attrDaemonType, daemonType),
-	}
-	if conn.orgID != "" {
-		attrs = append(attrs, attribute.String(attrOrgID, conn.orgID))
+		attribute.String(attrOrgID, conn.orgID),
 	}
 	return attrs
 }
@@ -252,14 +253,15 @@ func (s *Service) acceptsTraceSpans() bool {
 // relayDaemonSpans hands one relayed batch to the forwarders, from the receive
 // loop: it never waits. On a gateway with nowhere to forward, it is dropped.
 func (s *Service) relayDaemonSpans(conn *daemonConnection, spans *reliantv1.DaemonTraceSpans) {
-	if s.traceRelay == nil || len(spans.GetOtlpTraces()) == 0 {
+	if s.traceRelay == nil || len(spans.GetOtlpTraces()) == 0 || len(spans.GetOtlpTraces()) > traceRelayMaxPayloadBytes {
 		return
 	}
 	s.traceRelay.offer(traceRelayJob{
 		payload: spans.GetOtlpTraces(),
 		policy: forgeobserve.RelayPolicy{
-			AllowTrace:    conn.dispatched.has,
-			ResourceAttrs: daemonRelayResource(conn),
+			MaxPayloadBytes: traceRelayMaxPayloadBytes,
+			AllowTrace:      conn.dispatched.has,
+			ResourceAttrs:   daemonRelayResource(conn),
 		},
 		daemonID: conn.daemonID,
 	})

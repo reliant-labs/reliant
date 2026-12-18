@@ -86,7 +86,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 	}
 
 	// Create thread
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:              threadID,
 		ChatID:          chatID,
 		ParentThreadID:  parentThreadID,

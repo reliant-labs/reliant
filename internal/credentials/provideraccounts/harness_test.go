@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
@@ -52,7 +53,7 @@ func createTestChat(t *testing.T, e *env) string {
 func insertTestThread(t *testing.T, e *env, id, chatID, workflowID string) {
 	t.Helper()
 	wf := workflowID
-	if _, err := e.repo.CreateThread(context.Background(), &db.Thread{
+	if _, err := store.InsertThread(context.Background(), e.repo.ORM(), &db.Thread{
 		ID: id, ChatID: chatID, WorkflowID: &wf, CreatedAt: time.Now(), Status: db.ThreadStatusRunning,
 	}); err != nil {
 		t.Fatalf("insert thread %s: %v", id, err)

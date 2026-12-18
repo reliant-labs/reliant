@@ -242,7 +242,7 @@ describe("what the token UI tells a person", () => {
     // credential; secret:use is granted only by name, for an approved exec
     // with a stored secret. A person never mints either on this page.
     // status:publish needs a person's session for every act, so a token
-    // never satisfies it.
+    // never satisfies it. status:write (drafting) is offered here.
     const grantedElsewhere = ["ml:remediate", "secret:use", "status:publish"];
     const notMintable = [...bindingOnly, ...oauthClientOnly, ...grantedElsewhere];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);

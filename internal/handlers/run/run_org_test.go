@@ -251,7 +251,7 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 			WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 			CreatedAt: c.at, UpdatedAt: c.at, LastActive: c.at,
 		}))
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: c.id, ChatID: c.id, CreatedAt: c.at})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: c.id, ChatID: c.id, CreatedAt: c.at})
 		require.NoError(t, err)
 		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: c.id, ChatID: c.id, WorkflowName: workflow, Thread: c.id, Status: db.Completed(), CreatedAt: c.at,

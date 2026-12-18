@@ -72,10 +72,10 @@ func TestThreadQueries(t *testing.T) {
 		t.Fatalf("InsertThread(child) origin = %q, want node (it has a parent)", child.Origin)
 	}
 	// Written by the Repository.
-	if _, err := env.Repo.CreateThread(ctx, convThread("th-spawn", "th-chat", convStr("th-root"), core.ThreadOriginSpawn, base.Add(2*time.Minute))); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, convThread("th-spawn", "th-chat", convStr("th-root"), core.ThreadOriginSpawn, base.Add(2*time.Minute))); err != nil {
 		t.Fatalf("Repo.CreateThread(spawn): %v", err)
 	}
-	if _, err := env.Repo.CreateThread(ctx, convThread("th-fork", "th-branch", convStr("th-root"), core.ThreadOriginFork, base.Add(3*time.Minute))); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, convThread("th-fork", "th-branch", convStr("th-root"), core.ThreadOriginFork, base.Add(3*time.Minute))); err != nil {
 		t.Fatalf("Repo.CreateThread(fork): %v", err)
 	}
 
@@ -117,11 +117,6 @@ func TestThreadQueries(t *testing.T) {
 	if err != nil || fork.ID != "th-fork" || parentChat == nil || *parentChat != "th-chat" {
 		t.Fatalf("GetThreadWithParent(fork) = %v, %v, %v; want parent chat th-chat", fork, parentChat, err)
 	}
-	twinFork, twinParentChat, err := env.Repo.GetThreadWithParent(ctx, "th-fork")
-	if err != nil || *twinParentChat != *parentChat {
-		t.Fatalf("Repo.GetThreadWithParent = %v, %v, %v", twinFork, twinParentChat, err)
-	}
-	requireSameThread(t, "GetThreadWithParent", fork, twinFork)
 	if _, parentChat, err := store.GetThreadWithParent(ctx, env.ORM, "th-root"); err != nil || parentChat != nil {
 		t.Fatalf("GetThreadWithParent(root) parent chat = %v, %v; want nil", parentChat, err)
 	}
@@ -129,7 +124,7 @@ func TestThreadQueries(t *testing.T) {
 	lists := map[string][2]func() ([]*core.Thread, error){
 		"by conversation": {
 			func() ([]*core.Thread, error) { return store.ListThreadsByConversation(ctx, env.ORM, "th-chat") },
-			func() ([]*core.Thread, error) { return env.Repo.ListThreadsByConversation(ctx, "th-chat") },
+			func() ([]*core.Thread, error) { return store.ListThreadsByConversation(ctx, env.ORM, "th-chat") },
 		},
 		"children": {
 			func() ([]*core.Thread, error) { return store.ListChildThreads(ctx, env.ORM, "th-root") },

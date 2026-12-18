@@ -56,7 +56,7 @@ func (f *runListFixture) seed(t *testing.T, id, workflow string, status db.Workf
 		WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	_, err := f.repo.CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: at})
+	_, err := rowreads.Of(f.repo).CreateThread(f.ctx, &db.Thread{ID: id, ChatID: id, CreatedAt: at})
 	require.NoError(t, err)
 	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(f.ctx, &db.Workflow{
 		ID: id, ChatID: id, WorkflowName: workflow, Thread: id, Status: status, CreatedAt: at,
