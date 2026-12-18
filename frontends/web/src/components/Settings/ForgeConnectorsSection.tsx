@@ -37,7 +37,7 @@ export function ForgeConnectorsSection() {
         <div>
           <h3 className="text-sm font-semibold">{RELIANT_CLOUD} connectors</h3>
           <p className="text-xs text-muted-foreground mt-1">
-            Applications that read your forge monitoring and releases over MCP. Add{" "}
+            Applications that read your Reliant Cloud monitoring and releases over MCP. Add{" "}
             <span className="font-mono">{FORGE_MCP_URL}</span>{" "}
             as a custom connector in Claude, ChatGPT, VS Code or Cursor and sign in; `forge agent skill
             load connect` has the steps.
