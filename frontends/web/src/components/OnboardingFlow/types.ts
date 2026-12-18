@@ -152,7 +152,17 @@ export interface LaunchPlan {
    * immediately auto-skip forward again — a button that visibly does nothing.
    */
   computeAutoSkipped?: boolean;
+  /**
+   * The answer to the daily brief offer (BriefStep): "on" to create the
+   * person's brief trigger when onboarding completes, "off" when they turned
+   * it off or skipped. Absent until they answer. Recording it is all the step
+   * does; the trigger is made by the terminal step, after CompleteOnboarding
+   * (applyBriefChoice.ts).
+   */
+  brief?: BriefChoice;
 }
+
+export type BriefChoice = "on" | "off";
 
 export interface StepConfig {
   id: string;
