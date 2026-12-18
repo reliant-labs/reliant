@@ -33,6 +33,25 @@ describe("traceBuildsOf", () => {
     ]);
   });
 
+  it("names a server's own release when it differs from its service.version", () => {
+    const released = (service: string, version: string, release: string) => {
+      const s = server(service, version);
+      return { ...s, resource: { ...s.resource, "reliant.release.version": release } };
+    };
+    expect(
+      traceBuildsOf([
+        released("reliant-api-server", "v1.60.0-rc.7", "v1.42.3"),
+        released("reliant-api-server", "v1.60.0-rc.7", "v1.42.3"),
+        released("reliant-temporal-worker", "v1.42.3", "v1.42.3"),
+        server("api", "v1"),
+      ]).backendBuilds
+    ).toEqual([
+      { service: "api", version: "v1" },
+      { service: "reliant-api-server", version: "v1.60.0-rc.7", release: "v1.42.3" },
+      { service: "reliant-temporal-worker", version: "v1.42.3" },
+    ]);
+  });
+
   it("has no client or frontend for a trace no browser started, and ignores an unknown device type", () => {
     expect(traceBuildsOf([server("api", "v1")])).toEqual({ client: NO_CLIENT, frontendService: "", frontendVersion: "", backendBuilds: [{ service: "api", version: "v1" }] });
     expect(traceBuildsOf([browser({ "user_agent.name": "Chrome", "reliant.device.type": "toaster" })]).client.deviceType).toBe("");

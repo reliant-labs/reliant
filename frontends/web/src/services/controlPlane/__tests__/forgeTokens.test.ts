@@ -243,7 +243,10 @@ describe("what the token UI tells a person", () => {
     // with a stored secret. A person never mints either on this page.
     // status:publish needs a person's session for every act, so a token
     // never satisfies it. status:write (drafting) is offered here.
-    const grantedElsewhere = ["ml:remediate", "secret:use", "status:publish"];
+    // events:read (the platform event feed) and admin:read / admin:invoke (an
+    // env's admin actions, forge #3798) arrive with a forge pin before
+    // control-plane serves them; this page does not offer them yet.
+    const grantedElsewhere = ["ml:remediate", "secret:use", "status:publish", "events:read", "admin:read", "admin:invoke"];
     const notMintable = [...bindingOnly, ...oauthClientOnly, ...grantedElsewhere];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 

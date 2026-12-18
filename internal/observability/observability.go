@@ -18,6 +18,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	forgeobserve "github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -27,8 +28,11 @@ type Config struct {
 	// "reliant-api-server"), not a collector-specific name.
 	ServiceName string
 	Environment string
-	Version     string
-	InstanceID  string
+	// Version is the binary's release stamp (buildVersion; "dev" when it has
+	// none). It is the resource's service.version, which the environment may
+	// override, and its reliant.release.version, which nothing overrides.
+	Version    string
+	InstanceID string
 
 	// OTLPEndpoint is the vendor-neutral OTLP collector base URL. Reliant
 	// does not infer a wire protocol from its port or scheme; the Forge
@@ -131,6 +135,10 @@ func Init(cfg Config) (*Provider, error) {
 		ServiceVersion: cfg.Version,
 		OTLPEndpoint:   endpoint,
 		InstanceID:     cfg.InstanceID,
+		// The binary's own release, beside service.version: the platform's
+		// OTEL_RESOURCE_ATTRIBUTES sets service.version (control-plane's
+		// train on Reliant Cloud) and cannot override this one.
+		ResourceAttributes: telemetry.ReleaseResourceAttributes(cfg.Version),
 	}
 	shutdown, _, err := forgeobserve.Setup(context.Background(), forgeCfg)
 	if err != nil {

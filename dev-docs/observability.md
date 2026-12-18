@@ -19,8 +19,13 @@ Each process has a stable resource identity:
 | Temporal worker | `reliant-temporal-worker` |
 | Daemon gateway | `daemon-gateway` |
 
-`service.version` comes from Reliant build metadata and `service.instance.id`
-comes from the hostname. `Config.Environment` is resolved from
+`service.version` comes from Reliant build metadata, unless
+`OTEL_RESOURCE_ATTRIBUTES` sets it (on Reliant Cloud the render sets it to the
+control-plane train that deployed the server), and `service.instance.id`
+comes from the hostname. `reliant.release.version` is always the binary's own
+release stamp: it is set through forge's `observe.Config.ResourceAttributes`,
+which the environment cannot override, and is absent from an unstamped build
+(`observability-attributes.md`, "The resource"). `Config.Environment` is resolved from
 `ENVIRONMENT` (`ObservabilityConfig.environment`), then the root config's
 `RELIANT_ENV`, then `development`; it is not
 exported as an OTel resource attribute by Reliant. The platform contract sets

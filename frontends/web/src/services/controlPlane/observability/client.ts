@@ -73,6 +73,13 @@ export function mapClient(c: WireClientContext | undefined): ClientInfo {
 export interface ServiceBuild {
   service: string;
   version: string;
+  /**
+   * The reliant release the service's binary was built as (its spans'
+   * reliant.release.version), when it differs from version: on Reliant Cloud
+   * service.version is the control-plane train that deployed it. Read off a
+   * trace's own spans only; a trace list's summary does not carry it.
+   */
+  release?: string;
 }
 
 export function mapServiceBuilds(builds: readonly WireServiceBuild[] | undefined): ServiceBuild[] {
