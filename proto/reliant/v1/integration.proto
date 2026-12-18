@@ -497,6 +497,13 @@ message BasicAuth {
 // deployment that registered none lists the method as unavailable.
 message DelegatedAuth {
   string broker = 1;
+  // Scopes are the access scopes the authority grants ("obs:read"). Empty:
+  // it stands in for a connection to the whole integration, triggers and
+  // pickers included (GitHub's). Set: it serves ONLY the actions whose
+  // required_scopes it covers, and is not a way to connect: the
+  // integration's connect methods, its triggers and every other action
+  // resolve and show exactly as though it were not declared.
+  repeated string scopes = 2;
 }
 
 // ConnectionParam is one non-secret per-connection setting.
@@ -599,6 +606,11 @@ message ActionSpec {
   // set it; the loader sets it on derived actions from mcp.confirm and
   // tools[name].confirm.
   string confirm = 16;
+  // RequiredScopes are the access scopes the action needs ("obs:read"). A
+  // delegated method that declares scopes serves the action only when they
+  // cover every one; an action that names none is never served by such a
+  // method.
+  repeated string required_scopes = 17;
 }
 
 // ToolSpec controls exposing an action to agents as a tool.

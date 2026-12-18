@@ -60,6 +60,7 @@ type RunRecorder interface {
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
 	repo           Store
+	messages       MessageWriter
 	chats          ChatReader
 	machineBinding MachineBinding
 	events         TriggerEventStore
@@ -130,8 +131,12 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.Installs == nil {
 		panic("launch: New requires Deps.Installs beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Messages == nil {
+		panic("launch: New requires Deps.Messages beside Deps.Store")
+	}
 	return &Launcher{
 		repo:           deps.Store,
+		messages:       deps.Messages,
 		chats:          deps.Chats,
 		machineBinding: deps.MachineBinding,
 		events:         deps.TriggerEvents,
@@ -1402,13 +1407,13 @@ func (l *Launcher) saveSeedMessages(
 	userMessageID string,
 ) (string, error) {
 	for _, sysMsg := range systemMessages {
-		if _, err := l.repo.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &threadID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
+		if _, err := l.messages.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &threadID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 			return "", fmt.Errorf("failed to save system message: %w", err)
 		}
 	}
 	if seed.hasUserContent || len(attachments) > 0 {
 		if userMessageID == "" {
-			saved, err := l.repo.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil)
+			saved, err := l.messages.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil)
 			if err != nil {
 				return "", fmt.Errorf("failed to save first message: %w", err)
 			}
@@ -1418,7 +1423,7 @@ func (l *Launcher) saveSeedMessages(
 		// chat is new (or pending, with no message under this id yet), so a
 		// row that already holds the id belongs to some other send, and the id
 		// cannot be the key of this one.
-		_, created, err := l.repo.SaveMessageToThreadOnce(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil, userMessageID)
+		_, created, err := l.messages.SaveMessageToThreadOnce(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil, userMessageID)
 		if err != nil {
 			return "", fmt.Errorf("failed to save first message: %w", err)
 		}

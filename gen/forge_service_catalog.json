@@ -96625,7 +96625,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -99475,7 +99474,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/question.MessageWriter",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -99750,6 +99748,19 @@
       ],
       "providers": [
         "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
+      "field": "Writer",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
+      "methods": [],
+      "candidates": [
+        "Messagewrite"
+      ],
+      "providers": [
+        "Messagewrite"
       ],
       "resolution": "composition_expression"
     },
@@ -100567,6 +100578,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/memory.Service",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "OrgAccounts",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/orgaccounts.Service",
       "methods": [],
@@ -100610,7 +100634,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -101648,7 +101671,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [
@@ -102120,7 +102142,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Service",
       "methods": [],
       "candidates": [
-        "Database",
         "Messagewrite"
       ],
       "providers": [

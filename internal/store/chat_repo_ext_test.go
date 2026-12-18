@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -282,7 +283,7 @@ func TestChatListAndSearch(t *testing.T) {
 	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-l-1", ChatID: "l-1", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
-	if _, err := env.Repo.SaveMessageToThread(ctx, "l-1", "thread-l-1", 1, "a NEEDLE? no: a needle in a message", nil, nil, nil); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, "l-1", "thread-l-1", 1, "a NEEDLE? no: a needle in a message", nil, nil, nil); err != nil {
 		t.Fatalf("SaveMessageToThread: %v", err)
 	}
 	for _, f := range []core.ChatSearchFilters{
@@ -367,7 +368,7 @@ func TestSearchChatsIgnoresCaseAndMatchesLiterally(t *testing.T) {
 	if _, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "thread-s", ChatID: "s-message", Origin: core.ThreadOriginMain, CreatedAt: base}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
-	if _, err := env.Repo.SaveMessageToThread(ctx, "s-message", "thread-s", 1, "Fixed the 100% CPU bug in Make_File", nil, nil, nil); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, "s-message", "thread-s", 1, "Fixed the 100% CPU bug in Make_File", nil, nil, nil); err != nil {
 		t.Fatalf("SaveMessageToThread: %v", err)
 	}
 

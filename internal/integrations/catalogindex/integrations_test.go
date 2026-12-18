@@ -179,10 +179,12 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	require.NoError(t, err)
 	connectionOnly := connectionOnlyIDs(cat.Manifests())
 	assert.True(t, connectionOnly["google"], "google holds the grant Drive and Docs use")
-	// A trigger-only manifest (reliant_cloud: a polled feed, no actions) is
-	// left out of an action browse too, and listed in a trigger browse.
+	// A trigger-only manifest (triggers, no actions) is left out of an action
+	// browse too, and listed in a trigger browse. reliant_cloud was one until
+	// it gained its read actions: it is now in both.
 	triggerOnly := triggerOnlyIDs(cat.Manifests())
-	assert.True(t, triggerOnly["reliant_cloud"], "reliant_cloud only delivers vulnerability.found")
+	assert.False(t, triggerOnly["reliant_cloud"], "reliant_cloud has read actions beside vulnerability.found")
+	assert.Contains(t, ids, "reliant_cloud")
 	var want []string
 	gated := map[string]bool{}
 	for _, m := range cat.Manifests() {
@@ -200,6 +202,7 @@ func TestEmbeddedCatalogListsEveryIntegration(t *testing.T) {
 	for id := range triggerOnly {
 		assert.Contains(t, triggers, id)
 	}
+	assert.Contains(t, triggers, "reliant_cloud")
 }
 
 // triggerOnlyIDs names the manifests with triggers and no actions in any
