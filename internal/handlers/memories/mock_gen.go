@@ -64,7 +64,7 @@ func (m *MockChatRows) GetChatRowCalls() []MockChatRowsGetChatRowCall {
 var _ ChatRows = (*MockChatRows)(nil)
 
 // forge:section MockService
-// forge:hash=d4d666a27a8155053faed3afeaa2de7e8e6f40913a5926ad8bc636c7f4040a80
+// forge:hash=87537d6592ef65170974a8b24f2c61b21a859002ca3b7fd7b03b6fc7363dc54a
 
 // MockService is a test mock for the memory.Service interface.
 //
@@ -234,13 +234,6 @@ type MockServiceCoreBlockCall struct {
 	Req memory.CoreRequest
 }
 
-// MockServiceListReviewCandidatesCall is one recorded call of MockService.ListReviewCandidates, one
-// field per parameter.
-type MockServiceListReviewCandidatesCall struct {
-	Ctx context.Context
-	Req memory.ReviewRequest
-}
-
 // CoreBlockCalls returns every recorded CoreBlock call, oldest first, with
 // its arguments typed. It reads the same log as Calls("CoreBlock").
 func (m *MockService) CoreBlockCalls() []MockServiceCoreBlockCall {
@@ -252,6 +245,13 @@ func (m *MockService) CoreBlockCalls() []MockServiceCoreBlockCall {
 		out = append(out, r)
 	}
 	return out
+}
+
+// MockServiceListReviewCandidatesCall is one recorded call of MockService.ListReviewCandidates, one
+// field per parameter.
+type MockServiceListReviewCandidatesCall struct {
+	Ctx context.Context
+	Req memory.ReviewRequest
 }
 
 // ListReviewCandidatesCalls returns every recorded ListReviewCandidates call, oldest first, with

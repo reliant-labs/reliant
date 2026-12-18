@@ -14,7 +14,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ece1cc1dc115c2cdeb93db0c7da110e54daa55bb6702e6945399895081cdb688
+// forge:hash=dabb413fd0c89fe6ff09f158e1a028c562b51e0a3c53660e12e498cc67e2e67a
 
 // MockService is a test mock for the Service interface.
 //
@@ -184,13 +184,6 @@ type MockServiceCoreBlockCall struct {
 	Req CoreRequest
 }
 
-// MockServiceListReviewCandidatesCall is one recorded call of MockService.ListReviewCandidates, one
-// field per parameter.
-type MockServiceListReviewCandidatesCall struct {
-	Ctx context.Context
-	Req ReviewRequest
-}
-
 // CoreBlockCalls returns every recorded CoreBlock call, oldest first, with
 // its arguments typed. It reads the same log as Calls("CoreBlock").
 func (m *MockService) CoreBlockCalls() []MockServiceCoreBlockCall {
@@ -202,6 +195,13 @@ func (m *MockService) CoreBlockCalls() []MockServiceCoreBlockCall {
 		out = append(out, r)
 	}
 	return out
+}
+
+// MockServiceListReviewCandidatesCall is one recorded call of MockService.ListReviewCandidates, one
+// field per parameter.
+type MockServiceListReviewCandidatesCall struct {
+	Ctx context.Context
+	Req ReviewRequest
 }
 
 // ListReviewCandidatesCalls returns every recorded ListReviewCandidates call, oldest first, with
