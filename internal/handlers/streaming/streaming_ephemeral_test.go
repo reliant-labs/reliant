@@ -163,7 +163,7 @@ func TestStreamChatUpdates_DrainedAnnouncementsAreLiveOnlyNotInSnapshot(t *testi
 
 	now := time.Now().UTC()
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "drained", ProjectID: catchupProject, UserID: raceTestUserID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -217,7 +217,7 @@ func TestStreamChatUpdates_DrainedAnnouncementsAreReplayed(t *testing.T) {
 
 	now := time.Now().UTC()
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "drained replay", ProjectID: catchupProject, UserID: raceTestUserID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

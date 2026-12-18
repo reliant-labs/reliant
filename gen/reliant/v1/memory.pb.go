@@ -469,6 +469,62 @@ func (MemoryReviewAction) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{6}
 }
 
+// MemoryMode is a person's memory switch.
+type MemoryMode int32
+
+const (
+	MemoryMode_MEMORY_MODE_UNSPECIFIED MemoryMode = 0
+	// Memory is read and learned (the default).
+	MemoryMode_MEMORY_MODE_ON MemoryMode = 1
+	// Nothing is read or written.
+	MemoryMode_MEMORY_MODE_OFF MemoryMode = 2
+	// Memory is read; only the person's own writes land, nothing is learned.
+	MemoryMode_MEMORY_MODE_NO_LEARN MemoryMode = 3
+)
+
+// Enum value maps for MemoryMode.
+var (
+	MemoryMode_name = map[int32]string{
+		0: "MEMORY_MODE_UNSPECIFIED",
+		1: "MEMORY_MODE_ON",
+		2: "MEMORY_MODE_OFF",
+		3: "MEMORY_MODE_NO_LEARN",
+	}
+	MemoryMode_value = map[string]int32{
+		"MEMORY_MODE_UNSPECIFIED": 0,
+		"MEMORY_MODE_ON":          1,
+		"MEMORY_MODE_OFF":         2,
+		"MEMORY_MODE_NO_LEARN":    3,
+	}
+)
+
+func (x MemoryMode) Enum() *MemoryMode {
+	p := new(MemoryMode)
+	*p = x
+	return p
+}
+
+func (x MemoryMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MemoryMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_memory_proto_enumTypes[7].Descriptor()
+}
+
+func (MemoryMode) Type() protoreflect.EnumType {
+	return &file_reliant_v1_memory_proto_enumTypes[7]
+}
+
+func (x MemoryMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MemoryMode.Descriptor instead.
+func (MemoryMode) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{7}
+}
+
 // MemoryCitation anchors a fact to a source of truth.
 type MemoryCitation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2241,6 +2297,998 @@ func (*MarkReviewShownResponse) Descriptor() ([]byte, []int) {
 	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{19}
 }
 
+type GetMemoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMemoryRequest) Reset() {
+	*x = GetMemoryRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMemoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMemoryRequest) ProtoMessage() {}
+
+func (x *GetMemoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMemoryRequest.ProtoReflect.Descriptor instead.
+func (*GetMemoryRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GetMemoryRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type GetMemoryResponse struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Memory *Memory                `protobuf:"bytes,1,opt,name=memory,proto3" json:"memory,omitempty"`
+	// The versions it replaced, newest first: each one's superseded_by names
+	// the version after it. Only the versions the caller may see.
+	History       []*Memory `protobuf:"bytes,2,rep,name=history,proto3" json:"history,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMemoryResponse) Reset() {
+	*x = GetMemoryResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMemoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMemoryResponse) ProtoMessage() {}
+
+func (x *GetMemoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMemoryResponse.ProtoReflect.Descriptor instead.
+func (*GetMemoryResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GetMemoryResponse) GetMemory() *Memory {
+	if x != nil {
+		return x.Memory
+	}
+	return nil
+}
+
+func (x *GetMemoryResponse) GetHistory() []*Memory {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+type DeleteMemoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteMemoryRequest) Reset() {
+	*x = DeleteMemoryRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMemoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMemoryRequest) ProtoMessage() {}
+
+func (x *DeleteMemoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMemoryRequest.ProtoReflect.Descriptor instead.
+func (*DeleteMemoryRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *DeleteMemoryRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteMemoryResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many versions were erased.
+	Deleted       int32 `protobuf:"varint,1,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteMemoryResponse) Reset() {
+	*x = DeleteMemoryResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMemoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMemoryResponse) ProtoMessage() {}
+
+func (x *DeleteMemoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMemoryResponse.ProtoReflect.Descriptor instead.
+func (*DeleteMemoryResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *DeleteMemoryResponse) GetDeleted() int32 {
+	if x != nil {
+		return x.Deleted
+	}
+	return 0
+}
+
+type ForgetChatMemoriesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChatId        string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgetChatMemoriesRequest) Reset() {
+	*x = ForgetChatMemoriesRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgetChatMemoriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgetChatMemoriesRequest) ProtoMessage() {}
+
+func (x *ForgetChatMemoriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgetChatMemoriesRequest.ProtoReflect.Descriptor instead.
+func (*ForgetChatMemoriesRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ForgetChatMemoriesRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+type ForgetChatMemoriesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The facts retired.
+	RetiredIds []string `protobuf:"bytes,1,rep,name=retired_ids,json=retiredIds,proto3" json:"retired_ids,omitempty"`
+	// Facts learned in the chat that the caller may not change (another
+	// person's), left as they are.
+	Kept          int32 `protobuf:"varint,2,opt,name=kept,proto3" json:"kept,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForgetChatMemoriesResponse) Reset() {
+	*x = ForgetChatMemoriesResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForgetChatMemoriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForgetChatMemoriesResponse) ProtoMessage() {}
+
+func (x *ForgetChatMemoriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForgetChatMemoriesResponse.ProtoReflect.Descriptor instead.
+func (*ForgetChatMemoriesResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ForgetChatMemoriesResponse) GetRetiredIds() []string {
+	if x != nil {
+		return x.RetiredIds
+	}
+	return nil
+}
+
+func (x *ForgetChatMemoriesResponse) GetKept() int32 {
+	if x != nil {
+		return x.Kept
+	}
+	return 0
+}
+
+// MemoryNamespace is one namespace of the switcher.
+type MemoryNamespace struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// What the page shows: a built-in's name, else name.
+	DisplayName string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	Builtin     bool   `protobuf:"varint,4,opt,name=builtin,proto3" json:"builtin,omitempty"`
+	// Live facts (active or candidate) the caller may see in it.
+	Count         int32 `protobuf:"varint,5,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MemoryNamespace) Reset() {
+	*x = MemoryNamespace{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MemoryNamespace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MemoryNamespace) ProtoMessage() {}
+
+func (x *MemoryNamespace) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MemoryNamespace.ProtoReflect.Descriptor instead.
+func (*MemoryNamespace) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *MemoryNamespace) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *MemoryNamespace) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *MemoryNamespace) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *MemoryNamespace) GetBuiltin() bool {
+	if x != nil {
+		return x.Builtin
+	}
+	return false
+}
+
+func (x *MemoryNamespace) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type ListMemoryNamespacesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMemoryNamespacesRequest) Reset() {
+	*x = ListMemoryNamespacesRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMemoryNamespacesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMemoryNamespacesRequest) ProtoMessage() {}
+
+func (x *ListMemoryNamespacesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMemoryNamespacesRequest.ProtoReflect.Descriptor instead.
+func (*ListMemoryNamespacesRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{27}
+}
+
+type ListMemoryNamespacesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The built-ins in their order, then custom namespaces by name.
+	Namespaces    []*MemoryNamespace `protobuf:"bytes,1,rep,name=namespaces,proto3" json:"namespaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListMemoryNamespacesResponse) Reset() {
+	*x = ListMemoryNamespacesResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListMemoryNamespacesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListMemoryNamespacesResponse) ProtoMessage() {}
+
+func (x *ListMemoryNamespacesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListMemoryNamespacesResponse.ProtoReflect.Descriptor instead.
+func (*ListMemoryNamespacesResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ListMemoryNamespacesResponse) GetNamespaces() []*MemoryNamespace {
+	if x != nil {
+		return x.Namespaces
+	}
+	return nil
+}
+
+// MemorySettings is a person's memory switches.
+type MemorySettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Mode  MemoryMode             `protobuf:"varint,1,opt,name=mode,proto3,enum=reliant.v1.MemoryMode" json:"mode,omitempty"`
+	// The weekly memory review in the daily brief.
+	ReviewEnabled bool `protobuf:"varint,2,opt,name=review_enabled,json=reviewEnabled,proto3" json:"review_enabled,omitempty"`
+	// 0 is Sunday.
+	ReviewWeekday int32 `protobuf:"varint,3,opt,name=review_weekday,json=reviewWeekday,proto3" json:"review_weekday,omitempty"`
+	// A fact unused this many days is offered for review.
+	ReviewUnusedDays int32 `protobuf:"varint,4,opt,name=review_unused_days,json=reviewUnusedDays,proto3" json:"review_unused_days,omitempty"`
+	ReviewMaxItems   int32 `protobuf:"varint,5,opt,name=review_max_items,json=reviewMaxItems,proto3" json:"review_max_items,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *MemorySettings) Reset() {
+	*x = MemorySettings{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MemorySettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MemorySettings) ProtoMessage() {}
+
+func (x *MemorySettings) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MemorySettings.ProtoReflect.Descriptor instead.
+func (*MemorySettings) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *MemorySettings) GetMode() MemoryMode {
+	if x != nil {
+		return x.Mode
+	}
+	return MemoryMode_MEMORY_MODE_UNSPECIFIED
+}
+
+func (x *MemorySettings) GetReviewEnabled() bool {
+	if x != nil {
+		return x.ReviewEnabled
+	}
+	return false
+}
+
+func (x *MemorySettings) GetReviewWeekday() int32 {
+	if x != nil {
+		return x.ReviewWeekday
+	}
+	return 0
+}
+
+func (x *MemorySettings) GetReviewUnusedDays() int32 {
+	if x != nil {
+		return x.ReviewUnusedDays
+	}
+	return 0
+}
+
+func (x *MemorySettings) GetReviewMaxItems() int32 {
+	if x != nil {
+		return x.ReviewMaxItems
+	}
+	return 0
+}
+
+type GetMemorySettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMemorySettingsRequest) Reset() {
+	*x = GetMemorySettingsRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMemorySettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMemorySettingsRequest) ProtoMessage() {}
+
+func (x *GetMemorySettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMemorySettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetMemorySettingsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{30}
+}
+
+type GetMemorySettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *MemorySettings        `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMemorySettingsResponse) Reset() {
+	*x = GetMemorySettingsResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMemorySettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMemorySettingsResponse) ProtoMessage() {}
+
+func (x *GetMemorySettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMemorySettingsResponse.ProtoReflect.Descriptor instead.
+func (*GetMemorySettingsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *GetMemorySettingsResponse) GetSettings() *MemorySettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type UpdateMemorySettingsRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Mode             *MemoryMode            `protobuf:"varint,1,opt,name=mode,proto3,enum=reliant.v1.MemoryMode,oneof" json:"mode,omitempty"`
+	ReviewEnabled    *bool                  `protobuf:"varint,2,opt,name=review_enabled,json=reviewEnabled,proto3,oneof" json:"review_enabled,omitempty"`
+	ReviewWeekday    *int32                 `protobuf:"varint,3,opt,name=review_weekday,json=reviewWeekday,proto3,oneof" json:"review_weekday,omitempty"`
+	ReviewUnusedDays *int32                 `protobuf:"varint,4,opt,name=review_unused_days,json=reviewUnusedDays,proto3,oneof" json:"review_unused_days,omitempty"`
+	ReviewMaxItems   *int32                 `protobuf:"varint,5,opt,name=review_max_items,json=reviewMaxItems,proto3,oneof" json:"review_max_items,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UpdateMemorySettingsRequest) Reset() {
+	*x = UpdateMemorySettingsRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateMemorySettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateMemorySettingsRequest) ProtoMessage() {}
+
+func (x *UpdateMemorySettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateMemorySettingsRequest.ProtoReflect.Descriptor instead.
+func (*UpdateMemorySettingsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *UpdateMemorySettingsRequest) GetMode() MemoryMode {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return MemoryMode_MEMORY_MODE_UNSPECIFIED
+}
+
+func (x *UpdateMemorySettingsRequest) GetReviewEnabled() bool {
+	if x != nil && x.ReviewEnabled != nil {
+		return *x.ReviewEnabled
+	}
+	return false
+}
+
+func (x *UpdateMemorySettingsRequest) GetReviewWeekday() int32 {
+	if x != nil && x.ReviewWeekday != nil {
+		return *x.ReviewWeekday
+	}
+	return 0
+}
+
+func (x *UpdateMemorySettingsRequest) GetReviewUnusedDays() int32 {
+	if x != nil && x.ReviewUnusedDays != nil {
+		return *x.ReviewUnusedDays
+	}
+	return 0
+}
+
+func (x *UpdateMemorySettingsRequest) GetReviewMaxItems() int32 {
+	if x != nil && x.ReviewMaxItems != nil {
+		return *x.ReviewMaxItems
+	}
+	return 0
+}
+
+type UpdateMemorySettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *MemorySettings        `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateMemorySettingsResponse) Reset() {
+	*x = UpdateMemorySettingsResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateMemorySettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateMemorySettingsResponse) ProtoMessage() {}
+
+func (x *UpdateMemorySettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateMemorySettingsResponse.ProtoReflect.Descriptor instead.
+func (*UpdateMemorySettingsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *UpdateMemorySettingsResponse) GetSettings() *MemorySettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+// OrgMemorySettings is an org's memory settings.
+type OrgMemorySettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// "Share learned project facts with the team" (default on): off, a fact an
+	// agent learned in a project is its author's alone until a person
+	// promotes it.
+	ShareLearnedFacts bool `protobuf:"varint,2,opt,name=share_learned_facts,json=shareLearnedFacts,proto3" json:"share_learned_facts,omitempty"`
+	// Who last changed them; unset while they are the defaults.
+	UpdatedBy string                 `protobuf:"bytes,3,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Whether the caller may change them (an owner or admin, as a person).
+	CanEdit       bool `protobuf:"varint,5,opt,name=can_edit,json=canEdit,proto3" json:"can_edit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrgMemorySettings) Reset() {
+	*x = OrgMemorySettings{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrgMemorySettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrgMemorySettings) ProtoMessage() {}
+
+func (x *OrgMemorySettings) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrgMemorySettings.ProtoReflect.Descriptor instead.
+func (*OrgMemorySettings) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *OrgMemorySettings) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *OrgMemorySettings) GetShareLearnedFacts() bool {
+	if x != nil {
+		return x.ShareLearnedFacts
+	}
+	return false
+}
+
+func (x *OrgMemorySettings) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *OrgMemorySettings) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *OrgMemorySettings) GetCanEdit() bool {
+	if x != nil {
+		return x.CanEdit
+	}
+	return false
+}
+
+type GetOrgMemorySettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOrgMemorySettingsRequest) Reset() {
+	*x = GetOrgMemorySettingsRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOrgMemorySettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOrgMemorySettingsRequest) ProtoMessage() {}
+
+func (x *GetOrgMemorySettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOrgMemorySettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetOrgMemorySettingsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *GetOrgMemorySettingsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type GetOrgMemorySettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *OrgMemorySettings     `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOrgMemorySettingsResponse) Reset() {
+	*x = GetOrgMemorySettingsResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOrgMemorySettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOrgMemorySettingsResponse) ProtoMessage() {}
+
+func (x *GetOrgMemorySettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOrgMemorySettingsResponse.ProtoReflect.Descriptor instead.
+func (*GetOrgMemorySettingsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *GetOrgMemorySettingsResponse) GetSettings() *OrgMemorySettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type UpdateOrgMemorySettingsRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	OrgId             string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	ShareLearnedFacts bool                   `protobuf:"varint,2,opt,name=share_learned_facts,json=shareLearnedFacts,proto3" json:"share_learned_facts,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *UpdateOrgMemorySettingsRequest) Reset() {
+	*x = UpdateOrgMemorySettingsRequest{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateOrgMemorySettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateOrgMemorySettingsRequest) ProtoMessage() {}
+
+func (x *UpdateOrgMemorySettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateOrgMemorySettingsRequest.ProtoReflect.Descriptor instead.
+func (*UpdateOrgMemorySettingsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *UpdateOrgMemorySettingsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UpdateOrgMemorySettingsRequest) GetShareLearnedFacts() bool {
+	if x != nil {
+		return x.ShareLearnedFacts
+	}
+	return false
+}
+
+type UpdateOrgMemorySettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *OrgMemorySettings     `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateOrgMemorySettingsResponse) Reset() {
+	*x = UpdateOrgMemorySettingsResponse{}
+	mi := &file_reliant_v1_memory_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateOrgMemorySettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateOrgMemorySettingsResponse) ProtoMessage() {}
+
+func (x *UpdateOrgMemorySettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_memory_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateOrgMemorySettingsResponse.ProtoReflect.Descriptor instead.
+func (*UpdateOrgMemorySettingsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_memory_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *UpdateOrgMemorySettingsResponse) GetSettings() *OrgMemorySettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
 var File_reliant_v1_memory_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_memory_proto_rawDesc = "" +
@@ -2435,7 +3483,74 @@ const file_reliant_v1_memory_proto_rawDesc = "" +
 	"\x16MarkReviewShownRequest\x12B\n" +
 	"\n" +
 	"local_date\x18\x01 \x01(\tB#\xbaH r\x1e2\x1c^[0-9]{4}-[0-9]{2}-[0-9]{2}$R\tlocalDate\"\x19\n" +
-	"\x17MarkReviewShownResponse*\x89\x01\n" +
+	"\x17MarkReviewShownResponse\"+\n" +
+	"\x10GetMemoryRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x02id\"m\n" +
+	"\x11GetMemoryResponse\x12*\n" +
+	"\x06memory\x18\x01 \x01(\v2\x12.reliant.v1.MemoryR\x06memory\x12,\n" +
+	"\ahistory\x18\x02 \x03(\v2\x12.reliant.v1.MemoryR\ahistory\".\n" +
+	"\x13DeleteMemoryRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x02id\"0\n" +
+	"\x14DeleteMemoryResponse\x12\x18\n" +
+	"\adeleted\x18\x01 \x01(\x05R\adeleted\"=\n" +
+	"\x19ForgetChatMemoriesRequest\x12 \n" +
+	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"Q\n" +
+	"\x1aForgetChatMemoriesResponse\x12\x1f\n" +
+	"\vretired_ids\x18\x01 \x03(\tR\n" +
+	"retiredIds\x12\x12\n" +
+	"\x04kept\x18\x02 \x01(\x05R\x04kept\"\x9a\x01\n" +
+	"\x0fMemoryNamespace\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
+	"\vdescription\x18\x03 \x01(\tR\vdescription\x12\x18\n" +
+	"\abuiltin\x18\x04 \x01(\bR\abuiltin\x12\x14\n" +
+	"\x05count\x18\x05 \x01(\x05R\x05count\"\x1d\n" +
+	"\x1bListMemoryNamespacesRequest\"[\n" +
+	"\x1cListMemoryNamespacesResponse\x12;\n" +
+	"\n" +
+	"namespaces\x18\x01 \x03(\v2\x1b.reliant.v1.MemoryNamespaceR\n" +
+	"namespaces\"\xe2\x01\n" +
+	"\x0eMemorySettings\x12*\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x16.reliant.v1.MemoryModeR\x04mode\x12%\n" +
+	"\x0ereview_enabled\x18\x02 \x01(\bR\rreviewEnabled\x12%\n" +
+	"\x0ereview_weekday\x18\x03 \x01(\x05R\rreviewWeekday\x12,\n" +
+	"\x12review_unused_days\x18\x04 \x01(\x05R\x10reviewUnusedDays\x12(\n" +
+	"\x10review_max_items\x18\x05 \x01(\x05R\x0ereviewMaxItems\"\x1a\n" +
+	"\x18GetMemorySettingsRequest\"S\n" +
+	"\x19GetMemorySettingsResponse\x126\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1a.reliant.v1.MemorySettingsR\bsettings\"\x91\x03\n" +
+	"\x1bUpdateMemorySettingsRequest\x12;\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x16.reliant.v1.MemoryModeB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x00R\x04mode\x88\x01\x01\x12*\n" +
+	"\x0ereview_enabled\x18\x02 \x01(\bH\x01R\rreviewEnabled\x88\x01\x01\x125\n" +
+	"\x0ereview_weekday\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x06(\x00H\x02R\rreviewWeekday\x88\x01\x01\x12=\n" +
+	"\x12review_unused_days\x18\x04 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xed\x02(\aH\x03R\x10reviewUnusedDays\x88\x01\x01\x128\n" +
+	"\x10review_max_items\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x19(\x01H\x04R\x0ereviewMaxItems\x88\x01\x01B\a\n" +
+	"\x05_modeB\x11\n" +
+	"\x0f_review_enabledB\x11\n" +
+	"\x0f_review_weekdayB\x15\n" +
+	"\x13_review_unused_daysB\x13\n" +
+	"\x11_review_max_items\"V\n" +
+	"\x1cUpdateMemorySettingsResponse\x126\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1a.reliant.v1.MemorySettingsR\bsettings\"\xcf\x01\n" +
+	"\x11OrgMemorySettings\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12.\n" +
+	"\x13share_learned_facts\x18\x02 \x01(\bR\x11shareLearnedFacts\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x03 \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x19\n" +
+	"\bcan_edit\x18\x05 \x01(\bR\acanEdit\"=\n" +
+	"\x1bGetOrgMemorySettingsRequest\x12\x1e\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\"Y\n" +
+	"\x1cGetOrgMemorySettingsResponse\x129\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1d.reliant.v1.OrgMemorySettingsR\bsettings\"p\n" +
+	"\x1eUpdateOrgMemorySettingsRequest\x12\x1e\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12.\n" +
+	"\x13share_learned_facts\x18\x02 \x01(\bR\x11shareLearnedFacts\"\\\n" +
+	"\x1fUpdateOrgMemorySettingsResponse\x129\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1d.reliant.v1.OrgMemorySettingsR\bsettings*\x89\x01\n" +
 	"\vMemoryScope\x12\x1c\n" +
 	"\x18MEMORY_SCOPE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11MEMORY_SCOPE_USER\x10\x01\x12\x18\n" +
@@ -2490,7 +3605,13 @@ const file_reliant_v1_memory_proto_rawDesc = "" +
 	"\x1eMEMORY_REVIEW_ACTION_KEEP_BOTH\x10\x06\x12\x1e\n" +
 	"\x1aMEMORY_REVIEW_ACTION_MERGE\x10\a\x12 \n" +
 	"\x1cMEMORY_REVIEW_ACTION_APPROVE\x10\b\x12\x1f\n" +
-	"\x1bMEMORY_REVIEW_ACTION_REJECT\x10\t2\x9f\t\n" +
+	"\x1bMEMORY_REVIEW_ACTION_REJECT\x10\t*l\n" +
+	"\n" +
+	"MemoryMode\x12\x1b\n" +
+	"\x17MEMORY_MODE_UNSPECIFIED\x10\x00\x12\x12\n" +
+	"\x0eMEMORY_MODE_ON\x10\x01\x12\x13\n" +
+	"\x0fMEMORY_MODE_OFF\x10\x02\x12\x18\n" +
+	"\x14MEMORY_MODE_NO_LEARN\x10\x032\xb3\x12\n" +
 	"\rMemoryService\x12\xc6\x01\n" +
 	"\x06Recall\x12!.reliant.v1.RecallMemoriesRequest\x1a\".reliant.v1.RecallMemoriesResponse\"u\xa2\xbb\x18q:o:ma search; memory records its own use of each fact (memory_uses), and a person's reads are not project history\x12\xcc\x01\n" +
 	"\bRemember\x12!.reliant.v1.RememberMemoryRequest\x1a\".reliant.v1.RememberMemoryResponse\"y\xa2\xbb\x18u:s:qmemory keeps each fact's provenance itself (memory_sources); a personal fact's existence is not an org's activity\x12\xa6\x01\n" +
@@ -2498,7 +3619,17 @@ const file_reliant_v1_memory_proto_rawDesc = "" +
 	"\fListMemories\x12\x1f.reliant.v1.ListMemoriesRequest\x1a .reliant.v1.ListMemoriesResponse\"\x03\x90\x02\x01\x12n\n" +
 	"\x14ListReviewCandidates\x12'.reliant.v1.ListReviewCandidatesRequest\x1a(.reliant.v1.ListReviewCandidatesResponse\"\x03\x90\x02\x01\x12\xb9\x01\n" +
 	"\rResolveReview\x12 .reliant.v1.ResolveReviewRequest\x1a!.reliant.v1.ResolveReviewResponse\"c\xa2\xbb\x18_:]:[memory records each review decision as a source of kind review on the fact (memory_sources)\x12\xb8\x01\n" +
-	"\x0fMarkReviewShown\x12\".reliant.v1.MarkReviewShownRequest\x1a#.reliant.v1.MarkReviewShownResponse\"\\\xa2\xbb\x18X:V:Ta delivery receipt for the caller's own weekly review, not a change anyone else sees\x1a\x0e\x82\xb5\x18\n" +
+	"\x0fMarkReviewShown\x12\".reliant.v1.MarkReviewShownRequest\x1a#.reliant.v1.MarkReviewShownResponse\"\\\xa2\xbb\x18X:V:Ta delivery receipt for the caller's own weekly review, not a change anyone else sees\x12M\n" +
+	"\tGetMemory\x12\x1c.reliant.v1.GetMemoryRequest\x1a\x1d.reliant.v1.GetMemoryResponse\"\x03\x90\x02\x01\x12\xb5\x01\n" +
+	"\fDeleteMemory\x12\x1f.reliant.v1.DeleteMemoryRequest\x1a .reliant.v1.DeleteMemoryResponse\"b\xa2\xbb\x18^:\\:Zerasing a fact erases its provenance with it; a person's own memory is not project history\x12\xdc\x01\n" +
+	"\x12ForgetChatMemories\x12%.reliant.v1.ForgetChatMemoriesRequest\x1a&.reliant.v1.ForgetChatMemoriesResponse\"w\xa2\xbb\x18s:q:oeach retired fact keeps its own history (memory_items.retired_at); a person's own memory is not project history\x12n\n" +
+	"\x14ListMemoryNamespaces\x12'.reliant.v1.ListMemoryNamespacesRequest\x1a(.reliant.v1.ListMemoryNamespacesResponse\"\x03\x90\x02\x01\x12e\n" +
+	"\x11GetMemorySettings\x12$.reliant.v1.GetMemorySettingsRequest\x1a%.reliant.v1.GetMemorySettingsResponse\"\x03\x90\x02\x01\x12\xa0\x01\n" +
+	"\x14UpdateMemorySettings\x12'.reliant.v1.UpdateMemorySettingsRequest\x1a(.reliant.v1.UpdateMemorySettingsResponse\"5\xa2\xbb\x18.:,:*a person's own switch, seen by no one else\x90\x02\x02\x12n\n" +
+	"\x14GetOrgMemorySettings\x12'.reliant.v1.GetOrgMemorySettingsRequest\x1a(.reliant.v1.GetOrgMemorySettingsResponse\"\x03\x90\x02\x01\x12\xc1\x01\n" +
+	"\x17UpdateOrgMemorySettings\x12*.reliant.v1.UpdateOrgMemorySettingsRequest\x1a+.reliant.v1.UpdateOrgMemorySettingsResponse\"M\xa2\xbb\x18F:D\n" +
+	"\x06update\x12\x1d\n" +
+	"\x13memory_org_settings\x12\x06org_id\"\x06org_id*\x13share_learned_facts\x90\x02\x02\x1a\x0e\x82\xb5\x18\n" +
 	"J\bMemoriesB:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
@@ -2513,106 +3644,152 @@ func file_reliant_v1_memory_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_memory_proto_rawDescData
 }
 
-var file_reliant_v1_memory_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_reliant_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_reliant_v1_memory_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_reliant_v1_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_reliant_v1_memory_proto_goTypes = []any{
-	(MemoryScope)(0),                     // 0: reliant.v1.MemoryScope
-	(MemoryKind)(0),                      // 1: reliant.v1.MemoryKind
-	(MemoryStatus)(0),                    // 2: reliant.v1.MemoryStatus
-	(MemoryAuthorKind)(0),                // 3: reliant.v1.MemoryAuthorKind
-	(ReviseMemoryAction)(0),              // 4: reliant.v1.ReviseMemoryAction
-	(MemoryReviewKind)(0),                // 5: reliant.v1.MemoryReviewKind
-	(MemoryReviewAction)(0),              // 6: reliant.v1.MemoryReviewAction
-	(*MemoryCitation)(nil),               // 7: reliant.v1.MemoryCitation
-	(*MemorySource)(nil),                 // 8: reliant.v1.MemorySource
-	(*Memory)(nil),                       // 9: reliant.v1.Memory
-	(*MemoryEpisode)(nil),                // 10: reliant.v1.MemoryEpisode
-	(*RecallMemoriesRequest)(nil),        // 11: reliant.v1.RecallMemoriesRequest
-	(*RecallMemoriesResponse)(nil),       // 12: reliant.v1.RecallMemoriesResponse
-	(*RememberMemoryRequest)(nil),        // 13: reliant.v1.RememberMemoryRequest
-	(*RememberMemoryResponse)(nil),       // 14: reliant.v1.RememberMemoryResponse
-	(*ReviseMemoryRequest)(nil),          // 15: reliant.v1.ReviseMemoryRequest
-	(*ReviseMemoryResponse)(nil),         // 16: reliant.v1.ReviseMemoryResponse
-	(*ListMemoriesRequest)(nil),          // 17: reliant.v1.ListMemoriesRequest
-	(*ListMemoriesResponse)(nil),         // 18: reliant.v1.ListMemoriesResponse
-	(*MemoryReviewItem)(nil),             // 19: reliant.v1.MemoryReviewItem
-	(*MemoryReviewTotal)(nil),            // 20: reliant.v1.MemoryReviewTotal
-	(*ListReviewCandidatesRequest)(nil),  // 21: reliant.v1.ListReviewCandidatesRequest
-	(*ListReviewCandidatesResponse)(nil), // 22: reliant.v1.ListReviewCandidatesResponse
-	(*ResolveReviewRequest)(nil),         // 23: reliant.v1.ResolveReviewRequest
-	(*ResolveReviewResponse)(nil),        // 24: reliant.v1.ResolveReviewResponse
-	(*MarkReviewShownRequest)(nil),       // 25: reliant.v1.MarkReviewShownRequest
-	(*MarkReviewShownResponse)(nil),      // 26: reliant.v1.MarkReviewShownResponse
-	(*structpb.Struct)(nil),              // 27: google.protobuf.Struct
-	(*timestamppb.Timestamp)(nil),        // 28: google.protobuf.Timestamp
+	(MemoryScope)(0),                        // 0: reliant.v1.MemoryScope
+	(MemoryKind)(0),                         // 1: reliant.v1.MemoryKind
+	(MemoryStatus)(0),                       // 2: reliant.v1.MemoryStatus
+	(MemoryAuthorKind)(0),                   // 3: reliant.v1.MemoryAuthorKind
+	(ReviseMemoryAction)(0),                 // 4: reliant.v1.ReviseMemoryAction
+	(MemoryReviewKind)(0),                   // 5: reliant.v1.MemoryReviewKind
+	(MemoryReviewAction)(0),                 // 6: reliant.v1.MemoryReviewAction
+	(MemoryMode)(0),                         // 7: reliant.v1.MemoryMode
+	(*MemoryCitation)(nil),                  // 8: reliant.v1.MemoryCitation
+	(*MemorySource)(nil),                    // 9: reliant.v1.MemorySource
+	(*Memory)(nil),                          // 10: reliant.v1.Memory
+	(*MemoryEpisode)(nil),                   // 11: reliant.v1.MemoryEpisode
+	(*RecallMemoriesRequest)(nil),           // 12: reliant.v1.RecallMemoriesRequest
+	(*RecallMemoriesResponse)(nil),          // 13: reliant.v1.RecallMemoriesResponse
+	(*RememberMemoryRequest)(nil),           // 14: reliant.v1.RememberMemoryRequest
+	(*RememberMemoryResponse)(nil),          // 15: reliant.v1.RememberMemoryResponse
+	(*ReviseMemoryRequest)(nil),             // 16: reliant.v1.ReviseMemoryRequest
+	(*ReviseMemoryResponse)(nil),            // 17: reliant.v1.ReviseMemoryResponse
+	(*ListMemoriesRequest)(nil),             // 18: reliant.v1.ListMemoriesRequest
+	(*ListMemoriesResponse)(nil),            // 19: reliant.v1.ListMemoriesResponse
+	(*MemoryReviewItem)(nil),                // 20: reliant.v1.MemoryReviewItem
+	(*MemoryReviewTotal)(nil),               // 21: reliant.v1.MemoryReviewTotal
+	(*ListReviewCandidatesRequest)(nil),     // 22: reliant.v1.ListReviewCandidatesRequest
+	(*ListReviewCandidatesResponse)(nil),    // 23: reliant.v1.ListReviewCandidatesResponse
+	(*ResolveReviewRequest)(nil),            // 24: reliant.v1.ResolveReviewRequest
+	(*ResolveReviewResponse)(nil),           // 25: reliant.v1.ResolveReviewResponse
+	(*MarkReviewShownRequest)(nil),          // 26: reliant.v1.MarkReviewShownRequest
+	(*MarkReviewShownResponse)(nil),         // 27: reliant.v1.MarkReviewShownResponse
+	(*GetMemoryRequest)(nil),                // 28: reliant.v1.GetMemoryRequest
+	(*GetMemoryResponse)(nil),               // 29: reliant.v1.GetMemoryResponse
+	(*DeleteMemoryRequest)(nil),             // 30: reliant.v1.DeleteMemoryRequest
+	(*DeleteMemoryResponse)(nil),            // 31: reliant.v1.DeleteMemoryResponse
+	(*ForgetChatMemoriesRequest)(nil),       // 32: reliant.v1.ForgetChatMemoriesRequest
+	(*ForgetChatMemoriesResponse)(nil),      // 33: reliant.v1.ForgetChatMemoriesResponse
+	(*MemoryNamespace)(nil),                 // 34: reliant.v1.MemoryNamespace
+	(*ListMemoryNamespacesRequest)(nil),     // 35: reliant.v1.ListMemoryNamespacesRequest
+	(*ListMemoryNamespacesResponse)(nil),    // 36: reliant.v1.ListMemoryNamespacesResponse
+	(*MemorySettings)(nil),                  // 37: reliant.v1.MemorySettings
+	(*GetMemorySettingsRequest)(nil),        // 38: reliant.v1.GetMemorySettingsRequest
+	(*GetMemorySettingsResponse)(nil),       // 39: reliant.v1.GetMemorySettingsResponse
+	(*UpdateMemorySettingsRequest)(nil),     // 40: reliant.v1.UpdateMemorySettingsRequest
+	(*UpdateMemorySettingsResponse)(nil),    // 41: reliant.v1.UpdateMemorySettingsResponse
+	(*OrgMemorySettings)(nil),               // 42: reliant.v1.OrgMemorySettings
+	(*GetOrgMemorySettingsRequest)(nil),     // 43: reliant.v1.GetOrgMemorySettingsRequest
+	(*GetOrgMemorySettingsResponse)(nil),    // 44: reliant.v1.GetOrgMemorySettingsResponse
+	(*UpdateOrgMemorySettingsRequest)(nil),  // 45: reliant.v1.UpdateOrgMemorySettingsRequest
+	(*UpdateOrgMemorySettingsResponse)(nil), // 46: reliant.v1.UpdateOrgMemorySettingsResponse
+	(*structpb.Struct)(nil),                 // 47: google.protobuf.Struct
+	(*timestamppb.Timestamp)(nil),           // 48: google.protobuf.Timestamp
 }
 var file_reliant_v1_memory_proto_depIdxs = []int32{
-	27, // 0: reliant.v1.MemoryCitation.ref:type_name -> google.protobuf.Struct
-	28, // 1: reliant.v1.MemoryCitation.verified_at:type_name -> google.protobuf.Timestamp
-	28, // 2: reliant.v1.MemorySource.created_at:type_name -> google.protobuf.Timestamp
+	47, // 0: reliant.v1.MemoryCitation.ref:type_name -> google.protobuf.Struct
+	48, // 1: reliant.v1.MemoryCitation.verified_at:type_name -> google.protobuf.Timestamp
+	48, // 2: reliant.v1.MemorySource.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: reliant.v1.Memory.scope:type_name -> reliant.v1.MemoryScope
 	1,  // 4: reliant.v1.Memory.kind:type_name -> reliant.v1.MemoryKind
 	2,  // 5: reliant.v1.Memory.status:type_name -> reliant.v1.MemoryStatus
 	3,  // 6: reliant.v1.Memory.author_kind:type_name -> reliant.v1.MemoryAuthorKind
-	28, // 7: reliant.v1.Memory.approved_at:type_name -> google.protobuf.Timestamp
-	28, // 8: reliant.v1.Memory.valid_from:type_name -> google.protobuf.Timestamp
-	28, // 9: reliant.v1.Memory.valid_to:type_name -> google.protobuf.Timestamp
-	28, // 10: reliant.v1.Memory.created_at:type_name -> google.protobuf.Timestamp
-	28, // 11: reliant.v1.Memory.updated_at:type_name -> google.protobuf.Timestamp
-	28, // 12: reliant.v1.Memory.retired_at:type_name -> google.protobuf.Timestamp
-	28, // 13: reliant.v1.Memory.expires_at:type_name -> google.protobuf.Timestamp
-	28, // 14: reliant.v1.Memory.last_used_at:type_name -> google.protobuf.Timestamp
-	28, // 15: reliant.v1.Memory.last_verified_at:type_name -> google.protobuf.Timestamp
-	28, // 16: reliant.v1.Memory.last_reviewed_at:type_name -> google.protobuf.Timestamp
-	7,  // 17: reliant.v1.Memory.citations:type_name -> reliant.v1.MemoryCitation
-	8,  // 18: reliant.v1.Memory.sources:type_name -> reliant.v1.MemorySource
-	28, // 19: reliant.v1.MemoryEpisode.started_at:type_name -> google.protobuf.Timestamp
-	28, // 20: reliant.v1.MemoryEpisode.ended_at:type_name -> google.protobuf.Timestamp
+	48, // 7: reliant.v1.Memory.approved_at:type_name -> google.protobuf.Timestamp
+	48, // 8: reliant.v1.Memory.valid_from:type_name -> google.protobuf.Timestamp
+	48, // 9: reliant.v1.Memory.valid_to:type_name -> google.protobuf.Timestamp
+	48, // 10: reliant.v1.Memory.created_at:type_name -> google.protobuf.Timestamp
+	48, // 11: reliant.v1.Memory.updated_at:type_name -> google.protobuf.Timestamp
+	48, // 12: reliant.v1.Memory.retired_at:type_name -> google.protobuf.Timestamp
+	48, // 13: reliant.v1.Memory.expires_at:type_name -> google.protobuf.Timestamp
+	48, // 14: reliant.v1.Memory.last_used_at:type_name -> google.protobuf.Timestamp
+	48, // 15: reliant.v1.Memory.last_verified_at:type_name -> google.protobuf.Timestamp
+	48, // 16: reliant.v1.Memory.last_reviewed_at:type_name -> google.protobuf.Timestamp
+	8,  // 17: reliant.v1.Memory.citations:type_name -> reliant.v1.MemoryCitation
+	9,  // 18: reliant.v1.Memory.sources:type_name -> reliant.v1.MemorySource
+	48, // 19: reliant.v1.MemoryEpisode.started_at:type_name -> google.protobuf.Timestamp
+	48, // 20: reliant.v1.MemoryEpisode.ended_at:type_name -> google.protobuf.Timestamp
 	1,  // 21: reliant.v1.RecallMemoriesRequest.kinds:type_name -> reliant.v1.MemoryKind
 	0,  // 22: reliant.v1.RecallMemoriesRequest.scopes:type_name -> reliant.v1.MemoryScope
-	28, // 23: reliant.v1.RecallMemoriesRequest.since:type_name -> google.protobuf.Timestamp
-	9,  // 24: reliant.v1.RecallMemoriesResponse.memories:type_name -> reliant.v1.Memory
-	10, // 25: reliant.v1.RecallMemoriesResponse.episodes:type_name -> reliant.v1.MemoryEpisode
+	48, // 23: reliant.v1.RecallMemoriesRequest.since:type_name -> google.protobuf.Timestamp
+	10, // 24: reliant.v1.RecallMemoriesResponse.memories:type_name -> reliant.v1.Memory
+	11, // 25: reliant.v1.RecallMemoriesResponse.episodes:type_name -> reliant.v1.MemoryEpisode
 	1,  // 26: reliant.v1.RememberMemoryRequest.kind:type_name -> reliant.v1.MemoryKind
 	0,  // 27: reliant.v1.RememberMemoryRequest.scope:type_name -> reliant.v1.MemoryScope
-	7,  // 28: reliant.v1.RememberMemoryRequest.citations:type_name -> reliant.v1.MemoryCitation
-	28, // 29: reliant.v1.RememberMemoryRequest.valid_from:type_name -> google.protobuf.Timestamp
-	28, // 30: reliant.v1.RememberMemoryRequest.valid_to:type_name -> google.protobuf.Timestamp
-	28, // 31: reliant.v1.RememberMemoryRequest.expires_at:type_name -> google.protobuf.Timestamp
-	9,  // 32: reliant.v1.RememberMemoryResponse.memory:type_name -> reliant.v1.Memory
+	8,  // 28: reliant.v1.RememberMemoryRequest.citations:type_name -> reliant.v1.MemoryCitation
+	48, // 29: reliant.v1.RememberMemoryRequest.valid_from:type_name -> google.protobuf.Timestamp
+	48, // 30: reliant.v1.RememberMemoryRequest.valid_to:type_name -> google.protobuf.Timestamp
+	48, // 31: reliant.v1.RememberMemoryRequest.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 32: reliant.v1.RememberMemoryResponse.memory:type_name -> reliant.v1.Memory
 	4,  // 33: reliant.v1.ReviseMemoryRequest.action:type_name -> reliant.v1.ReviseMemoryAction
-	9,  // 34: reliant.v1.ReviseMemoryResponse.memory:type_name -> reliant.v1.Memory
+	10, // 34: reliant.v1.ReviseMemoryResponse.memory:type_name -> reliant.v1.Memory
 	0,  // 35: reliant.v1.ListMemoriesRequest.scopes:type_name -> reliant.v1.MemoryScope
 	1,  // 36: reliant.v1.ListMemoriesRequest.kinds:type_name -> reliant.v1.MemoryKind
 	2,  // 37: reliant.v1.ListMemoriesRequest.statuses:type_name -> reliant.v1.MemoryStatus
-	9,  // 38: reliant.v1.ListMemoriesResponse.memories:type_name -> reliant.v1.Memory
+	10, // 38: reliant.v1.ListMemoriesResponse.memories:type_name -> reliant.v1.Memory
 	5,  // 39: reliant.v1.MemoryReviewItem.kind:type_name -> reliant.v1.MemoryReviewKind
-	9,  // 40: reliant.v1.MemoryReviewItem.facts:type_name -> reliant.v1.Memory
+	10, // 40: reliant.v1.MemoryReviewItem.facts:type_name -> reliant.v1.Memory
 	6,  // 41: reliant.v1.MemoryReviewItem.actions:type_name -> reliant.v1.MemoryReviewAction
 	5,  // 42: reliant.v1.MemoryReviewTotal.kind:type_name -> reliant.v1.MemoryReviewKind
-	19, // 43: reliant.v1.ListReviewCandidatesResponse.items:type_name -> reliant.v1.MemoryReviewItem
-	20, // 44: reliant.v1.ListReviewCandidatesResponse.totals:type_name -> reliant.v1.MemoryReviewTotal
+	20, // 43: reliant.v1.ListReviewCandidatesResponse.items:type_name -> reliant.v1.MemoryReviewItem
+	21, // 44: reliant.v1.ListReviewCandidatesResponse.totals:type_name -> reliant.v1.MemoryReviewTotal
 	6,  // 45: reliant.v1.ResolveReviewRequest.action:type_name -> reliant.v1.MemoryReviewAction
-	9,  // 46: reliant.v1.ResolveReviewResponse.facts:type_name -> reliant.v1.Memory
-	11, // 47: reliant.v1.MemoryService.Recall:input_type -> reliant.v1.RecallMemoriesRequest
-	13, // 48: reliant.v1.MemoryService.Remember:input_type -> reliant.v1.RememberMemoryRequest
-	15, // 49: reliant.v1.MemoryService.Revise:input_type -> reliant.v1.ReviseMemoryRequest
-	17, // 50: reliant.v1.MemoryService.ListMemories:input_type -> reliant.v1.ListMemoriesRequest
-	21, // 51: reliant.v1.MemoryService.ListReviewCandidates:input_type -> reliant.v1.ListReviewCandidatesRequest
-	23, // 52: reliant.v1.MemoryService.ResolveReview:input_type -> reliant.v1.ResolveReviewRequest
-	25, // 53: reliant.v1.MemoryService.MarkReviewShown:input_type -> reliant.v1.MarkReviewShownRequest
-	12, // 54: reliant.v1.MemoryService.Recall:output_type -> reliant.v1.RecallMemoriesResponse
-	14, // 55: reliant.v1.MemoryService.Remember:output_type -> reliant.v1.RememberMemoryResponse
-	16, // 56: reliant.v1.MemoryService.Revise:output_type -> reliant.v1.ReviseMemoryResponse
-	18, // 57: reliant.v1.MemoryService.ListMemories:output_type -> reliant.v1.ListMemoriesResponse
-	22, // 58: reliant.v1.MemoryService.ListReviewCandidates:output_type -> reliant.v1.ListReviewCandidatesResponse
-	24, // 59: reliant.v1.MemoryService.ResolveReview:output_type -> reliant.v1.ResolveReviewResponse
-	26, // 60: reliant.v1.MemoryService.MarkReviewShown:output_type -> reliant.v1.MarkReviewShownResponse
-	54, // [54:61] is the sub-list for method output_type
-	47, // [47:54] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	10, // 46: reliant.v1.ResolveReviewResponse.facts:type_name -> reliant.v1.Memory
+	10, // 47: reliant.v1.GetMemoryResponse.memory:type_name -> reliant.v1.Memory
+	10, // 48: reliant.v1.GetMemoryResponse.history:type_name -> reliant.v1.Memory
+	34, // 49: reliant.v1.ListMemoryNamespacesResponse.namespaces:type_name -> reliant.v1.MemoryNamespace
+	7,  // 50: reliant.v1.MemorySettings.mode:type_name -> reliant.v1.MemoryMode
+	37, // 51: reliant.v1.GetMemorySettingsResponse.settings:type_name -> reliant.v1.MemorySettings
+	7,  // 52: reliant.v1.UpdateMemorySettingsRequest.mode:type_name -> reliant.v1.MemoryMode
+	37, // 53: reliant.v1.UpdateMemorySettingsResponse.settings:type_name -> reliant.v1.MemorySettings
+	48, // 54: reliant.v1.OrgMemorySettings.updated_at:type_name -> google.protobuf.Timestamp
+	42, // 55: reliant.v1.GetOrgMemorySettingsResponse.settings:type_name -> reliant.v1.OrgMemorySettings
+	42, // 56: reliant.v1.UpdateOrgMemorySettingsResponse.settings:type_name -> reliant.v1.OrgMemorySettings
+	12, // 57: reliant.v1.MemoryService.Recall:input_type -> reliant.v1.RecallMemoriesRequest
+	14, // 58: reliant.v1.MemoryService.Remember:input_type -> reliant.v1.RememberMemoryRequest
+	16, // 59: reliant.v1.MemoryService.Revise:input_type -> reliant.v1.ReviseMemoryRequest
+	18, // 60: reliant.v1.MemoryService.ListMemories:input_type -> reliant.v1.ListMemoriesRequest
+	22, // 61: reliant.v1.MemoryService.ListReviewCandidates:input_type -> reliant.v1.ListReviewCandidatesRequest
+	24, // 62: reliant.v1.MemoryService.ResolveReview:input_type -> reliant.v1.ResolveReviewRequest
+	26, // 63: reliant.v1.MemoryService.MarkReviewShown:input_type -> reliant.v1.MarkReviewShownRequest
+	28, // 64: reliant.v1.MemoryService.GetMemory:input_type -> reliant.v1.GetMemoryRequest
+	30, // 65: reliant.v1.MemoryService.DeleteMemory:input_type -> reliant.v1.DeleteMemoryRequest
+	32, // 66: reliant.v1.MemoryService.ForgetChatMemories:input_type -> reliant.v1.ForgetChatMemoriesRequest
+	35, // 67: reliant.v1.MemoryService.ListMemoryNamespaces:input_type -> reliant.v1.ListMemoryNamespacesRequest
+	38, // 68: reliant.v1.MemoryService.GetMemorySettings:input_type -> reliant.v1.GetMemorySettingsRequest
+	40, // 69: reliant.v1.MemoryService.UpdateMemorySettings:input_type -> reliant.v1.UpdateMemorySettingsRequest
+	43, // 70: reliant.v1.MemoryService.GetOrgMemorySettings:input_type -> reliant.v1.GetOrgMemorySettingsRequest
+	45, // 71: reliant.v1.MemoryService.UpdateOrgMemorySettings:input_type -> reliant.v1.UpdateOrgMemorySettingsRequest
+	13, // 72: reliant.v1.MemoryService.Recall:output_type -> reliant.v1.RecallMemoriesResponse
+	15, // 73: reliant.v1.MemoryService.Remember:output_type -> reliant.v1.RememberMemoryResponse
+	17, // 74: reliant.v1.MemoryService.Revise:output_type -> reliant.v1.ReviseMemoryResponse
+	19, // 75: reliant.v1.MemoryService.ListMemories:output_type -> reliant.v1.ListMemoriesResponse
+	23, // 76: reliant.v1.MemoryService.ListReviewCandidates:output_type -> reliant.v1.ListReviewCandidatesResponse
+	25, // 77: reliant.v1.MemoryService.ResolveReview:output_type -> reliant.v1.ResolveReviewResponse
+	27, // 78: reliant.v1.MemoryService.MarkReviewShown:output_type -> reliant.v1.MarkReviewShownResponse
+	29, // 79: reliant.v1.MemoryService.GetMemory:output_type -> reliant.v1.GetMemoryResponse
+	31, // 80: reliant.v1.MemoryService.DeleteMemory:output_type -> reliant.v1.DeleteMemoryResponse
+	33, // 81: reliant.v1.MemoryService.ForgetChatMemories:output_type -> reliant.v1.ForgetChatMemoriesResponse
+	36, // 82: reliant.v1.MemoryService.ListMemoryNamespaces:output_type -> reliant.v1.ListMemoryNamespacesResponse
+	39, // 83: reliant.v1.MemoryService.GetMemorySettings:output_type -> reliant.v1.GetMemorySettingsResponse
+	41, // 84: reliant.v1.MemoryService.UpdateMemorySettings:output_type -> reliant.v1.UpdateMemorySettingsResponse
+	44, // 85: reliant.v1.MemoryService.GetOrgMemorySettings:output_type -> reliant.v1.GetOrgMemorySettingsResponse
+	46, // 86: reliant.v1.MemoryService.UpdateOrgMemorySettings:output_type -> reliant.v1.UpdateOrgMemorySettingsResponse
+	72, // [72:87] is the sub-list for method output_type
+	57, // [57:72] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_memory_proto_init() }
@@ -2620,13 +3797,14 @@ func file_reliant_v1_memory_proto_init() {
 	if File_reliant_v1_memory_proto != nil {
 		return
 	}
+	file_reliant_v1_memory_proto_msgTypes[32].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_memory_proto_rawDesc), len(file_reliant_v1_memory_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   20,
+			NumEnums:      8,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

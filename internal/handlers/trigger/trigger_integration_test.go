@@ -96,7 +96,7 @@ func TestTriggerFiresEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Trigger E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -199,12 +199,12 @@ func TestTriggerFiresEndToEnd(t *testing.T) {
 
 	// The seed messages reached the thread: the prompt, plus the hidden note
 	// telling the agent nobody is watching.
-	messages, err := repo.ListMessages(ctx, chat.ID, core.MessageListOptions{})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chat.ID, core.MessageListOptions{})
 	require.NoError(t, err)
 	var sawPrompt, sawUnattendedNote bool
 	for _, m := range messages {
 		// Content lives in blocks, not on the message row.
-		blocks, err := repo.ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil && *b.Content == "Sweep the dependency tree." {
@@ -259,7 +259,7 @@ func TestCronTriggerFiresEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Cron E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -348,7 +348,7 @@ func TestManualFireEndToEnd(t *testing.T) {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Manual E2E", Path: t.TempDir(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

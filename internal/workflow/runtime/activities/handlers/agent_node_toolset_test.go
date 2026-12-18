@@ -83,7 +83,7 @@ func newNestedAgentFixture(t *testing.T, noMachine bool) *nestedAgentFixture {
 	}))
 	nested := uuid.NewString()
 	rootWorkflow := chat.ID
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 		ID: nested, ChatID: chat.ID, WorkflowID: &rootWorkflow, Origin: db.ThreadOriginNode,
 		CreatedAt: time.Now().UTC(),
 	})

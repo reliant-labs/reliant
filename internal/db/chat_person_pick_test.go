@@ -88,7 +88,7 @@ func TestChatPersonPickDriver(t *testing.T) {
 	assert.Empty(t, d, "a branch starts with no pick")
 
 	// The pick goes with its chat.
-	require.NoError(t, repo.DeleteChat(ctx, chatID))
+	require.NoError(t, store.RemoveChat(ctx, repo.ORM(), chatID))
 	assert.Zero(t, pickRows())
 }
 

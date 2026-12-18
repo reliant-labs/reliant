@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -21,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/signaltest"
@@ -41,9 +41,9 @@ import (
 func stopSubAgent(t *testing.T, repo *db.Repo, ctx context.Context, fx sendAgentMessageFixture, threadStatus db.ThreadStatus, workflowStatus core.WorkflowStatus) {
 	t.Helper()
 	stoppedAt := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, fx.childThreadID, threadStatus, &stoppedAt)
+	_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.childThreadID, threadStatus, &stoppedAt)
 	require.NoError(t, err)
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.childThreadID, workflowStatus))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.childThreadID, workflowStatus))
 }
 
 func TestSendAgentMessage_ResumesSubAgentThatStoppedOnAFailure(t *testing.T) {
@@ -132,12 +132,12 @@ func TestSendAgentMessage_StoppedSubAgentOfAnEndedRunStartsARunThatResumesIt(t *
 	ctx, fx := setupSendAgentMessageFixture(t, repo, "test-user")
 	stopSubAgent(t, repo, ctx, fx, db.ThreadStatusFailed, db.Failed())
 	stoppedSpawnRun(t, repo, ctx, fx, "tc-stopped")
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
 	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
 	workflowName := "builtin://agent"
 	chat.WorkflowName = &workflowName
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	// The completed run's inputs as the chat's selection records them: its
 	// successor continues with them. The closed run itself refuses a query.
@@ -191,7 +191,7 @@ func TestSendAgentMessage_StoppedSubAgentOfAStoppedParentSaysToResumeTheParentFi
 	stopSubAgent(t, repo, ctx, fx, db.ThreadStatusFailed, db.Failed())
 	now := time.Now().UTC()
 	grandchild := uuid.NewString()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: grandchild, ChatID: fx.chatID, ParentThreadID: &fx.childThreadID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusFailed, CreatedAt: now, WorkflowID: &grandchild,
 	})
@@ -256,11 +256,11 @@ func TestThreadAcceptsParamUpdate_StoppedSubAgentDoesAFinishedOneDoesNot(t *test
 		"a stopped agent's next run is the one these params are for")
 
 	// ...but only while there is a run to resume it in.
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
 	err = service.threadAcceptsParamUpdate(ctx, chat, fx.childThreadID)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "nothing will resume it once the chat's run has ended")
-	require.NoError(t, repo.UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Active()))
 
 	stopSubAgent(t, repo, ctx, fx, db.ThreadStatusCompleted, db.Completed())
 	err = service.threadAcceptsParamUpdate(ctx, chat, fx.childThreadID)

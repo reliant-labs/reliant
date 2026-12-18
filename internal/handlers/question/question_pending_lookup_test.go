@@ -43,13 +43,13 @@ func TestListPendingQuestionsRejectsUnknownChat(t *testing.T) {
 	now := time.Now().UTC()
 
 	projectID := "test-project-questions-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Questions Test Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Gated run", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -107,12 +107,12 @@ func TestListPendingQuestionsReturnsEveryThreadsQuestion(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	projectID := "test-project-questions-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Questions Test Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Two spawns asking", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -155,13 +155,13 @@ func TestListPendingQuestionsChatIDIsAFilter(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	projectID := "test-project-questions-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Questions Filter Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	newChat := func(userID string) string {
 		id := uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: userID, Title: "chat", ProjectID: projectID,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now,
 		}))

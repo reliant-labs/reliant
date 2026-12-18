@@ -38,7 +38,7 @@ import (
 func createTestTriggerProject(t *testing.T, repo *Repo, projectID, userID string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := repo.CreateProject(context.Background(), &Project{
+	if err := store.InsertProject(context.Background(), repo.ORM(), &Project{
 		ID:         projectID,
 		Name:       projectID,
 		Path:       "/tmp/" + projectID,

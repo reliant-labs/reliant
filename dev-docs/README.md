@@ -33,4 +33,5 @@ IDs, hosts or local infrastructure belong here, not in `docs/`.
 - `forge-analytics-pin-rollout.md` — post-deploy check of the forge@cdac1da2 built-in analytics dashboards and the demo's full analytics tier (DNT/GPC included), and their rollback.
 - `design/mobile-chat-redesign.md` — mobile and tablet chat thread redesign: one top bar, inline composer, status slot, parity map.
 - `design/terminal-reattach.md` — keeping a terminal's shell across a reconnect: attach, detached-session reaper, offset replay (proposal).
+- `design/assistant/` — the assistant work as built: memory (scopes, namespaces, no-leak rules), the daily brief (sources, synthesis, delivery, continuation) and voice (a prototype); each marks what is merged, in review or prototype. Start at its `README.md`.
 - `proposals/agent-secret-use.md` — agents find hosted secrets by name and run a command with one injected, per-use approved, never seeing the value (proposal).

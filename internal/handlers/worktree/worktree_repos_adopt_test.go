@@ -89,7 +89,7 @@ func newAdoptTestProject(t *testing.T, repo *db.Repo) *db.Project {
 		UpdatedAt:  now,
 		LastActive: now,
 	}
-	require.NoError(t, repo.CreateProject(context.Background(), project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), project))
 	return project
 }
 

@@ -85,7 +85,7 @@ func TestStartRun_InheritsTheCallersDaemon(t *testing.T) {
 	require.NoError(t, err)
 	daemon := "daemon-42"
 	chat.ActiveDaemonID = &daemon
-	require.NoError(t, repo.UpdateChat(context.Background(), chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(context.Background(), chat))
 	require.NoError(t, store.UpdateChatActiveDaemon(context.Background(), repo.ORM(), callerID, &daemon))
 
 	starter := &fakeRunStarter{}
@@ -319,7 +319,7 @@ func TestStartRun_FreeingASlotAllowsAnotherStart(t *testing.T) {
 	params := StartRunParams{Workflow: "builtin://agent", Message: "go"}
 	require.True(t, startRunCall(t, repo, &fakeRunStarter{}, caller, "toolu_full", params).IsError)
 
-	require.NoError(t, repo.UpdateWorkflowStatus(context.Background(), children[0], db.Completed()))
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(context.Background(), children[0], db.Completed()))
 	starter := &fakeRunStarter{}
 	resp := startRunCall(t, repo, starter, caller, "toolu_freed", params)
 	require.False(t, resp.IsError, resp.Content)

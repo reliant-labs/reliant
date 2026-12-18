@@ -88,7 +88,7 @@ export function ActivityRow({
     <li className="flex items-start gap-3 px-4 py-2" data-testid={`activity-${event.id}`} data-verb={event.verb} data-folded={folded.length || undefined} aria-label={activitySentence(event)}>
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
       {mark !== undefined && (
-        <div className="flex h-5 w-36 shrink-0 items-center" data-testid="activity-mark">
+        <div className="flex min-h-5 w-36 shrink-0 items-center" data-testid="activity-mark">
           {mark}
         </div>
       )}

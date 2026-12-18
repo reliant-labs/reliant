@@ -29,7 +29,7 @@ func TestReconcileSkipsAProjectWithNoCheckout(t *testing.T) {
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
 	p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "GTM", Path: "/reliant/no-checkout/" + uuid.NewString(),
 		NoCheckout: true, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, p))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
 
 	var probed []string
 	check := func(_ context.Context, path string) (projectPathState, error) {
@@ -41,7 +41,7 @@ func TestReconcileSkipsAProjectWithNoCheckout(t *testing.T) {
 	assert.Empty(t, probed)
 	assert.Empty(t, missing)
 	assert.Empty(t, added)
-	rows, err := repo.ListProjectDaemonsForProject(ctx, p.ID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.ID)
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 }

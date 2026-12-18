@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
 
+import { ProjectMarkScope } from "../../../Layout/ProjectMark";
+
 const state = vi.hoisted(() => ({ search: {} as Record<string, unknown>, scopes: [] as unknown[], filters: [] as unknown[], navigate: [] as { search: (prev: Record<string, unknown>) => Record<string, unknown> }[] }));
 
 vi.mock("@tanstack/react-router", async (orig) => ({
@@ -231,6 +233,46 @@ describe("a folded row", () => {
     Object.assign(FEEDS, FOLDED);
   });
   afterEach(() => Object.assign(FEEDS, saved));
+
+  it.each([false, true])("wraps all 12 apps' marks within the column, with a separate count (colliding initials: %s)", async (colliding) => {
+    const apps = Array.from({ length: 12 }, (_, i) => ({
+      key: `max-${i}`,
+      app: `max-${i}`,
+      name: colliding ? `App ${i}` : `${String.fromCharCode(65 + i)} service`,
+      deployed: true,
+    }));
+    const summaries = [...SUMMARIES];
+    try {
+      SUMMARIES.splice(0, SUMMARIES.length, ...apps.map((app) => ({ name: app.app, envs: [prod(app.app)], previews: 0 })));
+      for (const [i, app] of apps.entries()) {
+        FEEDS[app.app] = { pages: [{ events: [same(app.app, app.app, T - i * 1000, app.app)] }] };
+      }
+      render(
+        <ProjectMarkScope projects={apps}>
+          <ActivityBlendedPage page={{ kind: "activity" }} apps={apps} mode="many" />
+        </ProjectMarkScope>,
+      );
+      const row = within(await screen.findByTestId("activity-max-0"));
+      const column = row.getByTestId("activity-mark");
+      const folded = row.getByTestId("activity-blend-apps");
+      expect(column).toContainElement(folded);
+      expect(column).toHaveClass("min-h-5", "w-36");
+      expect(column).not.toHaveClass("h-5");
+      expect(folded).toHaveAccessibleName(apps.map((app) => app.name).join(", "));
+      expect(folded).toHaveAttribute("title", apps.map((app) => app.name).join(", "));
+      expect(within(folded).getAllByTestId("project-mark")).toHaveLength(12);
+      expect(within(folded).getAllByTestId("project-mark").every((mark) => mark.textContent?.length === (colliding ? 2 : 1))).toBe(true);
+      // jsdom has no geometry: enforce the layout constraints that keep the
+      // marks inside the fixed column and the count out of their flex line.
+      expect(folded).toHaveClass("w-full", "min-w-0", "flex-col");
+      expect(folded.firstElementChild).toHaveClass("max-w-full", "flex-wrap");
+      expect(within(folded).getByText("12 apps")).toHaveClass("shrink-0");
+    } finally {
+      cleanup();
+      SUMMARIES.splice(0, SUMMARIES.length, ...summaries);
+      for (const app of apps) delete FEEDS[app.app];
+    }
+  });
 
   it("is one row with both apps' marks, the facts they share, and click-to-filter that keeps them both", async () => {
     render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);

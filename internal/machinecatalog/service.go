@@ -193,7 +193,7 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 // lockProjectInScope takes the project's catalog lock, then its row FOR
 // SHARE, and reports whether the project, its org re-read under the lock, is
 // live and in scope (nil: every org's). The order is the one the machine-org
-// cleanup and every observed-checkout write take (internal/db's
+// cleanup and every observed-checkout write take (internal/store's
 // lockProjectInScope).
 func (s *service) lockProjectInScope(ctx context.Context, projectID string, scope *core.OrgScope) (bool, error) {
 	if err := s.deps.Store.LockProjectCatalog(ctx, projectID); err != nil {

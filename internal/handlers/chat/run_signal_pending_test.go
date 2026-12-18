@@ -37,14 +37,14 @@ func TestSignalRunOnPendingRunIsNotDelivered(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	projectID := "signal-pending-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Signal Pending", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.NewString()
 	workflowName := "builtin://agent"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "pending", ProjectID: projectID,
 		WorkflowName: &workflowName, State: db.ChatStateIdle, WorkflowID: &chatID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,

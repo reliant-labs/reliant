@@ -65,7 +65,7 @@ func seedFixtureSpawn(t *testing.T, repo *db.Repo, ctx context.Context, chatID, 
 	t.Helper()
 	now := time.Now()
 	childThreadID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, Title: &title, CreatedAt: now,
 	})
@@ -94,7 +94,7 @@ func seedBranchedSpawnFixture(t *testing.T, repo *db.Repo, ctx context.Context) 
 	f.sourceChatID = uuid.New().String()
 	createTestChat(t, repo, f.sourceChatID)
 	f.sourceThreadID = f.sourceChatID
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: f.sourceThreadID, ChatID: f.sourceChatID, Origin: db.ThreadOriginMain,
 		Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 	})

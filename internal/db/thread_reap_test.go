@@ -72,7 +72,7 @@ func TestReapOrphanedThreads(t *testing.T) {
 	insertTestWorkflowWithParent(t, repo, settledWf, chatID, nil, Completed())
 	insertTestThreadForWorkflow(t, repo, settledThread, chatID, settledWf, ThreadStatusCompleted)
 
-	reaped, err := repo.ReapOrphanedThreads(ctx)
+	reaped, err := statusWrites(repo).ReapOrphanedThreads(ctx)
 	if err != nil {
 		t.Fatalf("ReapOrphanedThreads: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestReapOrphanedThreads(t *testing.T) {
 
 	// Idempotent: a second pass finds nothing, so the reconciler does not
 	// report the same anomaly on every poll.
-	again, err := repo.ReapOrphanedThreads(ctx)
+	again, err := statusWrites(repo).ReapOrphanedThreads(ctx)
 	if err != nil {
 		t.Fatalf("ReapOrphanedThreads (second pass): %v", err)
 	}

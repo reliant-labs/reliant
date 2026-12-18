@@ -5,7 +5,8 @@ description: >-
   unread email and one meeting. The model writes the brief and names an item the facts do not have, which is
   dropped. The brief numbers the items, links each to its source, offers `fix` and `investigate` replies for the
   items that have a prompt, and lists the sources. The facts go before it as a hidden message, with each item's
-  exact fix prompt, and an Inbox notice points to the chat.
+  exact fix prompt, and an Inbox notice points to the chat. Slack and SMS are off by default, so nothing else is
+  sent.
 trigger:
   name: daily
   payload:
@@ -103,7 +104,11 @@ expect:
   outcome: completed
   completed: [route, lists, pr_checks, mail_msgs, sources, parts, facts, synth_input, synth, check, order, doc, render, save_facts, save_brief, notify]
   not_reached: [qa, qa_answer, qa_reply, act]
+  # Slack and SMS are off by default: nothing leaves Reliant, and nothing says so.
+  skipped: [slack_member, slack_dm, sms, delivery_note]
   node_outputs:
+    deliver: {slack: "off", sms: "off"}
+    delivered: {slack: "off", sms: "off"}
     route: {mode: brief, day: "2026-12-16", since: "2026-12-15T08:00:00Z", label: "Wed 16 Dec"}
     order:
       keys: ["pr:acme/app#7", "run:r-wait", "run:r-fail", "pr:acme/api#12", "email:18c2f4a1b9e3d7f0"]

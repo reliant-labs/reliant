@@ -43,7 +43,7 @@ func seedListChatsChat(t *testing.T, ctx context.Context, repo *db.Repo, project
 	t.Helper()
 	now := time.Now().UTC()
 	id := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: id, Title: title, ProjectID: projectID, WorktreeID: worktreeID, UserID: "test-user",
 		State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -243,13 +243,13 @@ func TestListChats_AllProjectsSpansTheCallersProjectsOnly(t *testing.T) {
 	// Someone else's project, chat and main workspace.
 	now := time.Now().UTC()
 	foreignProject := "foreign-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: foreignProject, UserID: "someone-else", Name: "Foreign", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	foreignMain := seedListChatsWorktree(t, ctx, repo, foreignProject, "foreign-main", true)
 	foreignChat := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: foreignChat, Title: "not yours", ProjectID: foreignProject, WorktreeID: &foreignMain.ID,
 		UserID: "someone-else", State: 2, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

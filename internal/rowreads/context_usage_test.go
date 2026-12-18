@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package db
+package rowreads
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -24,7 +25,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	now := time.Now()
@@ -34,17 +35,17 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 	parentCW := uuid.New().String()
 	model := "claude-sonnet-4"
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID: chatID, Title: "usage", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	_, err := repo.CreateThread(ctx, &Thread{ID: parent, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &db.Thread{ID: parent, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: parentCW, ThreadID: parent, CreatedAt: now})
 	require.NoError(t, err)
 	for i := 1; i <= 4; i++ {
 		tokens := 1000 * i
-		msg := &Message{
+		msg := &db.Message{
 			ID: uuid.New().String(), ChatID: chatID, Ordinal: int64(i), Seq: int64(i),
 			ContextWindowID: parentCW, ThreadID: parent, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 			CreatedAt: now, UpdatedAt: now,
@@ -56,12 +57,12 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		require.NoError(t, repo.CreateMessage(ctx, msg))
 	}
 
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = store.InsertThread(ctx, repo.ORM(), &db.Thread{
 		ID: child, ChatID: chatID, ParentThreadID: &parent,
 		ForkAtMessageID: messageIDAtOrdinal(t, ctx, repo, parentCW, 3), CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{ID: uuid.New().String(), ThreadID: child, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: uuid.New().String(), ThreadID: child, CreatedAt: now})
 	require.NoError(t, err)
 
 	for _, tc := range []struct {
@@ -72,15 +73,15 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 		{parent, 4000, models.CompactionThresholdForModel(model)}, // fast path: its own newest token row
 		{child, 2000, models.CompactionThresholdForModel(model)},  // inherited at the fork point
 	} {
-		usage, err := repo.GetContextUsage(ctx, chatID, tc.thread)
+		usage, err := Of(repo).GetContextUsage(ctx, chatID, tc.thread)
 		require.NoError(t, err)
 		require.Equal(t, tc.tokens, usage.ThreadTokenCount)
 		require.Equal(t, int64(tc.threshold), usage.CompactionThreshold)
 
-		general, err := repo.GetThreadTokenCount(ctx, tc.thread, nil)
+		general, err := Of(repo).GetThreadTokenCount(ctx, tc.thread, nil)
 		require.NoError(t, err)
 		require.Equal(t, general, usage.ThreadTokenCount, "the fast path must agree with GetThreadTokenCount")
-		require.Equal(t, int64(repo.resolveThreadCompactionThreshold(ctx, tc.thread, nil, nil)), usage.CompactionThreshold,
+		require.Equal(t, int64(Of(repo).compactionThreshold(ctx, tc.thread, nil, nil)), usage.CompactionThreshold,
 			"the fast path must agree with resolveThreadCompactionThreshold")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/testkit"
@@ -80,7 +81,7 @@ func TestSendAgentMessage_ThreadExitsBeforeNextBoundary(t *testing.T) {
 	// reaches a terminal status through the ThreadStatus activity, which is
 	// the single writer of terminal threads.status for every exit path
 	// (completion, failure, cancellation, expiry).
-	threadStatus := handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
+	threadStatus := handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivity(threadStatus.Execute)
@@ -142,7 +143,7 @@ func TestThreadStatus_ResolvesMailboxOnEveryTerminalPath(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, resp.Msg.Success)
 
-			threadStatus := handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
+			threadStatus := handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
 			suite := &temporaltest.WorkflowTestSuite{}
 			env := suite.NewTestActivityEnvironment()
 			env.RegisterActivity(threadStatus.Execute)
@@ -186,7 +187,7 @@ func TestThreadStatus_LeavesQueueAloneWhileThreadRuns(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 
-	threadStatus := handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
+	threadStatus := handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivity(threadStatus.Execute)

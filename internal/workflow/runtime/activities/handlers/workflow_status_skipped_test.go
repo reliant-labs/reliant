@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -48,7 +49,7 @@ func TestWorkflowStatus_DeclaredSkipIsNotAFailure(t *testing.T) {
 	assert.False(t, chat.Unread, "a skip notifies nobody")
 	assert.Equal(t, db.ChatStateArchived, chat.State, "a skipped automation run is archived like a success")
 
-	messages, err := f.h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(f.h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	assert.Empty(t, messages, "a skip writes no failure message")
 }

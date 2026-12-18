@@ -193,7 +193,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 
 	// Create test project
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "test-project",
 		Path:      "/tmp/test",
@@ -205,7 +205,7 @@ func TestLoopContextDatabasePersistence(t *testing.T) {
 	// Create test chat
 	chatID := uuid.New().String()
 	workflowIDStr := chatID
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     "test-user",
 		Title:      "Test Chat",

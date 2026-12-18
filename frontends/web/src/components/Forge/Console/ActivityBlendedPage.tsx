@@ -122,17 +122,17 @@ export function foldEvents(events: readonly BlendedEvent[]): BlendedFold[] {
   return rows;
 }
 
-/** The app column of a folded row: each app's mark side by side, in the scope's order, and how many. */
+/** The app column of a folded row: marks wrap within the column; the count keeps its own line. */
 function FoldedApps({ apps }: { apps: readonly SeveralApp[] }) {
   const names = apps.map((app) => app.name).join(", ");
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-ink-muted" title={names} aria-label={names} data-testid="activity-blend-apps">
-      <span className="flex shrink-0 gap-0.5">
+    <span className="inline-flex w-full min-w-0 flex-col items-start gap-1 text-meta text-ink-muted" title={names} aria-label={names} data-testid="activity-blend-apps">
+      <span className="flex max-w-full flex-wrap gap-0.5">
         {apps.map((app) => (
           <ProjectMark key={app.app} name={app.name} id={app.key} />
         ))}
       </span>
-      <span className="truncate">{apps.length} apps</span>
+      <span className="shrink-0">{apps.length} apps</span>
     </span>
   );
 }

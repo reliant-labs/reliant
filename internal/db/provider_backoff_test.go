@@ -120,7 +120,7 @@ func TestUsageLimitWait_MarkerDrivesChatActivity(t *testing.T) {
 
 	chatID := "chat-limit-" + time.Now().Format("150405.000000")
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
+	if err := store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Active()}); err != nil {
@@ -211,7 +211,7 @@ func TestUsageLimitWait_SubAgentDoesNotParkTheChatAndStopReleasesAll(t *testing.
 	chatID := "chat-limit-sub-" + time.Now().Format("150405.000000")
 	childThread := chatID + "-child"
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
+	if err := store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Active()}); err != nil {
@@ -264,7 +264,7 @@ func TestUsageLimitWait_DeadRunDoesNotLeaveChatWaiting(t *testing.T) {
 
 	chatID := "chat-limit-dead-" + time.Now().Format("150405.000000")
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
+	if err := store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	if err := workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Cancelled()}); err != nil {

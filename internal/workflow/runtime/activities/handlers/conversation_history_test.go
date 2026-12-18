@@ -45,7 +45,7 @@ func createTestChatForConversation(t *testing.T, repo *db.Repo) string {
 	ctx := context.Background()
 	chatID := uuid.New().String()
 
-	err := repo.CreateChat(ctx, &db.Chat{
+	err := rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -74,7 +74,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 
 	var forkAtMessageID *string
 	if forkAtOrdinal != nil && forkAtContextWindowID != nil {
-		msgs, err := repo.GetMessagesByContextWindow(ctx, *forkAtContextWindowID, nil)
+		msgs, err := rowreads.Of(repo).GetMessagesByContextWindow(ctx, *forkAtContextWindowID, nil)
 		require.NoError(t, err)
 		for _, m := range msgs {
 			if m.Ordinal == *forkAtOrdinal {
@@ -86,7 +86,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 	}
 
 	// Create thread
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:              threadID,
 		ChatID:          chatID,
 		ParentThreadID:  parentThreadID,

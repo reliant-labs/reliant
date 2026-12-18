@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -207,7 +208,7 @@ func TestResolver_OwnerOfANestedWorkflowThread(t *testing.T) {
 
 	nested := uuid.NewString()
 	rootWorkflow := root
-	_, err := e.repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{
 		ID: nested, ChatID: root, WorkflowID: &rootWorkflow, Origin: db.ThreadOriginNode, CreatedAt: time.Now().UTC(),
 	})
 	require.NoError(t, err)

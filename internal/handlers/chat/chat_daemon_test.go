@@ -33,7 +33,7 @@ func TestSetChatDaemon_SetAndClear(t *testing.T) {
 	projectID := "test-project-daemon-" + uuid.NewString()
 	now := time.Now().UTC()
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Daemon Test Project",
@@ -44,7 +44,7 @@ func TestSetChatDaemon_SetAndClear(t *testing.T) {
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "test-user",
 		Title:     "Test Chat",
@@ -142,7 +142,7 @@ func TestSetChatDaemon_WrongOwner(t *testing.T) {
 
 	// Create project and chat owned by "user-a"
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "user-a")
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "user-a",
 		Name:       "Owner Test",
@@ -153,7 +153,7 @@ func TestSetChatDaemon_WrongOwner(t *testing.T) {
 	}))
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		UserID:    "user-a",
 		Title:     "User A Chat",

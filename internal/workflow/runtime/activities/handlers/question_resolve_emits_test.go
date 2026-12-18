@@ -36,7 +36,7 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "timed-out gate", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -102,7 +102,7 @@ func TestQuestionResolveActivity_KeepsAnAnswerThatGotThereFirst(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "answered gate", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
