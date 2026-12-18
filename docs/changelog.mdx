@@ -13,6 +13,28 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.64.0" description="December 18, 2026">
+### 2 new features, 1 fix and 3 other changes
+
+Every pull request merged since v1.63.0 (set v1.61.0-rc.13, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **memory: Memory settings page and the rpcs it needs (memory PR5)** [#4770](https://github.com/reliant-labs/reliant/pull/4770)
+- **brief: optional Slack DM and SMS delivery with quiet hours (B7)** [#4758](https://github.com/reliant-labs/reliant/pull/4758)
+
+#### Changed
+
+- **quarantine flaky TestSweepRunStopsWithItsContext (internal/gtm/assetstore)** [#4794](https://github.com/reliant-labs/reliant/pull/4794)
+- **quarantine flaky TestSweepStalePendingWithoutAssets (internal/gtm/assetstore)** [#4796](https://github.com/reliant-labs/reliant/pull/4796)
+- **db: the message, content-block and context-usage reads leave the facade; callers use rowreads** [#4739](https://github.com/reliant-labs/reliant/pull/4739)
+
+#### Fixed
+
+- **web: one console page header for one-app and group pages** [#4798](https://github.com/reliant-labs/reliant/pull/4798)
+
+</Update>
+
 <Update label="v1.61.0" description="December 17, 2026">
 ### 28 new features, 20 fixes and 23 other changes
 

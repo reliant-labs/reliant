@@ -1,0 +1,23 @@
+version: "v1.64.0"
+date: "2026-12-18"
+title: "2 new features, 1 fix and 3 other changes"
+summary: "Every pull request merged since v1.63.0 (set v1.61.0-rc.13, unreleased at this cut), grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "memory: Memory settings page and the rpcs it needs (memory PR5)"
+        description: "[#4770](https://github.com/reliant-labs/reliant/pull/4770)"
+      - title: "brief: optional Slack DM and SMS delivery with quiet hours (B7)"
+        description: "[#4758](https://github.com/reliant-labs/reliant/pull/4758)"
+  - title: "Changed"
+    items:
+      - title: "quarantine flaky TestSweepRunStopsWithItsContext (internal/gtm/assetstore)"
+        description: "[#4794](https://github.com/reliant-labs/reliant/pull/4794)"
+      - title: "quarantine flaky TestSweepStalePendingWithoutAssets (internal/gtm/assetstore)"
+        description: "[#4796](https://github.com/reliant-labs/reliant/pull/4796)"
+      - title: "db: the message, content-block and context-usage reads leave the facade; callers use rowreads"
+        description: "[#4739](https://github.com/reliant-labs/reliant/pull/4739)"
+  - title: "Fixed"
+    items:
+      - title: "web: one console page header for one-app and group pages"
+        description: "[#4798](https://github.com/reliant-labs/reliant/pull/4798)"
