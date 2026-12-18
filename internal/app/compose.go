@@ -1324,7 +1324,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 	return approval.New(approval.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
-		Repo:           g.Database(),
+		Repo:           rowreads.WithRepo(g.Database()),
 		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.Database().ORM()),

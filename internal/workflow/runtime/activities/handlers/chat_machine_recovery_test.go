@@ -77,7 +77,7 @@ func (f *chatMachineRecovery) register(t *testing.T, id, user string, updated ti
 	// Each of the user's machines has its own installed checkout of the
 	// project: a run is refused on a machine with none (projectcheckout).
 	if user == f.user {
-		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, f.path, nil))
+		require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(ctx, f.project, id, f.path, nil))
 	}
 	now := time.Now()
 	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{

@@ -59,7 +59,7 @@ func TestSaveMessageToThread_UsesThreadsOwnWorkflow(t *testing.T) {
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "continue", &parentWorkflowID, nil, nil)
 	require.NoError(t, err)
 
-	stored, err := repo.GetMessage(ctx, saved.ID)
+	stored, err := store.FindMessage(ctx, repo.ORM(), saved.ID)
 	require.NoError(t, err)
 	require.NotNil(t, stored.WorkflowID)
 	require.Equal(t, spawnThreadID, *stored.WorkflowID,
@@ -94,7 +94,7 @@ func TestSaveMessageToThread_MainThreadKeepsCallerWorkflow(t *testing.T) {
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", &mainThreadID, nil, nil)
 	require.NoError(t, err)
 
-	stored, err := repo.GetMessage(ctx, saved.ID)
+	stored, err := store.FindMessage(ctx, repo.ORM(), saved.ID)
 	require.NoError(t, err)
 	require.Equal(t, mainThreadID, *stored.WorkflowID)
 }
@@ -129,7 +129,7 @@ func TestSaveMessageToThread_NoWorkflowRowKeepsCallerValue(t *testing.T) {
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "first", &parentWorkflowID, nil, nil)
 	require.NoError(t, err)
 
-	stored, err := repo.GetMessage(ctx, saved.ID)
+	stored, err := store.FindMessage(ctx, repo.ORM(), saved.ID)
 	require.NoError(t, err)
 	require.Equal(t, parentWorkflowID, *stored.WorkflowID)
 }

@@ -108,7 +108,7 @@ func TestBranchChat_AtomicOnMidTransactionFailure(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-branch-atomic-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Atomicity Project",
@@ -169,7 +169,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-branch-note-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Branch Note Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -208,7 +208,7 @@ func TestBranchChat_NoteFailureRollsBackTheBranch(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, chats, len(before), "no branch chat survives")
 	require.NotEmpty(t, branchChatID, "the note was written")
-	messages, err := repo.ListMessages(ctx, branchChatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, branchChatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, messages, "the note saved before the failure rolled back with the branch")
 }
@@ -226,7 +226,7 @@ func TestBranchChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-branch-atomic-ok-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "Branch Atomicity Control Project",

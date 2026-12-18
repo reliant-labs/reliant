@@ -29,7 +29,7 @@
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 
-import { ForgeBrand } from "@/components/ForgeShell/ForgeBrand";
+import { ReliantCloudBrand } from "@/components/ForgeShell/ReliantCloudBrand";
 import { AppShellFrame, type ShellNavProps } from "@/components/Layout/shell/AppShell";
 import {
   analyticsGroup,
@@ -97,7 +97,7 @@ function PreviewNav({ pathname, search, onNavigate }: ShellNavProps) {
       header={
         <>
           <SidebarOrgRow>
-            <ForgeBrand />
+            <ReliantCloudBrand />
           </SidebarOrgRow>
           <SidebarProjectLabel name={DEMO_PROJECT} />
         </>

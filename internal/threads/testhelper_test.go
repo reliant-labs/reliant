@@ -120,7 +120,7 @@ func (h *testHelper) messageIDAtOrdinal(contextWindowID string, forkAtOrdinal in
 		return nil
 	}
 	ctx := context.Background()
-	msgs, err := h.repo.GetMessagesByContextWindow(ctx, contextWindowID, nil)
+	msgs, err := rowreads.Of(h.repo).GetMessagesByContextWindow(ctx, contextWindowID, nil)
 	if err != nil {
 		h.t.Fatalf("failed to list messages for fork resolution: %v", err)
 	}

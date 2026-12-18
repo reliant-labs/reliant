@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -118,7 +119,7 @@ func BenchmarkP1ListBlocks(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if rows, err := env.Repo.ListContentBlocksForMessages(ctx, ids); err != nil || len(rows) != 60 {
+		if rows, err := rowreads.Of(env.Repo).ListContentBlocksForMessages(ctx, ids); err != nil || len(rows) != 60 {
 			b.Fatal(err, len(rows))
 		}
 	}

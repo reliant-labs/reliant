@@ -45,7 +45,7 @@ func TestRetryDiscardsFailedAttemptNotification(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, attempts)
 	require.Equal(t, 1, notifications)
-	rows, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	rows, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 }

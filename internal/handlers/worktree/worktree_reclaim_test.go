@@ -108,9 +108,9 @@ func newReclaimEnv(t *testing.T) *reclaimEnv {
 
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "p-" + userID, UserID: userID, Name: "proj", Path: projectPath, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(e.ctx, e.project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(e.ctx, e.project))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(e.ctx, &db.Daemon{ID: e.daemon, UserID: userID}))
-	require.NoError(t, repo.UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, projectPath, nil))
 	require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(e.ctx, &db.DaemonAttachment{DaemonID: e.daemon, UserID: userID, Source: db.DaemonAttachmentSourceInbound}))
 
 	e.sweeper = worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM())), e.router)
@@ -308,8 +308,8 @@ func newMultiRepoEnv(t *testing.T) (*reclaimEnv, []string) {
 	var repoPaths []string
 	now := time.Now().UTC()
 	e.project = &db.Project{ID: "mp-" + e.userID, UserID: e.userID, Name: "multi", Path: root, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateProject(e.ctx, e.project))
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, root, nil))
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(e.ctx, e.project))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.project.ID, e.daemon, root, nil))
 	for _, name := range []string{"api", "web"} {
 		p := filepath.Join(root, name)
 		gitIn(t, root, "init", "-q", "-b", "main", p)

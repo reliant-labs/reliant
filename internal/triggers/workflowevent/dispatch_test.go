@@ -120,7 +120,7 @@ func (f *fixture) addUserProject(userID, projectID string) {
 	f.t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	require.NoError(f.t, f.repo.CreateProject(ctx, &db.Project{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Project", Path: f.t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

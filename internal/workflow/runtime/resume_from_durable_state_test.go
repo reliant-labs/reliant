@@ -104,7 +104,7 @@ func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, chi
 	ctx := context.Background()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "project-" + chatID, UserID: "user-" + chatID, Name: "Grants", Path: "/project"}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: project.UserID}))
 	for _, thread := range []string{chatID, parentThread, childThread} {
 		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID, CreatedAt: now})
@@ -154,7 +154,7 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, userID := "project-restart-pin", "user-restart-pin"
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := "daemon-restart-pin"

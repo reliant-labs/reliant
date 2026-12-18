@@ -117,14 +117,14 @@ func (h *IdempotencyTestHelper) Cleanup() {
 
 // CountMessages counts messages in the database
 func (h *IdempotencyTestHelper) CountMessages(ctx context.Context, chatID string) int {
-	messages, err := h.repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(h.t, err)
 	return len(messages)
 }
 
 // CountContentBlocks counts content blocks for a message
 func (h *IdempotencyTestHelper) CountContentBlocks(ctx context.Context, messageID string) int {
-	blocks, err := h.repo.ListContentBlocks(ctx, messageID)
+	blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, messageID)
 	require.NoError(h.t, err)
 	return len(blocks)
 }
@@ -136,7 +136,7 @@ func (h *IdempotencyTestHelper) VerifyNoOrphanedRecords(ctx context.Context, cha
 	require.Equal(h.t, expectedMessages, actualMessages, "Expected %d messages but found %d", expectedMessages, actualMessages)
 
 	// Verify all messages have content blocks
-	messages, err := h.repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(h.t, err)
 
 	for _, msg := range messages {
@@ -205,7 +205,7 @@ func (h *IdempotencyTestHelper) CreateTestProjectWithPath(ctx context.Context, p
 		Name:   "Test Project",
 		Path:   projectPath,
 	}
-	err := h.repo.CreateProject(ctx, project)
+	err := rowreads.Of(h.repo).CreateProject(ctx, project)
 	require.NoError(h.t, err)
 	installTestCheckout(h.t, h.repo, projectID, userID, projectPath)
 	return project

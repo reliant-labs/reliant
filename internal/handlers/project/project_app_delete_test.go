@@ -371,7 +371,7 @@ func TestDeleteProject_DeletesTheAppsItOwns(t *testing.T) {
 			f.withApps()
 			ctx := context.Background()
 			org, other := deleteOrg, "other-"+f.project
-			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
+			require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
 				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
 			_, err := f.repo.ORM().Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES
 				(?0, 'linked-app', ?1, 'created', true), (?0, 'doomed-tools', ?2, 'name', false)`, org, f.project, other).Exec(ctx)
@@ -410,7 +410,7 @@ func TestDeleteProject_KeepsAnOwnedAppAnotherProjectNames(t *testing.T) {
 			f.withApps()
 			ctx := context.Background()
 			org, other := deleteOrg, "other-"+f.project
-			require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
+			require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: other, UserID: f.admin, OrgID: &org, Name: "other",
 				Path: "/home/admin/" + other, CreatedAt: deleteNow, UpdatedAt: deleteNow, LastActive: deleteNow}))
 			require.NoError(t, rowreads.Of(f.repo).CreateRepo(ctx, &core.Repo{ID: "root-" + other, ProjectID: other, Name: other, CreatedAt: deleteNow, UpdatedAt: deleteNow}))
 			require.NoError(t, rowreads.Of(f.repo).SetRepoForgeApps(ctx, "root-"+other, []core.RepoForgeApp{{Subpath: "", Name: "doomed-app"}}, true))

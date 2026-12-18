@@ -142,6 +142,15 @@ func TestRebuildStaticClaimHandoff(t *testing.T) {
 	if out, err := exec.Command("docker", "info").CombinedOutput(); err != nil {
 		t.Skipf("container engine unavailable: %v: %s", err, out)
 	}
+	// The static deploy's image comes from a registry. A pull the registry
+	// fails (main at c45047e12: "docker: NotFound: content digest … not
+	// found") is the host missing the image, not the handoff failing.
+	const image = "node:22-bookworm"
+	if exec.Command("docker", "image", "inspect", image).Run() != nil {
+		if out, err := exec.Command("docker", "pull", "--quiet", image).CombinedOutput(); err != nil {
+			t.Skipf("container image %s unavailable: docker pull: %v: %s", image, err, out)
+		}
+	}
 	seed, _ := seedNodes(t, "rebuild-outreach")
 	commands := map[string]string{}
 	for _, n := range allNodes(t, seed.Definition) {

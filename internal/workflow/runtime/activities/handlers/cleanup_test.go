@@ -38,7 +38,7 @@ func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path st
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
 	}
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
 }
 
 // createTestChat creates a test project and chat
@@ -55,7 +55,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	chatID := uuid.New().String()
 
 	// Create project first (required for foreign key)
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "Test Project",
 		Path:       "/tmp/test",
@@ -215,7 +215,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify the tool_call block exists
-	blocks, err := repo.ListContentBlocks(ctx, msgID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 	require.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, blocks[0].BlockType)

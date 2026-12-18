@@ -98,14 +98,16 @@ actions:
       additionalProperties: false
       required: [channel]
       properties:
-        channel: &channel
+        channel:
           type: string
-          pattern: "^[CGD][A-Z0-9]{2,}$"
+          pattern: "^[CGDUW][A-Z0-9]{2,}$"
           title: Channel ID
           description: >-
             The conversation's ID, not its #name: C… for a public channel, G…
-            private, D… a direct message. List channels returns them.
-          examples: ["C0123ABCDEF"]
+            private, D… a direct message. List channels returns them. A
+            member's user ID (U… or W…, from Find user by email) sends them a
+            direct message from the bot.
+          examples: ["C0123ABCDEF", "U0123ABCDEF"]
         text: &text
           type: string
           minLength: 1
@@ -234,7 +236,14 @@ actions:
       additionalProperties: false
       required: [channel, thread_ts]
       properties:
-        channel: *channel
+        channel: &channel
+          type: string
+          pattern: "^[CGD][A-Z0-9]{2,}$"
+          title: Channel ID
+          description: >-
+            The conversation's ID, not its #name: C… for a public channel, G…
+            private, D… a direct message. List channels returns them.
+          examples: ["C0123ABCDEF"]
         thread_ts:
           type: string
           pattern: "^[0-9]+\\.[0-9]+$"

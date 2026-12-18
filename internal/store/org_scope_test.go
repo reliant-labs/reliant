@@ -34,7 +34,7 @@ func TestOrgScopedListsAndBackfill(t *testing.T) {
 		{ID: "p-home", UserID: user, Name: "home", Path: "/srv/home", OrgID: orgp("home"), CreatedAt: at, UpdatedAt: at, LastActive: at.Add(time.Second)},
 		{ID: "p-legacy", UserID: user, Name: "legacy", Path: "/srv/legacy", CreatedAt: at, UpdatedAt: at, LastActive: at.Add(2 * time.Second)},
 	} {
-		if err := env.Repo.CreateProject(ctx, p); err != nil {
+		if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 			t.Fatalf("CreateProject(%s): %v", p.ID, err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestOrgScopedListsAndBackfill(t *testing.T) {
 
 	projectIDs := func(scope *core.OrgScope) []string {
 		t.Helper()
-		ps, err := env.Repo.ListProjects(ctx, core.ProjectFilters{UserID: user, Org: scope})
+		ps, err := store.ListProjects(ctx, env.Repo.ORM(), core.ProjectFilters{UserID: user, Org: scope})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,10 +111,10 @@ func TestOrgScopedListsAndBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg: %v", err)
 	}
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg is idempotent: %v", err)
 	}
 	wantOrg := map[string]string{"c-acme": "acme", "c-home": "home", "c-legacy": "home", "c-unresolved": "acme", "c-other": ""}
@@ -156,7 +156,7 @@ func TestAssignUnassignedOrg_SpansBatches(t *testing.T) {
 		projects[fmt.Sprintf("p-legacy-%d", i)] = nil
 	}
 	for id, org := range projects {
-		if err := env.Repo.CreateProject(ctx, &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id, OrgID: org,
+		if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id, OrgID: org,
 			CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 			t.Fatalf("CreateProject(%s): %v", id, err)
 		}
@@ -208,7 +208,7 @@ func TestOrgOfTriggersSavedWorkflowsAndRuns(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	user := storetest.SeedUserID
 
-	if err := env.Repo.CreateProject(ctx, &core.Project{ID: "p-acme", UserID: user, Name: "acme", Path: "/srv/acme",
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "p-acme", UserID: user, Name: "acme", Path: "/srv/acme",
 		OrgID: orgp("acme"), CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestOrgOfTriggersSavedWorkflowsAndRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg: %v", err)
 	}
 	if tr, _ := store.GetTrigger(ctx, env.Repo.ORM(), "t-legacy"); tr.OrgID == nil || *tr.OrgID != "acme" {
@@ -354,7 +354,7 @@ func TestAssignUnassignedOrg_ChatsWaitForTheirProject(t *testing.T) {
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	user := storetest.SeedUserID
 	for _, id := range []string{"p-held", "p-free"} {
-		if err := env.Repo.CreateProject(ctx, &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id,
+		if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id,
 			CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 			t.Fatal(err)
 		}
@@ -447,7 +447,7 @@ func TestAssignUnassignedOrg_TriggersWaitForTheirProject(t *testing.T) {
 	ctx := context.Background()
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	user := storetest.SeedUserID
-	if err := env.Repo.CreateProject(ctx, &core.Project{ID: "p-held", UserID: user, Name: "held", Path: "/srv/held",
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "p-held", UserID: user, Name: "held", Path: "/srv/held",
 		CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +502,7 @@ func TestUserUpdatesAreStampedWithTheirOrg(t *testing.T) {
 	ctx := context.Background()
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	user := storetest.SeedUserID
-	if err := env.Repo.CreateProject(ctx, &core.Project{ID: "p-acme-u", UserID: user, Name: "acme", Path: "/srv/acme-u", OrgID: orgp("acme"),
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "p-acme-u", UserID: user, Name: "acme", Path: "/srv/acme-u", OrgID: orgp("acme"),
 		CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 		t.Fatal(err)
 	}

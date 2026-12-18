@@ -44,7 +44,7 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 	// The machine holds the project's checkout, as it must to have created a
 	// worktree of it: the sweep holds a worktree whose owner has no checkout
 	// on record and never cleans it.
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 
 	now := time.Now().UTC()
 	wtID := "wt-" + uuid.NewString()
