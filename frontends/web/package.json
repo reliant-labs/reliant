@@ -23,6 +23,7 @@
       "GtmService",
       "InboxService",
       "MCPService",
+      "MemoryService",
       "MessageService",
       "ModelEndpointService",
       "OrgProviderAccountService",

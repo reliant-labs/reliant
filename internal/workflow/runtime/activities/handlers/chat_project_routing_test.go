@@ -143,6 +143,7 @@ func TestRouteCallProject_AnUnknownProjectIsRefusedWithTheAcceptedValues(t *test
 	assert.Contains(t, result.GetContent(), `"web" is not one of this chat's projects`)
 	assert.Contains(t, result.GetContent(), `"Test Project" (the primary)`)
 	assert.Contains(t, result.GetContent(), `"api"`)
+	assert.Contains(t, result.GetContent(), "ask the user to attach that project to this chat", "the way to reach another project")
 }
 
 // The one-machine rule is re-checked per call: an attached project the chat's

@@ -4,7 +4,7 @@
 // 1. Queries tokens directly from messages (no caching)
 // 2. Handles fork inheritance automatically
 // 3. Works with Thread-based fork metadata
-package db
+package rowreads
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -23,9 +24,9 @@ import (
 // that's how they already track message identity; this mirrors the
 // resolution 20260803010000_fork_points_reference_messages.sql's backfill
 // does against real data.
-func messageIDAtOrdinal(t *testing.T, ctx context.Context, repo *Repo, cwID string, ordinal int64) *string {
+func messageIDAtOrdinal(t *testing.T, ctx context.Context, repo *db.Repo, cwID string, ordinal int64) *string {
 	t.Helper()
-	msgs, err := repo.GetMessagesByContextWindow(ctx, cwID, nil)
+	msgs, err := Of(repo).GetMessagesByContextWindow(ctx, cwID, nil)
 	require.NoError(t, err)
 	for _, m := range msgs {
 		if m.Ordinal == ordinal {
@@ -46,14 +47,14 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -64,7 +65,7 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread with no messages
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -73,7 +74,7 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -82,7 +83,7 @@ func TestGetThreadTokenCount_EmptyThread(t *testing.T) {
 	require.NoError(t, err)
 
 	// Empty thread should return 0 tokens
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), tokens, "empty thread should return 0 tokens")
 }
@@ -93,14 +94,14 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -111,7 +112,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -120,7 +121,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -130,7 +131,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 
 	// Create message with token count
 	tokenCount := 1650
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -145,7 +146,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Should return token count
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(1650), tokens, "should return token count")
 }
@@ -156,14 +157,14 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -174,7 +175,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -183,7 +184,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -193,7 +194,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Create multiple messages with cumulative token counts
 	// User message (no tokens)
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -208,7 +209,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Assistant message 1: 5000 tokens
 	tokens1 := 5000
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         2,
@@ -223,7 +224,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// User message 2 (no tokens)
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         3,
@@ -238,7 +239,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Assistant message 2: 10000 tokens (cumulative)
 	tokens2 := 10000
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         4,
@@ -253,7 +254,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// Should return latest (highest ordinal) token count
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(10000), tokens, "should return tokens from latest message")
 }
@@ -263,14 +264,14 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -281,7 +282,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -290,7 +291,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 
 	// Create context window
 	cwID := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -302,7 +303,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	tokenCounts := []int{5000, 10000, 15000, 20000, 25000}
 	for i, total := range tokenCounts {
 		tc := total
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i + 1),
@@ -331,7 +332,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run("max_ordinal_"+string(rune('0'+tc.maxOrdinal)), func(t *testing.T) {
 			ord := tc.maxOrdinal
-			tokens, err := repo.GetThreadTokenCount(ctx, threadID, &ord)
+			tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, &ord)
 			require.NoError(t, err)
 			require.Equal(t, tc.expectedTokens, tokens)
 		})
@@ -348,7 +349,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
@@ -358,7 +359,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	forkOrdinal := int64(3)
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -369,7 +370,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        parentThread,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -377,7 +378,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent context window
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -388,7 +389,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	// Create parent messages with tokens
 	tokenCount := 16000
 	for i := 1; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -404,7 +405,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	}
 
 	// Create child thread forked at ordinal 3
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:              childThread,
 		ChatID:          chatID,
 		ParentThreadID:  &parentThread,
@@ -414,7 +415,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create child context window (no messages yet)
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -423,7 +424,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	require.NoError(t, err)
 
 	// Child with no messages should inherit parent's tokens at fork point
-	tokens, err := repo.GetThreadTokenCount(ctx, childThread, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, childThread, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(16000), tokens, "forked thread should inherit parent's tokens")
 }
@@ -433,7 +434,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
@@ -447,7 +448,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	forkCAtOrdinal := int64(4)
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -458,14 +459,14 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	require.NoError(t, err)
 
 	// Thread A (root)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadA,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwA,
 		ThreadID:  threadA,
 		Sequence:  0,
@@ -476,7 +477,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	// Thread A messages: ordinals 1-3 with 10000, 20000, 30000 tokens
 	for i := 1; i <= 3; i++ {
 		tc := i * 10000
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -492,7 +493,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	}
 
 	// Thread B (forked from A at ordinal 2)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:              threadB,
 		ChatID:          chatID,
 		ParentThreadID:  &threadA,
@@ -501,7 +502,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwB,
 		ThreadID:  threadB,
 		Sequence:  0,
@@ -512,7 +513,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	// Thread B messages: ordinals 4-5 with 40000, 50000 tokens
 	for i := 4; i <= 5; i++ {
 		tc := i * 10000
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -528,7 +529,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	}
 
 	// Thread C (forked from B at ordinal 4)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:              threadC,
 		ChatID:          chatID,
 		ParentThreadID:  &threadB,
@@ -537,7 +538,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  threadC,
 		Sequence:  0,
@@ -549,17 +550,17 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 
 	// Verify chain inheritance:
 	// Thread A at ordinal 2: 20000 tokens
-	tokensA, err := repo.GetThreadTokenCount(ctx, threadA, nil)
+	tokensA, err := Of(repo).GetThreadTokenCount(ctx, threadA, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(30000), tokensA, "Thread A should have 30k tokens (latest)")
 
 	// Thread B: should have its own tokens (50000 from ordinal 5)
-	tokensB, err := repo.GetThreadTokenCount(ctx, threadB, nil)
+	tokensB, err := Of(repo).GetThreadTokenCount(ctx, threadB, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(50000), tokensB, "Thread B should have 50k tokens")
 
 	// Thread C (no messages): should inherit from B at ordinal 4 = 40000
-	tokensC, err := repo.GetThreadTokenCount(ctx, threadC, nil)
+	tokensC, err := Of(repo).GetThreadTokenCount(ctx, threadC, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(40000), tokensC, "Thread C should inherit 40k tokens from B at fork point")
 }
@@ -570,7 +571,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
@@ -580,7 +581,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	forkOrdinal := int64(3) // Fork at user message
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -591,14 +592,14 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        parentThread,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -608,7 +609,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Create messages: user (no tokens), assistant (tokens), user (no tokens)
 	// Ordinal 1: user (no tokens)
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -623,7 +624,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Ordinal 2: assistant (5000 tokens)
 	tc := 5000
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         2,
@@ -638,7 +639,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Ordinal 3: user (no tokens) - THIS IS WHERE WE FORK
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         3,
@@ -653,7 +654,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Ordinal 4: assistant (10000 tokens) - AFTER fork point
 	tc2 := 10000
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         4,
@@ -668,7 +669,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create child thread forked at ordinal 3 (user message)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:              childThread,
 		ChatID:          chatID,
 		ParentThreadID:  &parentThread,
@@ -677,7 +678,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -687,7 +688,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Child should inherit from parent at ordinal 3 or before
 	// The latest message with tokens at or before ordinal 3 is ordinal 2 (5000 tokens)
-	tokens, err := repo.GetThreadTokenCount(ctx, childThread, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, childThread, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(5000), tokens, "fork at user message should inherit from prior assistant message")
 }
@@ -697,7 +698,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
@@ -705,7 +706,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	cwID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -716,7 +717,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread that references itself as parent (invalid but testing guard)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:             threadID,
 		ChatID:         chatID,
 		ParentThreadID: &threadID, // Self-reference!
@@ -724,7 +725,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -735,7 +736,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	// fork_at_message_id is a foreign key, so it needs a real row -- but the
 	// self-referential guard fires before that row is ever looked up, so its
 	// content doesn't matter for what this test exercises.
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -747,14 +748,14 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 		UpdatedAt:       time.Now(),
 	})
 	require.NoError(t, err)
-	msgs, err := repo.GetMessagesByContextWindow(ctx, cwID, nil)
+	msgs, err := Of(repo).GetMessagesByContextWindow(ctx, cwID, nil)
 	require.NoError(t, err)
 	require.Len(t, msgs, 1)
 	_, err = repo.ORM().Bun().NewUpdate().Table("threads").Set("fork_at_message_id = ?", msgs[0].ID).Where("id = ?", threadID).Exec(ctx)
 	require.NoError(t, err)
 
 	// Should return 0 without infinite loop
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), tokens, "self-referential fork should return 0")
 }
@@ -769,14 +770,14 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -787,7 +788,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -796,7 +797,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 
 	// Create context window 0 (pre-compaction)
 	cw0 := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cw0,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -807,7 +808,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	// Create pre-compaction messages with high token counts
 	oldTokenCount := 150000
 	for i := 1; i <= 3; i++ {
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -824,7 +825,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 
 	// Create context window 1 (post-compaction)
 	cw1 := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cw1,
 		ThreadID:  threadID,
 		Sequence:  1,
@@ -835,7 +836,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	// Create post-compaction messages with lower token counts (compaction summary is smaller)
 	newTokenCount := 12000
 	for i := 4; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -852,7 +853,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 
 	// GetThreadTokenCount should return tokens from the CURRENT context sequence (1)
 	// not from the old pre-compaction context (0)
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(12000), tokens, "should return tokens from current context sequence (post-compaction)")
 }
@@ -862,7 +863,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
@@ -873,7 +874,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	forkOrdinal := int64(5)
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -884,7 +885,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        parentThread,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -892,7 +893,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	require.NoError(t, err)
 
 	// Parent CW 0 (pre-compaction)
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW0,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -903,7 +904,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	// Pre-compaction messages (ordinals 1-3)
 	oldTokenCount := 60000
 	for i := 1; i <= 3; i++ {
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -919,7 +920,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	}
 
 	// Parent CW 1 (post-compaction)
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW1,
 		ThreadID:  parentThread,
 		Sequence:  1,
@@ -931,7 +932,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	tokenCounts := []int{12000, 17000, 22000}
 	for i, total := range tokenCounts {
 		tc := total
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i + 4),
@@ -947,7 +948,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	}
 
 	// Create child thread forked at ordinal 5 (in post-compaction context)
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:              childThread,
 		ChatID:          chatID,
 		ParentThreadID:  &parentThread,
@@ -956,7 +957,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -965,7 +966,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	require.NoError(t, err)
 
 	// Child should inherit parent's tokens from ordinal 5 in context_sequence 1
-	tokens, err := repo.GetThreadTokenCount(ctx, childThread, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, childThread, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(17000), tokens, "fork from post-compacted parent should use new context sequence tokens")
 }
@@ -980,7 +981,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	parentChatID := uuid.New().String()
@@ -991,7 +992,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	forkOrdinal := int64(3)
 
 	// Create parent chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        parentChatID,
 		Title:     "Parent Chat",
 		ProjectID: "test-project",
@@ -1002,7 +1003,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create child chat (different conversation)
-	err = repo.CreateChat(ctx, &Chat{
+	err = repo.CreateChat(ctx, &db.Chat{
 		ID:        childChatID,
 		Title:     "Child Chat",
 		ProjectID: "test-project",
@@ -1013,14 +1014,14 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create parent thread in parent conversation
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        parentThread,
 		ChatID:    parentChatID,
 		CreatedAt: time.Now(),
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        parentCW,
 		ThreadID:  parentThread,
 		Sequence:  0,
@@ -1031,7 +1032,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	// Create parent messages with tokens
 	tokenCount := 30000
 	for i := 1; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          parentChatID,
 			Ordinal:         int64(i),
@@ -1047,7 +1048,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	}
 
 	// Create child thread in DIFFERENT conversation, forked from parent
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:              childThread,
 		ChatID:          childChatID, // Different conversation
 		ParentThreadID:  &parentThread,
@@ -1056,7 +1057,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        uuid.New().String(),
 		ThreadID:  childThread,
 		Sequence:  0,
@@ -1065,7 +1066,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	require.NoError(t, err)
 
 	// Child (no local messages) should inherit from parent across conversations
-	tokens, err := repo.GetThreadTokenCount(ctx, childThread, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, childThread, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(30000), tokens, "cross-conversation fork should inherit parent's tokens")
 }
@@ -1080,10 +1081,10 @@ func TestGetThreadTokenCount_EmptyThreadID(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	_, err := repo.GetThreadTokenCount(ctx, "", nil)
+	_, err := Of(repo).GetThreadTokenCount(ctx, "", nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "thread ID cannot be empty")
 }
@@ -1094,11 +1095,11 @@ func TestGetThreadTokenCount_NonExistentThread(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	// Thread doesn't exist - should return 0 without error (legacy fallback)
-	tokens, err := repo.GetThreadTokenCount(ctx, uuid.New().String(), nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, uuid.New().String(), nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), tokens)
 }
@@ -1109,14 +1110,14 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -1127,7 +1128,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -1135,7 +1136,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	cwID := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -1145,7 +1146,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 
 	// Create only user messages (no token data)
 	for i := 1; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &Message{
+		err = repo.CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -1160,7 +1161,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 	}
 
 	// Thread with only user messages should return 0 (no token data)
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), tokens, "thread with only user messages should return 0")
 }
@@ -1171,14 +1172,14 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo, cleanup := setupTestDB(t)
+	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
 	chatID := uuid.New().String()
 	threadID := uuid.New().String()
 
 	// Create chat
-	err := repo.CreateChat(ctx, &Chat{
+	err := repo.CreateChat(ctx, &db.Chat{
 		ID:        chatID,
 		Title:     "Test Chat",
 		ProjectID: "test-project",
@@ -1189,7 +1190,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create thread
-	_, err = repo.CreateThread(ctx, &Thread{
+	_, err = repo.CreateThread(ctx, &db.Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: time.Now(),
@@ -1197,7 +1198,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	require.NoError(t, err)
 
 	cwID := uuid.New().String()
-	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -1207,7 +1208,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 
 	// Create message with zero token values (but non-nil pointers)
 	zero := 0
-	err = repo.CreateMessage(ctx, &Message{
+	err = repo.CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -1222,7 +1223,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 	require.NoError(t, err)
 
 	// Should return 0 (the sum of all zeros)
-	tokens, err := repo.GetThreadTokenCount(ctx, threadID, nil)
+	tokens, err := Of(repo).GetThreadTokenCount(ctx, threadID, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), tokens, "message with zero tokens should return 0")
 }

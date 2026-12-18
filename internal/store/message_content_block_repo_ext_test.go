@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -136,10 +137,10 @@ func TestContentBlocks_RoundTripAcrossLayers(t *testing.T) {
 	if none, err := store.FindToolBlock(ctx, o, "call-m1-b1", toolResultT); err != nil || none != nil {
 		t.Fatalf("FindToolBlock(call id, result type) = %v, %v; want nil", none, err)
 	}
-	if twin, err := f.env.Repo.GetContentBlockByToolCallID(ctx, "call-m1-b1"); err != nil || twin.ID != "m1-b1" {
+	if twin, err := rowreads.Of(f.env.Repo).GetContentBlockByToolCallID(ctx, "call-m1-b1"); err != nil || twin.ID != "m1-b1" {
 		t.Fatalf("Repo.GetContentBlockByToolCallID = %v, %v", twin, err)
 	}
-	if _, err := f.env.Repo.GetContentBlockByToolCallID(ctx, "call-absent"); err == nil {
+	if _, err := rowreads.Of(f.env.Repo).GetContentBlockByToolCallID(ctx, "call-absent"); err == nil {
 		t.Fatal("Repo.GetContentBlockByToolCallID(absent) = nil error; want not found")
 	}
 	if res, err := store.FindToolBlock(ctx, f.env.ORM, "call-n2-b2", toolResultT); err != nil || res == nil || res.ID != "n2-b2" {
@@ -173,7 +174,7 @@ func TestContentBlocks_RoundTripAcrossLayers(t *testing.T) {
 		if err != nil || len(got) != tc.want {
 			t.Fatalf("ListContentBlocksForMessages(%v) = %d, %v; want %d", tc.ids, len(got), err, tc.want)
 		}
-		twin, err := f.env.Repo.ListContentBlocksForMessages(ctx, tc.ids)
+		twin, err := rowreads.Of(f.env.Repo).ListContentBlocksForMessages(ctx, tc.ids)
 		if err != nil || len(twin) != tc.want {
 			t.Fatalf("Repo.ListContentBlocksForMessages(%v) = %d, %v; want %d", tc.ids, len(twin), err, tc.want)
 		}
@@ -308,7 +309,7 @@ func TestSaveMessageAtomic_ThinkingLevel(t *testing.T) {
 		}
 	}
 	for id, want := range map[string]any{"t-high": "high", "t-empty": nil, "t-none": nil} {
-		msg, err := f.env.Repo.GetMessage(ctx, id)
+		msg, err := rowreads.Of(f.env.Repo).GetMessage(ctx, id)
 		if err != nil {
 			t.Fatalf("get %s: %v", id, err)
 		}

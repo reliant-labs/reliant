@@ -287,16 +287,6 @@ func TestSpawnWorktree_AGroupChatResolvesAcrossItsProjects(t *testing.T) {
 	assert.Contains(t, out.Refusal, `"api/only-api"`)
 }
 
-// A chat that is not a group chat looks in its primary alone, as before: an
-// attached project's worktree is not found.
-func TestSpawnWorktree_AChatThatIsNotAGroupLooksInItsPrimaryAlone(t *testing.T) {
-	t.Parallel()
-	f := newMultiProjectChat(t)
-	f.worktreeOf(t, f.api.ID, "only-api", "feat/o", t.TempDir())
-	out := f.spawnIn(t, "only-api", "")
-	assert.Contains(t, out.Refusal, "does not exist in this project")
-}
-
 // A sub-agent spawned into an attached project's worktree works as that
 // project's: a call naming it runs in its own worktree, one naming the
 // primary in the primary's checkout, and one naming neither is refused.

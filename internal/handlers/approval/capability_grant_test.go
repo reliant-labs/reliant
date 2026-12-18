@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -37,7 +38,7 @@ func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
 	// connection: the mocks fail any call that reaches them.
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, Grants: g,
 	}))
 	return svc, repo, g

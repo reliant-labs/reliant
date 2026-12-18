@@ -72,6 +72,8 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.MemoryService/Remember":      AsOutsider,
 	"reliant.v1.MemoryService/Revise":        AsOutsider,
 	"reliant.v1.MemoryService/ResolveReview": AsOutsider,
+	// Forgetting what a chat taught is acting in it, too.
+	"reliant.v1.MemoryService/ForgetChatMemories": AsOutsider,
 
 	"reliant.v1.StreamingService/StreamChatUpdates": Stream,
 	"reliant.v1.StreamingService/StreamUserUpdates": Stream,
