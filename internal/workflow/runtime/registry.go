@@ -1577,7 +1577,7 @@ func (w *ActivityWrapper[I, O]) writeErrorEvent(
 	// Infrastructure failures had no summary before: every producer of this
 	// field was an LLM path, so a storage-layer error fell through to the raw
 	// string by default.
-	if summary := extractActivityErrorSummary(activityType, err.Error()); summary != "" {
+	if summary := extractActivityFailureSummary(activityType, err); summary != "" {
 		errorData["error_summary"] = summary
 	}
 	// Scope the error to the thread that produced it. Omitted entirely when
