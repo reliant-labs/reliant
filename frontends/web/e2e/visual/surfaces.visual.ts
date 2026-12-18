@@ -625,6 +625,20 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-groups-new-chat'] },
   },
   {
+    // A project group's section in the chat list, under the pointer: the
+    // fixture chat was started on Platform, so it is listed under Platform,
+    // and the heading shows its `+` (New chat in Platform), as a project's does.
+    name: 'sidebar-group-new-chat',
+    path: '/?group=shop-group-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('sidebar-group-header-shop-group-platform'),
+    beforeShot: async (page) => {
+      await page.getByTestId('sidebar-group-header-shop-group-platform').hover()
+      await expect(page.getByRole('button', { name: 'New chat in Platform' })).toBeVisible()
+    },
+    harness: { overlays: ['chat-scope'] },
+  },
+  {
     // The chat list once three projects are chosen, from the URL: the
     // switcher names them; the Chats heading has no filter of its own.
     name: 'chat-list-several',
