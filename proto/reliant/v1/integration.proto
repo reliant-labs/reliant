@@ -132,6 +132,11 @@ message McpToolOverride {
   // leaves it a write. Its load-time class stays a write (fail closed). The
   // argument must be a string property of the tool's input schema.
   string dispatch_param = 11;
+  // Deprecated tools remain available by exact name only.
+  string deprecated = 12;
+  // ParamDefaults supplies explicit top-level argument defaults, applied to
+  // the action schema and resolved before confirmation and execution.
+  google.protobuf.Struct param_defaults = 13;
 }
 
 // McpParamOverride rewrites one property of an MCP tool's input. Exactly one

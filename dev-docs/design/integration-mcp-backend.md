@@ -1313,19 +1313,23 @@ Google Sheets and Google Calendar moved the way Gmail did (§9.1), with no new m
   `calendarmcp.googleapis.com/mcp/v1`, `elicitation: form`, every snapshot tool) on its existing
   oauth2 connection, and the MCP host joined `allowed_hosts`. `use: google` was rejected for the
   same reason as Gmail's: it would orphan every saved connection.
-- No scope was added, and no tool is excluded. Google's MCP reference lists, per tool, the scopes
-  any one of which authorises it: `spreadsheets` covers all nine Sheets tools, and
-  `calendar.events` plus `calendar.calendarlist.readonly` cover all nine Calendar tools,
-  `suggest_time` included (the REST `freeBusy.query` does not accept `calendar.events`). Not yet
-  checked against an authenticated account.
+- No scope was added. Google's MCP reference lists, per tool, the scopes any one of which
+  authorises it: `spreadsheets` covers all nine Sheets tools, and `calendar.events` plus
+  `calendar.calendarlist.readonly` cover every Calendar tool, `suggest_time` included (the REST
+  `freeBusy.query` does not accept `calendar.events`). Not yet checked against an authenticated
+  account.
+- **Calendar's discoverable MCP tools are read-only.** Its four write tools (`create_event`,
+  `update_event`, `delete_event`, `respond_to_event`) remain deprecated, exact-name-only
+  compatibility tools. Their manifest-set `notificationLevel` default is `NONE`, resolved before
+  the Reliant confirmation card and execution, instead of Google's email-every-guest default
+  `ALL`. Explicit notification choices are preserved. New agents write with the REST actions,
+  whose `send_updates` defaults to `none` and is always sent.
 - Every REST action stays for workflow nodes. Their tools are deprecated where an MCP tool
-  covers them, each naming its replacement: all six Calendar tools, and seven of the eight Sheets
-  tools (`sheet.add` points at `update_spreadsheet`'s `addSheet`). `spreadsheet.create` stays
-  undeprecated: no MCP tool creates a spreadsheet.
+  covers them, each naming its replacement: the three Calendar read tools, and seven of the eight
+  Sheets tools (`sheet.add` points at `update_spreadsheet`'s `addSheet`). `spreadsheet.create`
+  and Calendar's `event.create`, `event.update` and `event.delete` stay undeprecated.
 - `update_spreadsheet`'s ~20,700-character vendor description is curated under the 4,096 cap, the
   way `update_doc`'s is.
-- The Calendar MCP write tools default `notificationLevel` to `ALL`, where the REST actions'
-  `send_updates` defaults to `none`; the docs say so.
 - The owner enables the "Google Sheets MCP API" and "Google Calendar MCP API" in the GCP project
   of the shared Google OAuth client. Until then only the agent tools fail.
 

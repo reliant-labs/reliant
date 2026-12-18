@@ -39,7 +39,7 @@ func greenfieldFixture(t *testing.T) (*db.Repo, context.Context, *db.Chat) {
 
 	projectID := "greenfield-project-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Greenfield Project",
@@ -61,7 +61,7 @@ func greenfieldFixture(t *testing.T) (*db.Repo, context.Context, *db.Chat) {
 		UpdatedAt:    now,
 		LastActive:   now,
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 
 	return repo, ctx, chat
 }

@@ -37,7 +37,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	projectID := "project-" + uuid.NewString()
 	cicd := uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -65,7 +65,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	newChat := func(daemonID *string) string {
 		t.Helper()
 		chatID := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 			State: db.ChatStateIdle, ActiveDaemonID: daemonID,
 			CreatedAt: now, UpdatedAt: now, LastActive: now,

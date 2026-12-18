@@ -99,9 +99,11 @@ type (
 	DaemonMessage_TerminalOutput             = sdk.DaemonMessage_TerminalOutput
 	DaemonMessage_TerminalSessionEvent       = sdk.DaemonMessage_TerminalSessionEvent
 	DaemonMessage_ToolResponse               = sdk.DaemonMessage_ToolResponse
+	DaemonMessage_TraceSpans                 = sdk.DaemonMessage_TraceSpans
 	DaemonProcessStats                       = sdk.DaemonProcessStats
 	DaemonRegister                           = sdk.DaemonRegister
 	DaemonResourceStats                      = sdk.DaemonResourceStats
+	DaemonTraceSpans                         = sdk.DaemonTraceSpans
 	DaemonUpgradeState                       = sdk.DaemonUpgradeState
 	DaemonUpgradeStatus                      = sdk.DaemonUpgradeStatus
 	DeleteChatRequest                        = sdk.DeleteChatRequest
@@ -139,6 +141,8 @@ type (
 	ErrorDetail                              = sdk.ErrorDetail
 	FileChangeStatus                         = sdk.FileChangeStatus
 	FileChangeType                           = sdk.FileChangeType
+	FileMemory                               = sdk.FileMemory
+	FileMemoryOrigin                         = sdk.FileMemoryOrigin
 	FileSystemChanged                        = sdk.FileSystemChanged
 	FireTriggerRequest                       = sdk.FireTriggerRequest
 	FireTriggerResponse                      = sdk.FireTriggerResponse
@@ -618,6 +622,9 @@ const (
 	FileChangeType_FILE_CHANGE_TYPE_DELETED                                    = sdk.FileChangeType_FILE_CHANGE_TYPE_DELETED
 	FileChangeType_FILE_CHANGE_TYPE_UNSPECIFIED                                = sdk.FileChangeType_FILE_CHANGE_TYPE_UNSPECIFIED
 	FileChangeType_FILE_CHANGE_TYPE_UPDATED                                    = sdk.FileChangeType_FILE_CHANGE_TYPE_UPDATED
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME                                   = sdk.FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT                                = sdk.FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_UNSPECIFIED                            = sdk.FileMemoryOrigin_FILE_MEMORY_ORIGIN_UNSPECIFIED
 	InboxCategory_INBOX_CATEGORY_ALERT                                         = sdk.InboxCategory_INBOX_CATEGORY_ALERT
 	InboxCategory_INBOX_CATEGORY_AUTOMATION                                    = sdk.InboxCategory_INBOX_CATEGORY_AUTOMATION
 	InboxCategory_INBOX_CATEGORY_HOUSEKEEPING                                  = sdk.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING
@@ -829,6 +836,8 @@ var (
 	FileChangeStatus_value               = sdk.FileChangeStatus_value
 	FileChangeType_name                  = sdk.FileChangeType_name
 	FileChangeType_value                 = sdk.FileChangeType_value
+	FileMemoryOrigin_name                = sdk.FileMemoryOrigin_name
+	FileMemoryOrigin_value               = sdk.FileMemoryOrigin_value
 	File_reliant_v1_approval_proto       = sdk.File_reliant_v1_approval_proto
 	File_reliant_v1_chat_proto           = sdk.File_reliant_v1_chat_proto
 	File_reliant_v1_common_proto         = sdk.File_reliant_v1_common_proto

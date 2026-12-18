@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -26,7 +27,7 @@ type inheritanceFixture struct {
 func (f *inheritanceFixture) chat(title string) string {
 	f.t.Helper()
 	id := uuid.New().String()
-	require.NoError(f.t, f.repo.CreateChat(f.ctx, &Chat{
+	require.NoError(f.t, store.InsertChat(f.ctx, f.repo.ORM(), &Chat{
 		ID: id, Title: title, ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
 	}))
@@ -37,7 +38,7 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 	f.t.Helper()
 	thread.CreatedAt = f.now
 	thread.Status = ThreadStatusRunning
-	_, err := f.repo.CreateThread(f.ctx, thread)
+	_, err := store.InsertThread(f.ctx, f.repo.ORM(), thread)
 	require.NoError(f.t, err)
 	_, err = store.InsertContextWindow(f.ctx, f.repo.ORM(), &ContextWindow{
 		ID: thread.ChatID + ":" + thread.ID + ":0", ThreadID: thread.ID, CreatedAt: f.now,
@@ -50,7 +51,7 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 func (f *inheritanceFixture) message(chatID, threadID string, ordinal int64) string {
 	f.t.Helper()
 	id := uuid.New().String()
-	require.NoError(f.t, f.repo.CreateMessage(f.ctx, &Message{
+	require.NoError(f.t, messagewrite.Over(f.repo).CreateMessage(f.ctx, &Message{
 		ID: id, ChatID: chatID, ThreadID: threadID, ContextWindowID: chatID + ":" + threadID + ":0",
 		Ordinal: ordinal, Seq: ordinal, Role: 2, CreatedAt: f.now, UpdatedAt: f.now,
 	}))

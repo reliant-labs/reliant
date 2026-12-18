@@ -201,12 +201,12 @@ func TestCreateProject_FindAsksTheMachineTheRequestRunsOn(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	projectPath := "/home/workspace/projects/find-" + uuid.NewString()
 	projectID := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "find", Path: projectPath}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "find", Path: projectPath}))
 	for _, id := range []string{"machine-a", "machine-b"} {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id + userID, UserID: userID}))
 	}
 	a, b := "machine-a"+userID, "machine-b"+userID
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, b, projectPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, b, projectPath, nil))
 
 	router := &statByMachineRouter{exists: map[string]bool{a: false, b: true}}
 	_, err := newProjectService(t, rowreads.WithRepo(repo), router).CreateProject(ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{Name: "find", Path: projectPath}))

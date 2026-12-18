@@ -138,6 +138,54 @@ func TestEpisodesComeFromTheBriefsConsolidation(t *testing.T) {
 	require.Empty(t, w.episodes("bob", "checkout"), "a person who left the org no longer sees it")
 }
 
+func TestEpisodeReferencesPruneExcludedSubtrees(t *testing.T) {
+	w := newWorld(t)
+	w.project("pp", "ada", "", false, "")
+	w.chat("cp", "ada", "pp", "", false)
+	w.talk("cp", "Fix checkout", "Check the payment mock", "Ship the fix")
+	w.toolCall("cp", "cp-t", "edit", map[string]any{"file_path": "checkout.go"}, "ok", false, time.Hour)
+	w.exec(`INSERT INTO threads (id, chat_id, origin, parent_thread_id, exclude_ambient_memory, created_at)
+		VALUES ('cp-excluded', 'cp', 'spawn', 'cp-t', true, now()),
+		       ('cp-grandchild', 'cp', 'spawn', 'cp-excluded', false, now()),
+		       ('cp-sibling', 'cp', 'spawn', 'cp-t', false, now())`)
+	for _, thread := range []string{"cp-excluded", "cp-grandchild"} {
+		w.toolCall("cp", thread, "edit", map[string]any{"file_path": thread + ".go"}, "ok", false, 50*time.Minute)
+		w.toolCall("cp", thread, "shell", map[string]any{"command": "reliant forge env deploy " + thread},
+			"https://github.com/acme/"+thread+"/pull/99", false, 49*time.Minute)
+		// PRs in plain messages must be pruned too, not just tool results.
+		w.exec(`INSERT INTO message_content_blocks (id, message_id, position, block_type, content, created_at, updated_at)
+			SELECT $1, id, 1, 1, $2, created_at, updated_at FROM messages WHERE thread_id = $3 ORDER BY seq LIMIT 1`,
+			thread+"-pr", "https://github.com/acme/"+thread+"/pull/100", thread)
+	}
+	w.toolCall("cp", "cp-sibling", "edit", map[string]any{"file_path": "checkout_test.go"}, "ok", false, 45*time.Minute)
+
+	b := w.prepare("ada")
+	require.Equal(t, []string{"cp-t"}, threadIDs(b))
+	want := []memory.EpisodeRef{
+		{Kind: memory.RefFile, Ref: "checkout_test.go"},
+		{Kind: memory.RefFile, Ref: "checkout.go"},
+	}
+	require.Equal(t, want, b.Threads[0].Episode.Refs)
+	prepared, err := json.Marshal(b.Threads[0])
+	require.NoError(t, err)
+	for _, excluded := range []string{"cp-excluded", "cp-grandchild"} {
+		require.NotContains(t, string(prepared), excluded, "excluded refs must not reach the model")
+	}
+
+	rep := w.apply("ada", memory.ApplyConsolidationRequest{BatchID: b.BatchID, Results: []memory.ThreadResult{{
+		ThreadID: "cp-t", Episode: memory.EpisodeDigest{Title: "Checkout fix", Summary: "Fixed checkout", Outcome: "done"},
+	}}})
+	require.Equal(t, 1, rep.Episodes)
+	got := w.episodes("ada", "checkout")
+	require.Len(t, got, 1)
+	require.Equal(t, want, got[0].Refs, "Apply must also prune excluded subtrees when recollecting refs")
+	var stored string
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT refs::text FROM memory_episodes WHERE thread_id = 'cp-t'`).Scan(&stored))
+	for _, excluded := range []string{"cp-excluded", "cp-grandchild"} {
+		require.NotContains(t, stored, excluded)
+	}
+}
+
 func TestShortChatsGetAnEpisodeOnly(t *testing.T) {
 	w := newWorld(t)
 	w.project("ps", "ada", "", false, "")

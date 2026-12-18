@@ -318,7 +318,7 @@ function Deployments({ cli }: { cli: string }) {
   return (
     <>
       <p>
-        Deployments holds what the app runs and how it got there: its services, every release, and each environment. Forge builds a
+        Services holds what the app runs and how it got there: its services, every release, and each environment. Forge builds a
         release once and promotes the same build from staging to prod, so prod runs exactly what staging ran. Promote and roll back are
         on each release.
       </p>
@@ -349,7 +349,7 @@ function Analytics({ cli }: { cli: string }) {
     <>
       <p>
         Analytics shows who uses the app: visitors, sign-ups, active and returning users, and where they came from, counted from the events
-        the app sends. Sessions, under Observability, replays a visit with its errors marked.
+        the app sends. Sessions, beside it in Insights, replays a visit with its errors marked.
       </p>
       <AgentLine>
         Your agent reads the same figures with <code>{cli} obs users prod</code>.
@@ -373,15 +373,15 @@ function Data({ cli }: { cli: string }) {
 }
 
 const SECURITY_COPY =
-  "Every release Forge builds carries a software bill of materials (SBOM), and Security scans it: which known vulnerabilities each environment runs, and in which packages. A finding can go to an agent to patch on its own branch.";
+  "Every release Forge builds carries a software bill of materials (SBOM), and Security scans it: which known vulnerabilities each environment runs, and in which packages. A finding can go to an agent to patch on its own branch. The app's secrets, kept out of git, and Activity, the audit log of every change from releases to settings, are here too.";
 
 // Usage (what hosting costs) is in Configure too, where the app is hosted; the public demo serves no Usage
-// (DEMO_HIDDEN_PAGES), so the step names the pages every Configure has.
+// (DEMO_HIDDEN_PAGES), so the step leads with the page every Configure has. Secrets and Activity are Security's (U17).
 const CONFIGURE_COPY =
-  "Configure holds the rest of the app's settings: its secrets, kept out of git; its custom domains, with HTTPS; and an activity log of every change, from releases to settings.";
+  "Configure holds the rest of the app's settings: its custom domains, each with HTTPS, and, where the app is hosted, what that hosting costs.";
 
 const SHELL_NAV_COPY =
-  "Every Forge app gets these sections in the left nav: what it runs and ships, how it behaves, who uses it, its tests, its data, and its settings. This is shop, a sample app with an api, a worker and an inventory service in dev, staging and prod. Its data is made up, and nothing you do here touches your own apps.";
+  "Every Forge app gets these sections in the left nav: what it runs and ships, how it behaves, who uses it, its tests, its data, its security, and its settings. This is shop, a sample app with an api, a worker and an inventory service in dev, staging and prod. Its data is made up, and nothing you do here touches your own apps.";
 
 export const forgeJourney: Journey = {
   id: "forge",
@@ -457,8 +457,8 @@ export const forgeJourney: Journey = {
       title: "Releases, built once",
       description: <Deployments cli="reliant forge" />,
       copyByShell: { forge: { description: <Deployments cli="forge" /> } },
-      // The nav's Deployments group, open on the Releases page beside it.
-      target: "[data-tour='nav-deployments']",
+      // The nav's Services group, open on the Releases page beside it.
+      target: "[data-tour='nav-services']",
       tooltipPosition: "right",
       get route() {
         return samplePage({ kind: "releases" });
@@ -684,13 +684,13 @@ export const forgeJourney: Journey = {
       actionHint: "Click Ask an agent",
       signal: "ask_agent_opened",
     },
-    // Experiments (Analytics ▾) and ML get their steps here once the demo's sample app serves them.
+    // Experiments and ML (Insights ▾) get their steps here once the demo's sample app serves them.
     {
       id: "fg-analytics",
       title: "Who uses the app",
       description: <Analytics cli="reliant forge" />,
       copyByShell: { forge: { description: <Analytics cli="forge" /> } },
-      // The nav's Analytics group, open on its first tab (Product overview) beside it.
+      // Insights' Product analytics row, lit on its first tab (Product overview) beside it.
       target: "[data-tour='nav-analytics']",
       tooltipPosition: "right",
       get route() {
@@ -738,12 +738,12 @@ export const forgeJourney: Journey = {
     },
     {
       id: "fg-configure",
-      title: "Secrets, domains and activity",
+      title: "Domains and usage",
       description: CONFIGURE_COPY,
       target: "[data-tour='nav-configure']",
       tooltipPosition: "right",
       get route() {
-        return samplePage({ kind: "secrets" });
+        return samplePage({ kind: "domains" });
       },
       isAvailable: onlyInShell,
     },

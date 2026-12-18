@@ -106,7 +106,7 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 	insertChatLikeAnOldRelease(t, repo, "old-no-event")
 	insertChatLikeAnOldRelease(t, repo, "old-adopted")
 	attachLaunchEvent(t, repo, "old-adopted", core.TriggerEventKindIntegration, now)
-	_, err := repo.SetChatAdopted(ctx, "old-adopted", "test-user", true)
+	_, err := chatWrites(repo).SetChatAdopted(ctx, "old-adopted", "test-user", true)
 	require.NoError(t, err)
 
 	assert.Nil(t, storedChatOrigin(t, repo, "old-"+string(core.TriggerEventKindSchedule)),
@@ -143,8 +143,8 @@ func TestUnrecordedOriginFailsClosed(t *testing.T) {
 	assert.True(t, listed["old-adopted"], "an adopted run lists whatever its origin")
 
 	// Archived runs stay out of the Archived tab too.
-	require.NoError(t, repo.UpdateChatState(ctx, "old-"+string(core.TriggerEventKindSchedule), ChatStateArchived, ""))
-	require.NoError(t, repo.UpdateChatState(ctx, "old-"+string(core.TriggerEventKindChatStart), ChatStateArchived, ""))
+	require.NoError(t, chatWrites(repo).UpdateChatState(ctx, "old-"+string(core.TriggerEventKindSchedule), ChatStateArchived, ""))
+	require.NoError(t, chatWrites(repo).UpdateChatState(ctx, "old-"+string(core.TriggerEventKindChatStart), ChatStateArchived, ""))
 	archived, _, err := store.ListArchivedChats(ctx, repo.ORM(), "test-user", nil, ArchivedChatPage{})
 	require.NoError(t, err)
 	archivedIDs := map[string]bool{}

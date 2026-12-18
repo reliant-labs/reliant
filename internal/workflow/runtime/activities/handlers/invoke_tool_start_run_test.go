@@ -47,7 +47,7 @@ type nodeRunStarter struct {
 func (s *nodeRunStarter) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.StartedRun, error) {
 	s.requests = append(s.requests, req)
 	childID := uuid.NewString()
-	require.NoError(s.t, s.repo.CreateChat(ctx, &db.Chat{ID: childID, ProjectID: req.ProjectID, UserID: req.OwnerUserID}))
+	require.NoError(s.t, rowreads.Of(s.repo).CreateChat(ctx, &db.Chat{ID: childID, ProjectID: req.ProjectID, UserID: req.OwnerUserID}))
 	// Record the launch just as the launcher does, so retries exercise the
 	// tool's durable deduplication rather than a fake executor's cache.
 	created, err := rowreads.Of(s.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{

@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -35,14 +36,14 @@ func TestBackfillIncompleteChatUpdateHeads(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		chatID := fmt.Sprintf("chat-backfill-pass-%d", i)
 		chats = append(chats, chatID)
-		require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "ap-1", `{"v":1}`))
-		require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "ap-1", `{"v":2}`))
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "ap-1", `{"v":1}`))
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "ap-1", `{"v":2}`))
 		behind(chatID)
 	}
 
-	report, err := repo.BackfillIncompleteChatUpdateHeads(ctx, 2, 0)
+	report, err := chatupdates.Over(repo).BackfillIncompleteChatUpdateHeads(ctx, 2, 0)
 	require.NoError(t, err)
-	require.Equal(t, ChatUpdateHeadsBackfillReport{Backfilled: 5}, report)
+	require.Equal(t, chatupdates.HeadsBackfillReport{Backfilled: 5}, report)
 	for _, chatID := range chats {
 		got, source, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 		require.NoError(t, err)
@@ -51,12 +52,12 @@ func TestBackfillIncompleteChatUpdateHeads(t *testing.T) {
 		require.JSONEq(t, `{"v":2}`, string(got[0].Data))
 	}
 
-	report, err = repo.BackfillIncompleteChatUpdateHeads(ctx, 2, 0)
+	report, err = chatupdates.Over(repo).BackfillIncompleteChatUpdateHeads(ctx, 2, 0)
 	require.NoError(t, err)
-	require.Equal(t, ChatUpdateHeadsBackfillReport{}, report)
+	require.Equal(t, chatupdates.HeadsBackfillReport{}, report)
 
 	behind(chats[3])
-	report, err = repo.BackfillIncompleteChatUpdateHeads(ctx, 2, 0)
+	report, err = chatupdates.Over(repo).BackfillIncompleteChatUpdateHeads(ctx, 2, 0)
 	require.NoError(t, err)
-	require.Equal(t, ChatUpdateHeadsBackfillReport{Backfilled: 1}, report)
+	require.Equal(t, chatupdates.HeadsBackfillReport{Backfilled: 1}, report)
 }

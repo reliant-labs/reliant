@@ -13,8 +13,10 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -38,7 +40,7 @@ func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path st
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
 	}
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
 }
 
 // createTestChat creates a test project and chat
@@ -55,7 +57,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	chatID := uuid.New().String()
 
 	// Create project first (required for foreign key)
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "Test Project",
 		Path:       "/tmp/test",
@@ -68,7 +70,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	installTestCheckout(t, repo, projectID, "test-user", "/tmp/test")
 
 	// Create chat
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		ProjectID:  projectID,
 		UserID:     "test-user",
@@ -80,7 +82,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create thread (root thread ID equals chat ID)
 	threadID := chatID
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:     threadID,
 		ChatID: chatID,
 	})
@@ -201,7 +203,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	toolBlockID := uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls -la"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         toolBlockID,
 		MessageID:  msgID,
 		Position:   0,
@@ -215,7 +217,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify the tool_call block exists
-	blocks, err := repo.ListContentBlocks(ctx, msgID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 	require.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, blocks[0].BlockType)
@@ -243,7 +245,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.Contains(t, *resultBlock.Content, "interrupted")
 
 	// Verify a cancelled status update was emitted (for UI)
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	// Find the tool_call cancellation update
@@ -293,7 +295,7 @@ func TestCleanupActivity_SkipsToolCallsWithResults(t *testing.T) {
 	toolBlockID := uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls -la"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         toolBlockID,
 		MessageID:  asstMsgID,
 		Position:   0,
@@ -322,7 +324,7 @@ func TestCleanupActivity_SkipsToolCallsWithResults(t *testing.T) {
 
 	// Create the matching tool_result block
 	resultContent := "file1.txt\nfile2.txt"
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  toolMsgID,
 		Position:   0,
@@ -423,7 +425,7 @@ func TestCleanupActivity_IdempotentRepair(t *testing.T) {
 	toolCallID := "call_" + uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  msgID,
 		Position:   0,
@@ -494,7 +496,7 @@ func TestCleanupActivity_MultipleOrphanedToolCalls(t *testing.T) {
 	for i, toolCallID := range toolCallIDs {
 		toolName := toolNames[i]
 		toolInput := `{}`
-		err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  msgID,
 			Position:   i,

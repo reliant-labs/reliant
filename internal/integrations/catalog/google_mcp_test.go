@@ -21,10 +21,11 @@ type googleMcpMove struct {
 	id     string
 	host   string
 	scopes []string
-	// tools is every MCP tool exposed: the whole snapshot, since the
-	// connection's scopes authorise each one.
+	// tools is every MCP tool exposed: the snapshot minus exclude.
 	tools []string
-	// writes are the tools without readOnlyHint.
+	// exclude is mcp.exclude, in manifest order.
+	exclude []string
+	// writes are the exposed tools without readOnlyHint.
 	writes []string
 	// rest is every REST action, in manifest order; it stays for workflow
 	// nodes.
@@ -68,19 +69,13 @@ var googleMcpMoves = []googleMcpMove{
 			"https://www.googleapis.com/auth/calendar.events",
 			"https://www.googleapis.com/auth/calendar.calendarlist.readonly",
 		},
-		tools: []string{
-			"create_event", "delete_event", "get_event", "list_calendars", "list_events", "respond_to_event",
-			"search_events", "suggest_time", "update_event",
-		},
+		tools:  []string{"create_event", "delete_event", "get_event", "list_calendars", "list_events", "respond_to_event", "search_events", "suggest_time", "update_event"},
 		writes: []string{"create_event", "delete_event", "respond_to_event", "update_event"},
 		rest:   []string{"calendar.list", "event.list", "event.get", "event.create", "event.update", "event.delete"},
 		replacedBy: map[string]string{
 			"google_calendar__calendar_list": "google_calendar__list_calendars",
 			"google_calendar__event_list":    "google_calendar__list_events",
 			"google_calendar__event_get":     "google_calendar__get_event",
-			"google_calendar__event_create":  "google_calendar__create_event",
-			"google_calendar__event_update":  "google_calendar__update_event",
-			"google_calendar__event_delete":  "google_calendar__delete_event",
 		},
 	},
 }
@@ -105,15 +100,20 @@ func TestGoogleRestIntegrationsAddTheMcpTools(t *testing.T) {
 			assert.Equal(t, "https://"+tc.host+"/mcp/v1", b.GetUrl())
 			assert.Equal(t, manifest.McpElicitationForm, b.GetElicitation())
 			assert.Equal(t, []string{manifest.McpIncludeAll}, b.GetInclude())
-			assert.Empty(t, b.GetExclude(), "nothing needs a scope the connection lacks")
-			require.Len(t, b.GetSnapshot(), len(tc.tools))
+			assert.Equal(t, tc.exclude, b.GetExclude())
+			require.Len(t, b.GetSnapshot(), len(tc.tools)+len(tc.exclude))
 
 			var derived, writes, rest []string
 			for _, a := range m.GetActions() {
 				if manifest.AgentOnly(m, a) {
 					assertDerived(t, m, a)
-					assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms writes itself", a.GetId())
-					assert.Empty(t, a.GetTool().GetDeprecated(), a.GetId())
+					if tc.id == "google_calendar" && a.GetMutates() {
+						assert.Equal(t, manifest.ConfirmAlways, a.GetConfirm())
+						assert.NotEmpty(t, a.GetTool().GetDeprecated())
+					} else {
+						assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms writes itself", a.GetId())
+						assert.Empty(t, a.GetTool().GetDeprecated(), a.GetId())
+					}
 					assert.NotEmpty(t, a.GetDisplayName(), a.GetId())
 					assert.False(t, strings.HasSuffix(a.GetDisplayName(), "."), "%s: a name, not the vendor's sentence", a.GetId())
 					derived = append(derived, a.GetMcpTool())
@@ -155,6 +155,37 @@ func TestGoogleRestIntegrationsAddTheMcpTools(t *testing.T) {
 			var agentOnly *catalog.AgentOnlyError
 			require.ErrorAs(t, err, &agentOnly)
 		})
+	}
+}
+
+// Calendar's MCP write tools email every guest when notificationLevel is
+// omitted, and the approval shows only the agent's arguments. So agents write
+// with the REST actions, whose send_updates defaults to none and is always
+// sent, which makes who Google emails a visible argument of the approved call.
+func TestGoogleCalendarWritesAreTheRestActions(t *testing.T) {
+	m := builtinManifest(t, "google_calendar")
+	for _, tool := range []string{"create_event", "update_event", "delete_event", "respond_to_event"} {
+		vendor, ok := manifest.McpSnapshotTool(m, tool)
+		require.True(t, ok, tool)
+		props, _ := vendor.GetInputSchema().AsMap()["properties"].(map[string]any)
+		assert.Contains(t, props, "notificationLevel", tool)
+		a := action(t, m, tool)
+		assert.NotEmpty(t, a.GetTool().GetDeprecated())
+		assert.Equal(t, manifest.ConfirmAlways, a.GetConfirm())
+		resolved := a.GetParams().AsMap()["properties"].(map[string]any)["notificationLevel"].(map[string]any)
+		assert.Equal(t, "NONE", resolved["default"])
+		assert.Equal(t, "NONE", m.GetMcp().GetTools()[tool].GetParamDefaults().AsMap()["notificationLevel"])
+	}
+	for _, id := range []string{"event.create", "event.update", "event.delete"} {
+		a := action(t, m, id)
+		assert.True(t, a.GetMutates(), id)
+		assert.True(t, a.GetTool().GetExpose(), id)
+		assert.Empty(t, a.GetTool().GetDeprecated(), "%s is agents' write tool", id)
+		assert.Contains(t, a.GetRequest().GetQueryExpr(), `"sendUpdates": params.send_updates`, id)
+		props, _ := a.GetParams().AsMap()["properties"].(map[string]any)
+		su, _ := props["send_updates"].(map[string]any)
+		require.NotNil(t, su, id)
+		assert.Equal(t, "none", su["default"], "%s: nobody is emailed unless asked", id)
 	}
 }
 

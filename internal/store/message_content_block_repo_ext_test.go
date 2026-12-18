@@ -14,6 +14,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -82,7 +84,7 @@ func TestContentBlocks_RoundTripAcrossLayers(t *testing.T) {
 			all = append(all, b)
 			var err error
 			if (i+p)%2 == 0 {
-				err = f.env.Repo.CreateContentBlock(ctx, b)
+				err = messagewrite.Over(f.env.Repo).CreateContentBlock(ctx, b)
 			} else {
 				err = store.InsertContentBlock(ctx, o, b)
 			}
@@ -136,10 +138,10 @@ func TestContentBlocks_RoundTripAcrossLayers(t *testing.T) {
 	if none, err := store.FindToolBlock(ctx, o, "call-m1-b1", toolResultT); err != nil || none != nil {
 		t.Fatalf("FindToolBlock(call id, result type) = %v, %v; want nil", none, err)
 	}
-	if twin, err := f.env.Repo.GetContentBlockByToolCallID(ctx, "call-m1-b1"); err != nil || twin.ID != "m1-b1" {
+	if twin, err := rowreads.Of(f.env.Repo).GetContentBlockByToolCallID(ctx, "call-m1-b1"); err != nil || twin.ID != "m1-b1" {
 		t.Fatalf("Repo.GetContentBlockByToolCallID = %v, %v", twin, err)
 	}
-	if _, err := f.env.Repo.GetContentBlockByToolCallID(ctx, "call-absent"); err == nil {
+	if _, err := rowreads.Of(f.env.Repo).GetContentBlockByToolCallID(ctx, "call-absent"); err == nil {
 		t.Fatal("Repo.GetContentBlockByToolCallID(absent) = nil error; want not found")
 	}
 	if res, err := store.FindToolBlock(ctx, f.env.ORM, "call-n2-b2", toolResultT); err != nil || res == nil || res.ID != "n2-b2" {
@@ -173,7 +175,7 @@ func TestContentBlocks_RoundTripAcrossLayers(t *testing.T) {
 		if err != nil || len(got) != tc.want {
 			t.Fatalf("ListContentBlocksForMessages(%v) = %d, %v; want %d", tc.ids, len(got), err, tc.want)
 		}
-		twin, err := f.env.Repo.ListContentBlocksForMessages(ctx, tc.ids)
+		twin, err := rowreads.Of(f.env.Repo).ListContentBlocksForMessages(ctx, tc.ids)
 		if err != nil || len(twin) != tc.want {
 			t.Fatalf("Repo.ListContentBlocksForMessages(%v) = %d, %v; want %d", tc.ids, len(twin), err, tc.want)
 		}
@@ -253,7 +255,7 @@ func TestSaveMessageAtomic_InterleavesAcrossLayers(t *testing.T) {
 		var r *store.AtomicMessageResult
 		var err error
 		if i%2 == 0 {
-			r, err = f.env.Repo.SaveMessageAtomic(ctx, atomicWrite(f, id, 3))
+			r, err = messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, atomicWrite(f, id, 3))
 		} else {
 			r, err = store.SaveMessageAtomic(ctx, f.env.ORM, atomicWrite(f, id, 3))
 		}
@@ -303,12 +305,12 @@ func TestSaveMessageAtomic_ThinkingLevel(t *testing.T) {
 	for id, level := range map[string]*string{"t-high": sp("high"), "t-empty": sp(""), "t-none": nil} {
 		w := atomicWrite(f, id, 1)
 		w.ThinkingLevel = level
-		if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); err != nil {
+		if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); err != nil {
 			t.Fatalf("save %s: %v", id, err)
 		}
 	}
 	for id, want := range map[string]any{"t-high": "high", "t-empty": nil, "t-none": nil} {
-		msg, err := f.env.Repo.GetMessage(ctx, id)
+		msg, err := rowreads.Of(f.env.Repo).GetMessage(ctx, id)
 		if err != nil {
 			t.Fatalf("get %s: %v", id, err)
 		}
@@ -331,7 +333,7 @@ func TestSaveMessageAtomic_RollsBack(t *testing.T) {
 	boom := errors.New("boom")
 	w := atomicWrite(f, "rb", 2)
 	w.ChatUpdateData = func(int64, int64, int64) (string, error) { return "", boom }
-	if _, err := f.env.Repo.SaveMessageAtomic(ctx, w); !errors.Is(err, boom) {
+	if _, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(ctx, w); !errors.Is(err, boom) {
 		t.Fatalf("Repo.SaveMessageAtomic = %v; want boom", err)
 	}
 	if _, err := store.SaveMessageAtomic(ctx, f.env.ORM, w); !errors.Is(err, boom) {
@@ -367,7 +369,7 @@ func TestSaveMessageAtomic_ConcurrentWritersAcrossLayers(t *testing.T) {
 				id := fmt.Sprintf("cc-%d-%d", w, i)
 				var seq, upd int64
 				if w%2 == 0 {
-					r, err := f.env.Repo.SaveMessageAtomic(context.Background(), atomicWrite(f, id, 2))
+					r, err := messagewrite.Over(f.env.Repo).SaveMessageAtomic(context.Background(), atomicWrite(f, id, 2))
 					if err != nil {
 						t.Errorf("repo %s: %v", id, err)
 						return

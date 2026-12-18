@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
@@ -26,7 +28,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -128,7 +129,7 @@ func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, 
 	p.resets++
 	p.mu.Unlock()
 	// As PauseService does: the reset run is running.
-	if err := p.repo.UpdateWorkflowStatus(ctx, workflowID, db.Active()); err != nil {
+	if err := rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Active()); err != nil {
 		return "", err
 	}
 	return "run-reset", nil
@@ -172,14 +173,14 @@ func newContinueFixture(t *testing.T, replays bool) continueFixture {
 	// run itself is never queried (it would be replayed to answer).
 	seedSelection(t, ctx, repo, fx.chatID, "test-user", "builtin://agent", map[string]any{"model": map[string]any{"id": "claude-opus"}})
 	pause := &resetPause{repo: repo, replays: replays}
-	svc := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause})}
+	svc := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause})}
 	return continueFixture{ctx: ctx, repo: repo, chatID: fx.chatID, threadID: fx.rootThreadID,
 		temporal: temporal, pause: pause, svc: svc}
 }
 
 func (f continueFixture) queueForMachine(t *testing.T) {
 	t.Helper()
-	changed, err := f.repo.SetChatQueuedForMachine(f.ctx, f.chatID, true)
+	changed, err := rowreads.WithRepo(f.repo).SetChatQueuedForMachine(f.ctx, f.chatID, true)
 	require.NoError(t, err)
 	require.True(t, changed)
 }
@@ -248,7 +249,7 @@ func TestContinueQueued_WedgedRunsUnansweredMessageStartsOneRunAtTheCheckpoint(t
 
 	f := newContinueFixture(t, false)
 	now := time.Now().UTC()
-	_, err := f.repo.UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusFailed, &now)
+	_, err := rowreads.StatusesOf(f.repo).UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusFailed, &now)
 	require.NoError(t, err)
 	threadStatusAtStart := db.ThreadStatus(-1)
 	f.temporal.onStart = func() {
@@ -324,7 +325,7 @@ func TestContinueQueued_StoppedRunIsNotResumed(t *testing.T) {
 
 	f := newContinueFixture(t, true)
 	f.queueForMachine(t)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Cancelled()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Cancelled()))
 
 	started, err := f.svc.ContinueQueued(f.ctx, f.chatID)
 
@@ -342,8 +343,8 @@ func TestAbandonMachineWait_DropsTheQueueAndEndsTheWait(t *testing.T) {
 
 	f := newContinueFixture(t, true)
 	f.queueForMachine(t)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
-	require.NoError(t, f.repo.SetChatDaemonBlocked(f.ctx, f.chatID, true))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.WithRepo(f.repo).SetChatDaemonBlocked(f.ctx, f.chatID, true))
 	chat, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 
@@ -351,7 +352,7 @@ func TestAbandonMachineWait_DropsTheQueueAndEndsTheWait(t *testing.T) {
 
 	require.Len(t, f.temporal.signals, 1)
 	assert.True(t, f.temporal.signals[0].Abandon)
-	cleared, err := f.repo.SetChatQueuedForMachine(f.ctx, f.chatID, false)
+	cleared, err := rowreads.WithRepo(f.repo).SetChatQueuedForMachine(f.ctx, f.chatID, false)
 	require.NoError(t, err)
 	assert.False(t, cleared, "the queued message was already dropped")
 }
@@ -362,7 +363,7 @@ func TestAbandonMachineWait_LeavesARunThatIsNotWaiting(t *testing.T) {
 	t.Parallel()
 
 	f := newContinueFixture(t, true)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
 	chat, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 
@@ -381,9 +382,9 @@ func TestSendMessage_WhileTheRunWaitsForItsMachine_KeepsTheWaitAndNudgesIt(t *te
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Active())
-	require.NoError(t, repo.SetChatDaemonBlocked(ctx, fx.chatID, true))
+	require.NoError(t, rowreads.WithRepo(repo).SetChatDaemonBlocked(ctx, fx.chatID, true))
 	temporal := &endedRunTemporalClient{status: enums.WORKFLOW_EXECUTION_STATUS_RUNNING}
-	svc := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: &resetPause{repo: repo}})}
+	svc := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: &resetPause{repo: repo}})}
 
 	_, err := svc.SendMessage(ctx, sendMessageRequest(t, fx.chatID, "and also this"))
 	require.NoError(t, err)

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -43,20 +44,20 @@ func seedCancellableSpawn(
 	toolCallID = "toolu_" + uuid.New().String()[:8]
 	childWorkflowID = uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "cancel spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: messageID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: &toolCallID,
@@ -178,20 +179,20 @@ func TestCancelToolCall_RegularToolTouchesNoWorkflow(t *testing.T) {
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 	chatWorkflowID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "regular tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: messageID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: &toolCallID,
@@ -241,7 +242,7 @@ func TestCancelToolCall_ResumedSpawn_SignalsOriginalThreadAndReconcilesWorkflowR
 	// from the new tool call — that executes it. seedCancellableSpawn made the
 	// first-spawn shape (thread == workflow id); build the resumption by hand.
 	originalThreadID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: originalThreadID, ChatID: wf.ChatID, CreatedAt: time.Now().UTC()})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: originalThreadID, ChatID: wf.ChatID, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 
 	liveWorkflowID := "wf-resume-" + uuid.New().String()[:8]

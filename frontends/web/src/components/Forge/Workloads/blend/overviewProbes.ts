@@ -15,6 +15,9 @@
  *                      page's environments (the one-app strip's panel, the
  *                      per-app breakdown under the group's strip), its deploys
  *                      in flight or failed, and its services strip's rows.
+ *   useAppTestsAttention  by app name: its Tests rows of "Needs attention"
+ *                      (the one-app Overview's TestsAttentionRows read), which
+ *                      the page collapses into one row per kind across apps.
  *
  * Each returns memoised values: the fan-out compares results field by field
  * and republishes on any new object.
@@ -24,7 +27,7 @@ import { useMemo, type ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 
-import { deployServiceQueries } from "@/hooks/controlplane/deploy-service-hooks_gen";
+import { deployServiceKeys } from "@/hooks/controlplane/deploy-service-hooks_gen";
 import { forgeRetry } from "@/hooks/forge-model";
 import { useAlerts, useObservabilityOrg, usePanelQuery, useWorkloads } from "@/hooks/observability-queries";
 import { useDeployRuns } from "@/hooks/release-queries";
@@ -33,7 +36,9 @@ import type { ObsScope } from "@/services/controlPlane/observability/types";
 import { RANGE_PRESETS, type RangePreset } from "@/services/controlPlane/observability/window";
 import { deploysNeedingAttention, type DeployRun } from "@/services/forge/deployAttempts";
 import { toReleaseRecord, type ReleaseRecord } from "@/services/forge/releases";
-import type { ListDeployReleasesResponse } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { connectClient } from "@/lib/connect";
+import { useClient } from "@/lib/transportScope";
 
 import { useForgeConsole } from "../../Console/consoleContext";
 import { ENV_ALL } from "../../Console/envScope";
@@ -43,6 +48,8 @@ import type { SeveralApp } from "../../Console/severalProjects";
 import { useAppLiveState } from "../../LiveState/useAppLiveState";
 import type { LiveStateModel } from "../../LiveState/liveStateModel";
 import { redPanel } from "../../Observability/Home/homeModel";
+import { useTestsAttention } from "../../Tests/surfaces/OverviewTests";
+import type { TestsAttentionItem } from "../../Tests/surfaces/surfacesModel";
 import type { OverviewRollback } from "../OverviewHome";
 import { keepsStaleResult } from "../tileState";
 import { useRollback, useStripEnvs } from "../WorkloadPages";
@@ -168,40 +175,63 @@ export function useAppSignals(app: SeveralApp): AppSignals {
   );
 }
 
+// ── Tests rows, by app name ─────────────────────────────────────────────────
+
+export interface AppTestsAttention {
+  /** Its default branch's Tests rows (surfacesModel testsAttentionItems); empty while unread, failed or not served. */
+  items: TestsAttentionItem[];
+}
+
+/** One app's Tests rows of "Needs attention" (the module comment). */
+export function useAppTestsAttention(app: SeveralApp): AppTestsAttention {
+  const { items } = useTestsAttention(app.app);
+  return useMemo(() => ({ items }), [items]);
+}
+
 // ── Recent releases, one read ───────────────────────────────────────────────
 
-/** How many releases the rail's one read asks for, newest first across the apps. */
+/** Page size, not a cap on membership: a shared version can span pages. */
 const RECENT_ACROSS_LIMIT = 20;
 /** ListReleases names at most this many projects. */
 const RELEASES_MAX_PROJECTS = 50;
 
 /**
- * The newest releases of `apps` as ONE ListReleases read
- * (ListDeployReleasesRequest.projects, control-plane#4015), newest first.
- * A server from before #4015 ignores `projects` and answers the org's
- * newest: the answer is held to the apps named either way, and a release
- * cut before projects (project "") names no app, so it is left out.
+ * Read complete version membership before the rail takes its five groups.
+ * Pages are ordered by cut time, not version: another app can cut the same
+ * version much later, so even seeing a sixth version cannot end the scan.
+ * Pre-project releases and unrelated apps from older servers are left out.
  */
 export function useReleasesAcross(apps: readonly string[]) {
   const org = useOrgScope();
+  const client = useClient(DeployService, connectClient(DeployService));
   const named = useMemo(() => [...new Set(apps)].sort(), [apps]);
-  const key = named.join(",");
-  const select = useMemo(() => {
-    const keep = new Set(key.split(","));
-    return (res: ListDeployReleasesResponse): ReleaseRecord[] =>
-      (res.releases ?? [])
-        .map(toReleaseRecord)
-        .filter((release) => release.version !== "" && keep.has(release.project))
-        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
-  }, [key]);
+  const req = orgRequest({ projects: named, limit: RECENT_ACROSS_LIMIT }, org.orgId);
   return useQuery(
     withOrgFailure(
-      deployServiceQueries.listReleases(orgRequest({ projects: named, limit: RECENT_ACROSS_LIMIT }, org.orgId), {
+      {
+        // Separate from the generated single-page response, but retain its
+        // prefix so release invalidations also refresh this complete read.
+        queryKey: [...deployServiceKeys.listReleases(req), "complete-membership"],
+        queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ReleaseRecord[]> => {
+          const keep = new Set(named);
+          const releases: ReleaseRecord[] = [];
+          const cursors = new Set<string>();
+          let cursor = "";
+          do {
+            signal.throwIfAborted();
+            const res = await client.listReleases(cursor ? { ...req, beforeReleaseId: cursor } : req, { signal });
+            releases.push(...res.releases.map(toReleaseRecord).filter((release) => release.version !== "" && keep.has(release.project)));
+            const next = res.nextBeforeReleaseId ?? "";
+            if (next && cursors.has(next)) throw new Error("The release cursor did not advance. Try again later.");
+            if (next) cursors.add(next);
+            cursor = next;
+          } while (cursor);
+          return releases.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+        },
         enabled: named.length > 0 && named.length <= RELEASES_MAX_PROJECTS && orgQueryEnabled(org),
         staleTime: 15_000,
         retry: forgeRetry,
-        select,
-      }),
+      },
       org
     )
   );

@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A question's lifecycle writes TWO chat_updates rows — "pending" when the gate
@@ -33,7 +36,7 @@ func TestGetLatestNonMessageUpdatesPerEntity_CollapsesQuestionToLatestStatus(t *
 
 	questionID := "question-regression-id"
 
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
 		QuestionID: questionID,
 		ChatID:     chatID,
 		Status:     "pending",
@@ -43,13 +46,13 @@ func TestGetLatestNonMessageUpdatesPerEntity_CollapsesQuestionToLatestStatus(t *
 	// two ids are unambiguously distinct even on a coarse clock. Distinct ids
 	// are the precondition this test is about.
 	time.Sleep(time.Millisecond)
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
 		QuestionID: questionID,
 		ChatID:     chatID,
 		Status:     "resolved",
 	}))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	require.Len(t, updates, 1,
@@ -71,15 +74,15 @@ func TestGetLatestNonMessageUpdatesPerEntity_KeepsDistinctQuestionsSeparate(t *t
 	ctx := context.Background()
 	chatID := seedChatForUpdates(t, repo, ctx)
 
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
 		QuestionID: "question-answered", ChatID: chatID, Status: "resolved",
 	}))
 	time.Sleep(time.Millisecond)
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, QuestionUpdate{
 		QuestionID: "question-open", ChatID: chatID, Status: "pending",
 	}))
 
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	require.Len(t, updates, 2,

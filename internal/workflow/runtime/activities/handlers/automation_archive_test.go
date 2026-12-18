@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -51,7 +52,7 @@ func TestWorkflowStatus_ArchivesSucceededAutomationRuns(t *testing.T) {
 
 			// The archive is an ordinary state change, with a reason a client
 			// can tell from a person archiving the chat.
-			updates, err := f.h.Repo().GetUserUpdatesSince(context.Background(), f.userID, 0, 200)
+			updates, err := chatupdates.Over(f.h.Repo()).GetUserUpdatesSince(context.Background(), f.userID, 0, 200)
 			require.NoError(t, err)
 			var reasons []string
 			for _, u := range updates {
@@ -113,8 +114,8 @@ func TestWorkflowStatus_ArchiveLeavesPeoplesChatsAlone(t *testing.T) {
 		f := newStreakFixture(t, false)
 		ctx := context.Background()
 		chatID := uuid.NewString()
-		require.NoError(t, f.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
-		_, err := f.h.Repo().CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+		require.NoError(t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: f.projectID, UserID: f.userID}))
+		_, err := rowreads.Of(f.h.Repo()).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 		require.NoError(t, err)
 		require.NoError(t, rowreads.WorkflowsOf(f.h.Repo()).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID, Status: db.Active()}))
 		assert.NotEqual(t, db.ChatStateArchived, f.archiveState(chatID, "completed", "", true))
@@ -129,7 +130,7 @@ func TestWorkflowStatus_ArchiveLeavesPeoplesChatsAlone(t *testing.T) {
 	t.Run("an adopted run", func(t *testing.T) {
 		f := newStreakFixture(t, false)
 		chatID := f.launch(core.TriggerEventKindSchedule, db.Active())
-		owned, err := f.h.Repo().SetChatAdopted(context.Background(), chatID, f.userID, true)
+		owned, err := rowreads.WithRepo(f.h.Repo()).SetChatAdopted(context.Background(), chatID, f.userID, true)
 		require.NoError(t, err)
 		require.True(t, owned)
 		assert.NotEqual(t, db.ChatStateArchived, f.archiveState(chatID, "completed", "", true))

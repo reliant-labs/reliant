@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -44,7 +45,7 @@ func TestSearchChats_ProjectGroup(t *testing.T) {
 		n++
 		id := uuid.NewString()
 		at := base.Add(time.Duration(n) * time.Minute)
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, Title: title, ProjectID: projectID, UserID: userID, ProjectGroupID: groupID,
 			State: db.ChatStateIdle, CreatedAt: at, UpdatedAt: at, LastActive: at,
 		}))
@@ -61,7 +62,7 @@ func TestSearchChats_ProjectGroup(t *testing.T) {
 	plain := newChat("test-user", p1, "needle plain", nil)
 	other := newChat("test-user", p3, "needle other group", &otherGroup)
 	othersProject := "others-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: othersProject, UserID: "other-user", Name: "theirs", Path: "/p/" + othersProject,
 		CreatedAt: base, UpdatedAt: base, LastActive: base,
 	}))

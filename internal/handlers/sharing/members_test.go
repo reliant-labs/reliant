@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
@@ -292,11 +293,11 @@ func TestChatMembersGate(t *testing.T) {
 func TestChatMembersNeedAnOrg(t *testing.T) {
 	svc, _, f := membersFixture(t)
 	at := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
-	require.NoError(t, f.Repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(f.Repo).CreateProject(context.Background(), &db.Project{
 		ID: "no-org-project-" + f.OwnerID, UserID: f.OwnerID, Name: "No org", Path: "/home/owner/no-org",
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	require.NoError(t, f.Repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(f.Repo).CreateChat(context.Background(), &db.Chat{
 		ID: "no-org-" + f.OwnerID, UserID: f.OwnerID, ProjectID: "no-org-project-" + f.OwnerID, Title: "No org",
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))

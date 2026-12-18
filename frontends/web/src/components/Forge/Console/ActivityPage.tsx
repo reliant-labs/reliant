@@ -8,7 +8,7 @@ import { useActivity, useObservabilityOrg } from "@/hooks/observability-queries"
 
 import { ActivityFeed } from "../Activity/ActivityFeed";
 import { ActivityFilterBar, useActivityFacets, useActivitySearch } from "../Activity/ActivityFilterBar";
-import { Panel } from "../EnvPage/EnvTabPanels";
+import { ACTIVITY_ABOUT } from "../Activity/activityText";
 import { CloudNotice } from "../SourceNotices";
 import { useForgeConsole } from "./consoleContext";
 import { Header, NothingDeployed, Page, RosterLoading, ScopedEnvNote, useDeployedInScope } from "./consolePageFrame";
@@ -38,7 +38,7 @@ export function ActivityPage() {
   const facets = useActivityFacets(events, `${org.orgId}|${forgeProject}`);
   return (
     <Page testId="console-activity">
-      <Header title="Activity" />
+      <Header title="Activity" subtitle={ACTIVITY_ABOUT} />
       {roster.isLoading || roster.resolvingName ? (
         <RosterLoading />
       ) : (
@@ -48,7 +48,7 @@ export function ActivityPage() {
           {feedScope && (
             <>
               <ActivityFilterBar search={search} onSearch={onSearch} facets={facets} />
-              <Panel title="Everything that changed" description="Who did what, and through what: promotions, triage, database queries, issues Reliant opened." testId="activity-stream" flush>
+              <section className="min-w-0 border-t border-border" data-testid="activity-stream">
                 <ActivityFeed
                   scope={feedScope}
                   filters={filters}
@@ -57,7 +57,7 @@ export function ActivityPage() {
                   empty={filtered ? "No events match these filters." : "Nothing recorded yet."}
                   testId="activity-stream-feed"
                 />
-              </Panel>
+              </section>
             </>
           )}
           {envs.length === 0 && !scoped && deployStatusUnread(roster.live) && (

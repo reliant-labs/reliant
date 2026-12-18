@@ -67,15 +67,15 @@ func TestRunMachineWake_AStaleSessionPinWakesTheWorkspaceOwner(t *testing.T) {
 	t.Cleanup(func() { base.Close() })
 	now := time.Now()
 	projectID, chatID, worktreeID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, base.CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
+	require.NoError(t, rowreads.Of(base).CreateProject(ctx, &db.Project{ID: projectID, UserID: "u1", Name: "p", Path: "/tmp/p",
 		CreatedAt: now, UpdatedAt: now}))
 	owner, pin := "owner-b", "pin-a"
 	require.NoError(t, rowreads.Of(base).CreateWorktree(ctx, &core.Worktree{ID: worktreeID, Name: "f", Path: "/tmp/wt/f",
 		Branch: "f", BaseBranch: "main", ProjectID: projectID, DaemonID: &owner, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, base.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(base).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
 		WorktreeID: &worktreeID, ActiveDaemonID: &owner, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now}))
-	repo := &markerRepo{Repo: base}
+	repo := &markerRepo{Repo: rowreads.WithRepo(base)}
 
 	stale := &activitytypes.DaemonSelector{ID: pin, Session: true} // the run's session_daemon_id
 	configured := &activitytypes.DaemonSelector{ID: "cicd"}

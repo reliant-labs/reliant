@@ -93,7 +93,7 @@ func TestStartChatWithAnotherUsersWorkspaceNamesNoMachine(t *testing.T) {
 	now := time.Now().UTC()
 	otherUser := "other-" + uuid.NewString()[:8]
 	foreignProject := &db.Project{ID: uuid.NewString(), Name: "theirs", Path: t.TempDir(), UserID: otherUser, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateProject(context.Background(), foreignProject))
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(context.Background(), foreignProject))
 	foreignHost := "their-secret-host"
 	selfHosted := "self_hosted"
 	foreignDaemon := uuid.NewString()

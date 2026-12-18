@@ -232,7 +232,7 @@ func (s *Service) SendToolRequest(ctx context.Context, userID, daemonID string, 
 		ContentBlockId: request.ContentBlockID,
 		ContextJson:    contextJSON,
 		TimeoutMs:      int32(request.TimeoutMs),
-		TraceContext:   traceContextOf(ctx),
+		TraceContext:   dispatchTraceContext(ctx, conn),
 	}
 
 	msg := &reliantv1.ServerMessage{
@@ -346,7 +346,7 @@ func (s *Service) sendCommand(ctx context.Context, conn *daemonConnection, req *
 	// The daemon continues this span's trace (its log lines carry the
 	// trace_id). Set on the request the caller handed us; it is ours to
 	// stamp, like RequestId's correlation below.
-	req.TraceContext = traceContextOf(ctx)
+	req.TraceContext = dispatchTraceContext(ctx, conn)
 	// A connection assembled without its correlation map cannot carry a
 	// command: registering the waiter below would panic on a nil map write
 	// and take the whole server down. Refusing is correct and survivable —
@@ -456,7 +456,7 @@ func (s *Service) sendToolRequestToConn(ctx context.Context, conn *daemonConnect
 		ContentBlockId: request.ContentBlockID,
 		ContextJson:    contextJSON,
 		TimeoutMs:      int32(request.TimeoutMs),
-		TraceContext:   traceContextOf(ctx),
+		TraceContext:   dispatchTraceContext(ctx, conn),
 	}
 
 	msg := &reliantv1.ServerMessage{

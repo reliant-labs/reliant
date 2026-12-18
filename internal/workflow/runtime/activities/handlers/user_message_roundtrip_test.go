@@ -248,7 +248,7 @@ func TestUserMessageRoundTrip_AfterCompaction(t *testing.T) {
 	err = createMessageWithSeq(ctx, t, repo, summaryMsg)
 	require.NoError(t, err)
 	summaryContent := "Summary of previous conversation"
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        "summary-block",
 		MessageID: summaryMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -582,7 +582,7 @@ func TestUserMessageRoundTrip_ContextWindowIDConsistency(t *testing.T) {
 	require.NoError(t, err)
 
 	// Load the assistant message to check its CW
-	msg2, err := repo.GetMessage(ctx, result.MessageID)
+	msg2, err := rowreads.Of(repo).GetMessage(ctx, result.MessageID)
 	require.NoError(t, err)
 
 	// Both messages should be in the same context window
@@ -629,7 +629,7 @@ func TestUserMessageRoundTrip_MultipleContextWindows(t *testing.T) {
 	})
 	require.NoError(t, err)
 	summaryText := "Summary of old conversation"
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        "summary-block-1",
 		MessageID: summaryMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,

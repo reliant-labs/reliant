@@ -850,7 +850,7 @@ describe("inside the one shell", () => {
     const frame = screen.getByTestId("forge-console-frame");
     expect(frame.className).toContain("forge-ui");
     const header = screen.getByTestId("forge-console-header");
-    expect(within(header).getByRole("navigation", { name: /breadcrumb/i })).toHaveTextContent("alpha›Performance & issues›Errors");
+    expect(within(header).getByRole("navigation", { name: /breadcrumb/i })).toHaveTextContent("alpha›Observability›Errors");
     // Inside the shell the frame (AppShellFrame) is the one main landmark: the console's body is a plain region.
     expect(within(frame).queryByRole("main")).toBeNull();
     expect(frame).toContainElement(page);

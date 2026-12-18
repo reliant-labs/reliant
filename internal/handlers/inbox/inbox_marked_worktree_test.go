@@ -76,7 +76,7 @@ func markedFixtureSweeper(t *testing.T) (*inboxFixture, *unmarkSender, string, *
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 	now := time.Now().UTC()
 	id := "wt-" + uuid.NewString()
 	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{

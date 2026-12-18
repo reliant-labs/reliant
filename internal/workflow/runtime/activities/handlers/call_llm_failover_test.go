@@ -144,14 +144,14 @@ func TestCallLLM_AllAccountsLimitedMakesNoProviderCall(t *testing.T) {
 
 func systemNotices(t *testing.T, h *IdempotencyTestHelper, chatID string) []string {
 	t.Helper()
-	msgs, err := h.Repo().ListMessages(context.Background(), chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(context.Background(), chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := h.Repo().ListContentBlocks(context.Background(), m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(context.Background(), m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

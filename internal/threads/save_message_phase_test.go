@@ -31,7 +31,7 @@ func TestSaveMessage_PhaseRoundTrip(t *testing.T) {
 
 	textPartPhase := func(t *testing.T, messageID string) (phase string, found bool) {
 		t.Helper()
-		blocks, err := h.repo.ListContentBlocks(ctx, messageID)
+		blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, messageID)
 		if err != nil {
 			t.Fatalf("list content blocks: %v", err)
 		}

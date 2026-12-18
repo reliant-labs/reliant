@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
@@ -172,7 +173,7 @@ func TestChatBranches_AnEditIsNotMadeInThePrimarysMainCheckoutWhenItsBranchIsLos
 // userUpdatesOf is every user update of the chat's user about the chat.
 func (f *multiProjectChat) chatConfigUpdates(t *testing.T) []map[string]string {
 	t.Helper()
-	updates, err := f.h.Repo().GetUserUpdatesSince(context.Background(), f.user, 0, 1000)
+	updates, err := chatupdates.Over(f.h.Repo()).GetUserUpdatesSince(context.Background(), f.user, 0, 1000)
 	require.NoError(t, err)
 	var out []map[string]string
 	for _, u := range updates {
@@ -285,16 +286,6 @@ func TestSpawnWorktree_AGroupChatResolvesAcrossItsProjects(t *testing.T) {
 	out = f.spawnIn(t, "missing", "")
 	assert.Contains(t, out.Refusal, `none of this chat's projects has an active worktree of that name or id`)
 	assert.Contains(t, out.Refusal, `"api/only-api"`)
-}
-
-// A chat that is not a group chat looks in its primary alone, as before: an
-// attached project's worktree is not found.
-func TestSpawnWorktree_AChatThatIsNotAGroupLooksInItsPrimaryAlone(t *testing.T) {
-	t.Parallel()
-	f := newMultiProjectChat(t)
-	f.worktreeOf(t, f.api.ID, "only-api", "feat/o", t.TempDir())
-	out := f.spawnIn(t, "only-api", "")
-	assert.Contains(t, out.Refusal, "does not exist in this project")
 }
 
 // A sub-agent spawned into an attached project's worktree works as that

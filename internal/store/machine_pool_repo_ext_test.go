@@ -59,7 +59,7 @@ func TestMachinePoolQueries(t *testing.T) {
 		t.Fatalf("re-put = %+v, %v; want the same id, updated", again, err)
 	}
 
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
+	if err := store.AttachProjectDaemon(ctx, env.Repo.ORM(), storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,7 +74,7 @@ func TestMachinePoolQueries(t *testing.T) {
 		if placed {
 			chat.MachinePoolID = &poolID
 		}
-		if err := env.Repo.CreateChat(ctx, chat); err != nil {
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, chat); err != nil {
 			t.Fatalf("CreateChat %s: %v", id, err)
 		}
 		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "pr-review", Thread: id, Status: status, CreatedAt: now}); err != nil {
@@ -89,7 +89,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	// A chat pinned to b whose newest root run finished after an older one
 	// that never left pending: only the newest root counts.
 	daemonB := "mp-b"
-	if err := env.Repo.CreateChat(ctx, &db.Chat{ID: "mp-b-rerun", Title: "rerun", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: "mp-b-rerun", Title: "rerun", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		ActiveDaemonID: &daemonB, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	if a := memberA(); a.Phase != "connected" || !a.Installed || a.Verified {
 		t.Fatalf("a after a new connection = %+v, want installed but not verified", a)
 	}
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
+	if err := store.AttachProjectDaemon(ctx, env.Repo.ORM(), storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
 		t.Fatal(err)
 	}
 	if a := memberA(); !a.Verified {

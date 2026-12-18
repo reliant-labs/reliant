@@ -39,7 +39,7 @@ func setChatWorkflow(t *testing.T, ctx context.Context, repo *db.Repo, chatID, w
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 	chat.WorkflowName = ptr.Of(workflowName)
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 }
 
 func chatWorkflowName(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) string {

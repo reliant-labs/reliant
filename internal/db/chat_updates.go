@@ -2,31 +2,37 @@
 package db
 
 import (
-	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// UpdateWriter is the writer of the chat and user update streams over this
-// repository, publishing what it commits through the repository's own update
-// notifiers (SetUpdateNotifiers). The facade's internals and the packages
-// built from a *Repo announce through it; the servers build theirs over the
-// hub publisher.
-func (r *Repo) UpdateWriter() chatupdates.Service {
-	return chatupdates.NewFromORM(r.ORM(), r, repoPublisher{r})
+// SetUpdatePublisher sets where the update streams written over this
+// repository publish what they commit (chatupdates.Over, messagewrite.Over,
+// ChatActivity): the server's update hubs. It is set after the repository is
+// built, because the hubs are built after it; nil (tests, the CLI) publishes
+// nothing.
+func (r *Repo) SetUpdatePublisher(p core.UpdatePublisher) {
+	r.publisher = p
 }
 
-// repoPublisher is chatupdates.Publisher over the repository's notifiers, read
-// when an update commits: they are set after the repository is built.
+// UpdatePublisher is the repository's update publisher (SetUpdatePublisher),
+// read when an update commits, so a service built before the publisher was
+// set still publishes through it. With none set it publishes nothing.
+func (r *Repo) UpdatePublisher() core.UpdatePublisher {
+	return repoPublisher{r}
+}
+
+// repoPublisher is core.UpdatePublisher over the repository's publisher, read
+// at publish time.
 type repoPublisher struct{ r *Repo }
 
 func (p repoPublisher) PublishChat(chatID string, seq int64, update core.ChatUpdate) {
-	if p.r.onChatUpdate != nil {
-		p.r.onChatUpdate(chatID, seq, update)
+	if p.r.publisher != nil {
+		p.r.publisher.PublishChat(chatID, seq, update)
 	}
 }
 
 func (p repoPublisher) PublishUser(update *core.UserUpdate) {
-	if p.r.onUserUpdate != nil {
-		p.r.onUserUpdate(update)
+	if p.r.publisher != nil {
+		p.r.publisher.PublishUser(update)
 	}
 }

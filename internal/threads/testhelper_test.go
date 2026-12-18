@@ -9,6 +9,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -66,7 +67,7 @@ func (h *testHelper) createChat(id string) string {
 		ProjectID: h.projectID,
 		Title:     "Test Chat",
 	}
-	if err := h.repo.CreateChat(ctx, chat); err != nil {
+	if err := rowreads.Of(h.repo).CreateChat(ctx, chat); err != nil {
 		h.t.Fatalf("failed to create chat: %v", err)
 	}
 	return id
@@ -120,7 +121,7 @@ func (h *testHelper) messageIDAtOrdinal(contextWindowID string, forkAtOrdinal in
 		return nil
 	}
 	ctx := context.Background()
-	msgs, err := h.repo.GetMessagesByContextWindow(ctx, contextWindowID, nil)
+	msgs, err := rowreads.Of(h.repo).GetMessagesByContextWindow(ctx, contextWindowID, nil)
 	if err != nil {
 		h.t.Fatalf("failed to list messages for fork resolution: %v", err)
 	}
@@ -150,7 +151,7 @@ func (h *testHelper) addMessageWithID(id, chatID, threadID, contextWindowID stri
 	h.t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	if err != nil {
 		h.t.Fatalf("failed to get next seq: %v", err)
 	}
@@ -165,7 +166,7 @@ func (h *testHelper) addMessageWithID(id, chatID, threadID, contextWindowID stri
 		Role:            reliantv1.MessageRole(role),
 		CreatedAt:       time.Now(),
 	}
-	if err := h.repo.CreateMessage(ctx, msg); err != nil {
+	if err := messagewrite.Over(h.repo).CreateMessage(ctx, msg); err != nil {
 		h.t.Fatalf("failed to create message: %v", err)
 	}
 	return msg
@@ -177,7 +178,7 @@ func (h *testHelper) addMessageWithTokens(chatID, threadID, contextWindowID stri
 	h.t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	if err != nil {
 		h.t.Fatalf("failed to get next seq: %v", err)
 	}
@@ -194,7 +195,7 @@ func (h *testHelper) addMessageWithTokens(chatID, threadID, contextWindowID stri
 		TokenCount:      &tc,
 		CreatedAt:       time.Now(),
 	}
-	if err := h.repo.CreateMessage(ctx, msg); err != nil {
+	if err := messagewrite.Over(h.repo).CreateMessage(ctx, msg); err != nil {
 		h.t.Fatalf("failed to create message: %v", err)
 	}
 	return msg

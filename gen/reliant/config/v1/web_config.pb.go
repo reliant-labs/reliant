@@ -70,7 +70,7 @@ type ReliantWebConfig struct {
 	ControlPlaneApiUrl string `protobuf:"bytes,2,opt,name=control_plane_api_url,json=controlPlaneApiUrl,proto3" json:"control_plane_api_url,omitempty"`
 	GatewayUrl         string `protobuf:"bytes,3,opt,name=gateway_url,json=gatewayUrl,proto3" json:"gateway_url,omitempty"`
 	AppUrl             string `protobuf:"bytes,4,opt,name=app_url,json=appUrl,proto3" json:"app_url,omitempty"`
-	// 39: the next free number (24 and 11-15, 17 are reserved).
+	// 40: the next free number (24 and 11-15, 17 are reserved).
 	GtmAssetsOrigin  string `protobuf:"bytes,34,opt,name=gtm_assets_origin,json=gtmAssetsOrigin,proto3" json:"gtm_assets_origin,omitempty"`
 	ForgeAppHost     string `protobuf:"bytes,23,opt,name=forge_app_host,json=forgeAppHost,proto3" json:"forge_app_host,omitempty"`
 	CanonicalAppHost string `protobuf:"bytes,37,opt,name=canonical_app_host,json=canonicalAppHost,proto3" json:"canonical_app_host,omitempty"`
@@ -97,6 +97,7 @@ type ReliantWebConfig struct {
 	OtelReplaySampleRate   string `protobuf:"bytes,20,opt,name=otel_replay_sample_rate,json=otelReplaySampleRate,proto3" json:"otel_replay_sample_rate,omitempty"`
 	// ── Product ───────────────────────────────────────────────────────────
 	DownloadBaseUrl string `protobuf:"bytes,21,opt,name=download_base_url,json=downloadBaseUrl,proto3" json:"download_base_url,omitempty"`
+	StatusPageUrl   string `protobuf:"bytes,39,opt,name=status_page_url,json=statusPageUrl,proto3" json:"status_page_url,omitempty"`
 	// 32: 30 and 31 are identity_data_links and org_routes.
 	ChangesUi         string `protobuf:"bytes,32,opt,name=changes_ui,json=changesUi,proto3" json:"changes_ui,omitempty"`
 	RunbooksUi        string `protobuf:"bytes,38,opt,name=runbooks_ui,json=runbooksUi,proto3" json:"runbooks_ui,omitempty"`
@@ -320,6 +321,13 @@ func (x *ReliantWebConfig) GetDownloadBaseUrl() string {
 	return ""
 }
 
+func (x *ReliantWebConfig) GetStatusPageUrl() string {
+	if x != nil {
+		return x.StatusPageUrl
+	}
+	return ""
+}
+
 func (x *ReliantWebConfig) GetChangesUi() string {
 	if x != nil {
 		return x.ChangesUi
@@ -359,7 +367,7 @@ var File_reliant_config_v1_web_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xaaU\n" +
+	"\"reliant/config/v1/web_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xea[\n" +
 	"\x10ReliantWebConfig\x12\xa0\x03\n" +
 	"\aapi_url\x18\x01 \x01(\tB\x86\x03\x82\xce\x18\x81\x03\n" +
 	"\aAPI_URL*\xe1\x02Origin of the reliant api-server (Connect RPCs, the terminal WebSocket). Also what the onboarding's `reliant daemon start` command tells a daemon to dial. Unset: the generated dev floor (src/lib/apiurl_gen.ts). Under the Vite dev server the browser calls its own origin and the dev proxy forwards to the API, so this is only the CLI-command value there.r\x12\n" +
@@ -422,7 +430,9 @@ const file_reliant_config_v1_web_config_proto_rawDesc = "" +
 	"\x17otel_replay_sample_rate\x18\x14 \x01(\tBY\x82\xce\x18U\n" +
 	"\x17OTEL_REPLAY_SAMPLE_RATE*:ClickStack replay sample rate, 0-1, overriding the policy.R\x14otelReplaySampleRate\x12\xa9\x01\n" +
 	"\x11download_base_url\x18\x15 \x01(\tB}\x82\xce\x18y\n" +
-	"\x11DOWNLOAD_BASE_URL\x1a https://downloads.reliantlabs.io*BWhere the desktop and CLI downloads the UI links to are published.R\x0fdownloadBaseUrl\x12\xc0\x02\n" +
+	"\x11DOWNLOAD_BASE_URL\x1a https://downloads.reliantlabs.io*BWhere the desktop and CLI downloads the UI links to are published.R\x0fdownloadBaseUrl\x12\xbd\x06\n" +
+	"\x0fstatus_page_url\x18' \x01(\tB\x94\x06\x82\xce\x18\x8f\x06\n" +
+	"\x0fSTATUS_PAGE_URL*\xfb\x05The managed service's public status page (https://status.reliantlabs.io for Reliant Cloud). Set, with CONTROL_PLANE_API_URL also set: Help › System status, Settings › About and the error toasts that say to try again later link to it, and the app reads the control plane's public summary, <CONTROL_PLANE_API_URL>/status/v1/summary.json, every few minutes while the window is visible, showing a dismissible notice that names the components it reports degraded or down (lib/systemStatus.ts). The summary's origin is CONTROL_PLANE_API_URL's, which the runtime Content-Security-Policy already allows. Unset (the default), not an http(s) URL, or no control plane: no link and no notice. The page is a link, never fetched, so a fixture-mode document leaves it unset.R\rstatusPageUrl\x12\xc0\x02\n" +
 	"\n" +
 	"changes_ui\x18  \x01(\tB\xa0\x02\x82\xce\x18\x9b\x02\n" +
 	"\n" +

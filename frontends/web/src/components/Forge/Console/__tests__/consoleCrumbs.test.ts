@@ -44,15 +44,19 @@ describe("consoleCrumbs", () => {
 
 describe("groupedCrumbs", () => {
   it("puts a view under its variant group, a hub tab under Analytics, and a dashboard under Dashboards", () => {
-    expect(groupedCrumbs({ kind: "obs-view", view: "errors" }, [])).toEqual([{ label: "Performance & issues" }, { label: "Errors" }]);
+    expect(groupedCrumbs({ kind: "obs-view", view: "errors" }, [])).toEqual([{ label: "Observability" }, { label: "Errors" }]);
+    // Session replay's row is Insights' (U17).
+    expect(groupedCrumbs({ kind: "obs-view", view: "sessions" }, [])).toEqual([{ label: "Insights" }, { label: "Sessions" }]);
     expect(groupedCrumbs({ kind: "obs-view", view: "logs" }, [])).toEqual([{ label: "Observability" }, { label: "Logs" }]);
     expect(groupedCrumbs({ kind: "dashboard", dashKind: "release", key: "users" }, [{ label: "Observability" }, { label: "Users" }], HUB)).toEqual([{ label: "Analytics" }, { label: "Users" }]);
     expect(groupedCrumbs({ kind: "dashboard", dashKind: "release", key: "api" }, [{ label: "Observability" }, { label: "Dashboards", href: "/d" }, { label: "api" }])).toEqual([
       { label: "Dashboards", href: "/d" },
       { label: "api" },
     ]);
-    expect(groupedCrumbs({ kind: "releases" }, [{ label: "Releases" }])).toEqual([{ label: "Deployments" }, { label: "Releases" }]);
-    expect(groupedCrumbs({ kind: "services" }, [{ label: "Services" }])).toEqual([{ label: "Deployments" }, { label: "Services" }]);
+    // Releases and Environments sit under Services ▾, whose own page the Services list keeps its own trail (U17).
+    expect(groupedCrumbs({ kind: "releases" }, [{ label: "Releases" }])).toEqual([{ label: "Services" }, { label: "Releases" }]);
+    expect(groupedCrumbs({ kind: "environment", env: "prod" }, [{ label: "Environments", href: "/e" }, { label: "prod" }])).toEqual([{ label: "Services" }, { label: "Environments", href: "/e" }, { label: "prod" }]);
+    expect(groupedCrumbs({ kind: "services" }, [{ label: "Services" }])).toBeNull();
     expect(groupedCrumbs({ kind: "events" }, [{ label: "Product analytics" }, { label: "Events & metrics" }])).toEqual([{ label: "Analytics" }, { label: "Events & metrics" }]);
     expect(groupedCrumbs({ kind: "secrets" }, [{ label: "Secrets" }])).toBeNull();
   });

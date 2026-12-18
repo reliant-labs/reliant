@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -861,7 +862,7 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 	}
 
 	// One serializer for a block's wire shape, shared with every other path
-	// that emits a live message update (db.ContentBlockPayloadsWithToolCalls). This is the
+	// that emits a live message update (core.ContentBlockPayloadsWithToolCalls). This is the
 	// PRIMARY live path: when it open-coded its own copy of the loop, a spawn's
 	// tool-call block shipped without the child_workflow_id that names the
 	// thread it owns, and the spawn's preview had nothing to render for the
@@ -874,8 +875,8 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 			toolCallsByID[call.ID] = call
 		}
 	}
-	contentBlocks := db.ContentBlockPayloadsWithToolCalls(blockPtrs, toolCallsByID)
-	attachmentIDs := db.AttachmentIDsFromBlocks(blockPtrs)
+	contentBlocks := core.ContentBlockPayloadsWithToolCalls(blockPtrs, toolCallsByID)
+	attachmentIDs := core.AttachmentIDsFromBlocks(blockPtrs)
 
 	// Fetch attachment metadata
 	attachments := []map[string]interface{}{}

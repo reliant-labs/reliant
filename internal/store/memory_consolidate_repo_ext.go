@@ -274,11 +274,12 @@ type MemoryThreadTouches struct {
 const memoryPRURL = `https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+`
 
 // memoryThreadTree is the thread ?0 of chat ?1 (owned by ?2) and the threads
-// it spawned in that chat, at most 8 deep, as a CTE named tree.
+// it spawned in that chat, at most 8 deep, as a CTE named tree. Excluded
+// threads and their subtrees contribute no references.
 const memoryThreadTree = `WITH RECURSIVE tree(id, depth) AS (
-    SELECT t.id, 0 FROM threads t JOIN chats c ON c.id = t.chat_id WHERE t.id = ?0 AND c.id = ?1 AND c.user_id = ?2
+    SELECT t.id, 0 FROM threads t JOIN chats c ON c.id = t.chat_id WHERE t.id = ?0 AND c.id = ?1 AND c.user_id = ?2 AND NOT t.exclude_ambient_memory
   UNION ALL
-    SELECT x.id, tree.depth + 1 FROM threads x JOIN tree ON x.parent_thread_id = tree.id WHERE x.chat_id = ?1 AND tree.depth < 8)`
+    SELECT x.id, tree.depth + 1 FROM threads x JOIN tree ON x.parent_thread_id = tree.id WHERE x.chat_id = ?1 AND tree.depth < 8 AND NOT x.exclude_ambient_memory)`
 
 // ListMemoryThreadTouches reads what threadID of chatID (a chat the scope's
 // owner owns) and its sub-agents touched up to cut: at most maxCalls calls of

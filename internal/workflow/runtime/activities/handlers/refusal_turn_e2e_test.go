@@ -115,7 +115,7 @@ func TestCallLLM_RefusalWithNoContent_ReportsAnError(t *testing.T) {
 	assert.Contains(t, strings.ToLower(output.GetResponseText()), "safety")
 
 	// 3. The user sees an error.
-	updates, err := h.Repo().GetLatestNonMessageUpdatesPerEntity(ctx, chat.ID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, h.Repo().ORM(), chat.ID)
 	require.NoError(t, err)
 
 	var errPayload map[string]interface{}

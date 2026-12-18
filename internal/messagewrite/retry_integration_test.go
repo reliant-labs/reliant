@@ -6,11 +6,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/messagewrite"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
+
+	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A failure after the update was appended rolls back that attempt's rows and
@@ -22,14 +26,14 @@ func TestRetryDiscardsFailedAttemptNotification(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	chatID := "messagewrite-retry-test"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: "test-user", ProjectID: "test-project", CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "test-user", ProjectID: "test-project", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	var notifications, attempts int
-	repo.SetUpdateNotifiers(nil, func(string, int64, db.ChatUpdate) { notifications++ })
+	repo.SetUpdatePublisher(dbtest.Publisher{Chat: func(string, int64, db.ChatUpdate) { notifications++ }})
 	updates := &messagewrite.MockUpdates{CreateChatUpdateFunc: func(ctx context.Context, chatID string, typ pb.ChatUpdateType, id, data string) error {
 		attempts++
-		if err := repo.CreateChatUpdate(ctx, chatID, typ, id, data); err != nil {
+		if err := chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, typ, id, data); err != nil {
 			return err
 		}
 		if attempts == 1 {
@@ -44,7 +48,7 @@ func TestRetryDiscardsFailedAttemptNotification(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, attempts)
 	require.Equal(t, 1, notifications)
-	rows, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	rows, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 }

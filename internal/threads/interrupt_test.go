@@ -102,19 +102,19 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "test-project-interrupt-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Interrupt Test",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.NewString()
 	rootThreadID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, Title: "Test Chat", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &rootThreadID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: rootThreadID, ChatID: chatID, WorkflowID: &rootThreadID,
 		Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
@@ -129,7 +129,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 	}))
 
 	childThreadID := uuid.NewString()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &rootThreadID,
 		WorkflowID: &childThreadID, Origin: db.ThreadOriginSpawn,
 		Status: db.ThreadStatusRunning, CreatedAt: now,
@@ -633,6 +633,8 @@ type historyRefusingRepo struct {
 	*db.Repo
 	rowreads.Reads
 	rowreads.Workflows
+	rowreads.MessageWrites
+	rowreads.Updates
 }
 
 func (historyRefusingRepo) ListToolCallsByChat(context.Context, string) ([]*db.ToolCall, error) {
@@ -654,7 +656,7 @@ func TestInterruptThread_ReadsOnlyLiveCalls(t *testing.T) {
 	ctx := context.Background()
 	fx := newInterruptFixture(t, repo, "test-user")
 	canceler := newRecordingThreadInterruptCanceler()
-	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
+	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo), MessageWrites: rowreads.MessageWritesOf(repo), Updates: rowreads.UpdatesOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
 
 	executing := "toolu_" + uuid.NewString()
 	pending := "toolu_" + uuid.NewString()

@@ -9,10 +9,9 @@
 // A chat's activity is derived (the view joins workflows, threads, approvals
 // and questions), so whatever changes one of those announces the chat's
 // activity after it commits, or clients show the old state until their next
-// snapshot. The repository's own writers announce through it
-// (internal/db's emitChatActivityIfChanged), and so do the packages that
-// change what the view reads from outside the repository (questions,
-// approvalclose, providerbackoff).
+// snapshot. The packages that change what the view reads announce through it
+// (questions, approvalclose, providerbackoff, the status and workflow
+// writers), built over a repository with db.ChatActivity.
 //
 //forge:provided
 package chatactivity
