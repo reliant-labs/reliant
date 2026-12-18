@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // TestSeqCounter_HealsAfterDirectMessageInsert pins the interaction between
@@ -82,7 +83,7 @@ func TestSeqCounter_HealsAfterDirectMessageInsert(t *testing.T) {
 		t.Fatalf("save after direct insert failed (counter did not heal): %v", err)
 	}
 
-	msgs, err := h.repo.ListMessages(ctx, h.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.repo).ListMessages(ctx, h.chatID, db.MessageListOptions{})
 	if err != nil {
 		t.Fatalf("failed to list messages: %v", err)
 	}

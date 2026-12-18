@@ -96665,9 +96665,7 @@
       "field": "Repo",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.Repository",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -96985,9 +96983,7 @@
       "field": "ContentBlockReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ContentBlockReads",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -97029,9 +97025,7 @@
       "field": "MessageReads",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MessageReads",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
