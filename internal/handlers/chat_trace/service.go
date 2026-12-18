@@ -25,8 +25,8 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
-// Store is the slice of the repository this service reads; *db.Repo
-// satisfies it.
+// Store is the model-call rows this service reads;
+// store.LlmCallUsageExtStore satisfies it.
 type Store interface {
 	// ListChatLLMCalls is the chat's model calls, oldest first.
 	ListChatLLMCalls(ctx context.Context, q db.ChatLLMCallQuery) ([]*db.ChatLLMCall, error)

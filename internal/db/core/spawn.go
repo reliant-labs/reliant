@@ -55,7 +55,7 @@ type LiveBackgroundSpawn struct {
 }
 
 // ToolGrant is what one recorded tool result granted its thread. See
-// db.Repo.ListToolGrants.
+// store.ListToolGrants.
 type ToolGrant struct {
 	ThreadID string
 	Tools    []string

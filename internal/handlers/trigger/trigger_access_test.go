@@ -263,7 +263,7 @@ func TestAccessRefreshRenewsUnderActivationConnectionLock(t *testing.T) {
 		return s.refreshTriggerAccess(txCtx, memoTestTrigger(t, env.userID))
 	})
 	require.NoError(t, err)
-	fresh, err := env.repo.GetConnection(env.ctx, env.userID, conn.ID)
+	fresh, err := store.GetUserConnection(env.ctx, env.repo.ORM(), env.userID, conn.ID)
 	require.NoError(t, err)
 	require.NotNil(t, fresh.AccessExpiresAt)
 	assert.True(t, fresh.AccessExpiresAt.After(time.Now()), "renewal committed without waiting on its own activation lock")

@@ -2,8 +2,6 @@
 package db
 
 import (
-	"context"
-
 	"github.com/reliant-labs/reliant/internal/llmusage"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -36,12 +34,6 @@ type ChatLLMCall = store.LlmCallUsage
 
 // ChatLLMCallQuery selects a chat's model calls (ListChatLLMCalls).
 type ChatLLMCallQuery = store.ChatLLMCallQuery
-
-// ListChatLLMCalls is one chat's model calls, oldest first, for its
-// Trace/Cost tab. It does not decide who may read them: the caller has.
-func (r *Repo) ListChatLLMCalls(ctx context.Context, q ChatLLMCallQuery) ([]*ChatLLMCall, error) {
-	return store.ListChatLLMCalls(ctx, r.ORM(), q)
-}
 
 // OrgChatCall is one of an org's live chats' latest chat-turn model call.
 type OrgChatCall = store.OrgChatCall

@@ -174,7 +174,7 @@ func TestInboxAttention_CancelledObserverWithLostTerminalStaysVisibleOnceReconci
 
 func attentionIncidents(t *testing.T, f *inboxFixture) []*core.AttentionIncident {
 	t.Helper()
-	items, err := f.repo.ListAttentionIncidents(f.ctx, f.userID)
+	items, err := store.ListAttentionIncidents(f.ctx, f.repo.ORM(), f.userID)
 	require.NoError(t, err)
 	return items
 }

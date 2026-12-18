@@ -91,9 +91,10 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 	resume := v2.ResumeInputFromDurableState(ctx, struct {
 		*db.Repo
 		store.ToolCallExtStore
+		store.ToolCallResultExtStore
 		catalogpin.Service
 		rowreads.Workflows
-	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo), rowreads.WorkflowsOf(repo)}, chatID, chatID)
+	}{repo, store.NewToolCallExtStore(repo.ORM()), store.NewToolCallResultExtStore(repo.ORM()), catalogpintest.New(t, repo), rowreads.WorkflowsOf(repo)}, chatID, chatID)
 	require.Equal(t, "agent_loop", resume.NodeID, "the checkpoint run 1 wrote")
 	require.Equal(t, 1, resume.LoopIteration, "turn N+1's iteration")
 

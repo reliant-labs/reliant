@@ -52,10 +52,10 @@ var userScopedReads = map[string]string{
 	// "Recently deleted": ProjectService decides each row again with
 	// authz.ProjectDelete (its owner, a live member; or an admin of its org,
 	// asked fresh, once the owner left).
-	// The inbox passes each incident through authz.Visible (itemReads.incident:
-	// its chat and its project) before showing it.
-	"ListAttentionIncidents": readCallersFilter,
-	"GetUserUpdatesSince":    readCallersFilter,
+	// ListAttentionIncidents left the facade for store.InboxDismissalExtStore:
+	// the inbox still passes each incident through authz.Visible
+	// (itemReads.incident: its chat and its project) before showing it.
+	"GetUserUpdatesSince": readCallersFilter,
 	// ListProjects, GetProjectByPathAndUser and GetProjectByRemoteURLAndUser
 	// left the facade for internal/rowreads (projects.go): still owner-scoped
 	// there, and every caller still decides each row through authz.
@@ -69,10 +69,10 @@ var userScopedReads = map[string]string{
 	// for internal/rowreads (worktrees.go), unchanged.
 	// ListRuns left the facade for internal/rowreads (runs.go); every caller
 	// still decides the rows through authz.
-	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
-	// alone): the trigger paths resolve an activation's owner and its connection through it.
-	"GetConnection":               readPersonal,
-	"GetIntegrationAccessSubject": readPersonal,
+	// GetConnection (the caller's own connection, metadata only) and
+	// GetIntegrationAccessSubject left the facade for internal/rowreads
+	// (connections.go), still personal: the trigger paths resolve an
+	// activation's owner and its connection through them.
 	// Whether the caller's own grants reach a repository: PullRequestRecordService's gate.
 	"GetLatestUserUpdateSequence": readPersonal,
 	// GetPresetBySlug, GetSetting, GetSettingValue, ListSettings and
