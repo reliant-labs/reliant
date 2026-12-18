@@ -18,7 +18,7 @@ func insertTestWorkflowAt(
 	status WorkflowStatus, createdAt time.Time, completedAt *time.Time,
 ) {
 	t.Helper()
-	if err := repo.CreateWorkflow(context.Background(), &Workflow{
+	if err := workflowWrites(repo).CreateWorkflow(context.Background(), &Workflow{
 		ID:           id,
 		ParentID:     parentID,
 		ChatID:       chatID,

@@ -7,10 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
-	"github.com/reliant-labs/reliant/internal/store"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,6 +24,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -93,7 +91,8 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 		*db.Repo
 		store.ToolCallExtStore
 		catalogpin.Service
-	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo)}, chatID, chatID)
+		rowreads.Workflows
+	}{repo, store.NewToolCallExtStore(repo.ORM()), catalogpintest.New(t, repo), rowreads.WorkflowsOf(repo)}, chatID, chatID)
 	require.Equal(t, "agent_loop", resume.NodeID, "the checkpoint run 1 wrote")
 	require.Equal(t, 1, resume.LoopIteration, "turn N+1's iteration")
 
@@ -195,7 +194,7 @@ func seedGrantsChat(t *testing.T, repo *db.Repo) string {
 	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(t, err)
 	contextWindowID := chatID + ":" + chatID + ":0"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
 	require.NoError(t, err)
 
 	ordinal, seq, err := repo.AllocateMessageOrder(ctx, chatID, chatID)

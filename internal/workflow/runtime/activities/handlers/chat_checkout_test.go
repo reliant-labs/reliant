@@ -49,7 +49,7 @@ func newChatCheckoutFixture(t *testing.T) *chatCheckoutFixture {
 func (f *chatCheckoutFixture) machine(t *testing.T, id, checkout string) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, f.h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
 	if checkout != "" {
 		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, checkout, nil))
 	}
@@ -117,7 +117,7 @@ func TestExecuteTools_ABranchWorktreeUnderTheCreationPathIsNeverRebased(t *testi
 		Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
 	require.NoError(t, os.MkdirAll(wt.Path, 0o755))
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
@@ -157,7 +157,7 @@ func TestExecuteTools_ASelectorNamingAnotherMachineThanTheBranchOwnerIsRefused(t
 		Branch: "feature", BaseBranch: "main", ProjectID: f.project, ChatID: &f.chat, DaemonID: &owner,
 		Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
@@ -273,7 +273,7 @@ func TestThreadBoundToTheMainRowRunsInTheMachinesOwnCheckout(t *testing.T) {
 		ProjectID: f.projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateWorktree(ctx, mainRow))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(ctx, mainRow))
 
 	spawned := f.spawn(t, "main", "")
 	require.Empty(t, spawned.Refusal)

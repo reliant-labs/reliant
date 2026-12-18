@@ -1,0 +1,6 @@
+type: string
+minLength: 1
+maxLength: 128
+title: Forge project
+description: Only this forge project's environments, by the name in its forge.yaml. Omit for every project in the organization.
+examples: [shop]

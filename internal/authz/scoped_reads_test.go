@@ -22,15 +22,9 @@ const (
 	// readCallersFilter: every caller decides the rows (authz.Visible, a
 	// Can* per row, or the stream's org gate) before showing or acting on one.
 	readCallersFilter = "every caller decides the rows through authz"
-	// readParentAuthorized: keyed by a parent (project, trigger) the caller
-	// authorized first, or a uniqueness check that must see every row.
-	readParentAuthorized = "keyed by a parent the caller authorized first, or a uniqueness check"
 	// readPersonal: the user's own settings, credentials, usage and
 	// preferences; they belong to no org.
 	readPersonal = "personal: belongs to no org"
-	// readOrgless: machines and their state, and trigger firings, which
-	// belong to no org (authz decides them owner-only).
-	readOrgless = "orgless: machines, their disks and firings"
 )
 
 // userScopedReads classifies every exported *Repo read in internal/db that
@@ -41,14 +35,10 @@ var userScopedReads = map[string]string{
 	// (rowreads.Drafts serves them to the store roles), whose
 	// TestReads_AreScopedThroughAuthz pins their org scope.
 
-	// Deprecated chat read forwarders retain the store's owner scope; callers
-	// must decide each row's org visibility before showing or acting on it.
-	"GetChatWithUserCheck":     readCallersFilter,
-	"ListArchivedChats":        readCallersFilter,
-	"ListChats":                readCallersFilter,
-	"SearchChats":              readCallersFilter,
-	"ListMainWorktreesForUser": readCallersFilter,
-	"ListProjects":             readCallersFilter,
+	// GetChatWithUserCheck, ListArchivedChats, ListChats and SearchChats left
+	// the facade for store.ChatsWithActivityExtStore (chataccess serves the
+	// owner check): their callers still decide each row through authz.
+	"ListProjects": readCallersFilter,
 	// The takeover decides each offer: its offeree and offerer must be live
 	// members of its org, or an admin of it asked (internal/orgtakeover).
 	// The inbox's P11 notices (inbox_automation_notices.go): each row is the
@@ -74,7 +64,11 @@ var userScopedReads = map[string]string{
 	// left the facade for internal/rowreads (presets.go): still keyed by a
 	// project the caller authorized first, and owner-scoped there
 	// (TestPresetRowsAreTheirOwnersOnly).
-	"ListWorktrees": readParentAuthorized,
+	// ListWorktrees (keyed by a project the caller authorized first) and
+	// ListMainWorktreesForUser (every caller decides the rows) left the facade
+	// for internal/rowreads (worktrees.go), unchanged.
+	// ListRuns left the facade for internal/rowreads (runs.go); every caller
+	// still decides the rows through authz.
 	// The caller's own connection, metadata only (the ciphertext is internal/credentials/connectionvault's
 	// alone): the trigger paths resolve an activation's owner and its connection through it.
 	"GetConnection":               readPersonal,
@@ -88,16 +82,14 @@ var userScopedReads = map[string]string{
 	// ListVisibilityOverrides left for internal/rowreads (visibility.go) the
 	// same way (TestVisibilityOverridesAreTheirOwnersOnly).
 
-	// The registration resolver authorizes each match with CanWriteMachine
-	// and additionally restricts adoption to the credential's org.
-	"ListDaemonsByMachineFingerprint": readCallersFilter,
-
-	"IsDaemonAttached":                  readOrgless,
-	"ListAttachedDaemonIDsForUser":      readOrgless,
-	"ListDaemonLocalModels":             readOrgless,
-	"ListDaemonStorageState":            readOrgless,
-	"ListDaemonsByUserID":               readOrgless,
-	"ListFreshDaemonAttachmentsForUser": readOrgless,
+	// The machine-registry reads (ListDaemonsByMachineFingerprint, which the
+	// registration resolver authorizes match by match with CanWriteMachine
+	// and restricts adoption to the credential's org,
+	// and the orgless IsDaemonAttached, ListAttachedDaemonIDsForUser,
+	// ListDaemonLocalModels, ListDaemonStorageState, ListDaemonsByUserID and
+	// ListFreshDaemonAttachmentsForUser) left the facade for internal/rowreads
+	// (daemons.go): still keyed by the caller's own user id, and owner-scoped
+	// there (TestDaemonRegistryReadsAreTheirOwnersOnly).
 }
 
 var (

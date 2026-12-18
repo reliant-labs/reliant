@@ -21,6 +21,10 @@
  *
  * Honest about its data: a run still being ingested is "Processing", never
  * passed; a count it did not record is a dash.
+ *
+ * Filtered to one commit (`?commit=`, or `?release=`: the commit it was cut
+ * from), the list is a gate's lanes, so a timeline of them sits above it
+ * (TestsTimeline.tsx): when each ran, side by side or one after another.
  */
 
 import { useCallback, useMemo, type ReactNode } from "react";
@@ -56,6 +60,7 @@ import { orderLanes, runVerdict, shortSha } from "./testsModel";
 import { OutLink, TextFilter } from "./TestsParts";
 import { TestsFrame, useTestsScope, type TestsScope } from "./testsScope";
 import { TestsError, TestsNoRunsYet } from "./TestsStates";
+import { CommitTimelineCard } from "./TestsTimeline";
 
 const SUBTITLE = "Every recorded run of the project's test lanes, newest first.";
 
@@ -170,17 +175,29 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
           </StateFrame>
         )
       ) : (
-        <RunsTable
-          rows={rows}
-          envName={envName}
-          runHref={(run) => runHref(run.runId)}
-          defaultBranch={() => defaultBranch}
-          now={now ?? Date.now()}
-          hasMore={!!list.hasNextPage}
-          loadingMore={list.isFetchingNextPage}
-          onLoadMore={() => void list.fetchNextPage()}
-          moreError={list.isFetchNextPageError ? list.error : null}
-        />
+        <>
+          {/* One commit's runs (a commit, or the commit a release was cut from): its gates lane by lane on a time axis. */}
+          {(search.commit || search.release) && (
+            <CommitTimelineCard
+              runs={rows}
+              runHref={(run) => runHref(run.runId)}
+              now={now ?? Date.now()}
+              partial={!!list.hasNextPage}
+              filtered={!!(search.lane || search.status || search.source || search.branch || search.environment)}
+            />
+          )}
+          <RunsTable
+            rows={rows}
+            envName={envName}
+            runHref={(run) => runHref(run.runId)}
+            defaultBranch={() => defaultBranch}
+            now={now ?? Date.now()}
+            hasMore={!!list.hasNextPage}
+            loadingMore={list.isFetchingNextPage}
+            onLoadMore={() => void list.fetchNextPage()}
+            moreError={list.isFetchNextPageError ? list.error : null}
+          />
+        </>
       )}
     </div>
   );

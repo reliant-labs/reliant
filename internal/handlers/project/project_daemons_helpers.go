@@ -510,7 +510,7 @@ func (s *Service) removeCheckout(ctx context.Context, userID string, project *db
 		return nil
 	}
 	// The row goes only once the machine has removed the checkout, in the
-	// same step that records the op done (db.Repo.SettleCheckoutTeardown). It
+	// same step that records the op done (rowreads SettleCheckoutTeardown). It
 	// is the only record of a checkout on that machine: dropped while the
 	// clone is still on disk (the machine was offline, the remove failed),
 	// the machine is refused the project while its files sit there

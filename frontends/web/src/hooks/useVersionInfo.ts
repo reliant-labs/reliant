@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useVersion } from "@/hooks/system-service-hooks_gen";
 import { appBuild } from "../lib/appBuild";
-import { formatVersion } from "../lib/releaseIdentity";
+import { formatReleasePair, formatVersion } from "../lib/releaseIdentity";
 
 /**
  * Everything the About screens say about which build the user is running.
@@ -13,11 +13,15 @@ import { formatVersion } from "../lib/releaseIdentity";
  *    say "version unknown" about the code it is drawn by.
  *  - `server`: the reliant API this app talks to, from its Version RPC.
  *  - `release`: the forge release that shipped the bundle (hosted web only).
+ *
+ * `releasePair` is what the About screens print for `release`: the forge
+ * release beside reliant's own release version (see formatReleasePair).
  */
 export interface VersionInfo {
   app: string | null;
   server: ServerVersion;
   release: string | null;
+  releasePair: string | null;
 }
 
 export type ServerVersion =
@@ -57,6 +61,7 @@ export function useVersionInfo(): VersionInfo {
     app: baked ?? desktopVersion,
     server,
     release: build?.release || null,
+    releasePair: formatReleasePair(build?.release, build?.version),
   };
 }
 

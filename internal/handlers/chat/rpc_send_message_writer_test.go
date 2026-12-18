@@ -179,7 +179,7 @@ func TestSaveIncomingMessages_OnceLoserRollsBackItsNotes(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, created)
 
-	chat, err := repo.GetChat(ctx, fx.chatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
 	req := sendNamed(t, fx.chatID, "named", id)
 	notes := []*reliantv1.InputMessage{{Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, Content: "a losing note"}}
