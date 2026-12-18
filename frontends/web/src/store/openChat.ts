@@ -27,7 +27,7 @@ import { shellProjectNow } from "../lib/urlState/shellScopeStore";
 import { useWorktreeStore } from "./worktreeStore";
 import { useNewChatMachineStore } from "./newChatMachineStore";
 import { useNewChatAppStore } from "./newChatAppStore";
-import { setNewChatGroup } from "./newChatScopeStore";
+import { setNewChatGroupForNavigation } from "./newChatScopeStore";
 import { chatProjectFilterIds } from "../hooks/useChatProjectFilter";
 import { markNewChatApplied, navigateToChatUrl, navigateToNewChatUrl, newChatAppliedKey, newChatTargetKey } from "../lib/chatRoute";
 import type { NewChatSearch } from "../routeSchemas";
@@ -156,7 +156,7 @@ export function isNewChatApplied(search: NewChatSearch): boolean {
  * that project, not on a group picked before (store/newChatScopeStore).
  */
 export function openNewChat(target: NewChatTarget = {}): Promise<void> {
-  if (target.projectId) setNewChatGroup(null);
+  if (target.projectId) setNewChatGroupForNavigation(null);
   const search = newChatSearchOf({ ...target, projectId: target.projectId ?? newChatTargetProjectId() });
   navigateToNewChatUrl(search);
   return applyNewChat(target);
@@ -169,7 +169,7 @@ export function openNewChat(target: NewChatTarget = {}): Promise<void> {
  * the context is the global New chat's.
  */
 export function openNewGroupChat(groupId: string): Promise<void> {
-  setNewChatGroup(groupId);
+  setNewChatGroupForNavigation(groupId);
   return openNewChat();
 }
 
