@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -184,7 +185,7 @@ func (f *judgeFixture) msg(t *testing.T, chat, id string, role reliantv1.Message
 	if mutate != nil {
 		mutate(m)
 	}
-	require.NoError(t, f.env.Repo.CreateMessage(ctx, m))
+	require.NoError(t, messagewrite.Over(f.env.Repo).CreateMessage(ctx, m))
 	for i, b := range blocks {
 		block := &core.MessageContentBlock{ID: id + "-b" + string(rune('0'+i)), MessageID: id, Position: i, BlockType: b.kind,
 			CreatedAt: m.CreatedAt, UpdatedAt: m.CreatedAt}
@@ -200,7 +201,7 @@ func (f *judgeFixture) msg(t *testing.T, chat, id string, role reliantv1.Message
 		if b.toolCall != "" {
 			block.ToolCallID = &b.toolCall
 		}
-		require.NoError(t, f.env.Repo.CreateContentBlock(ctx, block))
+		require.NoError(t, messagewrite.Over(f.env.Repo).CreateContentBlock(ctx, block))
 	}
 }
 

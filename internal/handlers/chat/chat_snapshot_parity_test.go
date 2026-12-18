@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -71,12 +72,12 @@ func TestChatSnapshot_MatchesListMessagesEnrichment(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.New().String()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: mainThreadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: msgID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: ptr.Of(toolCallID),

@@ -101,6 +101,8 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 		"GetContentBlockByToolCallID", "ListContentBlocks", "ListContentBlocksForMessages", "ListContentBlocksByIDs",
 		"GetThreadTokenCount", "GetContextUsage",
 		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion",
+		"CreateMessage", "CreateMessageOnce", "AllocateMessageOrder", "CreateNumberedMessage", "CreateContentBlock",
+		"DeleteMessage", "SaveMessageAtomic", "SeedSeqCounterForFork",
 		"CreateChat", "UpdateChat", "DeleteChat", "RecordChatPersonTurn", "UpdateChatState", "MoveChatToProject", "PinChatDaemonIfUnset",
 		"SetChatAdopted", "SetChatDaemonBlocked", "SetChatQueuedForMachine", "QueueChatForMachine", "UpdateChatUnread"} {
 		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)

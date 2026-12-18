@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
@@ -52,7 +53,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -75,7 +76,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		UpdatedAt:      now,
 	}))
 
-	require.NoError(t, repo.CreateContentBlock(ctx, &MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: messageID,
 		Position:  0,
@@ -149,7 +150,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -162,7 +163,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 
 	toolName := "edit"
 	toolCallID := "tc-enrich"
-	require.NoError(t, repo.CreateContentBlock(ctx, &MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  messageID,
 		Position:   0,

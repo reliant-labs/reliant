@@ -8,11 +8,12 @@ import (
 )
 
 // Repository is one database handle a writer runs over: its transactions,
-// its chat update publisher, and the ORM the generated stores read and
-// write through. *db.Repo satisfies it.
+// its chat update writer and publisher, and the ORM the generated stores read
+// and write through. *db.Repo satisfies it.
 type Repository interface {
 	Tx
 	Updates
+	Publisher
 	ORM() *orm.Client
 }
 
@@ -31,6 +32,7 @@ func Over(repo Repository) Service {
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
 		Updates:     repo,
+		Publisher:   repo,
 	})
 	if err != nil {
 		panic(err) // only a missing dependency, which the literal above rules out

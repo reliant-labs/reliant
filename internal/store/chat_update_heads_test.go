@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -155,14 +156,14 @@ func TestChatUpdateHeads_MatchTheLog(t *testing.T) {
 				})
 			case 2:
 				write := benchWrite(chatID, cw, fmt.Sprintf("%s-m%d", chatID, i), 1)
-				_, err = env.Repo.SaveMessageAtomic(ctx, write)
+				_, err = messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, write)
 			default:
 				// The message writer with a head type: it must apply the
 				// head as AppendChatUpdate does.
 				write := benchWrite(chatID, cw, fmt.Sprintf("%s-m%d", chatID, i), 1)
 				write.ChatUpdateType, write.ChatUpdateEntity = typ, entity
 				write.ChatUpdateData = func(int64, int64, int64) (string, error) { return data, nil }
-				_, err = env.Repo.SaveMessageAtomic(ctx, write)
+				_, err = messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, write)
 			}
 			if err != nil {
 				t.Fatalf("seed %d write %d (%v %s %s): %v", seed, i, typ, entity, data, err)

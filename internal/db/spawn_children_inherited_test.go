@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -50,7 +51,7 @@ func (f *inheritanceFixture) thread(thread *Thread) {
 func (f *inheritanceFixture) message(chatID, threadID string, ordinal int64) string {
 	f.t.Helper()
 	id := uuid.New().String()
-	require.NoError(f.t, f.repo.CreateMessage(f.ctx, &Message{
+	require.NoError(f.t, messagewrite.Over(f.repo).CreateMessage(f.ctx, &Message{
 		ID: id, ChatID: chatID, ThreadID: threadID, ContextWindowID: chatID + ":" + threadID + ":0",
 		Ordinal: ordinal, Seq: ordinal, Role: 2, CreatedAt: f.now, UpdatedAt: f.now,
 	}))

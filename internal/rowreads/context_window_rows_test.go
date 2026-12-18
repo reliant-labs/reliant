@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 )
 
 // A thread's context windows through the row reads: a window raises the
@@ -60,7 +61,7 @@ func TestContextWindowRows(t *testing.T) {
 	require.Equal(t, 3, maxSeq)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{ID: msgID, ChatID: chatID, ThreadID: threadID, ContextWindowID: latest.ID,
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{ID: msgID, ChatID: chatID, ThreadID: threadID, ContextWindowID: latest.ID,
 		Ordinal: 1, Seq: 1, CreatedAt: now, UpdatedAt: now}))
 	summarized, err := rows.SetCompactionSummaryMessage(ctx, latest.ID, msgID)
 	require.NoError(t, err)

@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -87,7 +88,7 @@ func (e *testEnv) createChat(title string) (chatID, threadID, cwID string) {
 // addMessage adds a message to a thread/CW at the given ordinal
 func (e *testEnv) addMessage(chatID, threadID, cwID string, ordinal int64, role reliantv1.MessageRole) *db.Message {
 	e.t.Helper()
-	_, seq, err := e.repo.AllocateMessageOrder(e.ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(e.repo).AllocateMessageOrder(e.ctx, threadID, chatID)
 	require.NoError(e.t, err)
 	msg := &db.Message{
 		ID:              uuid.New().String(),
@@ -99,11 +100,11 @@ func (e *testEnv) addMessage(chatID, threadID, cwID string, ordinal int64, role 
 		Role:            role,
 		CreatedAt:       time.Now(),
 	}
-	err = e.repo.CreateMessage(e.ctx, msg)
+	err = messagewrite.Over(e.repo).CreateMessage(e.ctx, msg)
 	require.NoError(e.t, err)
 
 	// Add a text block so message isn't empty
-	err = e.repo.CreateContentBlock(e.ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(e.repo).CreateContentBlock(e.ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: msg.ID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,

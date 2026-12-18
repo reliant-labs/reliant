@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -113,7 +114,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 	t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
 	msg := &db.Message{
@@ -128,7 +129,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 		UpdatedAt:       time.Now(),
 	}
 
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 
 	// Create text content block
@@ -141,7 +142,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	err = repo.CreateContentBlock(ctx, block)
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	return msg
@@ -152,7 +153,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 	t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
 	msg := &db.Message{
@@ -167,7 +168,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 		UpdatedAt:       time.Now(),
 	}
 
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 
 	// Create tool_call content block
@@ -182,7 +183,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
-	err = repo.CreateContentBlock(ctx, block)
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	return msg
@@ -193,7 +194,7 @@ func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, 
 	t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(t, err)
 
 	msg := &db.Message{
@@ -208,7 +209,7 @@ func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, 
 		UpdatedAt:       time.Now(),
 	}
 
-	err = repo.CreateMessage(ctx, msg)
+	err = messagewrite.Over(repo).CreateMessage(ctx, msg)
 	require.NoError(t, err)
 
 	// Create tool_result content block
@@ -222,7 +223,7 @@ func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, 
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
 	}
-	err = repo.CreateContentBlock(ctx, block)
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, block)
 	require.NoError(t, err)
 
 	return msg

@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
@@ -57,7 +58,7 @@ func TestSeqCounter_HealsAfterDirectMessageInsert(t *testing.T) {
 	jumpedSeq := int64(500)
 	jumpedOrdinal := int64(500)
 	ts := time.Now().UTC()
-	if err := h.repo.CreateMessage(ctx, &db.Message{
+	if err := messagewrite.Over(h.repo).CreateMessage(ctx, &db.Message{
 		ID:              "direct-insert-msg",
 		ChatID:          h.chatID,
 		Ordinal:         jumpedOrdinal,

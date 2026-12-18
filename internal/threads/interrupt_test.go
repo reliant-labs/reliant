@@ -633,6 +633,7 @@ type historyRefusingRepo struct {
 	*db.Repo
 	rowreads.Reads
 	rowreads.Workflows
+	rowreads.MessageWrites
 }
 
 func (historyRefusingRepo) ListToolCallsByChat(context.Context, string) ([]*db.ToolCall, error) {
@@ -654,7 +655,7 @@ func TestInterruptThread_ReadsOnlyLiveCalls(t *testing.T) {
 	ctx := context.Background()
 	fx := newInterruptFixture(t, repo, "test-user")
 	canceler := newRecordingThreadInterruptCanceler()
-	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
+	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo), MessageWrites: rowreads.MessageWritesOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
 
 	executing := "toolu_" + uuid.NewString()
 	pending := "toolu_" + uuid.NewString()

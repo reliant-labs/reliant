@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -41,7 +42,7 @@ func TestMessageRows(t *testing.T) {
 	tokens := 1200
 	write := func(threadID, cw string, role reliantv1.MessageRole, tokenCount *int) *db.Message {
 		msg := &db.Message{ID: uuid.NewString(), ChatID: chatID, ThreadID: threadID, ContextWindowID: cw, Role: role, TokenCount: tokenCount, CreatedAt: now, UpdatedAt: now}
-		require.NoError(t, repo.CreateNumberedMessage(ctx, msg))
+		require.NoError(t, messagewrite.Over(repo).CreateNumberedMessage(ctx, msg))
 		return msg
 	}
 	user := write(thread, cwID, reliantv1.MessageRole_MESSAGE_ROLE_USER, nil)
@@ -52,7 +53,7 @@ func TestMessageRows(t *testing.T) {
 	reply := write(thread, cwID, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, &tokens)
 	write(other, chatID+":"+other+":0", reliantv1.MessageRole_MESSAGE_ROLE_USER, nil)
 	block := &db.MessageContentBlock{ID: uuid.NewString(), MessageID: reply.ID, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: ptr("call-1"), CreatedAt: now, UpdatedAt: now}
-	require.NoError(t, repo.CreateContentBlock(ctx, block))
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, block))
 
 	awaits, err = r.ThreadAwaitsReply(ctx, thread)
 	require.NoError(t, err)

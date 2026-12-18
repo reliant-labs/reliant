@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -95,12 +96,12 @@ func (h *IdempotencyTestHelper) Repo() *db.Repo {
 // violating UNIQUE(chat_id, seq).
 func createMessageWithSeq(ctx context.Context, t *testing.T, repo *db.Repo, msg *db.Message) error {
 	t.Helper()
-	_, seq, err := repo.AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
 	if err != nil {
 		return err
 	}
 	msg.Seq = seq
-	return repo.CreateMessage(ctx, msg)
+	return messagewrite.Over(repo).CreateMessage(ctx, msg)
 }
 
 // DB returns the underlying SQL database for direct queries
@@ -302,10 +303,10 @@ func (h *IdempotencyTestHelper) CreateTestUserMessage(ctx context.Context, chatI
 func (h *IdempotencyTestHelper) CreateTestUserMessageWithText(ctx context.Context, chatID, threadID, text string) {
 	contextWindowID := chatID + ":" + threadID + ":0"
 	msgID := uuid.New().String()
-	ordinal, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	ordinal, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(h.t, err)
 
-	err = h.repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(h.repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		Role:            reliantv1.MessageRole_MESSAGE_ROLE_USER,
@@ -318,7 +319,7 @@ func (h *IdempotencyTestHelper) CreateTestUserMessageWithText(ctx context.Contex
 	})
 	require.NoError(h.t, err)
 
-	err = h.repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: msgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,

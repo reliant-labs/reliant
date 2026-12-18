@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -285,7 +286,7 @@ func TestUnifiedWorkflow_ExecuteTools_SaveToolResults(t *testing.T) {
 	// Create tool_call content blocks
 	toolName1 := "Read"
 	toolInput1 := `{"file_path": "/tmp/test.txt"}`
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  assistantMsgID,
 		Position:   0,
@@ -300,7 +301,7 @@ func TestUnifiedWorkflow_ExecuteTools_SaveToolResults(t *testing.T) {
 
 	toolName2 := "Write"
 	toolInput2 := `{"file_path": "/tmp/output.txt", "content": "test"}`
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  assistantMsgID,
 		Position:   1,
@@ -527,7 +528,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 
 		// Create text content block
 		textContent := "Let me count for you using the Counter tool."
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:        uuid.New().String(),
 			MessageID: assistantMsgID,
 			Position:  0,
@@ -541,7 +542,7 @@ func TestUnifiedWorkflow_EndToEnd(t *testing.T) {
 		// Create tool_call block
 		toolName := "Counter"
 		toolInput := `{"max": 3}`
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  assistantMsgID,
 			Position:   1,
@@ -704,7 +705,7 @@ func TestUnifiedWorkflow_DataFlowThroughOutputs(t *testing.T) {
 
 		toolName1 := "Glob"
 		toolInput1 := `{"pattern": "*.go"}`
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  assistantMsgID,
 			Position:   0,
@@ -719,7 +720,7 @@ func TestUnifiedWorkflow_DataFlowThroughOutputs(t *testing.T) {
 
 		toolName2 := "Read"
 		toolInput2 := `{"file_path": "/tmp/test.go"}`
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  assistantMsgID,
 			Position:   1,

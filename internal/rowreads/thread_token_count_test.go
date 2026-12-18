@@ -17,6 +17,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -132,7 +133,7 @@ func TestGetThreadTokenCount_SingleMessage(t *testing.T) {
 
 	// Create message with token count
 	tokenCount := 1650
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -195,7 +196,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Create multiple messages with cumulative token counts
 	// User message (no tokens)
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -210,7 +211,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Assistant message 1: 5000 tokens
 	tokens1 := 5000
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         2,
@@ -225,7 +226,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 	require.NoError(t, err)
 
 	// User message 2 (no tokens)
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         3,
@@ -240,7 +241,7 @@ func TestGetThreadTokenCount_MultipleMessages(t *testing.T) {
 
 	// Assistant message 2: 10000 tokens (cumulative)
 	tokens2 := 10000
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         4,
@@ -304,7 +305,7 @@ func TestGetThreadTokenCount_MaxOrdinal(t *testing.T) {
 	tokenCounts := []int{5000, 10000, 15000, 20000, 25000}
 	for i, total := range tokenCounts {
 		tc := total
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i + 1),
@@ -390,7 +391,7 @@ func TestGetThreadTokenCount_ForkInheritance(t *testing.T) {
 	// Create parent messages with tokens
 	tokenCount := 16000
 	for i := 1; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -478,7 +479,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	// Thread A messages: ordinals 1-3 with 10000, 20000, 30000 tokens
 	for i := 1; i <= 3; i++ {
 		tc := i * 10000
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -514,7 +515,7 @@ func TestGetThreadTokenCount_ForkChainABC(t *testing.T) {
 	// Thread B messages: ordinals 4-5 with 40000, 50000 tokens
 	for i := 4; i <= 5; i++ {
 		tc := i * 10000
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -610,7 +611,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Create messages: user (no tokens), assistant (tokens), user (no tokens)
 	// Ordinal 1: user (no tokens)
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -625,7 +626,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Ordinal 2: assistant (5000 tokens)
 	tc := 5000
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         2,
@@ -640,7 +641,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 	require.NoError(t, err)
 
 	// Ordinal 3: user (no tokens) - THIS IS WHERE WE FORK
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         3,
@@ -655,7 +656,7 @@ func TestGetThreadTokenCount_ForkAtUserMessage(t *testing.T) {
 
 	// Ordinal 4: assistant (10000 tokens) - AFTER fork point
 	tc2 := 10000
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         4,
@@ -737,7 +738,7 @@ func TestGetThreadTokenCount_SelfReferentialForkGuard(t *testing.T) {
 	// fork_at_message_id is a foreign key, so it needs a real row -- but the
 	// self-referential guard fires before that row is ever looked up, so its
 	// content doesn't matter for what this test exercises.
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -809,7 +810,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	// Create pre-compaction messages with high token counts
 	oldTokenCount := 150000
 	for i := 1; i <= 3; i++ {
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -837,7 +838,7 @@ func TestGetThreadTokenCount_PostCompaction(t *testing.T) {
 	// Create post-compaction messages with lower token counts (compaction summary is smaller)
 	newTokenCount := 12000
 	for i := 4; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -905,7 +906,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	// Pre-compaction messages (ordinals 1-3)
 	oldTokenCount := 60000
 	for i := 1; i <= 3; i++ {
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -933,7 +934,7 @@ func TestGetThreadTokenCount_ForkFromPostCompactedParent(t *testing.T) {
 	tokenCounts := []int{12000, 17000, 22000}
 	for i, total := range tokenCounts {
 		tc := total
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i + 4),
@@ -1033,7 +1034,7 @@ func TestGetThreadTokenCount_CrossConversationFork(t *testing.T) {
 	// Create parent messages with tokens
 	tokenCount := 30000
 	for i := 1; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          parentChatID,
 			Ordinal:         int64(i),
@@ -1147,7 +1148,7 @@ func TestGetThreadTokenCount_OnlyUserMessages(t *testing.T) {
 
 	// Create only user messages (no token data)
 	for i := 1; i <= 5; i++ {
-		err = repo.CreateMessage(ctx, &db.Message{
+		err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID:              uuid.New().String(),
 			ChatID:          chatID,
 			Ordinal:         int64(i),
@@ -1209,7 +1210,7 @@ func TestGetThreadTokenCount_ZeroTokenValues(t *testing.T) {
 
 	// Create message with zero token values (but non-nil pointers)
 	zero := 0
-	err = repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              uuid.New().String(),
 		ChatID:          chatID,
 		Ordinal:         1,

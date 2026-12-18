@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
@@ -149,7 +150,7 @@ func TestCallLLMActivity_Idempotency(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create user content block
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: userMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -306,7 +307,7 @@ func TestCallLLMActivity_CleansUpIncompleteBlocks(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create user content block
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: userMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -339,7 +340,7 @@ func TestCallLLMActivity_CleansUpIncompleteBlocks(t *testing.T) {
 
 	// Create incomplete content blocks
 	blockID1 := uuid.New().String()
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        blockID1,
 		MessageID: assistantMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -351,7 +352,7 @@ func TestCallLLMActivity_CleansUpIncompleteBlocks(t *testing.T) {
 	require.NoError(t, err)
 
 	blockID2 := uuid.New().String()
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        blockID2,
 		MessageID: assistantMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -436,7 +437,7 @@ func TestCallLLMActivity_NoOrphanedRecords(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create user content block
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: userMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -535,7 +536,7 @@ func TestCallLLMActivity_ActivityIDTracking(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create user content block
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: userMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -641,7 +642,7 @@ func TestCallLLMActivity_ThreadHandling(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:        uuid.New().String(),
 			MessageID: userMsgID,
 			BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -710,7 +711,7 @@ func TestCallLLMActivity_ThinkingLevel(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create user content block
-	err = h.Repo().CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.Repo()).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: userMsgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,

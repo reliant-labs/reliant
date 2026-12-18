@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -107,7 +108,7 @@ func (f *msgFixture) seedTranscript(t *testing.T) []*core.Message {
 	for i, m := range msgs {
 		var err error
 		if i%2 == 0 {
-			err = f.env.Repo.CreateMessage(ctx, m)
+			err = messagewrite.Over(f.env.Repo).CreateMessage(ctx, m)
 		} else {
 			err = store.InsertMessage(ctx, f.env.ORM, m)
 		}
@@ -208,7 +209,7 @@ func TestMessageWrites_RoundTripAcrossLayers(t *testing.T) {
 			t.Fatalf("InsertMessageOnce #%d = %v, %v; want %v", i, created, err, want)
 		}
 	}
-	if created, err := f.env.Repo.CreateMessageOnce(ctx, once); err != nil || created {
+	if created, err := messagewrite.Over(f.env.Repo).CreateMessageOnce(ctx, once); err != nil || created {
 		t.Fatalf("Repo.CreateMessageOnce(taken) = %v, %v; want false", created, err)
 	}
 	var updated time.Time
@@ -359,10 +360,10 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 
 	// Every insert raised the counters to its numbers, so the next allocation
 	// follows the transcript without reading it.
-	if ord, seq, err := f.env.Repo.AllocateMessageOrder(ctx, f.main, f.chat); err != nil || ord != 4 || seq != 8 {
+	if ord, seq, err := messagewrite.Over(f.env.Repo).AllocateMessageOrder(ctx, f.main, f.chat); err != nil || ord != 4 || seq != 8 {
 		t.Fatalf("AllocateMessageOrder = (%d, %d), %v; want (4, 8)", ord, seq, err)
 	}
-	if ord, _, err := f.env.Repo.AllocateMessageOrder(ctx, "no-thread", f.chat); err != nil || ord != 0 {
+	if ord, _, err := messagewrite.Over(f.env.Repo).AllocateMessageOrder(ctx, "no-thread", f.chat); err != nil || ord != 0 {
 		t.Fatalf("AllocateMessageOrder(new thread) ordinal = %d, %v; want 0", ord, err)
 	}
 
@@ -406,7 +407,7 @@ func TestSeedSeqCounterForFork_ClearsInheritedForkHistory(t *testing.T) {
 	if _, err := f.env.SQL.ExecContext(ctx, `UPDATE message_order_counters SET last_assigned = 20 WHERE counter_kind = 'seq' AND scope_id = $1`, branch); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.env.Repo.SeedSeqCounterForFork(ctx, branch, branch+":cw"); err != nil {
+	if err := messagewrite.Over(f.env.Repo).SeedSeqCounterForFork(ctx, branch, branch+":cw"); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ = store.GetMessageOrderCounterByPK(ctx, f.env.ORM, "seq", branch); c.LastAssigned != 20 {
@@ -442,7 +443,7 @@ func TestMessageUpdates_AcrossLayers(t *testing.T) {
 	if err := store.RemoveMessage(ctx, o, "n2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.env.Repo.DeleteMessage(ctx, "n2"); err != nil {
+	if err := messagewrite.Over(f.env.Repo).DeleteMessage(ctx, "n2"); err != nil {
 		t.Fatalf("Repo.DeleteMessage(already gone) = %v; want nil", err)
 	}
 	if got, _ := store.FindMessage(ctx, o, "n2"); got != nil {

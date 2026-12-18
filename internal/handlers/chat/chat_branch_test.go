@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -110,7 +111,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 
 	// Add messages to Chat A
 	msgM1ID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgM1ID,
 		ChatID:          chatAID,
 		ThreadID:        threadAID,
@@ -122,7 +123,7 @@ func TestBranchChat_InheritedMessage_UsesRequestingChatWorktree(t *testing.T) {
 	}))
 
 	msgM2ID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgM2ID,
 		ChatID:          chatAID,
 		ThreadID:        threadAID,
@@ -259,7 +260,7 @@ func TestBranchChat_SameChat_UsesSourceWorktree(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -365,7 +366,7 @@ func TestBranchChat_PinsActiveDaemonFromWorktree(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		ThreadID:        threadID,
@@ -437,7 +438,7 @@ func TestBranchChat_InheritsSourceMachineOnUnownedWorktree(t *testing.T) {
 	require.NoError(t, err)
 
 	msgID := uuid.NewString()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, ThreadID: threadID, ContextWindowID: chatID + ":" + threadID + ":0",
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: 1, Seq: 1, CreatedAt: now,
 	}))
@@ -541,11 +542,11 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	// chat-global seq diverge: spawn-a/spawn-b get seq 0/1 before any main
 	// message is written, pushing every main-thread message's seq well past
 	// its ordinal.
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: "spawn-a", ChatID: chatID, ThreadID: spawnThreadID, ContextWindowID: spawnCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: 1, Seq: allocSeq(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: "spawn-b", ChatID: chatID, ThreadID: spawnThreadID, ContextWindowID: spawnCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Ordinal: 2, Seq: allocSeq(), CreatedAt: now,
 	}))
@@ -553,11 +554,11 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 	// main-1: assistant message with a tool call (ordinal=1, seq=2)
 	assistantMsgID := "main-assistant-with-toolcall"
 	toolCallID := "toolcall-1"
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: assistantMsgID, ChatID: chatID, ThreadID: mainThreadID, ContextWindowID: mainCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Ordinal: 1, Seq: allocSeq(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  assistantMsgID,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
@@ -567,18 +568,18 @@ func TestBranchChat_MultiThreadChat_ToolCallAdjustment_OrdinalSeqDiverge(t *test
 
 	// More spawn-thread traffic between the assistant message and its tool
 	// result, so the tool result's seq is even further from its ordinal.
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: "spawn-c", ChatID: chatID, ThreadID: spawnThreadID, ContextWindowID: spawnCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: 3, Seq: allocSeq(), CreatedAt: now,
 	}))
 
 	// main-2: the tool result for main-1 (ordinal=2, seq=4)
 	toolResultMsgID := "main-tool-result"
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: toolResultMsgID, ChatID: chatID, ThreadID: mainThreadID, ContextWindowID: mainCWID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, Ordinal: 2, Seq: allocSeq(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.NewString(),
 		MessageID:  toolResultMsgID,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT,

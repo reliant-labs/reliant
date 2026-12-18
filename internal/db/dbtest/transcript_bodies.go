@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -96,7 +97,7 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 	require.NoError(t, err)
 
 	message := func(msgID string, ordinal int64, role reliantv1.MessageRole) {
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: f.ChatID, Ordinal: ordinal, Seq: ordinal, ThreadID: f.ThreadID,
 			ContextWindowID: f.ContextWindowID, Role: role, CreatedAt: now, UpdatedAt: now,
 		}))
@@ -104,7 +105,7 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 	block := func(b *db.MessageContentBlock) {
 		b.Version = ptr.Of(1)
 		b.CreatedAt, b.UpdatedAt = now, now
-		require.NoError(t, repo.CreateContentBlock(ctx, b))
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, b))
 	}
 	call := func(blockID, msgID string, pos int, callID, tool, input string, status core.ToolCallStatus) {
 		block(&db.MessageContentBlock{

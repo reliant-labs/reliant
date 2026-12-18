@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -54,7 +55,7 @@ func TestGetContextUsage_AgreesWithTheGeneralWalk(t *testing.T) {
 			msg.TokenCount = &tokens
 			msg.Model = &model
 		}
-		require.NoError(t, repo.CreateMessage(ctx, msg))
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, msg))
 	}
 
 	_, err = store.InsertThread(ctx, repo.ORM(), &db.Thread{

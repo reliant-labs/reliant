@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -201,7 +202,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	toolBlockID := uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls -la"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         toolBlockID,
 		MessageID:  msgID,
 		Position:   0,
@@ -293,7 +294,7 @@ func TestCleanupActivity_SkipsToolCallsWithResults(t *testing.T) {
 	toolBlockID := uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls -la"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         toolBlockID,
 		MessageID:  asstMsgID,
 		Position:   0,
@@ -322,7 +323,7 @@ func TestCleanupActivity_SkipsToolCallsWithResults(t *testing.T) {
 
 	// Create the matching tool_result block
 	resultContent := "file1.txt\nfile2.txt"
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  toolMsgID,
 		Position:   0,
@@ -423,7 +424,7 @@ func TestCleanupActivity_IdempotentRepair(t *testing.T) {
 	toolCallID := "call_" + uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  msgID,
 		Position:   0,
@@ -494,7 +495,7 @@ func TestCleanupActivity_MultipleOrphanedToolCalls(t *testing.T) {
 	for i, toolCallID := range toolCallIDs {
 		toolName := toolNames[i]
 		toolInput := `{}`
-		err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  msgID,
 			Position:   i,

@@ -99033,11 +99033,22 @@
       "field": "Order",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Order",
       "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Messagewrite",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Publisher",
+      "methods": [],
       "candidates": [
         "Database"
       ],
-      "providers": [],
-      "resolution": "unresolved"
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Messagewrite",
