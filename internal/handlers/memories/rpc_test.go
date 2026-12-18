@@ -51,7 +51,8 @@ func code(err error) connect.Code { return svcerr.Code(err) }
 func requireNoCalls(t *testing.T, mock *memory.MockService) {
 	t.Helper()
 	for _, m := range []string{"Recall", "Remember", "Revise", "ListMemories", "ListReviewCandidates",
-		"ResolveReview", "MarkReviewShown", "ScopeFor"} {
+		"ResolveReview", "MarkReviewShown", "ScopeFor", "GetMemory", "DeleteMemory", "ForgetChat", "ListNamespaces",
+		"GetSettings", "UpdateSettings", "GetOrgSettings", "UpdateOrgSettings"} {
 		require.Zero(t, mock.CallCount(m), "%s reached the memory store", m)
 	}
 }
@@ -93,6 +94,38 @@ func TestEveryRPCRequiresASignedInCaller(t *testing.T) {
 		},
 		"MarkReviewShown": func() error {
 			_, err := svc.MarkReviewShown(ctx, connect.NewRequest(&pb.MarkReviewShownRequest{LocalDate: "2026-12-21"}))
+			return err
+		},
+		"GetMemory": func() error {
+			_, err := svc.GetMemory(ctx, connect.NewRequest(&pb.GetMemoryRequest{Id: "m1"}))
+			return err
+		},
+		"DeleteMemory": func() error {
+			_, err := svc.DeleteMemory(ctx, connect.NewRequest(&pb.DeleteMemoryRequest{Id: "m1"}))
+			return err
+		},
+		"ForgetChatMemories": func() error {
+			_, err := svc.ForgetChatMemories(ctx, connect.NewRequest(&pb.ForgetChatMemoriesRequest{ChatId: "c1"}))
+			return err
+		},
+		"ListMemoryNamespaces": func() error {
+			_, err := svc.ListMemoryNamespaces(ctx, connect.NewRequest(&pb.ListMemoryNamespacesRequest{}))
+			return err
+		},
+		"GetMemorySettings": func() error {
+			_, err := svc.GetMemorySettings(ctx, connect.NewRequest(&pb.GetMemorySettingsRequest{}))
+			return err
+		},
+		"UpdateMemorySettings": func() error {
+			_, err := svc.UpdateMemorySettings(ctx, connect.NewRequest(&pb.UpdateMemorySettingsRequest{}))
+			return err
+		},
+		"GetOrgMemorySettings": func() error {
+			_, err := svc.GetOrgMemorySettings(ctx, connect.NewRequest(&pb.GetOrgMemorySettingsRequest{OrgId: "o1"}))
+			return err
+		},
+		"UpdateOrgMemorySettings": func() error {
+			_, err := svc.UpdateOrgMemorySettings(ctx, connect.NewRequest(&pb.UpdateOrgMemorySettingsRequest{OrgId: "o1"}))
 			return err
 		},
 	}
@@ -155,6 +188,14 @@ func TestSoftwareCannotDecide(t *testing.T) {
 	}
 	_, err := svc.ResolveReview(ctx, connect.NewRequest(&pb.ResolveReviewRequest{ItemKey: "memrev:proposal:m1",
 		Action: pb.MemoryReviewAction_MEMORY_REVIEW_ACTION_APPROVE}))
+	require.Equal(t, connect.CodePermissionDenied, code(err))
+	// Erasing memory and changing a switch are a person's too.
+	_, err = svc.DeleteMemory(ctx, connect.NewRequest(&pb.DeleteMemoryRequest{Id: "m1"}))
+	require.Equal(t, connect.CodePermissionDenied, code(err))
+	off := pb.MemoryMode_MEMORY_MODE_OFF
+	_, err = svc.UpdateMemorySettings(ctx, connect.NewRequest(&pb.UpdateMemorySettingsRequest{Mode: &off}))
+	require.Equal(t, connect.CodePermissionDenied, code(err))
+	_, err = svc.UpdateOrgMemorySettings(ctx, connect.NewRequest(&pb.UpdateOrgMemorySettingsRequest{OrgId: "o1"}))
 	require.Equal(t, connect.CodePermissionDenied, code(err))
 	requireNoCalls(t, mock)
 }
