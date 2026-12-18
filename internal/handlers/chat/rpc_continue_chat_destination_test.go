@@ -6,6 +6,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
@@ -32,7 +33,7 @@ func TestContinueChatInProjectRejectsGeneralChatDestination(t *testing.T) {
 			id := uuid.NewString()
 			_, err := f.service.ContinueChatInProject(f.ctx, connect.NewRequest(&pb.ContinueChatInProjectRequest{ChatId: sourceID, ProjectId: tc.project, ContinuationId: &id}))
 			requireCode(t, err, tc.code)
-			_, err = f.repo.GetChat(f.ctx, id)
+			_, err = store.GetChat(f.ctx, f.repo.ORM(), id)
 			require.Error(t, err, "a refused destination must not create a chat")
 		})
 	}

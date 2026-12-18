@@ -27,7 +27,7 @@ func TestValidateThreadOwnership_ValidOwnership(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -88,7 +88,7 @@ func TestValidateThreadOwnership_InvalidOwnership(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",
@@ -189,7 +189,7 @@ func TestValidateThreadOwnership_SubAgentThread(t *testing.T) {
 	// Unique project ID per test: the package shares one Postgres DB, so a
 	// constant ID would collide (projects_pkey) across test functions.
 	projectID := uuid.New().String()
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:        projectID,
 		Name:      "Test Project",
 		Path:      "/tmp/test",

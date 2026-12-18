@@ -15,8 +15,11 @@
 // (tool_calls.go), a thread's context windows (context_window_rows.go),
 // a run's step executions and the run list (runs.go),
 // the attachments (attachments.go), what a user hides (visibility.go),
-// the question by id (questions.go), and the machine registry: the daemons
-// rows and their attachment leases, writes included (daemons.go).
+// the question by id (questions.go), the worktree rows with the checkout
+// teardowns that hold back their creation (worktrees.go, checkout_teardown.go),
+// the machine registry: the daemons rows and their attachment leases,
+// writes included (daemons.go), and a project's row and checkouts,
+// writes included (projects.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
 package rowreads
@@ -25,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -60,6 +64,16 @@ type Reads struct {
 	// toolCalls and toolCallResults serve the tool-call rows (tool_calls.go).
 	toolCalls       store.ToolCallExtStore
 	toolCallResults store.ToolCallResultExtStore
+	// projectDaemons, generalChat and db serve a project's checkouts, its
+	// general-chat backing project, its deletion and the org backfill
+	// (projects.go).
+	projectDaemons store.ProjectDaemonExtStore
+	generalChat    store.GeneralChatExtStore
+	db             orm.Context
+	// conn serves the worktree rows and checkout teardowns (worktrees.go,
+	// checkout_teardown.go), whose writes open their own transaction or join
+	// the one ctx carries.
+	conn orm.Context
 	// contextWindows and counters serve a thread's context windows and the
 	// counter that numbers them (context_window_rows.go).
 	contextWindows store.ContextWindowExtStore
@@ -84,12 +98,13 @@ func New(db orm.Context) Reads {
 	}
 	return Reads{daemons: store.NewDaemonExtStore(db), repos: store.NewRepoExtStore(db), threads: store.NewThreadExtStore(db), projects: store.NewProjectExtStore(db), worktrees: store.NewWorktreeExtStore(db),
 		forgeApps: store.NewRepoForgeAppExtStore(db), triggerEvents: store.NewTriggerEventExtStore(db), settings: store.NewSettingExtStore(db), presets: store.NewPresetExtStore(db),
-		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db),
+		toolCalls: store.NewToolCallExtStore(db), toolCallResults: store.NewToolCallResultExtStore(db), conn: db,
 		contextWindows: store.NewContextWindowExtStore(db), counters: store.NewMessageOrderCounterExtStore(db),
 		stepExecutions: store.NewStepExecutionExtStore(db), runLists: store.NewRunListExtStore(db),
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
-		attachments: store.NewDaemonAttachmentExtStore(db)}
+		attachments:    store.NewDaemonAttachmentExtStore(db),
+		projectDaemons: store.NewProjectDaemonExtStore(db), generalChat: store.NewGeneralChatExtStore(db), db: db}
 }
 
 // Of is the reads over the database handle of s (a *db.Repo), or reads that
@@ -186,6 +201,22 @@ type Repo struct {
 // GetChat retains the computed chat read moved out of the facade on main.
 func (r Repo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 	return chatviews.Of(r.Repo).GetChat(ctx, id)
+}
+
+// ChatPersonTurnAt is when a person last sent a message into the chat, or nil.
+func (r Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	return chatviews.PersonTurnAt(ctx, r.Repo, chatID)
+}
+
+// ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
+func (r Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*core.Approval, error) {
+	return chatviews.PendingApprovals(ctx, r.Repo, chatID)
+}
+
+// ResolveThreadAmbientMemoryExclusion latches a thread's ambient-memory
+// exclusion once and answers the value in force.
+func (r Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return chatviews.AmbientMemory(r.Repo)(ctx, chatID, threadID, requested)
 }
 
 // WithRepo returns repo with its row reads. A nil repo yields a Repo whose

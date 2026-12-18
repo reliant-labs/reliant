@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // Records keeps the *db.Repo reads' empty-id guard: an empty id is refused
@@ -36,7 +37,7 @@ func TestRecordsWorkspaceDaemonChatOwnership(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	for _, userID := range []string{"owner", "other"} {
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID: "project-" + userID, UserID: userID, Name: userID,
 			Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

@@ -3,6 +3,7 @@ description: >-
   A reply in the brief's chat ("fix 1") is a follow-up (workflow.continuation; a scenario starts it at the Q&A,
   which is where the entry routes it). The agent answers and proposes the item's seed as a fix. The prompt is
   shown in full, the person approves the card, and start_run starts exactly that prompt. Nothing is gathered.
+  The started chat is remembered as a routine fact, so the next briefs say a chat was started for the item.
 start_at: qa
 events:
   - node: qa
@@ -20,9 +21,12 @@ events:
     output: {status: approved}
   - node: act.start
     output: {tool: start_run, is_error: false, data: {run_id: c-fix, chat_id: c-fix}}
+  - node: act_remember
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
 expect:
   outcome: completed
-  completed: [qa, qa_answer, qa_reply, act, act.show, act.approve, act.start, act.started]
+  completed: [qa, qa_answer, qa_reply, act, act.show, act.approve, act.start, act.started, act_remember]
+  skipped: [qa_remember]
   not_reached: [route, runs_failed, prs_mine, mail, synth, save_brief, notify, act.declined]
   messages:
     qa_reply:

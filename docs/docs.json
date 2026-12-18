@@ -111,6 +111,7 @@
                   "integrations/gmail",
                   "integrations/google-calendar",
                   "integrations/google-sheets",
+                  "integrations/google-workspace",
                   "integrations/slack",
                   "integrations/http",
                   "integrations/twilio"

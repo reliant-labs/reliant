@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
+# Google Tasks, backed by Google's hosted Tasks MCP server
+# (https://tasksmcp.googleapis.com/mcp/v1). Every tool in mcp_tools.yaml, the
+# checked-in snapshot of its tools/list, becomes an agent tool
+# (google_tasks__list_tasks, …), run on the server by the go:mcp executor, as
+# agent tools only (dev-docs/design/integration-mcp-backend.md §4.3).
+#
+# Connection: the user's Google connection (catalog/google), with the tasks
+# scope (sensitive) added the first time Tasks is used. Until it is granted
+# the Tasks tools are hidden (missing_scopes). The credential is sent only to
+# tasksmcp.googleapis.com. Full `tasks`, not tasks.readonly, because half the
+# tools write.
+#
+# Writes: Google asks the user to confirm them through MCP form elicitation,
+# shown as an approval card (elicitation: form), so Reliant adds no
+# confirmation of its own (confirm defaults to never).
+#
+# Refresh the snapshot with `task integrations:mcp-snapshot ID=google_tasks`;
+# a refresh is a reviewed PR.
+id: google_tasks
+version: 1
+display_name: Google Tasks
+description: List, create, update, move, complete and delete tasks and task lists in Google Tasks, as the connected Google account.
+icon: google_tasks
+category: productivity
+keywords: [tasks, google tasks, to-do, todo, task list, reminders, checklist, google]
+
+connection:
+  base_url: https://tasksmcp.googleapis.com
+  use:
+    integration: google
+    scopes: [https://www.googleapis.com/auth/tasks]
+
+mcp:
+  url: https://tasksmcp.googleapis.com/mcp/v1
+  elicitation: form
+  include: ["*"]
+  snapshot: { $ref: mcp_tools.yaml }

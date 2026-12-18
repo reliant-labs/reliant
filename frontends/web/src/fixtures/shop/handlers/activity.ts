@@ -12,11 +12,11 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { mockService, type MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
-import { ActivityActorKind, ActivityService, type ActivityEventSchema } from "@/gen/controlplane/services/activity/v1/activity_pb";
-import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
+import { ActivityActorKind, ActivityService, type ActivityEventSchema, type ListActivityRequest } from "@/gen/controlplane/services/activity/v1/activity_pb";
+import type { ActivityEvent, ActivityFilters } from "@/services/controlPlane/observability/activityApi";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 
-import { ts } from "./wire";
+import { msOf, msOfDuration, ts } from "./wire";
 
 const KIND = { user: ActivityActorKind.USER, machine: ActivityActorKind.MACHINE, system: ActivityActorKind.SYSTEM, unknown: ActivityActorKind.UNSPECIFIED } as const;
 
@@ -35,6 +35,32 @@ export function wireActivityEvent(e: ActivityEvent): MessageInitShape<typeof Act
   };
 }
 
+const KIND_NAME: Partial<Record<ActivityActorKind, ActivityFilters["actorKind"]>> = {
+  [ActivityActorKind.USER]: "user",
+  [ActivityActorKind.MACHINE]: "machine",
+  [ActivityActorKind.SYSTEM]: "system",
+};
+
+/** A ListActivityRequest's filters and window in the model's terms (activityApi.ts ActivityFilters). */
+export function activityFiltersOf(req: ListActivityRequest): ActivityFilters {
+  const range = req.scope?.timeRange;
+  const last = msOfDuration(range?.relative?.last);
+  const window: ActivityFilters["window"] = last
+    ? { lastMs: last, endsAgoMs: msOfDuration(range?.relative?.endsAgo) }
+    : range?.start || range?.end
+      ? { startMs: range.start ? msOf(range.start) : undefined, endMs: range.end ? msOf(range.end) : undefined }
+      : undefined;
+  return {
+    actorId: req.actorId,
+    actorKind: req.actorKind === undefined ? undefined : KIND_NAME[req.actorKind],
+    verb: req.verb,
+    targetKind: req.targetKind,
+    targetId: req.targetId,
+    via: req.via,
+    window,
+  };
+}
+
 export function activityHandlers(fixtures: Pick<ObservabilityApi, "listActivity">): MockHandlers {
   return mockService(ActivityService, {
     listActivity: async (req) => {
@@ -43,9 +69,7 @@ export function activityHandlers(fixtures: Pick<ObservabilityApi, "listActivity"
         orgId: scope?.orgId ?? "",
         projectId: scope?.projectId,
         envIds: [...(scope?.envIds ?? [])],
-        targetKind: req.targetKind,
-        targetId: req.targetId,
-        verb: req.verb,
+        ...activityFiltersOf(req),
         pageSize: req.pageSize,
         pageToken: req.pageToken,
       });

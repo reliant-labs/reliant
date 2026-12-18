@@ -105,7 +105,7 @@ func newDeleteAuthFixture(t *testing.T) *deleteAuthFixture {
 	ctx := context.Background()
 	now := deleteNow
 	org := deleteOrg
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: f.project, UserID: f.owner, OrgID: &org, Name: "doomed",
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: f.project, UserID: f.owner, OrgID: &org, Name: "doomed",
 		Path: "/home/owner/doomed-" + s, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, triggertest.Create(ctx, repo, &core.Trigger{ID: f.trigger, UserID: f.owner, OrgID: &org, ProjectID: f.project,
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",

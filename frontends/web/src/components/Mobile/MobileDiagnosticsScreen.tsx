@@ -80,7 +80,7 @@ function ErrorRow({ entry }: { entry: ClientErrorEntry }) {
 }
 
 export function MobileDiagnosticsScreen({ onBack }: { onBack: () => void }) {
-  const { app, server, release } = useVersionInfo();
+  const { app, server, releasePair } = useVersionInfo();
   const surface = useSurface();
   const online = useOnline();
   const errors = useClientErrors();
@@ -105,7 +105,8 @@ export function MobileDiagnosticsScreen({ onBack }: { onBack: () => void }) {
   const facts = (): DiagnosticsFacts => ({
     app,
     server: serverVersionLabel(server),
-    release,
+    // The pair prod ships as: train version · reliant version.
+    release: releasePair,
     url: window.location.href,
     userAgent: navigator.userAgent,
     viewport: `${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio}x`,
@@ -141,7 +142,7 @@ export function MobileDiagnosticsScreen({ onBack }: { onBack: () => void }) {
         <MobileCardGroup label="App">
           <Row label="This app" value={app ?? "unknown"} />
           <Row label="Server" value={serverVersionLabel(server)} tone={server.state === "unreachable" ? "bad" : undefined} />
-          {release && <Row label="Release" value={release} />}
+          {releasePair && <Row label="Release" value={releasePair} />}
         </MobileCardGroup>
 
         <MobileCardGroup label="Connection">

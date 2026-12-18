@@ -354,7 +354,7 @@ func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, s
 
 	base := t.TempDir()
 	projectID := "fs-proxy-" + uuid.New().String()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:     projectID,
 		Name:   "fs-proxy-project",
 		Path:   base,
@@ -362,7 +362,7 @@ func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, s
 	}))
 	for _, machine := range machines {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: machine, UserID: fsProxyTestUser}))
-		require.NoError(t, repo.UpsertProjectDaemon(context.Background(), projectID, machine, base, nil))
+		require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(context.Background(), projectID, machine, base, nil))
 	}
 	return repo, projectID, base
 }

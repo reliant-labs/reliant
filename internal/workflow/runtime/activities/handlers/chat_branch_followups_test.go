@@ -57,7 +57,7 @@ func (f *multiProjectChat) worktreeOf(t *testing.T, projectID, name, branch, pat
 	now := time.Now().UTC()
 	wt := &db.Worktree{ID: uuid.NewString(), Name: name, Path: path, Branch: branch, BaseBranch: "main", ProjectID: projectID, Status: 1,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.h.Repo().CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(context.Background(), wt))
 	return wt
 }
 
@@ -342,7 +342,7 @@ func TestChatBranches_ASubAgentInAnAttachedProjectsMainRunsThere(t *testing.T) {
 	require.NoError(t, err)
 	main := &db.Worktree{ID: uuid.NewString(), Name: "main", Path: f.apiDir, Branch: "main", ProjectID: f.api.ID, Status: 1, IsMain: true,
 		CreatedAt: branch.CreatedAt, UpdatedAt: branch.UpdatedAt, LastActive: branch.LastActive}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, main))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, main))
 	out := f.spawnIn(t, "main", "api")
 	require.Empty(t, out.Refusal)
 	require.Equal(t, main.ID, f.threadWorktree(t, out.ThreadID))

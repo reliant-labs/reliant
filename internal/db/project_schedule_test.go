@@ -56,7 +56,7 @@ func newDeleteFixture(t *testing.T) *deleteFixture {
 		enabledTrigger: "trig-on-" + suffix, userPaused: "trig-off-" + suffix,
 	}
 	now := deleteClock
-	require.NoError(t, repo.CreateProject(f.ctx, &Project{ID: f.project, UserID: f.owner, Name: "doomed", Path: "/home/me/doomed-" + suffix,
+	require.NoError(t, store.InsertProject(f.ctx, repo.ORM(), &Project{ID: f.project, UserID: f.owner, Name: "doomed", Path: "/home/me/doomed-" + suffix,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, repo.CreateChat(f.ctx, &Chat{ID: f.chat, UserID: f.owner, ProjectID: f.project, Title: "a chat",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
@@ -86,7 +86,7 @@ func (f *deleteFixture) trigger(t *testing.T, id string) *core.Trigger {
 
 func (f *deleteFixture) listed(t *testing.T) (projects, chats bool) {
 	t.Helper()
-	ps, err := f.repo.ListProjects(f.ctx, ProjectFilters{UserID: f.owner})
+	ps, err := store.ListProjects(f.ctx, f.repo.ORM(), ProjectFilters{UserID: f.owner})
 	require.NoError(t, err)
 	cs, err := store.ListChats(f.ctx, f.repo.ORM(), ChatFilters{UserID: f.owner, Limit: 100})
 	require.NoError(t, err)
@@ -563,7 +563,7 @@ func TestTriggerWritesSerializeWithScheduling(t *testing.T) {
 func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 	f := newDeleteFixture(t)
 	other := "proj-other-" + uuid.NewString()[:8]
-	require.NoError(t, f.repo.CreateProject(f.ctx, &Project{ID: other, UserID: f.owner, Name: "other", Path: "/home/me/" + other,
+	require.NoError(t, store.InsertProject(f.ctx, f.repo.ORM(), &Project{ID: other, UserID: f.owner, Name: "other", Path: "/home/me/" + other,
 		CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock}))
 	elsewhere := "chat-elsewhere-" + uuid.NewString()[:8]
 	require.NoError(t, f.repo.CreateChat(f.ctx, &Chat{ID: elsewhere, UserID: f.owner, ProjectID: other, Title: "elsewhere",
@@ -580,7 +580,7 @@ func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 				CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new workspace": func() error {
-			return f.repo.CreateWorktree(f.ctx, &Worktree{ID: "wt-" + uuid.NewString()[:8], Name: "wt-" + uuid.NewString()[:8], Path: "/w",
+			return store.InsertWorktree(f.ctx, f.repo.ORM(), &Worktree{ID: "wt-" + uuid.NewString()[:8], Name: "wt-" + uuid.NewString()[:8], Path: "/w",
 				Branch: "b", ProjectID: f.project, CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new run": func() error {

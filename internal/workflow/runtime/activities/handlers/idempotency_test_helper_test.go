@@ -205,7 +205,7 @@ func (h *IdempotencyTestHelper) CreateTestProjectWithPath(ctx context.Context, p
 		Name:   "Test Project",
 		Path:   projectPath,
 	}
-	err := h.repo.CreateProject(ctx, project)
+	err := rowreads.Of(h.repo).CreateProject(ctx, project)
 	require.NoError(h.t, err)
 	installTestCheckout(h.t, h.repo, projectID, userID, projectPath)
 	return project
@@ -230,7 +230,7 @@ func (h *IdempotencyTestHelper) CreateTestWorktree(ctx context.Context, projectI
 		UpdatedAt:  now,
 		LastActive: now,
 	}
-	err := h.repo.CreateWorktree(ctx, worktree)
+	err := rowreads.Of(h.repo).CreateWorktree(ctx, worktree)
 	require.NoError(h.t, err)
 
 	chat, err := store.GetChat(ctx, h.repo.ORM(), chatID)

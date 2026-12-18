@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -34,7 +35,7 @@ func newChat(t *testing.T, env *storetest.Env, id string) {
 
 // writeBoth makes one Repository write (a project_daemons upsert) and one generated-store write (a chat) with ctx.
 func writeBoth(ctx context.Context, env *storetest.Env, tag string) error {
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "daemon-"+tag, "/srv/"+tag, nil); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertProjectDaemon(ctx, storetest.SeedProjectID, "daemon-"+tag, "/srv/"+tag, nil); err != nil {
 		return err
 	}
 	now := time.Now().UTC()

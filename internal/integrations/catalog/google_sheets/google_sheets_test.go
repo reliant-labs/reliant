@@ -29,6 +29,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
 )
 
@@ -177,14 +178,23 @@ func TestManifestDeclaration(t *testing.T) {
 	probe := m.GetConnection().GetProbe()
 	assert.Equal(t, "https://openidconnect.googleapis.com/v1/userinfo", probe.GetUrl())
 	assert.Equal(t, "response.sub", probe.GetExternalId())
-	assert.Equal(t, []string{"openidconnect.googleapis.com"}, m.GetConnection().GetAllowedHosts())
+	assert.Equal(t, []string{"openidconnect.googleapis.com", "sheetsmcp.googleapis.com"}, m.GetConnection().GetAllowedHosts(),
+		"the probe's host and the Sheets MCP server's")
 
 	mutates := map[string]bool{
 		"spreadsheet.create": true, "spreadsheet.get": false, "values.get": false, "values.batch_get": false,
 		"values.update": true, "values.append": true, "values.clear": true, "sheet.add": true,
 	}
-	require.Len(t, m.GetActions(), len(mutates))
+	// The agent tools from the mcp block are pinned in the catalog package
+	// (google_mcp_test.go); these are the REST actions.
+	var rest []*reliantv1.ActionSpec
 	for _, a := range m.GetActions() {
+		if !manifest.AgentOnly(m, a) {
+			rest = append(rest, a)
+		}
+	}
+	require.Len(t, rest, len(mutates))
+	for _, a := range rest {
 		want, known := mutates[a.GetId()]
 		require.True(t, known, "unexpected action %s", a.GetId())
 		assert.Equal(t, want, a.GetMutates(), a.GetId())

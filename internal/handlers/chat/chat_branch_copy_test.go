@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -49,7 +50,7 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 	src := branchCopySource{chatID: uuid.NewString(), worktreeID: "wt-" + uuid.NewString()}
 	src.threadID = src.chatID
 
-	require.NoError(t, env.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID: src.worktreeID, Name: src.worktreeID, Path: t.TempDir(), Branch: "main",
 		ProjectID: storetest.SeedProjectID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -66,7 +67,7 @@ func seedBranchCopySource(t *testing.T, env *storetest.Env, ctx context.Context,
 		ChatID:   src.chatID,
 	})
 	require.NoError(t, err)
-	msg, err := env.Repo.SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build it", &src.chatID, nil, nil)
+	msg, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "build it", &src.chatID, nil, nil)
 	require.NoError(t, err)
 	src.messageID = msg.ID
 
@@ -297,7 +298,7 @@ func TestBranchChat_WhileTheSourceIsWrittenCommitsFirstTime(t *testing.T) {
 				writerErr <- fmt.Errorf("start child workflow: %w", err)
 				return
 			}
-			if _, err := env.Repo.SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), fmt.Sprintf("step %d", i), &src.chatID, nil, nil); err != nil {
+			if _, err := messagewrite.Over(env.Repo).SaveMessageToThread(ctx, src.chatID, src.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), fmt.Sprintf("step %d", i), &src.chatID, nil, nil); err != nil {
 				writerErr <- fmt.Errorf("save message: %w", err)
 				return
 			}

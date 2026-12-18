@@ -32,18 +32,18 @@ func TestWorktreeOwnerBackfill(t *testing.T) {
 
 	user := "u-" + uuid.NewString()
 	projectID := uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &Project{ID: projectID, Name: "P", Path: "/p", UserID: user,
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{ID: projectID, Name: "P", Path: "/p", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	for _, id := range []string{"machine-a", "machine-b"} {
 		require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: id + user, UserID: user}))
 	}
 	a, b := "machine-a"+user, "machine-b"+user
 	// The project was cloned on A and B; A's install row was removed since.
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, b, "/p", nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, repo.ORM(), projectID, b, "/p", nil))
 
 	worktree := func(owner *string) string {
 		id := uuid.NewString()
-		require.NoError(t, repo.CreateWorktree(ctx, &Worktree{ID: id, Name: id, Path: "/wt/" + id, Branch: id,
+		require.NoError(t, store.InsertWorktree(ctx, repo.ORM(), &Worktree{ID: id, Name: id, Path: "/wt/" + id, Branch: id,
 			BaseBranch: "main", ProjectID: projectID, DaemonID: owner, Status: 1,
 			CreatedAt: now, UpdatedAt: now, LastActive: now}))
 		return id
