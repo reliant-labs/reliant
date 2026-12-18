@@ -49,6 +49,7 @@ Defines a complete workflow with nodes, edges, inputs, and outputs.
 | `approval` | WorkflowApprovalPolicy | No | *Who may decide the run's approvals (Reliant Engine): `approval: {decider: end_user}` (the default: today's rules, and a Reliant Engine run's end user decides through Engine with an end-user session token) or `{decider: org_member}` (for high-risk steps: a live member of the run's organization decides, signed in to the Reliant app; Engine refuses its end users). Only the run's root workflow's applies.* |
 | `carry` | map[string]string | No | - |
 | `carry_version` | string | No | - |
+| `memory` | WorkflowMemory | No | - |
 
 ---
 
