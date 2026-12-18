@@ -1593,7 +1593,8 @@ nodes:
       results: "{{ nodes.?memory_results.?results.orValue([]) }}"
 
   # ── Follow-ups: a reply in the brief's chat. The agent reads this chat (the brief and its hidden facts) and
-  # answers; it can read your runs, nothing else. It never starts anything: a `fix N` or `investigate N` it
+  # answers; it can read your runs, nothing else. Its tools are pinned (read-only, nothing outward) by
+  # TestDailyBrief_FollowUpAgentToolsArePinnedAndReadOnly: adding one moves the injection boundary. It never starts anything: a `fix N` or `investigate N` it
   # proposes is shown to you with its exact prompt, and starts only from the approval card below.
   - id: qa
     type: workflow

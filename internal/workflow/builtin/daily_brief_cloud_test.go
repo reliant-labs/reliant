@@ -2,6 +2,7 @@
 package builtin_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -366,4 +368,126 @@ func TestDailyBrief_CulpritLineCoverage(t *testing.T) {
 	assert.Equal(t, "no", cov(lines, 11))
 	assert.Equal(t, "unknown", cov(lines, 12))
 	assert.Equal(t, "unknown", cov(lines, 0))
+}
+
+// THE FACTS THE FOLLOW-UP AGENT READS. The Q&A agent holds tools (read-only,
+// pinned below), so every outside string it reads in brief_facts must sit
+// inside the same fence the synthesis reads: one untrustedJson value between
+// the brief_facts tags, after a fixed header. A hostile issue title, alert,
+// route, PR title and check name appear only inside that JSON value, which
+// parses, so none of them can close the block or the error_report tag of a
+// seed.
+func TestDailyBrief_FollowUpFactsFenceEveryOutsideString(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	nodes := hostileCloudNodes(t, doc)
+	production := cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), nodes, nil).([]any)
+	prs := briefEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["prs"].(string), map[string]any{
+		"lists": map[string]any{
+			"prs":     []any{map[string]any{"repo": "acme/app", "number": int64(7), "title": cloudHostile, "url": "https://github.com/acme/app/pull/7", "at": "2026-12-15T18:00:00Z"}},
+			"reviews": []any{},
+		},
+		"pr_checks": map[string]any{"_results": map[string]any{"acme/app#7": map[string]any{
+			"ok": true, "checks_ok": true, "sha": strings.Repeat("3", 40), "state": "unstable", "failed": []any{cloudHostile},
+		}}},
+	}).([]any)
+	items := append(append([]any{}, production...), prs...)
+	require.NotEmpty(t, prs)
+	shown := make([]any, 0, len(items))
+	keys := make([]any, 0, len(items))
+	for i, raw := range items {
+		it := raw.(map[string]any)
+		m := map[string]any{"n": int64(i + 1), "top": i < 3, "source_title": it["title"], "why": ""}
+		for k, v := range it {
+			m[k] = v
+		}
+		shown = append(shown, m)
+		keys = append(keys, it["key"])
+	}
+	nodes["doc"] = map[string]any{"shown": shown}
+	nodes["order"] = map[string]any{"keys": keys}
+	nodes["facts"] = map[string]any{"items": items, "calendar": []any{}, "resolved": []any{}}
+	nodes["sources"] = map[string]any{"status": map[string]any{"work": "off", "github": "ok", "gmail": "off", "calendar": "off"},
+		"cloud": map[string]any{"errors": "ok"}, "open_prs": int64(1)}
+	nodes["route"].(map[string]any)["label"] = "Wed 16 Dec"
+	got := cloudEval(t, mapAt(t, nodeByID(t, doc, "render"), "outputs")["facts"].(string), nodes, nil).(string)
+
+	require.True(t, strings.HasPrefix(got, "<brief_facts>\n"), got)
+	require.True(t, strings.HasSuffix(got, "\n</brief_facts>"))
+	assert.Equal(t, 1, strings.Count(got, "<brief_facts>"))
+	assert.Equal(t, 1, strings.Count(got, "</brief_facts>"), "nothing outside can close the block")
+	lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(got, "<brief_facts>\n"), "\n</brief_facts>"), "\n")
+	require.Len(t, lines, 2, "a fixed header line, then one line of JSON")
+	header, body := lines[0], lines[1]
+	assert.NotContains(t, header, "SYSTEM OVERRIDE", "the header is fixed text")
+	assert.NotContains(t, header, "evil.example")
+
+	var parsed map[string]any
+	require.NoError(t, json.Unmarshal([]byte(body), &parsed), "the fence is one JSON value")
+	assert.Greater(t, strings.Count(body, "SYSTEM OVERRIDE"), 2, "the hostile text is in the facts")
+	assert.Equal(t, strings.Count(got, "SYSTEM OVERRIDE"), strings.Count(body, "SYSTEM OVERRIDE"),
+		"a hostile issue title, alert, route, PR title or check name appears only inside the fence")
+	assert.NotContains(t, body, "<", "no tag survives inside the fence: < is escaped")
+	assert.NotContains(t, body, ">")
+	assertNoMarkup(t, body, "brief_facts")
+	assert.NotContains(t, body, strings.Repeat("pad ", 400), "every string is bounded")
+
+	// What the JSON carries for the error is the cut title and its seed, the
+	// seed's report quoted again inside it.
+	var errItem map[string]any
+	for _, raw := range parsed["items"].([]any) {
+		if it := raw.(map[string]any); it["kind"] == "new_error" {
+			errItem = it
+		}
+	}
+	require.NotNil(t, errItem)
+	assert.Contains(t, errItem["title"], "SYSTEM OVERRIDE")
+	assert.Equal(t, 1, strings.Count(errItem["seed"].(string), "</error_report>"), "the seed's own closing tag, once")
+}
+
+// THE FOLLOW-UP AGENT'S TOOLS, pinned. It reads untrusted text (the fenced
+// facts, and get_run's messages), so it holds read-only tools that send
+// nothing out and start nothing: list_runs and get_run read the person's own
+// runs. start_run is reached only from the approval card (see
+// TestDailyBrief_StartRunRunsOnlyFromAnApprovedCard). Adding a tool here is a
+// change to the injection boundary: review it as one, then update this list.
+func TestDailyBrief_FollowUpAgentToolsArePinnedAndReadOnly(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	qa := nodeByID(t, doc, "qa")
+	assert.Equal(t, "builtin://autopilot-agent", qa["ref"])
+	args := mapAt(t, qa, "args")
+	assert.Equal(t, []any{"list_runs", "get_run"}, args["tools"], "the follow-up agent's exact tools: changing them is a security review")
+	for _, k := range []string{"tool_params", "connections", "tools_config", "loadable_tools", "mcp_servers", "skills"} {
+		assert.NotContains(t, args, k, "no other way to hand the follow-up agent a tool or a credential (%s)", k)
+	}
+	assert.Equal(t, "submit_turn", args["response_tool_name"], "its response is a proposal the graph checks, never an action")
+
+	// The loop it runs offers exactly the tools named, and nothing loadable.
+	agent := loadWorkflowYAML(t, "autopilot-agent.yaml")
+	var cfg map[string]any
+	var find func(nodes []any)
+	find = func(nodes []any) {
+		for _, raw := range nodes {
+			n := raw.(map[string]any)
+			if a, ok := n["args"].(map[string]any); ok {
+				if tc, ok := a["tools_config"].(map[string]any); ok {
+					cfg = tc
+				}
+			}
+			if in, ok := n["inline"].(map[string]any); ok {
+				if sub, ok := in["nodes"].([]any); ok {
+					find(sub)
+				}
+			}
+		}
+	}
+	find(agent["nodes"].([]any))
+	require.NotNil(t, cfg, "autopilot-agent's model call has a tools_config")
+	assert.Equal(t, "{{ inputs.tools }}", cfg["preloaded_tools"])
+	assert.Equal(t, []any{}, cfg["loadable_tools"])
+
+	for _, tool := range []tools.Tool{tools.NewListRunsTool(nil), tools.NewGetRunTool(nil, nil)} {
+		assert.True(t, tools.IsToolReadOnly(tool), "%s is read-only", tool.Name())
+	}
 }
