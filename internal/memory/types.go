@@ -333,6 +333,9 @@ type RememberRequest struct {
 	// author's default: none for a person, 90 days for an agent, 30 for
 	// untrusted input.
 	ExpiresAt *time.Time
+	// neverExpires is reserved for service-owned, user-requested routine preferences.
+	// It does not override the lifetime of untrusted input.
+	neverExpires bool
 	// Untrusted marks a fact derived from outside-authored text: it stays a
 	// candidate until a person approves it.
 	Untrusted      bool

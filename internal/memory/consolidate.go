@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1087,6 +1088,10 @@ func (s *service) applyBriefWrites(ctx context.Context, actor string, req ApplyC
 			ActorUserID: actor, RunID: req.RunID, Source: SourceBrief, Scope: ScopeUser, Namespace: NamespaceRoutine,
 			Kind: f.Kind, Subject: f.Subject, Body: f.Body, Tags: f.Tags, ExpiresAt: f.ExpiresAt, ValidFrom: f.ValidFrom,
 			ValidTo: f.ValidTo, IdempotencyKey: key,
+			// These preferences record the person's explicit "less like this"
+			// request, not an agent's inferred fact. Other routine facts retain
+			// their explicit expiry or the usual agent default.
+			neverExpires: f.Kind == KindPreference && slices.Contains(f.Tags, BriefLessTag),
 		})
 		switch {
 		case notLearning(err):

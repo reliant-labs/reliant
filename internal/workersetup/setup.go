@@ -199,6 +199,8 @@ type Config struct {
 	// owner is offered in the run's org. nil entitles nothing: every gated
 	// tool is absent.
 	FeatureGate featuregate.Gate
+	// CoreMemory builds call_llm's core memory block; nil injects none.
+	CoreMemory handlers.CoreMemory
 	// EngineSwitch decides, when a run's root loads, whether its org has
 	// Reliant Engine on, so its node executions are metered. nil is Engine
 	// off for every org.
@@ -380,6 +382,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.AllowPrivateEgress = cfg.AllowPrivateEgress
 	activityDeps.WriteLedger = cfg.WriteLedger
 	activityDeps.FeatureGate = cfg.FeatureGate
+	activityDeps.CoreMemory = cfg.CoreMemory
 	activityDeps.EngineSwitch = cfg.EngineSwitch
 	activityDeps.NodeExecutions = cfg.NodeExecutions
 	if cfg.Database != nil {
