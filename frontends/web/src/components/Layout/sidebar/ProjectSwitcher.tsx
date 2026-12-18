@@ -30,7 +30,7 @@ import Popover from "@/components/forge-ui/popover";
 import { cn } from "@/lib/utils";
 
 import { useObsReadOnly } from "../../Forge/Observability/obsReadOnly";
-import { ForgeBrand } from "../../ForgeShell/ForgeBrand";
+import { ReliantCloudBrand } from "../../ForgeShell/ReliantCloudBrand";
 import { OrgSwitcher } from "../../Orgs/OrgSwitcher";
 import { isForgeShell } from "../../../lib/shell";
 import { ProjectMark } from "../ProjectMark";
@@ -52,7 +52,7 @@ export function OrgHeaderRow({ onSwitched }: { onSwitched?: (orgId: string) => v
         onSwitched={onSwitched}
         fallback={
           <div className={cn(SIDEBAR_ORG_TRIGGER, "h-9 px-1.5 hover:bg-transparent")} data-testid="org-header-brand">
-            {isForgeShell() ? <ForgeBrand /> : <SidebarOrgLabel name="Reliant" />}
+            {isForgeShell() ? <ReliantCloudBrand /> : <SidebarOrgLabel name="Reliant" />}
           </div>
         }
       />
