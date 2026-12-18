@@ -13,6 +13,37 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.63.0" description="December 18, 2026">
+### 4 new features, 6 fixes and 5 other changes
+
+Every pull request merged since v1.62.0 (set v1.61.0-rc.11, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **web: show the release pair (control-plane release · reliant version) on the About page** [#4777](https://github.com/reliant-labs/reliant/pull/4777)
+- **brief: memory steps in the daily brief (brief B6, stacked on #4724 #4682)** [#4781](https://github.com/reliant-labs/reliant/pull/4781)
+- **web: brand the console Reliant Cloud, not "Forge by Reliant"** [#4776](https://github.com/reliant-labs/reliant/pull/4776)
+- **integrations: Google Sheets, Calendar, Slides, Tasks and Chat agent tools on Google's hosted MCP servers** [#4778](https://github.com/reliant-labs/reliant/pull/4778)
+
+#### Changed
+
+- **web: re-capture the visual baselines main drifted from (coloured app marks, #4734)** [#4780](https://github.com/reliant-labs/reliant/pull/4780)
+- **db: worktree and checkout-teardown methods leave the facade; callers use rowreads** [#4675](https://github.com/reliant-labs/reliant/pull/4675)
+- **deps: bump direct Go dependencies** [#4766](https://github.com/reliant-labs/reliant/pull/4766)
+- **tools: ask_user description says its text renders as Markdown** [#4750](https://github.com/reliant-labs/reliant/pull/4750)
+- **db: the project and project-checkout methods leave the facade; callers use rowreads and the generated project stores** [#4691](https://github.com/reliant-labs/reliant/pull/4691)
+
+#### Fixed
+
+- **ci: main red (#2005): the release gate's recorded steps see its log directory** [#4767](https://github.com/reliant-labs/reliant/pull/4767)
+- **web: Tests pages: StatStrip headline, latest runs and flaky tests on one app, single-line runs** [#4737](https://github.com/reliant-labs/reliant/pull/4737)
+- **web: the env page's Overview is console cards: one Domains list, status dots, this env's services, single-line promotions** [#4738](https://github.com/reliant-labs/reliant/pull/4738)
+- **daemonruntime: terminal input and file browsing are not refused while an unrelated worktree finalizes its recovery** [#4775](https://github.com/reliant-labs/reliant/pull/4775)
+- **prompt: tell agents to give absolute paths for files they mention** [#4786](https://github.com/reliant-labs/reliant/pull/4786)
+- **gate: rerun integration packages that lost the test Postgres; skip handoff test on unpullable image** [#4797](https://github.com/reliant-labs/reliant/pull/4797)
+
+</Update>
+
 <Update label="v1.61.0" description="December 17, 2026">
 ### 28 new features, 20 fixes and 23 other changes
 
