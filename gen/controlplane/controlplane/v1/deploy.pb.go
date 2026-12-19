@@ -3510,9 +3510,18 @@ type DeployRelease struct {
 	// are then its whole content — and is never applied by forge: it may be
 	// promoted only to an environment whose promotions forge does not apply.
 	// Readers label it "recorded by CI".
-	RecordOnly    bool `protobuf:"varint,16,opt,name=record_only,json=recordOnly,proto3" json:"record_only,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	RecordOnly bool `protobuf:"varint,16,opt,name=record_only,json=recordOnly,proto3" json:"record_only,omitempty"`
+	// The versions of the separately versioned products this release ships,
+	// as forge recorded them at the cut (forge's
+	// release.Release.ComponentVersions), name -> version: a control-plane
+	// release names the reliant release it carries, {"reliant": "v1.60.0"},
+	// so a reader can show the pair ("v1.59.1-rc.1 (reliant v1.60.0)").
+	// Empty when none was recorded (a forge that predates it, or a cut that
+	// ships no other product's release). Evidence, not identity: a re-cut is
+	// still a retry whatever it carries here.
+	ComponentVersions map[string]string `protobuf:"bytes,17,rep,name=component_versions,json=componentVersions,proto3" json:"component_versions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DeployRelease) Reset() {
@@ -3648,6 +3657,13 @@ func (x *DeployRelease) GetRecordOnly() bool {
 		return x.RecordOnly
 	}
 	return false
+}
+
+func (x *DeployRelease) GetComponentVersions() map[string]string {
+	if x != nil {
+		return x.ComponentVersions
+	}
+	return nil
 }
 
 // DeployMigrationManifest is forge's release.MigrationManifest: one set per
@@ -8913,7 +8929,7 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"\x04repo\x18\x01 \x01(\tR\x04repo\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x16\n" +
 	"\x06subdir\x18\x03 \x01(\tR\x06subdir\x12\x16\n" +
-	"\x06commit\x18\x04 \x01(\tR\x06commit\"\xb9\x05\n" +
+	"\x06commit\x18\x04 \x01(\tR\x06commit\"\xe5\x06\n" +
 	"\rDeployRelease\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1d\n" +
@@ -8937,7 +8953,11 @@ const file_controlplane_v1_deploy_proto_rawDesc = "" +
 	"migrations\x18\x0f \x01(\v2(.controlplane.v1.DeployMigrationManifestR\n" +
 	"migrations\x12\x1f\n" +
 	"\vrecord_only\x18\x10 \x01(\bR\n" +
-	"recordOnlyJ\x04\b\v\x10\f\"\xd4\x01\n" +
+	"recordOnly\x12d\n" +
+	"\x12component_versions\x18\x11 \x03(\v25.controlplane.v1.DeployRelease.ComponentVersionsEntryR\x11componentVersions\x1aD\n" +
+	"\x16ComponentVersionsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\v\x10\f\"\xd4\x01\n" +
 	"\x17DeployMigrationManifest\x127\n" +
 	"\x04sets\x18\x01 \x03(\v2#.controlplane.v1.DeployMigrationSetR\x04sets\x12K\n" +
 	"\fdeclarations\x18\x02 \x03(\v2'.controlplane.v1.DeployFloorDeclarationR\fdeclarations\x123\n" +
@@ -9534,7 +9554,7 @@ func file_controlplane_v1_deploy_proto_rawDescGZIP() []byte {
 }
 
 var file_controlplane_v1_deploy_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
-var file_controlplane_v1_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
+var file_controlplane_v1_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_controlplane_v1_deploy_proto_goTypes = []any{
 	(DeployTier)(0),                   // 0: controlplane.v1.DeployTier
 	(DeployEnvironmentKind)(0),        // 1: controlplane.v1.DeployEnvironmentKind
@@ -9615,180 +9635,182 @@ var file_controlplane_v1_deploy_proto_goTypes = []any{
 	(*DeployLogLine)(nil),             // 76: controlplane.v1.DeployLogLine
 	(*DeployEnvironmentInternal)(nil), // 77: controlplane.v1.DeployEnvironmentInternal
 	(*DeployDeploymentInternal)(nil),  // 78: controlplane.v1.DeployDeploymentInternal
-	nil,                               // 79: controlplane.v1.DeployPromotion.ResolvedArtifactsEntry
-	nil,                               // 80: controlplane.v1.DeployPromotion.ResolvedSourcesEntry
-	(*timestamppb.Timestamp)(nil),     // 81: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),           // 82: google.protobuf.Struct
+	nil,                               // 79: controlplane.v1.DeployRelease.ComponentVersionsEntry
+	nil,                               // 80: controlplane.v1.DeployPromotion.ResolvedArtifactsEntry
+	nil,                               // 81: controlplane.v1.DeployPromotion.ResolvedSourcesEntry
+	(*timestamppb.Timestamp)(nil),     // 82: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),           // 83: google.protobuf.Struct
 }
 var file_controlplane_v1_deploy_proto_depIdxs = []int32{
-	81,  // 0: controlplane.v1.DeployTenant.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 1: controlplane.v1.DeployTenant.updated_at:type_name -> google.protobuf.Timestamp
-	81,  // 2: controlplane.v1.DeployEnvironment.expires_at:type_name -> google.protobuf.Timestamp
-	81,  // 3: controlplane.v1.DeployEnvironment.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 4: controlplane.v1.DeployEnvironment.updated_at:type_name -> google.protobuf.Timestamp
+	82,  // 0: controlplane.v1.DeployTenant.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 1: controlplane.v1.DeployTenant.updated_at:type_name -> google.protobuf.Timestamp
+	82,  // 2: controlplane.v1.DeployEnvironment.expires_at:type_name -> google.protobuf.Timestamp
+	82,  // 3: controlplane.v1.DeployEnvironment.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 4: controlplane.v1.DeployEnvironment.updated_at:type_name -> google.protobuf.Timestamp
 	6,   // 5: controlplane.v1.DeployEnvironment.reconcile_policy:type_name -> controlplane.v1.DeployReconcilePolicy
 	51,  // 6: controlplane.v1.DeployEnvironment.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
-	81,  // 7: controlplane.v1.DeployEnvironment.declared_at:type_name -> google.protobuf.Timestamp
+	82,  // 7: controlplane.v1.DeployEnvironment.declared_at:type_name -> google.protobuf.Timestamp
 	44,  // 8: controlplane.v1.DeployEnvironment.holds:type_name -> controlplane.v1.DeployHold
 	10,  // 9: controlplane.v1.DeployEnvironment.lifetime:type_name -> controlplane.v1.DeployEnvironmentLifetime
 	11,  // 10: controlplane.v1.DeployEnvironment.secret_posture:type_name -> controlplane.v1.DeploySecretPosture
 	39,  // 11: controlplane.v1.DeployEnvironment.rollback_floors:type_name -> controlplane.v1.DeployRollbackFloor
 	1,   // 12: controlplane.v1.DeployEnvironmentSpec.kind:type_name -> controlplane.v1.DeployEnvironmentKind
-	81,  // 13: controlplane.v1.DeployEnvironmentSpec.expires_at:type_name -> google.protobuf.Timestamp
+	82,  // 13: controlplane.v1.DeployEnvironmentSpec.expires_at:type_name -> google.protobuf.Timestamp
 	6,   // 14: controlplane.v1.DeployEnvironmentSpec.reconcile_policy:type_name -> controlplane.v1.DeployReconcilePolicy
-	82,  // 15: controlplane.v1.DeployEnvironmentSpec.shape:type_name -> google.protobuf.Struct
+	83,  // 15: controlplane.v1.DeployEnvironmentSpec.shape:type_name -> google.protobuf.Struct
 	51,  // 16: controlplane.v1.DeployEnvironmentSpec.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
 	25,  // 17: controlplane.v1.DeployEnvironmentSpec.cluster_bindings:type_name -> controlplane.v1.ClusterBinding
 	24,  // 18: controlplane.v1.DeployEnvironmentSpec.document_observability:type_name -> controlplane.v1.EnvDocumentObservability
-	82,  // 19: controlplane.v1.EnvDocumentObservability.observability_policy:type_name -> google.protobuf.Struct
+	83,  // 19: controlplane.v1.EnvDocumentObservability.observability_policy:type_name -> google.protobuf.Struct
 	51,  // 20: controlplane.v1.EnvDocumentObservability.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
 	3,   // 21: controlplane.v1.DeployObservedStateDetail.state:type_name -> controlplane.v1.DeployObservedState
-	81,  // 22: controlplane.v1.DeployObservedStateDetail.reconciled_at:type_name -> google.protobuf.Timestamp
-	81,  // 23: controlplane.v1.DeployObservedStateDetail.stable_since:type_name -> google.protobuf.Timestamp
+	82,  // 22: controlplane.v1.DeployObservedStateDetail.reconciled_at:type_name -> google.protobuf.Timestamp
+	82,  // 23: controlplane.v1.DeployObservedStateDetail.stable_since:type_name -> google.protobuf.Timestamp
 	28,  // 24: controlplane.v1.DeployObservedStateDetail.domains:type_name -> controlplane.v1.DeployCustomDomainStatus
 	27,  // 25: controlplane.v1.DeployObservedStateDetail.backup:type_name -> controlplane.v1.DeployBackupStatus
 	4,   // 26: controlplane.v1.DeployObservedStateDetail.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
 	12,  // 27: controlplane.v1.DeployObservedStateDetail.url_serving_path:type_name -> controlplane.v1.DeployServingPath
-	81,  // 28: controlplane.v1.DeployBackupStatus.last_successful_backup:type_name -> google.protobuf.Timestamp
-	81,  // 29: controlplane.v1.DeployBackupStatus.earliest_restorable_time:type_name -> google.protobuf.Timestamp
+	82,  // 28: controlplane.v1.DeployBackupStatus.last_successful_backup:type_name -> google.protobuf.Timestamp
+	82,  // 29: controlplane.v1.DeployBackupStatus.earliest_restorable_time:type_name -> google.protobuf.Timestamp
 	14,  // 30: controlplane.v1.DeployCustomDomainStatus.state:type_name -> controlplane.v1.DeployCustomDomainState
 	29,  // 31: controlplane.v1.DeployCustomDomainStatus.required_records:type_name -> controlplane.v1.DeployDnsRecord
-	81,  // 32: controlplane.v1.DeployCustomDomainStatus.live_since:type_name -> google.protobuf.Timestamp
+	82,  // 32: controlplane.v1.DeployCustomDomainStatus.live_since:type_name -> google.protobuf.Timestamp
 	12,  // 33: controlplane.v1.DeployCustomDomainStatus.serving_path:type_name -> controlplane.v1.DeployServingPath
 	13,  // 34: controlplane.v1.DeployDnsRecord.purpose:type_name -> controlplane.v1.DeployDnsRecordPurpose
 	14,  // 35: controlplane.v1.Domain.state:type_name -> controlplane.v1.DeployCustomDomainState
 	15,  // 36: controlplane.v1.Domain.source:type_name -> controlplane.v1.DomainSource
 	29,  // 37: controlplane.v1.Domain.required_records:type_name -> controlplane.v1.DeployDnsRecord
-	81,  // 38: controlplane.v1.Domain.verified_at:type_name -> google.protobuf.Timestamp
-	81,  // 39: controlplane.v1.Domain.live_since:type_name -> google.protobuf.Timestamp
-	81,  // 40: controlplane.v1.Domain.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 41: controlplane.v1.Domain.updated_at:type_name -> google.protobuf.Timestamp
+	82,  // 38: controlplane.v1.Domain.verified_at:type_name -> google.protobuf.Timestamp
+	82,  // 39: controlplane.v1.Domain.live_since:type_name -> google.protobuf.Timestamp
+	82,  // 40: controlplane.v1.Domain.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 41: controlplane.v1.Domain.updated_at:type_name -> google.protobuf.Timestamp
 	31,  // 42: controlplane.v1.Domain.binding:type_name -> controlplane.v1.DomainBinding
 	12,  // 43: controlplane.v1.Domain.serving_path:type_name -> controlplane.v1.DeployServingPath
-	81,  // 44: controlplane.v1.DomainBinding.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 45: controlplane.v1.DomainBinding.updated_at:type_name -> google.protobuf.Timestamp
+	82,  // 44: controlplane.v1.DomainBinding.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 45: controlplane.v1.DomainBinding.updated_at:type_name -> google.protobuf.Timestamp
 	0,   // 46: controlplane.v1.Deployment.tier:type_name -> controlplane.v1.DeployTier
 	26,  // 47: controlplane.v1.Deployment.observed:type_name -> controlplane.v1.DeployObservedStateDetail
-	81,  // 48: controlplane.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 49: controlplane.v1.Deployment.updated_at:type_name -> google.protobuf.Timestamp
-	82,  // 50: controlplane.v1.Deployment.spec:type_name -> google.protobuf.Struct
+	82,  // 48: controlplane.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 49: controlplane.v1.Deployment.updated_at:type_name -> google.protobuf.Timestamp
+	83,  // 50: controlplane.v1.Deployment.spec:type_name -> google.protobuf.Struct
 	2,   // 51: controlplane.v1.Deployment.run_state:type_name -> controlplane.v1.DeployRunState
 	34,  // 52: controlplane.v1.DeployArtifact.source:type_name -> controlplane.v1.DeploySource
 	33,  // 53: controlplane.v1.DeployRelease.artifacts:type_name -> controlplane.v1.DeployArtifact
-	81,  // 54: controlplane.v1.DeployRelease.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 54: controlplane.v1.DeployRelease.created_at:type_name -> google.protobuf.Timestamp
 	43,  // 55: controlplane.v1.DeployRelease.run:type_name -> controlplane.v1.DeployRun
 	51,  // 56: controlplane.v1.DeployRelease.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	82,  // 57: controlplane.v1.DeployRelease.snapshot_release:type_name -> google.protobuf.Struct
+	83,  // 57: controlplane.v1.DeployRelease.snapshot_release:type_name -> google.protobuf.Struct
 	53,  // 58: controlplane.v1.DeployRelease.commits:type_name -> controlplane.v1.DeployCommitRange
 	36,  // 59: controlplane.v1.DeployRelease.migrations:type_name -> controlplane.v1.DeployMigrationManifest
-	41,  // 60: controlplane.v1.DeployMigrationManifest.sets:type_name -> controlplane.v1.DeployMigrationSet
-	37,  // 61: controlplane.v1.DeployMigrationManifest.declarations:type_name -> controlplane.v1.DeployFloorDeclaration
-	81,  // 62: controlplane.v1.DeployRollbackFloor.release_cut_at:type_name -> google.protobuf.Timestamp
-	37,  // 63: controlplane.v1.DeployRollbackFloor.requires:type_name -> controlplane.v1.DeployFloorDeclaration
-	81,  // 64: controlplane.v1.DeployRollbackFloor.set_at:type_name -> google.protobuf.Timestamp
-	40,  // 65: controlplane.v1.DeployRollbackFloor.lift:type_name -> controlplane.v1.DeployRollbackFloorLift
-	81,  // 66: controlplane.v1.DeployRollbackFloorLift.lifted_at:type_name -> google.protobuf.Timestamp
-	38,  // 67: controlplane.v1.DeployRollbackFloorLift.acknowledged:type_name -> controlplane.v1.DeployDeclarationRef
-	81,  // 68: controlplane.v1.DeployGate.started_at:type_name -> google.protobuf.Timestamp
-	81,  // 69: controlplane.v1.DeployGate.finished_at:type_name -> google.protobuf.Timestamp
-	82,  // 70: controlplane.v1.DeployGate.details:type_name -> google.protobuf.Struct
-	81,  // 71: controlplane.v1.DeployGate.recorded_at:type_name -> google.protobuf.Timestamp
-	17,  // 72: controlplane.v1.DeployHold.kind:type_name -> controlplane.v1.DeployHoldKind
-	81,  // 73: controlplane.v1.DeployHold.held_since:type_name -> google.protobuf.Timestamp
-	3,   // 74: controlplane.v1.DeployWorkloadRollout.observed_state:type_name -> controlplane.v1.DeployObservedState
-	5,   // 75: controlplane.v1.DeployWorkloadRollout.verdict:type_name -> controlplane.v1.DeployVerdict
-	16,  // 76: controlplane.v1.DeployWorkloadRollout.phase:type_name -> controlplane.v1.DeployRolloutPhase
-	81,  // 77: controlplane.v1.DeployWorkloadRollout.stable_since:type_name -> google.protobuf.Timestamp
-	81,  // 78: controlplane.v1.DeployWorkloadRollout.converged_at:type_name -> google.protobuf.Timestamp
-	49,  // 79: controlplane.v1.DeployRollout.promotion:type_name -> controlplane.v1.DeployPromotion
-	16,  // 80: controlplane.v1.DeployRollout.phase:type_name -> controlplane.v1.DeployRolloutPhase
-	45,  // 81: controlplane.v1.DeployRollout.workloads:type_name -> controlplane.v1.DeployWorkloadRollout
-	45,  // 82: controlplane.v1.DeployRollout.unpinned:type_name -> controlplane.v1.DeployWorkloadRollout
-	81,  // 83: controlplane.v1.DeployRollout.started_at:type_name -> google.protobuf.Timestamp
-	81,  // 84: controlplane.v1.DeployRollout.finished_at:type_name -> google.protobuf.Timestamp
-	44,  // 85: controlplane.v1.DeployRollout.holds:type_name -> controlplane.v1.DeployHold
-	45,  // 86: controlplane.v1.DeployRollout.forge_applied:type_name -> controlplane.v1.DeployWorkloadRollout
-	81,  // 87: controlplane.v1.DeployRunStage.started_at:type_name -> google.protobuf.Timestamp
-	81,  // 88: controlplane.v1.DeployRunStage.finished_at:type_name -> google.protobuf.Timestamp
-	49,  // 89: controlplane.v1.DeployPromoteRefusal.actual_current:type_name -> controlplane.v1.DeployPromotion
-	16,  // 90: controlplane.v1.DeployPromoteRefusal.actual_phase:type_name -> controlplane.v1.DeployRolloutPhase
-	66,  // 91: controlplane.v1.DeployPromoteRefusal.current_plan:type_name -> controlplane.v1.DeployPlan
-	39,  // 92: controlplane.v1.DeployPromoteRefusal.floors:type_name -> controlplane.v1.DeployRollbackFloor
-	7,   // 93: controlplane.v1.DeployPromotion.kind:type_name -> controlplane.v1.DeployPromotionKind
-	79,  // 94: controlplane.v1.DeployPromotion.resolved_artifacts:type_name -> controlplane.v1.DeployPromotion.ResolvedArtifactsEntry
-	42,  // 95: controlplane.v1.DeployPromotion.gates:type_name -> controlplane.v1.DeployGate
-	81,  // 96: controlplane.v1.DeployPromotion.created_at:type_name -> google.protobuf.Timestamp
-	80,  // 97: controlplane.v1.DeployPromotion.resolved_sources:type_name -> controlplane.v1.DeployPromotion.ResolvedSourcesEntry
-	42,  // 98: controlplane.v1.DeployPromotion.recorded_gates:type_name -> controlplane.v1.DeployGate
-	43,  // 99: controlplane.v1.DeployPromotion.run:type_name -> controlplane.v1.DeployRun
-	51,  // 100: controlplane.v1.DeployPromotion.release_provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	82,  // 101: controlplane.v1.DeployPromotion.snapshot:type_name -> google.protobuf.Struct
-	50,  // 102: controlplane.v1.DeployPromotion.release_urls:type_name -> controlplane.v1.DeployReleaseURL
-	82,  // 103: controlplane.v1.DeployPromotion.layered_snapshot:type_name -> google.protobuf.Struct
-	57,  // 104: controlplane.v1.DeploySourceProvenance.worktree:type_name -> controlplane.v1.DeployWorktree
-	58,  // 105: controlplane.v1.DeploySourceProvenance.attestation:type_name -> controlplane.v1.DeploySourceAttestation
-	81,  // 106: controlplane.v1.DeploySourceProvenance.commit_time:type_name -> google.protobuf.Timestamp
-	81,  // 107: controlplane.v1.DeployCommit.time:type_name -> google.protobuf.Timestamp
-	52,  // 108: controlplane.v1.DeployCommitRange.commits:type_name -> controlplane.v1.DeployCommit
-	54,  // 109: controlplane.v1.DeployCodeSourceSighting.source:type_name -> controlplane.v1.DeployCodeSource
-	81,  // 110: controlplane.v1.DeployCodeSourceSighting.first_seen_at:type_name -> google.protobuf.Timestamp
-	81,  // 111: controlplane.v1.DeployCodeSourceSighting.last_seen_at:type_name -> google.protobuf.Timestamp
-	55,  // 112: controlplane.v1.DeployAppCodeSources.sources:type_name -> controlplane.v1.DeployCodeSourceSighting
-	82,  // 113: controlplane.v1.DeployBundle.shape:type_name -> google.protobuf.Struct
-	51,  // 114: controlplane.v1.DeployBundle.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	43,  // 115: controlplane.v1.DeployBundle.run:type_name -> controlplane.v1.DeployRun
-	81,  // 116: controlplane.v1.DeployBundle.created_at:type_name -> google.protobuf.Timestamp
-	82,  // 117: controlplane.v1.DeployBundle.snapshot:type_name -> google.protobuf.Struct
-	82,  // 118: controlplane.v1.DeployBundle.layered_snapshot:type_name -> google.protobuf.Struct
-	18,  // 119: controlplane.v1.DeclaredWorkload.kind:type_name -> controlplane.v1.WorkloadKind
-	61,  // 120: controlplane.v1.DeclaredWorkload.ports:type_name -> controlplane.v1.DeclaredPort
-	19,  // 121: controlplane.v1.DeclaredWorkload.spec_gap:type_name -> controlplane.v1.DeclaredSpecGap
-	81,  // 122: controlplane.v1.DeployConvergence.observed_at:type_name -> google.protobuf.Timestamp
-	81,  // 123: controlplane.v1.DeployConvergence.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 124: controlplane.v1.DeployConvergence.last_observed_at:type_name -> google.protobuf.Timestamp
-	81,  // 125: controlplane.v1.DeployConvergence.first_attempt_at:type_name -> google.protobuf.Timestamp
-	81,  // 126: controlplane.v1.DeployConvergence.healthy_at:type_name -> google.protobuf.Timestamp
-	81,  // 127: controlplane.v1.DeployAttemptPhase.started_at:type_name -> google.protobuf.Timestamp
-	43,  // 128: controlplane.v1.DeployAttempt.run:type_name -> controlplane.v1.DeployRun
-	63,  // 129: controlplane.v1.DeployAttempt.phases:type_name -> controlplane.v1.DeployAttemptPhase
-	20,  // 130: controlplane.v1.DeployAttempt.state:type_name -> controlplane.v1.DeployAttemptState
-	81,  // 131: controlplane.v1.DeployAttempt.started_at:type_name -> google.protobuf.Timestamp
-	81,  // 132: controlplane.v1.DeployAttempt.last_heartbeat_at:type_name -> google.protobuf.Timestamp
-	81,  // 133: controlplane.v1.DeployAttempt.finished_at:type_name -> google.protobuf.Timestamp
-	57,  // 134: controlplane.v1.DeployLocalSession.worktree:type_name -> controlplane.v1.DeployWorktree
-	51,  // 135: controlplane.v1.DeployLocalSession.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	81,  // 136: controlplane.v1.DeployLocalSession.started_at:type_name -> google.protobuf.Timestamp
-	81,  // 137: controlplane.v1.DeployLocalSession.last_seen_at:type_name -> google.protobuf.Timestamp
-	81,  // 138: controlplane.v1.DeployLocalSession.stopped_at:type_name -> google.protobuf.Timestamp
-	67,  // 139: controlplane.v1.DeployPlan.live_basis:type_name -> controlplane.v1.DeployPlanBasis
-	68,  // 140: controlplane.v1.DeployPlan.findings:type_name -> controlplane.v1.DeployPlanFinding
-	81,  // 141: controlplane.v1.DeployPlan.computed_at:type_name -> google.protobuf.Timestamp
-	22,  // 142: controlplane.v1.DeployLiveEnvironment.environment:type_name -> controlplane.v1.DeployEnvironment
-	49,  // 143: controlplane.v1.DeployLiveEnvironment.current_promotion:type_name -> controlplane.v1.DeployPromotion
-	70,  // 144: controlplane.v1.DeployLiveEnvironment.current_bundle_summary:type_name -> controlplane.v1.DeployBundleSummary
-	16,  // 145: controlplane.v1.DeployLiveEnvironment.phase:type_name -> controlplane.v1.DeployRolloutPhase
-	65,  // 146: controlplane.v1.DeployLiveEnvironment.sessions:type_name -> controlplane.v1.DeployLocalSession
-	73,  // 147: controlplane.v1.DeployLiveEnvironment.drift:type_name -> controlplane.v1.DeployDrift
-	72,  // 148: controlplane.v1.DeployLiveEnvironment.timings:type_name -> controlplane.v1.DeployRolloutTimings
-	71,  // 149: controlplane.v1.DeployLiveEnvironment.tree_health:type_name -> controlplane.v1.DeployTreeHealth
-	81,  // 150: controlplane.v1.DeployBundleSummary.created_at:type_name -> google.protobuf.Timestamp
-	81,  // 151: controlplane.v1.DeployRolloutTimings.promoted_at:type_name -> google.protobuf.Timestamp
-	81,  // 152: controlplane.v1.DeployRolloutTimings.first_tree_started_at:type_name -> google.protobuf.Timestamp
-	81,  // 153: controlplane.v1.DeployRolloutTimings.all_trees_started_at:type_name -> google.protobuf.Timestamp
-	81,  // 154: controlplane.v1.DeployRolloutTimings.healthy_at:type_name -> google.protobuf.Timestamp
-	81,  // 155: controlplane.v1.DeployDrift.observed_at:type_name -> google.protobuf.Timestamp
-	74,  // 156: controlplane.v1.DeployDrift.objects:type_name -> controlplane.v1.DeployDriftObject
-	8,   // 157: controlplane.v1.DeployUsageRow.resource_kind:type_name -> controlplane.v1.DeployResourceKind
-	81,  // 158: controlplane.v1.DeployUsageRow.window_start:type_name -> google.protobuf.Timestamp
-	81,  // 159: controlplane.v1.DeployUsageRow.window_end:type_name -> google.protobuf.Timestamp
-	81,  // 160: controlplane.v1.DeployLogLine.timestamp:type_name -> google.protobuf.Timestamp
-	81,  // 161: controlplane.v1.DeployDeploymentInternal.last_reconcile_attempt_at:type_name -> google.protobuf.Timestamp
-	34,  // 162: controlplane.v1.DeployPromotion.ResolvedSourcesEntry.value:type_name -> controlplane.v1.DeploySource
-	163, // [163:163] is the sub-list for method output_type
-	163, // [163:163] is the sub-list for method input_type
-	163, // [163:163] is the sub-list for extension type_name
-	163, // [163:163] is the sub-list for extension extendee
-	0,   // [0:163] is the sub-list for field type_name
+	79,  // 60: controlplane.v1.DeployRelease.component_versions:type_name -> controlplane.v1.DeployRelease.ComponentVersionsEntry
+	41,  // 61: controlplane.v1.DeployMigrationManifest.sets:type_name -> controlplane.v1.DeployMigrationSet
+	37,  // 62: controlplane.v1.DeployMigrationManifest.declarations:type_name -> controlplane.v1.DeployFloorDeclaration
+	82,  // 63: controlplane.v1.DeployRollbackFloor.release_cut_at:type_name -> google.protobuf.Timestamp
+	37,  // 64: controlplane.v1.DeployRollbackFloor.requires:type_name -> controlplane.v1.DeployFloorDeclaration
+	82,  // 65: controlplane.v1.DeployRollbackFloor.set_at:type_name -> google.protobuf.Timestamp
+	40,  // 66: controlplane.v1.DeployRollbackFloor.lift:type_name -> controlplane.v1.DeployRollbackFloorLift
+	82,  // 67: controlplane.v1.DeployRollbackFloorLift.lifted_at:type_name -> google.protobuf.Timestamp
+	38,  // 68: controlplane.v1.DeployRollbackFloorLift.acknowledged:type_name -> controlplane.v1.DeployDeclarationRef
+	82,  // 69: controlplane.v1.DeployGate.started_at:type_name -> google.protobuf.Timestamp
+	82,  // 70: controlplane.v1.DeployGate.finished_at:type_name -> google.protobuf.Timestamp
+	83,  // 71: controlplane.v1.DeployGate.details:type_name -> google.protobuf.Struct
+	82,  // 72: controlplane.v1.DeployGate.recorded_at:type_name -> google.protobuf.Timestamp
+	17,  // 73: controlplane.v1.DeployHold.kind:type_name -> controlplane.v1.DeployHoldKind
+	82,  // 74: controlplane.v1.DeployHold.held_since:type_name -> google.protobuf.Timestamp
+	3,   // 75: controlplane.v1.DeployWorkloadRollout.observed_state:type_name -> controlplane.v1.DeployObservedState
+	5,   // 76: controlplane.v1.DeployWorkloadRollout.verdict:type_name -> controlplane.v1.DeployVerdict
+	16,  // 77: controlplane.v1.DeployWorkloadRollout.phase:type_name -> controlplane.v1.DeployRolloutPhase
+	82,  // 78: controlplane.v1.DeployWorkloadRollout.stable_since:type_name -> google.protobuf.Timestamp
+	82,  // 79: controlplane.v1.DeployWorkloadRollout.converged_at:type_name -> google.protobuf.Timestamp
+	49,  // 80: controlplane.v1.DeployRollout.promotion:type_name -> controlplane.v1.DeployPromotion
+	16,  // 81: controlplane.v1.DeployRollout.phase:type_name -> controlplane.v1.DeployRolloutPhase
+	45,  // 82: controlplane.v1.DeployRollout.workloads:type_name -> controlplane.v1.DeployWorkloadRollout
+	45,  // 83: controlplane.v1.DeployRollout.unpinned:type_name -> controlplane.v1.DeployWorkloadRollout
+	82,  // 84: controlplane.v1.DeployRollout.started_at:type_name -> google.protobuf.Timestamp
+	82,  // 85: controlplane.v1.DeployRollout.finished_at:type_name -> google.protobuf.Timestamp
+	44,  // 86: controlplane.v1.DeployRollout.holds:type_name -> controlplane.v1.DeployHold
+	45,  // 87: controlplane.v1.DeployRollout.forge_applied:type_name -> controlplane.v1.DeployWorkloadRollout
+	82,  // 88: controlplane.v1.DeployRunStage.started_at:type_name -> google.protobuf.Timestamp
+	82,  // 89: controlplane.v1.DeployRunStage.finished_at:type_name -> google.protobuf.Timestamp
+	49,  // 90: controlplane.v1.DeployPromoteRefusal.actual_current:type_name -> controlplane.v1.DeployPromotion
+	16,  // 91: controlplane.v1.DeployPromoteRefusal.actual_phase:type_name -> controlplane.v1.DeployRolloutPhase
+	66,  // 92: controlplane.v1.DeployPromoteRefusal.current_plan:type_name -> controlplane.v1.DeployPlan
+	39,  // 93: controlplane.v1.DeployPromoteRefusal.floors:type_name -> controlplane.v1.DeployRollbackFloor
+	7,   // 94: controlplane.v1.DeployPromotion.kind:type_name -> controlplane.v1.DeployPromotionKind
+	80,  // 95: controlplane.v1.DeployPromotion.resolved_artifacts:type_name -> controlplane.v1.DeployPromotion.ResolvedArtifactsEntry
+	42,  // 96: controlplane.v1.DeployPromotion.gates:type_name -> controlplane.v1.DeployGate
+	82,  // 97: controlplane.v1.DeployPromotion.created_at:type_name -> google.protobuf.Timestamp
+	81,  // 98: controlplane.v1.DeployPromotion.resolved_sources:type_name -> controlplane.v1.DeployPromotion.ResolvedSourcesEntry
+	42,  // 99: controlplane.v1.DeployPromotion.recorded_gates:type_name -> controlplane.v1.DeployGate
+	43,  // 100: controlplane.v1.DeployPromotion.run:type_name -> controlplane.v1.DeployRun
+	51,  // 101: controlplane.v1.DeployPromotion.release_provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	83,  // 102: controlplane.v1.DeployPromotion.snapshot:type_name -> google.protobuf.Struct
+	50,  // 103: controlplane.v1.DeployPromotion.release_urls:type_name -> controlplane.v1.DeployReleaseURL
+	83,  // 104: controlplane.v1.DeployPromotion.layered_snapshot:type_name -> google.protobuf.Struct
+	57,  // 105: controlplane.v1.DeploySourceProvenance.worktree:type_name -> controlplane.v1.DeployWorktree
+	58,  // 106: controlplane.v1.DeploySourceProvenance.attestation:type_name -> controlplane.v1.DeploySourceAttestation
+	82,  // 107: controlplane.v1.DeploySourceProvenance.commit_time:type_name -> google.protobuf.Timestamp
+	82,  // 108: controlplane.v1.DeployCommit.time:type_name -> google.protobuf.Timestamp
+	52,  // 109: controlplane.v1.DeployCommitRange.commits:type_name -> controlplane.v1.DeployCommit
+	54,  // 110: controlplane.v1.DeployCodeSourceSighting.source:type_name -> controlplane.v1.DeployCodeSource
+	82,  // 111: controlplane.v1.DeployCodeSourceSighting.first_seen_at:type_name -> google.protobuf.Timestamp
+	82,  // 112: controlplane.v1.DeployCodeSourceSighting.last_seen_at:type_name -> google.protobuf.Timestamp
+	55,  // 113: controlplane.v1.DeployAppCodeSources.sources:type_name -> controlplane.v1.DeployCodeSourceSighting
+	83,  // 114: controlplane.v1.DeployBundle.shape:type_name -> google.protobuf.Struct
+	51,  // 115: controlplane.v1.DeployBundle.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	43,  // 116: controlplane.v1.DeployBundle.run:type_name -> controlplane.v1.DeployRun
+	82,  // 117: controlplane.v1.DeployBundle.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 118: controlplane.v1.DeployBundle.snapshot:type_name -> google.protobuf.Struct
+	83,  // 119: controlplane.v1.DeployBundle.layered_snapshot:type_name -> google.protobuf.Struct
+	18,  // 120: controlplane.v1.DeclaredWorkload.kind:type_name -> controlplane.v1.WorkloadKind
+	61,  // 121: controlplane.v1.DeclaredWorkload.ports:type_name -> controlplane.v1.DeclaredPort
+	19,  // 122: controlplane.v1.DeclaredWorkload.spec_gap:type_name -> controlplane.v1.DeclaredSpecGap
+	82,  // 123: controlplane.v1.DeployConvergence.observed_at:type_name -> google.protobuf.Timestamp
+	82,  // 124: controlplane.v1.DeployConvergence.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 125: controlplane.v1.DeployConvergence.last_observed_at:type_name -> google.protobuf.Timestamp
+	82,  // 126: controlplane.v1.DeployConvergence.first_attempt_at:type_name -> google.protobuf.Timestamp
+	82,  // 127: controlplane.v1.DeployConvergence.healthy_at:type_name -> google.protobuf.Timestamp
+	82,  // 128: controlplane.v1.DeployAttemptPhase.started_at:type_name -> google.protobuf.Timestamp
+	43,  // 129: controlplane.v1.DeployAttempt.run:type_name -> controlplane.v1.DeployRun
+	63,  // 130: controlplane.v1.DeployAttempt.phases:type_name -> controlplane.v1.DeployAttemptPhase
+	20,  // 131: controlplane.v1.DeployAttempt.state:type_name -> controlplane.v1.DeployAttemptState
+	82,  // 132: controlplane.v1.DeployAttempt.started_at:type_name -> google.protobuf.Timestamp
+	82,  // 133: controlplane.v1.DeployAttempt.last_heartbeat_at:type_name -> google.protobuf.Timestamp
+	82,  // 134: controlplane.v1.DeployAttempt.finished_at:type_name -> google.protobuf.Timestamp
+	57,  // 135: controlplane.v1.DeployLocalSession.worktree:type_name -> controlplane.v1.DeployWorktree
+	51,  // 136: controlplane.v1.DeployLocalSession.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	82,  // 137: controlplane.v1.DeployLocalSession.started_at:type_name -> google.protobuf.Timestamp
+	82,  // 138: controlplane.v1.DeployLocalSession.last_seen_at:type_name -> google.protobuf.Timestamp
+	82,  // 139: controlplane.v1.DeployLocalSession.stopped_at:type_name -> google.protobuf.Timestamp
+	67,  // 140: controlplane.v1.DeployPlan.live_basis:type_name -> controlplane.v1.DeployPlanBasis
+	68,  // 141: controlplane.v1.DeployPlan.findings:type_name -> controlplane.v1.DeployPlanFinding
+	82,  // 142: controlplane.v1.DeployPlan.computed_at:type_name -> google.protobuf.Timestamp
+	22,  // 143: controlplane.v1.DeployLiveEnvironment.environment:type_name -> controlplane.v1.DeployEnvironment
+	49,  // 144: controlplane.v1.DeployLiveEnvironment.current_promotion:type_name -> controlplane.v1.DeployPromotion
+	70,  // 145: controlplane.v1.DeployLiveEnvironment.current_bundle_summary:type_name -> controlplane.v1.DeployBundleSummary
+	16,  // 146: controlplane.v1.DeployLiveEnvironment.phase:type_name -> controlplane.v1.DeployRolloutPhase
+	65,  // 147: controlplane.v1.DeployLiveEnvironment.sessions:type_name -> controlplane.v1.DeployLocalSession
+	73,  // 148: controlplane.v1.DeployLiveEnvironment.drift:type_name -> controlplane.v1.DeployDrift
+	72,  // 149: controlplane.v1.DeployLiveEnvironment.timings:type_name -> controlplane.v1.DeployRolloutTimings
+	71,  // 150: controlplane.v1.DeployLiveEnvironment.tree_health:type_name -> controlplane.v1.DeployTreeHealth
+	82,  // 151: controlplane.v1.DeployBundleSummary.created_at:type_name -> google.protobuf.Timestamp
+	82,  // 152: controlplane.v1.DeployRolloutTimings.promoted_at:type_name -> google.protobuf.Timestamp
+	82,  // 153: controlplane.v1.DeployRolloutTimings.first_tree_started_at:type_name -> google.protobuf.Timestamp
+	82,  // 154: controlplane.v1.DeployRolloutTimings.all_trees_started_at:type_name -> google.protobuf.Timestamp
+	82,  // 155: controlplane.v1.DeployRolloutTimings.healthy_at:type_name -> google.protobuf.Timestamp
+	82,  // 156: controlplane.v1.DeployDrift.observed_at:type_name -> google.protobuf.Timestamp
+	74,  // 157: controlplane.v1.DeployDrift.objects:type_name -> controlplane.v1.DeployDriftObject
+	8,   // 158: controlplane.v1.DeployUsageRow.resource_kind:type_name -> controlplane.v1.DeployResourceKind
+	82,  // 159: controlplane.v1.DeployUsageRow.window_start:type_name -> google.protobuf.Timestamp
+	82,  // 160: controlplane.v1.DeployUsageRow.window_end:type_name -> google.protobuf.Timestamp
+	82,  // 161: controlplane.v1.DeployLogLine.timestamp:type_name -> google.protobuf.Timestamp
+	82,  // 162: controlplane.v1.DeployDeploymentInternal.last_reconcile_attempt_at:type_name -> google.protobuf.Timestamp
+	34,  // 163: controlplane.v1.DeployPromotion.ResolvedSourcesEntry.value:type_name -> controlplane.v1.DeploySource
+	164, // [164:164] is the sub-list for method output_type
+	164, // [164:164] is the sub-list for method input_type
+	164, // [164:164] is the sub-list for extension type_name
+	164, // [164:164] is the sub-list for extension extendee
+	0,   // [0:164] is the sub-list for field type_name
 }
 
 func init() { file_controlplane_v1_deploy_proto_init() }
@@ -9805,7 +9827,7 @@ func file_controlplane_v1_deploy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_controlplane_v1_deploy_proto_rawDesc), len(file_controlplane_v1_deploy_proto_rawDesc)),
 			NumEnums:      21,
-			NumMessages:   60,
+			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

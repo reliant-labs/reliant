@@ -36,6 +36,9 @@ const (
 	// ActivityServiceListActivityProcedure is the fully-qualified name of the ActivityService's
 	// ListActivity RPC.
 	ActivityServiceListActivityProcedure = "/controlplane.v1.ActivityService/ListActivity"
+	// ActivityServiceListActivityFacetsProcedure is the fully-qualified name of the ActivityService's
+	// ListActivityFacets RPC.
+	ActivityServiceListActivityFacetsProcedure = "/controlplane.v1.ActivityService/ListActivityFacets"
 	// ActivityServiceListMembershipActivityProcedure is the fully-qualified name of the
 	// ActivityService's ListMembershipActivity RPC.
 	ActivityServiceListMembershipActivityProcedure = "/controlplane.v1.ActivityService/ListMembershipActivity"
@@ -47,6 +50,16 @@ type ActivityServiceClient interface {
 	// Paging is by keyset, so a page never repeats or skips an event while new
 	// ones arrive.
 	ListActivity(context.Context, *connect.Request[v1.ListActivityRequest]) (*connect.Response[v1.ListActivityResponse], error)
+	// ListActivityFacets answers what a search over the scope can pick from:
+	// the distinct actors, verbs, target kinds and vias among the events
+	// ListActivity would return for the same request, each with how many events
+	// carry it, most frequent first, each list capped at 100 (truncated says
+	// one was cut). Same caller, scope and filters as ListActivity, and the
+	// same target-kind visibility, so a facet never names a kind, or an actor
+	// or verb seen only on a kind, the caller could not list. A search's
+	// pickers send only the scope (and its time range), so each offers every
+	// value in the window, not only those the current search left.
+	ListActivityFacets(context.Context, *connect.Request[v1.ListActivityFacetsRequest]) (*connect.Response[v1.ListActivityFacetsResponse], error)
 	// ListMembershipActivity is the org-admin audit view of membership: who
 	// created the org, invited, joined, left, was removed or changed role
 	// (target kind "member"), newest first. Caller: a person whose role in
@@ -73,6 +86,13 @@ func NewActivityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listActivityFacets: connect.NewClient[v1.ListActivityFacetsRequest, v1.ListActivityFacetsResponse](
+			httpClient,
+			baseURL+ActivityServiceListActivityFacetsProcedure,
+			connect.WithSchema(activityServiceMethods.ByName("ListActivityFacets")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listMembershipActivity: connect.NewClient[v1.ListMembershipActivityRequest, v1.ListActivityResponse](
 			httpClient,
 			baseURL+ActivityServiceListMembershipActivityProcedure,
@@ -86,12 +106,18 @@ func NewActivityServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 // activityServiceClient implements ActivityServiceClient.
 type activityServiceClient struct {
 	listActivity           *connect.Client[v1.ListActivityRequest, v1.ListActivityResponse]
+	listActivityFacets     *connect.Client[v1.ListActivityFacetsRequest, v1.ListActivityFacetsResponse]
 	listMembershipActivity *connect.Client[v1.ListMembershipActivityRequest, v1.ListActivityResponse]
 }
 
 // ListActivity calls controlplane.v1.ActivityService.ListActivity.
 func (c *activityServiceClient) ListActivity(ctx context.Context, req *connect.Request[v1.ListActivityRequest]) (*connect.Response[v1.ListActivityResponse], error) {
 	return c.listActivity.CallUnary(ctx, req)
+}
+
+// ListActivityFacets calls controlplane.v1.ActivityService.ListActivityFacets.
+func (c *activityServiceClient) ListActivityFacets(ctx context.Context, req *connect.Request[v1.ListActivityFacetsRequest]) (*connect.Response[v1.ListActivityFacetsResponse], error) {
+	return c.listActivityFacets.CallUnary(ctx, req)
 }
 
 // ListMembershipActivity calls controlplane.v1.ActivityService.ListMembershipActivity.
@@ -105,6 +131,16 @@ type ActivityServiceHandler interface {
 	// Paging is by keyset, so a page never repeats or skips an event while new
 	// ones arrive.
 	ListActivity(context.Context, *connect.Request[v1.ListActivityRequest]) (*connect.Response[v1.ListActivityResponse], error)
+	// ListActivityFacets answers what a search over the scope can pick from:
+	// the distinct actors, verbs, target kinds and vias among the events
+	// ListActivity would return for the same request, each with how many events
+	// carry it, most frequent first, each list capped at 100 (truncated says
+	// one was cut). Same caller, scope and filters as ListActivity, and the
+	// same target-kind visibility, so a facet never names a kind, or an actor
+	// or verb seen only on a kind, the caller could not list. A search's
+	// pickers send only the scope (and its time range), so each offers every
+	// value in the window, not only those the current search left.
+	ListActivityFacets(context.Context, *connect.Request[v1.ListActivityFacetsRequest]) (*connect.Response[v1.ListActivityFacetsResponse], error)
 	// ListMembershipActivity is the org-admin audit view of membership: who
 	// created the org, invited, joined, left, was removed or changed role
 	// (target kind "member"), newest first. Caller: a person whose role in
@@ -127,6 +163,13 @@ func NewActivityServiceHandler(svc ActivityServiceHandler, opts ...connect.Handl
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	activityServiceListActivityFacetsHandler := connect.NewUnaryHandler(
+		ActivityServiceListActivityFacetsProcedure,
+		svc.ListActivityFacets,
+		connect.WithSchema(activityServiceMethods.ByName("ListActivityFacets")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	activityServiceListMembershipActivityHandler := connect.NewUnaryHandler(
 		ActivityServiceListMembershipActivityProcedure,
 		svc.ListMembershipActivity,
@@ -138,6 +181,8 @@ func NewActivityServiceHandler(svc ActivityServiceHandler, opts ...connect.Handl
 		switch r.URL.Path {
 		case ActivityServiceListActivityProcedure:
 			activityServiceListActivityHandler.ServeHTTP(w, r)
+		case ActivityServiceListActivityFacetsProcedure:
+			activityServiceListActivityFacetsHandler.ServeHTTP(w, r)
 		case ActivityServiceListMembershipActivityProcedure:
 			activityServiceListMembershipActivityHandler.ServeHTTP(w, r)
 		default:
@@ -151,6 +196,10 @@ type UnimplementedActivityServiceHandler struct{}
 
 func (UnimplementedActivityServiceHandler) ListActivity(context.Context, *connect.Request[v1.ListActivityRequest]) (*connect.Response[v1.ListActivityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ActivityService.ListActivity is not implemented"))
+}
+
+func (UnimplementedActivityServiceHandler) ListActivityFacets(context.Context, *connect.Request[v1.ListActivityFacetsRequest]) (*connect.Response[v1.ListActivityFacetsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ActivityService.ListActivityFacets is not implemented"))
 }
 
 func (UnimplementedActivityServiceHandler) ListMembershipActivity(context.Context, *connect.Request[v1.ListMembershipActivityRequest]) (*connect.Response[v1.ListActivityResponse], error) {

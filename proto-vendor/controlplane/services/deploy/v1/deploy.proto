@@ -3140,6 +3140,18 @@ message CutReleaseRequest {
   // Recorded only for a caller with deploy:write (a person: that grant, or
   // admin where grants are not configured); otherwise silently not recorded.
   controlplane.v1.DeployCodeSource code_source = 14;
+
+  // The versions of the separately versioned products this release ships
+  // (DeployRelease.component_versions), name -> version, e.g.
+  // {"reliant": "v1.60.0"} on a control-plane release. Allowed beside
+  // snapshot_release, which forge sends without it, as with migrations.
+  // Evidence, not identity: a retry with different versions is still a
+  // retry. A retry that carries them for a release recorded without them
+  // fills them; it never replaces recorded ones. A name is
+  // ^[a-z0-9][a-z0-9._-]{0,62}$; a version is non-empty, at most 128 bytes,
+  // with no whitespace or control characters; at most 16 entries. Anything
+  // else is InvalidArgument.
+  map<string, string> component_versions = 15;
 }
 
 // RecordReleaseMigrationsRequest records the migration manifest of a release

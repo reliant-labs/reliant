@@ -456,6 +456,26 @@ message SaveDashboardResponse {
   DashboardSummary summary = 1;
   // The version just written.
   DashboardVersionInfo version = 2;
+  // What the save-time cost check says about the dashboard's sql panels:
+  // statements that will be slow or expensive to draw. The save went ahead;
+  // one the check judged undrawable is refused instead (InvalidArgument,
+  // reason panel_cost, with a field violation per statement).
+  repeated PanelWarning warnings = 3;
+}
+
+// PanelWarning is the cost check's finding on one statement of a sql panel:
+// the static lint of its text, or its EXPLAIN ESTIMATE at the dashboard's
+// default range.
+message PanelWarning {
+  // Where the statement is in the spec: "panels[2].sql" (or .trendSql,
+  // .subtitleSql).
+  string path = 1;
+  string panel_id = 2;
+  // What was found: unbounded_scan, derived_table, min_step, metric_name,
+  // estimate, estimate_failed. New rules may be added.
+  string rule = 3;
+  // For the author: what is expensive and what would be cheaper.
+  string message = 4;
 }
 
 message SaveAsCopyRequest {
@@ -481,6 +501,10 @@ message SaveAsCopyRequest {
 message SaveAsCopyResponse {
   DashboardSummary summary = 1;
   DashboardVersionInfo version = 2;
+  // The static cost lint of the copy's sql panels (see
+  // SaveDashboardResponse.warnings). A copy is never refused for cost: its
+  // panels are the source's, which already draw.
+  repeated PanelWarning warnings = 3;
 }
 
 message ListDashboardVersionsRequest {
