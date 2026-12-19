@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/reliant-labs/forge/pkg/observe/dbtrace"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/serverkit"
 
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -71,7 +72,8 @@ type DatabaseConfig struct {
 
 	// DirectURL is an optional second connection string for the SAME
 	// database, used only for work that needs a Postgres session to itself —
-	// today, dblock's session-level advisory locks (Repo.SessionPool).
+	// today, dblock's session-level advisory locks (Open's sessions pool, the
+	// app's Sessions node).
 	//
 	// Set it when URL points at a transaction-pooling PgBouncer. Behind one,
 	// consecutive statements on a single client connection can run on
@@ -159,6 +161,34 @@ func ParseDatabaseDriver(raw string) (DatabaseDriver, error) {
 	default:
 		return "", fmt.Errorf("invalid DATABASE_DRIVER %q (expected postgres)", raw)
 	}
+}
+
+// Open opens the database cfg names: forge's client over the serving pool
+// (ConnectWithConfig, which migrates or waits per cfg.Migrate), and sessions,
+// the pool work that needs a Postgres session to itself takes its connections
+// from. sessions is DirectURL's pool when cfg names one, a second pool the
+// caller closes beside the client; otherwise it IS the client's pool
+// (client.DB()), which then has session semantics already, and closing the
+// client closes it.
+func Open(cfg DatabaseConfig) (client *orm.Client, sessions *sql.DB, err error) {
+	pool, err := ConnectWithConfig(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	client, err = orm.NewClientWithDB(pool, "postgres")
+	if err != nil {
+		_ = pool.Close()
+		return nil, nil, fmt.Errorf("orm client: %w", err)
+	}
+	if cfg.DirectURL == "" {
+		return client, pool, nil
+	}
+	sessions, err = openSessionPool(cfg.DirectURL)
+	if err != nil {
+		_ = client.Close()
+		return nil, nil, err
+	}
+	return client, sessions, nil
 }
 
 func ConnectWithConfig(cfg DatabaseConfig) (*sql.DB, error) {

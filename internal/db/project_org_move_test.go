@@ -380,7 +380,7 @@ func TestMoveProjectOrg_RefusesUnlessQuiescent(t *testing.T) {
 		setup: func(f *moveFixture) {
 			now := time.Now()
 			require.NoError(f.t, store.InsertBackgroundProcess(context.Background(), f.repo.ORM(), &BackgroundProcess{
-				ID: generateID(), CreatedAt: now, UpdatedAt: now, StartedAt: now,
+				ID: uuid.New().String(), CreatedAt: now, UpdatedAt: now, StartedAt: now,
 				Command: "npm run dev", WorkingDir: "/tmp", ProjectID: strp("p-busy"), UserID: moveOwner,
 				Status: reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_RUNNING,
 			}))

@@ -3,7 +3,6 @@ package rowreads
 
 import (
 	"context"
-	"reflect"
 	"testing"
 	"time"
 
@@ -50,78 +49,6 @@ func TestWithRepoReadsAMachine(t *testing.T) {
 	got, err := WithRepo(repo).GetDaemon(ctx, "d1")
 	require.NoError(t, err)
 	require.Equal(t, "u1", got.UserID)
-}
-
-// poolMethods are *db.Repo's methods a Repo does not carry: the pool, its
-// lifecycle and the repository's own publisher. A Repo is a database handle
-// (orm.Context) and the publisher it was built with, nothing more, so a
-// consumer cannot close the pool or reach a session through it.
-var poolMethods = map[string]bool{
-	"BunDB": true, "Close": true, "DBTX": true, "InTx": true, "ORM": true, "Ping": true,
-	"SQLConn": true, "SessionPool": true, "SetUpdatePublisher": true, "WithSessionPool": true,
-}
-
-// Every consumer that was handed a *db.Repo and is now handed a Repo chooses
-// optional roles with interface assertions (store.(Iface)). Those answer the
-// same as before exactly when the wrapper's method set holds every method of
-// *db.Repo with the same signature, but for the pool's (poolMethods), which no
-// production assertion names. So this is the whole proof: the wrapper loses
-// only those, and what it adds is the reads the facade gave up.
-func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
-	facade := reflect.ValueOf(&db.Repo{})
-	wrapped := reflect.ValueOf(Repo{})
-	ft := facade.Type()
-	for i := 0; i < ft.NumMethod(); i++ {
-		name := ft.Method(i).Name
-		w := wrapped.MethodByName(name)
-		if poolMethods[name] {
-			require.False(t, w.IsValid(), "rowreads.Repo carries the pool method %s", name)
-			continue
-		}
-		require.True(t, w.IsValid(), "rowreads.Repo lost the facade method %s", name)
-		require.Equal(t, facade.Method(i).Type(), w.Type(), "rowreads.Repo changed the signature of %s", name)
-	}
-	for _, name := range []string{"GetDaemon", "ListReposByProject", "GetProject", "GetWorktree", "GetThread",
-		"CreateRepo", "GetRepo", "GetRepoByProjectAndPath", "DeleteRepo", "SetRepoForgeApps", "ListRepoForgeAppsByProject",
-		"ListReposHoldingForgeApp", "ListReposByProjects", "ListRepoForgeAppsByProjects",
-		"GetWorkflowDraft", "GetWorkflowDraftBySlug", "GetWorkflowDraftsBySlugs",
-		"CreateTriggerEvent", "GetTriggerEventByDedupe", "PriorTriggerFailures",
-		"GetSettingValue", "CreateSetting", "GetSetting", "ListSettings", "ListSettingsByKey", "UpdateSetting", "DeleteSetting",
-		"CreatePreset", "GetPresetBySlug", "GetPresetBySlugAndProject", "ListPresetsByTag", "UpdatePreset", "DeletePreset",
-		"GetToolCall", "UpsertToolCall", "UpsertToolCallResult", "ListToolCallsByIDs", "ListToolCallsByMessageIDs", "ListLiveToolCallsByChat",
-		"CreateProject", "ListProjectsByIDs", "GetProjectByPathAndUser", "GetProjectByRemoteURLAndUser", "AssignUnassignedOrg",
-		"ListProjects", "UpdateProject", "SetProjectForgeName", "TouchProject", "DeleteProject", "EnsureGeneralChatProject",
-		"UpsertProjectDaemon", "RecordObservedProjectDaemonInScope", "UpsertQueuedProjectDaemon", "MarkProjectDaemonInstalledInScope",
-		"FailProjectDaemonInstallInScope", "SettleProjectDaemonFromNestedReposInScope", "RecordFailedProjectDaemonRestoreInScope",
-		"ListProjectDaemonsForProject", "ListProjectDaemonsForProjects", "DeleteProjectDaemon",
-		"EnsureMainWorktree", "CreateWorktree", "GetLiveWorktreeByName", "ListWorktreesByBranch", "ListFailedWorktreesForDaemon",
-		"ListWorktrees", "ListWorktreesByIDs", "ListMainWorktreesForUser", "UpdateWorktree", "UpdateWorktreeCleanupMetadata",
-		"MergeWorktreeCleanupMetadata", "AdoptWorktreeDaemon", "ArchiveWorktree", "UnarchiveWorktree", "GetLiveChatIDForWorktree",
-		"ListWorktreeIDsWithRunningChat", "GetLiveBoundThreadRunForWorktree", "BeginCheckoutTeardown", "SettleCheckoutTeardown",
-		"CreateContextWindow", "AllocateContextWindowSequence", "GetContextWindow", "GetLatestContextWindow",
-		"GetContextWindowBySequence", "ListForkedThreadIDs", "GetMaxSequenceForThread", "SetCompactionSummaryMessage",
-		"UpsertDaemon", "ApplyDaemonLifecycle", "SetDefaultDaemon", "ListDaemonsByUserID", "ListDaemonsByMachineFingerprint",
-		"UpsertDaemonAttachment", "ListDaemonLocalModels", "SetDaemonStorageState", "GetDaemonStorageState", "ListDaemonStorageState",
-		"DaemonLastSeenAt", "DeleteStaleDaemonAttachments", "IsDaemonAttached", "ClaimOfflineDaemon", "IsDaemonIDAttached",
-		"ListAllDaemonAttachments", "ListFreshDaemonAttachmentsForUser", "ListAttachedDaemonIDsForUser",
-		"GetUsableWorkflowBySlug", "ListUserPresetsByProject",
-		"CreateStepExecution", "ListRunNodeExecutions", "GetStepExecutionsForChat", "GetBasicStepExecutionsForChat", "ListRuns",
-		"SetString", "CreateAttachment", "GetAttachment", "GetAttachmentsByIDs",
-		"ListVisibilityOverrides", "SetVisibilityOverride", "ListHiddenItemDefaults", "GetQuestionByID",
-		"GetMessage", "ListMessages", "ListMessagesByIDs", "CountMessagesInChat", "CountMessagesInChatOutsideThread",
-		"CountMessagesByContextWindow", "CountMessagesByContextWindowUpToSeq", "CountMessagesInThread", "GetEffectiveMessageCount",
-		"ListRecentTranscriptMessagesInContextWindowBeforeSeq", "ListTranscriptSiblingMessagesInRange",
-		"GetLatestMessageInThread", "ThreadAwaitsReply", "GetLatestMessageWithTokensInThread", "GetMessagesByContextWindow",
-		"GetContentBlockByToolCallID", "ListContentBlocks", "ListContentBlocksForMessages", "ListContentBlocksByIDs",
-		"GetThreadTokenCount", "GetContextUsage",
-		"GetChat", "ChatPersonTurnAt", "ListPendingApprovalsByChat", "ResolveThreadAmbientMemoryExclusion",
-		"CreateMessage", "CreateMessageOnce", "AllocateMessageOrder", "CreateNumberedMessage", "CreateContentBlock",
-		"DeleteMessage", "SaveMessageAtomic", "SeedSeqCounterForFork",
-		"CreateChat", "UpdateChat", "DeleteChat", "RecordChatPersonTurn", "UpdateChatState", "MoveChatToProject", "PinChatDaemonIfUnset",
-		"SetChatAdopted", "SetChatDaemonBlocked", "SetChatQueuedForMachine", "QueueChatForMachine", "UpdateChatUnread"} {
-		require.True(t, wrapped.MethodByName(name).IsValid(), "rowreads.Repo has no %s", name)
-		require.False(t, facade.MethodByName(name).IsValid(), "the facade still has %s: delete it", name)
-	}
 }
 
 // The saved-workflow reads the facade gave up are answered by the wrapper, the

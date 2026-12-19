@@ -59,7 +59,7 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		"user_update_hub",
 		"nats_conn",
 		"debug_server",
-		"db_repo",
+		"db_pools",
 		"probe_listener",
 	}, plan.Stop())
 
@@ -90,7 +90,7 @@ func TestWorkerReadiness(t *testing.T) {
 			ready = append(ready, n.Name)
 		}
 	}
-	require.Equal(t, []string{"probe_listener", "db_repo", "nats_conn", "temporal_client", "streaming_hub", "temporal_worker"}, ready)
+	require.Equal(t, []string{"probe_listener", "db_pools", "nats_conn", "temporal_client", "streaming_hub", "temporal_worker"}, ready)
 }
 
 // The process-wide state is installed before anything could read it: the
@@ -101,7 +101,7 @@ func TestWorkerReadiness(t *testing.T) {
 // locks, which are built first for it).
 func TestWorkerInstallsProcessStateFirst(t *testing.T) {
 	names := PlanWorker().Names()
-	require.Equal(t, []string{"probe_listener", "integration_settings", "process_settings", "db_repo", "database", "orm", "vault", "credentials_provideraccounts", "locks", "privacy", "process_runtime"}, names[:11])
+	require.Equal(t, []string{"probe_listener", "integration_settings", "process_settings", "db_pools", "orm", "vault", "credentials_provideraccounts", "locks", "privacy", "process_runtime"}, names[:10])
 }
 
 // The worker's variants never reach another root: each is

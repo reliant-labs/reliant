@@ -11,55 +11,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// needsTheRepository names the slots compose.go may fill with g.Database()
-// (the *db.Repo) instead of g.ORM(), each with why. A slot is "<type>.<field>"
-// for a struct field, "<func>#<n>" for a call's nth argument. An entry no slot
-// matches any more fails the test: the list never outlives its reason.
-var needsTheRepository = map[string]string{
-	// catalogreads.DB: the publishing reads key their column cache by the
-	// pool (BunDB) and ask it whether ctx is in a transaction (InTx), which
-	// orm.Context does not carry.
-	"rowreads.Publishing#0":         poolReads,
-	"catalogpin.Publishing#0":       poolReads,
-	"pipelinestore.Publishing#0":    poolReads,
-	"connectionGrants#0":            poolReads,
-	"pipelineGrants#0":              poolReads,
-	"secretRequests#0":              poolReads,
-	"AgentRunsDeps.DB":              poolReads,
-	"HTTPRoutesDeps.DB":             poolReads,
-	"MachineControllerDeps.DB":      poolReads,
-	"MergeQueueDeps.DB":             poolReads,
-	"PauseServiceDeps.DB":           poolReads,
-	"RecordDueScannerDeps.DB":       poolReads,
-	"RunLauncherDeps.DB":            poolReads,
-	"RunLifecycleDeps.DB":           poolReads,
-	"TriggerDeliveryRelayDeps.DB":   poolReads,
-	"TriggerInboundDeps.DB":         poolReads,
-	"TriggerReconcilerDeps.DB":      poolReads,
-	"WorkerChatDeps.DB":             poolReads,
-	"WorkerRunDeps.DB":              poolReads,
-	"WorkerTriggerDeps.DB":          poolReads,
-	"WorkflowReconcilerDeps.DB":     poolReads,
-	"WorktreeSweepDeps.DB":          poolReads,
-	"catalogpin.Deps.DB":            "catalogpin.DB asks the pool whether ctx is in a transaction (InTx)",
-	"SignInSessionsDeps.DB":         "the sign-in session store runs on the *sql.DB pool",
-	"system.Deps.Repo":              "the readiness ping (system.Pinger)",
-	"ORMDeps.Repo":                  "the ORM node is the client inside the repository",
-	"APIToolsFactoryDeps.DB":        poolReads,
-	"WorkerToolsFactoryDeps.DB":     poolReads,
-	"OrgPolicyAttendanceDeps.Store": poolReads,
-	"TemporalWorkerDeps.DB":         poolReads,
+// needsThePools names the slots compose.go may fill with g.DBPools() (the
+// database's lifecycle node) instead of g.ORM(), each with why. A slot is
+// "<type>.<field>" for a struct field, "<func>#<n>" for a call's nth argument.
+// An entry no slot matches any more fails the test: the list never outlives
+// its reason.
+var needsThePools = map[string]string{
+	"ORMDeps.Pools":      "the ORM node is the client the pools node opened",
+	"SessionsDeps.Pools": "the session pool is the pools node's (DirectURL's, or the client's own)",
+	"system.Deps.Repo":   "the readiness ping (system.Pinger)",
 }
 
-const poolReads = "catalogreads.DB: the reads key their column cache by the pool and check InTx"
-
 // Every persistence slot compose.go fills is the ORM node, g.ORM(), unless
-// needsTheRepository says why it takes the repository. The graph's
-// persistence role is forge's orm.Context: forge fills a field it resolves by
-// type from NewORM, its only producer, but a hand-written key is never
-// re-resolved, and *db.Repo satisfies orm.Context too, so a field filled with
-// g.Database() compiles and keeps the repository facade alive where nothing
-// needs it. The compiler cannot tell; this test can.
+// needsThePools says why it takes the database's lifecycle node. forge fills
+// a field it resolves by type from NewORM, its only producer of a client, but
+// a hand-written key is never re-resolved, so a field filled with g.DBPools()
+// would reach the pools behind the ORM node's back. The compiler cannot tell;
+// this test can.
 //
 // It reads compose.go's syntax only (no type-check, which builds every
 // dependency), so it runs under -short.
@@ -77,12 +45,12 @@ func TestPersistenceRolesAreTheORM(t *testing.T) {
 		switch {
 		case isGraphCall(value, "ORM"):
 			orms++
-		case isGraphCall(value, "Database"), isDatabaseORM(value):
-			if _, ok := needsTheRepository[slot]; ok {
+		case isGraphCall(value, "DBPools"):
+			if _, ok := needsThePools[slot]; ok {
 				seen[slot] = true
 				return
 			}
-			bad = append(bad, fmt.Sprintf("%s: %s is filled with %s, not g.ORM()", fset.Position(value.Pos()), slot, exprString(value)))
+			bad = append(bad, fmt.Sprintf("%s: %s is filled with g.DBPools(), not g.ORM()", fset.Position(value.Pos()), slot))
 		}
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -101,8 +69,8 @@ func TestPersistenceRolesAreTheORM(t *testing.T) {
 			}
 		case *ast.AssignStmt:
 			for _, rhs := range n.Rhs {
-				if isGraphCall(rhs, "Database") || isDatabaseORM(rhs) {
-					bad = append(bad, fmt.Sprintf("%s: a local is the repository (g.Database()): take g.ORM()", fset.Position(rhs.Pos())))
+				if isGraphCall(rhs, "DBPools") {
+					bad = append(bad, fmt.Sprintf("%s: a local is the pools node (g.DBPools()): take g.ORM()", fset.Position(rhs.Pos())))
 				}
 			}
 		}
@@ -114,8 +82,8 @@ func TestPersistenceRolesAreTheORM(t *testing.T) {
 	// A guard that matched nothing guards nothing: compose.go hands the
 	// database to dozens of handlers and providers.
 	require.Greater(t, orms, 50, "found too few g.ORM() slots in compose.go: is the lookup still right?")
-	for slot, why := range needsTheRepository {
-		require.True(t, seen[slot], "needsTheRepository[%q] (%s) matches no slot compose.go fills any more: delete it", slot, why)
+	for slot, why := range needsThePools {
+		require.True(t, seen[slot], "needsThePools[%q] (%s) matches no slot compose.go fills any more: delete it", slot, why)
 	}
 }
 
@@ -131,24 +99,6 @@ func isGraphCall(e ast.Expr, name string) bool {
 	}
 	g, ok := sel.X.(*ast.Ident)
 	return ok && g.Name == "g"
-}
-
-// exprString is g.Database() or g.Database().ORM(), as written.
-func exprString(e ast.Expr) string {
-	if isDatabaseORM(e) {
-		return "g.Database().ORM()"
-	}
-	return "g.Database()"
-}
-
-// isDatabaseORM reports whether e is g.Database().ORM().
-func isDatabaseORM(e ast.Expr) bool {
-	call, ok := e.(*ast.CallExpr)
-	if !ok || len(call.Args) != 0 {
-		return false
-	}
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	return ok && sel.Sel.Name == "ORM" && isGraphCall(sel.X, "Database")
 }
 
 // slotOwner names a slot's owner as written: a struct literal's type or a

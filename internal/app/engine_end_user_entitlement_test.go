@@ -29,7 +29,7 @@ func TestProductionEndUsersFailClosedWithoutEngineEntitlement(t *testing.T) {
 	}
 	svc, err := g.newEngineEndUser()
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = g.Database().Close() })
+	t.Cleanup(func() { _ = g.DBPools().Close(context.Background()) })
 	authority := tokenauthority.NewMemory()
 	key, err := tokenauthority.MintMemoryServiceAccountKey(authority, "no-engine", "svc", fat.ScopeRunsStart, fat.ScopeRunsRead)
 	require.NoError(t, err)

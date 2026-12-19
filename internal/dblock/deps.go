@@ -16,7 +16,7 @@ import (
 // on one backend and released (or re-entered by another replica) on another.
 // The caller therefore passes the pool built from DatabaseConfig.DirectURL when
 // the main pool is transaction-pooled, and the main pool otherwise
-// (the app's Sessions node, over db.Repo.SessionPool).
+// (the app's Sessions node, over DBPools.Sessions).
 type Sessions interface {
 	Conn(ctx context.Context) (*sql.Conn, error)
 }
