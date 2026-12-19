@@ -17,9 +17,12 @@
  * busy app's newer one still to be read. "Show older" reads the next page of
  * each feed that has one.
  *
- * The audit log's filters (Activity/activityUrl-model.ts, in the URL) go to
- * every app's read alike, so each feed and each of its pages is filtered by
- * the server, and the merge only orders what they return.
+ * The audit log's search and filters (Activity/activityUrl-model.ts, in the
+ * URL) go to every app's read alike, so each feed and each of its pages is
+ * searched by the server, and the merge only orders what they return. Each
+ * app's pickers are its own ListActivityFacets, merged by value: across
+ * several apps they are not counted, since every app's answer counts the
+ * org-wide events again.
  *
  * The same event in several apps (one person promoting the same version to
  * each, Reliant seeing the same issue in each of a monorepo's apps) is ONE
@@ -27,7 +30,7 @@
  * is display-only: the feeds, their paging and the filters are unchanged.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import { useActivity, useObservabilityOrg } from "@/hooks/observability-queries";
@@ -35,7 +38,19 @@ import type { ActivityEvent } from "@/services/controlPlane/observability/activi
 
 import { ProjectMark } from "../../Layout/ProjectMark";
 import { ActivityRow } from "../Activity/ActivityFeed";
-import { ActivityFilterBar, useActivityFacets, useActivitySearch } from "../Activity/ActivityFilterBar";
+import {
+  ActivityDroppedNote,
+  ActivityFilterBar,
+  ActivityQueryError,
+  activitySearchView,
+  combinedSupport,
+  pickerFacets,
+  useActivitySearch,
+  useFeedFacets,
+  useLoadedFacets,
+  type FeedFacets,
+  type SearchSupport,
+} from "../Activity/ActivityFilterBar";
 import { ACTIVITY_ABOUT, activitySentence } from "../Activity/activityText";
 import { ObsLoadingRows } from "../Observability/ObsStates";
 import { AppTag, BlendHeader, blendTagged, useBlendScope, useFanOut, type BlendedPageProps } from "./blend";
@@ -52,6 +67,8 @@ export interface AppActivity {
   hasMore: boolean;
   fetchingMore: boolean;
   more: () => void;
+  /** The app's pickers (ListActivityFacets), and whether its control plane applies search. */
+  facets: FeedFacets;
 }
 
 /** A merged feed's event, with the app it is from (null: an org-wide event). */
@@ -149,17 +166,21 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
       ),
     [orgId, scope.shown, scope.env],
   );
-  const { search, onSearch, filters, filtered, onFilter } = useActivitySearch();
+  const { search, onSearch, onFilter } = useActivitySearch();
+  // Every feed reads one control plane: what one app's facets say of it is what the page sends to all (activitySearchView).
+  const [support, setSupport] = useState<SearchSupport>("pending");
+  const { applied, dropped, queryError, filters, filtered } = activitySearchView(search, support);
 
   const useAppActivity = (app: SeveralApp): AppActivity => {
-    const feed = useActivity(feedScopes.get(app.app) ?? null, filters);
+    const facets = useFeedFacets(feedScopes.get(app.app) ?? null, search);
+    const feed = useActivity(feedScopes.get(app.app) ?? null, filters, { enabled: !queryError });
     const pages = feed.data?.pages;
     const events = useMemo(() => pages?.flatMap((page) => page.events), [pages]);
     const error = feed.error && !feed.data ? (feed.error as Error).message || "The control plane did not answer." : null;
     const { isLoading: loading, hasNextPage, isFetchingNextPage: fetchingMore, fetchNextPage } = feed;
     return useMemo(
-      () => ({ events, loading, error, hasMore: !!hasNextPage, fetchingMore, more: () => void fetchNextPage() }),
-      [events, loading, error, hasNextPage, fetchingMore, fetchNextPage],
+      () => ({ events, loading, error, hasMore: !!hasNextPage, fetchingMore, more: () => void fetchNextPage(), facets }),
+      [events, loading, error, hasNextPage, fetchingMore, fetchNextPage, facets],
     );
   };
   const fan = useFanOut(scope.shown, useAppActivity, { page: props.page });
@@ -172,10 +193,16 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   const loading = scope.loading || feeds.some(({ feed }) => !feed || feed.loading);
   const now = Date.now();
   const tagged = blendTagged(scope);
-  const facets = useActivityFacets(
+  const loaded = useLoadedFacets(
     useMemo(() => events.map(({ event }) => event), [events]),
     `${orgId}|${scope.shown.map((app) => app.app).join(",")}`,
   );
+  const served = useMemo(() => scope.shown.flatMap((app) => fan.results.get(app.app)?.facets ?? []), [scope.shown, fan.results]);
+  const facets = pickerFacets(served, loaded);
+  const known = combinedSupport(served.map((feed) => feed.support));
+  useEffect(() => {
+    if (known !== support) setSupport(known);
+  }, [known, support]);
 
   return (
     <div className="space-y-4" data-testid="activity-blended">
@@ -189,7 +216,8 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
         }
       />
       {fan.probes}
-      {scope.shown.length > 0 && <ActivityFilterBar search={search} onSearch={onSearch} facets={facets} />}
+      {scope.shown.length > 0 && <ActivityFilterBar search={applied} onSearch={onSearch} facets={facets} support={support} />}
+      {scope.shown.length > 0 && <ActivityDroppedNote dropped={dropped} testId="activity-blend-dropped" />}
       {scope.shown.length > 0 && (
         <section className="min-w-0 border-t border-border" data-testid="activity-blend-stream">
           {failed.length > 0 && (
@@ -197,7 +225,9 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
               The activity of {failed.map(({ app }) => app.name).join(", ")} could not be read, so it is not in this feed.
             </p>
           )}
-          {events.length === 0 && loading ? (
+          {queryError ? (
+            <ActivityQueryError message={queryError} testId="activity-blend-query-error" />
+          ) : events.length === 0 && loading ? (
             <ObsLoadingRows rows={3} testId="activity-blend-loading" />
           ) : events.length === 0 ? (
             <p className="px-4 py-5 text-sm text-ink-muted" data-testid="activity-blend-empty">

@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo } from "react";
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { hashKey, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { useListDashboardDatabases } from "@/hooks/controlplane/app-database-service-hooks_gen";
 import { toDashboardDatabases } from "@/services/controlPlane/observability/appDatabaseApi";
@@ -114,9 +114,9 @@ import { useObservabilityApi, type ObservabilityContextApi } from "@/services/co
 import { useGetObservabilityUsage } from "@/hooks/controlplane/observability-billing-service-hooks_gen";
 import { useObsQuota } from "@/services/controlPlane/observability/ObsQuotaContext";
 import type { ListActivityResponse } from "@/gen/controlplane/services/activity/v1/activity_pb";
-import { activityServiceKeys, useListActivityInfinite } from "@/hooks/controlplane/activity-service-hooks_gen";
+import { activityServiceKeys, useListActivityFacets, useListActivityInfinite } from "@/hooks/controlplane/activity-service-hooks_gen";
 import { deliveryInsightsServiceKeys, useGetDoraMetrics, useListReleases } from "@/hooks/controlplane/delivery-insights-service-hooks_gen";
-import { activityRequest, toActivityList, type ActivityFilters, type ActivityList } from "@/services/controlPlane/observability/activityApi";
+import { activityFacetsRequest, activityRequest, toActivityFacets, toActivityList, type ActivityFilters, type ActivityList } from "@/services/controlPlane/observability/activityApi";
 import type { DeliveryScope, ReleaseHealth } from "@/services/controlPlane/observability/deliveryTypes";
 import { alertingRetry, FilterUnsupportedError, issuesRetry, obsRetry, obsRetryDelay, releaseHealthRetry } from "@/services/controlPlane/observability/errors";
 import type {
@@ -1567,6 +1567,31 @@ export function useActivity(scope: DeliveryScope | null, filters: ActivityFilter
     enabled: !!scope && (options.enabled ?? true),
     staleTime: 30_000,
     retry: obsRetry, retryDelay: obsRetryDelay,
+  });
+}
+
+/** A control plane from before ListActivityFacets (and the search fields beside it): Unimplemented, or the 404 Connect reads as it. */
+export function isActivitySearchUnsupported(error: unknown): boolean {
+  return error instanceof ConnectError && error.code === Code.Unimplemented;
+}
+
+/**
+ * What the audit log's pickers offer for a scope and filters
+ * (ListActivityFacets): each actor, verb, target kind and via among the
+ * events the feed would list, with counts. A control plane without the rpc
+ * answers Unimplemented, never retried: the caller falls back to the values
+ * of the rows it has loaded, and must not claim a search it sent was applied
+ * (isActivitySearchUnsupported). The previous answer stays shown while a new
+ * filter's is read, so the pickers do not empty on every change.
+ */
+export function useActivityFacets(scope: DeliveryScope | null, filters: ActivityFilters = {}, options: { enabled?: boolean } = {}) {
+  return useListActivityFacets(activityFacetsRequest({ ...(scope ?? NO_DELIVERY_SCOPE), ...filters }), {
+    select: toActivityFacets,
+    enabled: !!scope && (options.enabled ?? true),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    retry: (failureCount: number, error: unknown) => !isActivitySearchUnsupported(error) && obsRetry(failureCount, error),
+    retryDelay: obsRetryDelay,
   });
 }
 

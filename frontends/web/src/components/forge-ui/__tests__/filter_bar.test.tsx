@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { FilterBar, FilterChip, FilterMenu, FilterSearch } from "../filter_bar";
+import { FilterBar, FilterChip, FilterMenu, FilterMultiMenu, FilterSearch } from "../filter_bar";
 
 describe("FilterBar", () => {
   it("draws a set chip filled and an unset one plain, each with its count", () => {
@@ -59,5 +59,32 @@ describe("FilterBar", () => {
     expect(screen.getByTestId("kind")).toHaveTextContent("Kind: StatefulSet");
     await userEvent.click(screen.getByRole("button", { name: "Clear kind filter" }));
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("picks any of several values in a menu that stays open, names the first and how many more, and clears them all", async () => {
+    const onChange = vi.fn();
+    const options = [
+      { value: "promote", label: "Promoted", count: 6 },
+      { value: "rollback", label: "Rolled back", count: 2 },
+    ];
+    const { rerender } = render(<FilterMultiMenu label="Action" values={[]} options={options} onChange={onChange} note="Showing the top 100" testId="verb" />);
+    expect(screen.getByTestId("verb")).toHaveTextContent(/^Action$/);
+    await userEvent.click(screen.getByTestId("verb"));
+    expect(screen.getByRole("menu", { name: "Action" })).toHaveTextContent("Showing the top 100");
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Promoted" }));
+    expect(onChange).toHaveBeenLastCalledWith(["promote"]);
+
+    rerender(<FilterMultiMenu label="Action" values={["promote"]} options={options} onChange={onChange} testId="verb" />);
+    // Still open: a second value is one more click.
+    expect(screen.getByRole("menuitemcheckbox", { name: "Promoted" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Rolled back" }));
+    expect(onChange).toHaveBeenLastCalledWith(["promote", "rollback"]);
+
+    rerender(<FilterMultiMenu label="Action" values={["promote", "rollback"]} options={options} onChange={onChange} testId="verb" />);
+    expect(screen.getByTestId("verb")).toHaveTextContent("Action: Promoted+1");
+    await userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Promoted" }));
+    expect(onChange).toHaveBeenLastCalledWith(["rollback"]);
+    await userEvent.click(screen.getByRole("button", { name: "Clear action filter" }));
+    expect(onChange).toHaveBeenLastCalledWith([]);
   });
 });

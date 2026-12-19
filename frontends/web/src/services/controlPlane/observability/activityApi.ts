@@ -18,8 +18,11 @@ import {
   ActivityActorKind,
   ActivityService,
   type ActivityEvent as WireEvent,
+  type ListActivityFacetsRequestSchema,
+  type ListActivityFacetsResponse,
   type ListActivityRequestSchema,
   type ListActivityResponse,
+  type ListMembershipActivityRequestSchema,
 } from "@/gen/controlplane/services/activity/v1/activity_pb";
 
 import { getControlPlaneClient } from "../client";
@@ -58,20 +61,33 @@ export type ActivityWindow = RelativeTimeWindow | { startMs?: number; endMs?: nu
 
 /**
  * ListActivity's filters, AND-combined, each an exact match (the server's
- * rule); unset does not filter. `targetId` is one object of `targetKind` (an
- * object's History, or a target clicked in the feed).
+ * rule) but `query`; unset does not filter. `targetId` is one object of
+ * `targetKind` (an object's History, or a target clicked in the feed).
  */
 export interface ActivityFilters {
+  /**
+   * Free text: a case-insensitive literal substring of the actor, verb,
+   * target, via, procedure or detail (ListActivityRequest.query). At most
+   * ACTIVITY_QUERY_MAX characters.
+   */
+  query?: string;
   actorId?: string;
   actorKind?: Exclude<ActivityActorKindName, "unknown">;
   verb?: string;
+  /** Any of these verbs (AND-combined with `verb`). */
+  verbs?: readonly string[];
   targetKind?: string;
+  /** Any of these target kinds (AND-combined with `targetKind`). */
+  targetKinds?: readonly string[];
   targetId?: string;
   /** A channel: "console", "cli", "ci", "api", "reliant". */
   via?: string;
   /** Unset: all time. */
   window?: ActivityWindow;
 }
+
+/** ListActivityRequest.query's max_len: the server refuses a longer one. */
+export const ACTIVITY_QUERY_MAX = 200;
 
 export interface ListActivityRequest extends DeliveryScope, ActivityFilters {
   pageSize?: number;
@@ -121,6 +137,18 @@ export function mapActivityEvent(e: WireEvent): ActivityEvent {
  * the same filters, so paging never widens the view.
  */
 export function activityRequest(req: ListActivityRequest): MessageInitShape<typeof ListActivityRequestSchema> {
+  return { ...activityFilterFields(req), pageSize: req.pageSize ?? 0, pageToken: req.pageToken ?? "" };
+}
+
+/**
+ * The scope and filter fields ListActivity and ListActivityFacets share
+ * (one set of field numbers). `query`, `verbs` and `target_kinds` are newer
+ * than the rest: a control plane without them ignores them, so a caller
+ * that needs them applied checks the server has them (ListActivityFacets
+ * answers) before saying the results are narrowed.
+ */
+function activityFilterFields(req: DeliveryScope & ActivityFilters) {
+  const query = req.query?.trim();
   return {
     scope: { orgId: req.orgId, projectId: req.projectId || undefined, envIds: req.envIds, timeRange: req.window ? wireActivityRange(req.window) : undefined },
     actorId: req.actorId || undefined,
@@ -129,8 +157,72 @@ export function activityRequest(req: ListActivityRequest): MessageInitShape<type
     targetId: req.targetId || undefined,
     verb: req.verb || undefined,
     via: req.via || undefined,
+    query: query || undefined,
+    verbs: [...(req.verbs ?? [])],
+    targetKinds: [...(req.targetKinds ?? [])],
+  };
+}
+
+/** ListActivityFacets over the same scope and filters as a feed's ListActivity (no paging). */
+export function activityFacetsRequest(req: DeliveryScope & ActivityFilters): MessageInitShape<typeof ListActivityFacetsRequestSchema> {
+  return activityFilterFields(req);
+}
+
+/** One value of a facet and how many of the selected events carry it. */
+export interface ActivityValueCount {
+  value: string;
+  count: number;
+}
+
+/**
+ * What a search can pick from (ListActivityFacets): the distinct actors,
+ * verbs, target kinds and vias among the selected events, most frequent
+ * first, each list at most 100 long; `truncated`: one of them was cut.
+ */
+export interface ActivityFacetCounts {
+  actors: { id: string; name: string; kind: ActivityActorKindName; count: number }[];
+  verbs: ActivityValueCount[];
+  targetKinds: ActivityValueCount[];
+  vias: ActivityValueCount[];
+  truncated: boolean;
+}
+
+/** The most entries a ListActivityFacets list holds. */
+export const ACTIVITY_FACET_CAP = 100;
+
+const count = (n: bigint) => Number(n);
+
+export function toActivityFacets(res: ListActivityFacetsResponse): ActivityFacetCounts {
+  const values = (list: ListActivityFacetsResponse["verbs"]) => list.map((v) => ({ value: v.value, count: count(v.count) }));
+  return {
+    actors: res.actors
+      .filter((a) => a.actor?.id)
+      .map((a) => ({
+        id: a.actor!.id,
+        name: a.actor!.name || a.actor!.id,
+        kind: KIND_OF[a.actor!.kind] ?? "unknown",
+        count: count(a.count),
+      })),
+    verbs: values(res.verbs),
+    targetKinds: values(res.targetKinds),
+    vias: values(res.vias),
+    truncated: res.truncated,
+  };
+}
+
+/** ListMembershipActivity's request: the org's membership trail, optionally searched and windowed. */
+export function membershipActivityRequest(req: {
+  orgId: string;
+  query?: string;
+  window?: ActivityWindow;
+  pageSize?: number;
+}): MessageInitShape<typeof ListMembershipActivityRequestSchema> {
+  const query = req.query?.trim();
+  return {
+    orgId: req.orgId,
     pageSize: req.pageSize ?? 0,
-    pageToken: req.pageToken ?? "",
+    query: query || undefined,
+    timeRange: req.window ? wireActivityRange(req.window) : undefined,
   };
 }
 

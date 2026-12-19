@@ -6,7 +6,7 @@
  * (handlers/console.ts). Every actor is the cast, CI or the platform itself.
  */
 
-import type { ActivityEvent, ActivityFilters } from "@/services/controlPlane/observability/activityApi";
+import { ACTIVITY_FACET_CAP, type ActivityEvent, type ActivityFacetCounts, type ActivityFilters, type ActivityValueCount } from "@/services/controlPlane/observability/activityApi";
 
 import { DEMO_PROJECT } from "../handlers/scope";
 import { DAY, DEMO_CI_ACTOR, DEMO_INCIDENT, demoPerson, HOUR, MINUTE, RUNNING } from "../shopStory";
@@ -59,16 +59,34 @@ export function shopActivity(now: number, app: string = DEMO_PROJECT): ActivityE
 }
 
 /**
+ * Whether an event holds a search's free text, as control-plane matches it
+ * (forge pkg/activity): a case-insensitive literal substring (% and _ are
+ * themselves) of the actor's id and name, the verb, the target's kind, id and
+ * label, the via, the procedure (the model has none) and detail's values.
+ * Surrounding space is ignored; blank matches everything.
+ */
+export function activityHasText(e: ActivityEvent, query: string | undefined): boolean {
+  const q = query?.trim().toLowerCase();
+  if (!q) return true;
+  const fields = [e.actor.id, e.actor.name, e.verb, e.target.kind, e.target.id, e.target.label, e.via, ...Object.values(e.detail)];
+  return fields.some((field) => field.toLowerCase().includes(q));
+}
+
+/**
  * Whether an event is one ListActivity's filters keep, as control-plane
- * matches them: each exact, AND-combined, the window half-open [start, end)
- * with a relative one resolved against the pack's `now`.
+ * matches them: each exact but the free text, a list matching any of its
+ * values, AND-combined, the window half-open [start, end) with a relative
+ * one resolved against the pack's `now`.
  */
 export function activityMatches(e: ActivityEvent, req: ActivityFilters & { envIds?: readonly string[] }, now: number): boolean {
   if (req.envIds?.length && !(e.env && req.envIds.includes(e.env.id))) return false;
+  if (!activityHasText(e, req.query)) return false;
   if (req.actorId && e.actor.id !== req.actorId) return false;
   if (req.actorKind && e.actor.kind !== req.actorKind) return false;
   if (req.verb && e.verb !== req.verb) return false;
+  if (req.verbs?.length && !req.verbs.includes(e.verb)) return false;
   if (req.targetKind && e.target.kind !== req.targetKind) return false;
+  if (req.targetKinds?.length && !req.targetKinds.includes(e.target.kind)) return false;
   if (req.targetId && e.target.id !== req.targetId) return false;
   if (req.via && e.via !== req.via) return false;
   const w = req.window;
@@ -78,4 +96,36 @@ export function activityMatches(e: ActivityEvent, req: ActivityFilters & { envId
     if (end !== undefined && e.atMs >= end) return false;
   }
   return true;
+}
+
+/**
+ * ListActivityFacets over the events a request selects, as control-plane
+ * counts them: each value with its events, most first, ties by value, each
+ * list cut at ACTIVITY_FACET_CAP; an event with no via is not counted there.
+ */
+export function activityFacetCounts(events: readonly ActivityEvent[]): ActivityFacetCounts {
+  const tally = (values: readonly string[]): ActivityValueCount[] => {
+    const counts = new Map<string, number>();
+    for (const v of values) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+    return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+  };
+  const actors = new Map<string, ActivityFacetCounts["actors"][number]>();
+  for (const e of events) {
+    const seen = actors.get(e.actor.id);
+    actors.set(e.actor.id, { id: e.actor.id, name: e.actor.name, kind: e.actor.kind, count: (seen?.count ?? 0) + 1 });
+  }
+  const all = {
+    actors: [...actors.values()].sort((a, b) => b.count - a.count || a.id.localeCompare(b.id)),
+    verbs: tally(events.map((e) => e.verb)),
+    targetKinds: tally(events.map((e) => e.target.kind)),
+    vias: tally(events.map((e) => e.via)),
+  };
+  const truncated = Object.values(all).some((list) => list.length > ACTIVITY_FACET_CAP);
+  return {
+    actors: all.actors.slice(0, ACTIVITY_FACET_CAP),
+    verbs: all.verbs.slice(0, ACTIVITY_FACET_CAP),
+    targetKinds: all.targetKinds.slice(0, ACTIVITY_FACET_CAP),
+    vias: all.vias.slice(0, ACTIVITY_FACET_CAP),
+    truncated,
+  };
 }

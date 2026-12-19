@@ -9,13 +9,14 @@ import {
   useListInvitations,
   useListMembersInfinite,
 } from "@/hooks/controlplane/organization-service-hooks_gen";
+import { isActivitySearchUnsupported, useActivityFacets } from "@/hooks/observability-queries";
 import { keyNamesOrg } from "@/lib/orgScope";
 import {
   ORG_MEMBER_READS,
   toInvitations,
   toMemberPage,
 } from "@/services/controlPlane/members";
-import { toActivityList } from "@/services/controlPlane/observability/activityApi";
+import { membershipActivityRequest, toActivityList, type ActivityWindow } from "@/services/controlPlane/observability/activityApi";
 
 const memberPages = (data: InfiniteData<ListMembersResponse, string>) => ({
   ...data,
@@ -39,12 +40,30 @@ const activityPages = (data: InfiniteData<ListActivityResponse, string>) => ({
   pages: data.pages.map(toActivityList),
 });
 
-/** The membership audit trail, newest first. Admin/owner. */
-export function useMembershipActivity(orgId: string) {
-  return useListMembershipActivityInfinite({ orgId, pageSize: 50 }, {
-    enabled: !!orgId,
+/**
+ * The membership audit trail, newest first, optionally searched (free text,
+ * as the audit log's) and windowed. Admin/owner. A control plane from before
+ * search ignores both: the caller says so (useMembershipSearchSupport).
+ */
+export function useMembershipActivity(orgId: string, search: { query?: string; window?: ActivityWindow; enabled?: boolean } = {}) {
+  return useListMembershipActivityInfinite(membershipActivityRequest({ orgId, pageSize: 50, query: search.query, window: search.window }), {
+    enabled: !!orgId && (search.enabled ?? true),
     select: activityPages,
   });
+}
+
+/** A minute of the org's activity: the smallest read that says whether the control plane has search. */
+const SUPPORT_PROBE = { lastMs: 60_000 };
+
+/**
+ * Whether the control plane applies a membership search: false only when it
+ * is from before search (ListActivityFacets, which shipped with the search
+ * fields, is Unimplemented). Any other answer, or none yet, is taken as yes:
+ * the server knows the fields, or will say what is wrong with the search.
+ */
+export function useMembershipSearchSupport(orgId: string): boolean {
+  const probe = useActivityFacets(orgId ? { orgId, envIds: [] } : null, { window: SUPPORT_PROBE });
+  return !isActivitySearchUnsupported(probe.error);
 }
 
 /** Re-read everything the members page shows for `orgId` after a change. */

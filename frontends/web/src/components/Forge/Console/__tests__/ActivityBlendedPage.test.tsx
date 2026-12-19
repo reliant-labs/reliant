@@ -9,14 +9,22 @@
  * app's feed has been read back past it.
  */
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
 
 import { ProjectMarkScope } from "../../../Layout/ProjectMark";
 
-const state = vi.hoisted(() => ({ search: {} as Record<string, unknown>, scopes: [] as unknown[], filters: [] as unknown[], navigate: [] as { search: (prev: Record<string, unknown>) => Record<string, unknown> }[] }));
+const state = vi.hoisted(() => ({
+  search: {} as Record<string, unknown>,
+  scopes: [] as unknown[],
+  filters: [] as unknown[],
+  facetFilters: [] as unknown[],
+  navigate: [] as { search: (prev: Record<string, unknown>) => Record<string, unknown> }[],
+  /** What ListActivityFacets answers: nothing yet (the loaded rows fill the pickers), counts, or an older control plane's Unimplemented. */
+  facets: { data: undefined, error: null } as { data: unknown; error: unknown },
+}));
 
 vi.mock("@tanstack/react-router", async (orig) => ({
   ...(await orig<typeof import("@tanstack/react-router")>()),
@@ -61,6 +69,11 @@ const NO_EVENTS = { pages: [{ events: [] as ActivityEvent[] }] };
 
 vi.mock("@/hooks/observability-queries", () => ({
   useObservabilityOrg: () => ({ orgId: "org-1", isLoading: false }),
+  isActivitySearchUnsupported: (error: unknown) => error === UNIMPLEMENTED,
+  useActivityFacets: (scope: unknown, filters: unknown) => {
+    if (scope) state.facetFilters.push(filters);
+    return state.facets;
+  },
   useActivity: (scope: { projectId: string } | null, filters: { verb?: string } = {}) => {
     state.scopes.push(scope);
     state.filters.push(filters);
@@ -69,6 +82,8 @@ vi.mock("@/hooks/observability-queries", () => ({
     return { data: feed && filters.verb === "rotate" ? NO_EVENTS : feed, isLoading: false, error: null, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: NEXT };
   },
 }));
+
+const UNIMPLEMENTED = new Error("unimplemented");
 
 const { ActivityBlendedPage, FOLD_WINDOW_MS, foldEvents, mergeFeeds } = await import("../ActivityBlendedPage");
 
@@ -82,7 +97,9 @@ beforeEach(() => {
   state.search = {};
   state.scopes = [];
   state.filters = [];
+  state.facetFilters = [];
   state.navigate = [];
+  state.facets = { data: undefined, error: null };
 });
 afterEach(cleanup);
 
@@ -133,9 +150,50 @@ describe("ActivityBlendedPage's filters", () => {
     const sent = state.filters.filter((_, i) => state.scopes[i]) as Record<string, unknown>[];
     expect(sent.length).toBeGreaterThan(0);
     // The console's `range` (telemetry's window) is not the audit log's time filter.
-    for (const filters of sent) expect(filters).toEqual({ verb: "promote", via: "cli", window: { lastMs: 7 * 86_400_000 } });
+    for (const filters of sent) expect(filters).toEqual({ verb: "promote", verbs: ["promote"], via: "cli", window: { lastMs: 7 * 86_400_000 } });
     expect(screen.getByTestId("activity-filters-verb")).toHaveTextContent("Action: Promoted");
     expect(screen.getByTestId("activity-filters-clear")).toHaveTextContent("· 3");
+  });
+
+  it("sends the search and several actions with every app's read, and counts each picker without its own filter", async () => {
+    state.search = { q: "refund", verb: ["promote", "rollback"] };
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-feed");
+    const sent = state.filters.filter((_, i) => state.scopes[i]) as Record<string, unknown>[];
+    for (const filters of sent) expect(filters).toEqual({ query: "refund", verbs: ["promote", "rollback"] });
+    // The Action picker's counts are over the search without the actions; the others' keep them.
+    expect(state.facetFilters).toContainEqual({ query: "refund" });
+    expect(state.facetFilters).toContainEqual({ query: "refund", verbs: ["promote", "rollback"] });
+    expect(screen.getByTestId("activity-filters-verb")).toHaveTextContent("Action: Promoted+1");
+    expect(screen.getByTestId("activity-filters-q")).toHaveValue("refund");
+  });
+
+  it("merges every app's facets by value, uncounted (each app's counts the org-wide events again)", async () => {
+    state.facets = {
+      data: { actors: [{ id: "u9", name: "Grace", kind: "user", count: 4 }], verbs: [{ value: "rotate", count: 3 }], targetKinds: [], vias: [{ value: "api", count: 2 }], truncated: false },
+      error: null,
+    };
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-feed");
+    fireEvent.click(screen.getByTestId("activity-filters-verb"));
+    const menu = await screen.findByRole("menu", { name: "Action" });
+    expect(within(menu).getAllByRole("menuitemcheckbox").map((item) => item.textContent)).toEqual(["Rotated"]);
+  });
+
+  it("on a control plane from before search: no search box, one action at a time, and says what it did not apply", async () => {
+    state.facets = { data: undefined, error: UNIMPLEMENTED };
+    state.search = { q: "refund", verb: ["promote", "rollback"], via: "cli" };
+    render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
+    await screen.findByTestId("activity-blend-dropped");
+    expect(screen.getByTestId("activity-blend-dropped")).toHaveTextContent("can't filter by search or several actions");
+    expect(screen.queryByTestId("activity-filters-q")).toBeNull();
+    // The last reads send only what that control plane applies, so nothing unsearched is shown as matching.
+    const sent = state.filters.filter((_, i) => state.scopes[i]) as Record<string, unknown>[];
+    expect(sent.at(-1)).toEqual({ via: "cli" });
+    // The pickers are the loaded rows'.
+    fireEvent.click(screen.getByTestId("activity-filters-verb"));
+    const menu = await screen.findByRole("menu", { name: "Action" });
+    expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Any action", "Create token", "Promoted"]);
   });
 
   it("says nothing matches, not that nothing happened, when filtered to nothing", async () => {
@@ -292,7 +350,8 @@ describe("a folded row", () => {
 });
 
 describe("mergeFeeds", () => {
-  const feed = (events: ActivityEvent[], hasMore: boolean) => ({ events, loading: false, error: null, hasMore, fetchingMore: false, more: () => undefined });
+  const facets = { answers: { actor: undefined, verb: undefined, kind: undefined, via: undefined }, support: "pending" as const };
+  const feed = (events: ActivityEvent[], hasMore: boolean) => ({ events, loading: false, error: null, hasMore, fetchingMore: false, more: () => undefined, facets });
 
   it("holds an event older than a feed that has more back until that feed reaches it", () => {
     const apps = APPS.slice(0, 2);
