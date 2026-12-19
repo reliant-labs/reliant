@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package project
 
 import (
@@ -74,7 +74,7 @@ type RepoLister interface {
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
 }
 
-// Repository is the slice of *db.Repo the project handlers use.
+// Repository is the slice of rowreads.Repo the project handlers use.
 type Repository interface {
 	// AssignUnassignedOrg stamps the caller's projects and chats that have
 	// no org with their default org (the lazy backfill, orgs.ListScope).

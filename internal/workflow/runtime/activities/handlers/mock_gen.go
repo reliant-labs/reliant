@@ -8790,6 +8790,53 @@ func (m *MockRunSourceStore) MarkWorkflowShadowedChildrenCalls() []MockRunSource
 // Compile-time check.
 var _ RunSourceStore = (*MockRunSourceStore)(nil)
 
+// forge:section MockChatRowReader
+// forge:hash=34f606ce88cda4278f312cb343e022ddefd2c9db1b91f836520c66d81dcea4ac
+
+// MockChatRowReader is a test mock for the ChatRowReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockChatRowReader.<Method>Func not set" error.
+type MockChatRowReader struct {
+	contractkit.Recorder
+	GetChatRowFunc func(context.Context, string) (*core.ChatRow, error)
+}
+
+// GetChatRow records the call and delegates to GetChatRowFunc when set.
+func (m *MockChatRowReader) GetChatRow(ctx context.Context, id string) (*core.ChatRow, error) {
+	m.Recorder.Record("GetChatRow", ctx, id)
+	if m.GetChatRowFunc != nil {
+		return m.GetChatRowFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockChatRowReader", "GetChatRow")
+}
+
+// MockChatRowReaderGetChatRowCall is one recorded call of MockChatRowReader.GetChatRow, one
+// field per parameter.
+type MockChatRowReaderGetChatRowCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatRowCalls returns every recorded GetChatRow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChatRow").
+func (m *MockChatRowReader) GetChatRowCalls() []MockChatRowReaderGetChatRowCall {
+	var out []MockChatRowReaderGetChatRowCall
+	for _, c := range m.Recorder.Calls("GetChatRow") {
+		var r MockChatRowReaderGetChatRowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ChatRowReader = (*MockChatRowReader)(nil)
+
 // forge:section MockLoadWorkflowStore
 // forge:hash=d692d3bec75bc7b4bc1d266f982c567e54c72e9b23afb6e4205c4472261e1d66
 

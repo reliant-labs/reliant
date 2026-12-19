@@ -549,6 +549,7 @@ nodes:
       repos: "{{ dyn([nodes.where.repo]) }}"
       repo: "{{ nodes.where.repo }}"
       issue_number: "{{ nodes.gh.number }}"
+      approved_investigation: "{{ nodes.report.body }}{{ nodes.links_section.text }}"
       via: "approved in autopilot-investigate-issue run {{ nodes.check.run8 }}"
       model: "{{ inputs.model }}"
       max_turns: "{{ inputs.fix_max_turns }}"

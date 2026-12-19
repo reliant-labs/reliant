@@ -110,7 +110,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 
 	recorder := accountlimits.NewRecorder(db.TestAccounts(t, repo), nil)
 	t.Cleanup(recorder.Close)
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), recorder)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), repo, recorder)
 	require.NotNil(t, routing.DriverFor)
 
 	// A chat of the org with the member's first message: its first turn.

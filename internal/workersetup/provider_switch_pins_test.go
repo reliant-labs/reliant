@@ -47,7 +47,7 @@ func TestProviderSwitchClearsOnlyIncompatibleThreadAccountPins(t *testing.T) {
 	old, chosen := add("claude"), add("codex")
 	until := time.Now().Add(time.Hour)
 	require.NoError(t, db.TestAccounts(t, repo).BenchAccount(ctx, core.UserAccountOwner(user), old.ID, until, "five_hour", false))
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), nil)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), repo, nil)
 	require.NotNil(t, routing.ClearOtherAssignments)
 	require.NoError(t, routing.ClearOtherAssignments(ctx, "someone-else", thread, "codex"))
 	pins, err := db.TestAccounts(t, repo).ListThreadAssignments(ctx, thread)

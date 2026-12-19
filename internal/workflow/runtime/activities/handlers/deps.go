@@ -480,6 +480,13 @@ type RunSourceStore interface {
 	MarkWorkflowShadowedChildren(ctx context.Context, id string) error
 }
 
+// ChatRowReader reads a chat's own row (core.ChatRow), which carries what the
+// chats_with_activity view does not, such as its Engine app.
+// store.ChatExtStore satisfies it.
+type ChatRowReader interface {
+	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).

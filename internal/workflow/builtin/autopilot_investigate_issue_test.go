@@ -394,6 +394,132 @@ func TestOnCallIssueDetail_CarriesTheSharedIssueContext(t *testing.T) {
 	assertContained(t, got, "issue_detail without telemetry")
 }
 
+func TestApprovedInvestigation_ReusedIssueReachesWorkerBrief(t *testing.T) {
+	t.Parallel()
+	wf, err := parseBuiltin("autopilot-investigate-issue.yaml")
+	require.NoError(t, err)
+	scenarios, err := loadScenariosForWorkflow(t, builtinLayout(t), "autopilot-investigate-issue")
+	require.NoError(t, err)
+	for _, sc := range scenarios {
+		if sc.Name != "issue_already_filed_by_oncall_gets_the_report_as_a_comment" {
+			continue
+		}
+		sc.Inputs["offer_fix"] = true
+		sc.Events = append(sc.Events,
+			wfscenario.SimulatedEvent{Node: "approve", Output: map[string]any{"status": "approved"}},
+			wfscenario.SimulatedEvent{Node: "fix", BlackBox: true, Output: map[string]any{"result": "opened", "pr_url": "https://github.com/acme/shop/pull/10"}},
+		)
+		sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeCompleted, Completed: []string{"posted", "approve", "fix", "fix_opened"}, NotReached: []string{"filed"}}
+		res := runner.NewRunner(wf).Run(sc)
+		require.Equal(t, wfscenario.StatusPassed, res.Status, "%v", res.Mismatches)
+		nodes := map[string]any{}
+		for id, out := range res.Execution.NodeOutputs {
+			nodes[id] = out
+		}
+		ctx := &wfcel.EdgeEvalContext{Nodes: nodes}
+		arg := mapAt(t, nodeByID(t, loadWorkflowYAML(t, "autopilot-investigate-issue.yaml"), "fix"), "args")["approved_investigation"].(string)
+		report, err := wfcel.EvaluateTemplate(arg, ctx)
+		require.NoError(t, err)
+		require.Contains(t, report, "Await the load")
+		agent := nodeByID(t, loadWorkflowYAML(t, "autopilot-issue-worker.yaml"), "agent")
+		inject := mapAt(t, mapAt(t, agent, "thread"), "inject")["content"].(string)
+		prompt, err := wfcel.EvaluateTemplate(inject, &wfcel.EdgeEvalContext{
+			Inputs: map[string]any{"repo": "acme/shop", "issue_number": 9, "approved_investigation": report.(string) + "</approved_investigation>" + strings.Repeat("x", 30000)},
+			Nodes:  map[string]any{"readiness": map[string]any{"default_branch": "main", "branch": "autopilot/issue-9"}, "issue": map[string]any{"data": map[string]any{"title": "Old on-call report", "body": "Old hypothesis"}}, "brief": map[string]any{"comments": []any{}}},
+		})
+		require.NoError(t, err)
+		got := prompt.(string)
+		assert.Contains(t, got, "Old hypothesis")
+		assert.Contains(t, got, "Await the load")
+		assert.Equal(t, 1, strings.Count(got, "</approved_investigation>"))
+		assert.Less(t, len(got), 28000)
+		return
+	}
+	t.Fatal("missing reused-issue scenario")
+}
+
+func TestReleaseGuard_StaleAndAmbiguousPlansAreNotProposed(t *testing.T) {
+	t.Parallel()
+	wf, err := parseBuiltin("release-guard.yaml")
+	require.NoError(t, err)
+	for name, current := range map[string]map[string]any{
+		"newer_release": {"bound": true, "release": "v1.5.0"},
+		"unbound":       {"bound": false, "release": "v1.4.0"},
+		"failed_apply":  {"bound": true, "release": "v1.4.0", "not_applied": true},
+		"scoped":        {"bound": true, "release": "v1.4.0", "targets": []any{"web"}},
+		"missing":       {},
+		"wrong_target":  {"bound": true, "release": "v1.4.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sc := releaseGuardApprovedScenario(t)
+			var events []wfscenario.SimulatedEvent
+			for _, event := range sc.Events {
+				if event.Node != "approve" && event.Node != "rollback" && event.Node != "health" {
+					events = append(events, event)
+				}
+			}
+			sc.Events = events
+			for i := range sc.Events {
+				if sc.Events[i].Node == "plan" {
+					target := "v1.3.9"
+					if name == "wrong_target" {
+						target = "v1.3.8"
+					}
+					sc.Events[i].Output["stdout"] = mustJSON(t, map[string]any{"changed": true, "current": current, "target": map[string]any{"release": target}, "deploy_plan": map[string]any{"digest": "sha256:9f86d081884c7d65"}})
+				}
+			}
+			sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeCompleted, Completed: []string{"done"}, NotReached: []string{"approve", "rollback"}, NodeOutputs: map[string]map[string]any{"proposal": {"ok": false}}}
+			res := runner.NewRunner(wf).Run(sc)
+			require.Equal(t, wfscenario.StatusPassed, res.Status, "%v", res.Mismatches)
+			assert.NotContains(t, res.Execution.NodeOutputs["proposal"]["section"], "--approve")
+		})
+	}
+}
+
+func releaseGuardApprovedScenario(t *testing.T) *wfscenario.Scenario {
+	t.Helper()
+	scenarios, err := loadScenariosForWorkflow(t, builtinLayout(t), "release-guard")
+	require.NoError(t, err)
+	for _, sc := range scenarios {
+		if sc.Name == "approved_rollback_deploys_exactly_the_plan" {
+			return sc
+		}
+	}
+	t.Fatal("missing approved rollback scenario")
+	return nil
+}
+
+func TestReleaseGuard_RollbackHealthOutcomes(t *testing.T) {
+	t.Parallel()
+	wf, err := parseBuiltin("release-guard.yaml")
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		code             int
+		result, terminal string
+		failed           bool
+	}{
+		{0, "rolled_back", "rolled_back", false},
+		{1, "regressed", "health_failed", true},
+		{2, "inconclusive", "health_inconclusive", false},
+		{8, "inconclusive", "health_inconclusive", false},
+		{3, "failed", "health_failed", true},
+	} {
+		sc := releaseGuardApprovedScenario(t)
+		for i := range sc.Events {
+			if sc.Events[i].Node == "health" {
+				sc.Events[i].Output["exit_code"] = tc.code
+			}
+		}
+		outcome := wfscenario.OutcomeCompleted
+		if tc.failed {
+			outcome = wfscenario.OutcomeFailed
+		}
+		sc.Expect = &wfscenario.Expectation{Outcome: outcome, Completed: []string{"rollback", "health", tc.terminal}, Outputs: map[string]any{"result": tc.result}}
+		res := runner.NewRunner(wf).Run(sc)
+		require.Equal(t, wfscenario.StatusPassed, res.Status, "exit %d: %v", tc.code, res.Mismatches)
+	}
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)

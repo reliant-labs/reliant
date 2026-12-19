@@ -22,7 +22,7 @@ events:
   - node: approve
     output: {"status": "timeout", "approval_id": "a1", "action_taken": ""}
   - node: plan
-    output: {"exit_code": 0, "stdout": "{\"env\": \"prod\", \"kind\": \"promote\", \"dry_run\": true, \"applied\": false, \"changed\": true, \"direction\": \"behind\", \"direction_detail\": \"v1.3.9 is 1 release behind v1.4.0: this moves prod BACKWARDS.\", \"deploy_plan\": {\"digest\": \"sha256:9f86d081884c7d65\"}}"}
+    output: {"exit_code": 0, "stdout": "{\"env\": \"prod\", \"kind\": \"promote\", \"dry_run\": true, \"applied\": false, \"changed\": true, \"current\": {\"bound\": true, \"release\": \"v1.4.0\"}, \"target\": {\"release\": \"v1.3.9\"}, \"direction\": \"behind\", \"direction_detail\": \"v1.3.9 is 1 release behind v1.4.0: this moves prod BACKWARDS.\", \"deploy_plan\": {\"digest\": \"sha256:9f86d081884c7d65\"}}"}
 expect:
   outcome: completed
   completed: [check, gather, agent, report, plan, proposal, report_message, approve, not_rolled_back]

@@ -114,12 +114,14 @@ concurrency:
   max_running_per_key: 1
 
 outputs:
-  # reported: investigated, no rollback. rolled_back: a person approved and the previous release is deployed.
-  # proposed: a rollback was proposed and not deployed. failed: see the run.
+  # rolled_back: deployed and health verified. inconclusive: deployed, health not proven good.
+  # regressed: rollback failed health. reported/proposed: no deploy. failed: see the run.
   result: >-
-    {{ nodes.?rollback.?exit_code.orValue(-1) == 0 ? 'rolled_back'
+    {{ nodes.?health.?exit_code.orValue(-1) == 0 ? 'rolled_back'
+       : (nodes.?health.?exit_code.orValue(-1) == 1 ? 'regressed'
+       : (nodes.?health.?exit_code.orValue(-1) in [2, 8] ? 'inconclusive'
        : (has(nodes.rollback) ? 'failed'
-       : (nodes.?proposal.?ok.orValue(false) == true ? 'proposed' : (has(nodes.report_message) ? 'reported' : 'failed'))) }}
+       : (nodes.?proposal.?ok.orValue(false) == true ? 'proposed' : (has(nodes.report_message) ? 'reported' : 'failed'))))) }}
   recommendation: "{{ nodes.?report.?recommendation.orValue('') }}"
   previous_release: "{{ nodes.?gather.?previous_release.orValue('') }}"
 
@@ -293,6 +295,19 @@ nodes:
         cd '{{ nodes.gather.dir }}' || exit 3
         reliant forge env deploy '{{ inputs.env }}' '{{ nodes.gather.previous_release }}' --plan --json
 
+  - id: plan_identity
+    type: compute
+    outputs:
+      valid: >-
+        {{ cel.bind(out, string(nodes.?plan.?stdout.orValue('')),
+           cel.bind(d, size(out) > 0 && size(out) < 4000000 ? json.decode(out).orValue({}) : {},
+           type(d) == map && d.?current.?bound.orValue(false) == true
+           && d.?current.?release.orValue('') == inputs.release
+           && d.?current.?not_applied.orValue(false) == false
+           && size(d.?current.?targets.orValue([])) == 0
+           && d.?target.?release.orValue('') == nodes.gather.previous_release
+           && nodes.gather.previous_release != '' && nodes.gather.previous_release != inputs.release)) }}
+
   - id: proposal
     type: compute
     outputs:
@@ -309,7 +324,7 @@ nodes:
            cel.bind(d, size(out) > 0 && size(out) < 4000000 ? json.decode(out).orValue({}) : {},
            cel.bind(g, type(d) == map ? string(d.?deploy_plan.?digest.orValue('')) : '',
            nodes.?plan.?exit_code.orValue(-1) == 0 && g.matches('^[A-Za-z0-9][A-Za-z0-9:._-]{7,159}$')
-           && type(d) == map && d.?changed.orValue(false) == true))) }}
+           && type(d) == map && d.?changed.orValue(false) == true && nodes.plan_identity.valid))) }}
       direction: >-
         {{ cel.bind(out, string(nodes.?plan.?stdout.orValue('')),
            cel.bind(d, size(out) > 0 && size(out) < 4000000 ? json.decode(out).orValue({}) : {},
@@ -322,20 +337,21 @@ nodes:
         {{ nodes.report.recommendation != 'rollback' ? ''
            : (nodes.gather.previous_release == '' ? 'the release it replaced is not known (the release record could not be read)'
            : (nodes.?plan.?exit_code.orValue(-1) != 0 ? 'forge could not plan the rollback: ' + untrustedText(string(nodes.?plan.?stderr.orValue('')), 400)
-           : 'the plan forge printed has no digest to approve, or changes nothing')) }}
+           : 'the plan is stale or ambiguous (current must be the failing release, fully applied and unscoped, and target the intended previous release), has no digest to approve, or changes nothing')) }}
       section: >-
         {{ nodes.report.recommendation != 'rollback' ? ''
            : cel.bind(d, string(nodes.?plan.?stdout.orValue('')),
              cel.bind(doc, size(d) > 0 && size(d) < 4000000 ? json.decode(d).orValue({}) : {},
              cel.bind(g, type(doc) == map ? string(doc.?deploy_plan.?digest.orValue('')) : '',
-             nodes.?plan.?exit_code.orValue(-1) == 0 && g.matches('^[A-Za-z0-9][A-Za-z0-9:._-]{7,159}$') && type(doc) == map && doc.?changed.orValue(false) == true
+             nodes.?plan.?exit_code.orValue(-1) == 0 && g.matches('^[A-Za-z0-9][A-Za-z0-9:._-]{7,159}$') && type(doc) == map && doc.?changed.orValue(false) == true && nodes.plan_identity.valid
                ? '\n## Proposed rollback\nDeploy `' + nodes.gather.previous_release + '` to `' + inputs.env + '` (direction: `' + untrustedText(string(doc.?direction.orValue('')), 32) + '`). '
                  + untrustedText(string(doc.?direction_detail.orValue('')), 400)
                  + '\n\nA rollback is never an undo: the migrations of `' + inputs.release + '` stay applied, and the older code runs against them.\n\n'
                  + 'To roll back exactly this plan, a person runs:\n\n```\nreliant forge env deploy ' + inputs.env + ' ' + nodes.gather.previous_release + ' --approve ' + g + '\n```\n'
                  + 'A plan that changed since is refused (plan_stale): plan again with `--plan`.\n'
                : '\n## Proposed rollback\nRecommended, but not proposed: ' + (nodes.gather.previous_release == '' ? 'the release it replaced is not known (the release record could not be read)'
-                 : 'forge could not plan it (`reliant forge env deploy ' + inputs.env + ' ' + nodes.gather.previous_release + ' --plan` shows why)') + '.\n'))) }}
+                 : (!nodes.plan_identity.valid ? 'the plan is stale or ambiguous: current must be the failing release, fully applied and unscoped, and target the intended previous release'
+                 : 'forge could not plan it (`reliant forge env deploy ' + inputs.env + ' ' + nodes.gather.previous_release + ' --plan` shows why)')) + '.\n'))) }}
 
   - id: links_section
     type: compute
@@ -375,13 +391,48 @@ nodes:
         cd '{{ nodes.gather.dir }}' || exit 3
         reliant forge env deploy '{{ inputs.env }}' '{{ nodes.gather.previous_release }}' --approve '{{ nodes.proposal.digest }}' --actor autopilot-release-guard --note 'release-guard: {{ inputs.release }} failed its health verdict; rollback approved in run {{ workflow.id.substring(0, 8) }}' --json
 
+  # lint:allow requires-undeclared-tool — reliant is the daemon's own binary, already used to deploy
+  - id: health
+    type: run
+    tolerate_failure: true
+    timeout: 30m
+    args:
+      command: |
+        cd '{{ nodes.gather.dir }}' || exit 3
+        reliant forge obs check '{{ inputs.env }}' --wait --json
+
+  - id: health_inconclusive
+    type: save_message
+    args:
+      role: assistant
+      display_style: warning
+      content: >-
+        Rollback deployed to {{ inputs.env }}, but not proven good by traffic.
+        {{ nodes.health.exit_code == 8 ? 'The after window did not close before the wait expired. Check again later.' : 'The verdict is inconclusive; low_traffic, thin_baseline and no_request_telemetry are final for this promotion. Do not poll them.' }}
+        Check document (including serving.state): {{ untrustedText(string(nodes.health.stdout), 6000) }}
+
+  - id: health_failed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: >-
+        Rollback deployed to {{ inputs.env }}, but {{ nodes.health.exit_code == 1 ? 'health regressed or the release is not serving' : 'health verification failed' }}
+        (exit {{ nodes.health.exit_code }}). Do not assume recovery or automatically roll back again.
+        Run `reliant forge obs status {{ inputs.env }}`, review the check document's suggested commands,
+        investigate and fix the failure, then redeploy through approval and run
+        `reliant forge obs check {{ inputs.env }} --wait --json` again.
+        Check document: {{ untrustedText(string(nodes.health.stdout), 6000) }}
+        Error: {{ untrustedText(string(nodes.health.?stderr.orValue('')), 600) }}
+
   - id: rolled_back
     type: save_message
     args:
       role: assistant
       content: >-
         Rolled {{ inputs.env }} back to {{ nodes.gather.previous_release }} (plan {{ nodes.proposal.digest }}), as
-        approved. Check it with `reliant forge obs check {{ inputs.env }} --wait`.
+        approved. Health verified by `reliant forge obs check {{ inputs.env }} --wait --json` (exit 0).
 
   - id: rollback_failed
     type: save_message
@@ -432,6 +483,8 @@ edges:
   - from: report
     default: plan
   - from: plan
+    default: plan_identity
+  - from: plan_identity
     default: proposal
   - from: proposal
     default: links_section
@@ -454,12 +507,22 @@ edges:
     default: [not_rolled_back]
   - from: rollback
     cases:
-      - to: [rolled_back]
+      - to: [health]
         condition: "nodes.rollback.exit_code == 0"
-        label: rolled_back
+        label: deployed
       - to: [rollback_failed]
         condition: "true"
         label: failed
+
+  - from: health
+    cases:
+      - to: [rolled_back]
+        condition: "nodes.health.exit_code == 0"
+        label: verified
+      - to: [health_inconclusive]
+        condition: "nodes.health.exit_code in [2, 8]"
+        label: inconclusive
+    default: [health_failed]
 
 on_failure:
   sequence:

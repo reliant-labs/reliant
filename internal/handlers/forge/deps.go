@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package forge
 
 import (
@@ -38,7 +38,7 @@ type Router interface {
 //
 // A narrow dependency is what makes the handler testable without a database —
 // which is what lets the secret-safety and reachability tests run as plain
-// unit tests. *db.Repo satisfies it.
+// unit tests. rowreads.Repo satisfies it.
 type Repository interface {
 	// ListProjects lists the caller's projects: a read whose machine is not
 	// reachable is asked of another checkout of the same forge project

@@ -32,8 +32,8 @@ func (r *stubRepo) GetProject(ctx context.Context, id string) (*db.Project, erro
 // one, else d.Repo itself when it answers it (a fixture). Every caller names
 // Deps.Scenarios itself.
 func withDeps(d scenario.Deps) scenario.TestOption {
-	if r, ok := d.Repo.(interface{ ORM() *orm.Client }); ok && d.ProjectRows == nil {
-		d.ProjectRows = store.NewProjectExtStore(r.ORM())
+	if o, ok := d.Repo.(orm.Context); ok && d.ProjectRows == nil {
+		d.ProjectRows = store.NewProjectExtStore(o)
 	}
 	if p, ok := d.Repo.(scenario.ProjectReader); ok && d.ProjectRows == nil {
 		d.ProjectRows = p
