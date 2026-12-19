@@ -18,6 +18,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
@@ -117,7 +118,7 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	}))
 
 	messages := &recordingMessenger{}
-	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), Messages: messages, Signals: noSignals{t}}))
+	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Messages: messages, Signals: noSignals{t}}))
 	return &asyncAnswerFixture{
 		repo: repo, chatID: chatID, mainID: chatID, spawnID: "spawn-" + uuid.NewString(),
 		svc: svc, messages: messages,

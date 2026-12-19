@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -74,9 +75,9 @@ func New(s Store, chats Chats, activity ChatActivity, updates Updates) *Service 
 }
 
 // NewFromRepo returns a Service over the repository's own questions, whose
-// updates publish through the repository's update notifiers.
+// updates publish through the repository's update publisher.
 func NewFromRepo(r *db.Repo) *Service {
-	return New(store.NewQuestionExtStore(r.ORM()), store.NewChatsWithActivityExtStore(r.ORM()), db.ChatActivity(r), r.UpdateWriter())
+	return New(store.NewQuestionExtStore(r.ORM()), store.NewChatsWithActivityExtStore(r.ORM()), db.ChatActivity(r), chatupdates.Over(r))
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot

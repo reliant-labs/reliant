@@ -499,7 +499,8 @@ Unattended runs are refused: they cannot grant themselves standing privileges.
 each time it fires, so a new cron, filter or input mapping applies on the next event. Renaming or
 removing a declaration, or changing its source kind or integration, leaves its activations BROKEN:
 they fire nothing, report why in `list_triggers`, and recover when the declaration is restored (or are
-enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals.
+enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals, except an
+`approval` or `ask_question` step that sets `when_unattended: wait` (below).
 
 **Who the run writes as.** Every new activation defaults to `acting_identity: app`, whatever its source: GitHub
 comments, reviews, labels and pull requests appear as the Reliant bot, `reliant-labs[bot]`. `owner` (writes appear
@@ -644,7 +645,23 @@ triggers:
 ### Asking a person from an automation: an async `ask_question`
 
 A run a trigger starts is unattended: a waiting `ask_question` (or `approval`) resolves at once with no answer.
-To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+To have the run WAIT for the automation's owner at a gate that must not pass without a person (open a fix PR, roll
+back), set `when_unattended: wait` and a `timeout` (required with wait, at most 168h):
+
+```yaml
+- id: approve
+  type: approval
+  args:
+    title: "Open the fix PR for {{ inputs.issue }}?"
+    timeout: 24h
+    when_unattended: wait   # default resolve: status unattended at once
+```
+
+It goes to the owner's Inbox and fires the run's `blocked` workflow event (Slack/SMS recipes), and the run holds its
+max_running slot while it waits. No decision by `timeout` is status `timeout` (a question: no answer), so gate on
+`status == 'approved'`. A scenario of the automation's path sets `inputs: {unattended: true}` and mocks the status.
+
+To ask a person without stopping the run, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
 the run goes on. A `key` names the question for the owner across runs, so a later run of the same automation reads the
 answer (or withdraws the question) instead of asking again:
 

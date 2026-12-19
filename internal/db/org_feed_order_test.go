@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -32,7 +33,7 @@ func shareChange(f *viewertest.Fixture, action core.ShareAction) core.ShareChang
 func announce(ctx context.Context, repo *db.Repo, f *viewertest.Fixture) error {
 	chatID, projectID := f.ChatID, f.ProjectID
 	data, _ := json.Marshal(map[string]any{"chat_id": f.ChatID, "activity": 1, "working_threads": 1})
-	return repo.CreateUserUpdate(ctx, &db.UserUpdate{
+	return chatupdates.Over(repo).CreateUserUpdate(ctx, &db.UserUpdate{
 		UserID: f.OwnerID, ChatID: &chatID, ProjectID: &projectID,
 		UpdateType: reliantv1.UserUpdateType_USER_UPDATE_TYPE_CHAT_ACTIVITY_CHANGED,
 		EntityType: reliantv1.EntityType_ENTITY_TYPE_CHAT, EntityID: f.ChatID, Data: data,

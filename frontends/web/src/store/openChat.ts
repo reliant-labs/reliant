@@ -27,6 +27,7 @@ import { shellProjectNow } from "../lib/urlState/shellScopeStore";
 import { useWorktreeStore } from "./worktreeStore";
 import { useNewChatMachineStore } from "./newChatMachineStore";
 import { useNewChatAppStore } from "./newChatAppStore";
+import { setNewChatGroupForNavigation } from "./newChatScopeStore";
 import { chatProjectFilterIds } from "../hooks/useChatProjectFilter";
 import { markNewChatApplied, navigateToChatUrl, navigateToNewChatUrl, newChatAppliedKey, newChatTargetKey } from "../lib/chatRoute";
 import type { NewChatSearch } from "../routeSchemas";
@@ -150,11 +151,26 @@ export function isNewChatApplied(search: NewChatSearch): boolean {
  * Goes to `/new` with that context in its search (a push from a chat, a
  * replace when the new-chat view is already on screen), so a refresh keeps
  * the draft's project, machine and workspace, and applies it at once.
+ *
+ * A `projectId` names the project the chat starts on, so it is started on
+ * that project, not on a group picked before (store/newChatScopeStore).
  */
 export function openNewChat(target: NewChatTarget = {}): Promise<void> {
+  if (target.projectId) setNewChatGroupForNavigation(null);
   const search = newChatSearchOf({ ...target, projectId: target.projectId ?? newChatTargetProjectId() });
   navigateToNewChatUrl(search);
   return applyNewChat(target);
+}
+
+/**
+ * Show the new-chat view started on the project group `groupId`
+ * (lib/chatScope.ts): a group's New chat in the sidebar. The draft's scope is
+ * the group, as picking it in the composer's scope chip makes it; the rest of
+ * the context is the global New chat's.
+ */
+export function openNewGroupChat(groupId: string): Promise<void> {
+  setNewChatGroupForNavigation(groupId);
+  return openNewChat();
 }
 
 /**

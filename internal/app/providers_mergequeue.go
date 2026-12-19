@@ -32,6 +32,9 @@ type MergeQueueDeps struct {
 	Pipeline *configv1.PipelineConfig
 	// ControlPlane is where the queue's GitHub tokens are minted.
 	ControlPlane *configv1.ControlPlaneConfig
+	// Locks takes the session-level lock that makes one worker a
+	// repository's lead.
+	Locks dblock.Service
 }
 
 // MergeQueue is the Reliant merge queue on this worker: the scheduler,
@@ -97,17 +100,13 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
-	locks, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, fmt.Errorf("merge queue: %w", err)
-	}
 	scheduler, err := mergequeue.New(mergequeue.Deps{
 		Store:      pipelinestore.WithRepo(d.DB),
 		PRs:        store.NewPipelinePrExtStore(d.DB.ORM()),
 		Decisions:  store.NewPipelineDecisionExtStore(d.DB.ORM()),
 		Queue:      queue,
 		Records:    records,
-		Leader:     mergequeue.AdvisoryLeader{Locks: locks},
+		Leader:     mergequeue.AdvisoryLeader{Locks: d.Locks},
 		Refs:       mergequeue.ClientRefs{Clients: queueGitHub{clients: clients}},
 		Builder:    builder,
 		Gate:       gate,

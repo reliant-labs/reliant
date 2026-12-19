@@ -22,7 +22,7 @@
 // the machine registry: the daemons rows and their attachment leases,
 // writes included (daemons.go), a project's row and checkouts,
 // writes included (projects.go), the chat row writes, the announced ones
-// over internal/chatwrite (chat_writes.go), and the update streams' reads over
+// over internal/chatwrite (chat_writes.go), and the update streams over
 // internal/chatupdates (updates.go).
 //
 //forge:exclude-contract: a set of by-id reads over a store handle; nothing to fake behind it
@@ -219,7 +219,7 @@ type Repo struct {
 	// MessageWrites are the message writes the facade gave up
 	// (message_writes.go).
 	MessageWrites
-	// Updates are the update streams' reads (updates.go).
+	// Updates are the update streams' reads and appends (updates.go).
 	Updates
 }
 

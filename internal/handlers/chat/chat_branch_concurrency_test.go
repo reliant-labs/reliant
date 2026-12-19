@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -46,7 +47,7 @@ func (r *userStreamRaceRepo) CreateUserUpdate(ctx context.Context, update *db.Us
 			EntityID:   uuid.NewString(),
 			Data:       json.RawMessage(`{}`),
 		}
-		if err := r.real.CreateUserUpdate(context.Background(), other); err != nil {
+		if err := chatupdates.Over(r.real).CreateUserUpdate(context.Background(), other); err != nil {
 			return err
 		}
 	}
@@ -64,7 +65,7 @@ func newBranchTestService(repo *db.Repo, role Repository) *Service {
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: &MockQuestions{}, Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 		},
 		threads: threads.New(threads.Deps{Repo: role, Chats: chataccesstest.For(role), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), AmbientMemory: store.NewThreadExtStore(repo.ORM()), Signaler: nil, ToolCanceler: nil}),

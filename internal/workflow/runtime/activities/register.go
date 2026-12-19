@@ -195,10 +195,10 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var asyncQuestionWriter handlers.AsyncQuestionWriter
 	var workspaceRows handlers.WorkspaceRows
 	// updates tells clients what the activities changed; it publishes through
-	// the repository's update notifiers, as the repository's own writes do.
+	// the repository's update publisher.
 	var updates chatupdates.Service
 	if deps.Repo != nil {
-		updates = deps.Repo.UpdateWriter()
+		updates = chatupdates.Over(deps.Repo)
 		workspaceRows = handlers.NewWorkspaceRows(deps.Repo.ORM())
 		workflowRuns = handlers.NewWorkflowRuns(deps.Repo.ORM())
 		toolCalls = handlers.NewToolCalls(deps.Repo.ORM())
@@ -240,7 +240,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 			queue:    ams,
 			resolver: ams,
 			preempt:  ams,
-			enqueue:  agentmailbox.New(agentmailbox.Deps{Store: ams, Announcer: deps.Repo.UpdateWriter()}),
+			enqueue:  agentmailbox.New(agentmailbox.Deps{Store: ams, Announcer: chatupdates.Over(deps.Repo)}),
 		}
 	} else {
 		mailboxStore = &agentMessageStores{}
@@ -395,13 +395,13 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterLifecycleActivity(registry, handlers.NewUsageLimitWaitActivity(handlers.UsageLimitWaitDeps{Store: repoRows, Waits: deps.ProviderBackoff, Threads: deps.Threads}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewTriggerCapacitySlotActivity(handlers.TriggerCapacitySlotDeps{Slots: capacitySlots}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowCheckpointActivity(handlers.WorkflowCheckpointDeps{Checkpoints: checkpoints}))
-	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowErrorActivity(deps.Repo))
+	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowErrorActivity(updates))
 	var toolBlocks handlers.ToolResultFinder
 	if deps.Repo != nil {
 		toolBlocks = store.NewMessageContentBlockExtStore(deps.Repo.ORM())
 	}
 	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: tools.WithChats(deps.Repo), ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
-	v2.RegisterLifecycleActivity(registry, handlers.NewEmitStreamFinalizedActivity(deps.Repo))
+	v2.RegisterLifecycleActivity(registry, handlers.NewEmitStreamFinalizedActivity(updates))
 	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, repoRows, workflowRuns).WithChatProjects(chatProjects, repoRows))
 
 	// ========================================================================

@@ -311,7 +311,7 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 }
 
 // chatUserUpdater writes a user update and, once it commits, sends it to the
-// user's clients. rowreads.Repo has it (db.Repo's CreateUserUpdate).
+// user's clients. rowreads.Repo has it (rowreads.Updates, chatupdates).
 type chatUserUpdater interface {
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
 }

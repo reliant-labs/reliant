@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
@@ -172,7 +173,7 @@ func TestChatBranches_AnEditIsNotMadeInThePrimarysMainCheckoutWhenItsBranchIsLos
 // userUpdatesOf is every user update of the chat's user about the chat.
 func (f *multiProjectChat) chatConfigUpdates(t *testing.T) []map[string]string {
 	t.Helper()
-	updates, err := f.h.Repo().UpdateWriter().GetUserUpdatesSince(context.Background(), f.user, 0, 1000)
+	updates, err := chatupdates.Over(f.h.Repo()).GetUserUpdatesSince(context.Background(), f.user, 0, 1000)
 	require.NoError(t, err)
 	var out []map[string]string
 	for _, u := range updates {

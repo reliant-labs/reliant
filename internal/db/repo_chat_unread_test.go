@@ -12,13 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // unreadUpdates returns the reasons of userID's unread announcements for chatID.
 func unreadUpdates(t *testing.T, repo *Repo, userID, chatID string) []string {
 	t.Helper()
-	updates, err := repo.UpdateWriter().GetUserUpdatesSince(context.Background(), userID, 0, 1000)
+	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)
 	var reasons []string
 	for _, u := range updates {
@@ -73,7 +74,7 @@ func TestUpdateChatUnread_InCallerTx_ReturnsSerializationFailureForRetry(t *test
 		}
 	}
 	// The user's counter row exists before the race, as it does in prod.
-	require.NoError(t, repo.CreateUserUpdate(ctx, racingUpdate()))
+	require.NoError(t, chatupdates.Over(repo).CreateUserUpdate(ctx, racingUpdate()))
 
 	attempts := 0
 	var firstAttemptErr error
@@ -86,7 +87,7 @@ func TestUpdateChatUnread_InCallerTx_ReturnsSerializationFailureForRetry(t *test
 		if attempts == 1 {
 			// Another of the user's updates commits after that snapshot, so
 			// this transaction's counter UPDATE is refused with 40001.
-			require.NoError(t, repo.CreateUserUpdate(ctx, racingUpdate()))
+			require.NoError(t, chatupdates.Over(repo).CreateUserUpdate(ctx, racingUpdate()))
 		}
 		err := chatWrites(repo).UpdateChatUnread(txCtx, chatID, true, "question_pending")
 		if attempts == 1 {

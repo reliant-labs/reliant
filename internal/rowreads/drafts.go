@@ -5,6 +5,7 @@ package rowreads
 import (
 	"context"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -31,7 +32,7 @@ func DraftsOf(repo *db.Repo) Drafts {
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      repo,
 		Locks:   repo,
-		Updates: repo,
+		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 	return Drafts{svc: svc, err: err}

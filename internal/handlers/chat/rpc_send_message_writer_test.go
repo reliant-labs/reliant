@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/api/enums/v1"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -51,7 +52,7 @@ func newRecordingWriter(t *testing.T, repo *db.Repo) *recordingWriter {
 		Workflows:   store.NewWorkflowExtStore(o),
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
-		Updates:     repo,
+		Updates:     chatupdates.Over(repo),
 	})
 	require.NoError(t, err)
 	return &recordingWriter{Service: messagewrite.NewServiceWithForgeMiddleware(svc)}

@@ -284,7 +284,7 @@ export function OAuthConsent() {
             something the client controls would follow a rename. */}
         {/* What the application connects to: a machine (the Reliant
             Workspace connector, /mcp) or the account's forge monitoring and
-            releases (the Reliant Forge connector, /forge/mcp). The OAuth
+            releases (the Reliant Cloud connector, /forge/mcp). The OAuth
             request does not say which, so the person does; each records its
             own binding, and either endpoint asks again if this was the
             other. */}
@@ -301,7 +301,7 @@ export function OAuthConsent() {
             size="sm"
             onClick={() => setConnectKind("forge")}
           >
-            Monitoring and releases (Reliant Forge)
+            Monitoring and releases (Reliant Cloud)
           </Button>
         </div>
         {connectKind === "forge" ? (

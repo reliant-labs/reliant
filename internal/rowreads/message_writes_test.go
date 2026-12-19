@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 )
 
 // The message writes the facade gave up, through the wrapper every store role
@@ -37,7 +38,7 @@ func TestMessageWrites(t *testing.T) {
 	require.NoError(t, err)
 
 	var announced []int64
-	repo.SetUpdateNotifiers(nil, func(_ string, seq int64, _ db.ChatUpdate) { announced = append(announced, seq) })
+	repo.SetUpdatePublisher(dbtest.Publisher{Chat: func(_ string, seq int64, _ db.ChatUpdate) { announced = append(announced, seq) }})
 
 	save := func(ctx context.Context) (*db.AtomicMessageResult, error) {
 		id := uuid.NewString()

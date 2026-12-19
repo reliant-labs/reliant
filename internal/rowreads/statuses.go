@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/statuswrite"
@@ -36,7 +37,7 @@ func StatusesOf(repo *db.Repo) Statuses {
 		Threads:   store.NewThreadExtStore(repo.ORM()),
 		Questions: store.NewQuestionExtStore(repo.ORM()),
 		Activity:  db.ChatActivity(repo),
-		Updates:   repo.UpdateWriter(),
+		Updates:   chatupdates.Over(repo),
 	})
 	return Statuses{writes: writes, writesErr: err}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -249,7 +250,7 @@ func seedUserUpdates(t *testing.T, repo *db.Repo, specs ...userUpdateSpec) []db.
 			EntityID:   fmt.Sprintf("entity-%d", i),
 			Data:       []byte(`{}`),
 		}
-		require.NoError(t, repo.CreateUserUpdate(context.Background(), u))
+		require.NoError(t, chatupdates.Over(repo).CreateUserUpdate(context.Background(), u))
 		out = append(out, *u)
 	}
 	return out

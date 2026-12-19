@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -148,7 +150,7 @@ func TestChatUpdateHeads_MatchTheLog(t *testing.T) {
 			var err error
 			switch w.rng.Intn(4) {
 			case 0:
-				err = env.Repo.CreateChatUpdate(ctx, chatID, typ, entity, data)
+				err = chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, typ, entity, data)
 			case 1:
 				err = env.ORM.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 					_, err := store.AppendChatUpdate(ctx, env.ORM, chatID, typ, entity, data)
@@ -193,7 +195,7 @@ func TestChatUpdateHeads_ConcurrentWritersMatchTheLog(t *testing.T) {
 			w := &headsWorkload{rng: rand.New(rand.NewSource(int64(100 + g)))}
 			for i := 0; i < 15; i++ {
 				typ, entity, data := w.next()
-				if err := env.Repo.CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
+				if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
 					errs <- fmt.Errorf("writer %d write %d: %w", g, i, err)
 					return
 				}
@@ -294,7 +296,7 @@ func TestChatUpdateHeads_PreviousReleaseWritesFallBackToTheLog(t *testing.T) {
 	const old = "chat-heads-old"
 	previousReleaseWrite(t, env, old, ap, "ap-1", `{"v":1}`)
 	requireHeadsFromLog(t, env, old, "chat created by the previous release")
-	if err := env.Repo.CreateChatUpdate(ctx, old, ap, "ap-1", `{"v":2}`); err != nil {
+	if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, old, ap, "ap-1", `{"v":2}`); err != nil {
 		t.Fatal(err)
 	}
 	requireHeadsFromLog(t, env, old, "this release writing to it afterwards")
@@ -303,13 +305,13 @@ func TestChatUpdateHeads_PreviousReleaseWritesFallBackToTheLog(t *testing.T) {
 	// release writes to it once (here: answering the question).
 	const mixed = "chat-heads-mixed"
 	q := reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_QUESTION
-	if err := env.Repo.CreateChatUpdate(ctx, mixed, q, "question-q1-100", `{"s":"pending"}`); err != nil {
+	if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, mixed, q, "question-q1-100", `{"s":"pending"}`); err != nil {
 		t.Fatal(err)
 	}
 	requireHeadsFromTable(t, env, mixed, "chat created by this release")
 	previousReleaseWrite(t, env, mixed, q, "question-q1-200", `{"s":"resolved"}`)
 	requireHeadsFromLog(t, env, mixed, "after the previous release answered the question")
-	if err := env.Repo.CreateChatUpdate(ctx, mixed, ap, "ap-9", `{}`); err != nil {
+	if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, mixed, ap, "ap-9", `{}`); err != nil {
 		t.Fatal(err)
 	}
 	requireHeadsFromLog(t, env, mixed, "this release writing again")
@@ -336,12 +338,12 @@ func TestChatUpdateHeads_RolledBackWritesLeaveNoHead(t *testing.T) {
 	ctx := context.Background()
 	const chatID = "chat-heads-rollback"
 	ap := reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_APPROVAL
-	if err := env.Repo.CreateChatUpdate(ctx, chatID, ap, "ap-1", `{"v":1}`); err != nil {
+	if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, ap, "ap-1", `{"v":1}`); err != nil {
 		t.Fatal(err)
 	}
 	boom := fmt.Errorf("caller failed after the write")
 	if err := env.Repo.RunTx(ctx, orm.Serializable.WithMaxAttempts(1), func(ctx context.Context) error {
-		if err := env.Repo.CreateChatUpdate(ctx, chatID, ap, "ap-1", `{"v":2}`); err != nil {
+		if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, ap, "ap-1", `{"v":2}`); err != nil {
 			return err
 		}
 		return boom
@@ -369,7 +371,7 @@ func TestChatUpdateHeads_BackfillCatchesUpTheLog(t *testing.T) {
 		for i := 0; i < 80; i++ {
 			typ, entity, data := w.next()
 			if w.rng.Intn(3) == 0 {
-				if err := env.Repo.CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
+				if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
 					t.Fatal(err)
 				}
 				continue
@@ -390,7 +392,7 @@ func TestChatUpdateHeads_BackfillCatchesUpTheLog(t *testing.T) {
 		// This release's writes keep it complete from here.
 		for i := 0; i < 20; i++ {
 			typ, entity, data := w.next()
-			if err := env.Repo.CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
+			if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -433,7 +435,7 @@ func TestChatUpdateHeads_BackfillBesideLiveWriters(t *testing.T) {
 					}
 					continue
 				}
-				if err := env.Repo.CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
+				if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chatID, typ, entity, data); err != nil {
 					errs <- err
 					return
 				}
@@ -472,7 +474,7 @@ func TestChatsWithIncompleteHeads(t *testing.T) {
 		previousReleaseWrite(t, env, c, ap, "ap-1", `{}`)
 	}
 	for _, c := range []string{"chat-inc-b", "chat-inc-d"} {
-		if err := env.Repo.CreateChatUpdate(ctx, c, ap, "ap-1", `{}`); err != nil {
+		if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, c, ap, "ap-1", `{}`); err != nil {
 			t.Fatal(err)
 		}
 	}

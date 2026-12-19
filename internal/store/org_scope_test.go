@@ -9,6 +9,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -516,7 +517,7 @@ func TestUserUpdatesAreStampedWithTheirOrg(t *testing.T) {
 		{UserID: user, ProjectID: &project, EntityType: reliantv1.EntityType_ENTITY_TYPE_PROJECT, EntityID: project, Data: []byte(`{}`)},
 		{UserID: user, EntityType: reliantv1.EntityType_ENTITY_TYPE_SYSTEM, EntityID: "sys", Data: []byte(`{}`)},
 	} {
-		if err := env.Repo.CreateUserUpdate(ctx, u); err != nil {
+		if err := chatupdates.Over(env.Repo).CreateUserUpdate(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}

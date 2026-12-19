@@ -1,6 +1,7 @@
 package task
 
 import (
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -13,7 +14,7 @@ func RealDeps(repo *db.Repo) Deps {
 		Plans:   store.NewPlanExtStore(o),
 		Threads: store.NewThreadExtStore(o),
 		Chats:   store.NewChatExtStore(o),
-		Refetch: repo.UpdateWriter(),
+		Refetch: chatupdates.Over(repo),
 		DB:      o,
 	}
 }

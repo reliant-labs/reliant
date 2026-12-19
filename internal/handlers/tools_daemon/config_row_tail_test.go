@@ -35,6 +35,7 @@ type wholeConfigRowReads struct {
 	*db.Repo
 	catalogreads.Catalog
 	rowreads.Reads
+	rowreads.Updates
 
 	mu      sync.Mutex
 	callers []string
@@ -66,7 +67,7 @@ func bigSkillsJSON() *string {
 // the whole record to get it.
 func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	repo := db.NewTestRepo(t)
-	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo)}
+	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo)}
 	svc := newTestService(spy)
 	defer svc.Close()
 	ctx := context.Background()

@@ -613,7 +613,8 @@ Unattended runs are refused: they cannot grant themselves standing privileges.
 each time it fires, so a new cron, filter or input mapping applies on the next event. Renaming or
 removing a declaration, or changing its source kind or integration, leaves its activations BROKEN:
 they fire nothing, report why in ` + bt + `list_triggers` + bt + `, and recover when the declaration is restored (or are
-enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals.
+enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals, except an
+` + bt + `approval` + bt + ` or ` + bt + `ask_question` + bt + ` step that sets ` + bt + `when_unattended: wait` + bt + ` (below).
 
 **Who the run writes as.** Every new activation defaults to ` + bt + `acting_identity: app` + bt + `, whatever its source: GitHub
 comments, reviews, labels and pull requests appear as the Reliant bot, ` + bt + `reliant-labs[bot]` + bt + `. ` + bt + `owner` + bt + ` (writes appear
@@ -764,7 +765,23 @@ func generateAsyncAskQuestion() string {
 	return `### Asking a person from an automation: an async ` + bt + `ask_question` + bt + `
 
 A run a trigger starts is unattended: a waiting ` + bt + `ask_question` + bt + ` (or ` + bt + `approval` + bt + `) resolves at once with no answer.
-To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+To have the run WAIT for the automation's owner at a gate that must not pass without a person (open a fix PR, roll
+back), set ` + bt + `when_unattended: wait` + bt + ` and a ` + bt + `timeout` + bt + ` (required with wait, at most 168h):
+
+` + "```yaml" + `
+- id: approve
+  type: approval
+  args:
+    title: "Open the fix PR for {{ inputs.issue }}?"
+    timeout: 24h
+    when_unattended: wait   # default resolve: status unattended at once
+` + "```" + `
+
+It goes to the owner's Inbox and fires the run's ` + bt + `blocked` + bt + ` workflow event (Slack/SMS recipes), and the run holds its
+max_running slot while it waits. No decision by ` + bt + `timeout` + bt + ` is status ` + bt + `timeout` + bt + ` (a question: no answer), so gate on
+` + bt + `status == 'approved'` + bt + `. A scenario of the automation's path sets ` + bt + `inputs: {unattended: true}` + bt + ` and mocks the status.
+
+To ask a person without stopping the run, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
 the run goes on. A ` + bt + `key` + bt + ` names the question for the owner across runs, so a later run of the same automation reads the
 answer (or withdraws the question) instead of asking again:
 

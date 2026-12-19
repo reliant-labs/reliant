@@ -144,6 +144,15 @@ func TestNewConfigEnvironmentDefault(t *testing.T) {
 // the reliant release. The test sets the environment and swaps the global
 // tracer provider, so it does not run in parallel.
 func TestInitStampsTheBinarysReleaseOverTheEnvironment(t *testing.T) {
+	for _, stamp := range []string{"v1.42.3", "dev", "unknown", "", " dev "} {
+		t.Run(stamp, func(t *testing.T) {
+			testInitReleaseResource(t, stamp)
+		})
+	}
+}
+
+func testInitReleaseResource(t *testing.T, stamp string) {
+	t.Helper()
 	resources := make(chan map[string]string, 16)
 	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/traces" {
@@ -168,7 +177,7 @@ func TestInitStampsTheBinarysReleaseOverTheEnvironment(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(collector.Close)
-	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "service.version=v1.60.0-rc.7,reliant.release.version=claimed-by-env")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "reliant.release.version=first-claim,service.version=v1.60.0-rc.7, reliant.release.version =claimed-by-env,custom.attribute=retained")
 	t.Setenv("OTEL_PROFILES_EXPORTER", "none")
 	t.Setenv("FORGE_OBSERVE_RESOURCE_METRICS", "off")
 	prev := otel.GetTracerProvider()
@@ -176,7 +185,7 @@ func TestInitStampsTheBinarysReleaseOverTheEnvironment(t *testing.T) {
 
 	provider, err := Init(Config{
 		ServiceName:  "reliant-api-server",
-		Version:      "v1.42.3",
+		Version:      stamp,
 		OTLPEnabled:  true,
 		OTLPEndpoint: collector.URL,
 	})
@@ -187,6 +196,11 @@ func TestInitStampsTheBinarysReleaseOverTheEnvironment(t *testing.T) {
 
 	require.NotEmpty(t, resources, "the span reached the collector")
 	attrs := <-resources
-	require.Equal(t, "v1.42.3", attrs[telemetry.AttrReleaseVersion], "the binary's release, not the environment's claim")
+	if stamp == "v1.42.3" {
+		require.Equal(t, stamp, attrs[telemetry.AttrReleaseVersion], "the binary's release, not the environment's claim")
+	} else {
+		require.NotContains(t, attrs, telemetry.AttrReleaseVersion, "an unstamped binary claims no release")
+	}
 	require.Equal(t, "v1.60.0-rc.7", attrs["service.version"], "service.version stays the platform's")
+	require.Equal(t, "retained", attrs["custom.attribute"], "unowned environment attributes survive")
 }

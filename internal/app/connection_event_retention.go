@@ -8,7 +8,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -34,21 +33,18 @@ type ConnectionEventRetention struct {
 	after func(time.Duration) <-chan time.Time
 }
 
-// ConnectionEventRetentionDeps is the connection vault that is pruned.
+// ConnectionEventRetentionDeps is the connection vault that is pruned, and
+// the lock a pass runs under.
 type ConnectionEventRetentionDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	Locks           dblock.Service
 }
 
 // NewConnectionEventRetention is the retention loop.
 //
 //forge:root-only api
 func NewConnectionEventRetention(d ConnectionEventRetentionDeps) (*ConnectionEventRetention, error) {
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
-	return &ConnectionEventRetention{vault: d.ConnectionVault, locker: locker, now: time.Now, after: time.After}, nil
+	return &ConnectionEventRetention{vault: d.ConnectionVault, locker: d.Locks, now: time.Now, after: time.After}, nil
 }
 
 // Run prunes at start and then daily, until ctx ends.

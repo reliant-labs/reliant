@@ -4,7 +4,6 @@ package db
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,7 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/retry"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -69,17 +68,6 @@ const (
 	defaultDBTimeout = 10 * time.Second
 )
 
-// runAfterCommit defers callback until the transaction ctx carries commits.
-// It is orm.AfterCommit: the callbacks belong to one transaction ATTEMPT, so
-// a failed attempt's are discarded with it and only the attempt that commits
-// runs its own — whichever layer opened the transaction.
-func runAfterCommit(ctx context.Context, callback func()) error {
-	if err := orm.AfterCommit(ctx, func(context.Context) { callback() }); err != nil {
-		return errors.New("after-commit callback requires repository transaction")
-	}
-	return nil
-}
-
 // ============================================================================
 // TRANSACTION HELPER TYPES
 // ============================================================================
@@ -99,14 +87,6 @@ type txResult struct {
 	err            error
 }
 
-// UserUpdateNotifier is called after a user update is persisted to the DB.
-// Implementations broadcast the event to connected streams.
-type UserUpdateNotifier func(update *UserUpdate)
-
-// ChatUpdateNotifier is called after a chat update is persisted to the DB.
-// Implementations broadcast the event to connected streams.
-type ChatUpdateNotifier func(chatID string, seqNum int64, update ChatUpdate)
-
 type Repo struct {
 	DB     *WrappedDBTX
 	driver DatabaseDriver
@@ -121,10 +101,9 @@ type Repo struct {
 	// semantics; see sessionPool.
 	session *sql.DB
 
-	// Update notifiers — set via SetUpdateNotifiers to push events to
-	// streaming hubs after DB writes. Nil = no notification (tests, CLI).
-	onUserUpdate UserUpdateNotifier
-	onChatUpdate ChatUpdateNotifier
+	// publisher is where the update streams written over this repository
+	// publish (SetUpdatePublisher). Nil publishes nothing (tests, CLI).
+	publisher core.UpdatePublisher
 
 	// retrySleep waits out RunTx's backoff between attempts. Nil (always, in
 	// production) means time.Sleep. A test sets it to record the backoff
@@ -172,14 +151,6 @@ func (r *Repo) ORM() *orm.Client {
 		return nil
 	}
 	return r.DB.orm
-}
-
-// SetUpdateNotifiers configures callbacks that are invoked after successful
-// DB writes to user_updates and chat_updates. This bridges the DB layer to
-// the streaming hub without introducing a direct dependency on the streaming package.
-func (r *Repo) SetUpdateNotifiers(onUser UserUpdateNotifier, onChat ChatUpdateNotifier) {
-	r.onUserUpdate = onUser
-	r.onChatUpdate = onChat
 }
 
 func NewRepoFromConfig(cfg DatabaseConfig) (*Repo, error) {
@@ -350,7 +321,7 @@ func (r *Repo) executeTransaction(ctx context.Context, tx *orm.Tx, f func(ctx co
 	// Execute the transaction function under the ctx tx.RunTx hands it: a
 	// forge transaction context, which this package's queries (WrappedDBTX)
 	// and internal/store's both resolve to. After-commit callbacks
-	// (runAfterCommit, orm.AfterCommit) belong to this attempt, so a
+	// (orm.AfterCommit) belong to this attempt, so a
 	// SERIALIZABLE retry cannot publish events created by the rolled-back
 	// attempt.
 	execTime := time.Now()
@@ -675,39 +646,6 @@ func (w *WrappedDBTX) Ping(ctx context.Context) error {
 	return w.db.PingContext(ctx)
 }
 
-// ==================== Sequence-based Sync for WebSocket ====================
-
-// CreateChatUpdate creates a new chat update (for dual-write pattern)
-// This operation is atomic - the sequence number generation and insert happen in a transaction
-// to prevent race conditions when multiple parallel operations try to create updates.
-//
-// It runs at READ COMMITTED for the reason CreateUserUpdate does: every update
-// for a chat is allocated from ONE counter row, and every thread, tool call and
-// sub-agent of the chat writes through it. Under SERIALIZABLE each commit on
-// that row aborts every writer waiting behind it with SQLSTATE 40001 ("could
-// not serialize access due to concurrent update"); prod's reliant-pg logged
-// thousands a day from this statement. At READ COMMITTED a waiter takes the
-// next number in its one transaction, the row lock still keeps sequence order
-// equal to commit order, and the insert reads nothing but the value the upsert
-// returned. A call that joins an outer transaction inherits its isolation.
-func (r *Repo) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
-	// The allocation and the insert share one transaction: the counter's row
-	// lock is what keeps sequence order equal to commit order, and a rollback
-	// must take both back (store.AllocateUpdateSequence).
-	return r.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
-		chatUpdate, err := store.AppendChatUpdate(ctx, r.ORM(), chatID, updateType, entityID, data)
-		if err != nil {
-			return err
-		}
-		if r.onChatUpdate != nil {
-			return runAfterCommit(ctx, func() {
-				r.onChatUpdate(chatID, chatUpdate.SequenceNumber, chatUpdate)
-			})
-		}
-		return nil
-	})
-}
-
 // ==================== Approval Methods ==
 // Note: Old tool_approvals and workflow_approvals have been consolidated into approvals table
 // Methods now in repository_impl.go using the new unified Approval model
@@ -721,133 +659,5 @@ func (r *Repo) CreateChatUpdate(ctx context.Context, chatID string, updateType r
 
 // IsChatBusy removed - use Temporal client to query running workflows for a chat
 
-// =============================================================================
-// User Updates (Global WebSocket for workspace-level updates)
-// =============================================================================
-
-// CreateUserUpdate creates a new user update for the global WebSocket.
-//
-// Sequence allocation and the ledger insert are atomic in one transaction, and
-// a call made inside a caller's transaction joins it.
-//
-// # Why READ COMMITTED
-//
-// Every update for a user is allocated from ONE counter row, so every chat that
-// user has running contends on it — a multi-spawn run is dozens of writers on
-// a single row. Under SERIALIZABLE (orm.Serializable) a writer that WAITS on
-// that row lock is aborted with SQLSTATE 40001 the moment the holder commits:
-// Postgres will not let a serializable transaction update a row version that
-// changed after its snapshot. So each commit on the row aborts everyone queued
-// behind it, and under real fan-out writers burned the whole retry budget and
-// the update event was lost ("could not serialize access due to concurrent
-// update"). Raising maxRetries only moved the threshold.
-//
-// At READ COMMITTED the same waiter re-evaluates against the committed row
-// (EvalPlanQual) and takes N+1. The row lock is still held until COMMIT, so
-// sequence order cannot diverge from commit order and the client's `WHERE
-// sequence_number > cursor` resume contract holds exactly. This is the same
-// reasoning, for the same shape of write, as SaveMessageAtomic's counters.
-//
-// What READ COMMITTED gives up is cross-statement stability. The two
-// statements here do not need it: the insert uses only the value the upsert
-// RETURNED, and reads nothing else.
-//
-// This only governs a transaction CreateUserUpdate opens itself. A call that
-// joins an outer transaction (ctx already carries one) inherits that
-// transaction's isolation — see RunTx — so the workflow-status
-// writers that emit activity inside their own SERIALIZABLE RunTx still allocate
-// serializably, and still rely on the outer retry ladder.
-func (r *Repo) CreateUserUpdate(ctx context.Context, update *UserUpdate) error {
-	// Whether the caller supplied an explicit ID. When they didn't, derive the
-	// ID again on every transaction retry because the scoped allocation from a
-	// failed attempt rolls back and the retried attempt obtains the then-current
-	// next value.
-	callerSuppliedID := update.ID != ""
-	return r.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
-		if err := store.AppendUserUpdate(txCtx, r.ORM(), update, callerSuppliedID); err != nil {
-			if chatDeletedUnder(err) {
-				// Not a transaction failure: the caller decides (see
-				// chatDeletedUnder).
-				return chatGoneError{err}
-			}
-			return err
-		}
-		if r.onUserUpdate != nil {
-			committedUpdate := *update
-			return runAfterCommit(txCtx, func() {
-				r.onUserUpdate(&committedUpdate)
-			})
-		}
-		return nil
-	})
-}
-
 // ChatMove is a chat's move to another project (chatwrite.Service.MoveChatToProject).
 type ChatMove = store.ChatMove
-
-// ============================================================================
-// Node Execution Event Methods
-// ============================================================================
-// These methods emit real-time execution state to the chat_updates table for UI streaming
-
-// EmitNodeExecutionEvent creates a node_execution update in chat_updates
-// This is called when a workflow node starts, makes progress, or completes
-func (r *Repo) EmitNodeExecutionEvent(ctx context.Context, eventType string, state *NodeExecutionState) error {
-	if state == nil {
-		return fmt.Errorf("node execution state is nil")
-	}
-
-	// Build the event data structure
-	eventData := map[string]interface{}{
-		"update_type": "node_execution",
-		"event_type":  eventType, // "started", "progress", "completed", "failed"
-		"node_id":     state.NodeID,
-		"node_type":   state.NodeType,
-		"status":      state.Status,
-		"workflow_id": state.WorkflowID,
-		"chat_id":     state.ChatID,
-	}
-
-	// Add optional fields if present
-	if state.ParentNodeID != nil {
-		eventData["parent_node_id"] = *state.ParentNodeID
-	}
-	if state.ActivityID != nil {
-		eventData["activity_id"] = *state.ActivityID
-	}
-	if state.StartedAt != nil {
-		eventData["started_at"] = state.StartedAt.UnixMilli()
-	}
-	if state.CompletedAt != nil {
-		eventData["completed_at"] = state.CompletedAt.UnixMilli()
-	}
-	if state.DurationMs != nil {
-		eventData["duration_ms"] = *state.DurationMs
-	}
-	if state.ExitCode != nil {
-		eventData["exit_code"] = *state.ExitCode
-	}
-	if state.ErrorMessage != nil {
-		eventData["error_message"] = *state.ErrorMessage
-	}
-	if state.Iteration != nil {
-		eventData["iteration"] = *state.Iteration
-	}
-	if state.MaxIterations != nil {
-		eventData["max_iterations"] = *state.MaxIterations
-	}
-	if len(state.Metadata) > 0 {
-		eventData["metadata"] = state.Metadata
-	}
-
-	// Serialize to JSON
-	eventJSON, err := json.Marshal(eventData)
-	if err != nil {
-		return fmt.Errorf("failed to marshal node execution event: %w", err)
-	}
-
-	// Use node_id as entity_id for deduplication and filtering
-	entityID := fmt.Sprintf("%s:%s", state.WorkflowID, state.NodeID)
-
-	return r.CreateChatUpdate(ctx, state.ChatID, UpdateTypeNodeExecution, entityID, string(eventJSON))
-}

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -62,11 +63,11 @@ func TestCreateChatUpdateStampsUTC(t *testing.T) {
 	}))
 
 	before := time.Now().UTC()
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID,
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID,
 		reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_NODE_EXECUTION, "node-1", `{"event_type":"started"}`))
 	after := time.Now().UTC()
 
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 10)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 10)
 	require.NoError(t, err)
 	require.Len(t, updates, 1)
 

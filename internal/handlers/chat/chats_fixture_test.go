@@ -319,8 +319,8 @@ func (noUpdates) EmitUserRefetch(context.Context, string, core.RefetchType, core
 
 // updatesOf is the repository's chat-update writer, or none.
 func updatesOf(repo any) questions.Updates {
-	if r, ok := repo.(interface{ UpdateWriter() chatupdates.Service }); ok {
-		return r.UpdateWriter()
+	if r, ok := repo.(chatupdates.Repository); ok {
+		return chatupdates.Over(r)
 	}
 	return noUpdates{}
 }

@@ -49,7 +49,7 @@ func (s *service) appendChat(ctx context.Context, chatID string, updateType reli
 	// The sequence allocation and the insert share one transaction: the
 	// counter's row lock is what keeps sequence order equal to commit order,
 	// and a rollback must take both back. READ COMMITTED for the reason the
-	// facade's CreateChatUpdate documents: one counter row per chat, so a
+	// Service.CreateChatUpdate documents: one counter row per chat, so a
 	// waiter takes the next number instead of aborting with 40001. A call
 	// inside an outer transaction inherits its isolation.
 	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {

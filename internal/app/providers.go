@@ -22,6 +22,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -44,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/debugserver"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
@@ -142,6 +144,35 @@ type ORMDeps struct{ Repo *db.Repo }
 // client Repo.ORM() hands the stores, so every path shares one pool and one
 // transaction context.
 func NewORM(d ORMDeps) (orm.Context, error) { return d.Repo.ORM(), nil }
+
+// Sessions is the database's session pool: where work that needs a Postgres
+// session to itself (dblock's session-level advisory locks) takes its
+// connection. It is DatabaseConfig.DirectURL's pool when the main pool is
+// transaction-pooled, the main pool otherwise, so it is borrowed, never
+// closed here: DBRepo owns both pools and closes them after every node that
+// reads them has stopped.
+type Sessions struct{ pool *sql.DB }
+
+// Conn hands out a connection that stays one backend until it is closed.
+func (s *Sessions) Conn(ctx context.Context) (*sql.Conn, error) { return s.pool.Conn(ctx) }
+
+// SessionsDeps is the lifecycle node that owns the pools.
+type SessionsDeps struct{ Pool *DBRepo }
+
+// NewSessions is the database's session pool. Reaching it reaches DBRepo, so
+// a lock holder still stops before the pools close.
+func NewSessions(d SessionsDeps) (*Sessions, error) {
+	return &Sessions{pool: d.Pool.Repo.SessionPool()}, nil
+}
+
+// DBLocksDeps is the session pool the locks take their connections from.
+type DBLocksDeps struct{ Sessions *Sessions }
+
+// NewDBLocks is the process's session-level advisory locks (dblock): every
+// job that elects one replica to run a pass takes its lock here.
+func NewDBLocks(d DBLocksDeps) (dblock.Service, error) {
+	return dblock.NewInstrumented(dblock.Deps{Sessions: d.Sessions})
+}
 
 // NATSConn is the process's NATS connection.
 type NATSConn struct{ Conn *nats.Conn }
@@ -652,20 +683,11 @@ type RepoUpdateFeedDeps struct {
 	Chats *ChatUpdateHub
 }
 
-// NewRepoUpdateFeed wires the repository's update notifiers to the hubs.
+// NewRepoUpdateFeed sets the repository's update publisher to the hubs
+// (hubPublisher), so what the services built over the repository commit goes
+// out to the clients watching it.
 func NewRepoUpdateFeed(d RepoUpdateFeedDeps) (*RepoUpdateFeed, error) {
-	d.DB.SetUpdateNotifiers(
-		func(update *db.UserUpdate) {
-			d.Users.Publish(context.Background(), streaming.UpdateEvent[db.UserUpdate]{
-				Key: update.UserID, SequenceNumber: update.SequenceNumber, Payload: *update,
-			})
-		},
-		func(chatID string, seqNum int64, update db.ChatUpdate) {
-			d.Chats.Publish(context.Background(), streaming.UpdateEvent[db.ChatUpdate]{
-				Key: chatID, SequenceNumber: seqNum, Payload: update,
-			})
-		},
-	)
+	d.DB.SetUpdatePublisher(hubPublisher{users: d.Users, chats: d.Chats})
 	logging.Info("Update hubs initialized (NATS)")
 	return &RepoUpdateFeed{}, nil
 }

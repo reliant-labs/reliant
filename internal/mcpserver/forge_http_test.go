@@ -117,7 +117,7 @@ func TestForgeHandshakeListsOnlyGrantedTools(t *testing.T) {
 
 	sess := connectForge(t, url, "user-jwt")
 	assert.Equal(t, "reliant-forge", sess.InitializeResult().ServerInfo.Name)
-	assert.Contains(t, sess.InitializeResult().Instructions, "Reliant Forge")
+	assert.Contains(t, sess.InitializeResult().Instructions, "Reliant Cloud")
 
 	res, err := sess.ListTools(context.Background(), nil)
 	require.NoError(t, err)

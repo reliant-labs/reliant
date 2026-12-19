@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -38,7 +39,7 @@ func seedThreads(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, pare
 // stream carries.
 func refetches(t *testing.T, repo *db.Repo, ctx context.Context, chatID string) int {
 	t.Helper()
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, chatID, 0, 1000)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 1000)
 	require.NoError(t, err)
 	n := 0
 	for _, u := range updates {
@@ -66,7 +67,7 @@ func TestMailbox_AnnouncesEveryEnqueueThatWrote(t *testing.T) {
 	chatID, parentThreadID, childThreadID := seedThreads(t, repo, ctx)
 	now := time.Now().UTC()
 	ams := store.NewAgentMessageExtStore(repo.ORM())
-	mb := New(Deps{Store: ams, Announcer: repo.UpdateWriter()})
+	mb := New(Deps{Store: ams, Announcer: chatupdates.Over(repo)})
 
 	require.Equal(t, 0, refetches(t, repo, ctx, chatID))
 

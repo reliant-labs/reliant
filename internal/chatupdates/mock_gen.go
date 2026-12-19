@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=a356106b611b87da61ab57a9d1b75571744d1aad3b269601605345fc25013208
+// forge:hash=7e167d3dd196088e963822a8d02dafe99987a93f04ef4739355928c5628ef945
 
 // MockService is a test mock for the Service interface.
 //
@@ -30,6 +30,9 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
+	CreateChatUpdateFunc                  func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+	CreateUserUpdateFunc                  func(context.Context, *core.UserUpdate) error
+	EmitNodeExecutionEventFunc            func(context.Context, string, *core.NodeExecutionState) error
 	EmitChatRefetchFunc                   func(context.Context, string, core.RefetchType) error
 	EmitUserRefetchFunc                   func(context.Context, string, core.RefetchType, core.RefetchOpts) error
 	EmitQuestionUpdateFunc                func(context.Context, string, core.QuestionUpdate) error
@@ -41,6 +44,33 @@ type MockService struct {
 	GetLatestUserUpdateSequenceFunc       func(context.Context, string) (int64, error)
 	GetUserUpdatesSinceFunc               func(context.Context, string, int64, int) ([]core.UserUpdate, error)
 	BackfillIncompleteChatUpdateHeadsFunc func(context.Context, int, time.Duration) (HeadsBackfillReport, error)
+}
+
+// CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
+func (m *MockService) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
+	m.Recorder.Record("CreateChatUpdate", ctx, chatID, updateType, entityID, data)
+	if m.CreateChatUpdateFunc != nil {
+		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
+	}
+	return contractkit.MockNotSet("MockService", "CreateChatUpdate")
+}
+
+// CreateUserUpdate records the call and delegates to CreateUserUpdateFunc when set.
+func (m *MockService) CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error {
+	m.Recorder.Record("CreateUserUpdate", ctx, update)
+	if m.CreateUserUpdateFunc != nil {
+		return m.CreateUserUpdateFunc(ctx, update)
+	}
+	return contractkit.MockNotSet("MockService", "CreateUserUpdate")
+}
+
+// EmitNodeExecutionEvent records the call and delegates to EmitNodeExecutionEventFunc when set.
+func (m *MockService) EmitNodeExecutionEvent(ctx context.Context, eventType string, state *core.NodeExecutionState) error {
+	m.Recorder.Record("EmitNodeExecutionEvent", ctx, eventType, state)
+	if m.EmitNodeExecutionEventFunc != nil {
+		return m.EmitNodeExecutionEventFunc(ctx, eventType, state)
+	}
+	return contractkit.MockNotSet("MockService", "EmitNodeExecutionEvent")
 }
 
 // EmitChatRefetch records the call and delegates to EmitChatRefetchFunc when set.
@@ -140,6 +170,74 @@ func (m *MockService) BackfillIncompleteChatUpdateHeads(ctx context.Context, bat
 		return m.BackfillIncompleteChatUpdateHeadsFunc(ctx, batch, pause)
 	}
 	return HeadsBackfillReport{}, contractkit.MockNotSet("MockService", "BackfillIncompleteChatUpdateHeads")
+}
+
+// MockServiceCreateChatUpdateCall is one recorded call of MockService.CreateChatUpdate, one
+// field per parameter.
+type MockServiceCreateChatUpdateCall struct {
+	Ctx        context.Context
+	ChatID     string
+	UpdateType reliantv1.ChatUpdateType
+	EntityID   string
+	Data       string
+}
+
+// CreateChatUpdateCalls returns every recorded CreateChatUpdate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateChatUpdate").
+func (m *MockService) CreateChatUpdateCalls() []MockServiceCreateChatUpdateCall {
+	var out []MockServiceCreateChatUpdateCall
+	for _, c := range m.Recorder.Calls("CreateChatUpdate") {
+		var r MockServiceCreateChatUpdateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.UpdateType, _ = c.Args[2].(reliantv1.ChatUpdateType)
+		r.EntityID, _ = c.Args[3].(string)
+		r.Data, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCreateUserUpdateCall is one recorded call of MockService.CreateUserUpdate, one
+// field per parameter.
+type MockServiceCreateUserUpdateCall struct {
+	Ctx    context.Context
+	Update *core.UserUpdate
+}
+
+// CreateUserUpdateCalls returns every recorded CreateUserUpdate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateUserUpdate").
+func (m *MockService) CreateUserUpdateCalls() []MockServiceCreateUserUpdateCall {
+	var out []MockServiceCreateUserUpdateCall
+	for _, c := range m.Recorder.Calls("CreateUserUpdate") {
+		var r MockServiceCreateUserUpdateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Update, _ = c.Args[1].(*core.UserUpdate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceEmitNodeExecutionEventCall is one recorded call of MockService.EmitNodeExecutionEvent, one
+// field per parameter.
+type MockServiceEmitNodeExecutionEventCall struct {
+	Ctx       context.Context
+	EventType string
+	State     *core.NodeExecutionState
+}
+
+// EmitNodeExecutionEventCalls returns every recorded EmitNodeExecutionEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EmitNodeExecutionEvent").
+func (m *MockService) EmitNodeExecutionEventCalls() []MockServiceEmitNodeExecutionEventCall {
+	var out []MockServiceEmitNodeExecutionEventCall
+	for _, c := range m.Recorder.Calls("EmitNodeExecutionEvent") {
+		var r MockServiceEmitNodeExecutionEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.EventType, _ = c.Args[1].(string)
+		r.State, _ = c.Args[2].(*core.NodeExecutionState)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockServiceEmitChatRefetchCall is one recorded call of MockService.EmitChatRefetch, one

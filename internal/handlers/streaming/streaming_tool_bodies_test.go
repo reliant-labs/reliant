@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/assert"
@@ -51,7 +52,7 @@ type toolBodiesStreamFixture struct {
 func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.Repo) toolBodiesStreamFixture {
 	t.Helper()
 	f := toolBodiesStreamFixture{TranscriptBodies: dbtest.SeedTranscriptBodies(t, ctx, repo, raceTestUserID)}
-	require.NoError(t, repo.CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_TOOL_CALL, "filler", `{}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_TOOL_CALL, "filler", `{}`))
 	for _, msgID := range []string{f.AssistantMessageID, f.ToolMessageID} {
 		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 		require.NoError(t, err)
@@ -59,9 +60,9 @@ func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.Repo) tool
 			"id": msgID, "chat_id": f.ChatID, "content_blocks": core.ContentBlockPayloadsWithToolCalls(blocks, nil),
 		})
 		require.NoError(t, err)
-		require.NoError(t, repo.CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, msgID, string(data)))
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, msgID, string(data)))
 	}
-	updates, err := repo.UpdateWriter().GetUpdatesSince(ctx, f.ChatID, 0, 0)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, f.ChatID, 0, 0)
 	require.NoError(t, err)
 	require.Len(t, updates, 3)
 	f.updates = updates

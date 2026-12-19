@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -37,7 +38,7 @@ func WorkflowsOf(repo *db.Repo) Workflows {
 		Activity:  db.ChatActivity(repo),
 		Statuses:  StatusesOf(repo),
 		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
-		Refetch:   repo.UpdateWriter(),
+		Refetch:   chatupdates.Over(repo),
 	})
 	return Workflows{
 		workflows:   store.NewWorkflowExtStore(repo.ORM()),

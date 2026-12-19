@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/chatselection"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -96,12 +97,12 @@ func TestTransactionOpenersBeginAtTheirLevel(t *testing.T) {
 		// READ COMMITTED: correctness from row/advisory locks or a single
 		// allocating statement, never from snapshot isolation.
 		// One counter row per chat; its row lock keeps sequence order equal
-		// to commit order (Repo.CreateChatUpdate says why not SERIALIZABLE).
-		{"Repo.CreateChatUpdate", readCommitted, func(ctx context.Context) error {
-			return p.Repo.CreateChatUpdate(ctx, "chat-iso", reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, "e", `{}`)
+		// to commit order (chatupdates.Service.CreateChatUpdate says why not SERIALIZABLE).
+		{"chatupdates.CreateChatUpdate", readCommitted, func(ctx context.Context) error {
+			return chatupdates.Over(p.Repo).CreateChatUpdate(ctx, "chat-iso", reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, "e", `{}`)
 		}},
-		{"Repo.CreateUserUpdate", readCommitted, func(ctx context.Context) error {
-			return p.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+		{"chatupdates.CreateUserUpdate", readCommitted, func(ctx context.Context) error {
+			return chatupdates.Over(p.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 				UserID: storetest.SeedUserID, UpdateType: db.UserUpdateChatActivityChanged,
 				EntityType: db.EntityTypeChat, EntityID: "chat-iso", Data: []byte(`{}`),
 			})

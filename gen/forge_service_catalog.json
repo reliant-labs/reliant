@@ -40,6 +40,7 @@
         "CredentialsConnectionvault",
         "CredentialsOrgaccounts",
         "CredentialsProvideraccounts",
+        "DBLocks",
         "DBRepo",
         "Daemon",
         "DaemonEventsConsumer",
@@ -122,6 +123,7 @@
         "ScheduleSyncer",
         "Seatmatch",
         "SecretExec",
+        "Sessions",
         "Settings",
         "Sharing",
         "SignInSessions",
@@ -645,6 +647,7 @@
         "CredentialsConnectionvault",
         "CredentialsOrgaccounts",
         "CredentialsProvideraccounts",
+        "DBLocks",
         "DBRepo",
         "Daemonmirror",
         "Database",
@@ -688,6 +691,7 @@
         "RunRetention",
         "SecretExecResolver",
         "SecretLister",
+        "Sessions",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -52503,6 +52507,31 @@
               "name": "ended_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "goal",
+              "kind": "string"
+            },
+            {
+              "name": "open_ends",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "refs",
+              "kind": "message",
+              "type_name": "reliant.v1.MemoryEpisodeRef",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.MemoryEpisodeRef": [
+            {
+              "name": "kind",
+              "kind": "string"
+            },
+            {
+              "name": "ref",
+              "kind": "string"
             }
           ],
           "reliant.v1.MemoryNamespace": [
@@ -52996,6 +53025,7 @@
           "reliant.v1.Memory": "reliant/v1/memory.proto",
           "reliant.v1.MemoryCitation": "reliant/v1/memory.proto",
           "reliant.v1.MemoryEpisode": "reliant/v1/memory.proto",
+          "reliant.v1.MemoryEpisodeRef": "reliant/v1/memory.proto",
           "reliant.v1.MemoryNamespace": "reliant/v1/memory.proto",
           "reliant.v1.MemoryReviewItem": "reliant/v1/memory.proto",
           "reliant.v1.MemoryReviewTotal": "reliant/v1/memory.proto",
@@ -86537,6 +86567,11 @@
               "name": "timeout",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "when_unattended",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
             }
           ],
           "reliant.v1.ArrayInputConfig": [
@@ -86584,6 +86619,16 @@
             },
             {
               "name": "withdraw_reason",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "timeout",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "when_unattended",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
             }
@@ -93789,6 +93834,18 @@
       ]
     },
     {
+      "id": "DBLocks",
+      "name": "DBLocks",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "source": {
+        "path": "internal/app/providers.go",
+        "symbol": "NewDBLocks"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "DBRepo",
       "name": "DBRepo",
       "kind": "provider",
@@ -95529,6 +95586,18 @@
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewSecretLister"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Sessions",
+      "name": "Sessions",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.Sessions",
+      "source": {
+        "path": "internal/app/providers.go",
+        "symbol": "NewSessions"
       },
       "methods": [],
       "implementation_candidates": []
@@ -97403,6 +97472,19 @@
     },
     {
       "consumer": "ChatUpdateHeadsBackfill",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChatUpdateHeadsBackfill",
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/chatupdates.Service",
       "methods": [],
@@ -97485,6 +97567,19 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ConnectionEventRetention",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
       ],
       "resolution": "composition_expression"
     },
@@ -97840,9 +97935,7 @@
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.UserUpdates",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -98364,6 +98457,19 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GtmAssetSweep",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
       ],
       "resolution": "composition_expression"
     },
@@ -98976,6 +99082,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "MergeQueue",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Message",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/message.Chats",
@@ -99049,9 +99168,7 @@
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Publisher",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -99085,9 +99202,7 @@
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Updates",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [
         "Database"
       ],
@@ -102062,6 +102177,19 @@
     },
     {
       "consumer": "TriggerAlerting",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerAlerting",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -103072,9 +103200,7 @@
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.UserUpdates",
       "methods": [],
-      "candidates": [
-        "Database"
-      ],
+      "candidates": [],
       "providers": [],
       "resolution": "unresolved"
     },
@@ -103281,6 +103407,19 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorktreeSweep",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
       ],
       "resolution": "composition_expression"
     },

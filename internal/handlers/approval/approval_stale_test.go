@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -233,7 +234,7 @@ func TestListUnannouncedApprovalResolutions(t *testing.T) {
 	ctx := context.Background()
 	chatID, workflowID := createApprovalTestData(t, repo)
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
 	timeout := "timeout"
 	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
 	require.Equal(t, "pending", latestApprovalFeedStatus(t, repo, chatID, approvalID))

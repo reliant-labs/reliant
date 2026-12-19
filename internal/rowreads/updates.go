@@ -5,27 +5,30 @@ import (
 	"context"
 	"time"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// Updates is the chat and user update streams' reads over one repository,
-// served by chatupdates.Service: the store roles of the streaming and chat
-// handlers name them beside the row reads, so they ride here rather than in a
-// role of their own. The zero value reads nothing.
+// Updates is the chat and user update streams over one repository, served by
+// chatupdates.Service: the store roles of the handlers and runtime activities
+// name their reads and appends beside the row reads, so they ride here rather
+// than in a role of their own. An append joins the transaction ctx carries and
+// publishes through the repository's update publisher after it commits. The
+// zero value reads and writes nothing.
 type Updates struct {
 	repo *db.Repo
 }
 
-// UpdatesOf is the update reads over repo.
+// UpdatesOf is the update streams over repo.
 func UpdatesOf(repo *db.Repo) Updates { return Updates{repo: repo} }
 
 func (u Updates) service() (chatupdates.Service, error) {
 	if u.repo == nil || u.repo.ORM() == nil {
 		return nil, ErrNoDatabase
 	}
-	return u.repo.UpdateWriter(), nil
+	return chatupdates.Over(u.repo), nil
 }
 
 // GetLatestUpdateSequence is the newest sequence number of a chat's stream
@@ -96,4 +99,34 @@ func (u Updates) GetUserUpdatesSince(ctx context.Context, userID string, sinceSe
 		return nil, err
 	}
 	return s.GetUserUpdatesSince(ctx, userID, sinceSeq, limit)
+}
+
+// CreateChatUpdate appends one update to a chat's stream and publishes it
+// after the commit (chatupdates.Service.CreateChatUpdate).
+func (u Updates) CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error {
+	s, err := u.service()
+	if err != nil {
+		return err
+	}
+	return s.CreateChatUpdate(ctx, chatID, updateType, entityID, data)
+}
+
+// CreateUserUpdate appends update to its user's stream and publishes it
+// after the commit (chatupdates.Service.CreateUserUpdate).
+func (u Updates) CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error {
+	s, err := u.service()
+	if err != nil {
+		return err
+	}
+	return s.CreateUserUpdate(ctx, update)
+}
+
+// EmitNodeExecutionEvent appends a workflow node's execution state to its
+// chat's stream (chatupdates.Service.EmitNodeExecutionEvent).
+func (u Updates) EmitNodeExecutionEvent(ctx context.Context, eventType string, state *core.NodeExecutionState) error {
+	s, err := u.service()
+	if err != nil {
+		return err
+	}
+	return s.EmitNodeExecutionEvent(ctx, eventType, state)
 }

@@ -87,9 +87,10 @@ There are exactly two places a `chat_updates` row is inserted, and both
 allocate its sequence from `update_stream_counters` in the same transaction:
 
 1. `store.AppendChatUpdate` (`AllocateUpdateSequence`), behind
-   `Repo.CreateChatUpdate` and so every emitter in internal/db
-   (chat_update_emitters.go, refetch.go, approval_close.go, node execution) and
-   every activity, handler and service that calls `CreateChatUpdate`;
+   `chatupdates.Service` (`CreateChatUpdate`, the refetch and question
+   emitters, node execution) and so the typed emitters in internal/db
+   (chat_update_emitters.go) and every activity, handler and service that
+   calls `CreateChatUpdate`;
 2. `store.SaveMessageAtomic` (`saveMessageAtomicSQL`'s `upd` CTE), the message
    writer.
 

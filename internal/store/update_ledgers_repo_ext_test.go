@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -46,8 +47,8 @@ func TestChatUpdates_AcrossLayers(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		entity, data := fmt.Sprintf("e%d", i), fmt.Sprintf(`{"n":%d}`, i)
 		if i%2 == 0 {
-			if err := f.env.Repo.CreateChatUpdate(ctx, f.chat, status, entity, data); err != nil {
-				t.Fatalf("Repo.CreateChatUpdate %d: %v", i, err)
+			if err := chatupdates.Over(f.env.Repo).CreateChatUpdate(ctx, f.chat, status, entity, data); err != nil {
+				t.Fatalf("chatupdates.CreateChatUpdate %d: %v", i, err)
 			}
 			continue
 		}
@@ -66,7 +67,7 @@ func TestChatUpdates_AcrossLayers(t *testing.T) {
 	if seq, err := store.LatestChatUpdateSequence(ctx, o, f.chat); err != nil || seq != 4 {
 		t.Fatalf("LatestChatUpdateSequence = %d, %v; want 4", seq, err)
 	}
-	if seq, err := f.env.Repo.UpdateWriter().GetLatestUpdateSequence(ctx, f.chat); err != nil || seq != 4 {
+	if seq, err := chatupdates.Over(f.env.Repo).GetLatestUpdateSequence(ctx, f.chat); err != nil || seq != 4 {
 		t.Fatalf("Repo.GetLatestUpdateSequence = %d, %v; want 4", seq, err)
 	}
 	if seq, err := store.LatestChatUpdateSequence(ctx, o, "no-chat"); err != nil || seq != 0 {
@@ -78,7 +79,7 @@ func TestChatUpdates_AcrossLayers(t *testing.T) {
 		page[0].ID != f.chat+"-2" || page[0].EntityID != "e1" || string(page[0].Data) != `{"n":1}` || page[0].UpdateType != status {
 		t.Fatalf("ChatUpdatesSince(1, 2) = %+v, %v", page, err)
 	}
-	twin, err := f.env.Repo.UpdateWriter().GetUpdatesSince(ctx, f.chat, 1, 2)
+	twin, err := chatupdates.Over(f.env.Repo).GetUpdatesSince(ctx, f.chat, 1, 2)
 	if err != nil || len(twin) != 2 {
 		t.Fatalf("Repo.GetUpdatesSince = %+v, %v", twin, err)
 	}
@@ -98,7 +99,7 @@ func TestSnapshotHeads_AgreeWithRepository(t *testing.T) {
 	ctx := context.Background()
 	write := func(typ reliantv1.ChatUpdateType, entity, data string) {
 		t.Helper()
-		if err := f.env.Repo.CreateChatUpdate(ctx, f.chat, typ, entity, data); err != nil {
+		if err := chatupdates.Over(f.env.Repo).CreateChatUpdate(ctx, f.chat, typ, entity, data); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -159,8 +160,8 @@ func TestUserUpdates_AcrossLayers(t *testing.T) {
 			u.ID = "chosen-id"
 		}
 		if i%2 == 0 {
-			if err := f.env.Repo.CreateUserUpdate(ctx, u); err != nil {
-				t.Fatalf("Repo.CreateUserUpdate %d: %v", i, err)
+			if err := chatupdates.Over(f.env.Repo).CreateUserUpdate(ctx, u); err != nil {
+				t.Fatalf("chatupdates.CreateUserUpdate %d: %v", i, err)
 			}
 		} else if err := o.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
 			return store.AppendUserUpdate(ctx, o, u, u.ID != "")
@@ -178,7 +179,7 @@ func TestUserUpdates_AcrossLayers(t *testing.T) {
 	if seq, err := store.LatestUserUpdateSequence(ctx, o, user); err != nil || seq != 4 {
 		t.Fatalf("LatestUserUpdateSequence = %d, %v; want 4", seq, err)
 	}
-	if seq, err := f.env.Repo.UpdateWriter().GetLatestUserUpdateSequence(ctx, "nobody"); err != nil || seq != 0 {
+	if seq, err := chatupdates.Over(f.env.Repo).GetLatestUserUpdateSequence(ctx, "nobody"); err != nil || seq != 0 {
 		t.Fatalf("Repo.GetLatestUserUpdateSequence(nobody) = %d, %v; want 0", seq, err)
 	}
 	page, err := store.UserUpdatesSince(ctx, o, user, 2, 10)
@@ -188,7 +189,7 @@ func TestUserUpdates_AcrossLayers(t *testing.T) {
 		string(page[1].Data) != `{"n":3}` || page[0].CreatedAt.IsZero() {
 		t.Fatalf("UserUpdatesSince(2) = %+v, %v", page, err)
 	}
-	twin, err := f.env.Repo.UpdateWriter().GetUserUpdatesSince(ctx, user, 2, 0)
+	twin, err := chatupdates.Over(f.env.Repo).GetUserUpdatesSince(ctx, user, 2, 0)
 	if err != nil || len(twin) != 2 || twin[1].ID != "chosen-id" || !twin[0].CreatedAt.Equal(page[0].CreatedAt) {
 		t.Fatalf("Repo.GetUserUpdatesSince = %+v, %v", twin, err)
 	}

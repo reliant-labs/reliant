@@ -133,8 +133,8 @@ func (c *liveGateChat) expect(wantActivity, wantWorking int) {
 
 	// Every write above emitted an activity event; the newest must carry the
 	// same pair, or the sidebar would drift from a reload.
-	if err := c.repo.emitChatActivityIfChanged(ctx, c.chatID); err != nil {
-		c.t.Fatalf("emitChatActivityIfChanged: %v", err)
+	if err := ChatActivity(c.repo).EmitChatActivityIfChanged(ctx, c.chatID); err != nil {
+		c.t.Fatalf("EmitChatActivityIfChanged: %v", err)
 	}
 	updates := activityUpdatesForChat(c.t, c.repo, c.chatID)
 	if len(updates) == 0 {

@@ -45,7 +45,8 @@ func TestExchangeToken_AllUserOrgCapabilities(t *testing.T) {
 		// acts as no person; and an env's admin actions (forge #3798),
 		// admin:read and admin:invoke, both allowed on a daemon and through
 		// an exchange: the control plane still requires the action's role,
-		// confirm and approval policy. Clipped like the rest.
+		// confirm and approval policy. Clipped to the person's grants like
+		// the rest.
 		fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke)
 	if got := fat.SetOf(exchangeableScopes...); !reflect.DeepEqual(got, want) {
 		t.Fatalf("exchangeable = %s, want %s", got, want)
@@ -96,7 +97,7 @@ func TestExchangeToken_ConfigAndStorageReadRequireHeldScope(t *testing.T) {
 	authority := tokenauthority.NewMemory()
 	svc := newTokenService(t, authority, TokenControlPlane{Issuer: testControlPlane})
 	bearer := mintSession(t, authority, "restricted-user", tokenauthority.MintRequest{Scopes: []fat.Scope{fat.ScopeDaemonConnect, fat.ScopeObsRead}})
-	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead} {
+	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead, fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke} {
 		_, err := svc.ExchangeToken(context.Background(), exchangeReq(bearer, &reliantv1.ExchangeTokenRequest{
 			Audience: testControlPlane, Scopes: []string{string(scope)},
 		}))
@@ -112,7 +113,7 @@ func TestExchangeToken_ConfigAndStorageReadRequireHeldScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead} {
+	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead, fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke} {
 		if child.Scopes.Has(scope) {
 			t.Fatalf("default exchange widened a restricted token with %s", scope)
 		}

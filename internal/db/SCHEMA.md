@@ -300,7 +300,7 @@ you need it (rule 8). The rules every query follows:
    (and the detached `WrappedDBTX.BeginTxWithOptions` likewise), so `forge
    lint`'s `forgeconv-tx-lock-under-serializable` judges its calls as it
    judges `orm.Client.RunTx`'s.
-   `runAfterCommit` is `orm.AfterCommit`, so post-commit effects registered
+   Post-commit effects are `orm.AfterCommit`, so those registered
    by either layer run once, after the commit that keeps them. A lock that
    needs its own transaction uses `BeginDetached` (or the Repo's
    `BeginTxWithOptions`), refusing when `orm.InTx(ctx)`. A statement that

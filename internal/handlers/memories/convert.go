@@ -174,8 +174,13 @@ func toMemories(ms []*memory.Memory) []*pb.Memory {
 }
 
 func toEpisode(e *memory.Episode) *pb.MemoryEpisode {
-	return &pb.MemoryEpisode{Id: e.ID, ChatId: e.ChatID, ThreadId: e.ThreadID, Namespace: e.Namespace, Title: e.Title,
-		Summary: e.Summary, Outcome: e.Outcome, StartedAt: stamp(e.StartedAt), EndedAt: stamp(e.EndedAt)}
+	out := &pb.MemoryEpisode{Id: e.ID, ChatId: e.ChatID, ThreadId: e.ThreadID, Namespace: e.Namespace, Title: e.Title,
+		Goal: e.Goal, Summary: e.Summary, Outcome: e.Outcome, OpenEnds: e.OpenEnds, StartedAt: stamp(e.StartedAt),
+		EndedAt: stamp(e.EndedAt)}
+	for _, r := range e.Refs {
+		out.Refs = append(out.Refs, &pb.MemoryEpisodeRef{Kind: r.Kind, Ref: r.Ref})
+	}
+	return out
 }
 
 // localDate reads a YYYY-MM-DD the caller sent as their own date.
