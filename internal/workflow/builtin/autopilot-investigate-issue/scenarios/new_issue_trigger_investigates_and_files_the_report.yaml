@@ -1,0 +1,56 @@
+name: new_issue_trigger_investigates_and_files_the_report
+description: >-
+  Reliant Cloud recorded a new issue in prod of the followed project. The trigger maps it to the issue, its env and
+  the release it first appeared in. The telemetry is read, the read-only investigator reports, and with no GitHub
+  issue open for the key the report is filed as one labelled agent:triage and the platform issue gets a comment. The
+  fix approval waits for the automation's owner, who does not decide within 24h: nothing is drafted, and the run
+  says agent:ready still asks for one.
+trigger:
+  name: platform-issue
+  payload:
+    event: issue.new
+    attributes: {project: shop, environment: prod, environment_id: env-prod, environment_kind: persistent, workload: web, release_version: v1.4.0, platform: javascript, service: web}
+    data: {issue_id: 0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e, title: "TypeError: cart is undefined", culprit: "src/cart.tsx in addItem", platform: javascript, service: web, first_release: v1.4.0, regressed_in: "", count_24h: 14, incident_key: "", console_url: "https://app.example.test/forge/p/shop/observability/errors?env=prod&issue=0b0c6d7e", agent_eligible: true}
+  activation_params: {forge_projects: [shop]}
+# A trigger-started run is unattended; the approval waits for the automation's owner (when_unattended: wait).
+inputs: {"unattended": true}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "0af7651916cd43dd8448eb211c80319c", "issue_status": "unresolved", "suspect_commits": []}
+  - node: repo
+    output: {"exit_code": 0, "stdout": "acme/shop\n"}
+  - node: agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "addItem reads the cart before it loads", "root_cause": "The lazy cart load in abc1234 races addItem.", "suspect_commit": {"sha": "abc1234def5678", "subject": "feat(cart): lazy-load the cart", "why": "It made the cart load async."}, "evidence": "src/cart.tsx:41 reads cart.items before await.", "evidence_links": ["https://github.com/acme/shop/commit/abc1234def5678", "javascript:alert(1)"], "proposed_fix": "Await the load in addItem.", "fixable": true, "confidence": "high"}}
+  - node: labels
+    black_box: true
+    output: {}
+  - node: search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: filed
+    output: {"is_error": false, "data": {"number": 31}}
+  - node: platform_comment
+    output: {"exit_code": 0, "stdout": ""}
+  - node: approve
+    output: {"status": "timeout", "approval_id": "a1", "action_taken": ""}
+expect:
+  outcome: completed
+  completed: [check, gather, repo, where, agent, report, report_message, labels, search, filed, gh, platform_comment, approve, fix_declined, done]
+  not_reached: [invalid, no_checkout, posted, fix, ended_failed]
+  node_outputs:
+    approve: {status: timeout}
+    check: {kind: issue, valid: true, key: "0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e"}
+    where: {repo: acme/shop}
+    gh: {number: 31, url: "https://github.com/acme/shop/issues/31", problem: ""}
+    report: {links: ["https://app.example.test/forge/p/shop/observability/errors?env=prod&issue=0b0c6d7e", "https://github.com/acme/shop/commit/abc1234def5678"]}
+  outputs:
+    result: reported
+    github_issue: "https://github.com/acme/shop/issues/31"
+  messages:
+    report_message:
+      saved: true
+      content_contains: ["addItem reads the cart before it loads", "abc1234def5678", "Issue key: 0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e", "## Links"]
+      content_not_contains: ["javascript:alert"]
+    fix_declined:
+      content_contains: ["nobody decided within 24 hours", "agent:ready", "https://github.com/acme/shop/issues/31"]

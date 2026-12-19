@@ -1,0 +1,25 @@
+name: approved_rollback_refused_by_forge_fails
+description: >-
+  The rollback was approved, but prod moved since the plan (forge refuses the stale plan, exit 3): nothing is
+  deployed and the run ends failed with forge's reason.
+inputs: {"unattended": true, "event_project": "shop", "env": "prod", "release": "v1.4.0"}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "", "issue_status": "", "suspect_commits": []}
+  - node: agent
+    black_box: true
+    output: {"completed": true, "response": {"summary": "v1.4.0 doubles checkout latency", "regression": "The N+1 in ListCart from abc1234.", "suspect_commit": {"sha": "abc1234def5678", "subject": "feat(cart): per-item price lookup"}, "evidence": "e", "evidence_links": ["https://github.com/acme/shop/pull/42"], "recommendation": "rollback", "reason": "No migration in the release; going back is safe.", "confidence": "high"}}
+  - node: plan
+    output: {"exit_code": 0, "stdout": "{\"env\": \"prod\", \"kind\": \"promote\", \"dry_run\": true, \"applied\": false, \"changed\": true, \"current\": {\"bound\": true, \"release\": \"v1.4.0\"}, \"target\": {\"release\": \"v1.3.9\"}, \"direction\": \"behind\", \"direction_detail\": \"v1.3.9 is 1 release behind v1.4.0: this moves prod BACKWARDS.\", \"deploy_plan\": {\"digest\": \"sha256:9f86d081884c7d65\"}}"}
+  - node: approve
+    output: {"status": "approved", "approval_id": "a1", "action_taken": "approved"}
+  - node: rollback
+    output: {"exit_code": 3, "stdout": "", "stderr": "plan_stale: prod moved since the plan"}
+expect:
+  outcome: failed
+  completed: [rollback, rollback_failed]
+  not_reached: [rolled_back]
+  messages:
+    rollback_failed:
+      content_contains: ["plan_stale"]
