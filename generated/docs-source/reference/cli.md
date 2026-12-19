@@ -48,6 +48,12 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant db vault rewrap`](#reliant-db-vault-rewrap) | Re-wrap every data key under the keyring's primary KEK |
 | [`reliant db vault verify`](#reliant-db-vault-verify) | Prove every data key is wrapped under the primary KEK and opens |
 | [`reliant forge`](#reliant-forge) | Reliant Forge: build, run and ship static sites, SPAs, web/mobile apps and APIs, LLM-first |
+| [`reliant forge admin`](#reliant-forge-admin) | List, run and approve an env's admin actions (the rpcs your app declares with (forge.v1.method).admin) |
+| [`reliant forge admin approve`](#reliant-forge-admin-approve) | Approve a run waiting for approval; on a hosted env the quorum's last approval runs it |
+| [`reliant forge admin call`](#reliant-forge-admin-call) | Run one admin action against the env, through its control plane |
+| [`reliant forge admin decline`](#reliant-forge-admin-decline) | Decline a run waiting for approval; it closes DECLINED and nothing runs |
+| [`reliant forge admin list`](#reliant-forge-admin-list) | List the admin actions the env's running release offers, and whether you may run each |
+| [`reliant forge admin runs`](#reliant-forge-admin-runs) | List the env's admin action runs, newest first: who ran what, why, and how it ended |
 | [`reliant forge agent`](#reliant-forge-agent) | For coding agents: skills, the MCP server, and filing a forge bug |
 | [`reliant forge agent mcp`](#reliant-forge-agent-mcp) | Run forge as an MCP server on stdio, so any agent harness can drive it |
 | [`reliant forge agent mcp app`](#reliant-forge-agent-mcp-app) | Print the env's /mcp URL, the tools it serves and a config snippet for each MCP client |
@@ -297,6 +303,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge evals dataset digest`](#reliant-forge-evals-dataset-digest) | Validate a dataset and print its version (the eval_set_sha256 to pin) |
 | [`reliant forge evals record`](#reliant-forge-evals-record) | Send an eval verdict to the env's control plane, against its subject (a model, a release or a Change variant) |
 | [`reliant forge evals run`](#reliant-forge-evals-run) | Run an eval suite's harness (a Job, or a command here) and save its per-item results |
+| [`reliant forge events`](#reliant-forge-events) | List and follow the platform events your automations can trigger on |
+| [`reliant forge events list`](#reliant-forge-events-list) | List recent platform events: releases, verdicts, alerts, issues, tests, scans |
+| [`reliant forge events show`](#reliant-forge-events-show) | Show one platform event in full, its payload included |
+| [`reliant forge events tail`](#reliant-forge-events-tail) | Follow platform events as they are recorded |
 | [`reliant forge explain`](#reliant-forge-explain) | Explain a forge failure: what it means, the command to run next, and whether retrying helps |
 | [`reliant forge fix`](#reliant-forge-fix) | Rewrite your code to what a lint asks for (codemods, run on request) |
 | [`reliant forge fix air-keep-running`](#reliant-forge-fix-air-keep-running) | Make a failed air rebuild leave the running server alone instead of restarting the old binary |
@@ -316,10 +326,12 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix golangci-govet-findcall`](#reliant-forge-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`reliant forge fix harness-mocks`](#reliant-forge-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`reliant forge fix internal-packages`](#reliant-forge-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
+| [`reliant forge fix middleware-get-operator`](#reliant-forge-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`reliant forge fix ml-kueue-wait-for-pods-ready`](#reliant-forge-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`reliant forge fix narrow-deps`](#reliant-forge-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`reliant forge fix observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge fix operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`reliant forge fix otel-collector-0.167`](#reliant-forge-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
 | [`reliant forge fix pre-push-pinned-forge`](#reliant-forge-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`reliant forge fix pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`reliant forge fix taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
@@ -327,8 +339,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix taskfile-forge-release-binary`](#reliant-forge-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`reliant forge fix taskfile-short-skip-summary`](#reliant-forge-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
 | [`reliant forge fix tests-capture`](#reliant-forge-fix-tests-capture) | Record an older project's test runs: forge test capture in each Taskfile lane, test:report, and the CI report step |
+| [`reliant forge fix toast-action-button`](#reliant-forge-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`reliant forge fix trimpath-default`](#reliant-forge-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`reliant forge fix tx-isolation`](#reliant-forge-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`reliant forge fix vite-runtime-shell`](#reliant-forge-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`reliant forge fix zod4-forms`](#reliant-forge-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 | [`reliant forge frontend`](#reliant-forge-frontend) | Operate on built frontends |
 | [`reliant forge frontend sourcemaps`](#reliant-forge-frontend-sourcemaps) | File a frontend's source maps so its browser errors can be symbolicated |
@@ -365,10 +379,12 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix golangci-govet-findcall`](#reliant-forge-lint-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`reliant forge lint fix harness-mocks`](#reliant-forge-lint-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`reliant forge lint fix internal-packages`](#reliant-forge-lint-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
+| [`reliant forge lint fix middleware-get-operator`](#reliant-forge-lint-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`reliant forge lint fix ml-kueue-wait-for-pods-ready`](#reliant-forge-lint-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`reliant forge lint fix narrow-deps`](#reliant-forge-lint-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`reliant forge lint fix observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge lint fix operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`reliant forge lint fix otel-collector-0.167`](#reliant-forge-lint-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
 | [`reliant forge lint fix pre-push-pinned-forge`](#reliant-forge-lint-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`reliant forge lint fix pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`reliant forge lint fix taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
@@ -376,8 +392,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix taskfile-forge-release-binary`](#reliant-forge-lint-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`reliant forge lint fix taskfile-short-skip-summary`](#reliant-forge-lint-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
 | [`reliant forge lint fix tests-capture`](#reliant-forge-lint-fix-tests-capture) | Record an older project's test runs: forge test capture in each Taskfile lane, test:report, and the CI report step |
+| [`reliant forge lint fix toast-action-button`](#reliant-forge-lint-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`reliant forge lint fix trimpath-default`](#reliant-forge-lint-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`reliant forge lint fix tx-isolation`](#reliant-forge-lint-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`reliant forge lint fix vite-runtime-shell`](#reliant-forge-lint-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`reliant forge lint fix zod4-forms`](#reliant-forge-lint-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 | [`reliant forge login`](#reliant-forge-login) | Authenticate to the control plane(s) this project declares |
 | [`reliant forge logout`](#reliant-forge-logout) | Forget the stored credential for this project's control plane(s) |
@@ -463,7 +481,18 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs receivers test`](#reliant-forge-obs-receivers-test) | Send a test alert to a receiver |
 | [`reliant forge obs session`](#reliant-forge-obs-session) | What one user did: a text timeline of navigations, clicks, failed requests and errors |
 | [`reliant forge obs sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
+| [`reliant forge obs slo`](#reliant-forge-obs-slo) | SLOs: attainment, remaining error budget and burn; the error-budget verdict; suggested targets |
+| [`reliant forge obs slo check`](#reliant-forge-obs-slo-check) | The error-budget verdict on the env's SLOs, as an exit status: 0 pass, 1 spent or burning, 2 cannot tell |
+| [`reliant forge obs slo list`](#reliant-forge-obs-slo-list) | Every SLO of the env: SLI, error budget left, burn rates and state |
+| [`reliant forge obs slo show`](#reliant-forge-obs-slo-show) | One SLO: its definition, budget, every burn-rate window, and which releases spent the budget |
+| [`reliant forge obs slo suggest`](#reliant-forge-obs-slo-suggest) | Propose SLOs per rpc from what each achieved over the last 28 days, as KCL to paste |
 | [`reliant forge obs status`](#reliant-forge-obs-status) | What is wrong right now? Services, open issues, alerts, telemetry and the release in force |
+| [`reliant forge obs statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents an env's status page shows |
+| [`reliant forge obs statuspage incident`](#reliant-forge-obs-statuspage-incident) | Open, update, resolve and list an env's status incidents (drafts) |
+| [`reliant forge obs statuspage incident list`](#reliant-forge-obs-statuspage-incident-list) | List an env's status incidents, drafts included |
+| [`reliant forge obs statuspage incident open`](#reliant-forge-obs-statuspage-incident-open) | Draft a status incident and its first update |
+| [`reliant forge obs statuspage incident resolve`](#reliant-forge-obs-statuspage-incident-resolve) | Draft the update that resolves a status incident |
+| [`reliant forge obs statuspage incident update`](#reliant-forge-obs-statuspage-incident-update) | Draft the next update of a status incident |
 | [`reliant forge obs telemetry`](#reliant-forge-obs-telemetry) | The systems the env declares forge.Telemetry for, and whether their telemetry is arriving |
 | [`reliant forge obs tokens`](#reliant-forge-obs-tokens) | List, create, rotate and revoke an env's telemetry ingest tokens |
 | [`reliant forge obs tokens create`](#reliant-forge-obs-tokens-create) | Mint an ingest token for an env (printed once) |
@@ -1664,6 +1693,7 @@ reliant forge
 
 | Command | Description |
 |---------|-------------|
+| [`admin`](#reliant-forge-admin) | List, run and approve an env's admin actions (the rpcs your app declares with (forge.v1.method).admin) |
 | [`agent`](#reliant-forge-agent) | For coding agents: skills, the MCP server, and filing a forge bug |
 | [`api`](#reliant-forge-api) | Inspect and exercise Connect RPC endpoints over plain HTTP+JSON |
 | [`app`](#reliant-forge-app) | Stop, tear down or delete a HOSTED app: every environment the control plane runs for this project |
@@ -1680,6 +1710,7 @@ reliant forge
 | [`domain`](#reliant-forge-domain) | Manage custom domains and what they serve |
 | [`env`](#reliant-forge-env) | Manage deploy environments: bring stacks up/down, deploy releases, and inspect |
 | [`evals`](#reliant-forge-evals) | Offline evals for LLM apps and models: run a suite, judge candidate against baseline, record the verdict, version datasets |
+| [`events`](#reliant-forge-events) | List and follow the platform events your automations can trigger on |
 | [`explain`](#reliant-forge-explain) | Explain a forge failure: what it means, the command to run next, and whether retrying helps |
 | [`fix`](#reliant-forge-fix) | Rewrite your code to what a lint asks for (codemods, run on request) |
 | [`frontend`](#reliant-forge-frontend) | Operate on built frontends |
@@ -1723,6 +1754,295 @@ reliant forge
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--project-dir`, `-C` | `string` | - | resolve the project from this directory instead of the current one |
+
+---
+
+### reliant forge admin
+
+List, run and approve an env's admin actions (the rpcs your app declares with (forge.v1.method).admin)
+
+Run an env's admin actions: the rpcs the app declares with
+(forge.v1.method).admin, offered by the release the env runs.
+
+  `admin list <env>`                      what the running release offers, and whether you may run each
+  `admin call <env> <action> --json '{…}' --reason "<why>"`
+  `admin runs <env>`                      who ran what, and how it ended
+  `admin approve|decline <env> <run-id> --reason "<why>"`
+
+The env's control plane decides everything: who may run an action (the
+admin:invoke grant and one of the action's roles), whether it needs a reason,
+a typed confirmation or another operator's approval, and it audits each run
+before the app sees it. A hosted env's app is called by the control plane.
+An env it does not reach (a connected or self-managed cluster) is called by
+forge: the control plane mints a single-use operator token bound to one pod,
+forge port-forwards to that pod's forge-admin port with your kube context,
+calls it, and reports the outcome back. The token is never printed.
+
+Running and deciding an action are a person's acts: refused under CI and with
+a CI identity's credential (exit 9).
+Exit codes:
+  0  done: listed; the action ran and succeeded; the decision was recorded
+  1  refused or failed, with the reason: no admin:invoke grant or role, a
+     missing reason or typed confirmation, the action gone or disabled, the
+     app answered an error, the run was declined, expired or cancelled
+  2  could not tell: the control plane unreachable or not serving admin
+     actions yet (Unimplemented), signed out, rate limited, the env's keys
+     not delivered, no ready pod, or the app's answer lost (outcome unknown)
+  4  the run waits for approval (without --wait, or --wait timed out)
+  9  a person must do it: run or decide from your own terminal, not CI
+
+```
+reliant forge admin [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`approve`](#reliant-forge-admin-approve) | Approve a run waiting for approval; on a hosted env the quorum's last approval runs it |
+| [`call`](#reliant-forge-admin-call) | Run one admin action against the env, through its control plane |
+| [`decline`](#reliant-forge-admin-decline) | Decline a run waiting for approval; it closes DECLINED and nothing runs |
+| [`list`](#reliant-forge-admin-list) | List the admin actions the env's running release offers, and whether you may run each |
+| [`runs`](#reliant-forge-admin-runs) | List the env's admin action runs, newest first: who ran what, why, and how it ended |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge admin approve
+
+Approve a run waiting for approval; on a hosted env the quorum's last approval runs it
+
+Approve a run waiting for approval; on a hosted env the quorum's last approval runs it.
+
+The run must be waiting for approval in <env> (`admin runs <env> --status pending_approval`
+lists them). Whether your decision counts (four eyes: the requester's own
+approval counts only when the env's approvals say requester_counts) and when
+quorum is reached is the control plane's call. On a hosted env the decision
+that reaches quorum runs the action at once and prints its response; on a
+port-forward env the requester's `admin call` (re-run, or its --wait)
+runs it.
+
+--json prints {ok, env, environment_id, decision, run, response, error}.
+Exit codes:
+  0  done: listed; the action ran and succeeded; the decision was recorded
+  1  refused or failed, with the reason: no admin:invoke grant or role, a
+     missing reason or typed confirmation, the action gone or disabled, the
+     app answered an error, the run was declined, expired or cancelled
+  2  could not tell: the control plane unreachable or not serving admin
+     actions yet (Unimplemented), signed out, rate limited, the env's keys
+     not delivered, no ready pod, or the app's answer lost (outcome unknown)
+  4  the run waits for approval (without --wait, or --wait timed out)
+  9  a person must do it: run or decide from your own terminal, not CI
+
+```
+reliant forge admin approve <env> <run-id> --reason "<why>" [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print the decision and the run as a JSON document |
+| `--reason` | `string` | - | Why you approve it (required; recorded on the decision) |
+
+---
+
+#### reliant forge admin call
+
+Run one admin action against the env, through its control plane
+
+Run one admin action against the env. <action> is its procedure
+(/shop.v1.OrderService/RefundOrder), its id (shop.v1.OrderService.RefundOrder),
+OrderService.RefundOrder, or RefundOrder when no other service has it
+(`admin list <env>` names them).
+
+The request body is the rpc's request message as Connect JSON: --json '{…}'
+(@file reads a file, - reads stdin) or --file request.json; none sends {}.
+It is sent byte for byte: the operator token binds its SHA-256.
+
+The control plane admits the run (grant, role, reason, typed confirmation,
+rate, idempotency, approvals) and audits it before the app is called. On a
+hosted env it calls the app and returns the response. On an env it does not
+reach, forge picks a ready pod of the action's workload (this checkout's KCL
+names its cluster and namespace), the control plane mints a token bound to
+that pod, forge calls the pod's forge-admin port over a port-forward and
+reports the outcome; your kube context needs pods/portforward and
+endpointslices there.
+
+A run that needs approval exits 4 with its run id: another operator approves
+it (`admin approve`). On a hosted env the control plane then runs it; on
+a port-forward env re-run this command with the same body and the printed
+--idempotency-key. --wait waits for the approval and, on a port-forward env,
+runs it.
+
+The app's response is printed on stdout (redacted by the app, and on a hosted
+env again by the control plane); progress goes to stderr. --json-out prints
+{ok, env, environment_id, procedure, transport (control-plane|port-forward),
+idempotency_key, pod, run: {id, procedure, label, status, workload,
+release_id, actor, via, reason, request_sha256, idempotency_key, dry_run,
+connect_code, error_message, pod, reported_by_cli, approval: {id, status,
+required, approvals, decisions}, created_at, started_at, finished_at},
+response, reported, report_error, error: {exit_code, code, reason, message}}.
+Exit codes:
+  0  done: listed; the action ran and succeeded; the decision was recorded
+  1  refused or failed, with the reason: no admin:invoke grant or role, a
+     missing reason or typed confirmation, the action gone or disabled, the
+     app answered an error, the run was declined, expired or cancelled
+  2  could not tell: the control plane unreachable or not serving admin
+     actions yet (Unimplemented), signed out, rate limited, the env's keys
+     not delivered, no ready pod, or the app's answer lost (outcome unknown)
+  4  the run waits for approval (without --wait, or --wait timed out)
+  9  a person must do it: run or decide from your own terminal, not CI
+
+```
+reliant forge admin call <env> <action> [--json '{…}' | --file request.json] --reason "<why>" [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--as-user` | `string` | - | Run as this app user (the action must declare impersonate and the env allow impersonation) |
+| `--confirm` | `string` | - | Same as --confirm-env |
+| `--confirm-env` | `string` | - | The env's name, typed: required by an action that asks for a typed confirmation, and by a dangerous one |
+| `--dry-run` | `bool` | - | Ask the handler to change nothing (the action must declare dry_run) |
+| `--file` | `string` | - | Read the request message (Connect JSON) from this file |
+| `--idempotency-key` | `string` | - | Repeating a key answers the earlier run instead of running again (default: a fresh key when the action needs approval or is idempotent) |
+| `--json` | `string` | - | The request message as Connect JSON; @file reads a file, - reads stdin |
+| `--json-out` | `bool` | - | Print the run and the response as a JSON document |
+| `--reason` | `string` | - | Why you run it; required unless the action makes it optional (recorded on the run, never in platform events) |
+| `--wait` | `bool` | - | When the run waits for approval, wait for the decision (and on a port-forward env, then run it) |
+| `--wait-timeout` | `duration` | `30m0s` | With --wait: give up waiting after this long (exit 4) |
+
+---
+
+#### reliant forge admin decline
+
+Decline a run waiting for approval; it closes DECLINED and nothing runs
+
+Decline a run waiting for approval; it closes DECLINED and nothing runs.
+
+The run must be waiting for approval in <env> (`admin runs <env> --status pending_approval`
+lists them). Whether your decision counts (four eyes: the requester's own
+approval counts only when the env's approvals say requester_counts) and when
+quorum is reached is the control plane's call. On a hosted env the decision
+that reaches quorum runs the action at once and prints its response; on a
+port-forward env the requester's `admin call` (re-run, or its --wait)
+runs it.
+
+--json prints {ok, env, environment_id, decision, run, response, error}.
+Exit codes:
+  0  done: listed; the action ran and succeeded; the decision was recorded
+  1  refused or failed, with the reason: no admin:invoke grant or role, a
+     missing reason or typed confirmation, the action gone or disabled, the
+     app answered an error, the run was declined, expired or cancelled
+  2  could not tell: the control plane unreachable or not serving admin
+     actions yet (Unimplemented), signed out, rate limited, the env's keys
+     not delivered, no ready pod, or the app's answer lost (outcome unknown)
+  4  the run waits for approval (without --wait, or --wait timed out)
+  9  a person must do it: run or decide from your own terminal, not CI
+
+```
+reliant forge admin decline <env> <run-id> --reason "<why>" [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print the decision and the run as a JSON document |
+| `--reason` | `string` | - | Why you decline it (required; recorded on the decision) |
+
+---
+
+#### reliant forge admin list
+
+List the admin actions the env's running release offers, and whether you may run each
+
+List the admin actions the env's running release offers: each action's
+procedure, label, roles, confirmation, reason and approval policy, and
+whether you may run it now (invocable) or why not (why_not: no_grant,
+no_role, role_unheld, action_disabled, environment_disabled, no_capability,
+keys_not_delivered).
+
+--json prints {ok, env, environment_id, enabled, release_id, caller_roles,
+unavailable_reason, actions: [{procedure, service, method, label, help,
+roles, workload, subject, from_row, hidden_fields, confirm (click|typed),
+reason (required|optional), idempotent, impersonate, dangerous,
+supports_dry_run, bulk_max_rows, mutating, requires_approval,
+approvals_required, invocable, why_not, request_schema, response_schema,
+schema_digest}]}; a failure prints {ok: false, env, error: {exit_code, code,
+reason, message}}.
+Exit codes:
+  0  done: listed; the action ran and succeeded; the decision was recorded
+  1  refused or failed, with the reason: no admin:invoke grant or role, a
+     missing reason or typed confirmation, the action gone or disabled, the
+     app answered an error, the run was declined, expired or cancelled
+  2  could not tell: the control plane unreachable or not serving admin
+     actions yet (Unimplemented), signed out, rate limited, the env's keys
+     not delivered, no ready pod, or the app's answer lost (outcome unknown)
+  4  the run waits for approval (without --wait, or --wait timed out)
+  9  a person must do it: run or decide from your own terminal, not CI
+
+```
+reliant forge admin list <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print the actions as a JSON document |
+
+---
+
+#### reliant forge admin runs
+
+List the env's admin action runs, newest first: who ran what, why, and how it ended
+
+List the env's admin action runs, newest first: the action, its status,
+who ran it and from where (console, cli, workflow, agent), the reason, the
+pod, and the app's error code. A run never carries the response body.
+
+--status narrows to statuses (repeatable or comma-separated): pending_approval, queued, running, succeeded, failed, declined, expired, cancelled, unreported.
+
+--json prints {ok, env, environment_id, runs: [<run, as admin call
+--json-out>], next_cursor}; pass next_cursor to --cursor for the next page.
+Exit codes:
+  0  done: listed; the action ran and succeeded; the decision was recorded
+  1  refused or failed, with the reason: no admin:invoke grant or role, a
+     missing reason or typed confirmation, the action gone or disabled, the
+     app answered an error, the run was declined, expired or cancelled
+  2  could not tell: the control plane unreachable or not serving admin
+     actions yet (Unimplemented), signed out, rate limited, the env's keys
+     not delivered, no ready pod, or the app's answer lost (outcome unknown)
+  4  the run waits for approval (without --wait, or --wait timed out)
+  9  a person must do it: run or decide from your own terminal, not CI
+
+```
+reliant forge admin runs <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--action` | `string` | - | Only this action's runs (as admin call names it) |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--batch` | `string` | - | Only this batch's runs |
+| `--cursor` | `string` | - | Continue from an earlier page's next_cursor |
+| `--json` | `bool` | - | Print the runs as a JSON document |
+| `--limit` | `int` | `50` | Runs per page (at most 200) |
+| `--status` | `stringSlice` | `[]` | Only runs in these statuses |
 
 ---
 
@@ -8143,6 +8463,7 @@ reliant forge env build <environment> [flags]
 | `--output`, `-o` | `string` | `bin` | Output directory for binaries |
 | `--parallel` | `bool` | `true` | Build services in parallel |
 | `--plan` | `bool` | - | Resolve the exact build set this invocation would build (same KCL discovery, same --target narrowing) and PREFLIGHT every step without running it: each go-build package exists and is a main package, each Dockerfile and frontend build script exists, each ShellBuild cwd exists, and with --release the ledger would cover everything the env declares. Builds, pushes, generates and writes nothing; exits non-zero on anything the real build would fail on. Pass it the release's exact arguments to gate a PR on the cut. |
+| `--policy-change-reason` | `string` | - | Why this declaration LOOSENS the env's delivery_policy (a control's mode lowered, an env dropped from health_gate.after, a required gate removed, approvals lowered, …). A control plane that enforces the ratchet refuses a loosening without it, and from anyone but an org owner or admin signed in as themselves; the reason and the diff are recorded on the env. A person's act: refused under CI, --actor or a machine token. Strengthening needs nothing |
 | `--push` | `bool` | - | Push docker images after build (implies --docker), each to the reference its own workload declares (its image field in deploy/kcl/workloads.k). Takes no value and carries no registry |
 | `--rebuild` | `bool` | - | Run every ShellBuild's command, even one whose declared inputs are unchanged since its last successful build (or, with --release, since the previous release) and whose image is still in the registry; with --release, also build every DockerBuild that would reuse an earlier release's image |
 | `--release` | `string` | - | Record an immutable release with this version label (e.g. v1.4.0). IMPLIES --push. The release's artifact SET (project images plus per-env external build_cmd images) is discovered from deploy/kcl/<env>/main.k; the built images stay env-agnostic, so promote the release to every env with 'forge env deploy <env> <version>'. Captures each artifact's digest into a release ledger, which every later deploy pins. |
@@ -8461,6 +8782,13 @@ Exit codes (release deploys):
      recorded, pushed or pointed. The output names each missing permission
      (--json: .delivery_grants) and the bootstrap a cluster admin runs; re-run
      the deploy once they have. Re-running before that changes nothing.
+     Also a declaration that LOOSENS the env's delivery_policy, refused by
+     its control plane (delivery_policy_change_reason_required or
+     _quorum_required, person_login_required, admin_required; --json:
+     .policy_change names each loosening): an org owner or admin, signed in
+     as themselves, re-runs with --policy-change-reason "<why>" (recorded),
+     or the KCL keeps the control. --policy-change-reason under CI, --actor
+     or a machine token is refused before anything is built
      Also --override-freeze given under CI, --actor or a machine token: a
      freeze is overridden by a person, never a pipeline
 
@@ -8612,11 +8940,13 @@ reliant forge env deploy <environment> [version] [flags]
 | `--offline-ledger` | `bool` | - | Break-glass for a control plane that is down: deploy the env's cached CURRENT release by its recorded digests (nothing is built, the ledger is not contacted) and queue the promotion record, replayed idempotently on the next successful ledger contact. Refuses a hosted tier and a hub-converged env, and a move to any other release. Prints the cache's age; the cache is refreshed by every successful ledger read or write |
 | `--option`, `-D` | `stringArray` | `[]` | REFUSED on deploy: a deploy renders from the repo alone, and a release records no render options. Use it on 'forge env up' or 'forge env build', or declare the value in the env's KCL. |
 | `--org` | `string` | - | Owner organization for the first unbound hosted deployment; never changes an existing project's owner |
+| `--override-error-budget` | `string` | - | Promote even though the env's delivery_policy.error_budget refuses (slo_budget_exhausted, slo_burning). Give the reason; the control plane records it on the promotion with who overrode the budget. Judged, and so honoured, only by a control plane that advertises enforces-error-budget |
 | `--override-freeze` | `string` | - | Promote even though the env is in a deploy freeze (delivery_policy.freeze, or forge env freeze set). Give the reason; it is recorded on the promotion with who overrode it. A person only: refused under CI, --actor or a machine token. For incidents; a rollback to a release the env ran needs none while allow_rollback holds |
 | `--override-health-gate` | `string` | - | Promote even though the env's health gate (delivery_policy.health_gate) refuses: an env it follows has not proved this release good. Give the reason; it is recorded on the promotion with who overrode it. For incidents — the gate's refusal says what is missing |
 | `--override-vuln-gate` | `string` | - | Promote even though the env's vuln_gate (a blocking advisory, or an artifact nobody scanned) or provenance_sbom (an artifact with no SBOM) refuses. Give the reason; it is recorded on the promotion with who overrode it and which findings. For one promotion: the durable answer is an exemption (forge vuln exempt) |
 | `--plan` | `bool` | - | Compute and print the full change set WITHOUT writing the binding or applying anything |
 | `--plan-only` | `bool` | - | Build, push and cut as usual, print the plan, and STOP without writing the promotion (exit 0). The first stage of a two-stage pipeline |
+| `--policy-change-reason` | `string` | - | Why this declaration LOOSENS the env's delivery_policy (a control's mode lowered, an env dropped from health_gate.after, a required gate removed, approvals lowered, …). A control plane that enforces the ratchet refuses a loosening without it, and from anyone but an org owner or admin signed in as themselves; the reason and the diff are recorded on the env. A person's act: refused under CI, --actor or a machine token. Strengthening needs nothing |
 | `--prune` | `bool` | - | Delete forge-managed Deployments in the namespace that the current KCL render no longer produces (opt-in) |
 | `--rerecord-bundle` | `bool` | - | Replace the release's recorded bundle with this checkout's render. Without it, a render whose objects differ from the bundle recorded for the release is refused: a release's bundle is what a reviewer approved and what deploys |
 | `--rollout` | `string` | `wait` | What to do after the manifests land: 'wait' (wait for every Deployment/Job and FAIL if any does not become ready — the default), 'warn' (wait and report, but exit 0), or 'skip' (apply and return immediately). |
@@ -8628,6 +8958,7 @@ reliant forge env deploy <environment> [version] [flags]
 | `--skip-frontend` | `bool` | - | Deploy every backend workload but skip the static frontend build+ship (Reliant Cloud static hosting, a bucket or Firebase). The backend-only path without enumerating every --target. |
 | `--skip-hub-check` | `bool` | - | Record a hub-converged env's promotion even when its control plane's hub reports the reconciler failing. Without it, such a deploy is refused before anything is recorded |
 | `--skip-preflight` | `bool` | - | Skip the deploy preflight (verify referenced Secret keys + container images exist on the live target BEFORE applying). Default-on for remote/cloud clusters; bypass at your own risk. |
+| `--slo-fix` | `string` | - | Declare this release a fix for a spent error budget, with the reason: under error_budget freeze = "features" a declared fix is admitted while feature releases are refused. Recorded on the promotion. Judged only by a control plane that advertises enforces-error-budget |
 | `--supersede` | `bool` | - | Deploy even though the current promotion is still rolling out (recorded on the new entry); without it that is exit 4 |
 | `--tag` | `string` | - | Override the image tag (priority: --tag > .forge/state/build-<env>.json > git describe --tags --always --dirty) |
 | `--target` | `stringArray` | `[]` | Deploy ONLY the named application(s) (service/operator/frontend name; repeatable). Scopes K8sCluster apply to the app's workload + shared resources, and External/Compose dispatch to the named apps. Empty = deploy the whole env bundle (default). |
@@ -9249,8 +9580,11 @@ promote through it with `forge env deploy <env> <release> --override-freeze "<wh
 For an env forge promotes itself (no control plane) forge judges freezes on this
 machine's clock before it writes, and keeps ad-hoc ones in this machine's
 ledger: a guard rail for the people deploying from it, not a boundary. For an
-env with a control plane, the control plane holds and judges them once it
-advertises `enforces-deploy-freeze`.
+env with a control plane, the control plane holds the ad-hoc freezes and judges
+every freeze on its own clock, in the promotion's transaction, once it
+advertises `enforces-deploy-freeze`; these verbs then set, lift and show
+its freezes, and setting or lifting one is a person's act there (a machine
+credential is refused, exit 9). A control plane without it holds none.
 
 ```
 reliant forge env freeze [flags]
@@ -12055,6 +12389,157 @@ reliant forge evals run <env> --suite <suite> [--endpoint <url>] [--release <v>]
 
 ---
 
+### reliant forge events
+
+List and follow the platform events your automations can trigger on
+
+The org's platform event log: one typed event per state change — a release
+cut, promoted or rolled back, a health verdict, a gate, a deploy that failed,
+an alert firing or resolved, a new, regressed or spiking issue, a test run
+(with its coverage delta), a flaky test, a vulnerability scan. Reliant
+automations trigger on these (integration: reliant_cloud, events: [...]).
+
+  forge events list                                  the last 24h of this project's events
+  forge events list --type release.* --env prod --since 7d
+  forge events tail --type release.health_verdict --env prod --count 1 --json
+  forge events show <id>
+
+Each family is read with its own scope (release, promotion, gate, deploy,
+preview: deploy:read; alert, issue: obs:read; test_run, test: tests:read;
+vulnerability: vuln:read). A family the credential cannot read is left out,
+never refused. Events are kept 30 days.
+
+```
+reliant forge events [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`list`](#reliant-forge-events-list) | List recent platform events: releases, verdicts, alerts, issues, tests, scans |
+| [`show`](#reliant-forge-events-show) | Show one platform event in full, its payload included |
+| [`tail`](#reliant-forge-events-tail) | Follow platform events as they are recorded |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge events list
+
+List recent platform events: releases, verdicts, alerts, issues, tests, scans
+
+List the org's platform events, oldest first.
+
+--since a time (24h by default; 7d, 90m, RFC 3339, a date) shows the newest
+--limit events recorded since then. --since a cursor (next_cursor or
+head_cursor of an earlier --json read) shows the first --limit events after
+it, and says how to read on.
+
+Exit codes: 0 read (even when nothing matched), 1 a flag or cursor is wrong,
+2 the events could not be read (no credential, refused, or a control plane
+that does not record them yet).
+
+```
+reliant forge events list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-projects` | `bool` | - | every project of the org |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--eligible-only` | `bool` | - | only the events automations may see (leave out what an env's forge.AgentEvents keeps from them) |
+| `--endpoint` | `string` | - | Control plane to read: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud (default: the one this project is bound to) |
+| `--env` | `stringSlice` | `[]` | environments, by name or id; repeatable |
+| `--json` | `bool` | - | print one document: the events as the control plane sends them, and the cursors to read on from |
+| `--limit` | `int` | `100` | most events to show |
+| `--org` | `string` | - | the organization id (default: the credential's) |
+| `--project` | `stringSlice` | `[]` | forge projects (default: this checkout's forge.yaml name); repeatable |
+| `--since` | `string` | `24h` | a time (24h, 7d, RFC 3339, a date) or a cursor an earlier read returned |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+| `--type` | `stringSlice` | `[]` | event types, exact (release.promoted) or a family (release.*); repeatable or comma-separated |
+| `--workload` | `stringSlice` | `[]` | workloads (a service, worker, frontend or database name); repeatable |
+
+---
+
+#### reliant forge events show
+
+Show one platform event in full, its payload included
+
+Show one platform event: its envelope (project, env, workload, release,
+actor, subject) and its typed payload.
+
+Exit codes: 0 shown, 1 no such event you may read (it does not exist, was
+pruned after 30 days, or is of a family or env your credential cannot read),
+2 it could not be read.
+
+```
+reliant forge events show <event-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--endpoint` | `string` | - | Control plane to read: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud (default: the one this project is bound to) |
+| `--json` | `bool` | - | print one document carrying the event as the control plane sends it |
+| `--org` | `string` | - | the organization id (default: the credential's) |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+
+---
+
+#### reliant forge events tail
+
+Follow platform events as they are recorded
+
+Follow the org's platform events: print each new event as it is recorded,
+until interrupted or --count events have been printed.
+
+It starts at the head (only events recorded from now on), or at --since: a
+time (the events recorded since then are printed first) or a cursor an
+earlier read returned. It polls, sooner while events are landing and backing
+off to every 30 seconds while the log is quiet; a control plane that is
+briefly unreachable is retried.
+
+--json prints one event per line, each the control plane's PlatformEvent in
+proto3 JSON.
+
+  forge events tail --type release.health_verdict --env prod --count 1 --json
+
+Exit codes: 0 interrupted or --count reached, 1 a flag or cursor is wrong,
+2 the events could not be read.
+
+```
+reliant forge events tail [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-projects` | `bool` | - | every project of the org |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--count` | `int` | `0` | stop after this many events (0: follow until interrupted) |
+| `--eligible-only` | `bool` | - | only the events automations may see (leave out what an env's forge.AgentEvents keeps from them) |
+| `--endpoint` | `string` | - | Control plane to read: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud (default: the one this project is bound to) |
+| `--env` | `stringSlice` | `[]` | environments, by name or id; repeatable |
+| `--json` | `bool` | - | print one event per line, each the control plane's PlatformEvent in JSON |
+| `--org` | `string` | - | the organization id (default: the credential's) |
+| `--project` | `stringSlice` | `[]` | forge projects (default: this checkout's forge.yaml name); repeatable |
+| `--since` | `string` | - | start from a time (1h, RFC 3339, a date) or a cursor an earlier read returned (default: now) |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+| `--type` | `stringSlice` | `[]` | event types, exact (release.promoted) or a family (release.*); repeatable or comma-separated |
+| `--workload` | `stringSlice` | `[]` | workloads (a service, worker, frontend or database name); repeatable |
+
+---
+
 ### reliant forge explain
 
 Explain a forge failure: what it means, the command to run next, and whether retrying helps
@@ -12126,10 +12611,12 @@ reliant forge fix [flags]
 | [`golangci-govet-findcall`](#reliant-forge-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`harness-mocks`](#reliant-forge-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`internal-packages`](#reliant-forge-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
+| [`middleware-get-operator`](#reliant-forge-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`ml-kueue-wait-for-pods-ready`](#reliant-forge-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`narrow-deps`](#reliant-forge-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`otel-collector-0.167`](#reliant-forge-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
 | [`pre-push-pinned-forge`](#reliant-forge-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
@@ -12137,8 +12624,10 @@ reliant forge fix [flags]
 | [`taskfile-forge-release-binary`](#reliant-forge-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`taskfile-short-skip-summary`](#reliant-forge-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
 | [`tests-capture`](#reliant-forge-fix-tests-capture) | Record an older project's test runs: forge test capture in each Taskfile lane, test:report, and the CI report step |
+| [`toast-action-button`](#reliant-forge-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`trimpath-default`](#reliant-forge-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`tx-isolation`](#reliant-forge-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`vite-runtime-shell`](#reliant-forge-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`zod4-forms`](#reliant-forge-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 
 **Flags:**
@@ -12833,6 +13322,39 @@ reliant forge fix internal-packages [flags]
 
 ---
 
+#### reliant forge fix middleware-get-operator
+
+Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it
+
+Add GetOperator beside GetUser in the middleware package's owned middleware.go.
+
+An admin action is an rpc declaring (forge.v1.method).admin, which the app's
+internal admin listener serves to the control plane's operators. Its handler
+reads the operator with
+
+	op, err := middleware.GetOperator(ctx)
+
+and middleware.GetUser answers "no user" on such a call unless the action
+impersonates one. middleware.go is yours from birth, so a project scaffolded
+before GetOperator existed has none. This adds it right after GetUser,
+forwarding to forge/pkg/authn as GetUser does. A middleware.go with no GetUser
+forwarding to authn (one rewritten past the template's shape) is listed, not
+rewritten; authn.GetOperator is the same call.
+
+```
+reliant forge fix middleware-get-operator [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix ml-kueue-wait-for-pods-ready
 
 Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops
@@ -12962,6 +13484,26 @@ project's baseline predates v0.1.46. Re-running it changes nothing.
 
 ```
 reliant forge fix operatorkit [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix otel-collector-0.167
+
+Move docker-compose.yml's collectors to contrib 0.167.0
+
+Point the otel-forwarder and otel-profiles services at the collector forge pins (kcl/base.k OTEL_COLLECTOR_IMAGE, contrib 0.167.0), the same one the cluster agent runs. An image you changed from forge's 0.162.0 pin is left as it is.
+
+```
+reliant forge fix otel-collector-0.167 [flags]
 ```
 
 **Flags:**
@@ -13218,6 +13760,37 @@ reliant forge fix tests-capture [flags]
 
 ---
 
+#### reliant forge fix toast-action-button
+
+Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used
+
+Render toast.action in src/components/ui/toast_notification.tsx.
+
+The runtime's update-available toast (and any RuntimeToastPayload) may carry
+one action, { label, onClick }: "Reload" when the backend runs a release the
+tab did not load. The library's ToastNotification rendered no action and
+dismissed every toast after 5 seconds, so the prompt said "Reload the page"
+with no button and vanished before most people read it.
+
+This adds the ToastAction type and action field, a button beside the message
+that runs the action and dismisses the toast, and makes a toast with an action
+wait for the user unless it names a duration. A component edited past the
+library's shape is listed, with the edit to make.
+
+```
+reliant forge fix toast-action-button [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix trimpath-default
 
 Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile
@@ -13292,6 +13865,39 @@ The rest of the v1.0.0 story is the migration skill: `forge skill load migration
 
 ```
 reliant forge fix tx-isolation [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix vite-runtime-shell
+
+Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host
+
+Mount the forge web runtime's RuntimeShell in a Vite SPA's src/providers.tsx.
+
+The Next.js scaffold has always mounted RuntimeShell (session, error boundary,
+toast host); the Vite scaffold mounted none. Its toast:show events — the
+mutation-error toasts query-client.ts emits — and the runtime's "a new version
+of this app is available" prompt (Frontend.skew.reload = "prompt") therefore
+reached no toast host and showed nothing.
+
+A providers.tsx still as scaffolded is replaced by today's. One that was
+edited but still mounts <RouterProvider router={router} /> once gets the
+RuntimeLayer component (auth state, the event bus subscription and the
+ToastNotification renderer, as the scaffold writes it) wrapped around that
+RouterProvider, with its imports added after the file's own. Anything else is
+listed, with the edit to make.
+
+```
+reliant forge fix vite-runtime-shell [flags]
 ```
 
 **Flags:**
@@ -14490,10 +15096,12 @@ reliant forge lint fix [flags]
 | [`golangci-govet-findcall`](#reliant-forge-lint-fix-golangci-govet-findcall) | Stop govet's enable-all running findcall, a demo analyzer that never reports but computes facts over every dependency on a cold lint |
 | [`harness-mocks`](#reliant-forge-lint-fix-harness-mocks) | Rename the harness's Stub<Field> doubles to the forge mocks that replace them (one double per interface since v1.0.0) |
 | [`internal-packages`](#reliant-forge-lint-fix-internal-packages) | Move the generated config and middleware packages from pkg/ to internal/ (new projects get internal/ since v1.19.0) |
+| [`middleware-get-operator`](#reliant-forge-lint-fix-middleware-get-operator) | Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it |
 | [`ml-kueue-wait-for-pods-ready`](#reliant-forge-lint-fix-ml-kueue-wait-for-pods-ready) | Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops |
 | [`narrow-deps`](#reliant-forge-lint-fix-narrow-deps) | Declare the interfaces a component's Deps actually use, and retype its fields to them |
 | [`observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
+| [`otel-collector-0.167`](#reliant-forge-lint-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
 | [`pre-push-pinned-forge`](#reliant-forge-lint-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
 | [`taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
@@ -14501,8 +15109,10 @@ reliant forge lint fix [flags]
 | [`taskfile-forge-release-binary`](#reliant-forge-lint-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
 | [`taskfile-short-skip-summary`](#reliant-forge-lint-fix-taskfile-short-skip-summary) | Make task test:short report the tests testkit.Slow skipped, through forge test capture --no-record (forge#2922) |
 | [`tests-capture`](#reliant-forge-lint-fix-tests-capture) | Record an older project's test runs: forge test capture in each Taskfile lane, test:report, and the CI report step |
+| [`toast-action-button`](#reliant-forge-lint-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`trimpath-default`](#reliant-forge-lint-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`tx-isolation`](#reliant-forge-lint-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`vite-runtime-shell`](#reliant-forge-lint-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`zod4-forms`](#reliant-forge-lint-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
 
 **Flags:**
@@ -15197,6 +15807,39 @@ reliant forge lint fix internal-packages [flags]
 
 ---
 
+#### reliant forge lint fix middleware-get-operator
+
+Add middleware.GetOperator to the owned middleware.go, so an admin action's handler can name the operator running it
+
+Add GetOperator beside GetUser in the middleware package's owned middleware.go.
+
+An admin action is an rpc declaring (forge.v1.method).admin, which the app's
+internal admin listener serves to the control plane's operators. Its handler
+reads the operator with
+
+	op, err := middleware.GetOperator(ctx)
+
+and middleware.GetUser answers "no user" on such a call unless the action
+impersonates one. middleware.go is yours from birth, so a project scaffolded
+before GetOperator existed has none. This adds it right after GetUser,
+forwarding to forge/pkg/authn as GetUser does. A middleware.go with no GetUser
+forwarding to authn (one rewritten past the template's shape) is listed, not
+rewritten; authn.GetOperator is the same call.
+
+```
+reliant forge lint fix middleware-get-operator [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix ml-kueue-wait-for-pods-ready
 
 Drop waitForPodsReady.enable from the tested Kueue values: Kueue 0.21 refuses it and its controller crash-loops
@@ -15326,6 +15969,26 @@ project's baseline predates v0.1.46. Re-running it changes nothing.
 
 ```
 reliant forge lint fix operatorkit [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix otel-collector-0.167
+
+Move docker-compose.yml's collectors to contrib 0.167.0
+
+Point the otel-forwarder and otel-profiles services at the collector forge pins (kcl/base.k OTEL_COLLECTOR_IMAGE, contrib 0.167.0), the same one the cluster agent runs. An image you changed from forge's 0.162.0 pin is left as it is.
+
+```
+reliant forge lint fix otel-collector-0.167 [flags]
 ```
 
 **Flags:**
@@ -15582,6 +16245,37 @@ reliant forge lint fix tests-capture [flags]
 
 ---
 
+#### reliant forge lint fix toast-action-button
+
+Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used
+
+Render toast.action in src/components/ui/toast_notification.tsx.
+
+The runtime's update-available toast (and any RuntimeToastPayload) may carry
+one action, { label, onClick }: "Reload" when the backend runs a release the
+tab did not load. The library's ToastNotification rendered no action and
+dismissed every toast after 5 seconds, so the prompt said "Reload the page"
+with no button and vanished before most people read it.
+
+This adds the ToastAction type and action field, a button beside the message
+that runs the action and dismisses the toast, and makes a toast with an action
+wait for the user unless it names a duration. A component edited past the
+library's shape is listed, with the edit to make.
+
+```
+reliant forge lint fix toast-action-button [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix trimpath-default
 
 Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile
@@ -15656,6 +16350,39 @@ The rest of the v1.0.0 story is the migration skill: `forge skill load migration
 
 ```
 reliant forge lint fix tx-isolation [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix vite-runtime-shell
+
+Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host
+
+Mount the forge web runtime's RuntimeShell in a Vite SPA's src/providers.tsx.
+
+The Next.js scaffold has always mounted RuntimeShell (session, error boundary,
+toast host); the Vite scaffold mounted none. Its toast:show events — the
+mutation-error toasts query-client.ts emits — and the runtime's "a new version
+of this app is available" prompt (Frontend.skew.reload = "prompt") therefore
+reached no toast host and showed nothing.
+
+A providers.tsx still as scaffolded is replaced by today's. One that was
+edited but still mounts <RouterProvider router={router} /> once gets the
+RuntimeLayer component (auth state, the event bus subscription and the
+ToastNotification renderer, as the scaffold writes it) wrapped around that
+RouterProvider, with its imports added after the file's own. Anything else is
+listed, with the edit to make.
+
+```
+reliant forge lint fix vite-runtime-shell [flags]
 ```
 
 **Flags:**
@@ -17069,11 +17796,13 @@ Every verb reads, except these, which change state:
   obs issue resolve|ignore|unresolve|assign|comment   an issue's triage state
   obs dashboards add-panel                    writes a dashboard file in this checkout
   obs checkin                                 sends a heartbeat's check-in on the env's telemetry
+  obs statuspage incident open|update|resolve drafts status page incidents (a person publishes)
 
 What a control-plane credential needs (a person's `forge login` is elevated as
 needed; a CI or agent token must carry the scope):
   reads                    obs:read
   issue triage             obs:triage (obs:read does not imply it)
+  status page drafts       status:write
   init, tokens, receivers  a person who is a member of the org holding the
                            obs:write permission; never a machine credential
                            for init and tokens
@@ -17110,7 +17839,9 @@ reliant forge obs [flags]
 | [`receivers`](#reliant-forge-obs-receivers) | Route the org's alerts to Slack, a webhook, email or PagerDuty |
 | [`session`](#reliant-forge-obs-session) | What one user did: a text timeline of navigations, clicks, failed requests and errors |
 | [`sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
+| [`slo`](#reliant-forge-obs-slo) | SLOs: attainment, remaining error budget and burn; the error-budget verdict; suggested targets |
 | [`status`](#reliant-forge-obs-status) | What is wrong right now? Services, open issues, alerts, telemetry and the release in force |
+| [`statuspage`](#reliant-forge-obs-statuspage) | Draft the incidents an env's status page shows |
 | [`telemetry`](#reliant-forge-obs-telemetry) | The systems the env declares forge.Telemetry for, and whether their telemetry is arriving |
 | [`tokens`](#reliant-forge-obs-tokens) | List, create, rotate and revoke an env's telemetry ingest tokens |
 | [`trace`](#reliant-forge-obs-trace) | One trace as a tree, with its errors and logs |
@@ -22001,6 +22732,371 @@ reliant forge obs sessions [env] [flags]
 
 ---
 
+#### reliant forge obs slo
+
+SLOs: attainment, remaining error budget and burn; the error-budget verdict; suggested targets
+
+Read the env's service level objectives (forge.Slo on its workloads, the
+observability/slo skill): each one's SLI over its rolling window, the error
+budget left, how fast it burns, and the verdict the env's
+delivery_policy.error_budget would reach on it.
+
+  cli forge obs slo list prod                     every SLO, budget left and burn
+  cli forge obs slo show prod api/checkout-availability
+  cli forge obs slo check prod                    exit 0 pass, 1 spent or burning, 2 cannot tell
+  cli forge obs slo suggest prod --workload api   targets from 28 days of traffic, as KCL
+
+The objectives are the env's declaration in this checkout. The counts are the
+env's rpc.server.* metrics (never spans: they are sampled), read the way
+`obs query --sql` reads: the local ClickStack, or the control plane's QueryPanel.
+--explain prints the statements.
+
+```
+reliant forge obs slo [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`check`](#reliant-forge-obs-slo-check) | The error-budget verdict on the env's SLOs, as an exit status: 0 pass, 1 spent or burning, 2 cannot tell |
+| [`list`](#reliant-forge-obs-slo-list) | Every SLO of the env: SLI, error budget left, burn rates and state |
+| [`show`](#reliant-forge-obs-slo-show) | One SLO: its definition, budget, every burn-rate window, and which releases spent the budget |
+| [`suggest`](#reliant-forge-obs-slo-suggest) | Propose SLOs per rpc from what each achieved over the last 28 days, as KCL to paste |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge obs slo check
+
+The error-budget verdict on the env's SLOs, as an exit status: 0 pass, 1 spent or burning, 2 cannot tell
+
+Judge the env's SLOs the way its delivery_policy.error_budget judges a
+promotion into it, without promoting: each SLO the policy selects fails when
+its budget left is at or under min_remaining (slo_budget_exhausted) or a
+burn-rate alert of a block_on severity is firing (slo_burning). An env that
+declares no error_budget is judged by its defaults: every SLO, a spent budget
+or a firing critical burn fails.
+
+Exit status (as obs check):
+  0  every selected SLO passed
+  1  an SLO failed: its budget is spent, or it burns fast (reason_code names
+     which; with on_thin = "fail", a thin SLO too)
+  2  cannot tell: an SLO had fewer eligible requests than its min_requests
+     (reason_code low_traffic; --allow-thin exits 0 instead), the env declares
+     no SLO (no_slos), or the metrics could not be read
+
+The control plane records the same verdict on a promotion as the gate
+@forge/slo/<workload>/<slo> once it advertises enforces-error-budget; this
+command is the verdict, not the record. --slo narrows to named SLOs.
+
+JSON schema forge.obs.slo.check/v1. --fields takes dotted paths of:
+  policy
+  policy.block_on
+  policy.declared
+  policy.min_remaining
+  policy.mode
+  policy.on_thin
+  policy.slos
+  reason_code
+  scope
+  scope.backend
+  scope.env
+  scope.from
+  scope.to
+  slos
+  slos.bad
+  slos.budget_remaining
+  slos.burn_rate_1h
+  slos.burn_rate_6h
+  slos.burn_windows
+  slos.burn_windows.burn_rate
+  slos.burn_windows.factor
+  slos.burn_windows.firing
+  slos.burn_windows.long
+  slos.burn_windows.requests
+  slos.burn_windows.severity
+  slos.burn_windows.short
+  slos.burn_windows.short_burn_rate
+  slos.description
+  slos.exclude_procedures
+  slos.gate
+  slos.key
+  slos.kind
+  slos.latency_threshold
+  slos.min_requests
+  slos.name
+  slos.procedures
+  slos.reason_code
+  slos.requests
+  slos.service
+  slos.sli
+  slos.state
+  slos.summary
+  slos.target
+  slos.verdict
+  slos.window
+  slos.workload
+  source
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+  verdict
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs slo check [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-thin` | `bool` | - | exit 0 when the only SLOs not passing are too quiet to judge |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--slo` | `stringArray` | `[]` | only this SLO, <workload>/<slo> (repeatable) |
+| `--to` | `string` | - | judge the windows ending at this time, RFC 3339 (default now) |
+| `--workload` | `string` | - | only this workload's SLOs |
+
+---
+
+#### reliant forge obs slo list
+
+Every SLO of the env: SLI, error budget left, burn rates and state
+
+One row per SLO the env declares: its SLI over its window against its target,
+the fraction of the error budget left (below 0: overspent), the burn rate over
+the last hour and six hours (1x spends exactly the budget over the window), and
+its state:
+
+  ok         budget left, no burn-rate alert firing
+  burning    a burn-rate alert's condition holds (both its windows over its factor)
+  exhausted  the window's bad requests spent the whole budget
+  thin       fewer eligible requests than min_requests: not judged
+
+GATE names the promotion gate the env's delivery_policy.error_budget records
+the SLO under. [env] defaults to dev.
+
+JSON schema forge.obs.slo.list/v1. --fields takes dotted paths of:
+  scope
+  scope.backend
+  scope.env
+  scope.from
+  scope.to
+  slos
+  slos.bad
+  slos.budget_remaining
+  slos.burn_rate_1h
+  slos.burn_rate_6h
+  slos.burn_windows
+  slos.burn_windows.burn_rate
+  slos.burn_windows.factor
+  slos.burn_windows.firing
+  slos.burn_windows.long
+  slos.burn_windows.requests
+  slos.burn_windows.severity
+  slos.burn_windows.short
+  slos.burn_windows.short_burn_rate
+  slos.description
+  slos.exclude_procedures
+  slos.gate
+  slos.key
+  slos.kind
+  slos.latency_threshold
+  slos.min_requests
+  slos.name
+  slos.procedures
+  slos.requests
+  slos.service
+  slos.sli
+  slos.state
+  slos.target
+  slos.window
+  slos.workload
+  source
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs slo list [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--to` | `string` | - | judge the windows ending at this time, RFC 3339 (default now) |
+| `--workload` | `string` | - | only this workload's SLOs |
+
+---
+
+#### reliant forge obs slo show
+
+One SLO: its definition, budget, every burn-rate window, and which releases spent the budget
+
+One SLO in full: what it selects, its SLI and error budget over its window,
+each burn-rate alert window (its long and short burn rate and whether it
+fires), and the releases (service.version) that served the window with their
+share of its bad requests: which release spent the budget. [env] defaults to
+dev.
+
+JSON schema forge.obs.slo.show/v1. --fields takes dotted paths of:
+  releases
+  releases.bad
+  releases.bad_share
+  releases.requests
+  releases.version
+  scope
+  scope.backend
+  scope.env
+  scope.from
+  scope.to
+  slo
+  slo.bad
+  slo.budget_remaining
+  slo.burn_rate_1h
+  slo.burn_rate_6h
+  slo.burn_windows
+  slo.burn_windows.burn_rate
+  slo.burn_windows.factor
+  slo.burn_windows.firing
+  slo.burn_windows.long
+  slo.burn_windows.requests
+  slo.burn_windows.severity
+  slo.burn_windows.short
+  slo.burn_windows.short_burn_rate
+  slo.description
+  slo.exclude_procedures
+  slo.gate
+  slo.key
+  slo.kind
+  slo.latency_threshold
+  slo.min_requests
+  slo.name
+  slo.procedures
+  slo.requests
+  slo.service
+  slo.sli
+  slo.state
+  slo.target
+  slo.window
+  slo.workload
+  source
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+  suggested
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs slo show [env] <workload>/<slo> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--to` | `string` | - | judge the windows ending at this time, RFC 3339 (default now) |
+
+---
+
+#### reliant forge obs slo suggest
+
+Propose SLOs per rpc from what each achieved over the last 28 days, as KCL to paste
+
+Read what every rpc of the env achieved over --since (default 28 days, the
+default SLO window) and propose objectives for it, printed as forge.Slo KCL
+for the workload's slos. Nothing is written.
+
+The rule: the strictest target the range would have met spending at most half
+its error budget, and only when that budget holds at least 10 requests.
+Availability climbs 90%, 95%, 99%, 99.5%, 99.9%, 99.95%, 99.99%; a request is
+bad when it failed with a server fault (user errors and cancellations never
+count). Latency proposes a 95% target at the smallest rpc.server.duration
+bucket bound 97.5% of requests finished within. An rpc a declared SLO already
+selects is marked covered_by and left out of the KCL; the gRPC health check is
+never proposed. [env] defaults to dev.
+
+JSON schema forge.obs.slo.suggest/v1. --fields takes dotted paths of:
+  kcl
+  rpcs
+  rpcs.bad
+  rpcs.covered_by
+  rpcs.procedure
+  rpcs.requests
+  rpcs.service
+  rpcs.skipped
+  rpcs.suggestions
+  rpcs.suggestions.budget_spent
+  rpcs.suggestions.kind
+  rpcs.suggestions.latency_threshold
+  rpcs.suggestions.name
+  rpcs.suggestions.observed
+  rpcs.suggestions.target
+  rpcs.workload
+  scope
+  scope.backend
+  scope.env
+  scope.from
+  scope.services
+  scope.to
+  statements
+  statements.params.*
+  statements.purpose
+  statements.sql
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs slo suggest [env] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--from` | `string` | - | range start, RFC 3339 |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--service` | `stringArray` | `[]` | only this service.name (repeatable) |
+| `--since` | `duration` | `672h0m0s` | how far back to read |
+| `--to` | `string` | - | judge the windows ending at this time, RFC 3339 (default now) |
+| `--workload` | `string` | - | only this workload's SLOs |
+
+---
+
 #### reliant forge obs status
 
 What is wrong right now? Services, open issues, alerts, telemetry and the release in force
@@ -22162,6 +23258,356 @@ reliant forge obs status [env] [flags]
 | `--since` | `duration` | `1h0m0s` | how far back to read (ignored with --from) |
 | `--to` | `string` | - | range end, RFC 3339 (default now) |
 | `--user` | `string` | - | read every dev instance of one `user` (the reliant.instance.user the gateway stamps; the control plane resolves an email) |
+
+---
+
+#### reliant forge obs statuspage
+
+Draft the incidents an env's status page shows
+
+The written half of an env's status page: the incidents people post about it.
+The page itself is declared by the env's release (forge.StatusPage, opt-in;
+cli forge skill load observability/status-page) and its component states are
+measured by the uptime checks.
+
+Forge drafts and never publishes. An incident opened or updated here is a
+DRAFT: nothing is public until a person publishes it in the Reliant console: Observability › Uptime & Status page.
+A cloud env only (its control plane holds the incidents).
+
+  cli forge obs statuspage incident open prod --title "Deploys are queued" --impact major \
+      --component hosted-deploys --body "Deploys are waiting longer than usual; we are looking into it."
+  cli forge obs statuspage incident list prod
+  cli forge obs statuspage incident update prod si_123 --status identified --body "A stuck worker; restarting it."
+  cli forge obs statuspage incident resolve prod si_123
+
+```
+reliant forge obs statuspage [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`incident`](#reliant-forge-obs-statuspage-incident) | Open, update, resolve and list an env's status incidents (drafts) |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge obs statuspage incident
+
+Open, update, resolve and list an env's status incidents (drafts)
+
+Open, update, resolve and list an env's status incidents.
+
+open, update and resolve write DRAFTS (status:write; a person's `forge login` is
+elevated for it, a CI or agent token must carry it). Publishing a draft needs a
+person in the Reliant console: Observability › Uptime & Status page. list reads (obs:read).
+
+Every write names the incident's revision it read; update and resolve read it
+first, and when the incident changed in between they read it again and retry
+once.
+
+Exit codes: 1 the request is wrong (a flag, an unknown incident or component,
+an env that declares no forge.StatusPage, a second revision conflict); 2 forge
+could not look (no credential, an unreachable control plane, or one that does
+not serve status incidents yet).
+
+```
+reliant forge obs statuspage incident [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`list`](#reliant-forge-obs-statuspage-incident-list) | List an env's status incidents, drafts included |
+| [`open`](#reliant-forge-obs-statuspage-incident-open) | Draft a status incident and its first update |
+| [`resolve`](#reliant-forge-obs-statuspage-incident-resolve) | Draft the update that resolves a status incident |
+| [`update`](#reliant-forge-obs-statuspage-incident-update) | Draft the next update of a status incident |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge obs statuspage incident list
+
+List an env's status incidents, drafts included
+
+List an env's status incidents, newest started first: the open ones (drafts
+included), and with --all the resolved ones too. STATUS is the newest
+published update's step, or "draft" while nothing of the incident is
+published; DRAFTS counts updates waiting for a person to publish them.
+
+  cli forge obs statuspage incident list prod
+  cli forge obs statuspage incident list prod --all --json
+
+JSON schema forge.obs.statuspage.incidents/v1. --fields takes dotted paths of:
+  incidents
+  incidents.components
+  incidents.components.id
+  incidents.components.override
+  incidents.created_by_kind
+  incidents.drafts_pending
+  incidents.id
+  incidents.impact
+  incidents.public
+  incidents.published_at
+  incidents.resolved_at
+  incidents.revision
+  incidents.started_at
+  incidents.status
+  incidents.title
+  incidents.updates
+  incidents.updates.author_kind
+  incidents.updates.body
+  incidents.updates.created_at
+  incidents.updates.hidden_at
+  incidents.updates.id
+  incidents.updates.published_at
+  incidents.updates.state
+  incidents.updates.status
+  include_resolved
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage incident list <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | `bool` | - | also list resolved incidents |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--limit` | `int` | `50` | most incidents to list |
+
+---
+
+#### reliant forge obs statuspage incident open
+
+Draft a status incident and its first update
+
+Draft a status incident and its first update. Nothing is public: a person
+publishes the draft in the Reliant console: Observability › Uptime & Status page.
+
+--component names an affected component by id: the declared component's name
+slugged ("Hosted deploys" is hosted-deploys; cli forge env render <env> shows
+status_page). Repeat it for each.
+
+  cli forge obs statuspage incident open prod --title "Deploys are queued" --impact major \
+      --component hosted-deploys --body "Deploys are waiting longer than usual."
+
+JSON schema forge.obs.statuspage.incident/v1. --fields takes dotted paths of:
+  action
+  incident
+  incident.components
+  incident.components.id
+  incident.components.override
+  incident.created_by_kind
+  incident.drafts_pending
+  incident.id
+  incident.impact
+  incident.public
+  incident.published_at
+  incident.resolved_at
+  incident.revision
+  incident.started_at
+  incident.status
+  incident.title
+  incident.updates
+  incident.updates.author_kind
+  incident.updates.body
+  incident.updates.created_at
+  incident.updates.hidden_at
+  incident.updates.id
+  incident.updates.published_at
+  incident.updates.state
+  incident.updates.status
+  publish
+  publish.url
+  publish.where
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  update_id
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage incident open <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--body` | `string` | - | the first update's text, plain text (required) |
+| `--component` | `stringArray` | `[]` | an affected component's id (required; repeatable) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--impact` | `string` | - | minor | major | critical (required) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--started-at` | `string` | - | when the problem began, RFC 3339 (default now) |
+| `--status` | `string` | - | the first update's step: investigating | identified | monitoring (default investigating) |
+| `--title` | `string` | - | the incident's title, as the page shows it (required) |
+
+---
+
+#### reliant forge obs statuspage incident resolve
+
+Draft the update that resolves a status incident
+
+Draft the update that resolves a status incident. The incident is resolved
+when a person publishes it in the Reliant console: Observability › Uptime & Status page.
+
+  cli forge obs statuspage incident resolve prod si_123
+  cli forge obs statuspage incident resolve prod si_123 --body "Deploys are back to normal."
+
+JSON schema forge.obs.statuspage.incident/v1. --fields takes dotted paths of:
+  action
+  incident
+  incident.components
+  incident.components.id
+  incident.components.override
+  incident.created_by_kind
+  incident.drafts_pending
+  incident.id
+  incident.impact
+  incident.public
+  incident.published_at
+  incident.resolved_at
+  incident.revision
+  incident.started_at
+  incident.status
+  incident.title
+  incident.updates
+  incident.updates.author_kind
+  incident.updates.body
+  incident.updates.created_at
+  incident.updates.hidden_at
+  incident.updates.id
+  incident.updates.published_at
+  incident.updates.state
+  incident.updates.status
+  publish
+  publish.url
+  publish.where
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  update_id
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage incident resolve <env> <incident-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--body` | `string` | `This incident has been resolved.` | the resolving update's text, plain text |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+
+---
+
+#### reliant forge obs statuspage incident update
+
+Draft the next update of a status incident
+
+Draft the next update of a status incident: its step and what to say. Nothing
+is public until a person publishes it in the Reliant console: Observability › Uptime & Status page.
+
+  cli forge obs statuspage incident update prod si_123 --status identified \
+      --body "A stuck worker held the queue; we are restarting it."
+
+JSON schema forge.obs.statuspage.incident/v1. --fields takes dotted paths of:
+  action
+  incident
+  incident.components
+  incident.components.id
+  incident.components.override
+  incident.created_by_kind
+  incident.drafts_pending
+  incident.id
+  incident.impact
+  incident.public
+  incident.published_at
+  incident.resolved_at
+  incident.revision
+  incident.started_at
+  incident.status
+  incident.title
+  incident.updates
+  incident.updates.author_kind
+  incident.updates.body
+  incident.updates.created_at
+  incident.updates.hidden_at
+  incident.updates.id
+  incident.updates.published_at
+  incident.updates.state
+  incident.updates.status
+  publish
+  publish.url
+  publish.where
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  update_id
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs statuspage incident update <env> <incident-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--body` | `string` | - | the update's text, plain text (required) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--status` | `string` | - | investigating | identified | monitoring | resolved (required) |
 
 ---
 
