@@ -190,7 +190,7 @@ func (r *failingLookups) GetChat(ctx context.Context, id string) (*db.Chat, erro
 	if r.failChat {
 		return nil, errors.New("connection reset by peer")
 	}
-	return store.GetChat(ctx, r.ORM(), id)
+	return store.GetChat(ctx, r, id)
 }
 
 func (r *failingLookups) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error) {

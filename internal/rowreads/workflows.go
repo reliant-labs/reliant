@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -28,25 +30,30 @@ type Workflows struct {
 // WorkflowsOf is the workflow rows over repo, publishing through the
 // repository's update publisher: the tests' form (production:
 // WorkflowsPublishing, or Publishing for the whole Repo).
-func WorkflowsOf(repo *db.Repo) Workflows { return WorkflowsPublishing(repo, repoPublisher(repo)) }
+func WorkflowsOf(repo *db.Repo) Workflows {
+	if repo == nil {
+		return Workflows{}
+	}
+	return WorkflowsPublishing(repo, repoPublisher(repo))
+}
 
-// WorkflowsPublishing is the workflow rows over repo, announcing through pub.
-// A nil repo yields a Workflows whose every call fails with ErrNoDatabase.
-func WorkflowsPublishing(repo *db.Repo, pub core.UpdatePublisher) Workflows {
-	if repo == nil || repo.ORM() == nil {
+// WorkflowsPublishing is the workflow rows over db, announcing through pub.
+// A nil db yields a Workflows whose every call fails with ErrNoDatabase.
+func WorkflowsPublishing(db orm.Context, pub core.UpdatePublisher) Workflows {
+	if noHandle(db) {
 		return Workflows{}
 	}
 	writes, err := workflowwrite.NewInstrumented(workflowwrite.Deps{
-		Tx:        repo,
-		Workflows: store.NewWorkflowExtStore(repo.ORM()),
-		Activity:  activityOver(repo, pub),
-		Statuses:  statusesOf(repo, pub),
-		Mailboxes: store.NewAgentMessageExtStore(repo.ORM()),
-		Refetch:   updatesOver(repo, pub),
+		Tx:        db,
+		Workflows: store.NewWorkflowExtStore(db),
+		Activity:  activityOver(db, pub),
+		Statuses:  statusesOf(db, pub),
+		Mailboxes: store.NewAgentMessageExtStore(db),
+		Refetch:   updatesOver(db, pub),
 	})
 	return Workflows{
-		workflows:   store.NewWorkflowExtStore(repo.ORM()),
-		checkpoints: store.NewWorkflowCheckpointExtStore(repo.ORM()),
+		workflows:   store.NewWorkflowExtStore(db),
+		checkpoints: store.NewWorkflowCheckpointExtStore(db),
 		writes:      writes,
 		writesErr:   err,
 	}

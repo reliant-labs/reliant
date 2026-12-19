@@ -109,8 +109,8 @@ func newFixture(t *testing.T, mode core.PipelineRepoMode) *fixture {
 	}
 	return &fixture{
 		t: t, ctx: ctx, db: repo, raw: raw, g: g, r: r, repo: pr,
-		pipelines: store.NewPipelinePrExtStore(repo.ORM()), decisions: store.NewPipelineDecisionExtStore(repo.ORM()),
-		qstore: store.NewPipelineQueueExtStore(repo.ORM()), records: store.NewPipelineSchedulerExtStore(repo.ORM()),
+		pipelines: store.NewPipelinePrExtStore(repo), decisions: store.NewPipelineDecisionExtStore(repo),
+		qstore: store.NewPipelineQueueExtStore(repo), records: store.NewPipelineSchedulerExtStore(repo),
 		wd:   localBuilder{job: candidate.Job{Ports: candidate.Ports{Git: wk, Remote: r.URL(), GitHub: g}}, g: g},
 		gate: &fakeGate{g: g, r: r}, land: &fakeLander{}, auth: &fakeAuth{}, prs: map[string]*testPR{},
 	}
@@ -136,7 +136,7 @@ func (f *fixture) scheduler() *mergequeue.Scheduler {
 // schedulerWith is the fixture's scheduler over builder.
 func (f *fixture) schedulerWith(builder mergequeue.Builder) *mergequeue.Scheduler {
 	f.t.Helper()
-	locks, err := dblock.New(dblock.Deps{Logger: slog.Default(), Config: &config.Config{}, Sessions: f.db.SessionPool()})
+	locks, err := dblock.New(dblock.Deps{Logger: slog.Default(), Config: &config.Config{}, Sessions: f.raw})
 	if err != nil {
 		f.t.Fatal(err)
 	}

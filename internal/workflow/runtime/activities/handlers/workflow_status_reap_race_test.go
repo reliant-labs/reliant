@@ -71,7 +71,7 @@ func (w reapingWorkflows) CascadeTerminalStatusToDescendants(ctx context.Context
 // deps is the WorkflowStatusActivity's deps with the passes in place.
 func (r *reapingRepo) deps() WorkflowStatusDeps {
 	d := workflowStatusDeps(r)
-	d.Workflows = reapingWorkflows{WorkflowRuns: NewWorkflowRuns(r.ORM()), repo: r}
+	d.Workflows = reapingWorkflows{WorkflowRuns: NewWorkflowRuns(r), repo: r}
 	return d
 }
 

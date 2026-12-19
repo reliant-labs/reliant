@@ -23,14 +23,19 @@ var pipelineQueries = []string{
 	"ListActiveQueueEntries", "CurrentQueueBatch",
 }
 
-// Every consumer that was handed a *db.Repo (or a rowreads.Repo) and is now
-// handed a Repo keeps every method it had with the same signature, and gains
-// the pipeline's queries the facade no longer has.
+// Every consumer that was handed a rowreads.Repo and is now handed a Repo
+// keeps every method it had with the same signature, and gains the
+// pipeline's queries; of *db.Repo's it keeps all but the pool's, which
+// rowreads.Repo does not carry either.
 func TestRepoKeepsTheFacadeAndAddsThePipelineQueries(t *testing.T) {
 	wrapped := reflect.TypeOf(Repo{})
-	for _, from := range []reflect.Type{reflect.TypeOf(&db.Repo{}), reflect.TypeOf(rowreads.Repo{})} {
+	rows := reflect.TypeOf(rowreads.Repo{})
+	for _, from := range []reflect.Type{reflect.TypeOf(&db.Repo{}), rows} {
 		for i := 0; i < from.NumMethod(); i++ {
 			m := from.Method(i)
+			if _, onRows := rows.MethodByName(m.Name); !onRows {
+				continue // a pool method (rowreads' poolMethods)
+			}
 			w, ok := wrapped.MethodByName(m.Name)
 			require.True(t, ok, "pipelinestore.Repo lost %s's method %s", from, m.Name)
 			require.Equal(t, m.Type.NumIn(), w.Type.NumIn(), "pipelinestore.Repo changed the signature of %s", m.Name)

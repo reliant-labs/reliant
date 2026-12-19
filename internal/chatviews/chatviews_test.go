@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -48,4 +49,32 @@ func TestOf_AStoreWithNoChatReadsFails(t *testing.T) {
 		require.ErrorIs(t, err, ErrNoChatReads)
 		require.Nil(t, c)
 	}
+}
+
+// A bare database handle (forge's client, as the app hands it out) is read
+// through the generated stores, not refused: the reader finds the chat's
+// absence rather than answering that it reads no chats. A nil pointer in the
+// handle (a nil *db.Repo passed on) reads nothing.
+func TestOf_ABareDatabaseHandleReadsThroughTheStores(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx := context.Background()
+	for _, s := range []any{repo.ORM(), repo} {
+		_, err := Of(s).GetChat(ctx, "no-such-chat")
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrNoChatReads)
+		_, err = AmbientMemory(s)(ctx, "no-such-chat", "no-such-thread", false)
+		require.NotErrorIs(t, err, ErrNoChatReads)
+	}
+	_, err := PendingApprovals(ctx, repo.ORM(), "no-such-chat")
+	require.NoError(t, err)
+	_, err = PersonTurnAt(ctx, repo.ORM(), "no-such-chat")
+	require.NotErrorIs(t, err, ErrNoChatReads)
+
+	var none *db.Repo
+	_, err = Of(none).GetChat(ctx, "x")
+	require.ErrorIs(t, err, ErrNoChatReads)
+	_, err = PendingApprovals(ctx, none, "x")
+	require.ErrorIs(t, err, ErrNoChatReads)
 }

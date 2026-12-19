@@ -32,7 +32,7 @@ type fullConfigRowReads struct {
 }
 
 func (r *fullConfigRowReads) GetProjectMachineConfigRecord(ctx context.Context, projectID, daemonID string) (*db.ProjectConfigRecord, bool, error) {
-	return store.GetProjectMachineConfigRecord(ctx, r.ORM(), projectID, daemonID)
+	return store.GetProjectMachineConfigRecord(ctx, r, projectID, daemonID)
 }
 
 func (r *fullConfigRowReads) GetProjectConfigRecord(ctx context.Context, projectID string) (*db.ProjectConfigRecord, error) {
@@ -40,7 +40,7 @@ func (r *fullConfigRowReads) GetProjectConfigRecord(ctx context.Context, project
 	r.mu.Lock()
 	r.callers = append(r.callers, runtime.FuncForPC(pc).Name())
 	r.mu.Unlock()
-	return store.GetProjectConfigRecord(ctx, r.ORM(), projectID)
+	return store.GetProjectConfigRecord(ctx, r, projectID)
 }
 
 // The worker's preset paths read only the presets column — and a project
@@ -85,11 +85,11 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 }
 
 func (s *fullConfigRowReads) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
-	return store.ChatPersonTurnAt(ctx, s.ORM(), chatID)
+	return store.ChatPersonTurnAt(ctx, s, chatID)
 }
 
 func (s *fullConfigRowReads) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return store.NewThreadExtStore(s.ORM()).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+	return store.NewThreadExtStore(s).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
 }
 
 func (s *fullConfigRowReads) GetChat(ctx context.Context, id string) (*db.Chat, error) {

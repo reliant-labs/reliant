@@ -52,11 +52,21 @@ func TestWithRepoReadsAMachine(t *testing.T) {
 	require.Equal(t, "u1", got.UserID)
 }
 
+// poolMethods are *db.Repo's methods a Repo does not carry: the pool, its
+// lifecycle and the repository's own publisher. A Repo is a database handle
+// (orm.Context) and the publisher it was built with, nothing more, so a
+// consumer cannot close the pool or reach a session through it.
+var poolMethods = map[string]bool{
+	"BunDB": true, "Close": true, "DBTX": true, "InTx": true, "ORM": true, "Ping": true,
+	"SQLConn": true, "SessionPool": true, "SetUpdatePublisher": true, "WithSessionPool": true,
+}
+
 // Every consumer that was handed a *db.Repo and is now handed a Repo chooses
 // optional roles with interface assertions (store.(Iface)). Those answer the
 // same as before exactly when the wrapper's method set holds every method of
-// *db.Repo with the same signature, so this is the whole proof: the wrapper
-// loses nothing, and what it adds is the reads the facade gave up.
+// *db.Repo with the same signature, but for the pool's (poolMethods), which no
+// production assertion names. So this is the whole proof: the wrapper loses
+// only those, and what it adds is the reads the facade gave up.
 func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	facade := reflect.ValueOf(&db.Repo{})
 	wrapped := reflect.ValueOf(Repo{})
@@ -64,6 +74,10 @@ func TestRepoKeepsTheWholeFacadeMethodSet(t *testing.T) {
 	for i := 0; i < ft.NumMethod(); i++ {
 		name := ft.Method(i).Name
 		w := wrapped.MethodByName(name)
+		if poolMethods[name] {
+			require.False(t, w.IsValid(), "rowreads.Repo carries the pool method %s", name)
+			continue
+		}
 		require.True(t, w.IsValid(), "rowreads.Repo lost the facade method %s", name)
 		require.Equal(t, facade.Method(i).Type(), w.Type(), "rowreads.Repo changed the signature of %s", name)
 	}
