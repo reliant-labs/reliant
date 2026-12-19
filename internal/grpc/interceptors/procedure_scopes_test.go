@@ -90,6 +90,7 @@ var runTriggerRows = []scopeRow{
 	{reliantv1connect.TriggerServiceResolveTriggerSendersProcedure, ""},
 	{reliantv1connect.TriggerServiceListReplayEventsProcedure, ""},
 	{reliantv1connect.TriggerServicePreviewReplayProcedure, ""},
+	{reliantv1connect.TriggerServicePreviewTriggerMatchesProcedure, ""},
 	{reliantv1connect.TriggerServiceDraftAutomationProcedure, ""},
 	// The activation carry: a person reads and resets it with the full API;
 	// a narrow token reaches neither.

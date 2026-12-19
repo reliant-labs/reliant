@@ -89,6 +89,9 @@ const (
 	// TriggerServicePreviewReplayProcedure is the fully-qualified name of the TriggerService's
 	// PreviewReplay RPC.
 	TriggerServicePreviewReplayProcedure = "/reliant.v1.TriggerService/PreviewReplay"
+	// TriggerServicePreviewTriggerMatchesProcedure is the fully-qualified name of the TriggerService's
+	// PreviewTriggerMatches RPC.
+	TriggerServicePreviewTriggerMatchesProcedure = "/reliant.v1.TriggerService/PreviewTriggerMatches"
 	// TriggerServiceDraftAutomationProcedure is the fully-qualified name of the TriggerService's
 	// DraftAutomation RPC.
 	TriggerServiceDraftAutomationProcedure = "/reliant.v1.TriggerService/DraftAutomation"
@@ -206,6 +209,27 @@ type TriggerServiceClient interface {
 	// It only reads (nothing is fired or recorded), and says so with
 	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
 	PreviewReplay(context.Context, *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error)
+	// PreviewTriggerMatches judges an integration trigger against the newest
+	// events its source keeps ("matches 12 of the last 50 events"), with the
+	// caller's own connection: for each event, whether it would start a run,
+	// and if not which step stopped it and why. The judgement is the live
+	// intake's own code — routing on the trigger's events, match and input
+	// scope, then the definition, setup, origin guards and CEL filter — so a
+	// preview and a delivery cannot disagree. Whether an event repeats one
+	// already recorded, the rate limit and concurrency caps are not judged.
+	//
+	// For a stored trigger each event also carries what the trigger actually
+	// did with it, when it received it: the trigger's events view.
+	//
+	// Only sources that keep a readable history can be previewed: Reliant
+	// Cloud's platform events. Another source answers with
+	// PreviewTriggerMatchesResponse.unavailable set, and the filter still
+	// type-checked against the events' declared payload.
+	//
+	// It only reads (nothing is fired or recorded), and says so with
+	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
+	// forge:custom — reads the source's recent events as the caller and judges them with the intake's own code
+	PreviewTriggerMatches(context.Context, *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error)
 	// DraftAutomation turns a person's description ("every weekday at 9,
 	// summarise yesterday's failed CI runs") into a proposed automation for
 	// them to review in the automation dialog. It stores nothing and creates
@@ -343,6 +367,13 @@ func NewTriggerServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		previewTriggerMatches: connect.NewClient[v1.PreviewTriggerMatchesRequest, v1.PreviewTriggerMatchesResponse](
+			httpClient,
+			baseURL+TriggerServicePreviewTriggerMatchesProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("PreviewTriggerMatches")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		draftAutomation: connect.NewClient[v1.DraftAutomationRequest, v1.DraftAutomationResponse](
 			httpClient,
 			baseURL+TriggerServiceDraftAutomationProcedure,
@@ -372,6 +403,7 @@ type triggerServiceClient struct {
 	resolveTriggerSenders *connect.Client[v1.ResolveTriggerSendersRequest, v1.ResolveTriggerSendersResponse]
 	listReplayEvents      *connect.Client[v1.ListReplayEventsRequest, v1.ListReplayEventsResponse]
 	previewReplay         *connect.Client[v1.PreviewReplayRequest, v1.PreviewReplayResponse]
+	previewTriggerMatches *connect.Client[v1.PreviewTriggerMatchesRequest, v1.PreviewTriggerMatchesResponse]
 	draftAutomation       *connect.Client[v1.DraftAutomationRequest, v1.DraftAutomationResponse]
 }
 
@@ -463,6 +495,11 @@ func (c *triggerServiceClient) ListReplayEvents(ctx context.Context, req *connec
 // PreviewReplay calls reliant.v1.TriggerService.PreviewReplay.
 func (c *triggerServiceClient) PreviewReplay(ctx context.Context, req *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error) {
 	return c.previewReplay.CallUnary(ctx, req)
+}
+
+// PreviewTriggerMatches calls reliant.v1.TriggerService.PreviewTriggerMatches.
+func (c *triggerServiceClient) PreviewTriggerMatches(ctx context.Context, req *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error) {
+	return c.previewTriggerMatches.CallUnary(ctx, req)
 }
 
 // DraftAutomation calls reliant.v1.TriggerService.DraftAutomation.
@@ -582,6 +619,27 @@ type TriggerServiceHandler interface {
 	// It only reads (nothing is fired or recorded), and says so with
 	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
 	PreviewReplay(context.Context, *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error)
+	// PreviewTriggerMatches judges an integration trigger against the newest
+	// events its source keeps ("matches 12 of the last 50 events"), with the
+	// caller's own connection: for each event, whether it would start a run,
+	// and if not which step stopped it and why. The judgement is the live
+	// intake's own code — routing on the trigger's events, match and input
+	// scope, then the definition, setup, origin guards and CEL filter — so a
+	// preview and a delivery cannot disagree. Whether an event repeats one
+	// already recorded, the rate limit and concurrency caps are not judged.
+	//
+	// For a stored trigger each event also carries what the trigger actually
+	// did with it, when it received it: the trigger's events view.
+	//
+	// Only sources that keep a readable history can be previewed: Reliant
+	// Cloud's platform events. Another source answers with
+	// PreviewTriggerMatchesResponse.unavailable set, and the filter still
+	// type-checked against the events' declared payload.
+	//
+	// It only reads (nothing is fired or recorded), and says so with
+	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
+	// forge:custom — reads the source's recent events as the caller and judges them with the intake's own code
+	PreviewTriggerMatches(context.Context, *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error)
 	// DraftAutomation turns a person's description ("every weekday at 9,
 	// summarise yesterday's failed CI runs") into a proposed automation for
 	// them to review in the automation dialog. It stores nothing and creates
@@ -715,6 +773,13 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	triggerServicePreviewTriggerMatchesHandler := connect.NewUnaryHandler(
+		TriggerServicePreviewTriggerMatchesProcedure,
+		svc.PreviewTriggerMatches,
+		connect.WithSchema(triggerServiceMethods.ByName("PreviewTriggerMatches")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	triggerServiceDraftAutomationHandler := connect.NewUnaryHandler(
 		TriggerServiceDraftAutomationProcedure,
 		svc.DraftAutomation,
@@ -759,6 +824,8 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 			triggerServiceListReplayEventsHandler.ServeHTTP(w, r)
 		case TriggerServicePreviewReplayProcedure:
 			triggerServicePreviewReplayHandler.ServeHTTP(w, r)
+		case TriggerServicePreviewTriggerMatchesProcedure:
+			triggerServicePreviewTriggerMatchesHandler.ServeHTTP(w, r)
 		case TriggerServiceDraftAutomationProcedure:
 			triggerServiceDraftAutomationHandler.ServeHTTP(w, r)
 		default:
@@ -840,6 +907,10 @@ func (UnimplementedTriggerServiceHandler) ListReplayEvents(context.Context, *con
 
 func (UnimplementedTriggerServiceHandler) PreviewReplay(context.Context, *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.PreviewReplay is not implemented"))
+}
+
+func (UnimplementedTriggerServiceHandler) PreviewTriggerMatches(context.Context, *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.PreviewTriggerMatches is not implemented"))
 }
 
 func (UnimplementedTriggerServiceHandler) DraftAutomation(context.Context, *connect.Request[v1.DraftAutomationRequest]) (*connect.Response[v1.DraftAutomationResponse], error) {

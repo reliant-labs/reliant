@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=e1a65db42b2cf840d4bb21004ca78489298b1a495554992d93a02d789d2e7c32
+// forge:hash=fd21a00f2b4a9b32da14cf5a306c2fd002b00f0256ab1bb97cb867327d70c5e4
 
 // MockService is a test mock for the Service interface.
 //
@@ -30,6 +30,7 @@ type MockService struct {
 	contractkit.Recorder
 	PollFunc            func(context.Context, triggers.PollRequest) (*triggers.PollResult, error)
 	DeliveredEventsFunc func() []string
+	RecentEventsFunc    func(context.Context, triggers.RecentEventsRequest) (*triggers.RecentEventsResult, error)
 }
 
 // Poll records the call and delegates to PollFunc when set.
@@ -48,6 +49,15 @@ func (m *MockService) DeliveredEvents() []string {
 		return m.DeliveredEventsFunc()
 	}
 	return nil
+}
+
+// RecentEvents records the call and delegates to RecentEventsFunc when set.
+func (m *MockService) RecentEvents(ctx context.Context, req triggers.RecentEventsRequest) (*triggers.RecentEventsResult, error) {
+	m.Recorder.Record("RecentEvents", ctx, req)
+	if m.RecentEventsFunc != nil {
+		return m.RecentEventsFunc(ctx, req)
+	}
+	return nil, contractkit.MockNotSet("MockService", "RecentEvents")
 }
 
 // MockServicePollCall is one recorded call of MockService.Poll, one
@@ -81,6 +91,26 @@ func (m *MockService) DeliveredEventsCalls() []MockServiceDeliveredEventsCall {
 	var out []MockServiceDeliveredEventsCall
 	for range m.Recorder.Calls("DeliveredEvents") {
 		var r MockServiceDeliveredEventsCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceRecentEventsCall is one recorded call of MockService.RecentEvents, one
+// field per parameter.
+type MockServiceRecentEventsCall struct {
+	Ctx context.Context
+	Req triggers.RecentEventsRequest
+}
+
+// RecentEventsCalls returns every recorded RecentEvents call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecentEvents").
+func (m *MockService) RecentEventsCalls() []MockServiceRecentEventsCall {
+	var out []MockServiceRecentEventsCall
+	for _, c := range m.Recorder.Calls("RecentEvents") {
+		var r MockServiceRecentEventsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(triggers.RecentEventsRequest)
 		out = append(out, r)
 	}
 	return out

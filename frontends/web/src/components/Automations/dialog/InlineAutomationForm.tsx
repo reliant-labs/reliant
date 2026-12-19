@@ -477,6 +477,7 @@ export function InlineAutomationForm({
               actingIdentity={actingIdentity}
               onActingIdentityChange={setActingIdentity}
               triggerId={trigger?.id}
+              projectId={projectId || undefined}
             >
               {handlers.length > 0 && (
                 <p className="rounded-md border border-border/60 bg-background px-3 py-2 text-xs text-muted-foreground" data-testid="workflow-handlers">

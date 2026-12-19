@@ -112,6 +112,9 @@ type Triggers interface {
 type FiringReads interface {
 	ListTriggerEventsPage(ctx context.Context, f core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
+	// ListTriggerEventsByDelivery reads the firings a trigger recorded for a
+	// set of source events (PreviewTriggerMatches' "what it did").
+	ListTriggerEventsByDelivery(ctx context.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error)
 }
 
 // RegistrationReads reads the integration registrations a trigger holds.

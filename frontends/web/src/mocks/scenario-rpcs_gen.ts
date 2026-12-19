@@ -825,7 +825,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.TriggerService
-  // forge:hash=4f84319d2dd3929713ca69605a1ccdd802deef37b045bc2beba29e130a85ae43
+  // forge:hash=e21d960b593fcb0aee88249b0e9bf3fcdcb83d5b1509b4d7cd9d3a847f6cc9b5
   & {
     "reliant.v1.TriggerService/CreateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").CreateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").CreateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/GetTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").GetTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetTriggerResponseSchema>>;
@@ -845,6 +845,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.TriggerService/ResolveTriggerSenders"?: (req: import("@/gen/reliant/v1/trigger_pb").ResolveTriggerSendersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ResolveTriggerSendersResponseSchema>>;
     "reliant.v1.TriggerService/ListReplayEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListReplayEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListReplayEventsResponseSchema>>;
     "reliant.v1.TriggerService/PreviewReplay"?: (req: import("@/gen/reliant/v1/trigger_pb").PreviewReplayRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").PreviewReplayResponseSchema>>;
+    "reliant.v1.TriggerService/PreviewTriggerMatches"?: (req: import("@/gen/reliant/v1/trigger_pb").PreviewTriggerMatchesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").PreviewTriggerMatchesResponseSchema>>;
     "reliant.v1.TriggerService/DraftAutomation"?: (req: import("@/gen/reliant/v1/trigger_pb").DraftAutomationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").DraftAutomationResponseSchema>>;
   }
 

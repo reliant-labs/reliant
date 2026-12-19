@@ -54,6 +54,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
+	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/ghblobs"
@@ -890,6 +891,66 @@ func NewInputOptions(d InputOptionsDeps) (inputoptions.Service, error) {
 // service turns into a warning: a check that cannot be made is not evidence
 // about the value.
 type optionsChecker struct{ svc inputoptions.Service }
+
+// triggerMatches is the inbound receivers' intake as the trigger service's
+// match preview: the same *triggers.Intake (its enrichers, workflow and pool
+// catalogs) that records every delivered event judges the previewed ones.
+// nil when the intake is some other kind, which leaves the preview without
+// events rather than judged by a different code path.
+func triggerMatches(in *webhook.Inbound) trigger.MatchPreviews {
+	if m, ok := in.Intake.(trigger.MatchPreviews); ok {
+		return m
+	}
+	return nil
+}
+
+// triggerRecentEvents reads an integration's newest events as a person, for
+// the trigger service's match preview: the integration's poller, when it can
+// read its source's history (triggers.RecentEventsReader), authenticated by
+// the person's own connection through connauth's ForUser (their own
+// connection only, reads only, server-placed).
+type triggerRecentEvents struct {
+	pollers triggers.Pollers
+	creds   connauth.Service
+}
+
+// newTriggerRecentEvents builds it over the saved connections' resolver, as
+// the input-option service authenticates a person's picker reads.
+func newTriggerRecentEvents(pollers triggers.Pollers, repo *db.Repo, vaultStore connectionvault.Service, tokens *connections.TokenSource, cp *configv1.ControlPlaneConfig) (trigger.RecentEventsSource, error) {
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), cp)
+	if err != nil {
+		return nil, fmt.Errorf("trigger recent events: %w", err)
+	}
+	return triggerRecentEvents{pollers: pollers, creds: creds}, nil
+}
+
+func (r triggerRecentEvents) RecentEvents(ctx context.Context, userID, connectionID string, cfg core.IntegrationConfig, limit int) (*triggers.RecentEventsResult, error) {
+	poller, ok := r.pollers.Poller(cfg.Integration)
+	if !ok {
+		return nil, fmt.Errorf("%w (%s is not polled on this server)", triggers.ErrRecentEventsUnsupported, cfg.Integration)
+	}
+	reader, ok := poller.(triggers.RecentEventsReader)
+	if !ok {
+		return nil, fmt.Errorf("%w (%s keeps none)", triggers.ErrRecentEventsUnsupported, cfg.Integration)
+	}
+	cred, err := r.creds.ForUser(userID).Credential(ctx, httpaction.CredentialRequest{
+		IntegrationID: cfg.Integration, ConnectionID: connectionID, ServerPlaced: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := reader.RecentEvents(ctx, triggers.RecentEventsRequest{Credential: cred, Config: cfg, Limit: limit})
+	var ce *httpaction.CredentialError
+	switch {
+	case err == nil:
+		return res, nil
+	case errors.As(err, &ce), errors.Is(err, triggers.ErrRecentEventsUnsupported):
+		return nil, err
+	default:
+		// A provider error body can echo the request, credential included.
+		return nil, errors.New(cred.Scrub(err.Error()))
+	}
+}
 
 func (c optionsChecker) CheckValues(ctx context.Context, check trigger.ValueCheck) (trigger.ValueCheckResult, error) {
 	res, err := c.svc.Resolve(ctx, inputoptions.ResolveRequest{

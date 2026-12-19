@@ -26,8 +26,9 @@ import (
 var triggerReads = map[string]bool{
 	"GetTrigger": true, "ListTriggers": true, "ListTriggerEvents": true, "GetLaunchEvent": true,
 	"ResolveTriggerSenders": true, "ListReplayEvents": true, "PreviewReplay": true,
-	"DraftAutomation":    true, // drafts a definition for review; stores nothing
-	"GetActivationCarry": true,
+	"PreviewTriggerMatches": true, // reads recent events and judges them; records and starts nothing
+	"DraftAutomation":       true, // drafts a definition for review; stores nothing
+	"GetActivationCarry":    true,
 }
 
 const scheduledWorkflowYAML = `name: nightly

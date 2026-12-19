@@ -40,6 +40,11 @@ type Service interface {
 	// proto. It satisfies triggers.PartialDelivery, so a trigger on a type
 	// the manifest declares ahead of its delivery is refused at activation.
 	DeliveredEvents() []string
+	// RecentEvents reads the newest platform events of the trigger's types,
+	// whatever its cursor, oldest first: the sample a match preview judges
+	// (recent.go). It satisfies triggers.RecentEventsReader. A trigger that
+	// follows no platform type is triggers.ErrRecentEventsUnsupported.
+	RecentEvents(ctx context.Context, req triggers.RecentEventsRequest) (*triggers.RecentEventsResult, error)
 }
 
 // HTTPRunner supplies the guarded HTTP client every call goes through.

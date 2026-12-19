@@ -261,6 +261,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.TriggerService/ListReplayEvents":                     AsOutsider,
 	"reliant.v1.TriggerService/ListTriggers":                         AsOutsider,
 	"reliant.v1.TriggerService/PreviewReplay":                        AsOutsider,
+	"reliant.v1.TriggerService/PreviewTriggerMatches":                AsOutsider,
 
 	"reliant.v1.WorkflowService/CopyWorkflow":        AsOutsider,
 	"reliant.v1.WorkflowService/CreateWorkflowDraft": AsOutsider,
