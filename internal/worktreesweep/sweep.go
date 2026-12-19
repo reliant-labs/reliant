@@ -1630,7 +1630,7 @@ type facade interface {
 
 // Stores is the sweep's Store (and StorageStore): the worktree rows through
 // store.WorktreeExtStore, a project's repos through store.RepoExtStore, and
-// the reads other areas share through the repository facade (*db.Repo).
+// the reads other areas share through the repository facade.
 type Stores struct {
 	facade
 	store.WorktreeExtStore

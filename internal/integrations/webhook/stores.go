@@ -6,7 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -16,23 +17,22 @@ import (
 // the integration routes and the access grants a revocation deletes. The
 // generated methods are forwarded one by one, not embedded.
 //
-// *db.Repo alone satisfies none of Store, RelayStore or ReceiptStore any more,
-// so a receiver cannot be built over a repository without the delivery inbox:
-// it does not compile.
+// The database handle alone satisfies none of Store, RelayStore or
+// ReceiptStore, so a receiver cannot be built without the delivery inbox: it
+// does not compile.
 type Stores struct {
 	deliveries store.TriggerDeliveryExtStore
 	triggers   store.TriggerExtStore
 	access     store.IntegrationEventAccessExtStore
 }
 
-// NewStores builds the generated webhook stores over repo's database.
-func NewStores(repo *db.Repo) Stores {
-	if repo == nil {
-		panic("webhook: NewStores requires a repository")
+// NewStores builds the generated webhook stores over db.
+func NewStores(db orm.Context) Stores {
+	if db == nil {
+		panic("webhook: NewStores requires a database")
 	}
-	orm := repo.ORM()
-	return Stores{deliveries: store.NewTriggerDeliveryExtStore(orm), triggers: store.NewTriggerExtStore(orm),
-		access: store.NewIntegrationEventAccessExtStore(orm)}
+	return Stores{deliveries: store.NewTriggerDeliveryExtStore(db), triggers: store.NewTriggerExtStore(db),
+		access: store.NewIntegrationEventAccessExtStore(db)}
 }
 
 // RevokeIntegrationAccess deletes the grants a provider revocation names, for

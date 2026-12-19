@@ -14,7 +14,7 @@ import (
 )
 
 // Tx opens the transaction a write runs in, joining one already on ctx.
-// *db.Repo satisfies it: its RunTx is forge's orm.Client.RunTx.
+// orm.Context satisfies it: its RunTx is forge's orm.Client.RunTx.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

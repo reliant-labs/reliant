@@ -35,8 +35,8 @@ func New(deps Deps) *Service {
 	if deps.AmbientMemory == nil {
 		if memory, ok := deps.Repo.(AmbientMemory); ok {
 			deps.AmbientMemory = memory
-		} else if o, ok := deps.Repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
-			deps.AmbientMemory = repoAmbientMemory{deps.Repo}
+		} else if deps.DB != nil {
+			deps.AmbientMemory = store.NewThreadExtStore(deps.DB)
 		}
 	}
 	return &Service{repo: deps.Repo, chats: deps.Chats, messages: deps.Messages, senders: deps.Senders, ambientMemory: deps.AmbientMemory, temporalSignaler: deps.Signaler, toolCanceler: deps.ToolCanceler}
@@ -362,12 +362,4 @@ func contextWindowID(chatID, threadID string, sequence int) string {
 // now returns the current UTC time (extracted for testing).
 var now = func() time.Time {
 	return time.Now().UTC()
-}
-
-// repoAmbientMemory is the ambient-memory latch of a repository that has a
-// database handle: the generated thread store over it.
-type repoAmbientMemory struct{ repo any }
-
-func (r repoAmbientMemory) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return chatviews.AmbientMemory(r.repo)(ctx, chatID, threadID, requested)
 }

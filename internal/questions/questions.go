@@ -85,8 +85,7 @@ func NewFromRepo(r chatupdates.Repository) *Service {
 // Publishing returns a Service over h's questions, whose activity and updates
 // publish through pub once they commit.
 func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Service {
-	o := h.ORM()
-	return New(store.NewQuestionExtStore(o), store.NewChatsWithActivityExtStore(o), chatactivity.NewFromORM(o, h, pub), chatupdates.NewFromORM(o, h, pub))
+	return New(store.NewQuestionExtStore(h), store.NewChatsWithActivityExtStore(h), chatactivity.NewFromORM(h, h, pub), chatupdates.NewFromORM(h, h, pub))
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot

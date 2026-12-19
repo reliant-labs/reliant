@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -115,11 +117,11 @@ func (s TriggerStores) SetTriggerProjection(ctx context.Context, id string, p co
 	return s.triggers.SetTriggerProjection(ctx, id, p)
 }
 
-// Stores is the production store of the trigger package: the repository
-// facade for the reads other areas still share, joined with the generated
-// stores this package owns.
+// Stores is the production store of the trigger package: the database handle
+// its transactions open on, joined with the generated stores this package
+// owns and the row reads other areas share.
 type Stores struct {
-	*db.Repo
+	orm.Context
 	CapacityStores
 	EventStores
 	ReceiptStores
@@ -139,25 +141,24 @@ func NewStores(repo *db.Repo) Stores {
 	return NewStoresPublishing(repo, repo.UpdatePublisher())
 }
 
-// NewStoresPublishing joins the repository facade with the generated trigger
+// NewStoresPublishing joins the database handle with the generated trigger
 // stores, the workflow writes publishing what they commit through pub.
-func NewStoresPublishing(repo *db.Repo, pub core.UpdatePublisher) Stores {
+func NewStoresPublishing(repo orm.Context, pub core.UpdatePublisher) Stores {
 	if repo == nil {
-		panic("triggers: NewStoresPublishing requires a repository")
+		panic("triggers: NewStoresPublishing requires a database")
 	}
-	orm := repo.ORM()
 	return Stores{
-		Repo:           repo,
-		CapacityStores: NewCapacityStores(orm),
+		Context:        repo,
+		CapacityStores: NewCapacityStores(repo),
 		EventStores: EventStores{
-			events:        store.NewTriggerEventExtStore(orm),
-			registrations: store.NewTriggerRegistrationExtStore(orm),
-			workflows:     store.NewWorkflowExtStore(orm),
+			events:        store.NewTriggerEventExtStore(repo),
+			registrations: store.NewTriggerRegistrationExtStore(repo),
+			workflows:     store.NewWorkflowExtStore(repo),
 		},
-		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(orm)},
-		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(orm)},
-		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(orm)},
-		Reads:           rowreads.Of(repo),
+		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(repo)},
+		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(repo)},
+		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(repo)},
+		Reads:           rowreads.New(repo),
 		Workflows:       rowreads.WorkflowsPublishing(repo, pub),
 	}
 }

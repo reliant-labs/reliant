@@ -79,7 +79,7 @@ func (f *Fixture) SeedResolvedStep(t *testing.T) ResolvedStep {
 	nodePath := "agent.deploy"
 	attempt := int32(1)
 	success := false
-	if err := store.InsertStepExecution(ctx, f.Repo.ORM(), &db.StepExecution{
+	if err := store.InsertStepExecution(ctx, f.Repo, &db.StepExecution{
 		ID: s.StepID, WorkflowID: s.WorkflowID, StepID: "deploy", ActivityName: "run_command",
 		InputJSON: &input, OutputJSON: &output, ErrorMessage: &failure, NodePath: &nodePath,
 		Attempt: &attempt, Success: &success, CreatedAt: SeededAt,

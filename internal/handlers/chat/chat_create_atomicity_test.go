@@ -74,6 +74,13 @@ type failAfterUserUpdateRepo struct {
 
 var _ Repository = (*failAfterUserUpdateRepo)(nil)
 
+// ResolveThreadAmbientMemoryExclusion keeps the ambient-memory role visible
+// to the launcher's thread service while CreateUserUpdate still goes through
+// the failure-injecting wrapper.
+func (r *failAfterUserUpdateRepo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return r.Repository.(threads.AmbientMemory).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+}
+
 // ORM keeps the real database handle visible to the launcher's thread service
 // while CreateUserUpdate still goes through the failure-injecting wrapper.
 func (r *failAfterUserUpdateRepo) ORM() *orm.Client {

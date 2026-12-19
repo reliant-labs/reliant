@@ -17,7 +17,7 @@ type DB = chatupdates.Repository
 func New(tb testing.TB, repo DB) daemonmirror.Service {
 	tb.Helper()
 	svc, err := daemonmirror.NewInstrumented(daemonmirror.Deps{
-		Daemons: daemonmirror.NewStores(repo.ORM()), Tx: repo, Lifecycle: store.NewDaemonExtStore(repo.ORM()), Updates: chatupdates.Over(repo),
+		Daemons: daemonmirror.NewStores(repo), Tx: repo, Lifecycle: store.NewDaemonExtStore(repo), Updates: chatupdates.Over(repo),
 	})
 	if err != nil {
 		tb.Fatalf("daemonmirrortest: %v", err)

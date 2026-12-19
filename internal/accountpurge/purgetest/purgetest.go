@@ -18,19 +18,19 @@ import (
 func New(tb testing.TB, repo *db.Repo) *accountpurge.Purger {
 	tb.Helper()
 	v := db.NewTestVault(tb, repo)
-	tokens, err := automationtokens.NewInstrumented(automationtokens.Deps{DB: repo.ORM(), Sealer: v})
+	tokens, err := automationtokens.NewInstrumented(automationtokens.Deps{DB: repo, Sealer: v})
 	if err != nil {
 		tb.Fatalf("automationtokens.New: %v", err)
 	}
-	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: v})
+	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo, Sealer: v})
 	if err != nil {
 		tb.Fatalf("provideraccounts.New: %v", err)
 	}
-	connections, err := connectionvault.NewInstrumented(connectionvault.Deps{DB: repo.ORM()})
+	connections, err := connectionvault.NewInstrumented(connectionvault.Deps{DB: repo})
 	if err != nil {
 		tb.Fatalf("connectionvault.New: %v", err)
 	}
-	p, err := accountpurge.New(accountpurge.Deps{DB: repo.ORM(), Automation: tokens, Accounts: accounts, Connections: connections})
+	p, err := accountpurge.New(accountpurge.Deps{DB: repo, Automation: tokens, Accounts: accounts, Connections: connections})
 	if err != nil {
 		tb.Fatalf("accountpurge.New: %v", err)
 	}
