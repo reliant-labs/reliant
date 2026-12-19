@@ -448,7 +448,7 @@ func TestClientConsentRoundTrip(t *testing.T) {
 	require.Empty(t, listed.Msg.GetClients())
 }
 
-// A Reliant Forge connector names an org (and optionally projects) and forge
+// A Reliant Cloud connector names an org (and optionally projects) and forge
 // tools; it gets no credential (it acts only as its signed-in person) and
 // points at /forge/mcp.
 func TestCreateForgeConnector(t *testing.T) {
@@ -467,6 +467,7 @@ func TestCreateForgeConnector(t *testing.T) {
 	require.Equal(t, reliantv1.ConnectorKind_CONNECTOR_KIND_FORGE, c.GetKind())
 	require.Equal(t, "org-1", c.GetOrgId())
 	require.Equal(t, []string{"shop"}, c.GetProjectNames())
+	require.Equal(t, "Reliant Cloud", c.GetName(), "an unnamed forge connector takes the product's name")
 
 	for name, req := range map[string]*reliantv1.CreateConnectorRequest{
 		"no org":         {Kind: reliantv1.ConnectorKind_CONNECTOR_KIND_FORGE, AllowedTools: []string{"obs_status"}},

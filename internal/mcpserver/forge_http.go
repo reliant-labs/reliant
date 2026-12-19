@@ -22,7 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 )
 
-// The Reliant Forge connector: forge's ACCOUNT-scoped MCP tools (monitoring,
+// The Reliant Cloud connector: forge's ACCOUNT-scoped MCP tools (monitoring,
 // releases, environments, plus its skills) served to a person who signed in,
 // with no install. A second MCP server beside the Reliant Workspace one, on the
 // same origin, sharing its OAuth discovery, bearer validation, consent model,
@@ -46,7 +46,7 @@ import (
 // the call resolved to (the control plane's answer, not the caller's claim)
 // is inside it. The effective authority is the intersection of the two.
 
-// ForgeMountPath is where the Reliant Forge connector serves streamable HTTP.
+// ForgeMountPath is where the Reliant Cloud connector serves streamable HTTP.
 const ForgeMountPath = "/forge/mcp"
 
 // ForgeSSEMountPath is its legacy (2024-11-05) HTTP+SSE transport.
@@ -55,13 +55,13 @@ const ForgeSSEMountPath = "/forge/sse"
 // ForgeConsentKind is the consent page's kind parameter for a forge grant.
 const ForgeConsentKind = "forge"
 
-// forgeResource is the Reliant Forge connector's RFC 9728 resource. Its
+// forgeResource is the Reliant Cloud connector's RFC 9728 resource. Its
 // metadata is path-scoped: the origin's root document is the workspace's.
 var forgeResource = protectedResource{
-	mountPath: ForgeMountPath, name: "Reliant Forge", realm: "reliant-forge", pathScopedMetadata: true,
+	mountPath: ForgeMountPath, name: "Reliant Cloud", realm: "reliant-forge", pathScopedMetadata: true,
 }
 
-// ForgeHTTPDeps are the collaborators of the Reliant Forge endpoint.
+// ForgeHTTPDeps are the collaborators of the Reliant Cloud endpoint.
 type ForgeHTTPDeps struct {
 	Store connectorgrant.Store
 
@@ -116,7 +116,7 @@ func forgeSessionFrom(ctx context.Context) *ForgeSession {
 	return s
 }
 
-// NewForgeHTTPHandler returns the http.Handler serving the Reliant Forge
+// NewForgeHTTPHandler returns the http.Handler serving the Reliant Cloud
 // connector at ForgeMountPath and ForgeSSEMountPath.
 func NewForgeHTTPHandler(deps ForgeHTTPDeps) (http.Handler, error) {
 	switch {
@@ -171,7 +171,7 @@ func NewForgeHTTPHandler(deps ForgeHTTPDeps) (http.Handler, error) {
 	return auth.middleware(mux), nil
 }
 
-// NewForgeProtectedResourceMetadataHandler serves the Reliant Forge
+// NewForgeProtectedResourceMetadataHandler serves the Reliant Cloud
 // connector's RFC 9728 document.
 func NewForgeProtectedResourceMetadataHandler(cfg OAuthConfig) http.Handler {
 	return newProtectedResourceMetadataHandler(cfg, forgeResource)
@@ -203,7 +203,7 @@ func (a *forgeAuth) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token := bearerToken(r)
 		if token == "" {
-			a.challenge(w, "missing bearer token: sign in to connect Reliant Forge")
+			a.challenge(w, "missing bearer token: sign in to connect Reliant Cloud")
 			return
 		}
 		sess, err := a.resolve(r.Context(), token)
@@ -213,13 +213,13 @@ func (a *forgeAuth) middleware(next http.Handler) http.Handler {
 			switch {
 			case errors.As(err, &mismatch):
 				writeConsentRequired(w, &mismatch.consent,
-					"This application was approved for another organization than the one its Reliant Forge connector reads. "+
+					"This application was approved for another organization than the one its Reliant Cloud connector reads. "+
 						"Open the consent page and choose the organization you approved it for, then retry.")
 			case errors.As(err, &consent):
 				writeConsentRequired(w, consent,
 					"Open the consent page to choose which organization and projects this application may read, then retry.")
 			case errors.Is(err, errForgeAccessTokenRefused):
-				a.challenge(w, "this access token cannot be used with Reliant Forge: sign in to connect it")
+				a.challenge(w, "this access token cannot be used with Reliant Cloud: sign in to connect it")
 			default:
 				a.challenge(w, "credential is not valid")
 			}
@@ -447,7 +447,7 @@ func NewForgeServer(sess *ForgeSession, deps ForgeServerDeps) (*mcp.Server, erro
 	if deps.BoundGrant == nil {
 		return nil, errors.New("mcpserver: forge: a bound-grant resolver is required")
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "reliant-forge", Title: "Reliant Forge", Version: serverVersion},
+	srv := mcp.NewServer(&mcp.Implementation{Name: "reliant-forge", Title: "Reliant Cloud", Version: serverVersion},
 		&mcp.ServerOptions{Instructions: forgecli.HostedInstructions()})
 	srv.AddReceivingMiddleware(forgeCallMiddleware(sess, deps))
 
@@ -506,7 +506,7 @@ func (a *forgeAuth) boundGrant(ctx context.Context, bearer string) (string, erro
 }
 
 // errForgeGrantGone is a session whose grant was revoked, expired or changed.
-var errForgeGrantGone = errors.New("this connector's access was revoked or has expired: reconnect Reliant Forge to choose again")
+var errForgeGrantGone = errors.New("this connector's access was revoked or has expired: reconnect Reliant Cloud to choose again")
 
 func liveForgeGrant(ctx context.Context, store connectorgrant.Store, grantID string) (*connectorgrant.Grant, error) {
 	g, err := store.GetGrantByID(ctx, grantID)
