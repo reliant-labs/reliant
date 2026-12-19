@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/forge/internal/storage
+test: TestWithMaintenanceYieldsToAWaitingWriter
+issue: https://github.com/reliant-labs/forge/issues/3726
+reason: failed, then passed on the same tree
+signature: 77f238942ace8f3d
+quarantined_at: 2026-12-17T03:03:41Z
+expires_at: 2026-12-19T03:03:41Z
+commit: a4a87761d5a5615f23dfaad3032485b6430e1557
+run: tests-run-12288
