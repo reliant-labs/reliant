@@ -1680,6 +1680,9 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		// The ML remediation proposals of the caller's orgs, asked of the
 		// control plane as the caller; nil when self-hosted.
 		MlRemediations: g.CallerControlPlane().Client(),
+		// The admin action approvals the caller may decide in their orgs,
+		// asked of the control plane as the caller; nil when self-hosted.
+		AdminActionApprovals: g.CallerControlPlane().Client(),
 		// Which of the caller's orgs are teams, for the notice of their
 		// automations still on their own accounts; nil without orgs.
 		Members: inboxMembers(g.OrgResolver()),

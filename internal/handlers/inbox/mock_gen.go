@@ -169,6 +169,57 @@ func (m *MockMlRemediations) ListPendingMlRemediationsCalls() []MockMlRemediatio
 // Compile-time check.
 var _ MlRemediations = (*MockMlRemediations)(nil)
 
+// forge:section MockAdminActionApprovals
+// forge:hash=8225cec7a04e9dd54097f5941044f3c133d23b07c165a023f2ae789dcba89a55
+
+// MockAdminActionApprovals is a test mock for the AdminActionApprovals interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAdminActionApprovals.<Method>Func not set" error.
+type MockAdminActionApprovals struct {
+	contractkit.Recorder
+	ListPendingAdminActionApprovalsFunc func(context.Context, string, string, time.Time) ([]controlplane.AdminActionApproval, error)
+}
+
+// ListPendingAdminActionApprovals records the call and delegates to ListPendingAdminActionApprovalsFunc when set.
+func (m *MockAdminActionApprovals) ListPendingAdminActionApprovals(ctx context.Context, jwt string, orgID string, now time.Time) ([]controlplane.AdminActionApproval, error) {
+	m.Recorder.Record("ListPendingAdminActionApprovals", ctx, jwt, orgID, now)
+	if m.ListPendingAdminActionApprovalsFunc != nil {
+		return m.ListPendingAdminActionApprovalsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockAdminActionApprovals", "ListPendingAdminActionApprovals")
+}
+
+// MockAdminActionApprovalsListPendingAdminActionApprovalsCall is one recorded call of MockAdminActionApprovals.ListPendingAdminActionApprovals, one
+// field per parameter.
+type MockAdminActionApprovalsListPendingAdminActionApprovalsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingAdminActionApprovalsCalls returns every recorded ListPendingAdminActionApprovals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingAdminActionApprovals").
+func (m *MockAdminActionApprovals) ListPendingAdminActionApprovalsCalls() []MockAdminActionApprovalsListPendingAdminActionApprovalsCall {
+	var out []MockAdminActionApprovalsListPendingAdminActionApprovalsCall
+	for _, c := range m.Recorder.Calls("ListPendingAdminActionApprovals") {
+		var r MockAdminActionApprovalsListPendingAdminActionApprovalsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AdminActionApprovals = (*MockAdminActionApprovals)(nil)
+
 // forge:section MockOrgMemberCounter
 // forge:hash=4f9aca51fded440dcc6436a3f5ea9aa90c204d63018ddeeb535c582f085d0cf7
 

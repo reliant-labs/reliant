@@ -207,6 +207,8 @@ const GroupConsolePreview = lazyRoute(
   () => import('./components/Forge/Console/__preview__/GroupConsolePreview'), 'default')
 const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
+const AdminApprovalsInboxPreview = lazyRoute(
+  () => import('./components/inbox/__preview__/AdminApprovalsInboxPreview'), 'default')
 const DataPreview = lazyRoute(
   () => import('./components/Forge/Data/__preview__/DataPreview'), 'default')
 const AdminActionsPreview = lazyRoute(
@@ -902,6 +904,14 @@ const forgeStoragePreviewRoute = createRoute({
 // The data browser (databases, tables, a grid, a row and its Related), inside
 // the real console chrome, over the shop fixture pack — every state in every
 // scheme, no backend.
+// Admin action approvals as Inbox rows (the decision cards), over the shop
+// fixture pack and an AdminActionsService overlay — light and dark, no backend.
+const inboxAdminApprovalsPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/inbox-admin-approvals-preview',
+  component: () => <DevOnlyRoute><AdminApprovalsInboxPreview /></DevOnlyRoute>,
+})
+
 const forgeDataPreviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/forge-data-preview',
@@ -1477,6 +1487,7 @@ export const routeTree = rootRoute.addChildren([
   forgeWorkloadsPreviewRoute,
   forgeStoragePreviewRoute,
   forgeDataPreviewRoute,
+  inboxAdminApprovalsPreviewRoute,
   forgeAdminActionsPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,
