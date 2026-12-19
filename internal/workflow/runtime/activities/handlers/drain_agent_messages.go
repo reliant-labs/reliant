@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -134,7 +135,8 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 	//   - the message rows and their chat_updates are SaveMessageAtomic's own
 	//     single-statement write, designed to run READ COMMITTED (its seq
 	//     allocation is self-healing on 23505, which the attempt budget below
-	//     retries);
+	//     retries: the inner write joins this transaction, so this one names
+	//     store.RetryRacedInsert);
 	//   - the delivered_message_id backfill touches only rows this transaction
 	//     already claimed.
 	// SERIALIZABLE turned that READ COMMITTED message write SERIALIZABLE
@@ -146,7 +148,8 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 	// queued messages missed the turn (prod 53e2370c, "failed to save mailbox
 	// envelope"; TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict).
 	var envelopeMessageID string
-	drainTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	drainTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	err = a.repo.RunTx(ctx, drainTx, func(txCtx context.Context) error {
 		// Claim the rows BEFORE writing anything they would produce.
 		//

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // chatBelongsToUser verifies the chat exists and is owned by the caller.
@@ -295,7 +296,7 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	var resolved, skipped []*db.Approval
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		resolved, skipped = nil, nil
 		for _, id := range ids {
 			approval, err := s.deps.ApprovalWrites.GetApproval(txCtx, id)
@@ -541,7 +542,7 @@ func (s *Service) createDenialMessage(ctx context.Context, chatID string, denial
 	isError := true
 	denialContent := denialReason
 
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		// Create the tool message (same context_window as the assistant message)
 		msg := &db.Message{
 			ID:              messageID,

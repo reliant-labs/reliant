@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -61,7 +62,7 @@ func TestWrites_RunReadCommittedWithTheFacadesRetryBudget(t *testing.T) {
 		return &core.WorkflowDraft{ID: id, UserID: "u", Slug: "s", Version: 1}, nil
 	}
 	require.NoError(t, r.svc.CreateWorkflowDraft(context.Background(), &core.WorkflowDraft{ID: "d1", UserID: "u", Slug: "s"}))
-	require.Equal(t, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), r.policy)
+	dbtest.RequireTxPolicy(t, r.policy, orm.ReadCommitted, orm.DefaultTxMaxAttempts, false)
 }
 
 // The owner's org lock is taken before the draft's row lock, and the write is

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // SetChatDaemon sets the active daemon for a chat session.
@@ -62,7 +63,7 @@ func (s *Service) SetChatDaemon(
 	// cannot become one without. Other clients learn of it through the same
 	// chat_config_changed update UpdateChat emits.
 	connecting := chat.NoMachine && daemonID != nil
-	if err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	if err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.chatRows().UpdateChatActiveDaemon(txCtx, chat.ID, daemonID); err != nil {
 			return err
 		}

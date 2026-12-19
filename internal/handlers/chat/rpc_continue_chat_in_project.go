@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -71,7 +72,7 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 	// All reads, including authorization and orgs, share one serializable
 	// snapshot with the new chat. A concurrent send/backfill therefore cannot
 	// give the copy a mixture of old and new source data.
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(tx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(tx context.Context) error {
 		current, err := s.chats().GetChatWithUserCheck(tx, source.ID, userID)
 		if err != nil {
 			return err

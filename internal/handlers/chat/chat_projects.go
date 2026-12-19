@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A CHAT'S PROJECTS.
@@ -190,7 +191,7 @@ func (s *Service) chatProjects(ctx context.Context, userID string, chat *db.Chat
 // the user's other clients (a chat_config_changed update carrying
 // attached_project_ids, which older clients ignore), in one transaction.
 func (s *Service) changeChatProjects(ctx context.Context, userID string, chat *db.Chat, change func(ctx context.Context) error) error {
-	return s.deps.Repo.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+	return s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := change(txCtx); err != nil {
 			return err
 		}

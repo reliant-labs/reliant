@@ -79,7 +79,7 @@ func NewFromRepo(r *db.Repo) *Closer {
 // changing nothing, when the approval is no longer pending.
 func (c *Closer) ResolvePendingApproval(ctx context.Context, id string, status int32, reason, actionTaken string) (bool, error) {
 	var closed *core.Approval
-	err := c.repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
+	err := c.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		closed = nil
 		a, err := c.approvals.ResolvePendingApproval(ctx, id, reliantv1.ApprovalStatus(status), reason, actionTaken, time.Now().UTC())
 		if err != nil || a == nil {
