@@ -96920,6 +96920,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -97737,6 +97738,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -97763,6 +97765,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -97776,6 +97779,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -97802,6 +97806,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -99048,6 +99053,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -99197,6 +99203,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -99780,6 +99787,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -100277,6 +100285,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -100290,6 +100299,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -101625,6 +101635,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
@@ -103473,7 +103484,9 @@
       "field": "DB",
       "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.DB",
       "methods": [],
-      "candidates": [],
+      "candidates": [
+        "Database"
+      ],
       "providers": [
         "Database"
       ],
@@ -103550,6 +103563,7 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
+        "Database",
         "ORM"
       ],
       "providers": [
