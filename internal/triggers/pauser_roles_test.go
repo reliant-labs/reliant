@@ -8,13 +8,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// AutoPause pauses through the generated writes store: the repository facade
-// keeps a PauseTrigger for the activity that has not moved yet, and must not
-// be mistaken for the pauser, whose method is SystemPauseTrigger.
+// AutoPause pauses through the generated writes store, whose method is
+// SystemPauseTrigger: the bare database handle (*db.TestDB) must not be
+// mistaken for the pauser.
 func TestTriggerPauserIsTheWritesStore(t *testing.T) {
 	var _ TriggerPauser = store.TriggerWritesExtStore(nil)
-	var facade any = (*db.TestDB)(nil)
-	if _, ok := facade.(TriggerPauser); ok {
+	var bare any = (*db.TestDB)(nil)
+	if _, ok := bare.(TriggerPauser); ok {
 		t.Error("*db.TestDB satisfies TriggerPauser")
 	}
 }

@@ -16,8 +16,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// RepoWithChats is the repository as the tools' roles see it: the facade plus
-// the reads the roles name that the generated stores answer (a chat, a chat's
+// RepoWithChats is the repository as the tools' roles see it: forge's handle
+// (*orm.Client), the shared row reads (rowreads), the reads the roles name
+// that the generated stores answer (a chat, a chat's
 // pending approvals, when a person last wrote to it) and the services that
 // own a role's logic (the questions in a thread subtree).
 type RepoWithChats struct {

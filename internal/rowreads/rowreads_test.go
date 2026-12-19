@@ -39,7 +39,7 @@ func TestReadsMissingAndNoDatabase(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoDatabase)
 }
 
-// The wrapped repository answers the machine read the facade no longer has.
+// The wrapped repository answers the machine read the deleted facade used to.
 func TestWithRepoReadsAMachine(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()

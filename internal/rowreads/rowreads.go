@@ -229,7 +229,7 @@ type Repo struct {
 	// (statuses.go).
 	Statuses
 	catalogreads.Catalog
-	// MessageWrites are the message writes the facade gave up
+	// MessageWrites are the message writes, once the deleted facade's
 	// (message_writes.go).
 	MessageWrites
 	// Updates are the update streams' reads and appends (updates.go).
@@ -242,7 +242,8 @@ type Repo struct {
 // publisher it was built with.
 func (r Repo) UpdatePublisher() core.UpdatePublisher { return r.pub }
 
-// GetChat retains the computed chat read moved out of the facade on main.
+// GetChat is the chat id with its computed state (chatviews), the read the
+// deleted facade used to serve.
 func (r Repo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 	return chatviews.Over(r.Context).GetChat(ctx, id)
 }

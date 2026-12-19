@@ -16,7 +16,7 @@ import (
 // Workflows is the workflow rows, their resume checkpoints, and the workflow
 // writes that announce a chat's activity. The chat, run, trigger, runs,
 // pause, thread, spawn-stop and reconciler store roles all name them beside
-// the repository facade. The reads run on the ctx they are given, so a read
+// forge's handle (orm.Context). The reads run on the ctx they are given, so a read
 // inside a transaction joins it; the writes are internal/workflowwrite's, over
 // the repository's transactions, status cascades and update publishers. The
 // zero value reads and writes nothing.
