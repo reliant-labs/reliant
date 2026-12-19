@@ -529,7 +529,7 @@ func TestDefaultWorkflowTemplatesShape(t *testing.T) {
 		}
 	}
 	require.Equal(t, "follow-up-sender", followUp.Key)
-	assert.Equal(t, int32(3), followUp.Version)
+	assert.Equal(t, int32(4), followUp.Version)
 	assert.Contains(t, followUp.Definition, "send_gtm_email")
 	assert.Contains(t, followUp.Definition, "An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.")
 	assert.Contains(t, followUp.DescriptionMD, "unattended only where an auto-approve rule a person made covers the send")

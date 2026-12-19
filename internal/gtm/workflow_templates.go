@@ -75,7 +75,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP:      false,
 		NeedsMachine:  false,
 		RequiredTools: []string{"get_gtm_campaign_brief", "github__repo_get_content", "github__repo_get_tree", "list_gtm_calendar", "record_gtm_publish_pr"},
-		Version:       1,
+		// v2: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 2,
 		DescriptionMD: "Turns the campaign's APPROVED long posts into pull requests on the org's site repository, through GitHub with no checkout, and records each pull request on its item. " +
 			"It needs no machine: it writes as the Reliant GitHub App, which must be installed on the site repository, and only to that repository (the activation's repository input). A person reviews and merges each pull request. " +
 			"For a blog Reliant hosts, use Blog publisher instead." + enableInProject,
@@ -121,7 +122,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// v2: voice passes on the slide text (critic_model, editor_model,
 		// banned_phrases) and a last slide of review notes.
 		// v3: the create carries the run's idempotency key.
-		Version: 3,
+		// v4: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 4,
 		DescriptionMD: "Run by hand: drafts a slide deck (an investor or sales deck, a DECK item) from the org's positioning, its facts and its product analytics, following an outline you give (by default an 11-slide seed deck). " +
 			"Every number and capability on a slide comes from a fact or a read in the run, with a Source: footnote; it runs check_gtm_claims on every slide and leaves what no fact backs as a [FOUNDER] placeholder, never an invented figure. The workflow, not the model, checks the deck (slides, sources, no em dash or emoji, claims checked) and gives it one redraft. " +
 			voiceDescription +
@@ -138,7 +140,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// every draft, blog posts (LONG_POST) included, and review notes.
 		// v5: every save carries an idempotency key (one first email per
 		// contact and campaign), and the drafts weigh the brief's outcomes.
-		Version: 5,
+		// v6: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 6,
 		DescriptionMD: "Every Monday, drafts the campaign's next items (emails to researched prospects, posts) for a person to review. " +
 			"The workflow, not the model, checks every draft before it is saved: a body and a title, no em dash, emoji or hashtag (unless the channel is in hashtag_channels), an email's contact and subject, the claims check, links with no utm_ parameters of their own and no http://, and only the channels asked for (channel_keys), at most max_drafts. " +
 			"A draft that fails gets one redraft with its failures named; one that still fails is not saved. " + voiceDescription +
@@ -154,7 +157,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// v2: the digest goes to the Inbox by default (deliver), each event
 		// with its add-to-calendar links, and each call for papers closing
 		// within cfp_todo_days is its own to-do.
-		Version: 2,
+		// v3: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 3,
 		DescriptionMD: "Every Monday, reads the org's event sources and saves the events worth a look as SUGGESTED: in the home area, on the flagship list, or (judged by a model with no tools, with a stated reason) meeting the org's rule for events elsewhere. " +
 			"Set the home area, the rule, the flagship list and the topics in GTM › Settings › Events first; confs.tech topic files are read by default. " +
 			"Add your city's feeds there too (a Luma calendar's or a Meetup group's iCal): feeds you add are yours to check the terms of. " +
@@ -190,7 +194,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// workflow's checks run before a save step saves what passes.
 		// v4: the save's idempotency key is the workflow's (event and
 		// contact), never the model's draft key.
-		Version: 4,
+		// v5: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 5,
 		DescriptionMD: "Every day, for each event marked ATTENDED in the last 14 days, drafts one follow-up email per person met there (people met are added on the event, or by telling an agent in a chat), from the note on each, and saves it in REVIEW. " +
 			"The workflow, not the model, checks every draft (a body, a title and an event, an email's contact and subject, no em dash, emoji, hashtag, semicolon or bullet list in an email, the claims check) and gives a failing one one redraft. " + voiceDescription +
 			"It has no send tool: a person approves and sends each email, and when every person met has been followed up the event becomes FOLLOWED_UP. draft_recap also drafts a short recap post. " +
@@ -203,7 +208,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowFollowUpSender,
 		NeedsMCP:      false,
 		RequiredTools: []string{"check_gtm_claims", "claim_gtm_work", "finish_gtm_work", "get_gtm_campaign_brief", "get_gtm_drafting_brief", "list_gtm_calendar", "save_gtm_item", "send_gtm_email"},
-		Version:       3,
+		// v4: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 4,
 		DescriptionMD: "Every weekday morning, drafts the follow-ups that fall due and sends the APPROVED ones. " +
 			"It can send email unattended only where an auto-approve rule a person made covers the send; every other follow-up it leaves APPROVED for a person to send. No MCP: no_machine is fine." + enableInProject,
 		Definition: followUpSenderYAML,
@@ -216,7 +222,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_campaign_steps", "list_gtm_campaigns", "list_gtm_strategies", "notify"},
 		// v2: delivers to the Inbox by default (deliver), so it works with no
 		// Slack connection; the digest is Markdown.
-		Version: 2,
+		// v3: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 3,
 		DescriptionMD: "Every Monday, puts a digest of what waits on a person in GTM in your Reliant Inbox: items in review, follow-ups due, sent emails that need a response, the week's calendar, open campaign steps and strategies to decide. " +
 			"It only reads: the agent is given GTM's read tools and nothing else, so it never approves, schedules, publishes or sends anything. " +
 			"It needs no connection. To post it to Slack instead or as well, set deliver to slack or both and slack_channel (a channel ID, with the Reliant bot in it), with your own Slack connection. Leave campaign_id empty to cover every active campaign. No MCP: no_machine is fine." + enableInProject,
@@ -228,7 +235,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowOther,
 		NeedsMCP:      false,
 		RequiredTools: []string{"fetch", "filter_new_gtm_prospects", "get_gtm_campaign_brief", "list_gtm_prospects", "save_gtm_prospect", "websearch"},
-		Version:       2,
+		// v3: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 3,
 		DescriptionMD: "Run it by hand with a public search query: finds fundraising opportunities (investors, accelerators, grants) on their own pages, checks every quote it extracts against the page itself, and records each one that passes as an unverified prospect in segment fundraising, joined to no campaign. " +
 			"The web research never sees the campaign brief, which holds the org's private facts; a separate step assesses fit from it. " +
 			"Draft only: it contacts, applies to and sends nothing. A person verifies the source, eligibility and deadline before anything else happens. No MCP: no_machine is fine." + enableInProject,
@@ -240,7 +248,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowOther,
 		NeedsMCP:      false,
 		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_prospects", "save_gtm_item"},
-		Version:       2,
+		// v3: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 3,
 		DescriptionMD: "Every Monday, reviews the org's fundraising prospects (segment fundraising): deadlines within horizon_days, the evidence each still lacks and the next step for a person. " +
 			"It refuses to report a partial list, and puts a deadline the source states exactly on the GTM calendar as a DRAFT item (calendar_deadlines). Draft only: it contacts, applies to and sends nothing. No MCP: no_machine is fine." + enableInProject,
 		Definition: fundraisingReviewYAML,
@@ -253,7 +262,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		RequiredTools: []string{"get_gtm_campaign_brief", "list_gtm_calendar", "list_gtm_metrics", "notify", "read_product_analytics", "save_gtm_item"},
 		// v5: the review's save carries the run's idempotency key, so a
 		// retried save step finds the review instead of adding another.
-		Version: 5,
+		// v6: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 6,
 		DescriptionMD: "Every Monday, reads the org's product analytics (or, when its product sends no events to Reliant, the metrics the org recorded by hand, labelled as such), finds the funnel's bottleneck and recommends the week's mode (fix, activation, retention, market, sell or build) by fixed rules, with a small-numbers rule and two-week hysteresis against last week's decision. " +
 			"It saves the review as an item in REVIEW, puts it in the founder's Inbox, and asks the founder there to accept the mode or pick another; the answer is what next week's review starts from. It needs no connection; set deliver to slack or both, with slack_channel, to post a summary to Slack too. It changes nothing else. No MCP: no_machine is fine." + enableInProject,
 		Definition: growthReviewYAML,
@@ -268,7 +278,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// source_ref), the held ones are dropped by filter_new_gtm_prospects
 		// before their pages are fetched, and the save is bound to rows
 		// the workflow built.
-		Version: 2,
+		// v3: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 3,
 		DescriptionMD: "Every Monday, or by hand, finds seed and pre-seed investors (stages) who fit the org, from their own public pages: firm sites, portfolio pages, partner posts, accelerator and demo-day lists. " +
 			"A first step turns the campaign brief and positioning into public search terms; the web research never sees the brief. " +
 			"For each investor the workflow, not a model, fetches every page again and keeps the investor only when its relevant investment or post is quoted word for word; a stage, check size or location the page does not state is recorded as not stated, never estimated. " +
@@ -288,7 +299,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// in its Sources section.
 		// v4: every create carries the month's idempotency key, so a rerun
 		// or an overlapping run never adds a second draft.
-		Version: 4,
+		// v5: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 5,
 		DescriptionMD: "On the 1st of every month (or by hand), drafts last month's investor update, product- and sales-focused: active users, retention, sign-ups and activation from the org's product analytics (or, when its product sends no events to Reliant, the metrics it recorded by hand, labelled as such), what shipped (the pull requests merged in the repositories you list, read with your GitHub connection and summarised as user-facing changes; with no repositories, the product posts it published that month), and the month's campaigns, sends, replies and meetings. " +
 			"A metric it cannot read says \"not measured this month\"; it never estimates one. The workflow, not the model, checks the update (every metric with its source, the claims check, no em dash or emoji) and adds the opening, lowlights, asks, cash and runway as [FOUNDER] placeholders, and a Sources section to delete before sending. " +
 			voiceDescription +
@@ -303,7 +315,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		NeedsMCP:      false,
 		NeedsMachine:  false,
 		RequiredTools: []string{"apollo__people_search", "fetch", "filter_new_gtm_prospects", "get_gtm_campaign_brief", "list_gtm_prospects", "save_gtm_prospect", "websearch"},
-		Version:       3,
+		// v4: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 4,
 		DescriptionMD: "Every Monday, finds people who fit the campaign's target and records them as prospects, with no machine and no MCP (no_machine). " +
 			"A first step turns the private brief into public search criteria; the research steps never see the brief. " +
 			"With an Apollo connection (Settings, Integrations, your own Apollo API key) it searches Apollo's people database, which costs no credits, and the workflow, not a model, enriches at most max_enrichments (default 25) of the shortlist for a work email, each spending at most 1 Apollo credit of your account; only the people enriched are recorded, unless max_enrichments is 0. " +
@@ -331,7 +344,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowSignalWatch,
 		NeedsMCP:      false,
 		RequiredTools: []string{"filter_new_gtm_signals", "get_gtm_drafting_brief", "list_gtm_signal_monitors", "list_gtm_signals", "mark_gtm_signals_digested", "notify", "save_gtm_signals"},
-		Version:       1,
+		// v2: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 2,
 		DescriptionMD: "Every two hours, searches Hacker News (its public Algolia search API, no account) for the queries of the org's ACTIVE signal monitors, and stores the threads where someone asks for what the org builds as signals in GTM › Signals. " +
 			"A model with no tools scores each new item against its monitor's brief and writes talking points, never a reply to paste: Hacker News asks for no generated text. Every ranked item is remembered, so nothing is ranked twice. " +
 			"It puts a digest of the new signals in your Reliant Inbox; set deliver to slack or both, with slack_channel, to post it to Slack too. It never posts, votes or comments anywhere: a person replies by hand and marks the signal replied. " +
@@ -350,7 +364,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// finish_gtm_work): a prospect finished with rests retry_after_days,
 		// one whose deploy failed on our side ours_retry_after_days, and
 		// the third failure in a row blocks it until a person resets it.
-		Version: 2,
+		// v3: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 3,
 		DescriptionMD: "Every Tuesday, or when run by hand, works through up to max_prospects (default 2) of the campaign's RESEARCHED prospects whose research names a public GitHub repository of their own product, and shows them their code running. " +
 			"The work ledger, not a model, picks who is worked on: never a prospect another run holds, one tried within retry_after_days (default 90), or one whose deploy failed on our side within ours_retry_after_days (default 7); three failures in a row block a prospect until a person resets it on its page. " +
 			"For each, the workflow reads the repository's license and current commit from GitHub's public API, and skips a repository that is not public, is archived or a fork, is larger than max_repo_mb, or is not under one of the licenses allowed (licenses: by default MIT, Apache-2.0, the BSD licenses, ISC, MPL-2.0 and the like; never one GitHub cannot detect). " +
@@ -374,7 +389,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		// banned_phrases; no semicolon or bullet list) and review notes.
 		// v4: picks three candidates per prospect and the ledger claims at
 		// most max_prospects of them; the drafts weigh the brief's outcomes.
-		Version: 4,
+		// v5: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 5,
 		DescriptionMD: "Every Tuesday, or when run by hand, works through up to max_prospects (default 5) of the campaign's RESEARCHED prospects that have a website or a public repository. For each, a passive teardown: " +
 			"the response headers of its public site and app (HSTS, CSP, frame-ancestors), /.well-known/security.txt, its public docs, changelog and status page, and its public repository at a pinned commit (tracing, evals in CI, error handling). " +
 			"Passive only: it never logs in, signs up, submits a form, fuzzes, scans ports or sends the target anything but ordinary GET requests a visitor's browser would make. " +
@@ -392,7 +408,8 @@ var defaultWorkflowTemplates = []DefaultWorkflowTemplate{
 		Purpose:       WorkflowOther,
 		NeedsMCP:      false,
 		RequiredTools: []string{"check_gtm_claims", "get_gtm_campaign_brief", "get_gtm_drafting_brief", "list_gtm_calendar", "save_gtm_item"},
-		Version:       1,
+		// v2: reads and writes the gtm memory namespace (gtmMemory).
+		Version: 2,
 		DescriptionMD: "Every Wednesday, or by hand for one item, plans the campaign's VIDEO items: writes a shot list (beats, UI targets, timing, zoom, fixtures, risks) and a caption script into each item and leaves it in REVIEW. " +
 			"It plans a capture; it never records, renders, publishes or schedules one. No MCP: no_machine is fine." + enableInProject,
 		Definition: videoShotlistYAML,
@@ -434,6 +451,21 @@ const campaignInput = `  campaign_id:
     default: ""
     description: The GTM campaign this workflow works for. Set the default to the campaign's id when you tailor this template.
 `
+
+// gtmMemory is the memory: block of every seed that runs an agent: its runs
+// draw on the person's gtm memory (preferences and learnings: tone, audience,
+// what the founder rejected), then general, and file what they learn under
+// gtm. It is relevance, not correctness: the ledger, the facts registry and
+// the drafting brief stay the source of what was done, what may be claimed
+// and what worked. A seed with no agent declares none.
+const gtmMemory = `memory:
+  namespace: gtm
+  read: [gtm, general]
+  write: gtm
+`
+
+// memoryRule is the one line on memory in every drafting agent's prompt.
+const memoryRule = `The founder's preferences and past corrections (tone, audience, what they rejected) are in your memory block: follow them where the brief does not say otherwise. If you remember a learning, it is only a proposal a person approves; never remember a prospect's personal data, an email address, or anything that belongs in the facts registry (a number, customer, claim or its source).`
 
 // briefFirst is how every drafting prompt starts.
 const briefFirst = `First call get_gtm_campaign_brief with campaign_id "{{ inputs.campaign_id }}". Follow its direction, steps, angles, voice, rules and caps; they change at runtime, so never rely on what an earlier run read.`
@@ -491,7 +523,7 @@ const deckOutline = `1. Title: the company in one line (what it does, for whom),
 var deckWriterYAML = `name: gtm-deck-writer
 title: GTM deck writer
 description: Drafts a slide deck (a DECK item) from the org's positioning, facts and product analytics, following an outline, with a source under every number and the claims checked on every slide. The workflow checks the deck and saves it in REVIEW. Nothing is shared or sent.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  deck_title:
     type: string
     default: Seed deck
@@ -527,6 +559,7 @@ nodes:
         content: |
           You draft a slide deck for {{ untrustedText(inputs.audience, 200) }}, for GTM campaign {{ inputs.campaign_id }}. You only read and check claims: you save nothing.
           ` + briefFirst + `
+          ` + memoryRule + `
           Then read the org's positioning (get_gtm_positioning) and its facts (list_gtm_facts, every page). {{ inputs.item_id != '' ? 'Read the deck you revise with list_gtm_calendar, id \"' + inputs.item_id + '\": keep what is still right, and fix what the facts, the reads or the outline change.' : '' }}
           Read the product metrics the traction slide needs with read_product_analytics, environment "{{ inputs.environment }}" (active_users by month, a funnel over sign-up and first core action, retention by month). A read refused or failed means that metric is "not measured": never estimate one.
           The outline (the slides in order; it is the person's, follow it):
@@ -584,6 +617,7 @@ nodes:
         role: user
         content: |
           The deck failed the workflow's checks. Fix every failure named, keep everything else, run check_gtm_claims on every slide you changed, and submit the whole deck again.
+          ` + memoryRule + `
           Failures: {{ nodes.check.violations.join('; ') }}
           The deck: {{ toJson(string(nodes.voice.deck.?body_md.orValue(''))) }}
     args:
@@ -712,7 +746,7 @@ var deckChecks = `cel.bind(body, string(d.?body_md.orValue('')), cel.bind(slides
 const prospectFinderYAML = `name: gtm-prospect-finder
 title: GTM prospect finder
 description: Finds target people for one GTM campaign and records them as prospects, with no machine. With an Apollo connection it searches Apollo's people database (free) and the workflow, not a model, enriches at most max_enrichments of the shortlist for a work email (each spends an Apollo credit); with none it researches the public web only and records people without emails. It contacts and sends nothing.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  max_prospects:
     type: integer
     default: 25
@@ -1064,7 +1098,7 @@ const drafterIdempotencyKey = `(string(d.?contact_id.orValue('')).trim() != '' &
 var drafterYAML = `name: gtm-drafter
 title: GTM weekly drafter
 description: Drafts the next items of one GTM campaign, has a model on another provider critique them for lines that read as machine-written and a third model edit them, checks each in the workflow (not by the model), redrafts a failing one once, and saves the ones that pass for a person to review. Nothing is approved, scheduled or sent.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  max_drafts:
     type: integer
     default: 10
@@ -1102,6 +1136,7 @@ nodes:
         content: |
           You draft items for GTM campaign {{ inputs.campaign_id }}.
           ` + briefFirst + `
+          ` + memoryRule + `
           Then work out the items the brief's steps call for, at most {{ inputs.max_drafts }}. List the campaign's items first (list_gtm_calendar with its campaign_id), so you never draft one it already has, and draft an email only for a researched prospect who is not suppressed (list_gtm_prospects).
           For each item: call get_gtm_drafting_brief for its channel, format and contact, and read its what_has_worked like its angle: lean toward the angles and openings that drew replies and meetings, away from those marked not a fit, and treat "too few to tell" as no signal (never quote its numbers); draft it; run check_gtm_claims on the exact text, and fix or soften every claim no fact backs (name in notes any finding you leave for the person reviewing).
           Write in the voice the briefs give, in plain words: no hype, no filler, no emoji, no em dashes, and no hashtags unless the channel's instructions ask for them. Never state a number, price, customer, benchmark, ranking or comparison that no fact backs: leave a short [bracketed] placeholder for the person instead. Never name real people or companies as customers.
@@ -1172,6 +1207,7 @@ nodes:
         role: user
         content: |
           These drafts failed the workflow's checks. Redraft ONLY them, fix every failure named, keep everything else that was good, run check_gtm_claims on the new text, and submit them with the same keys. The others are already accepted.
+          ` + memoryRule + `
           {{ toJson(nodes.check.results.filter(r, size(r.violations) > 0).map(r, {'key': r.key, 'failures': r.violations, 'previous_draft': r.draft})) }}
     args:
       model: "{{ inputs.draft_model }}"
@@ -1326,7 +1362,7 @@ nodes:
 const followUpSenderYAML = `name: gtm-follow-up-sender
 title: GTM follow-up sender
 description: Drafts the follow-ups of one GTM campaign that fall due, and sends the approved ones.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `triggers:
   - name: weekday-morning
     schedule:
@@ -1357,6 +1393,7 @@ nodes:
         content: |
           You send follow-ups for GTM campaign {{ inputs.campaign_id }}.
           ` + briefFirst + `
+          ` + memoryRule + `
           Then list the campaign's follow-ups that are due: list_gtm_calendar with its campaign_id and due_before now. Draft any that have no body yet with save_gtm_item. One the recipient has replied to is paused: leave it for a person.
           Send only APPROVED ones, with send_gtm_email, and only those claim_gtm_work gives you: claim the APPROVED ones' ids first (subject_ids), and leave every one it skips (another run holds it, or its sends were refused too often). An unattended send that no auto-approve rule covers is refused: leave that follow-up APPROVED for a person to send, and say so in your output.
           Before you finish, close every one you claimed with finish_gtm_work: done for one sent, failed with the refusal's reason and retry_after_days 1 for one refused or failed. Three refusals in a row stop this workflow trying it until a person resets it.
@@ -1773,7 +1810,7 @@ edges:
 const founderRemindersYAML = `name: gtm-founder-reminders
 title: GTM founder reminders
 description: Every Monday, puts a digest of what waits on a person in GTM in the enabling person's Inbox, or posts it to one Slack channel, or both. Read-only; it never approves, schedules, publishes or sends anything.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  deliver:
     type: enum
     enum: [inbox, slack, both]
@@ -1814,6 +1851,7 @@ nodes:
         role: user
         content: |
           You prepare the weekly GTM digest of what waits on a person. You only read: never save, approve, schedule, publish or send anything.
+          ` + memoryRule + `
           Scope: campaign_id "{{ inputs.campaign_id }}". When it is set, first call get_gtm_campaign_brief with it and cover only that campaign. When it is empty, cover the org's ACTIVE campaigns (list_gtm_campaigns status ACTIVE) and every item.
           Now is {{ now() }} (UTC); the week is today and the six days after it.
           Read, then write these sections, one line per entry with its title, its channel or campaign, its date and its id:
@@ -1909,7 +1947,7 @@ edges:
 const fundraisingResearchYAML = `name: gtm-fundraising-research
 title: GTM fundraising research
 description: Finds fundraising opportunities (investors, accelerators, grants) on their own pages for one public search query, checks every quote against the page itself, and records each that passes as an unverified prospect in segment fundraising. Draft only; it contacts, applies to and sends nothing.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  public_research_query:
     type: string
     default: ""
@@ -2110,7 +2148,7 @@ edges:
 const investorFinderYAML = `name: gtm-investor-finder
 title: GTM investor finder
 description: Every Monday, or by hand, finds seed and pre-seed investors who fit the org from their own public pages (firm sites, portfolio pages, partner posts, accelerator and demo-day lists), checks every quote against its page, and records each new one as an unverified prospect in segment fundraising with a relevant investment or post, the stage, check size and location only as stated, and the contact route the investor publishes. It never guesses an email, and drafts, contacts and sends nothing.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  max_new:
     type: integer
     default: 10
@@ -2460,7 +2498,7 @@ edges:
 const fundraisingReviewYAML = `name: gtm-fundraising-review
 title: GTM fundraising review
 description: Reviews the org's fundraising prospects (segment fundraising) for deadlines, missing evidence and each one's next step for a person. Draft only; it contacts, applies to and sends nothing.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  horizon_days:
     type: integer
     default: 14
@@ -2492,6 +2530,7 @@ nodes:
         content: |
           You review the org's fundraising opportunities for GTM campaign {{ inputs.campaign_id }}.
           ` + briefFirst + `
+          ` + memoryRule + `
           Then list every prospect in segment fundraising with list_gtm_prospects, reading every page until there is no next_page_token, and read each one whole (id) for its notes and research. If any page or read fails, set complete to false: never report a partial list as the whole.
           Now is {{ now() }} (UTC). For each opportunity give: its name and source url; its deadline exactly as recorded, bucketed as passed, within {{ inputs.horizon_days }} days, later or unknown (a date with no time or timezone is a calendar date, not an exact cutoff: say so); the evidence it still lacks (a person's check of the source, eligibility and deadline, since research records everything UNVERIFIED; a confirmed cutoff with time and timezone; a fit assessment); and the next step for a person. Upcoming deadlines first, then unknown, then later.
           {{ inputs.calendar_deadlines ? 'For each deadline the source states with a day, a month and a year that has not passed: look for an item titled "Fundraising deadline (unverified): " and its name in the campaign (list_gtm_calendar with its campaign_id, format OTHER), and when there is none save one with save_gtm_item: that title, scheduled_at the date, campaign_id the campaign, idempotency_key "fundraising-deadline:" and the id of the prospect, a colon and the date (YYYY-MM-DD), and body_md the source url, the deadline wording and "Confirm the cutoff time and timezone at the source." A save that answers existing true was saved before: leave it. Never a date the wording does not state.' : 'Save nothing.' }}
@@ -2550,7 +2589,7 @@ edges:
 const growthReviewYAML = `name: gtm-growth-review
 title: GTM weekly growth review
 description: Every Monday, reads the org's product analytics (or the metrics it recorded by hand), recommends the week's mode by fixed rules, saves the review for the founder, puts it in the founder's Inbox (or Slack) and asks the founder to accept or override the mode. It changes nothing else.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  deliver:
     type: enum
     enum: [inbox, slack, both]
@@ -2642,6 +2681,7 @@ nodes:
         content: |
           You prepare the weekly growth review for GTM campaign {{ inputs.campaign_id }}. The founder reads it and decides the week's mode; you recommend one.
           ` + briefFirst + `
+          ` + memoryRule + `
           Read the numbers with read_product_analytics, environment "{{ inputs.environment }}" on every read: the last 7 days against the 7 before and the last 28, a funnel over the stages, and the error and failure events. Funnel events: {{ size(inputs.funnel_events) > 0 ? untrustedJson(inputs.funnel_events) : 'not set: find them with event_counts, and say which events you used' }}.
           ` + recordedMetricsRule + `
           Last week's decision: {{ nodes.last_week.status == 'answered' ? 'the founder chose ' + untrustedText(string(nodes.last_week.response), 200) : 'none recorded' }}. Weeks in a row that mode's exit condition held before this one: {{ nodes.streak.held_before }}.
@@ -2784,7 +2824,7 @@ edges:
 const videoShotlistYAML = `name: gtm-video-shotlist
 title: GTM video shot list
 description: Plans the VIDEO items of one GTM campaign, writing a shot list and a caption script into each and leaving it in REVIEW. It plans a capture and never records, renders, publishes or schedules one.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  item_id:
     type: string
     default: ""
@@ -2829,6 +2869,7 @@ nodes:
         content: |
           You plan short product videos for GTM campaign {{ inputs.campaign_id }}. You plan the capture: never record, render, publish or schedule one, and make each decision yourself without waiting for input.
           ` + briefFirst + `
+          ` + memoryRule + `
           Then plan {{ inputs.item_id != '' ? 'the VIDEO item ' + inputs.item_id + ' (list_gtm_calendar with its id)' : 'the VIDEO items of the campaign in DRAFT whose body has no "## Shot list" yet (list_gtm_calendar with its campaign_id, format VIDEO, status DRAFT), at most ' + string(inputs.max_items) }}.
           For each item: read it whole and call get_gtm_drafting_brief for its channel and format. Its body (the story, length, aspect ratio, acceptance criteria) is the requirement. Keep that body at the top and add below it:
           ## Shot list
@@ -2939,7 +2980,7 @@ const investorEditSchema = `        type: object
 var investorUpdateYAML = `name: gtm-investor-update
 title: GTM monthly investor update
 description: Drafts last month's investor update (product metrics, what shipped, campaign results) as one email per investor contact of one GTM campaign, and the full update as a long post, all in REVIEW. The workflow checks the update and adds the founder's placeholders. Nothing is sent.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  email_channel_id:
     type: string
     default: ""
@@ -3070,6 +3111,7 @@ nodes:
         content: |
           You draft the monthly investor update for {{ nodes.period.label }} ({{ nodes.period.from }} to {{ nodes.period.last_day }}, in {{ inputs.timezone }}), for GTM campaign {{ inputs.campaign_id }}, the org's investor-relations campaign. It is product- and sales-focused. You only read and check claims: you save nothing.
           ` + briefFirst + `
+          ` + memoryRule + `
           1. Metrics. Read each with read_product_analytics, environment "{{ inputs.environment }}", from "{{ nodes.period.analytics_from }}" to "{{ nodes.period.analytics_to }}", and the same read from "{{ nodes.period.analytics_prev_from }}" to "{{ nodes.period.analytics_from }}" for the month before:
              - mau: template active_users, period month: the month's active users.
              - retention: template retention, period month: the share of last month's active users still active this month (churn is the rest; say which you report).
@@ -3137,6 +3179,7 @@ nodes:
         role: user
         content: |
           The update failed the workflow's checks. Fix every failure named, keep everything else that was good, run check_gtm_claims on the new text, and submit the whole update again, recipients included.
+          ` + memoryRule + `
           Failures: {{ nodes.check.violations.join('; ') }}
           Your previous update: {{ toJson(nodes.voice.update) }}
     args:
@@ -3379,7 +3422,7 @@ const teardownEmailsSchema = `        type: object
 var teardownOutreachYAML = `name: gtm-teardown-outreach
 title: GTM teardown outreach
 description: For a few researched prospects of one GTM campaign, a passive teardown of their public site, app and repository (ordinary GET requests only; it never logs in, fuzzes, scans or submits anything), findings checked against their sources by the workflow and recorded with URLs and fetch dates, then one short email per prospect that leads with one real finding, saved in REVIEW. Nothing is sent.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  max_prospects:
     type: integer
     default: 5
@@ -3792,6 +3835,7 @@ nodes:
         content: |
           You write one short cold email per prospect below, for GTM campaign {{ inputs.campaign_id }}, each leading with one real finding from a passive teardown of their public site or code.
           ` + briefFirst + `
+          ` + memoryRule + `
           Find the email channel's id with list_gtm_channels, then call get_gtm_drafting_brief with the campaign_id, that channel_id and format COLD_OUTREACH. Read each contact (list_gtm_prospects with its id) for their name; never write to a suppressed one.
           For each prospect:
           - Read the drafting brief's what_has_worked like its angle (replies, meetings and not a fit per angle and opening, computed from the org's records; "too few to tell" is no signal, and never quote its numbers). Its variant is fixed, but let it guide the angle and the one product sentence.
@@ -3866,6 +3910,7 @@ nodes:
         role: user
         content: |
           These emails failed the workflow's checks. Redraft ONLY them, fix every failure named, keep everything else that was good, run check_gtm_claims on the new text, and submit them with the same contact_id. The others are already accepted.
+          ` + memoryRule + `
           {{ toJson(nodes.check.results.filter(r, size(r.violations) > 0).map(r, {'contact_id': r.key, 'failures': r.violations, 'previous_email': r.email})) }}
     args:
       model: "{{ inputs.draft_model }}"
@@ -4129,7 +4174,7 @@ title: GTM rebuild outreach
 requires:
   tools: [git, node, npx, curl, docker]
 description: Deploys a few researched prospects' public, permissively licensed repositories as they are with forge's no-account deploy, runs forge obs check, classifies the outcome, and drafts one email each ("I deployed your repo" with the claim link, or "I tried deploying your repo" with the fix); a failure of ours is skipped and noted. Saved in REVIEW; nothing is sent.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  max_prospects:
     type: integer
     default: 2
@@ -4700,6 +4745,7 @@ nodes:
         content: |
           You write one short email per prospect below, for GTM campaign {{ inputs.campaign_id }}: we tried to deploy their public repository as it is.
           ` + briefFirst + `
+          ` + memoryRule + `
           Find the email channel (list_gtm_channels), then get_gtm_drafting_brief with the campaign_id, its channel_id and format COLD_OUTREACH. Read each contact (list_gtm_prospects id) for their name; never write to a suppressed one.
           For each prospect:
           - mode deployed: open (after a greeting line at most) with "I deployed your repo" and owner/name as given, then the most useful observation (lead_observation_id). Give the claim link exactly, and say it expires in 72 hours (or on expires_on) unless they claim it, which is free.
@@ -4771,6 +4817,7 @@ nodes:
         role: user
         content: |
           These emails failed the workflow's checks. Redraft ONLY them, fix every failure named, keep everything else that was good, run check_gtm_claims on the new text, and submit them with the same contact_id. The others are already accepted.
+          ` + memoryRule + `
           {{ toJson(nodes.check.results.filter(r, size(r.violations) > 0).map(r, {'contact_id': r.key, 'failures': r.violations, 'previous_email': r.email})) }}
     args:
       model: "{{ inputs.draft_model }}"
@@ -4971,7 +5018,7 @@ finally:
 const eventFinderYAML = `name: gtm-event-finder
 title: GTM event finder
 description: Every Monday, reads the org's event sources (confs.tech topic files and the iCal or RSS feeds a person added), keeps events in its home area, on its flagship list, or (judged with a stated reason) meeting its rule for events elsewhere, and saves them as SUGGESTED events for a person to decide on. It puts a digest of them in the enabling person's Inbox, each with its add-to-calendar links, and every call for papers closing soon as its own to-do. It never registers, pays or submits anything.
-inputs:
+` + gtmMemory + `inputs:
   deliver:
     type: enum
     enum: [inbox, slack, both]
@@ -5576,7 +5623,7 @@ edges:
 var eventFollowUpYAML = `name: gtm-event-follow-up
 title: GTM event follow-up
 description: Every day, for each event the org attended in the last 14 days, drafts one email per person met there who has no follow-up yet, from the note a person wrote about them, has a model on another provider critique the drafts for lines that read as machine-written and a third model edit them, checks each in the workflow, and saves the ones that pass in REVIEW for a person to approve and send. It never approves, schedules or sends anything.
-inputs:
+` + gtmMemory + `inputs:
   draft_recap:
     type: boolean
     default: false
@@ -5607,6 +5654,7 @@ nodes:
         role: user
         content: |
           You draft follow-up emails to the people the org met at events. Never approve, schedule or send: a person reviews and sends every one. You only read and check claims: you save nothing.
+          ` + memoryRule + `
           Now is {{ now() }} (UTC). List the events with list_gtm_events statuses ATTENDED and from the date 14 days ago, and read each whole (list_gtm_events id): its people met (role MET) and the note on each.
           For each MET person with no follow_up_item_id, at most {{ inputs.max_drafts }} in all:
           1. Read get_gtm_drafting_brief with event_id the event's id, contact_id the person's id and format EMAIL: the org's voice, and the event and the note on this person.
@@ -5681,6 +5729,7 @@ nodes:
         role: user
         content: |
           These follow-up drafts failed the workflow's checks. Redraft ONLY them, fix every failure named, keep everything else that was good, run check_gtm_claims on the new text, and submit them with the same keys, format, event_id and contact_id. The others are already accepted. Never invent what was discussed.
+          ` + memoryRule + `
           {{ toJson(nodes.check.results.filter(r, size(r.violations) > 0).map(r, {'key': r.key, 'failures': r.violations, 'previous_draft': r.draft})) }}
     args:
       model: "{{ inputs.draft_model }}"
@@ -5863,7 +5912,7 @@ var eventFollowUpChecks = `ds.map(d, cel.bind(title, string(d.?title.orValue('')
 const signalWatchYAML = `name: gtm-signal-watch
 title: GTM signal watch
 description: Every two hours, searches Hacker News for the queries of the org's ACTIVE signal monitors, has a model with no tools score each new match against its monitor's brief and write talking points, stores every ranked match as a signal (GTM › Signals), and puts a digest of the new ones in the enabling person's Inbox, or Slack. Read-only on Hacker News; it never posts, votes or comments anywhere.
-inputs:
+` + gtmMemory + `inputs:
   deliver:
     type: enum
     enum: [inbox, slack, both]
@@ -6286,7 +6335,7 @@ edges:
 const blogPRPublisherYAML = `name: gtm-blog-pr-publisher
 title: GTM blog pull requests
 description: Opens a pull request on the org's site repository for each APPROVED long post of one GTM campaign, through GitHub with no checkout and no machine. A person reviews and merges each pull request.
-inputs:
+` + gtmMemory + `inputs:
 ` + campaignInput + `  repository:
     type: string
     default: ""
