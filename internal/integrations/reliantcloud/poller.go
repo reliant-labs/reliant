@@ -56,6 +56,20 @@ const ID = "reliant_cloud"
 // manifest trigger's (reliant_cloud/vulnerability.found@1) only event.
 const EventVulnerabilityFound = "vulnerability.found"
 
+// deliveredEvents is every event type the poller delivers. The manifest
+// declares more: each control-plane platform event type is a trigger,
+// generated from the vendored platform_events.proto (tools/integrationgen),
+// and none of those is delivered until the poller follows
+// ListPlatformEvents. Activating a trigger on a type missing here is refused
+// (triggers.PartialDelivery), and the generated trigger's description says
+// it is not delivered yet.
+var deliveredEvents = []string{EventVulnerabilityFound}
+
+// DeliversEvent reports whether the poller delivers events of eventType.
+func DeliversEvent(eventType string) bool { return slices.Contains(deliveredEvents, eventType) }
+
+func (p *poller) DeliveredEvents() []string { return slices.Clone(deliveredEvents) }
+
 // MaxProjects bounds the forge projects one trigger follows.
 const MaxProjects = 20
 

@@ -297,6 +297,8 @@ var purgeSteps = []step{
 	{"memory_sources_scrub", `
 		UPDATE memory_sources SET excerpt = NULL, thread_id = NULL, message_id = NULL, run_id = NULL
 		WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	// Receipts belong to the user even when their org facts are retained.
+	{"memory_keyed_receipts", `DELETE FROM memory_keyed_receipts WHERE owner_user_id = $1`},
 	// Team knowledge outlives its author (owner decision O2): an org fact the
 	// user wrote and another person approved is reassigned to its approver.
 	// A copy the approver already holds wins (the dedupe index allows one),

@@ -24,6 +24,7 @@ import (
 	cpcommon "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	vulnv1 "github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1"
 	"github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1/controlplanev1connect"
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -366,5 +367,32 @@ func TestBaseURLIsTheManifestsHTTPSOrigin(t *testing.T) {
 	for _, tr := range m.GetTriggers() {
 		trig = append(trig, tr.GetId())
 	}
-	assert.True(t, slices.Equal(trig, []string{reliantcloud.EventVulnerabilityFound}))
+	require.NotEmpty(t, trig)
+	assert.Equal(t, reliantcloud.EventVulnerabilityFound, trig[0], "the hand-written trigger leads; the generated platform events follow")
+	assert.Contains(t, trig, "release.health_verdict", "the platform event types are generated into the manifest")
+}
+
+// The poller delivers vulnerability.found and nothing else yet: every other
+// trigger of the manifest (the generated platform event types) is declared
+// ahead of its delivery, says so, and is refused at activation
+// (triggers.PartialDelivery).
+func TestOnlyVulnerabilityFoundIsDeliveredYet(t *testing.T) {
+	t.Parallel()
+	m, err := catalog.MustBuiltin().Manifest(reliantcloud.ID, 1)
+	require.NoError(t, err)
+	p, err := reliantcloud.New(reliantcloud.Deps{BaseURL: m.GetConnection().GetBaseUrl(), Runner: httpaction.NewRunner(netguardtest.Guard())})
+	require.NoError(t, err)
+	assert.Equal(t, []string{reliantcloud.EventVulnerabilityFound}, p.DeliveredEvents())
+	for _, tr := range m.GetTriggers() {
+		for _, ev := range tr.GetEvents() {
+			if reliantcloud.DeliversEvent(ev) {
+				assert.NotContains(t, tr.GetDescription(), "Not delivered yet", ev)
+				continue
+			}
+			assert.Contains(t, tr.GetDescription(), "Not delivered yet", "%s is declared ahead of its delivery and must say so", ev)
+		}
+	}
+	assert.True(t, slices.ContainsFunc(m.GetTriggers(), func(tr *reliantv1.TriggerSpec) bool {
+		return slices.Contains(tr.GetEvents(), reliantcloud.EventVulnerabilityFound)
+	}), "every delivered type has a trigger")
 }

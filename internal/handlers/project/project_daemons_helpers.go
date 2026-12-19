@@ -516,7 +516,7 @@ func (s *Service) removeCheckout(ctx context.Context, userID string, project *db
 	// the machine is refused the project while its files sit there
 	// unrecorded, and the user is told to clone what they already have. The
 	// remove is retried from here; a machine that is gone for good releases
-	// its rows when it is removed (db.Repo.RemoveDaemon).
+	// its rows when it is removed (daemonmirror.Service.RemoveDaemon).
 	var reply teardownReply
 	payload := map[string]string{"path": pd.Path, "op_id": op.ID}
 	sendErr := teardownMachine{s: s, userID: userID, daemonID: pd.DaemonID}.Send(ctx, "git.remove", payload, &reply, teardownTimeoutMs)

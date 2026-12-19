@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
@@ -43,7 +44,7 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 		}))
 		return id
 	}
-	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithChatRows(store.NewChatExtStore(repo))
 
 	engineChat := newChat(&endUser, &app)
 	out, err := loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: engineChat, Root: true})

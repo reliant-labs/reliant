@@ -250,10 +250,11 @@ you need it (rule 8). The rules every query follows:
 
 7. **One transaction, either layer.** The Repo and `internal/store`
    share one pool (`repo.ORM()` is the ORM client over it) and one
-   transaction: forge's, carried in `ctx`. `Repo.RunTx` opens it through the
-   ORM client, and every hand Repo statement resolves to the
-   transaction `ctx` carries (`tx_bridge.go`). So a transaction opened by
-   either side is joined by both, and Repo and store calls mix in one:
+   transaction: forge's, carried in `ctx`. The Repo embeds that client, so
+   `Repo.RunTx` IS `orm.Client.RunTx`, and every hand Repo statement resolves
+   to the transaction `ctx` carries (`tx_bridge.go`). So a transaction opened
+   through either handle is joined by both, and Repo and store calls mix in
+   one:
 
    ```go
    err := repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error { // or repo.ORM().RunTx
@@ -265,40 +266,36 @@ you need it (rule 8). The rules every query follows:
    ```
 
    Pass the ctx the closure receives to every call; the handle stays the
-   plain client (`repo.ORM()`, never a `*orm.Tx`). A nested `RunTx` of
-   either kind joins. The layer that OPENS the transaction owns its retry:
-   `Repo.RunTx` keeps its ladder (40001/40P01, plus 23505, 25P02 and 40002);
-   `orm.Client.RunTx` retries 40001/40P01 only, so keep `Repo.RunTx` around
-   a transaction that relied on the others until its port decides.
+   plain client (`repo.ORM()`, never a `*orm.Tx`). A nested `RunTx` joins,
+   and ignores its own policy: the call that OPENS the transaction owns its
+   retry.
 
-   **`Repo.RunTx` takes the ORM's policy, and the policy's budget drives the
-   ladder.** `Repo.RunTx(ctx, policy, fn)` takes the same `orm.TxPolicy` as
-   `orm.Client.RunTx` — `orm.Serializable`, `orm.ReadCommitted`, or a
-   refinement (`.WithMaxAttempts(n)`, `.WithReadOnly()`) — with no default:
-   a blank level is refused (`orm.ErrInvalidTxOptions`) naming the call site.
-   It is the Repo's one transaction primitive; `RunTxReadOnly` is sugar
-   for `orm.Serializable.WithReadOnly()`, as on the ORM client. The two
-   compose like this: the policy's `MaxAttempts` is the TOTAL number of
-   times `fn` runs (begin failures included), and the Repo's ladder
-   (`isRetryableError`) decides which failures spend an attempt, with
-   `calculateBackoff` between them. So:
+   **The policy names the level, the budget and what is retried.**
+   `RunTx(ctx, policy, fn)` takes an `orm.TxPolicy` — `orm.Serializable`,
+   `orm.ReadCommitted`, or a refinement (`.WithMaxAttempts(n)`,
+   `.WithReadOnly()`, `.WithRetryOn(classifier)`) — with no default: a blank
+   level is refused (`orm.ErrInvalidTxOptions`) naming the call site.
+   `RunTxReadOnly` is sugar for `orm.Serializable.WithReadOnly()`. The
+   policy's `MaxAttempts` is the TOTAL number of times `fn` runs; forge
+   retries 40001/40P01, plus whatever the call site's `WithRetryOn`
+   classifiers accept:
 
-   | policy | runs `fn` | retried on |
+   | classifier | retries | where |
    |---|---|---|
-   | `orm.Serializable` | up to 7 (`orm.DefaultTxMaxAttempts`, = `maxRetries`+1) | the whole ladder |
-   | `orm.Serializable.WithMaxAttempts(1)` | once; the raw error comes back verbatim (a contention measurement) | nothing |
-   | `orm.ReadCommitted` | once | nothing |
-   | `orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)` | up to 7 | the whole ladder — 23505/40P01 are what READ COMMITTED can still raise |
+   | `store.RetryTxAborted` | 40002, 25P02, a COMMIT that rolled back | every transaction that ran on the Repo's old retry ladder |
+   | `store.RetryRacedInsert` | 23505 | only the outermost transaction of a body that races another writer to an insert and re-reads the winner's row (`SaveMessageAtomic`, thread creation, drain, branch, launch) |
 
-   The ladder is the same at every level: the level decides how much budget a
-   caller asks for, not which SQLSTATEs count. A failure the ladder does not
-   accept, or the last attempt's, is returned verbatim. The last row is what
-   the Repo's READ COMMITTED writers (`CreateUserUpdate`,
-   `SaveMessageAtomic`, `MutateChatSelection`, the daemon registry, the
-   workflow drafts) name, keeping the budget they had before the level
-   became explicit. `Repo.RunTx` is declared `//forge:tx-opener level-arg=1`, so `forge
-   lint`'s `forgeconv-tx-lock-under-serializable` judges its calls as it
-   judges `orm.Client.RunTx`'s.
+   Never retry 23505 anywhere else: there it is the answer AlreadyExists
+   (`workflowdrafts.mapSlugConflict`, triggerowner). A failure the
+   classifiers do not accept comes back verbatim; a conflict still failing
+   at the last attempt comes back as `svcerr.Aborted` (wire `aborted`) with
+   the driver error as its cause, so `errors.As(err, &*pgconn.PgError)`
+   still finds it. The READ COMMITTED writers that may lose a deadlock
+   (`CreateUserUpdate`, `SaveMessageAtomic`, `MutateChatSelection`, the
+   daemon registry, the workflow drafts) name
+   `orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)`. forge
+   `lint`'s `forgeconv-tx-lock-under-serializable` judges these calls as
+   `orm.Client.RunTx`'s.
    Post-commit effects are `orm.AfterCommit`, so those registered
    by either layer run once, after the commit that keeps them. A lock that
    needs its own transaction uses `BeginDetached` (internal/locks),
@@ -318,7 +315,7 @@ you need it (rule 8). The rules every query follows:
    snapshot isolation names `orm.ReadCommitted` (one attempt) — under
    SERIALIZABLE the loser of a lock race fails with 40001 instead of reading
    the winner's write; `forge lint --conventions` reports a SERIALIZABLE
-   transaction — `orm` or `Repo.RunTx` — that takes a lock
+   transaction that takes a lock
    (`forgeconv-tx-lock-under-serializable`). One that may survive a deadlock
    says so with `orm.ReadCommitted.WithMaxAttempts(n)`; one that runs a side
    effect it must not repeat (a token refresh over the network) keeps one

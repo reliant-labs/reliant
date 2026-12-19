@@ -4042,6 +4042,127 @@ func (*DeleteTriggerResponse) Descriptor() ([]byte, []int) {
 	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{32}
 }
 
+// ChooseDailyBriefRequest is the request for ChooseDailyBrief.
+type ChooseDailyBriefRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// True turns the brief on, false records that the caller turned it off.
+	On bool `protobuf:"varint,1,opt,name=on,proto3" json:"on,omitempty"`
+	// The project the brief's runs belong to. Required when on is true.
+	ProjectId string `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// IANA zone the brief runs at 08:00 in (the browser's). Empty, or a zone
+	// the server does not know, is UTC.
+	Timezone      string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseDailyBriefRequest) Reset() {
+	*x = ChooseDailyBriefRequest{}
+	mi := &file_reliant_v1_trigger_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseDailyBriefRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseDailyBriefRequest) ProtoMessage() {}
+
+func (x *ChooseDailyBriefRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_trigger_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseDailyBriefRequest.ProtoReflect.Descriptor instead.
+func (*ChooseDailyBriefRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ChooseDailyBriefRequest) GetOn() bool {
+	if x != nil {
+		return x.On
+	}
+	return false
+}
+
+func (x *ChooseDailyBriefRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ChooseDailyBriefRequest) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+// ChooseDailyBriefResponse is the response for ChooseDailyBrief.
+type ChooseDailyBriefResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The caller's brief trigger: the one this call created, or the one they
+	// already had. Unset when on was false.
+	Trigger *Trigger `protobuf:"bytes,1,opt,name=trigger,proto3" json:"trigger,omitempty"`
+	// True when this call created the trigger.
+	Created       bool `protobuf:"varint,2,opt,name=created,proto3" json:"created,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChooseDailyBriefResponse) Reset() {
+	*x = ChooseDailyBriefResponse{}
+	mi := &file_reliant_v1_trigger_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChooseDailyBriefResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChooseDailyBriefResponse) ProtoMessage() {}
+
+func (x *ChooseDailyBriefResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_trigger_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChooseDailyBriefResponse.ProtoReflect.Descriptor instead.
+func (*ChooseDailyBriefResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ChooseDailyBriefResponse) GetTrigger() *Trigger {
+	if x != nil {
+		return x.Trigger
+	}
+	return nil
+}
+
+func (x *ChooseDailyBriefResponse) GetCreated() bool {
+	if x != nil {
+		return x.Created
+	}
+	return false
+}
+
 // SetTriggerEnabledRequest is the request for SetTriggerEnabled.
 type SetTriggerEnabledRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -4055,7 +4176,7 @@ type SetTriggerEnabledRequest struct {
 
 func (x *SetTriggerEnabledRequest) Reset() {
 	*x = SetTriggerEnabledRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[33]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4067,7 +4188,7 @@ func (x *SetTriggerEnabledRequest) String() string {
 func (*SetTriggerEnabledRequest) ProtoMessage() {}
 
 func (x *SetTriggerEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[33]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4080,7 +4201,7 @@ func (x *SetTriggerEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTriggerEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetTriggerEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *SetTriggerEnabledRequest) GetId() string {
@@ -4111,7 +4232,7 @@ type SetTriggerEnabledResponse struct {
 
 func (x *SetTriggerEnabledResponse) Reset() {
 	*x = SetTriggerEnabledResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[34]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4123,7 +4244,7 @@ func (x *SetTriggerEnabledResponse) String() string {
 func (*SetTriggerEnabledResponse) ProtoMessage() {}
 
 func (x *SetTriggerEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[34]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4136,7 +4257,7 @@ func (x *SetTriggerEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTriggerEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetTriggerEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SetTriggerEnabledResponse) GetTrigger() *Trigger {
@@ -4223,7 +4344,7 @@ type EnableWorkflowRequest struct {
 
 func (x *EnableWorkflowRequest) Reset() {
 	*x = EnableWorkflowRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[35]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4235,7 +4356,7 @@ func (x *EnableWorkflowRequest) String() string {
 func (*EnableWorkflowRequest) ProtoMessage() {}
 
 func (x *EnableWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[35]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4248,7 +4369,7 @@ func (x *EnableWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*EnableWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *EnableWorkflowRequest) GetWorkflow() string {
@@ -4415,7 +4536,7 @@ type WorkflowTriggerOverride struct {
 
 func (x *WorkflowTriggerOverride) Reset() {
 	*x = WorkflowTriggerOverride{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[36]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4427,7 +4548,7 @@ func (x *WorkflowTriggerOverride) String() string {
 func (*WorkflowTriggerOverride) ProtoMessage() {}
 
 func (x *WorkflowTriggerOverride) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[36]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4440,7 +4561,7 @@ func (x *WorkflowTriggerOverride) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowTriggerOverride.ProtoReflect.Descriptor instead.
 func (*WorkflowTriggerOverride) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *WorkflowTriggerOverride) GetTrigger() string {
@@ -4549,7 +4670,7 @@ type WorkflowTriggerResult struct {
 
 func (x *WorkflowTriggerResult) Reset() {
 	*x = WorkflowTriggerResult{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[37]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4561,7 +4682,7 @@ func (x *WorkflowTriggerResult) String() string {
 func (*WorkflowTriggerResult) ProtoMessage() {}
 
 func (x *WorkflowTriggerResult) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[37]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4574,7 +4695,7 @@ func (x *WorkflowTriggerResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowTriggerResult.ProtoReflect.Descriptor instead.
 func (*WorkflowTriggerResult) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *WorkflowTriggerResult) GetTrigger() string {
@@ -4645,7 +4766,7 @@ type EnableWorkflowResponse struct {
 
 func (x *EnableWorkflowResponse) Reset() {
 	*x = EnableWorkflowResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[38]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4657,7 +4778,7 @@ func (x *EnableWorkflowResponse) String() string {
 func (*EnableWorkflowResponse) ProtoMessage() {}
 
 func (x *EnableWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[38]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4670,7 +4791,7 @@ func (x *EnableWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*EnableWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *EnableWorkflowResponse) GetEnabled() bool {
@@ -4716,7 +4837,7 @@ type WorkflowSecretRequest struct {
 
 func (x *WorkflowSecretRequest) Reset() {
 	*x = WorkflowSecretRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[39]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4728,7 +4849,7 @@ func (x *WorkflowSecretRequest) String() string {
 func (*WorkflowSecretRequest) ProtoMessage() {}
 
 func (x *WorkflowSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[39]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4741,7 +4862,7 @@ func (x *WorkflowSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkflowSecretRequest.ProtoReflect.Descriptor instead.
 func (*WorkflowSecretRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{39}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *WorkflowSecretRequest) GetSecretName() string {
@@ -4800,7 +4921,7 @@ type DisableWorkflowRequest struct {
 
 func (x *DisableWorkflowRequest) Reset() {
 	*x = DisableWorkflowRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[40]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4812,7 +4933,7 @@ func (x *DisableWorkflowRequest) String() string {
 func (*DisableWorkflowRequest) ProtoMessage() {}
 
 func (x *DisableWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[40]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4825,7 +4946,7 @@ func (x *DisableWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*DisableWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{40}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *DisableWorkflowRequest) GetWorkflow() string {
@@ -4855,7 +4976,7 @@ type DisableWorkflowResponse struct {
 
 func (x *DisableWorkflowResponse) Reset() {
 	*x = DisableWorkflowResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[41]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4867,7 +4988,7 @@ func (x *DisableWorkflowResponse) String() string {
 func (*DisableWorkflowResponse) ProtoMessage() {}
 
 func (x *DisableWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[41]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4880,7 +5001,7 @@ func (x *DisableWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*DisableWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{41}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *DisableWorkflowResponse) GetPaused() []*Trigger {
@@ -4909,7 +5030,7 @@ type TriggerFailure struct {
 
 func (x *TriggerFailure) Reset() {
 	*x = TriggerFailure{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[42]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4921,7 +5042,7 @@ func (x *TriggerFailure) String() string {
 func (*TriggerFailure) ProtoMessage() {}
 
 func (x *TriggerFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[42]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4934,7 +5055,7 @@ func (x *TriggerFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriggerFailure.ProtoReflect.Descriptor instead.
 func (*TriggerFailure) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{42}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *TriggerFailure) GetTriggerId() string {
@@ -4975,7 +5096,7 @@ type FireTriggerRequest struct {
 
 func (x *FireTriggerRequest) Reset() {
 	*x = FireTriggerRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[43]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4987,7 +5108,7 @@ func (x *FireTriggerRequest) String() string {
 func (*FireTriggerRequest) ProtoMessage() {}
 
 func (x *FireTriggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[43]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5000,7 +5121,7 @@ func (x *FireTriggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FireTriggerRequest.ProtoReflect.Descriptor instead.
 func (*FireTriggerRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{43}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *FireTriggerRequest) GetId() string {
@@ -5029,7 +5150,7 @@ type FireTriggerResponse struct {
 
 func (x *FireTriggerResponse) Reset() {
 	*x = FireTriggerResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[44]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5041,7 +5162,7 @@ func (x *FireTriggerResponse) String() string {
 func (*FireTriggerResponse) ProtoMessage() {}
 
 func (x *FireTriggerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[44]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5054,7 +5175,7 @@ func (x *FireTriggerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FireTriggerResponse.ProtoReflect.Descriptor instead.
 func (*FireTriggerResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{44}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *FireTriggerResponse) GetFireWorkflowId() string {
@@ -5074,7 +5195,7 @@ type GetActivationCarryRequest struct {
 
 func (x *GetActivationCarryRequest) Reset() {
 	*x = GetActivationCarryRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[45]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5086,7 +5207,7 @@ func (x *GetActivationCarryRequest) String() string {
 func (*GetActivationCarryRequest) ProtoMessage() {}
 
 func (x *GetActivationCarryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[45]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5099,7 +5220,7 @@ func (x *GetActivationCarryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetActivationCarryRequest.ProtoReflect.Descriptor instead.
 func (*GetActivationCarryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{45}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *GetActivationCarryRequest) GetTriggerId() string {
@@ -5120,7 +5241,7 @@ type GetActivationCarryResponse struct {
 
 func (x *GetActivationCarryResponse) Reset() {
 	*x = GetActivationCarryResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[46]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5132,7 +5253,7 @@ func (x *GetActivationCarryResponse) String() string {
 func (*GetActivationCarryResponse) ProtoMessage() {}
 
 func (x *GetActivationCarryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[46]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5145,7 +5266,7 @@ func (x *GetActivationCarryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetActivationCarryResponse.ProtoReflect.Descriptor instead.
 func (*GetActivationCarryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{46}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *GetActivationCarryResponse) GetCarry() *ActivationCarry {
@@ -5167,7 +5288,7 @@ type ResetActivationCarryRequest struct {
 
 func (x *ResetActivationCarryRequest) Reset() {
 	*x = ResetActivationCarryRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[47]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5179,7 +5300,7 @@ func (x *ResetActivationCarryRequest) String() string {
 func (*ResetActivationCarryRequest) ProtoMessage() {}
 
 func (x *ResetActivationCarryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[47]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5192,7 +5313,7 @@ func (x *ResetActivationCarryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetActivationCarryRequest.ProtoReflect.Descriptor instead.
 func (*ResetActivationCarryRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{47}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ResetActivationCarryRequest) GetTriggerId() string {
@@ -5219,7 +5340,7 @@ type ResetActivationCarryResponse struct {
 
 func (x *ResetActivationCarryResponse) Reset() {
 	*x = ResetActivationCarryResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[48]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5231,7 +5352,7 @@ func (x *ResetActivationCarryResponse) String() string {
 func (*ResetActivationCarryResponse) ProtoMessage() {}
 
 func (x *ResetActivationCarryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[48]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5244,7 +5365,7 @@ func (x *ResetActivationCarryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetActivationCarryResponse.ProtoReflect.Descriptor instead.
 func (*ResetActivationCarryResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ResetActivationCarryResponse) GetCarry() *ActivationCarry {
@@ -5273,7 +5394,7 @@ type ListTriggerEventsRequest struct {
 
 func (x *ListTriggerEventsRequest) Reset() {
 	*x = ListTriggerEventsRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[49]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5285,7 +5406,7 @@ func (x *ListTriggerEventsRequest) String() string {
 func (*ListTriggerEventsRequest) ProtoMessage() {}
 
 func (x *ListTriggerEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[49]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5298,7 +5419,7 @@ func (x *ListTriggerEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTriggerEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListTriggerEventsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListTriggerEventsRequest) GetTriggerId() string {
@@ -5342,7 +5463,7 @@ type ListTriggerEventsResponse struct {
 
 func (x *ListTriggerEventsResponse) Reset() {
 	*x = ListTriggerEventsResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[50]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5354,7 +5475,7 @@ func (x *ListTriggerEventsResponse) String() string {
 func (*ListTriggerEventsResponse) ProtoMessage() {}
 
 func (x *ListTriggerEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[50]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5367,7 +5488,7 @@ func (x *ListTriggerEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTriggerEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListTriggerEventsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{50}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ListTriggerEventsResponse) GetEvents() []*TriggerEvent {
@@ -5393,7 +5514,7 @@ type GetLaunchEventRequest struct {
 
 func (x *GetLaunchEventRequest) Reset() {
 	*x = GetLaunchEventRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[51]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5405,7 +5526,7 @@ func (x *GetLaunchEventRequest) String() string {
 func (*GetLaunchEventRequest) ProtoMessage() {}
 
 func (x *GetLaunchEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[51]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5418,7 +5539,7 @@ func (x *GetLaunchEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLaunchEventRequest.ProtoReflect.Descriptor instead.
 func (*GetLaunchEventRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{51}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetLaunchEventRequest) GetChatId() string {
@@ -5438,7 +5559,7 @@ type GetLaunchEventResponse struct {
 
 func (x *GetLaunchEventResponse) Reset() {
 	*x = GetLaunchEventResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[52]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5450,7 +5571,7 @@ func (x *GetLaunchEventResponse) String() string {
 func (*GetLaunchEventResponse) ProtoMessage() {}
 
 func (x *GetLaunchEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[52]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5463,7 +5584,7 @@ func (x *GetLaunchEventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLaunchEventResponse.ProtoReflect.Descriptor instead.
 func (*GetLaunchEventResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{52}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetLaunchEventResponse) GetEvent() *TriggerEvent {
@@ -5488,7 +5609,7 @@ type ResolveTriggerSendersRequest struct {
 
 func (x *ResolveTriggerSendersRequest) Reset() {
 	*x = ResolveTriggerSendersRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[53]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5500,7 +5621,7 @@ func (x *ResolveTriggerSendersRequest) String() string {
 func (*ResolveTriggerSendersRequest) ProtoMessage() {}
 
 func (x *ResolveTriggerSendersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[53]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5513,7 +5634,7 @@ func (x *ResolveTriggerSendersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveTriggerSendersRequest.ProtoReflect.Descriptor instead.
 func (*ResolveTriggerSendersRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{53}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ResolveTriggerSendersRequest) GetIntegration() string {
@@ -5553,7 +5674,7 @@ type ResolvedTriggerSender struct {
 
 func (x *ResolvedTriggerSender) Reset() {
 	*x = ResolvedTriggerSender{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[54]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5565,7 +5686,7 @@ func (x *ResolvedTriggerSender) String() string {
 func (*ResolvedTriggerSender) ProtoMessage() {}
 
 func (x *ResolvedTriggerSender) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[54]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5578,7 +5699,7 @@ func (x *ResolvedTriggerSender) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolvedTriggerSender.ProtoReflect.Descriptor instead.
 func (*ResolvedTriggerSender) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{54}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ResolvedTriggerSender) GetQuery() string {
@@ -5614,7 +5735,7 @@ type ResolveTriggerSendersResponse struct {
 
 func (x *ResolveTriggerSendersResponse) Reset() {
 	*x = ResolveTriggerSendersResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[55]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5626,7 +5747,7 @@ func (x *ResolveTriggerSendersResponse) String() string {
 func (*ResolveTriggerSendersResponse) ProtoMessage() {}
 
 func (x *ResolveTriggerSendersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[55]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5639,7 +5760,7 @@ func (x *ResolveTriggerSendersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveTriggerSendersResponse.ProtoReflect.Descriptor instead.
 func (*ResolveTriggerSendersResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{55}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ResolveTriggerSendersResponse) GetSenders() []*ResolvedTriggerSender {
@@ -5664,7 +5785,7 @@ type ListReplayEventsRequest struct {
 
 func (x *ListReplayEventsRequest) Reset() {
 	*x = ListReplayEventsRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[56]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5676,7 +5797,7 @@ func (x *ListReplayEventsRequest) String() string {
 func (*ListReplayEventsRequest) ProtoMessage() {}
 
 func (x *ListReplayEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[56]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5689,7 +5810,7 @@ func (x *ListReplayEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReplayEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListReplayEventsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{56}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ListReplayEventsRequest) GetProjectId() string {
@@ -5725,7 +5846,7 @@ type ReplayCandidate struct {
 
 func (x *ReplayCandidate) Reset() {
 	*x = ReplayCandidate{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[57]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5737,7 +5858,7 @@ func (x *ReplayCandidate) String() string {
 func (*ReplayCandidate) ProtoMessage() {}
 
 func (x *ReplayCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[57]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5750,7 +5871,7 @@ func (x *ReplayCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplayCandidate.ProtoReflect.Descriptor instead.
 func (*ReplayCandidate) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{57}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ReplayCandidate) GetEvent() *TriggerEvent {
@@ -5776,7 +5897,7 @@ type ListReplayEventsResponse struct {
 
 func (x *ListReplayEventsResponse) Reset() {
 	*x = ListReplayEventsResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[58]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5788,7 +5909,7 @@ func (x *ListReplayEventsResponse) String() string {
 func (*ListReplayEventsResponse) ProtoMessage() {}
 
 func (x *ListReplayEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[58]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5801,7 +5922,7 @@ func (x *ListReplayEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReplayEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListReplayEventsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{58}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ListReplayEventsResponse) GetEvents() []*ReplayCandidate {
@@ -5830,7 +5951,7 @@ type PreviewReplayRequest struct {
 
 func (x *PreviewReplayRequest) Reset() {
 	*x = PreviewReplayRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[59]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5842,7 +5963,7 @@ func (x *PreviewReplayRequest) String() string {
 func (*PreviewReplayRequest) ProtoMessage() {}
 
 func (x *PreviewReplayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[59]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5855,7 +5976,7 @@ func (x *PreviewReplayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewReplayRequest.ProtoReflect.Descriptor instead.
 func (*PreviewReplayRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{59}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *PreviewReplayRequest) GetProjectId() string {
@@ -5906,7 +6027,7 @@ type PreviewReplayResponse struct {
 
 func (x *PreviewReplayResponse) Reset() {
 	*x = PreviewReplayResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[60]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5918,7 +6039,7 @@ func (x *PreviewReplayResponse) String() string {
 func (*PreviewReplayResponse) ProtoMessage() {}
 
 func (x *PreviewReplayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[60]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5931,7 +6052,7 @@ func (x *PreviewReplayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewReplayResponse.ProtoReflect.Descriptor instead.
 func (*PreviewReplayResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{60}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *PreviewReplayResponse) GetInputs() map[string]*structpb.Value {
@@ -5966,7 +6087,7 @@ type DraftAutomationRequest struct {
 
 func (x *DraftAutomationRequest) Reset() {
 	*x = DraftAutomationRequest{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[61]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5978,7 +6099,7 @@ func (x *DraftAutomationRequest) String() string {
 func (*DraftAutomationRequest) ProtoMessage() {}
 
 func (x *DraftAutomationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[61]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5991,7 +6112,7 @@ func (x *DraftAutomationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DraftAutomationRequest.ProtoReflect.Descriptor instead.
 func (*DraftAutomationRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{61}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *DraftAutomationRequest) GetDescription() string {
@@ -6031,7 +6152,7 @@ type DraftAutomationResponse struct {
 
 func (x *DraftAutomationResponse) Reset() {
 	*x = DraftAutomationResponse{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[62]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6043,7 +6164,7 @@ func (x *DraftAutomationResponse) String() string {
 func (*DraftAutomationResponse) ProtoMessage() {}
 
 func (x *DraftAutomationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[62]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6056,7 +6177,7 @@ func (x *DraftAutomationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DraftAutomationResponse.ProtoReflect.Descriptor instead.
 func (*DraftAutomationResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{62}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *DraftAutomationResponse) GetDraft() *AutomationDraft {
@@ -6088,7 +6209,7 @@ type AutomationDraft struct {
 
 func (x *AutomationDraft) Reset() {
 	*x = AutomationDraft{}
-	mi := &file_reliant_v1_trigger_proto_msgTypes[63]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6100,7 +6221,7 @@ func (x *AutomationDraft) String() string {
 func (*AutomationDraft) ProtoMessage() {}
 
 func (x *AutomationDraft) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_trigger_proto_msgTypes[63]
+	mi := &file_reliant_v1_trigger_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6113,7 +6234,7 @@ func (x *AutomationDraft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationDraft.ProtoReflect.Descriptor instead.
 func (*AutomationDraft) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{63}
+	return file_reliant_v1_trigger_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *AutomationDraft) GetDefinition() *TriggerDefinition {
@@ -6457,7 +6578,15 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x0ffunding_warning\x18\x02 \x01(\v2!.reliant.v1.TriggerFundingWarningR\x0efundingWarning\"&\n" +
 	"\x14DeleteTriggerRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x17\n" +
-	"\x15DeleteTriggerResponse\"D\n" +
+	"\x15DeleteTriggerResponse\"d\n" +
+	"\x17ChooseDailyBriefRequest\x12\x0e\n" +
+	"\x02on\x18\x01 \x01(\bR\x02on\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1a\n" +
+	"\btimezone\x18\x03 \x01(\tR\btimezone\"c\n" +
+	"\x18ChooseDailyBriefResponse\x12-\n" +
+	"\atrigger\x18\x01 \x01(\v2\x13.reliant.v1.TriggerR\atrigger\x12\x18\n" +
+	"\acreated\x18\x02 \x01(\bR\acreated\"D\n" +
 	"\x18SetTriggerEnabledRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"\x96\x01\n" +
@@ -6701,7 +6830,7 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x1fWORKFLOW_TRIGGER_OUTCOME_FAILED\x10\x04\x12(\n" +
 	"$WORKFLOW_TRIGGER_OUTCOME_NOT_ENABLED\x10\x05\x12)\n" +
 	"%WORKFLOW_TRIGGER_OUTCOME_LEFT_ENABLED\x10\x06\x12$\n" +
-	" WORKFLOW_TRIGGER_OUTCOME_UPDATED\x10\a2\x8e\x11\n" +
+	" WORKFLOW_TRIGGER_OUTCOME_UPDATED\x10\a2\xc5\x12\n" +
 	"\x0eTriggerService\x12V\n" +
 	"\rCreateTrigger\x12 .reliant.v1.CreateTriggerRequest\x1a!.reliant.v1.CreateTriggerResponse\"\x00\x12P\n" +
 	"\n" +
@@ -6710,7 +6839,10 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\rUpdateTrigger\x12 .reliant.v1.UpdateTriggerRequest\x1a!.reliant.v1.UpdateTriggerResponse\"4\xa2\xbb\x180:.\n" +
 	"\x06update\x12$\n" +
 	"\atrigger\x12\x02id\x1a\x15response.trigger.name\x12V\n" +
-	"\rDeleteTrigger\x12 .reliant.v1.DeleteTriggerRequest\x1a!.reliant.v1.DeleteTriggerResponse\"\x00\x12\xa4\x01\n" +
+	"\rDeleteTrigger\x12 .reliant.v1.DeleteTriggerRequest\x1a!.reliant.v1.DeleteTriggerResponse\"\x00\x12\xb4\x01\n" +
+	"\x10ChooseDailyBrief\x12#.reliant.v1.ChooseDailyBriefRequest\x1a$.reliant.v1.ChooseDailyBriefResponse\"U\xa2\xbb\x18Q:O\n" +
+	"\x12choose_daily_brief\x125\n" +
+	"\atrigger\x12\x13response.trigger.id\x1a\x15response.trigger.name*\x02on\x12\xa4\x01\n" +
 	"\x11SetTriggerEnabled\x12$.reliant.v1.SetTriggerEnabledRequest\x1a%.reliant.v1.SetTriggerEnabledResponse\"B\xa2\xbb\x18>:<\n" +
 	"\vset_enabled\x12$\n" +
 	"\atrigger\x12\x02id\x1a\x15response.trigger.name*\aenabled\x12\x86\x01\n" +
@@ -6753,7 +6885,7 @@ func file_reliant_v1_trigger_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_trigger_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_reliant_v1_trigger_proto_msgTypes = make([]protoimpl.MessageInfo, 76)
+var file_reliant_v1_trigger_proto_msgTypes = make([]protoimpl.MessageInfo, 78)
 var file_reliant_v1_trigger_proto_goTypes = []any{
 	(TriggerKind)(0),                      // 0: reliant.v1.TriggerKind
 	(TriggerEventKind)(0),                 // 1: reliant.v1.TriggerEventKind
@@ -6796,78 +6928,80 @@ var file_reliant_v1_trigger_proto_goTypes = []any{
 	(*UpdateTriggerResponse)(nil),         // 38: reliant.v1.UpdateTriggerResponse
 	(*DeleteTriggerRequest)(nil),          // 39: reliant.v1.DeleteTriggerRequest
 	(*DeleteTriggerResponse)(nil),         // 40: reliant.v1.DeleteTriggerResponse
-	(*SetTriggerEnabledRequest)(nil),      // 41: reliant.v1.SetTriggerEnabledRequest
-	(*SetTriggerEnabledResponse)(nil),     // 42: reliant.v1.SetTriggerEnabledResponse
-	(*EnableWorkflowRequest)(nil),         // 43: reliant.v1.EnableWorkflowRequest
-	(*WorkflowTriggerOverride)(nil),       // 44: reliant.v1.WorkflowTriggerOverride
-	(*WorkflowTriggerResult)(nil),         // 45: reliant.v1.WorkflowTriggerResult
-	(*EnableWorkflowResponse)(nil),        // 46: reliant.v1.EnableWorkflowResponse
-	(*WorkflowSecretRequest)(nil),         // 47: reliant.v1.WorkflowSecretRequest
-	(*DisableWorkflowRequest)(nil),        // 48: reliant.v1.DisableWorkflowRequest
-	(*DisableWorkflowResponse)(nil),       // 49: reliant.v1.DisableWorkflowResponse
-	(*TriggerFailure)(nil),                // 50: reliant.v1.TriggerFailure
-	(*FireTriggerRequest)(nil),            // 51: reliant.v1.FireTriggerRequest
-	(*FireTriggerResponse)(nil),           // 52: reliant.v1.FireTriggerResponse
-	(*GetActivationCarryRequest)(nil),     // 53: reliant.v1.GetActivationCarryRequest
-	(*GetActivationCarryResponse)(nil),    // 54: reliant.v1.GetActivationCarryResponse
-	(*ResetActivationCarryRequest)(nil),   // 55: reliant.v1.ResetActivationCarryRequest
-	(*ResetActivationCarryResponse)(nil),  // 56: reliant.v1.ResetActivationCarryResponse
-	(*ListTriggerEventsRequest)(nil),      // 57: reliant.v1.ListTriggerEventsRequest
-	(*ListTriggerEventsResponse)(nil),     // 58: reliant.v1.ListTriggerEventsResponse
-	(*GetLaunchEventRequest)(nil),         // 59: reliant.v1.GetLaunchEventRequest
-	(*GetLaunchEventResponse)(nil),        // 60: reliant.v1.GetLaunchEventResponse
-	(*ResolveTriggerSendersRequest)(nil),  // 61: reliant.v1.ResolveTriggerSendersRequest
-	(*ResolvedTriggerSender)(nil),         // 62: reliant.v1.ResolvedTriggerSender
-	(*ResolveTriggerSendersResponse)(nil), // 63: reliant.v1.ResolveTriggerSendersResponse
-	(*ListReplayEventsRequest)(nil),       // 64: reliant.v1.ListReplayEventsRequest
-	(*ReplayCandidate)(nil),               // 65: reliant.v1.ReplayCandidate
-	(*ListReplayEventsResponse)(nil),      // 66: reliant.v1.ListReplayEventsResponse
-	(*PreviewReplayRequest)(nil),          // 67: reliant.v1.PreviewReplayRequest
-	(*PreviewReplayResponse)(nil),         // 68: reliant.v1.PreviewReplayResponse
-	(*DraftAutomationRequest)(nil),        // 69: reliant.v1.DraftAutomationRequest
-	(*DraftAutomationResponse)(nil),       // 70: reliant.v1.DraftAutomationResponse
-	(*AutomationDraft)(nil),               // 71: reliant.v1.AutomationDraft
-	nil,                                   // 72: reliant.v1.IntegrationSource.MatchEntry
-	nil,                                   // 73: reliant.v1.IntegrationSource.MatchInputEntry
-	nil,                                   // 74: reliant.v1.WorkflowTrigger.InputsEntry
-	nil,                                   // 75: reliant.v1.Trigger.PresetsEntry
-	nil,                                   // 76: reliant.v1.Trigger.ParamsEntry
-	nil,                                   // 77: reliant.v1.TriggerDefinition.PresetsEntry
-	nil,                                   // 78: reliant.v1.TriggerDefinition.ParamsEntry
-	nil,                                   // 79: reliant.v1.EnableWorkflowRequest.ConnectionIdsEntry
-	nil,                                   // 80: reliant.v1.EnableWorkflowRequest.ParamsEntry
-	nil,                                   // 81: reliant.v1.EnableWorkflowRequest.PresetsEntry
-	nil,                                   // 82: reliant.v1.WorkflowTriggerOverride.ParamsEntry
-	nil,                                   // 83: reliant.v1.PreviewReplayResponse.InputsEntry
-	(RunDisplayState)(0),                  // 84: reliant.v1.RunDisplayState
-	(WorkflowState)(0),                    // 85: reliant.v1.WorkflowState
-	(WorkflowStopReason)(0),               // 86: reliant.v1.WorkflowStopReason
-	(RunOutcome)(0),                       // 87: reliant.v1.RunOutcome
-	(*structpb.Struct)(nil),               // 88: google.protobuf.Struct
-	(*ActivationCarry)(nil),               // 89: reliant.v1.ActivationCarry
-	(*ReplayEvent)(nil),                   // 90: reliant.v1.ReplayEvent
-	(*structpb.Value)(nil),                // 91: google.protobuf.Value
+	(*ChooseDailyBriefRequest)(nil),       // 41: reliant.v1.ChooseDailyBriefRequest
+	(*ChooseDailyBriefResponse)(nil),      // 42: reliant.v1.ChooseDailyBriefResponse
+	(*SetTriggerEnabledRequest)(nil),      // 43: reliant.v1.SetTriggerEnabledRequest
+	(*SetTriggerEnabledResponse)(nil),     // 44: reliant.v1.SetTriggerEnabledResponse
+	(*EnableWorkflowRequest)(nil),         // 45: reliant.v1.EnableWorkflowRequest
+	(*WorkflowTriggerOverride)(nil),       // 46: reliant.v1.WorkflowTriggerOverride
+	(*WorkflowTriggerResult)(nil),         // 47: reliant.v1.WorkflowTriggerResult
+	(*EnableWorkflowResponse)(nil),        // 48: reliant.v1.EnableWorkflowResponse
+	(*WorkflowSecretRequest)(nil),         // 49: reliant.v1.WorkflowSecretRequest
+	(*DisableWorkflowRequest)(nil),        // 50: reliant.v1.DisableWorkflowRequest
+	(*DisableWorkflowResponse)(nil),       // 51: reliant.v1.DisableWorkflowResponse
+	(*TriggerFailure)(nil),                // 52: reliant.v1.TriggerFailure
+	(*FireTriggerRequest)(nil),            // 53: reliant.v1.FireTriggerRequest
+	(*FireTriggerResponse)(nil),           // 54: reliant.v1.FireTriggerResponse
+	(*GetActivationCarryRequest)(nil),     // 55: reliant.v1.GetActivationCarryRequest
+	(*GetActivationCarryResponse)(nil),    // 56: reliant.v1.GetActivationCarryResponse
+	(*ResetActivationCarryRequest)(nil),   // 57: reliant.v1.ResetActivationCarryRequest
+	(*ResetActivationCarryResponse)(nil),  // 58: reliant.v1.ResetActivationCarryResponse
+	(*ListTriggerEventsRequest)(nil),      // 59: reliant.v1.ListTriggerEventsRequest
+	(*ListTriggerEventsResponse)(nil),     // 60: reliant.v1.ListTriggerEventsResponse
+	(*GetLaunchEventRequest)(nil),         // 61: reliant.v1.GetLaunchEventRequest
+	(*GetLaunchEventResponse)(nil),        // 62: reliant.v1.GetLaunchEventResponse
+	(*ResolveTriggerSendersRequest)(nil),  // 63: reliant.v1.ResolveTriggerSendersRequest
+	(*ResolvedTriggerSender)(nil),         // 64: reliant.v1.ResolvedTriggerSender
+	(*ResolveTriggerSendersResponse)(nil), // 65: reliant.v1.ResolveTriggerSendersResponse
+	(*ListReplayEventsRequest)(nil),       // 66: reliant.v1.ListReplayEventsRequest
+	(*ReplayCandidate)(nil),               // 67: reliant.v1.ReplayCandidate
+	(*ListReplayEventsResponse)(nil),      // 68: reliant.v1.ListReplayEventsResponse
+	(*PreviewReplayRequest)(nil),          // 69: reliant.v1.PreviewReplayRequest
+	(*PreviewReplayResponse)(nil),         // 70: reliant.v1.PreviewReplayResponse
+	(*DraftAutomationRequest)(nil),        // 71: reliant.v1.DraftAutomationRequest
+	(*DraftAutomationResponse)(nil),       // 72: reliant.v1.DraftAutomationResponse
+	(*AutomationDraft)(nil),               // 73: reliant.v1.AutomationDraft
+	nil,                                   // 74: reliant.v1.IntegrationSource.MatchEntry
+	nil,                                   // 75: reliant.v1.IntegrationSource.MatchInputEntry
+	nil,                                   // 76: reliant.v1.WorkflowTrigger.InputsEntry
+	nil,                                   // 77: reliant.v1.Trigger.PresetsEntry
+	nil,                                   // 78: reliant.v1.Trigger.ParamsEntry
+	nil,                                   // 79: reliant.v1.TriggerDefinition.PresetsEntry
+	nil,                                   // 80: reliant.v1.TriggerDefinition.ParamsEntry
+	nil,                                   // 81: reliant.v1.EnableWorkflowRequest.ConnectionIdsEntry
+	nil,                                   // 82: reliant.v1.EnableWorkflowRequest.ParamsEntry
+	nil,                                   // 83: reliant.v1.EnableWorkflowRequest.PresetsEntry
+	nil,                                   // 84: reliant.v1.WorkflowTriggerOverride.ParamsEntry
+	nil,                                   // 85: reliant.v1.PreviewReplayResponse.InputsEntry
+	(RunDisplayState)(0),                  // 86: reliant.v1.RunDisplayState
+	(WorkflowState)(0),                    // 87: reliant.v1.WorkflowState
+	(WorkflowStopReason)(0),               // 88: reliant.v1.WorkflowStopReason
+	(RunOutcome)(0),                       // 89: reliant.v1.RunOutcome
+	(*structpb.Struct)(nil),               // 90: google.protobuf.Struct
+	(*ActivationCarry)(nil),               // 91: reliant.v1.ActivationCarry
+	(*ReplayEvent)(nil),                   // 92: reliant.v1.ReplayEvent
+	(*structpb.Value)(nil),                // 93: google.protobuf.Value
 }
 var file_reliant_v1_trigger_proto_depIdxs = []int32{
 	6,   // 0: reliant.v1.TriggerHealth.status:type_name -> reliant.v1.TriggerHealthStatus
 	9,   // 1: reliant.v1.TriggerHealth.setup_issues:type_name -> reliant.v1.TriggerSetupIssue
-	84,  // 2: reliant.v1.TriggerEventRun.display_state:type_name -> reliant.v1.RunDisplayState
-	85,  // 3: reliant.v1.TriggerEventRun.state:type_name -> reliant.v1.WorkflowState
-	86,  // 4: reliant.v1.TriggerEventRun.stop_reason:type_name -> reliant.v1.WorkflowStopReason
-	87,  // 5: reliant.v1.TriggerEventRun.run_outcome:type_name -> reliant.v1.RunOutcome
+	86,  // 2: reliant.v1.TriggerEventRun.display_state:type_name -> reliant.v1.RunDisplayState
+	87,  // 3: reliant.v1.TriggerEventRun.state:type_name -> reliant.v1.WorkflowState
+	88,  // 4: reliant.v1.TriggerEventRun.stop_reason:type_name -> reliant.v1.WorkflowStopReason
+	89,  // 5: reliant.v1.TriggerEventRun.run_outcome:type_name -> reliant.v1.RunOutcome
 	5,   // 6: reliant.v1.ScheduleSource.overlap:type_name -> reliant.v1.TriggerOverlapPolicy
 	13,  // 7: reliant.v1.WebhookSource.hmac:type_name -> reliant.v1.WebhookHmac
-	72,  // 8: reliant.v1.IntegrationSource.match:type_name -> reliant.v1.IntegrationSource.MatchEntry
-	73,  // 9: reliant.v1.IntegrationSource.match_input:type_name -> reliant.v1.IntegrationSource.MatchInputEntry
-	74,  // 10: reliant.v1.WorkflowTrigger.inputs:type_name -> reliant.v1.WorkflowTrigger.InputsEntry
+	74,  // 8: reliant.v1.IntegrationSource.match:type_name -> reliant.v1.IntegrationSource.MatchEntry
+	75,  // 9: reliant.v1.IntegrationSource.match_input:type_name -> reliant.v1.IntegrationSource.MatchInputEntry
+	76,  // 10: reliant.v1.WorkflowTrigger.inputs:type_name -> reliant.v1.WorkflowTrigger.InputsEntry
 	18,  // 11: reliant.v1.WorkflowTrigger.rate_limit:type_name -> reliant.v1.TriggerRateLimit
 	11,  // 12: reliant.v1.WorkflowTrigger.schedule:type_name -> reliant.v1.ScheduleSource
 	12,  // 13: reliant.v1.WorkflowTrigger.webhook:type_name -> reliant.v1.WebhookSource
 	14,  // 14: reliant.v1.WorkflowTrigger.integration:type_name -> reliant.v1.IntegrationSource
 	16,  // 15: reliant.v1.WorkflowTrigger.workflow_event:type_name -> reliant.v1.WorkflowEventSource
 	15,  // 16: reliant.v1.WorkflowTrigger.record_due:type_name -> reliant.v1.RecordDueSource
-	75,  // 17: reliant.v1.Trigger.presets:type_name -> reliant.v1.Trigger.PresetsEntry
-	76,  // 18: reliant.v1.Trigger.params:type_name -> reliant.v1.Trigger.ParamsEntry
+	77,  // 17: reliant.v1.Trigger.presets:type_name -> reliant.v1.Trigger.PresetsEntry
+	78,  // 18: reliant.v1.Trigger.params:type_name -> reliant.v1.Trigger.ParamsEntry
 	23,  // 19: reliant.v1.Trigger.last_event:type_name -> reliant.v1.TriggerEvent
 	22,  // 20: reliant.v1.Trigger.changes:type_name -> reliant.v1.TriggerChange
 	20,  // 21: reliant.v1.Trigger.concurrency:type_name -> reliant.v1.TriggerConcurrency
@@ -6882,12 +7016,12 @@ var file_reliant_v1_trigger_proto_depIdxs = []int32{
 	4,   // 30: reliant.v1.Trigger.unattended_funding:type_name -> reliant.v1.UnattendedFunding
 	1,   // 31: reliant.v1.TriggerEvent.kind:type_name -> reliant.v1.TriggerEventKind
 	2,   // 32: reliant.v1.TriggerEvent.outcome:type_name -> reliant.v1.TriggerEventOutcome
-	88,  // 33: reliant.v1.TriggerEvent.payload:type_name -> google.protobuf.Struct
+	90,  // 33: reliant.v1.TriggerEvent.payload:type_name -> google.protobuf.Struct
 	10,  // 34: reliant.v1.TriggerEvent.run:type_name -> reliant.v1.TriggerEventRun
 	25,  // 35: reliant.v1.TriggerEvent.sender:type_name -> reliant.v1.TriggerSender
 	24,  // 36: reliant.v1.TriggerEvent.definition:type_name -> reliant.v1.TriggerEventDefinition
-	77,  // 37: reliant.v1.TriggerDefinition.presets:type_name -> reliant.v1.TriggerDefinition.PresetsEntry
-	78,  // 38: reliant.v1.TriggerDefinition.params:type_name -> reliant.v1.TriggerDefinition.ParamsEntry
+	79,  // 37: reliant.v1.TriggerDefinition.presets:type_name -> reliant.v1.TriggerDefinition.PresetsEntry
+	80,  // 38: reliant.v1.TriggerDefinition.params:type_name -> reliant.v1.TriggerDefinition.ParamsEntry
 	20,  // 39: reliant.v1.TriggerDefinition.concurrency:type_name -> reliant.v1.TriggerConcurrency
 	11,  // 40: reliant.v1.TriggerDefinition.schedule:type_name -> reliant.v1.ScheduleSource
 	12,  // 41: reliant.v1.TriggerDefinition.webhook:type_name -> reliant.v1.WebhookSource
@@ -6907,84 +7041,87 @@ var file_reliant_v1_trigger_proto_depIdxs = []int32{
 	26,  // 55: reliant.v1.UpdateTriggerRequest.trigger:type_name -> reliant.v1.TriggerDefinition
 	19,  // 56: reliant.v1.UpdateTriggerResponse.trigger:type_name -> reliant.v1.Trigger
 	30,  // 57: reliant.v1.UpdateTriggerResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	19,  // 58: reliant.v1.SetTriggerEnabledResponse.trigger:type_name -> reliant.v1.Trigger
-	30,  // 59: reliant.v1.SetTriggerEnabledResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	20,  // 60: reliant.v1.EnableWorkflowRequest.concurrency:type_name -> reliant.v1.TriggerConcurrency
-	79,  // 61: reliant.v1.EnableWorkflowRequest.connection_ids:type_name -> reliant.v1.EnableWorkflowRequest.ConnectionIdsEntry
-	80,  // 62: reliant.v1.EnableWorkflowRequest.params:type_name -> reliant.v1.EnableWorkflowRequest.ParamsEntry
-	81,  // 63: reliant.v1.EnableWorkflowRequest.presets:type_name -> reliant.v1.EnableWorkflowRequest.PresetsEntry
-	44,  // 64: reliant.v1.EnableWorkflowRequest.overrides:type_name -> reliant.v1.WorkflowTriggerOverride
-	3,   // 65: reliant.v1.EnableWorkflowRequest.acting_identity:type_name -> reliant.v1.ActingIdentity
-	4,   // 66: reliant.v1.EnableWorkflowRequest.unattended_funding:type_name -> reliant.v1.UnattendedFunding
-	20,  // 67: reliant.v1.WorkflowTriggerOverride.concurrency:type_name -> reliant.v1.TriggerConcurrency
-	82,  // 68: reliant.v1.WorkflowTriggerOverride.params:type_name -> reliant.v1.WorkflowTriggerOverride.ParamsEntry
-	7,   // 69: reliant.v1.WorkflowTriggerResult.outcome:type_name -> reliant.v1.WorkflowTriggerOutcome
-	19,  // 70: reliant.v1.WorkflowTriggerResult.activation:type_name -> reliant.v1.Trigger
-	27,  // 71: reliant.v1.WorkflowTriggerResult.webhook:type_name -> reliant.v1.WebhookCredential
-	30,  // 72: reliant.v1.WorkflowTriggerResult.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
-	45,  // 73: reliant.v1.EnableWorkflowResponse.results:type_name -> reliant.v1.WorkflowTriggerResult
-	47,  // 74: reliant.v1.EnableWorkflowResponse.secret_requests:type_name -> reliant.v1.WorkflowSecretRequest
-	19,  // 75: reliant.v1.DisableWorkflowResponse.paused:type_name -> reliant.v1.Trigger
-	50,  // 76: reliant.v1.DisableWorkflowResponse.failed:type_name -> reliant.v1.TriggerFailure
-	89,  // 77: reliant.v1.GetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
-	89,  // 78: reliant.v1.ResetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
-	2,   // 79: reliant.v1.ListTriggerEventsRequest.outcomes:type_name -> reliant.v1.TriggerEventOutcome
-	23,  // 80: reliant.v1.ListTriggerEventsResponse.events:type_name -> reliant.v1.TriggerEvent
-	23,  // 81: reliant.v1.GetLaunchEventResponse.event:type_name -> reliant.v1.TriggerEvent
-	62,  // 82: reliant.v1.ResolveTriggerSendersResponse.senders:type_name -> reliant.v1.ResolvedTriggerSender
-	23,  // 83: reliant.v1.ReplayCandidate.event:type_name -> reliant.v1.TriggerEvent
-	65,  // 84: reliant.v1.ListReplayEventsResponse.events:type_name -> reliant.v1.ReplayCandidate
-	90,  // 85: reliant.v1.PreviewReplayRequest.replay:type_name -> reliant.v1.ReplayEvent
-	25,  // 86: reliant.v1.PreviewReplayRequest.sender:type_name -> reliant.v1.TriggerSender
-	83,  // 87: reliant.v1.PreviewReplayResponse.inputs:type_name -> reliant.v1.PreviewReplayResponse.InputsEntry
-	71,  // 88: reliant.v1.DraftAutomationResponse.draft:type_name -> reliant.v1.AutomationDraft
-	26,  // 89: reliant.v1.AutomationDraft.definition:type_name -> reliant.v1.TriggerDefinition
-	91,  // 90: reliant.v1.Trigger.ParamsEntry.value:type_name -> google.protobuf.Value
-	91,  // 91: reliant.v1.TriggerDefinition.ParamsEntry.value:type_name -> google.protobuf.Value
-	91,  // 92: reliant.v1.EnableWorkflowRequest.ParamsEntry.value:type_name -> google.protobuf.Value
-	91,  // 93: reliant.v1.WorkflowTriggerOverride.ParamsEntry.value:type_name -> google.protobuf.Value
-	91,  // 94: reliant.v1.PreviewReplayResponse.InputsEntry.value:type_name -> google.protobuf.Value
-	28,  // 95: reliant.v1.TriggerService.CreateTrigger:input_type -> reliant.v1.CreateTriggerRequest
-	33,  // 96: reliant.v1.TriggerService.GetTrigger:input_type -> reliant.v1.GetTriggerRequest
-	35,  // 97: reliant.v1.TriggerService.ListTriggers:input_type -> reliant.v1.ListTriggersRequest
-	37,  // 98: reliant.v1.TriggerService.UpdateTrigger:input_type -> reliant.v1.UpdateTriggerRequest
-	39,  // 99: reliant.v1.TriggerService.DeleteTrigger:input_type -> reliant.v1.DeleteTriggerRequest
-	41,  // 100: reliant.v1.TriggerService.SetTriggerEnabled:input_type -> reliant.v1.SetTriggerEnabledRequest
-	51,  // 101: reliant.v1.TriggerService.FireTrigger:input_type -> reliant.v1.FireTriggerRequest
-	57,  // 102: reliant.v1.TriggerService.ListTriggerEvents:input_type -> reliant.v1.ListTriggerEventsRequest
-	53,  // 103: reliant.v1.TriggerService.GetActivationCarry:input_type -> reliant.v1.GetActivationCarryRequest
-	55,  // 104: reliant.v1.TriggerService.ResetActivationCarry:input_type -> reliant.v1.ResetActivationCarryRequest
-	59,  // 105: reliant.v1.TriggerService.GetLaunchEvent:input_type -> reliant.v1.GetLaunchEventRequest
-	31,  // 106: reliant.v1.TriggerService.RotateWebhookToken:input_type -> reliant.v1.RotateWebhookTokenRequest
-	43,  // 107: reliant.v1.TriggerService.EnableWorkflow:input_type -> reliant.v1.EnableWorkflowRequest
-	48,  // 108: reliant.v1.TriggerService.DisableWorkflow:input_type -> reliant.v1.DisableWorkflowRequest
-	61,  // 109: reliant.v1.TriggerService.ResolveTriggerSenders:input_type -> reliant.v1.ResolveTriggerSendersRequest
-	64,  // 110: reliant.v1.TriggerService.ListReplayEvents:input_type -> reliant.v1.ListReplayEventsRequest
-	67,  // 111: reliant.v1.TriggerService.PreviewReplay:input_type -> reliant.v1.PreviewReplayRequest
-	69,  // 112: reliant.v1.TriggerService.DraftAutomation:input_type -> reliant.v1.DraftAutomationRequest
-	29,  // 113: reliant.v1.TriggerService.CreateTrigger:output_type -> reliant.v1.CreateTriggerResponse
-	34,  // 114: reliant.v1.TriggerService.GetTrigger:output_type -> reliant.v1.GetTriggerResponse
-	36,  // 115: reliant.v1.TriggerService.ListTriggers:output_type -> reliant.v1.ListTriggersResponse
-	38,  // 116: reliant.v1.TriggerService.UpdateTrigger:output_type -> reliant.v1.UpdateTriggerResponse
-	40,  // 117: reliant.v1.TriggerService.DeleteTrigger:output_type -> reliant.v1.DeleteTriggerResponse
-	42,  // 118: reliant.v1.TriggerService.SetTriggerEnabled:output_type -> reliant.v1.SetTriggerEnabledResponse
-	52,  // 119: reliant.v1.TriggerService.FireTrigger:output_type -> reliant.v1.FireTriggerResponse
-	58,  // 120: reliant.v1.TriggerService.ListTriggerEvents:output_type -> reliant.v1.ListTriggerEventsResponse
-	54,  // 121: reliant.v1.TriggerService.GetActivationCarry:output_type -> reliant.v1.GetActivationCarryResponse
-	56,  // 122: reliant.v1.TriggerService.ResetActivationCarry:output_type -> reliant.v1.ResetActivationCarryResponse
-	60,  // 123: reliant.v1.TriggerService.GetLaunchEvent:output_type -> reliant.v1.GetLaunchEventResponse
-	32,  // 124: reliant.v1.TriggerService.RotateWebhookToken:output_type -> reliant.v1.RotateWebhookTokenResponse
-	46,  // 125: reliant.v1.TriggerService.EnableWorkflow:output_type -> reliant.v1.EnableWorkflowResponse
-	49,  // 126: reliant.v1.TriggerService.DisableWorkflow:output_type -> reliant.v1.DisableWorkflowResponse
-	63,  // 127: reliant.v1.TriggerService.ResolveTriggerSenders:output_type -> reliant.v1.ResolveTriggerSendersResponse
-	66,  // 128: reliant.v1.TriggerService.ListReplayEvents:output_type -> reliant.v1.ListReplayEventsResponse
-	68,  // 129: reliant.v1.TriggerService.PreviewReplay:output_type -> reliant.v1.PreviewReplayResponse
-	70,  // 130: reliant.v1.TriggerService.DraftAutomation:output_type -> reliant.v1.DraftAutomationResponse
-	113, // [113:131] is the sub-list for method output_type
-	95,  // [95:113] is the sub-list for method input_type
-	95,  // [95:95] is the sub-list for extension type_name
-	95,  // [95:95] is the sub-list for extension extendee
-	0,   // [0:95] is the sub-list for field type_name
+	19,  // 58: reliant.v1.ChooseDailyBriefResponse.trigger:type_name -> reliant.v1.Trigger
+	19,  // 59: reliant.v1.SetTriggerEnabledResponse.trigger:type_name -> reliant.v1.Trigger
+	30,  // 60: reliant.v1.SetTriggerEnabledResponse.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
+	20,  // 61: reliant.v1.EnableWorkflowRequest.concurrency:type_name -> reliant.v1.TriggerConcurrency
+	81,  // 62: reliant.v1.EnableWorkflowRequest.connection_ids:type_name -> reliant.v1.EnableWorkflowRequest.ConnectionIdsEntry
+	82,  // 63: reliant.v1.EnableWorkflowRequest.params:type_name -> reliant.v1.EnableWorkflowRequest.ParamsEntry
+	83,  // 64: reliant.v1.EnableWorkflowRequest.presets:type_name -> reliant.v1.EnableWorkflowRequest.PresetsEntry
+	46,  // 65: reliant.v1.EnableWorkflowRequest.overrides:type_name -> reliant.v1.WorkflowTriggerOverride
+	3,   // 66: reliant.v1.EnableWorkflowRequest.acting_identity:type_name -> reliant.v1.ActingIdentity
+	4,   // 67: reliant.v1.EnableWorkflowRequest.unattended_funding:type_name -> reliant.v1.UnattendedFunding
+	20,  // 68: reliant.v1.WorkflowTriggerOverride.concurrency:type_name -> reliant.v1.TriggerConcurrency
+	84,  // 69: reliant.v1.WorkflowTriggerOverride.params:type_name -> reliant.v1.WorkflowTriggerOverride.ParamsEntry
+	7,   // 70: reliant.v1.WorkflowTriggerResult.outcome:type_name -> reliant.v1.WorkflowTriggerOutcome
+	19,  // 71: reliant.v1.WorkflowTriggerResult.activation:type_name -> reliant.v1.Trigger
+	27,  // 72: reliant.v1.WorkflowTriggerResult.webhook:type_name -> reliant.v1.WebhookCredential
+	30,  // 73: reliant.v1.WorkflowTriggerResult.funding_warning:type_name -> reliant.v1.TriggerFundingWarning
+	47,  // 74: reliant.v1.EnableWorkflowResponse.results:type_name -> reliant.v1.WorkflowTriggerResult
+	49,  // 75: reliant.v1.EnableWorkflowResponse.secret_requests:type_name -> reliant.v1.WorkflowSecretRequest
+	19,  // 76: reliant.v1.DisableWorkflowResponse.paused:type_name -> reliant.v1.Trigger
+	52,  // 77: reliant.v1.DisableWorkflowResponse.failed:type_name -> reliant.v1.TriggerFailure
+	91,  // 78: reliant.v1.GetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
+	91,  // 79: reliant.v1.ResetActivationCarryResponse.carry:type_name -> reliant.v1.ActivationCarry
+	2,   // 80: reliant.v1.ListTriggerEventsRequest.outcomes:type_name -> reliant.v1.TriggerEventOutcome
+	23,  // 81: reliant.v1.ListTriggerEventsResponse.events:type_name -> reliant.v1.TriggerEvent
+	23,  // 82: reliant.v1.GetLaunchEventResponse.event:type_name -> reliant.v1.TriggerEvent
+	64,  // 83: reliant.v1.ResolveTriggerSendersResponse.senders:type_name -> reliant.v1.ResolvedTriggerSender
+	23,  // 84: reliant.v1.ReplayCandidate.event:type_name -> reliant.v1.TriggerEvent
+	67,  // 85: reliant.v1.ListReplayEventsResponse.events:type_name -> reliant.v1.ReplayCandidate
+	92,  // 86: reliant.v1.PreviewReplayRequest.replay:type_name -> reliant.v1.ReplayEvent
+	25,  // 87: reliant.v1.PreviewReplayRequest.sender:type_name -> reliant.v1.TriggerSender
+	85,  // 88: reliant.v1.PreviewReplayResponse.inputs:type_name -> reliant.v1.PreviewReplayResponse.InputsEntry
+	73,  // 89: reliant.v1.DraftAutomationResponse.draft:type_name -> reliant.v1.AutomationDraft
+	26,  // 90: reliant.v1.AutomationDraft.definition:type_name -> reliant.v1.TriggerDefinition
+	93,  // 91: reliant.v1.Trigger.ParamsEntry.value:type_name -> google.protobuf.Value
+	93,  // 92: reliant.v1.TriggerDefinition.ParamsEntry.value:type_name -> google.protobuf.Value
+	93,  // 93: reliant.v1.EnableWorkflowRequest.ParamsEntry.value:type_name -> google.protobuf.Value
+	93,  // 94: reliant.v1.WorkflowTriggerOverride.ParamsEntry.value:type_name -> google.protobuf.Value
+	93,  // 95: reliant.v1.PreviewReplayResponse.InputsEntry.value:type_name -> google.protobuf.Value
+	28,  // 96: reliant.v1.TriggerService.CreateTrigger:input_type -> reliant.v1.CreateTriggerRequest
+	33,  // 97: reliant.v1.TriggerService.GetTrigger:input_type -> reliant.v1.GetTriggerRequest
+	35,  // 98: reliant.v1.TriggerService.ListTriggers:input_type -> reliant.v1.ListTriggersRequest
+	37,  // 99: reliant.v1.TriggerService.UpdateTrigger:input_type -> reliant.v1.UpdateTriggerRequest
+	39,  // 100: reliant.v1.TriggerService.DeleteTrigger:input_type -> reliant.v1.DeleteTriggerRequest
+	41,  // 101: reliant.v1.TriggerService.ChooseDailyBrief:input_type -> reliant.v1.ChooseDailyBriefRequest
+	43,  // 102: reliant.v1.TriggerService.SetTriggerEnabled:input_type -> reliant.v1.SetTriggerEnabledRequest
+	53,  // 103: reliant.v1.TriggerService.FireTrigger:input_type -> reliant.v1.FireTriggerRequest
+	59,  // 104: reliant.v1.TriggerService.ListTriggerEvents:input_type -> reliant.v1.ListTriggerEventsRequest
+	55,  // 105: reliant.v1.TriggerService.GetActivationCarry:input_type -> reliant.v1.GetActivationCarryRequest
+	57,  // 106: reliant.v1.TriggerService.ResetActivationCarry:input_type -> reliant.v1.ResetActivationCarryRequest
+	61,  // 107: reliant.v1.TriggerService.GetLaunchEvent:input_type -> reliant.v1.GetLaunchEventRequest
+	31,  // 108: reliant.v1.TriggerService.RotateWebhookToken:input_type -> reliant.v1.RotateWebhookTokenRequest
+	45,  // 109: reliant.v1.TriggerService.EnableWorkflow:input_type -> reliant.v1.EnableWorkflowRequest
+	50,  // 110: reliant.v1.TriggerService.DisableWorkflow:input_type -> reliant.v1.DisableWorkflowRequest
+	63,  // 111: reliant.v1.TriggerService.ResolveTriggerSenders:input_type -> reliant.v1.ResolveTriggerSendersRequest
+	66,  // 112: reliant.v1.TriggerService.ListReplayEvents:input_type -> reliant.v1.ListReplayEventsRequest
+	69,  // 113: reliant.v1.TriggerService.PreviewReplay:input_type -> reliant.v1.PreviewReplayRequest
+	71,  // 114: reliant.v1.TriggerService.DraftAutomation:input_type -> reliant.v1.DraftAutomationRequest
+	29,  // 115: reliant.v1.TriggerService.CreateTrigger:output_type -> reliant.v1.CreateTriggerResponse
+	34,  // 116: reliant.v1.TriggerService.GetTrigger:output_type -> reliant.v1.GetTriggerResponse
+	36,  // 117: reliant.v1.TriggerService.ListTriggers:output_type -> reliant.v1.ListTriggersResponse
+	38,  // 118: reliant.v1.TriggerService.UpdateTrigger:output_type -> reliant.v1.UpdateTriggerResponse
+	40,  // 119: reliant.v1.TriggerService.DeleteTrigger:output_type -> reliant.v1.DeleteTriggerResponse
+	42,  // 120: reliant.v1.TriggerService.ChooseDailyBrief:output_type -> reliant.v1.ChooseDailyBriefResponse
+	44,  // 121: reliant.v1.TriggerService.SetTriggerEnabled:output_type -> reliant.v1.SetTriggerEnabledResponse
+	54,  // 122: reliant.v1.TriggerService.FireTrigger:output_type -> reliant.v1.FireTriggerResponse
+	60,  // 123: reliant.v1.TriggerService.ListTriggerEvents:output_type -> reliant.v1.ListTriggerEventsResponse
+	56,  // 124: reliant.v1.TriggerService.GetActivationCarry:output_type -> reliant.v1.GetActivationCarryResponse
+	58,  // 125: reliant.v1.TriggerService.ResetActivationCarry:output_type -> reliant.v1.ResetActivationCarryResponse
+	62,  // 126: reliant.v1.TriggerService.GetLaunchEvent:output_type -> reliant.v1.GetLaunchEventResponse
+	32,  // 127: reliant.v1.TriggerService.RotateWebhookToken:output_type -> reliant.v1.RotateWebhookTokenResponse
+	48,  // 128: reliant.v1.TriggerService.EnableWorkflow:output_type -> reliant.v1.EnableWorkflowResponse
+	51,  // 129: reliant.v1.TriggerService.DisableWorkflow:output_type -> reliant.v1.DisableWorkflowResponse
+	65,  // 130: reliant.v1.TriggerService.ResolveTriggerSenders:output_type -> reliant.v1.ResolveTriggerSendersResponse
+	68,  // 131: reliant.v1.TriggerService.ListReplayEvents:output_type -> reliant.v1.ListReplayEventsResponse
+	70,  // 132: reliant.v1.TriggerService.PreviewReplay:output_type -> reliant.v1.PreviewReplayResponse
+	72,  // 133: reliant.v1.TriggerService.DraftAutomation:output_type -> reliant.v1.DraftAutomationResponse
+	115, // [115:134] is the sub-list for method output_type
+	96,  // [96:115] is the sub-list for method input_type
+	96,  // [96:96] is the sub-list for extension type_name
+	96,  // [96:96] is the sub-list for extension extendee
+	0,   // [0:96] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_trigger_proto_init() }
@@ -7021,21 +7158,21 @@ func file_reliant_v1_trigger_proto_init() {
 	}
 	file_reliant_v1_trigger_proto_msgTypes[20].OneofWrappers = []any{}
 	file_reliant_v1_trigger_proto_msgTypes[27].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[35].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[36].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[40].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[43].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[49].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[52].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[56].OneofWrappers = []any{}
-	file_reliant_v1_trigger_proto_msgTypes[59].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[37].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[38].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[42].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[45].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[51].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[54].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[58].OneofWrappers = []any{}
+	file_reliant_v1_trigger_proto_msgTypes[61].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_trigger_proto_rawDesc), len(file_reliant_v1_trigger_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   76,
+			NumMessages:   78,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

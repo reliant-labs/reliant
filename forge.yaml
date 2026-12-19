@@ -223,7 +223,9 @@ generate:
             - internal/integrations/manifest/schema/event.schema.json
             - internal/integrations/manifest/schema/manifest.schema.json
         # Webhook event typing: parser projections + catalog event fragments,
-        # from the projection specs and the pinned upstream schema.
+        # from the projection specs and the pinned upstream schema; and the
+        # reliant_cloud platform-event triggers, from the vendored
+        # control-plane platform_events.proto.
         - name: integrations
           command: [go, run, ./tools/integrationgen]
           writes:
@@ -231,6 +233,8 @@ generate:
             - internal/integrations/catalog/github/events
             - internal/integrations/catalog/github/schemas
             - internal/integrations/catalog/github/manifest.yaml
+            - internal/integrations/catalog/reliant_cloud/events
+            - internal/integrations/catalog/reliant_cloud/manifest.yaml
 upgrade:
     # What `forge project upgrade` does beyond forge's own codemods. The proto
     # vendored from control-plane (proto-vendor/controlplane/) is what a forge

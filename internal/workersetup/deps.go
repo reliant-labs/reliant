@@ -9,7 +9,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -61,7 +60,4 @@ type AccountStore interface {
 // credential marker, and the per-user routing mode setting.
 type AccountRoutingStore interface {
 	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
-	// ORM is the handle the funding stores (the chat's question before it moves
-	// from its org's accounts to the person's own, org-provider-accounts §10) bind.
-	ORM() *orm.Client
 }

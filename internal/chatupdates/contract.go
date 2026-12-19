@@ -168,9 +168,9 @@ type Messages interface {
 }
 
 // Tx opens the transaction an append runs in. *db.Repo satisfies it, and is what
-// production hands over: its RunTx is the retry ladder (it also retries 25P02,
-// a COMMIT-to-rollback and 40002, which orm.Client.RunTx does not), until
-// forge's TxPolicy retries them too (plan gap G12).
+// production hands over: its RunTx is forge's orm.Client.RunTx, so each append
+// names store.RetryTxAborted for the 25P02, COMMIT-to-rollback and 40002 that
+// forge does not retry by default.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. catalogpin.Repo satisfies Repository.
 package inbox
 
 import (
@@ -138,7 +138,7 @@ type DaemonReader interface {
 	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
 }
 
-// Repository is the slice of *db.Repo the inbox handlers use.
+// Repository is the slice of catalogpin.Repo the inbox handlers use.
 type Repository interface {
 	// WorkflowResolver reads an activation's workflow, to tell which
 	// automations still need setting up.

@@ -287,6 +287,30 @@ must be a string property of the tool's input schema. A dispatch target counts a
 read only when it is in the snapshot, so keep every tool `read_tools` names in it
 even when it is not included.
 
+## Reliant Cloud platform events: generated from control-plane's proto
+
+`reliant_cloud`'s triggers beyond the hand-written `vulnerability.found` are
+**generated** from control-plane's own catalog of event types: the vendored
+`proto-vendor/controlplane/services/platform_events/v1/platform_events.proto`.
+Each arm of `PlatformEvent.payload` names its type in the
+`(controlplane.v1.platform_event_type)` option (extension 51801), and
+`go run ./tools/integrationgen` (`tools/integrationgen/platform.go`, the same
+`integrations` generate hook) writes, per arm:
+
+| Output | What it holds |
+|---|---|
+| `catalog/reliant_cloud/events/<type>.yaml` | the trigger: prose from the proto comments; attributes (the envelope's project, environment, environment_id, environment_kind, workload, release_version, plus the payload fields in `platformRoutingAttributes`); `data` = the envelope's fields and the payload's, flattened, closed, typed as the delivery renders them (int64 a number, Timestamp RFC 3339, a field marked UNTRUSTED `x-untrusted: true`) |
+| the `# BEGIN/END Generated` block of `catalog/reliant_cloud/manifest.yaml`'s `triggers:` | one `$ref` per arm, in the proto's order; the rest of the manifest is hand-written |
+
+A new event type is a control-plane proto change: merge it there, re-vendor
+(`task contract:controlplane:sync`), `task generate:forge`. A type is declared
+before it is delivered: activating a trigger on a type
+`reliantcloud.DeliversEvent` does not list is refused (`triggers.PartialDelivery`),
+and the generated description says so. The generator refuses an arm without a
+type, two arms of one type, a payload field that shadows an envelope field, and a
+routing attribute that is not a singular string. Golden test:
+`tools/integrationgen/testdata/platform` (`go test ./tools/integrationgen -run TestPlatform -update`).
+
 ## Checking a change
 
 ```

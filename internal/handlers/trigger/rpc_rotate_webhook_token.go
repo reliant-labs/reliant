@@ -3,6 +3,7 @@ package trigger
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -45,6 +46,14 @@ type IntegrationCatalog interface {
 // satisfies it.
 type userConfiguredCatalog interface {
 	UserConfiguredURL(integration string) bool
+}
+
+// partialDeliveryCatalog is the optional half of a catalog that knows an
+// integration whose receivers deliver only some of the event types its
+// manifest declares (reliant_cloud's platform events, declared ahead of their
+// poller). The provider registry satisfies it.
+type partialDeliveryCatalog interface {
+	DeliveredEvents(integration string) (delivered []string, partial bool)
 }
 
 // EventIntake records a manual fire of an inbound trigger. Satisfied by
@@ -108,6 +117,9 @@ func (s *Service) applyInboundDefinition(ctx context.Context, userID string, def
 		if !s.deps.Catalog.HasInboundSource(src.Integration) {
 			return svcerr.InvalidArgument(fmt.Sprintf("integration %q does not deliver events on this server", src.Integration))
 		}
+		if err := s.refuseUndeliveredEvents(src); err != nil {
+			return err
+		}
 		if _, gated := s.deps.Access[src.Integration]; gated {
 			// Access-gated: events route by the owner's own access, so a
 			// connection is bound when one exists (and a named one must be
@@ -129,6 +141,32 @@ func (s *Service) applyInboundDefinition(ctx context.Context, userID string, def
 		// Stream C delivers these; nothing here is credentialed.
 	}
 	return nil
+}
+
+// refuseUndeliveredEvents refuses an integration trigger on an event type the
+// integration's manifest declares but this server does not deliver yet
+// (reliant_cloud's platform events before their poller): it would be active
+// and never fire. Every events entry must select a delivered type.
+func (s *Service) refuseUndeliveredEvents(src *triggers.Source) error {
+	pc, ok := s.deps.Catalog.(partialDeliveryCatalog)
+	if !ok {
+		return nil
+	}
+	delivered, partial := pc.DeliveredEvents(src.Integration)
+	if !partial {
+		return nil
+	}
+	var cfg core.IntegrationConfig
+	if err := json.Unmarshal(src.Config, &cfg); err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("could not read the integration source"))
+	}
+	missing := triggers.UndeliveredEvents(cfg.Events, delivered)
+	if len(missing) == 0 {
+		return nil
+	}
+	msg := fmt.Sprintf("%s does not deliver %s events yet, so this trigger would never fire; today it delivers %s",
+		src.Integration, strings.Join(missing, ", "), strings.Join(delivered, ", "))
+	return tools.RefuseActivation(msg, svcerr.FailedPrecondition(msg))
 }
 
 // resolveTriggerConnection picks the connection an integration trigger listens

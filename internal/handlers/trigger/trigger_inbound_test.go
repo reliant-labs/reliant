@@ -267,6 +267,53 @@ func TestCreateIntegrationTriggerRequiresAnInboundIntegration(t *testing.T) {
 	assert.True(t, strings.Contains(err.Error(), "nope"))
 }
 
+// partialCatalog is a catalog whose "cloud" integration delivers only
+// cloud.delivered of the types its manifest declares (reliant_cloud's
+// platform events, declared ahead of their poller).
+type partialCatalog struct{ fakeCatalog }
+
+func (partialCatalog) DeliveredEvents(integration string) ([]string, bool) {
+	if integration != "cloud" {
+		return nil, false
+	}
+	return []string{"cloud.delivered"}, true
+}
+
+// A trigger on an event type the integration declares but does not deliver
+// yet would be active and never fire, so it is refused, naming what is
+// delivered; one every event of which is delivered is created.
+func TestCreateIntegrationTriggerRefusesAnEventNotDeliveredYet(t *testing.T) {
+	t.Parallel()
+
+	env, _ := setupInboundTriggerTest(t)
+	env.configure(t, func(d *Deps) { d.Catalog = partialCatalog{fakeCatalog{"cloud": true, "test": true}} })
+	env.createConnection(t, env.userID, "cloud", "acct-1", core.ConnectionStatusActive)
+	def := func(events ...string) *reliantv1.TriggerDefinition {
+		return env.definition(func(d *reliantv1.TriggerDefinition) {
+			d.Name = "on cloud " + uuid.NewString()[:6]
+			d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{Integration: "cloud", Events: events}}
+		})
+	}
+
+	for _, events := range [][]string{{"cloud.coming"}, {"cloud.delivered", "cloud.coming"}, {"other.*"}} {
+		_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: def(events...)}))
+		require.Error(t, err, "%v", events)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
+		assert.Contains(t, err.Error(), "does not deliver")
+		assert.Contains(t, err.Error(), "yet")
+		assert.Contains(t, err.Error(), "today it delivers cloud.delivered")
+	}
+	for _, events := range [][]string{{"cloud.delivered"}, {"cloud.*"}} {
+		created := env.create(t, def(events...))
+		assert.Equal(t, events, created.GetIntegration().GetEvents())
+	}
+	// An integration that delivers every type it declares is not checked.
+	env.createConnection(t, env.userID, "test", "acct-2", core.ConnectionStatusActive)
+	env.create(t, env.definition(func(d *reliantv1.TriggerDefinition) {
+		d.Source = &reliantv1.TriggerDefinition_Integration{Integration: &reliantv1.IntegrationSource{Integration: "test", Events: []string{"anything"}}}
+	}))
+}
+
 func TestTriggerKindIsNotUpdatable(t *testing.T) {
 	t.Parallel()
 

@@ -177,6 +177,20 @@ type Deps struct {
 	// them to the run, which never falls back from an unusable one.
 	// forge:optional-dep
 	NamedConnections NamedConnections
+
+	// BriefChoices records what was decided about a person's daily brief
+	// (daily_brief.go): ChooseDailyBrief writes it, pausing or deleting the
+	// brief writes "off", and EnsureDefaultBrief turns the brief on only for
+	// a person with none. Nil records nothing and turns nothing on.
+	// forge:optional-dep
+	BriefChoices BriefChoices
+	// BriefProjects picks the project EnsureDefaultBrief turns the brief on
+	// in: the person's most recently active. Nil turns nothing on.
+	// forge:optional-dep
+	BriefProjects BriefProjects
+	// BriefNotices tells a person, once, that their brief was turned on.
+	// forge:optional-dep
+	BriefNotices BriefNotices
 }
 
 // OrgGitHubApps names an org's linked GitHub App installations.

@@ -2122,9 +2122,14 @@ type ReliantTokenMint struct {
 	// Scopes are the forge access-token scopes the token carries ("vuln:read"),
 	// the least the integration needs. The control plane clips them to what the
 	// person holds and refuses a token left with none.
-	Scopes        []string `protobuf:"bytes,1,rep,name=scopes,proto3" json:"scopes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Scopes []string `protobuf:"bytes,1,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	// OptionalScopes are scopes the token also carries when the person holds
+	// them ("deploy:read" for the release events of reliant_cloud): asked for
+	// at the mint and clipped like scopes, but a person without one still
+	// connects, and what needs it is left out. Never one of scopes.
+	OptionalScopes []string `protobuf:"bytes,2,rep,name=optional_scopes,json=optionalScopes,proto3" json:"optional_scopes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ReliantTokenMint) Reset() {
@@ -2160,6 +2165,13 @@ func (*ReliantTokenMint) Descriptor() ([]byte, []int) {
 func (x *ReliantTokenMint) GetScopes() []string {
 	if x != nil {
 		return x.Scopes
+	}
+	return nil
+}
+
+func (x *ReliantTokenMint) GetOptionalScopes() []string {
+	if x != nil {
+		return x.OptionalScopes
 	}
 	return nil
 }
@@ -3802,9 +3814,10 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06prefix\x18\x03 \x01(\tR\x06prefix\x12\x14\n" +
 	"\x05label\x18\x04 \x01(\tR\x05label\x12A\n" +
-	"\rreliant_token\x18\x05 \x01(\v2\x1c.reliant.v1.ReliantTokenMintR\freliantToken\"*\n" +
+	"\rreliant_token\x18\x05 \x01(\v2\x1c.reliant.v1.ReliantTokenMintR\freliantToken\"S\n" +
 	"\x10ReliantTokenMint\x12\x16\n" +
-	"\x06scopes\x18\x01 \x03(\tR\x06scopes\"\x80\x01\n" +
+	"\x06scopes\x18\x01 \x03(\tR\x06scopes\x12'\n" +
+	"\x0foptional_scopes\x18\x02 \x03(\tR\x0eoptionalScopes\"\x80\x01\n" +
 	"\tBasicAuth\x12%\n" +
 	"\x0eusername_label\x18\x01 \x01(\tR\rusernameLabel\x12%\n" +
 	"\x0epassword_label\x18\x02 \x01(\tR\rpasswordLabel\x12%\n" +

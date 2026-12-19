@@ -56,7 +56,7 @@ type Store interface {
 }
 
 // Tx opens the transaction a sync runs in. *db.Repo satisfies it, and is what
-// production hands over: its RunTx is the retry ladder.
+// production hands over: its RunTx is forge's orm.Client.RunTx.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

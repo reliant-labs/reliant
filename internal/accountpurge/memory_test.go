@@ -21,7 +21,7 @@ var memoryTablesCovered = []string{
 	"memory_consolidation_state", // by owner
 	"memory_episodes",            // the user's chats' and their own
 	"memory_items",               // the user's facts; an approved org fact is reassigned (O2)
-	"memory_keyed_receipts",      // cascades with the user's keyed facts
+	"memory_keyed_receipts",      // by owner, including retained org facts
 	"memory_org_settings",        // the org's: kept
 	"memory_review_flags",        // cascades with the facts; resolved_by nulled
 	"memory_sources",             // cascades with the facts; others' scrubbed of the user's chat
@@ -93,6 +93,8 @@ func TestPurge_RemovesMemory(t *testing.T) {
 		VALUES ('org-approved', 'org', 'org-1', $1, 'decision', 'ICP', 'platform teams', 'agent', 'h-icp', 'active', $2, now()),
 		       ('org-self', 'org', 'org-1', $1, 'decision', 'Ships', 'Tuesdays', 'user', 'h-ships', 'active', $1, now()),
 		       ('org-proposal', 'org', 'org-1', $1, 'decision', 'Tone', 'terse', 'agent', 'h-tone', 'candidate', NULL, NULL)`, victim, bystander)
+	exec(`INSERT INTO memory_keyed_receipts (owner_user_id, idempotency_key, memory_id)
+		VALUES ($1, 'org-execution', 'org-approved')`, victim)
 	exec(`INSERT INTO memory_org_settings (org_id, share_learned_facts, updated_by) VALUES ('org-1', false, $1)`, victim)
 
 	if _, err := purger.Purge(context.Background(), victim); err != nil {

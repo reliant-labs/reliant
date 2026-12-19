@@ -82,6 +82,12 @@ func TestEveryTriggerMutationActsInItsOrg(t *testing.T) {
 			}))
 			return err
 		},
+		// Turning the brief on creates its trigger through CreateTrigger, in
+		// the project's org. (Off records only the caller's own choice.)
+		"ChooseDailyBrief": func(ctx context.Context) error {
+			_, err := env.svc.ChooseDailyBrief(ctx, connect.NewRequest(&reliantv1.ChooseDailyBriefRequest{On: true, ProjectId: acmeProject}))
+			return err
+		},
 		"DeleteTrigger": func(ctx context.Context) error {
 			_, err := env.svc.DeleteTrigger(ctx, connect.NewRequest(&reliantv1.DeleteTriggerRequest{Id: id}))
 			return err

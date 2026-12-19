@@ -68,6 +68,29 @@ service TriggerService {
   // forge:custom — also removes the schedule and releases the trigger's automation credential
   rpc DeleteTrigger(DeleteTriggerRequest) returns (DeleteTriggerResponse) {}
 
+  // ChooseDailyBrief records the caller's answer to the daily brief
+  // (builtin://daily-brief). On creates their own brief trigger, the default
+  // one (weekdays 08:00 in timezone, no machine, Reliant's runs plus the Gmail
+  // and Calendar they have connected) in project_id, unless they already have
+  // a brief trigger. Off records that they turned it off, so the brief is
+  // never turned on for them later without their asking. Onboarding's brief
+  // step sends it once onboarding completes; the server turns the same
+  // default on once for an existing person who never chose.
+  // forge:custom — creates the caller's default brief trigger, or records that they turned the brief off
+  rpc ChooseDailyBrief(ChooseDailyBriefRequest) returns (ChooseDailyBriefResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "choose_daily_brief"
+        target: {
+          kind: "trigger"
+          id: "response.trigger.id"
+          label: "response.trigger.name"
+        }
+        detail: ["on"]
+      }
+    };
+  }
+
   // SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
   // schedule rather than deleting it, so re-enabling needs no re-derivation.
   rpc SetTriggerEnabled(SetTriggerEnabledRequest) returns (SetTriggerEnabledResponse) {
@@ -1401,6 +1424,29 @@ message DeleteTriggerRequest {
 
 // DeleteTriggerResponse is the response for DeleteTrigger.
 message DeleteTriggerResponse {}
+
+// ChooseDailyBriefRequest is the request for ChooseDailyBrief.
+message ChooseDailyBriefRequest {
+  // True turns the brief on, false records that the caller turned it off.
+  bool on = 1;
+
+  // The project the brief's runs belong to. Required when on is true.
+  string project_id = 2;
+
+  // IANA zone the brief runs at 08:00 in (the browser's). Empty, or a zone
+  // the server does not know, is UTC.
+  string timezone = 3;
+}
+
+// ChooseDailyBriefResponse is the response for ChooseDailyBrief.
+message ChooseDailyBriefResponse {
+  // The caller's brief trigger: the one this call created, or the one they
+  // already had. Unset when on was false.
+  Trigger trigger = 1;
+
+  // True when this call created the trigger.
+  bool created = 2;
+}
 
 // SetTriggerEnabledRequest is the request for SetTriggerEnabled.
 message SetTriggerEnabledRequest {
