@@ -192,7 +192,10 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 			if !own {
 				return nil
 			}
-			return insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, c.ProjectID, AppLinkedByRemote, false)
+			if err := insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, c.ProjectID, AppLinkedByRemote, false); err != nil {
+				return err
+			}
+			return carryHiddenAppToProject(ctx, db, in.OrgID, in.AppName, c.ProjectID, false)
 		}
 
 		projectID, err := createProjectForApp(ctx, db, in.OrgID, in.UserID, in.AppName, remote, subpath)
@@ -200,7 +203,10 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 			return err
 		}
 		out = EnsureProjectForAppResult{ProjectID: projectID, Created: true}
-		return insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, projectID, AppLinkedByCreated, true)
+		if err := insertAppLinkIfAbsent(ctx, db, in.OrgID, in.AppName, projectID, AppLinkedByCreated, true); err != nil {
+			return err
+		}
+		return carryHiddenAppToProject(ctx, db, in.OrgID, in.AppName, projectID, true)
 	})
 	if err != nil {
 		return EnsureProjectForAppResult{}, fmt.Errorf("ensure project for app: %w", err)
