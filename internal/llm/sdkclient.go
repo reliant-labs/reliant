@@ -107,13 +107,14 @@ func NewAnthropicSDKClient(opts ...anthropicopt.RequestOption) anthropicsdk.Clie
 // It also closes every gap genai fills from the process environment. Any field
 // the caller leaves empty, genai takes from GOOGLE_API_KEY / GEMINI_API_KEY,
 // GOOGLE_GENAI_USE_VERTEXAI / GOOGLE_GENAI_USE_ENTERPRISE, GOOGLE_CLOUD_PROJECT
-// / GOOGLE_CLOUD_LOCATION / GOOGLE_CLOUD_REGION or GOOGLE_GEMINI_BASE_URL /
-// GOOGLE_VERTEX_BASE_URL, and it has no option to stop. Drivers run on the
-// multi-tenant server roles, where any of those would serve one tenant's
-// request with the operator's credential or send it where the operator's
-// environment points. So the caller must name its backend, a Gemini API client
-// must carry the account's key, a Vertex AI client its project and location,
-// and the endpoint is filled here when the caller has none.
+// / GOOGLE_CLOUD_LOCATION / GOOGLE_CLOUD_REGION, GOOGLE_GEMINI_BASE_URL /
+// GOOGLE_VERTEX_BASE_URL or GOOGLE_GENAI_API_VERSION, and it has no option to
+// stop. Drivers run on the multi-tenant server roles, where any of those would
+// serve one tenant's request with the operator's credential or send it where
+// the operator's environment points. So the caller must name its backend, a
+// Gemini API client must carry the account's key, a Vertex AI client its
+// project and location, and the endpoint and API version are filled here when
+// the caller has none.
 //
 // A Vertex AI client must carry the connected account's Credentials. With
 // none, genai would use the server's Application Default Credentials (the
@@ -135,6 +136,9 @@ func NewGenAISDKClient(ctx context.Context, in *genai.ClientConfig) (*genai.Clie
 		if cfg.HTTPOptions.BaseURL == "" {
 			cfg.HTTPOptions.BaseURL = genAIGeminiBaseURL
 		}
+		if cfg.HTTPOptions.APIVersion == "" {
+			cfg.HTTPOptions.APIVersion = genAIGeminiAPIVersion
+		}
 	case genai.BackendVertexAI:
 		// Only the account's own credentials: with none, genai would fall
 		// back to the server's Application Default Credentials.
@@ -149,6 +153,9 @@ func NewGenAISDKClient(ctx context.Context, in *genai.ClientConfig) (*genai.Clie
 		}
 		if cfg.HTTPOptions.BaseURL == "" {
 			cfg.HTTPOptions.BaseURL = genAIVertexBaseURL(cfg.Location)
+		}
+		if cfg.HTTPOptions.APIVersion == "" {
+			cfg.HTTPOptions.APIVersion = genAIVertexAPIVersion
 		}
 		// genai signs requests only through a client it builds itself (and
 		// then from ADC when Credentials is nil); a client of ours carries the
@@ -189,6 +196,20 @@ var (
 	errVertexPlacementRequired    = errors.New("vertex ai client needs an explicit project")
 	errVertexCredentialsRequired  = errors.New("vertex ai client needs the account's credentials; the server's own are never used")
 	errGenAIEnterpriseUnsupported = errors.New("the genai Enterprise backend is not supported")
+)
+
+// The API versions every genai client of ours speaks, filled when the caller
+// names none.
+//
+// They are pinned rather than left to genai, whose default is not stable:
+// google.golang.org/genai v1.78.0 moved the Gemini API default from v1beta to
+// v1, where the Interactions API (Omni video), context caching, the -latest
+// aliases and some -preview models are not served. A pin also keeps
+// GOOGLE_GENAI_API_VERSION, which genai reads when no version is set, from
+// choosing the endpoint from the server process's environment.
+const (
+	genAIGeminiAPIVersion = "v1beta"
+	genAIVertexAPIVersion = "v1beta1"
 )
 
 // genAIGeminiBaseURL is genai's own Gemini API endpoint, used in place of

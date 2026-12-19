@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -15,9 +16,16 @@ import (
 // user updates.
 func New(t testing.TB, repo *db.Repo) workflowdrafts.Service {
 	t.Helper()
+	return NewWithTx(t, repo, repo)
+}
+
+// NewWithTx is New opening its transactions through tx, for a test that
+// counts them (dbtest.CountTx).
+func NewWithTx(t testing.TB, repo *db.Repo, tx workflowdrafts.TxRunner) workflowdrafts.Service {
+	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
-		Tx:      repo,
-		Locks:   repo,
+		Tx:      tx,
+		Locks:   locks.NewFromORM(repo.ORM()),
 		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})

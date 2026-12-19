@@ -199,7 +199,7 @@ func TestDefaultWorkflowTemplatesSendOnlyInFollowUpSender(t *testing.T) {
 func TestFounderRemindersTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "founder-reminders")
 	assert.False(t, seed.NeedsMachine)
-	assert.Equal(t, int32(2), seed.Version, "a SEED row of v1 (Slack only) is refreshed")
+	assert.Equal(t, int32(3), seed.Version, "a SEED row of v1 (Slack only) or v2 is refreshed")
 	assert.Contains(t, seed.Definition, "default: inbox")
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
@@ -229,7 +229,7 @@ func TestFounderRemindersTemplate(t *testing.T) {
 // redrafts once; the saving agent can only create items, in REVIEW.
 func TestDrafterTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "drafter")
-	assert.Equal(t, int32(5), seed.Version, "a SEED row of v1 to v4 is refreshed")
+	assert.Equal(t, int32(6), seed.Version, "a SEED row of v1 to v5 is refreshed")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {
 			assert.False(t, strings.HasPrefix(tool, "save_") || strings.HasPrefix(tool, "update_") || strings.HasPrefix(tool, "send_"), "%s may not write: %s", id, tool)
@@ -406,7 +406,7 @@ func TestGrowthReviewTemplate(t *testing.T) {
 	// summary reaches Slack when asked. v3: a week is keyed by its Monday.
 	// v4: the last decision and the hysteresis count are carried. v5: the
 	// review's save is keyed by the run.
-	assert.Equal(t, int32(5), seed.Version)
+	assert.Equal(t, int32(6), seed.Version)
 	assert.Contains(t, seed.Definition, `idempotency_key "growth-review:{{ workflow.id }}"`)
 	notify := nodes["notify"]
 	assert.Equal(t, "invoke_tool", notify["type"])
@@ -1382,7 +1382,7 @@ func TestEventFollowUpTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "event-follow-up")
 	assert.False(t, seed.NeedsMachine)
 	assert.Equal(t, gtm.WorkflowEventFollowUp, seed.Purpose)
-	assert.Equal(t, int32(4), seed.Version, "a SEED row of v1 (the drafter saved) to v3 is refreshed")
+	assert.Equal(t, int32(5), seed.Version, "a SEED row of v1 (the drafter saved) to v4 is refreshed")
 	assert.NotContains(t, seed.Definition, "campaign_id")
 	for _, id := range []string{"draft", "redraft", "critique", "edit"} {
 		for _, tool := range agentTools(t, nodes[id]) {

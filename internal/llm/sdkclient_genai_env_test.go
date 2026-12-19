@@ -40,7 +40,11 @@ func setGenAIProcessEnvironment(t *testing.T) {
 	t.Setenv("GOOGLE_CLOUD_REGION", genAIEnvSentinel)
 	t.Setenv("GOOGLE_GEMINI_BASE_URL", trap.URL)
 	t.Setenv("GOOGLE_VERTEX_BASE_URL", trap.URL)
+	t.Setenv("GOOGLE_GENAI_API_VERSION", genAIEnvAPIVersion)
 }
+
+// genAIEnvAPIVersion is an API version only the process environment names.
+const genAIEnvAPIVersion = "v9env"
 
 // TestGenAISDKClientIgnoresProcessEnvironment pins that a genai client never
 // takes a credential, backend, placement or endpoint from the server process's
@@ -204,6 +208,72 @@ func TestGenAISDKClientIgnoresProcessEnvironment(t *testing.T) {
 			t.Fatalf("base URL = %q, want %q", got, genAIGeminiBaseURL)
 		}
 	})
+}
+
+// TestGenAISDKClientPinsAPIVersion pins the API version every genai request
+// is posted under. genai's own default is not stable: v1.78.0 moved the Gemini
+// API from v1beta to v1, which does not serve the Interactions API (Omni
+// video), the -latest aliases or some -preview models. Neither that default nor
+// GOOGLE_GENAI_API_VERSION in the server process may move our traffic; only a
+// caller that names a version does.
+func TestGenAISDKClientPinsAPIVersion(t *testing.T) {
+	setGenAIProcessEnvironment(t)
+
+	for _, tc := range []struct {
+		name     string
+		cfg      genai.ClientConfig
+		wantPath string
+	}{
+		{
+			name:     "Gemini API",
+			cfg:      genai.ClientConfig{Backend: genai.BackendGeminiAPI, APIKey: "account-key"},
+			wantPath: "/v1beta/models/gemini-test:generateContent",
+		},
+		{
+			name: "Vertex AI",
+			cfg: genai.ClientConfig{
+				Backend: genai.BackendVertexAI, Project: "account-project", Location: "us-central1",
+				Credentials: staticCredentials("account-token"),
+			},
+			wantPath: "/v1beta1/projects/account-project/locations/us-central1/publishers/google/models/gemini-test:generateContent",
+		},
+		{
+			name: "a version the caller names",
+			cfg: genai.ClientConfig{
+				Backend: genai.BackendGeminiAPI, APIKey: "account-key",
+				HTTPOptions: genai.HTTPOptions{APIVersion: "v1"},
+			},
+			wantPath: "/v1/models/gemini-test:generateContent",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var paths []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				paths = append(paths, r.URL.Path)
+				mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}]}`)
+			}))
+			t.Cleanup(srv.Close)
+
+			cfg := tc.cfg
+			cfg.HTTPOptions.BaseURL = srv.URL
+			client, err := NewGenAISDKClient(context.Background(), &cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := client.Models.GenerateContent(context.Background(), "gemini-test", genai.Text("hi"), nil); err != nil {
+				t.Fatalf("GenerateContent: %v", err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(paths) != 1 || paths[0] != tc.wantPath {
+				t.Fatalf("posted to %q, want [%s]", paths, tc.wantPath)
+			}
+		})
+	}
 }
 
 // staticCredentials are account credentials that always answer token.

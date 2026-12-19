@@ -16,10 +16,12 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/version"
 )
@@ -44,7 +46,8 @@ import (
 // outcomes, bounded error codes and timing only — never a tool's input or
 // output, a command line, a path, file contents, an environment value or an
 // error message (traceSpanAttributeKeys is the whole set), and a batch's
-// resource keeps only service.name and service.version (scrubResource). For the same
+// resource keeps only service.name and service.version, plus the binary's own
+// reliant.release.version (scrubResource). For the same
 // reason the relay provider is NOT installed globally: an instrumented client
 // the work uses (an HTTP client's URL, say) records nothing on it.
 //
@@ -189,9 +192,24 @@ func startTraceRelay(ctx context.Context, send func(*reliantv1.DaemonMessage) er
 // own app), and none of that is the platform's to receive.
 var traceResourceKeys = map[string]bool{"service.name": true, "service.version": true}
 
+// traceReleaseResource is the daemon's own release (reliant.release.version,
+// from its binary's stamp) as scrubResource stamps it on every relayed
+// resource: nil for an unstamped build.
+func traceReleaseResource() []*commonpb.KeyValue {
+	var out []*commonpb.KeyValue
+	for _, kv := range telemetry.ReleaseResourceAttributes(version.Get().Version) {
+		out = append(out, &commonpb.KeyValue{
+			Key:   string(kv.Key),
+			Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: kv.Value.AsString()}},
+		})
+	}
+	return out
+}
+
 // scrubResource keeps only traceResourceKeys on every resource in payload, an
-// encoded ExportTraceServiceRequest.
-func scrubResource(payload []byte) ([]byte, error) {
+// encoded ExportTraceServiceRequest, and adds release (traceReleaseResource):
+// the daemon's release is its binary's to say, never the environment's.
+func scrubResource(payload []byte, release []*commonpb.KeyValue) ([]byte, error) {
 	var req coltracepb.ExportTraceServiceRequest
 	if err := proto.Unmarshal(payload, &req); err != nil {
 		return nil, err
@@ -207,7 +225,7 @@ func scrubResource(payload []byte) ([]byte, error) {
 				kept = append(kept, kv)
 			}
 		}
-		res.Attributes = kept
+		res.Attributes = append(kept, release...)
 	}
 	return proto.Marshal(&req)
 }
@@ -215,7 +233,7 @@ func scrubResource(payload []byte) ([]byte, error) {
 // relay offers one encoded batch to the stream, dropping it when the stream
 // cannot take it at once.
 func (r *traceRelay) relay(payload []byte, send func(*reliantv1.DaemonMessage) error) error {
-	payload, err := scrubResource(payload)
+	payload, err := scrubResource(payload, traceReleaseResource())
 	switch {
 	case err != nil:
 		err = fmt.Errorf("re-encode span batch: %w", err)

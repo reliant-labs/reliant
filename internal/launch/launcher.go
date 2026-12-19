@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -60,6 +61,7 @@ type RunRecorder interface {
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
 	repo           Store
+	locks          OrgLocks
 	messages       MessageWriter
 	chats          ChatReader
 	machineBinding MachineBinding
@@ -134,8 +136,12 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.Messages == nil {
 		panic("launch: New requires Deps.Messages beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Locks == nil {
+		panic("launch: New requires Deps.Locks beside Deps.Store")
+	}
 	return &Launcher{
 		repo:           deps.Store,
+		locks:          deps.Locks,
 		messages:       deps.Messages,
 		chats:          deps.Chats,
 		machineBinding: deps.MachineBinding,
@@ -615,7 +621,12 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// closed the cycle — "failed to create workflow" when it was the root
 	// workflow's — until one ran out of attempts
 	// (TestConcurrentStartChatsTakeNoPredicateLocks).
-	launchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	// The thread and message writes it calls (CreateWorkflowWithThread,
+	// SaveMessageAtomic) join this transaction and retry a raced insert's
+	// 23505; joined, they retry only through this one, so it names
+	// store.RetryRacedInsert for them.
+	launchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	// attemptAt precedes this attempt's durable stamp (PrepareExecution, in
 	// the transaction below), so the start's deadline is measured from no
 	// later than the stamp capacity recovery ages.
@@ -635,7 +646,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// trigger fires held a StartChat here for hundreds of milliseconds).
 		// Nothing this transaction calls takes the lock again, exclusive or
 		// not (store.LockUserOrgsShared).
-		if err := l.repo.LockUserOrgsShared(txCtx, userID, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
+		if err := l.locks.LockUserOrgsShared(txCtx, userID, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
 			return err
 		}
 		if spec.Guard != nil {
@@ -910,7 +921,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// userMessageID is the stored id of the seed's user message; it stays
 	// empty when a concurrent identical start already wrote it.
 	var userMessageID string
-	if err := l.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	if err := l.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		userMessageID = ""
 		cur, err := l.chats.GetChat(txCtx, chat.ID)
 		if err != nil {

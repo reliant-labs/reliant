@@ -172,7 +172,7 @@ func TestDailyBrief_ResolutionRequiresCheckedCoverage(t *testing.T) {
 	checked := briefEvalRun(t, mapAt(t, nodeByID(t, doc, "lists"), "outputs")["prs"].(string), nodes).([]any)
 	require.Len(t, checked, 10)
 	nodes["lists"] = map[string]any{"prs": checked}
-	nodes["parts"] = map[string]any{"work": []any{}, "prs": []any{}, "email": []any{}}
+	nodes["parts"] = map[string]any{"work": []any{}, "production": []any{}, "prs": []any{}, "email": []any{}}
 	nodes["sources"] = map[string]any{"status": map[string]any{"github": "ok", "work": "ok"}}
 	nodes["memory"] = map[string]any{"prev": map[string]any{"entries": []any{
 		map[string]any{"key": "pr:a/b#11", "fp": "red-still-failing"},

@@ -15,20 +15,25 @@ import (
 // chatupdates.Service: the store roles of the handlers and runtime activities
 // name their reads and appends beside the row reads, so they ride here rather
 // than in a role of their own. An append joins the transaction ctx carries and
-// publishes through the repository's update publisher after it commits. The
-// zero value reads and writes nothing.
+// publishes through pub after it commits. The zero value reads and writes
+// nothing.
 type Updates struct {
 	repo *db.Repo
+	pub  core.UpdatePublisher
 }
 
-// UpdatesOf is the update streams over repo.
-func UpdatesOf(repo *db.Repo) Updates { return Updates{repo: repo} }
+// UpdatesOf is the update streams over repo, publishing through the
+// repository's update publisher: the tests' form (production: Publishing).
+func UpdatesOf(repo *db.Repo) Updates { return updatesOf(repo, repoPublisher(repo)) }
+
+// updatesOf is the update streams over repo, publishing through pub.
+func updatesOf(repo *db.Repo, pub core.UpdatePublisher) Updates { return Updates{repo: repo, pub: pub} }
 
 func (u Updates) service() (chatupdates.Service, error) {
 	if u.repo == nil || u.repo.ORM() == nil {
 		return nil, ErrNoDatabase
 	}
-	return chatupdates.Over(u.repo), nil
+	return updatesOver(u.repo, u.pub), nil
 }
 
 // GetLatestUpdateSequence is the newest sequence number of a chat's stream

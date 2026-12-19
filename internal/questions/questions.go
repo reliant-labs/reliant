@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -75,9 +76,17 @@ func New(s Store, chats Chats, activity ChatActivity, updates Updates) *Service 
 }
 
 // NewFromRepo returns a Service over the repository's own questions, whose
-// updates publish through the repository's update publisher.
-func NewFromRepo(r *db.Repo) *Service {
-	return New(store.NewQuestionExtStore(r.ORM()), store.NewChatsWithActivityExtStore(r.ORM()), db.ChatActivity(r), chatupdates.Over(r))
+// updates publish through the repository's update publisher: the tests' form.
+// Production passes the app's publisher (Publishing).
+func NewFromRepo(r chatupdates.Repository) *Service {
+	return Publishing(r, r.UpdatePublisher())
+}
+
+// Publishing returns a Service over h's questions, whose activity and updates
+// publish through pub once they commit.
+func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Service {
+	o := h.ORM()
+	return New(store.NewQuestionExtStore(o), store.NewChatsWithActivityExtStore(o), chatactivity.NewFromORM(o, h, pub), chatupdates.NewFromORM(o, h, pub))
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot

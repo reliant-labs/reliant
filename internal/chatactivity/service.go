@@ -104,7 +104,7 @@ func (chatGoneError) TxOutcome()      {}
 // left to announce.
 func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatActivityState) error {
 	var written *core.UserUpdate
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		written = nil
 		chat, err := s.deps.Chats.GetChat(txCtx, chatID)
 		if svcerr.IsNotFound(err) {

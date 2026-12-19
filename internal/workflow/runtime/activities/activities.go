@@ -11,6 +11,7 @@ package activities
 import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -30,6 +31,9 @@ import (
 // Unlike V1, it has NO methods - activities are separate structs
 type Activities struct {
 	Repo *db.Repo
+	// Publisher is where the updates the activities' writes over Repo commit
+	// go out (the app's update hubs). Nil publishes nothing.
+	Publisher core.UpdatePublisher
 	// CatalogPins pins the catalog a run starts with and reads it back
 	// (catalogpin.Service): every store an activity resolves workflows
 	// through reads its pins here. Required with Repo.

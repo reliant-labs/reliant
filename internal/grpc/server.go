@@ -89,7 +89,7 @@ type APIHTTPRoutesDeps struct {
 	// AuthorizationServer is the control plane that issues this
 	// deployment's rlat_ tokens; empty serves no CLI login discovery. Listed
 	// in OAuthIssuers too, the workspace connector also accepts the
-	// mcp:oauth tokens it issues to MCP clients, and the Reliant Forge
+	// mcp:oauth tokens it issues to MCP clients, and the Reliant Cloud
 	// connector its mcp:forge tokens.
 	AuthorizationServer string
 	// ControlPlaneURL wakes a suspended workspace for a connector request;
@@ -235,7 +235,7 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	r.routes = append(r.routes, mountMCP)
 
-	// The Reliant Forge connector: forge's account tools (monitoring,
+	// The Reliant Cloud connector: forge's account tools (monitoring,
 	// releases, environments) for a signed-in person, at /forge/mcp beside
 	// the workspace endpoint, under a forge connector grant.
 	if mountForge := forgeMCPRoutes(deps.Grants, oauthCfg,
@@ -467,7 +467,7 @@ func connectorMCPRoutes(
 	}, nil
 }
 
-// forgeMCPRoutes builds the Reliant Forge connector endpoint
+// forgeMCPRoutes builds the Reliant Cloud connector endpoint
 // (mcpserver.NewForgeHTTPHandler) and returns what mounts it, or nil when
 // this deployment cannot serve it: the tools act as the signed-in person
 // against the control plane, so they need both an OAuth authorization server
@@ -480,7 +480,7 @@ func forgeMCPRoutes(
 	controlPlaneURL string,
 ) func(mux *http.ServeMux) {
 	if !oauthCfg.Enabled() || tokenValidator == nil || strings.TrimSpace(controlPlaneURL) == "" {
-		logging.Info("Reliant Forge MCP endpoint not mounted: it needs an OAuth authorization server and a control plane")
+		logging.Info("Reliant Cloud MCP endpoint not mounted: it needs an OAuth authorization server and a control plane")
 		return nil
 	}
 	handler, err := mcpserver.NewForgeHTTPHandler(mcpserver.ForgeHTTPDeps{
@@ -497,7 +497,7 @@ func forgeMCPRoutes(
 		Logger:          slog.Default(),
 	})
 	if err != nil {
-		logging.Warn("Reliant Forge MCP endpoint not mounted", "error", err)
+		logging.Warn("Reliant Cloud MCP endpoint not mounted", "error", err)
 		return nil
 	}
 	handler = bindEventStreams(handler)
@@ -507,7 +507,7 @@ func forgeMCPRoutes(
 		mux.Handle(mcpserver.ForgeSSEMountPath, handler)
 		mux.Handle(mcpserver.ForgeSSEMountPath+"/", handler)
 		mcpserver.MountForgeOAuthRoutes(mux, oauthCfg)
-		logging.Info("Reliant Forge MCP endpoint mounted", "path", mcpserver.ForgeMountPath)
+		logging.Info("Reliant Cloud MCP endpoint mounted", "path", mcpserver.ForgeMountPath)
 	}
 }
 

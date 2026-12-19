@@ -17,7 +17,7 @@ import (
 // max_enrichments; the rows saved are the workflow's, bound into the save.
 func TestProspectFinderTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "prospect-finder")
-	assert.Equal(t, int32(3), seed.Version)
+	assert.Equal(t, int32(4), seed.Version)
 	assert.False(t, seed.NeedsMCP)
 	assert.False(t, seed.NeedsMachine)
 	assert.NotContains(t, seed.Definition, "mcp__")

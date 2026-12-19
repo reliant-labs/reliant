@@ -25,13 +25,14 @@ func TestShipActionsMutatesAndExposure(t *testing.T) {
 	got := map[string][2]bool{}
 	for _, a := range resolved.Manifest.GetActions() {
 		switch a.GetId() {
-		case "branch.rules", "compare", "commit.statuses", "release.create", "release.update":
+		case "branch.rules", "compare", "commit.list", "commit.statuses", "release.create", "release.update":
 			got[a.GetId()] = [2]bool{a.GetMutates(), a.GetTool().GetExpose()}
 		}
 	}
 	assert.Equal(t, map[string][2]bool{
 		"branch.rules":    {false, true},
 		"compare":         {false, true},
+		"commit.list":     {false, true},
 		"commit.statuses": {false, true},
 		"release.create":  {true, false},
 		"release.update":  {true, false},
@@ -174,6 +175,57 @@ func TestCompareRefusesBadInput(t *testing.T) {
 		"no head":       {"owner": "acme", "repo": "app", "base": "v1"},
 	} {
 		_, err := f.try("compare", p)
+		assert.Error(t, err, name)
+	}
+	assert.Empty(t, f.requests())
+}
+
+// The commits that touched one path at a commit, newest first, each trimmed
+// as compare's are; the filters go to GitHub only when given.
+func TestCommitListNarrowsByPathAndTrims(t *testing.T) {
+	f := newFake(t)
+	f.on("GET", "/repos/acme/app/commits", jsonReply(200, `[
+	  {"sha": "aaa111", "author": {"login": "octocat"},
+	   "commit": {"message": "Retry the save (#41)\n\nLong body that is not returned.", "author": {"name": "Octo", "date": "2026-12-15T10:00:00Z"}},
+	   "files": [{"filename": "a.go"}]},
+	  {"sha": "aaa222", "author": null, "commit": {"message": "Fix the save crash\r\n", "author": {"name": "Dana"}}}
+	]`))
+	out := data(t, f.run("commit.list", map[string]any{
+		"owner": "acme", "repo": "app", "sha": headSHA, "path": "internal/orders/save.go", "since": "2026-12-01T00:00:00Z", "limit": 2,
+	}))
+
+	req := f.only()
+	assert.Equal(t, "GET", req.Method)
+	assert.Equal(t, "/repos/acme/app/commits", req.Path)
+	assert.Equal(t, "page=1&path=internal%2Forders%2Fsave.go&per_page=2&sha="+headSHA+"&since=2026-12-01T00%3A00%3A00Z", sortedQuery(req.Query))
+	assertGitHubHeaders(t, req)
+
+	assert.Equal(t, map[string]any{
+		"commits": []any{
+			map[string]any{"sha": "aaa111", "author": "octocat", "author_name": "Octo", "date": "2026-12-15T10:00:00Z", "message": "Retry the save (#41)"},
+			map[string]any{"sha": "aaa222", "author": nil, "author_name": "Dana", "date": nil, "message": "Fix the save crash"},
+		},
+		"has_more": true,
+	}, out, "no files, no message bodies; a full page may have more")
+
+	f2 := newFake(t)
+	f2.on("GET", "/repos/acme/app/commits", jsonReply(200, `[]`))
+	out = data(t, f2.run("commit.list", map[string]any{"owner": "acme", "repo": "app"}))
+	assert.Equal(t, "page=1&per_page=30", sortedQuery(f2.only().Query), "no filter given, none sent")
+	assert.Equal(t, map[string]any{"commits": []any{}, "has_more": false}, out)
+}
+
+func TestCommitListRefusesBadInput(t *testing.T) {
+	f := newFake(t)
+	for name, p := range map[string]map[string]any{
+		"dot-dot path":  {"owner": "acme", "repo": "app", "path": "a/../b"},
+		"leading slash": {"owner": "acme", "repo": "app", "path": "/etc/passwd"},
+		"dot-dot sha":   {"owner": "acme", "repo": "app", "sha": ".."},
+		"bad since":     {"owner": "acme", "repo": "app", "since": "yesterday"},
+		"limit too big": {"owner": "acme", "repo": "app", "limit": 101},
+		"no repo":       {"owner": "acme"},
+	} {
+		_, err := f.try("commit.list", p)
 		assert.Error(t, err, name)
 	}
 	assert.Empty(t, f.requests())

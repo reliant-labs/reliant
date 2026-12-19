@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/chatwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -72,9 +72,13 @@ type ChatWrites struct {
 	writesErr error
 }
 
-// ChatWritesOf is the chat writes over repo. A nil repo yields ChatWrites
-// whose every call fails with ErrNoDatabase.
-func ChatWritesOf(repo *db.Repo) ChatWrites {
+// ChatWritesOf is the chat writes over repo, publishing through the
+// repository's update publisher: the tests' form (production: Publishing).
+func ChatWritesOf(repo *db.Repo) ChatWrites { return chatWritesOf(repo, repoPublisher(repo)) }
+
+// chatWritesOf is the chat writes over repo, announcing through pub. A nil
+// repo yields ChatWrites whose every call fails with ErrNoDatabase.
+func chatWritesOf(repo *db.Repo, pub core.UpdatePublisher) ChatWrites {
 	if repo == nil || repo.ORM() == nil {
 		return ChatWrites{}
 	}
@@ -83,10 +87,10 @@ func ChatWritesOf(repo *db.Repo) ChatWrites {
 		Chats:       store.NewChatExtStore(repo.ORM()),
 		Views:       store.NewChatsWithActivityExtStore(repo.ORM()),
 		Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
-		Orgs:        store.NewTriggerOwnerExtStore(repo.ORM()),
-		Activity:    db.ChatActivity(repo),
-		UserUpdates: chatupdates.Over(repo),
-		Refetch:     chatupdates.Over(repo),
+		Orgs:        locks.NewFromORM(repo.ORM()),
+		Activity:    activityOver(repo, pub),
+		UserUpdates: updatesOver(repo, pub),
+		Refetch:     updatesOver(repo, pub),
 	})
 	return ChatWrites{writes: writes, writesErr: err}
 }

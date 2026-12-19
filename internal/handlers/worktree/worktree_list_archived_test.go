@@ -26,6 +26,7 @@ import (
 
 func listWorktreeDeps(repo worktree.Repository) worktree.Deps {
 	return worktree.WithReadRoles(worktree.Deps{
+		Locks:  &worktree.MockRunControlLocks{},
 		Logger: slog.Default(), Config: &config.Config{}, Repo: repo,
 		Refetch: &worktree.MockUserRefetch{}, Chats: nil, Rows: nil,
 		Projects: nil, ProjectRows: nil, Repos: nil, Daemons: nil,

@@ -15,6 +15,8 @@ trigger:
     trigger_name: daily
     manual: false
 events:
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
   - node: runs_failed
     output:
       tool: list_runs
@@ -144,6 +146,6 @@ expect:
         - "5. ✉️ Dana needs your OK on the renewal"
         - "**Next 24 hours**"
         - "- 10:00 Design review"
-        - "Sources: Runs ok · GitHub ok · Gmail ok · Calendar ok"
+        - "Sources: Runs ok · GitHub ok · Gmail ok · Calendar ok · Reliant Cloud no projects"
         - "Reply with `fix 1`, `investigate 3`, `snooze 1 1w`, `dismiss 5`, or ask anything about these items."
       content_not_contains: ["An invented item", "Last week", "Still working", "plain list"]
