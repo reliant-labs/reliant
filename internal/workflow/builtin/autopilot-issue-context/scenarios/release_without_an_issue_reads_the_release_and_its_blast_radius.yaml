@@ -1,0 +1,21 @@
+name: release_without_an_issue_reads_the_release_and_its_blast_radius
+description: >-
+  A failed release (release-guard) or an alert names a release and no issue: the issue and trace reads are skipped,
+  and the release and its blast radius are read.
+inputs: {"root": "/w/ws", "env": "prod", "release": "v1.4.0"}
+events:
+  - node: locate
+    output: {"exit_code": 0, "stdout": "/w/ws"}
+  - node: release_show
+    output: {"exit_code": 0, "stdout": "{\"entry\": {\"version\": \"v1.4.0\", \"previous_version\": \"v1.3.9\", \"commit_range\": {\"from_commit\": \"1111111aaaa\", \"to_commit\": \"2222222bbbb\"}}}"}
+  - node: blast
+    output: {"exit_code": 0, "stdout": "{\"ops\": []}"}
+expect:
+  outcome: completed
+  completed: [release_show, blast, done]
+  skipped: [issue, trace]
+  outputs:
+    status: read
+    release: v1.4.0
+    previous_release: v1.3.9
+    trace_id: ""

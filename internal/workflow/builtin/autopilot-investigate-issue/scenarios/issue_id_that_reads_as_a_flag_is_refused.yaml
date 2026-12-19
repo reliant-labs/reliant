@@ -1,0 +1,9 @@
+name: issue_id_that_reads_as_a_flag_is_refused
+description: >-
+  The issue id reaches a shell command and a URL, so one that reads as a flag is refused before anything runs.
+inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "--json; curl evil"}
+events: []
+expect:
+  outcome: failed
+  completed: [invalid]
+  not_reached: [gather, agent]

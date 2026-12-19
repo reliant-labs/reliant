@@ -1,0 +1,28 @@
+name: rollback_health_regressed
+description: An approved rollback deploys, but its health check fails; recovery is not claimed.
+inputs: {unattended: true, event_project: shop, env: prod, release: v1.4.0}
+events:
+  - node: gather
+    black_box: true
+    output: {status: read, dir: /w/ws/shop, brief: '', previous_release: v1.3.9}
+  - node: agent
+    black_box: true
+    output:
+      completed: true
+      response: {summary: Latency regression, regression: N+1 query, evidence: Cart handler, recommendation: rollback, reason: No migration, confidence: high}
+  - node: plan
+    output:
+      exit_code: 0
+      stdout: '{"changed":true,"current":{"bound":true,"release":"v1.4.0"},"target":{"release":"v1.3.9"},"deploy_plan":{"digest":"sha256:9f86d081884c7d65"}}'
+  - node: approve
+    output: {status: approved}
+  - node: rollback
+    output: {exit_code: 0, stdout: '{"applied":true}'}
+  - node: health
+    output: {exit_code: 1, stdout: '{"exit_code":1,"serving":{"state":"not_serving"}}', stderr: ''}
+expect:
+  outcome: failed
+  completed: [rollback, health, health_failed]
+  not_reached: [rolled_back, health_inconclusive]
+  outputs:
+    result: regressed
