@@ -42,13 +42,12 @@
         "CredentialsOrgaccounts",
         "CredentialsProvideraccounts",
         "DBLocks",
-        "DBRepo",
+        "DBPools",
         "Daemon",
         "DaemonEventsConsumer",
         "DaemonRegistry",
         "DaemonStatePublisher",
         "Daemonmirror",
-        "Database",
         "Endusers",
         "EngineApproval",
         "EngineEndUser",
@@ -586,7 +585,7 @@
         "ActivitySubscriber",
         "ChatUpdateHub",
         "ConnectionListeners",
-        "DBRepo",
+        "DBPools",
         "DaemonAuth",
         "DaemonChain",
         "DaemonConnector",
@@ -595,7 +594,6 @@
         "DaemonRoutes",
         "DaemonStatePublisher",
         "Daemonmirror",
-        "Database",
         "DisconnectSubscriber",
         "FlowHealth",
         "JetStream",
@@ -651,9 +649,8 @@
         "CredentialsOrgaccounts",
         "CredentialsProvideraccounts",
         "DBLocks",
-        "DBRepo",
+        "DBPools",
         "Daemonmirror",
-        "Database",
         "DebugServer",
         "FeatureGate",
         "GtmAssets",
@@ -94187,13 +94184,13 @@
       "implementation_candidates": []
     },
     {
-      "id": "DBRepo",
-      "name": "DBRepo",
+      "id": "DBPools",
+      "name": "DBPools",
       "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.DBRepo",
+      "type": "*github.com/reliant-labs/reliant/internal/app.DBPools",
       "source": {
         "path": "internal/app/providers.go",
-        "symbol": "NewDBRepo"
+        "symbol": "NewDBPools"
       },
       "methods": [],
       "implementation_candidates": []
@@ -94354,18 +94351,6 @@
           "methods": []
         }
       ]
-    },
-    {
-      "id": "Database",
-      "name": "Database",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/db.Repo",
-      "source": {
-        "path": "internal/app/providers.go",
-        "symbol": "NewDatabase"
-      },
-      "methods": [],
-      "implementation_candidates": []
     },
     {
       "id": "DebugServer",
@@ -95071,7 +95056,7 @@
       "id": "ORM",
       "name": "ORM",
       "kind": "provider",
-      "type": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "type": "*github.com/reliant-labs/forge/pkg/orm.Client",
       "source": {
         "path": "internal/app/providers.go",
         "symbol": "NewORM"
@@ -96981,7 +96966,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -97008,7 +96992,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -97048,7 +97031,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -97138,7 +97120,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -97152,10 +97133,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97254,7 +97235,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -97266,8 +97247,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
         "InternalControlPlane",
+        "ORM",
         "TokenAuthority",
         "UpdatePublisher",
         "WorkflowCatalogpin"
@@ -97327,7 +97308,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -97472,7 +97452,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -97497,7 +97477,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -97773,7 +97752,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
@@ -98110,7 +98089,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98147,7 +98125,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -98173,7 +98151,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98200,7 +98177,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98214,7 +98190,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98241,7 +98216,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98392,7 +98366,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -98437,7 +98411,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98918,7 +98891,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -98946,7 +98918,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -98984,7 +98956,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99011,7 +98982,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99060,7 +99030,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99114,10 +99083,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99382,7 +99351,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
@@ -99395,8 +99364,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
         "InternalControlPlane",
+        "ORM",
         "TokenAuthority",
         "UpdatePublisher",
         "WorkflowCatalogpin"
@@ -99410,7 +99379,6 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
         "ORM",
         "UpdatePublisher"
       ],
@@ -99448,7 +99416,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99558,7 +99525,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/llmusage.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99572,7 +99538,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99634,7 +99599,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -99659,10 +99624,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99735,7 +99700,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99749,10 +99713,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99800,7 +99764,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -99880,7 +99844,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/messagewrite.Tx",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -99945,7 +99908,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100005,7 +99968,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100101,7 +100063,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100294,10 +100255,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100332,7 +100293,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100367,7 +100327,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100378,7 +100338,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100401,7 +100360,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100481,7 +100439,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100503,7 +100461,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100746,7 +100703,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100864,7 +100821,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [],
@@ -100913,7 +100869,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -100927,7 +100882,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -101003,7 +100957,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101049,7 +101003,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -101146,7 +101099,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101195,7 +101148,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -101235,10 +101187,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101261,7 +101213,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -101289,7 +101240,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101440,7 +101391,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101508,10 +101459,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101586,10 +101537,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101720,7 +101671,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101756,7 +101707,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -101887,7 +101837,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101922,7 +101872,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -102002,7 +101951,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -102075,7 +102024,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [],
@@ -102100,7 +102048,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -102127,7 +102074,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -102223,7 +102169,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -102342,7 +102288,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -102356,10 +102301,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/handlers/system.Pinger",
       "methods": [],
       "candidates": [
-        "Database"
+        "DBPools"
       ],
       "providers": [
-        "Database"
+        "DBPools"
       ],
       "resolution": "composition_expression"
     },
@@ -102400,7 +102345,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -102680,7 +102624,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -102719,7 +102662,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -102902,7 +102845,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -103257,7 +103200,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher",
         "WorkflowCatalogpin"
       ],
@@ -103281,8 +103224,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
         "InternalControlPlane",
+        "ORM",
         "TokenAuthority",
         "UpdatePublisher",
         "WorkflowCatalogpin"
@@ -103339,7 +103282,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103418,10 +103360,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103457,10 +103399,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103509,10 +103451,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103535,7 +103477,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103575,7 +103516,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103647,7 +103587,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/triggerowner.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [],
@@ -103703,7 +103642,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103730,7 +103668,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103757,7 +103694,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103771,7 +103707,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103885,7 +103820,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -103925,10 +103859,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104015,7 +103949,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -104042,7 +103975,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -104122,7 +104054,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -104149,10 +104080,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104369,10 +104300,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104511,7 +104442,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -104547,10 +104478,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104560,7 +104491,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -104587,10 +104517,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104652,7 +104582,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -104709,7 +104638,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Transactor",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [],
@@ -104761,7 +104689,6 @@
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.TxRunner",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [],
@@ -104890,7 +104817,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -105008,10 +104935,10 @@
       "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
       "methods": [],
       "candidates": [
-        "Database"
+        "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -105059,7 +104986,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [
@@ -105086,7 +105012,6 @@
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
       "methods": [],
       "candidates": [
-        "Database",
         "ORM"
       ],
       "providers": [

@@ -155,7 +155,7 @@ func (f *Fixture) Context(userID string) context.Context {
 func (f *Fixture) ContextAs(userID string, c auth.Credential) context.Context {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	ctx = authz.WithMembership(ctx, f.Membership)
-	// The grants a process reads from its database (app.NewDBRepo).
+	// The grants a process reads from its database (app.NewDBPools).
 	ctx = authz.WithGrants(ctx, store.NewChatMemberExtStore(f.Repo))
 	return auth.WithCredential(ctx, c)
 }

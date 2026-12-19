@@ -2,19 +2,14 @@
 package db
 
 import (
-	"database/sql"
-
-	"github.com/google/uuid"
-
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
-// ==================== Chats ====================
-
-// ==================== Approval Methods ====================
+// The sentinels and row shapes callers name through package db: each is the
+// owning package's, re-exported under the name its callers already use.
 
 // ErrDaemonOwnedByAnotherUser is returned when a daemon write names an id whose
 // row (or attachment) already belongs to a different user. Ownership is
@@ -26,26 +21,11 @@ var ErrDaemonOwnedByAnotherUser = svcerr.PermissionDenied("daemon is owned by an
 // daemon-bound credentials (Daemon.RequiresBoundToken).
 var ErrDaemonRequiresBoundToken = svcerr.PermissionDenied("daemon id is reserved for daemon-bound credentials")
 
-// SessionPool is the pool a caller that needs a Postgres session to itself
-// takes its connection from: DatabaseConfig.DirectURL's pool when the main pool
-// is transaction-pooled, the main pool otherwise. The app's Sessions node is
-// its one reader: dblock's session-level locks take their connections there.
-func (r *Repo) SessionPool() *sql.DB { return r.sessionPool() }
-
-// ==================== Background Process Output ====================
-
-// ==================== Workflows ====================
+// ChatMove is a chat's move to another project (chatwrite.Service.MoveChatToProject).
+type ChatMove = store.ChatMove
 
 // HandledNodeFailure is a node of an ended run whose last attempt failed.
 type HandledNodeFailure = store.HandledNodeFailure
-
-// ==================== Triggers ====================
-//
-// Every method here delegates to internal/store over r.ORM(), which joins the
-// transaction ctx carries — so they pick up an ambient RunTx transaction
-// automatically. That is what lets the launcher write the trigger event row in
-// the SAME transaction as the chat it launches: either both commit or neither
-// does, and there is no window where a chat exists with nothing recording why.
 
 // OrgRead is the org a write's decision read from one row (store.OrgRead):
 // the write re-checks it under its owner's org lock.
@@ -54,14 +34,6 @@ type OrgRead = store.OrgRead
 // ErrOrgChanged refuses a write whose org decision a backfill changed before
 // it committed (store.ErrOrgChanged).
 var ErrOrgChanged = store.ErrOrgChanged
-
-// ==================== Threads ====================
-// First-class entity for thread hierarchy and fork relationships
-
-// ==================== Workflow Drafts ==
-// User-owned workflows available across all projects. Every write and every
-// scoped read lives in internal/workflowdrafts; the methods below are the few
-// that code outside this package's migration still calls through the Repo.
 
 // ErrWorkflowSlugTaken reports that the owner already has a workflow with the
 // slug (workflowdrafts.ErrSlugTaken).
@@ -74,10 +46,3 @@ var ErrWorkflowDraftVersionConflict = workflowdrafts.ErrVersionConflict
 // WorkflowDraftsBySlug is one user's drafts of a set of slugs
 // (workflowdrafts.DraftsBySlug).
 type WorkflowDraftsBySlug = workflowdrafts.DraftsBySlug
-
-// ==================== Helper Functions ====================
-
-// generateID generates a new UUID string
-func generateID() string {
-	return uuid.New().String()
-}

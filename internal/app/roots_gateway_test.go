@@ -33,7 +33,7 @@ func TestGatewayStopsTheHandOverFirst(t *testing.T) {
 		"chat_update_hub",
 		"user_update_hub",
 		"nats_conn",
-		"db_repo",
+		"db_pools",
 		"pprof",
 		"probe_listener",
 	}, plan.Stop())
@@ -56,7 +56,7 @@ func TestGatewayReadiness(t *testing.T) {
 			ready = append(ready, n.Name)
 		}
 	}
-	require.Equal(t, []string{"probe_listener", "db_repo", "nats_conn", "daemon_listener"}, ready)
+	require.Equal(t, []string{"probe_listener", "db_pools", "nats_conn", "daemon_listener"}, ready)
 }
 
 // ToolsDaemonService's connection listeners hear a daemon connect in the

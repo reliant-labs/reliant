@@ -54,7 +54,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		"temporal_client",
 		"nats_conn",
 		"api_debug_server",
-		"db_repo",
+		"db_pools",
 		"probe_listener",
 	}, plan.Stop())
 
@@ -96,7 +96,7 @@ func TestAPIReadiness(t *testing.T) {
 			ready = append(ready, n.Name)
 		}
 	}
-	require.Equal(t, []string{"probe_listener", "db_repo", "nats_conn", "temporal_client", "streaming_hub", "api_listener"}, ready)
+	require.Equal(t, []string{"probe_listener", "db_pools", "nats_conn", "temporal_client", "streaming_hub", "api_listener"}, ready)
 }
 
 // The process-wide state is installed before anything could read it: the
@@ -108,7 +108,7 @@ func TestAPIReadiness(t *testing.T) {
 // are built first for it).
 func TestAPIInstallsProcessStateFirst(t *testing.T) {
 	names := PlanAPI().Names()
-	require.Equal(t, []string{"probe_listener", "api_settings", "integration_settings", "process_settings", "db_repo", "database", "orm", "vault", "credentials_provideraccounts", "locks", "privacy", "process_runtime"}, names[:12])
+	require.Equal(t, []string{"probe_listener", "api_settings", "integration_settings", "process_settings", "db_pools", "orm", "vault", "credentials_provideraccounts", "locks", "privacy", "process_runtime"}, names[:11])
 }
 
 // The api root reaches only the api's variants: never the worker's router —

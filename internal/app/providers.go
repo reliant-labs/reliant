@@ -14,7 +14,7 @@
 // A provider whose value has Run, Drain, Close or Ready (func(context.Context)
 // error) is supervised: started after everything it depends on, drained and
 // closed after everything that depends on it, and its Ready joins /readyz. So
-// the wrapper types below exist for their lifecycle methods: *db.Repo's
+// the wrapper types below exist for their lifecycle methods: *orm.Client's
 // Close() and *nats.Conn's Close() take no context and report readiness
 // through methods of other names.
 
@@ -75,23 +75,31 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
-// DBRepo is the database's LIFECYCLE: it opens the Repository over the
-// serving pool (and the session pool, when DATABASE_DIRECT_URL names one),
-// gates /readyz on it, and closes it after every node that reads it. Nothing
-// but Database reads it: every consumer takes the Repository itself.
-type DBRepo struct{ Repo *db.Repo }
+// DBPools is the database's LIFECYCLE: it opens forge's client over the
+// serving pool, and the session pool (DatabaseConfig.DirectURL's, when one is
+// configured), gates /readyz on them, and closes them after every node that
+// reads them. Nothing but ORM and Sessions reads it, and system.Ready pings
+// through it.
+type DBPools struct {
+	// Client is forge's client over the serving pool.
+	Client *orm.Client
+	// Sessions is the pool work that needs a Postgres session to itself takes
+	// its connections from: the DirectURL pool, or Client's pool itself when
+	// none is configured (db.Open).
+	Sessions *sql.DB
+}
 
-// DBRepoDeps is the database config and the data directory.
-type DBRepoDeps struct {
+// DBPoolsDeps is the database config and the data directory.
+type DBPoolsDeps struct {
 	Database *config.DatabaseConfig
 	DataDir  string
 }
 
-// NewDBRepo opens the database, retrying the first connect for up to
+// NewDBPools opens the database, retrying the first connect for up to
 // DB_CONNECT_TIMEOUT, and waits for the schema the migrating process (the
 // api-server, or `reliant db migrate up`) applies: a server role never races
 // it (db.MigrationPolicy).
-func NewDBRepo(d DBRepoDeps) (*DBRepo, error) {
+func NewDBPools(d DBPoolsDeps) (*DBPools, error) {
 	driver, url, directURL := DatabaseURLs(d.Database)
 	if url == "" {
 		return nil, errors.New("config: DATABASE_URL is required")
@@ -100,7 +108,7 @@ func NewDBRepo(d DBRepoDeps) (*DBRepo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid DATABASE_DRIVER %q: %w", driver, err)
 	}
-	repo, err := db.NewRepoFromConfig(db.DatabaseConfig{
+	client, sessions, err := db.Open(db.DatabaseConfig{
 		Driver:    dbDriver,
 		DataDir:   d.DataDir,
 		URL:       url,
@@ -115,47 +123,47 @@ func NewDBRepo(d DBRepoDeps) (*DBRepo, error) {
 	// Every decision this process makes reads a caller's grants on a chat
 	// (chat_members) from this database, uncached, whichever edge it came
 	// through: its requests, its activities and its background alike.
-	authz.SetProcessGrants(store.NewChatMemberExtStore(repo.ORM()))
-	return &DBRepo{Repo: repo}, nil
+	authz.SetProcessGrants(store.NewChatMemberExtStore(client))
+	return &DBPools{Client: client, Sessions: sessions}, nil
 }
+
+// Ping pings the serving pool: the readiness check system.Ready runs.
+func (p *DBPools) Ping(ctx context.Context) error { return p.Client.DB().PingContext(ctx) }
 
 // Ready pings the database: /readyz fails while it is unreachable.
-func (r *DBRepo) Ready(ctx context.Context) error { return r.Repo.Ping(ctx) }
+func (p *DBPools) Ready(ctx context.Context) error { return p.Ping(ctx) }
 
-// Close closes the pools, after every node that reads them has stopped.
-func (r *DBRepo) Close(context.Context) error {
+// Close closes the pools, after every node that reads them has stopped: the
+// session pool first when it is a pool of its own (DirectURL), then the
+// client's. Without DirectURL Sessions IS the client's pool, so it is closed
+// once, with the client.
+func (p *DBPools) Close(context.Context) error {
 	logging.Info("Closing database")
-	return r.Repo.Close()
+	var err error
+	if p.Sessions != nil && p.Sessions != p.Client.DB() {
+		err = p.Sessions.Close()
+	}
+	return errors.Join(err, p.Client.Close())
 }
 
-// DatabaseDeps is the lifecycle node that owns the pools.
-type DatabaseDeps struct{ Pool *DBRepo }
+// ORMDeps is the lifecycle node that owns the pools.
+type ORMDeps struct{ Pools *DBPools }
 
-// NewDatabase is the database's repository: what a field needs that forge's
-// orm.Context does not carry. That is the pool itself (catalogreads.DB, for
-// the catalog cache and the publishing reads), a ping (system.Pinger), or a
-// *db.Repo that a package still takes. Every other persistence field is
-// orm.Context, filled with g.ORM(). Reaching it reaches DBRepo, so whatever
-// reads the database still stops before the pools close.
-func NewDatabase(d DatabaseDeps) (*db.Repo, error) { return d.Pool.Repo, nil }
-
-// ORMDeps is the database whose handle the generated CRUD ops run on.
-type ORMDeps struct{ Repo *db.Repo }
-
-// NewORM is the database's forge ORM handle, the only node producing
-// orm.Context. forge fills every orm.Context field it resolves by type with
-// g.ORM(), and compose.go fills every hand-written one the same way
-// (TestPersistenceRolesAreTheORM): a handler's generated CRUD ops, the stores,
-// and the services' transactions all run on it. It is the client inside the
-// repository, so every path shares one pool and one transaction context, and
-// reaching it reaches DBRepo.
-func NewORM(d ORMDeps) (orm.Context, error) { return d.Repo.ORM(), nil }
+// NewORM is the database's forge ORM handle, the only node producing it.
+// forge fills every orm.Context field it resolves by type with g.ORM(), and
+// compose.go fills every hand-written one the same way: a handler's generated
+// CRUD ops, the stores, the services' transactions, and the reads that need
+// the client itself (catalogreads.DB: the publishing reads key their column
+// cache by the pool) all run on it, so every path shares one pool and one
+// transaction context. Reaching it reaches DBPools, so whatever reads the
+// database still stops before the pools close.
+func NewORM(d ORMDeps) (*orm.Client, error) { return d.Pools.Client, nil }
 
 // Sessions is the database's session pool: where work that needs a Postgres
 // session to itself (dblock's session-level advisory locks) takes its
 // connection. It is DatabaseConfig.DirectURL's pool when the main pool is
 // transaction-pooled, the main pool otherwise, so it is borrowed, never
-// closed here: DBRepo owns both pools and closes them after every node that
+// closed here: DBPools owns both pools and closes them after every node that
 // reads them has stopped.
 type Sessions struct{ pool *sql.DB }
 
@@ -163,12 +171,12 @@ type Sessions struct{ pool *sql.DB }
 func (s *Sessions) Conn(ctx context.Context) (*sql.Conn, error) { return s.pool.Conn(ctx) }
 
 // SessionsDeps is the lifecycle node that owns the pools.
-type SessionsDeps struct{ Pool *DBRepo }
+type SessionsDeps struct{ Pools *DBPools }
 
-// NewSessions is the database's session pool. Reaching it reaches DBRepo, so
+// NewSessions is the database's session pool. Reaching it reaches DBPools, so
 // a lock holder still stops before the pools close.
 func NewSessions(d SessionsDeps) (*Sessions, error) {
-	return &Sessions{pool: d.Pool.Repo.SessionPool()}, nil
+	return &Sessions{pool: d.Pools.Sessions}, nil
 }
 
 // DBLocksDeps is the session pool the locks take their connections from.
