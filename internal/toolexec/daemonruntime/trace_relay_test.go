@@ -10,10 +10,13 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
+	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -75,7 +78,8 @@ func relayedSpans(t *testing.T, s *gatewaySession, relay *traceRelay) ([]*tracep
 			require.NoError(t, proto.Unmarshal(ts.GetOtlpTraces(), &req))
 			for _, rs := range req.GetResourceSpans() {
 				for _, kv := range rs.GetResource().GetAttributes() {
-					require.True(t, traceResourceKeys[kv.GetKey()], "resource attribute %q left the machine", kv.GetKey())
+					require.True(t, traceResourceKeys[kv.GetKey()] || kv.GetKey() == telemetry.AttrReleaseVersion,
+						"resource attribute %q left the machine", kv.GetKey())
 				}
 				for _, ss := range rs.GetScopeSpans() {
 					spans = append(spans, ss.GetSpans()...)
@@ -255,6 +259,47 @@ func TestRelaySpansNeverWaitsForTheStream(t *testing.T) {
 
 	<-s.sendCh
 	require.NoError(t, d.relaySpans(msg))
+}
+
+// A relayed batch's resource names the daemon's release from its binary's
+// stamp, whatever OTEL_RESOURCE_ATTRIBUTES on the machine said for the same
+// key; an unstamped daemon names none.
+func TestScrubResourceStampsTheBinarysRelease(t *testing.T) {
+	str := func(k, v string) *commonpb.KeyValue {
+		return &commonpb.KeyValue{Key: k, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_StringValue{StringValue: v}}}
+	}
+	payload, err := proto.Marshal(&coltracepb.ExportTraceServiceRequest{ResourceSpans: []*tracepb.ResourceSpans{{
+		Resource: &resourcepb.Resource{Attributes: []*commonpb.KeyValue{
+			str("service.name", "reliant-daemon"),
+			str("service.version", "v1.42.3"),
+			str(telemetry.AttrReleaseVersion, "claimed-by-env"),
+			str("host.name", "their-laptop"),
+		}},
+	}}})
+	require.NoError(t, err)
+
+	resourceOf := func(release []*commonpb.KeyValue) map[string]string {
+		t.Helper()
+		out, err := scrubResource(payload, release)
+		require.NoError(t, err)
+		var req coltracepb.ExportTraceServiceRequest
+		require.NoError(t, proto.Unmarshal(out, &req))
+		got := map[string]string{}
+		for _, kv := range req.GetResourceSpans()[0].GetResource().GetAttributes() {
+			_, dup := got[kv.GetKey()]
+			require.False(t, dup, "%s appears once", kv.GetKey())
+			got[kv.GetKey()] = kv.GetValue().GetStringValue()
+		}
+		return got
+	}
+
+	release := []*commonpb.KeyValue{str(telemetry.AttrReleaseVersion, "v1.42.3")}
+	require.Equal(t, map[string]string{
+		"service.name": "reliant-daemon", "service.version": "v1.42.3", telemetry.AttrReleaseVersion: "v1.42.3",
+	}, resourceOf(release))
+	require.Equal(t, map[string]string{
+		"service.name": "reliant-daemon", "service.version": "v1.42.3",
+	}, resourceOf(nil), "an unstamped daemon claims no release, and the environment's claim is dropped")
 }
 
 func TestBoundedCode(t *testing.T) {

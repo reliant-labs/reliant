@@ -35,7 +35,7 @@ func (s *Service) storeCleanupMetadata(ctx context.Context, worktreeID string, d
 // start a run after the cancel. A lock that cannot be had is logged and the
 // archive proceeds unserialized, as runs.Service.LockRunControl does.
 func (s *Service) archiveWorktreeChat(ctx context.Context, chat *db.Chat) {
-	if release, err := s.deps.Repo.LockChatRunControl(ctx, chat.ID); err != nil {
+	if release, err := s.deps.Locks.LockChatRunControl(ctx, chat.ID); err != nil {
 		logging.WarnContext(ctx, "Could not take the run-control lock; archiving the chat unserialized", "error", err, "chatID", chat.ID)
 	} else {
 		defer release()

@@ -24,6 +24,7 @@ import (
 // execute again. See the package doc for what that ownership covers.
 type Service struct {
 	repo      Repository
+	locks     RunControlLocks
 	chats     Chats
 	resolver  QuestionResolver
 	workflows WorkflowLoader
@@ -49,7 +50,7 @@ type Service struct {
 // Deps, not a forge contract package: it is built by hand in the worker and the
 // chat handler.
 func New(deps Deps) *Service {
-	return &Service{repo: deps.Repo, chats: deps.Chats, resolver: deps.Resolver, workflows: deps.Workflows, questions: deps.Questions, temporal: deps.Temporal, pause: deps.Pause, waits: deps.Waits}
+	return &Service{repo: deps.Repo, locks: deps.Locks, chats: deps.Chats, resolver: deps.Resolver, workflows: deps.Workflows, questions: deps.Questions, temporal: deps.Temporal, pause: deps.Pause, waits: deps.Waits}
 }
 
 // LockRunControl serializes the chat's run-control operations — pause, resume,
@@ -72,7 +73,7 @@ func New(deps Deps) *Service {
 // loudly, since it is exactly the condition that strands messages.
 func (s *Service) LockRunControl(ctx context.Context, chatID string) (release func()) {
 	start := time.Now()
-	release, err := s.repo.LockChatRunControl(ctx, chatID)
+	release, err := s.locks.LockChatRunControl(ctx, chatID)
 	if err != nil {
 		logging.WarnContext(ctx, "[runs] Could not take the run-control lock; proceeding unserialized — a concurrent pause and send may be applied out of order",
 			"chatID", chatID, "waited", time.Since(start), "error", err)

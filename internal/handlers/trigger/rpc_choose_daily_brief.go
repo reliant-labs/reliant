@@ -42,7 +42,7 @@ func (s *Service) ChooseDailyBrief(
 				return nil, err
 			}
 			if existing.Enabled {
-				if _, err := s.SetTriggerEnabled(ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: existing.ID})); err != nil {
+				if _, err := s.setTriggerEnabled(ctx, existing, false); err != nil {
 					return nil, err
 				}
 			}

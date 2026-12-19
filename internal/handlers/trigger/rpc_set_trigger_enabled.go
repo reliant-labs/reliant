@@ -21,14 +21,21 @@ func (s *Service) SetTriggerEnabled(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SetTriggerEnabledRequest],
 ) (*connect.Response[reliantv1.SetTriggerEnabledResponse], error) {
-	trigger, err := s.ownedTrigger(ctx, req.Msg.Id)
+	trigger, release, err := s.ownedTriggerForBriefDecision(ctx, req.Msg.Id)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
+	return s.setTriggerEnabled(ctx, trigger, req.Msg.Enabled)
+}
+
+// setTriggerEnabled requires the owner's brief decision lock when configured.
+// ChooseDailyBrief already holds it, so must not re-enter the public RPC.
+func (s *Service) setTriggerEnabled(ctx context.Context, trigger *core.Trigger, enabled bool) (*connect.Response[reliantv1.SetTriggerEnabledResponse], error) {
 	if trigger.Kind == core.TriggerKindSchedule && s.deps.Syncer == nil {
 		return nil, svcerr.Unavailable("the schedule backend is unavailable")
 	}
-	if req.Msg.Enabled {
+	if enabled {
 		if err := s.requireProjectWritable(ctx, trigger); err != nil {
 			return nil, err
 		}
@@ -45,10 +52,10 @@ func (s *Service) SetTriggerEnabled(
 		}
 	}
 
-	if err := s.deps.TriggerWrites.EnableTrigger(ctx, trigger.ID, req.Msg.Enabled); err != nil {
+	if err := s.deps.TriggerWrites.EnableTrigger(ctx, trigger.ID, enabled); err != nil {
 		return nil, triggerDBError("set trigger enabled", err)
 	}
-	trigger.Enabled = req.Msg.Enabled
+	trigger.Enabled = enabled
 	// A person pausing or resuming it is the reason now (the write cleared
 	// paused_reason too).
 	trigger.PausedReason = ""

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/stretchr/testify/require"
 )
@@ -70,7 +71,7 @@ func TestLaunchWaitsForTheOrgLocksExclusiveHolder(t *testing.T) {
 	holderDone := make(chan error, 1)
 	go func() {
 		holderDone <- repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-			if err := repo.LockUserOrgs(ctx, launchTestUserID); err != nil {
+			if err := store.LockUserOrgs(ctx, repo.ORM(), launchTestUserID); err != nil {
 				return err
 			}
 			close(held)

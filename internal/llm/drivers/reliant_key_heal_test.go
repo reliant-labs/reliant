@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,7 +34,7 @@ func newHealFixture(t *testing.T, minter *fakeMinter) (*db.Repo, *ReliantKeyHeal
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	return repo, NewReliantKeyHealer(db.TestAccounts(t, repo), repo, minter)
+	return repo, NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter)
 }
 
 func storedReliantKey(t *testing.T, repo *db.Repo, user string) string {

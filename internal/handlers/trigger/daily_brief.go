@@ -203,6 +203,30 @@ func (s *Service) recordBriefChoice(ctx context.Context, userID, choice string) 
 	})
 }
 
+// ownedTriggerForBriefDecision holds the owner's decision lock through a
+// mutation and its choice write. Re-read after waiting so updates never use a
+// definition from before another decision. Lock even non-briefs: an update may
+// change a schedule into a brief.
+func (s *Service) ownedTriggerForBriefDecision(ctx context.Context, id string) (*core.Trigger, func(), error) {
+	trigger, err := s.ownedTrigger(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if s.deps.BriefChoices == nil {
+		return trigger, func() {}, nil
+	}
+	release, err := s.deps.BriefChoices.LockBriefDecision(ctx, trigger.UserID)
+	if err != nil {
+		return nil, nil, svcerr.Wrap(err)
+	}
+	trigger, err = s.ownedTrigger(ctx, id)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return trigger, release, nil
+}
+
 // noteBriefTurnedOff records that t's owner turned their brief off when t is
 // their brief: pausing or deleting it is a no the server never undoes. It
 // never fails the call that turned it off.

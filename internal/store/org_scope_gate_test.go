@@ -23,7 +23,7 @@ func holdOrgLock(t *testing.T, env *storetest.Env, user string) (release func())
 	done := make(chan error, 1)
 	go func() {
 		done <- env.Repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-			if err := env.Repo.LockUserOrgs(ctx, user); err != nil {
+			if err := store.LockUserOrgs(ctx, env.Repo.ORM(), user); err != nil {
 				return err
 			}
 			close(locked)

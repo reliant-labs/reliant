@@ -41,8 +41,12 @@ func TestExchangeToken_AllUserOrgCapabilities(t *testing.T) {
 		// acts as no one, clipped like the rest. status:publish never rides
 		// a daemon and is never exchangeable.
 		fat.ScopeStatusWrite,
-		// Platform events and app admin actions are clipped to the person's
-		// grants; invoking an action still needs its roles and policy checks.
+		// forge: reading the org's platform event feed (events:read), which
+		// acts as no person; and an env's admin actions (forge #3798),
+		// admin:read and admin:invoke, both allowed on a daemon and through
+		// an exchange: the control plane still requires the action's role,
+		// confirm and approval policy. Clipped to the person's grants like
+		// the rest.
 		fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke)
 	if got := fat.SetOf(exchangeableScopes...); !reflect.DeepEqual(got, want) {
 		t.Fatalf("exchangeable = %s, want %s", got, want)

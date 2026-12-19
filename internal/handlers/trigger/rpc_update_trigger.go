@@ -17,10 +17,11 @@ func (s *Service) UpdateTrigger(
 	ctx context.Context,
 	req *connect.Request[reliantv1.UpdateTriggerRequest],
 ) (*connect.Response[reliantv1.UpdateTriggerResponse], error) {
-	existing, err := s.ownedTrigger(ctx, req.Msg.Id)
+	existing, release, err := s.ownedTriggerForBriefDecision(ctx, req.Msg.Id)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	def := req.Msg.Trigger
 	if def == nil {

@@ -6,12 +6,14 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // WithReadRoles fills the read roles a test left unset (Rows' GetWorktree,
-// Projects, ProjectRows, Repos, Daemons) from the test's Repo: the real stores
+// Projects, ProjectRows, Repos, Daemons, and Locks when unset or an
+// unprogrammed mock) from the test's Repo: the real stores
 // over a *db.Repo's ORM, or the same reads a mock repository is programmed
 // with, so a fixture keeps programming one mock and the handler reads it
 // through the roles it declares. Each mock read is resolved at call time, so
@@ -37,6 +39,9 @@ func WithReadRoles(d Deps) Deps {
 		}
 		if d.Projects == nil {
 			d.Projects = projectaccesstest.For(r)
+		}
+		if m, ok := d.Locks.(*MockRunControlLocks); d.Locks == nil || ok && m.LockChatRunControlFunc == nil {
+			d.Locks = locks.NewFromORM(o)
 		}
 		return d
 	}
