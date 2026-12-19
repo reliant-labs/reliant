@@ -69,11 +69,16 @@ type AccountFunc func(ctx context.Context) (*controlplane.Account, error)
 
 // Deps is what an Ensurer needs.
 type Deps struct {
+	// Brief turns the brief on; nil builds no Ensurer (New returns nil, which
+	// does nothing).
+	// forge:optional-dep
 	Brief Brief
 	// Accounts reads accounts for Interceptor; nil leaves the interceptor a
 	// pass-through (Seen still works with an account it is handed).
+	// forge:optional-dep
 	Accounts Accounts
-	Logger   *slog.Logger
+	// forge:optional-dep
+	Logger *slog.Logger
 }
 
 // Ensurer looks at each signed-in person once, in the background.
