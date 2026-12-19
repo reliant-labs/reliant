@@ -49,12 +49,9 @@ func newWorktreeService(t testing.TB, repo Repository, router Router, settler ..
 	if len(settler) > 0 {
 		deps.Settler = settler[0]
 	}
-	if r, ok := repo.(interface {
-		ORM() *orm.Client
-		chatupdates.Tx
-	}); ok {
-		deps.Rows = store.NewWorktreeExtStore(r.ORM())
-		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r, nil)
+	if r, ok := repo.(orm.Context); ok {
+		deps.Rows = store.NewWorktreeExtStore(r)
+		deps.Refetch = chatupdates.NewFromORM(r, r, nil)
 	} else {
 		deps.Rows = &MockRows{}
 		deps.Refetch = &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}

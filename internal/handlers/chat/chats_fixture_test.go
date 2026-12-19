@@ -253,13 +253,17 @@ func (*MockChatReads) GetChat(context.Context, string) (*db.Chat, error) {
 	return nil, fmt.Errorf("chat fixture: GetChat not programmed")
 }
 
-// ormOf finds the database handle of a fixture repository: its own ORM(), or
-// that of a *db.Repo it embeds (a wrapper that fails or counts one call).
-func ormOf(repo any) *orm.Client {
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok && r.ORM() != nil {
-		return r.ORM()
-	}
+// ormOf finds the database handle of a fixture repository: the repository
+// itself when it is one (orm.Context), or the one it embeds (a wrapper that
+// fails or counts one call).
+func ormOf(repo any) orm.Context {
 	v := reflect.ValueOf(repo)
+	if !v.IsValid() || (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) && v.IsNil() {
+		return nil
+	}
+	if o, ok := repo.(orm.Context); ok {
+		return o
+	}
 	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		if v.IsNil() {
 			return nil

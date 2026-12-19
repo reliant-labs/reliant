@@ -20,8 +20,7 @@ import (
 // a test that reprograms the repository after building the service still
 // reaches the handler.
 func WithReadRoles(d Deps) Deps {
-	if r, ok := d.Repo.(interface{ ORM() *orm.Client }); ok {
-		o := r.ORM()
+	if o, ok := d.Repo.(orm.Context); ok {
 		if d.Rows == nil {
 			d.Rows = store.NewWorktreeExtStore(o)
 		}
@@ -38,7 +37,7 @@ func WithReadRoles(d Deps) Deps {
 			d.Daemons = store.NewDaemonExtStore(o)
 		}
 		if d.Projects == nil {
-			d.Projects = projectaccesstest.For(r)
+			d.Projects = projectaccesstest.For(o)
 		}
 		if m, ok := d.Locks.(*MockRunControlLocks); d.Locks == nil || ok && m.LockChatRunControlFunc == nil {
 			d.Locks = locks.NewFromORM(o)
