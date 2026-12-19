@@ -1,0 +1,19 @@
+version: "v1.68.0"
+date: "2026-12-19"
+title: "3 new features and 2 other changes"
+summary: "Every pull request merged since v1.67.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "memory: workflow state — reliant/memory.recall@1 / remember@1, keyed state, built-in namespaces"
+        description: "[#4827](https://github.com/reliant-labs/reliant/pull/4827)"
+      - title: "triggers: reliant_cloud delivers platform events (releases, verdicts, gates, issues, alerts) to workflows"
+        description: "[#4713](https://github.com/reliant-labs/reliant/pull/4713)"
+      - title: "autopilot: built-in workflows investigate new and regressed issues and failed releases"
+        description: "[#4722](https://github.com/reliant-labs/reliant/pull/4722)"
+  - title: "Changed"
+    items:
+      - title: "rowreads: take forge's orm handle instead of *db.Repo"
+        description: "[#4838](https://github.com/reliant-labs/reliant/pull/4838)"
+      - title: "feat(autopilot): built-in workflows investigate new and regressed issues and failed releases (#4722)"
+        description: "[#4840](https://github.com/reliant-labs/reliant/pull/4840)"
