@@ -764,6 +764,7 @@ export const forgeConsoleReleasesSearchSchema = z.object({
 
 /** Activity: the console scope and every audit filter, validated by the URL model. */
 const activitySearchShape = {
+  q: z.unknown().optional(),
   actor: z.unknown().optional(),
   actorKind: z.unknown().optional(),
   verb: z.unknown().optional(),

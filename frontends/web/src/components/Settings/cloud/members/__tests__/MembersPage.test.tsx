@@ -6,7 +6,8 @@
  * every call naming the org being looked at; a plain member sees the roster
  * and nothing that would only be refused; leaving switches the app to the
  * default org the server returns; a refusal shows its human words; admins get
- * the membership history.
+ * the membership history, searched and windowed by the server (and no search
+ * from a control plane that would ignore it).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -180,6 +181,34 @@ describe("MembersPage (admin)", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
     expect(await screen.findByText("Ada invited carol@example.com as an admin")).toBeInTheDocument();
     expect(screen.getByText("Ada made bob@example.com a member")).toBeInTheDocument();
+  });
+
+  it("searches membership history and windows it to a preset, sent to the server", async () => {
+    const { calls } = setup("owner", { "ActivityService.ListActivityFacets": { response: {} } });
+    await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
+    await userEvent.type(await screen.findByTestId("members-activity-q"), "carol");
+    await waitFor(() => expect(calls.activity).toHaveBeenLastCalledWith(expect.objectContaining({ orgId: ORG, query: "carol" })));
+    await userEvent.click(screen.getByTestId("members-activity-time"));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: "Last 7 days" }));
+    await waitFor(() => expect(calls.activity).toHaveBeenLastCalledWith(expect.objectContaining({ query: "carol", timeRange: expect.objectContaining({ relative: expect.objectContaining({ last: expect.objectContaining({ seconds: BigInt(7 * 86_400) }) }) }) })));
+  });
+
+  it("says a search past 200 characters is too long, and reads nothing for it", async () => {
+    const { calls } = setup("owner", { "ActivityService.ListActivityFacets": { response: {} } });
+    await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
+    const box = await screen.findByTestId("members-activity-q");
+    await userEvent.click(box);
+    await userEvent.paste("x".repeat(201));
+    expect(await screen.findByTestId("members-activity-query-error")).toHaveTextContent("at most 200 characters; this one is 201");
+    expect(calls.activity.mock.calls.some(([req]) => (req as { query?: string }).query?.length === 201)).toBe(false);
+  });
+
+  it("offers no search on a control plane from before it (which would ignore it)", async () => {
+    const { calls } = setup("owner", { "ActivityService.ListActivityFacets": { error: new ConnectError("no", Code.Unimplemented) } });
+    await userEvent.click(await screen.findByRole("tab", { name: "Activity" }));
+    expect(await screen.findByText("Ada invited carol@example.com as an admin")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("members-activity-q")).toBeNull());
+    expect(calls.activity.mock.calls.every(([req]) => !(req as { query?: string }).query)).toBe(true);
   });
 
   it("keeps the per-permission editor as its own tab", async () => {

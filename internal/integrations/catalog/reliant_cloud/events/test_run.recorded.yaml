@@ -3,11 +3,16 @@
 # (controlplane.v1.PlatformEvent.test_run_recorded, payload TestRunRecordedEvent). DO NOT EDIT: change the proto in control-plane, re-vendor it, and run `task generate:forge`.
 id: test_run.recorded
 display_name: "Test run: recorded"
-summary: A test run was recorded (TestsService.RecordTestRun).
+summary: >-
+  A test run was recorded (TestsService.RecordTestRun) and its results were
+  read.
 description: >-
-  A test run was recorded (TestsService.RecordTestRun). trigger.payload.data
-  is the event: its envelope (project, environment, release, actor, subject)
-  and the TestRunRecordedEvent fields beside it.
+  A test run was recorded (TestsService.RecordTestRun) and its results were
+  read. Recorded when the run's ingest completes, in the transaction that
+  stores its totals and coverage, so the counts are final; a run whose ingest
+  failed records none. The envelope's environment is the run's, when it named
+  one. trigger.payload.data is the event: its envelope (project, environment,
+  release, actor, subject) and the TestRunRecordedEvent fields beside it.
 keywords: [reliant cloud, platform event, test run, recorded]
 events: [test_run.recorded]
 attributes:
@@ -94,7 +99,8 @@ data:
           type: string
           description: >-
             "release", "promotion", "gate", "alert", "issue", "test_run",
-            "test", "preview", "scan".
+            "test", "preview", "scan", "admin_action_run", "sbom",
+            "site_audit".
         id: { type: string }
         label: { type: string, description: "A short human label: the gate's name, the issue's title. UNTRUSTED.", x-untrusted: true }
         url: { type: string, description: The console page that shows it. }
@@ -120,8 +126,17 @@ data:
     failed: { type: integer }
     skipped: { type: integer }
     coverage: { type: number, description: "Line coverage, percent, when the run recorded it." }
-    coverage_delta: { type: number, description: "Coverage minus that of the base commit's run, in percentage points, when both are known." }
+    coverage_delta:
+      type: number
+      description: >-
+        Coverage minus that of the coverage base run, in percentage points,
+        when both are known. The base is the newest earlier run of the same
+        project and lane that recorded coverage: at the run's base commit when
+        it names one (a pull request's merge base), else on the same branch.
     console_url: { type: string }
+    coverage_base_run_id: { type: string, description: "The coverage base run's id and commit, \"\" when there is none." }
+    coverage_base_commit: { type: string }
+    retry_passed: { type: integer, description: Tests that failed and then passed on a retry within the run. }
   required:
     - id
     - cursor
@@ -140,3 +155,6 @@ data:
     - failed
     - skipped
     - console_url
+    - coverage_base_run_id
+    - coverage_base_commit
+    - retry_passed

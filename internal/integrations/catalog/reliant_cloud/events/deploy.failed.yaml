@@ -97,7 +97,8 @@ data:
           type: string
           description: >-
             "release", "promotion", "gate", "alert", "issue", "test_run",
-            "test", "preview", "scan".
+            "test", "preview", "scan", "admin_action_run", "sbom",
+            "site_audit".
         id: { type: string }
         label: { type: string, description: "A short human label: the gate's name, the issue's title. UNTRUSTED.", x-untrusted: true }
         url: { type: string, description: The console page that shows it. }

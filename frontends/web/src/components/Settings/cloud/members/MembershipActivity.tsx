@@ -1,13 +1,22 @@
 // Copyright (c) 2025 Reliant Labs
 
+import { useState } from "react";
+
+import { activityQueryError, ACTIVITY_PERIODS, PERIOD_LABEL, type ActivityPeriod } from "@/components/Forge/Activity/activityUrl-model";
+import { ActivitySearchBox, searchSupportMessage } from "@/components/Forge/Activity/ActivityFilterBar";
 import Button from "@/components/forge-ui/button";
+import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
+import { relativeWindow } from "@/services/controlPlane/observability/api";
 import type { ActivityEvent } from "@/services/controlPlane/observability/activityApi";
 import { memberErrorMessage, type OrgMember } from "@/services/controlPlane/members";
+import { rangeMs } from "@/services/controlPlane/observability/window";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 
 import { memberLabel } from "./MemberRoster";
-import { useMembershipActivity } from "./useMembers";
+import { useMembershipActivity, useMembershipSearchSupport } from "./useMembers";
+
+const TIME_OPTIONS = ACTIVITY_PERIODS.map((period) => ({ value: period, label: PERIOD_LABEL[period] }));
 
 /** A declared detail, whichever spelling of its path the server recorded it under. */
 function detailOf(e: ActivityEvent, key: string): string {
@@ -50,18 +59,54 @@ export function describeMembershipEvent(e: ActivityEvent, nameOf: (userId: strin
   }
 }
 
+/**
+ * The org's membership trail, searched in the database (ListMembershipActivity's
+ * query, as the audit log's) and windowed by a time preset. A control plane
+ * from before search ignores both, so on one the controls are not offered.
+ */
 export function MembershipActivity({ org, members }: { org: MyOrg; members: OrgMember[] }) {
-  const activity = useMembershipActivity(org.id);
+  const [query, setQuery] = useState("");
+  const [period, setPeriod] = useState<ActivityPeriod | undefined>();
+  const support = useMembershipSearchSupport(org.id);
+  const searchable = support === "full";
+  const applied = support !== "legacy" ? { query, period } : { query: "", period: undefined };
+  const queryError = activityQueryError(applied.query) ?? searchSupportMessage(support);
+  const activity = useMembershipActivity(org.id, {
+    query: applied.query,
+    window: applied.period ? relativeWindow(rangeMs(applied.period)) : undefined,
+    enabled: !queryError,
+  });
   const byId = new Map(members.map((m) => [m.userId, memberLabel(m)]));
   const nameOf = (id: string) => byId.get(id) ?? "a former member";
   const events = activity.data?.pages.flatMap((p) => p.events) ?? [];
+  const filtered = !!(applied.query || applied.period);
 
   return (
     <section className="rounded-lg border border-border bg-card" aria-labelledby="members-activity-heading" data-testid="members-activity">
       <h3 id="members-activity-heading" className="border-b border-border px-4 py-3 text-sm font-semibold text-foreground">
         Membership history
       </h3>
-      {activity.isPending ? (
+      {searchable && (
+        <div className="border-b border-border px-4 py-3">
+          <FilterBar
+            label="Search membership history"
+            active={[query, period].filter(Boolean).length}
+            onClear={() => {
+              setQuery("");
+              setPeriod(undefined);
+            }}
+            testId="members-activity-filters"
+          >
+            <ActivitySearchBox value={query} onCommit={setQuery} placeholder="Search membership history" testId="members-activity-q" />
+            <FilterMenu label="Time" value={period} options={TIME_OPTIONS} onChange={(value) => setPeriod(value as ActivityPeriod | undefined)} testId="members-activity-time" />
+          </FilterBar>
+        </div>
+      )}
+      {queryError ? (
+        <p className="px-4 py-3 text-sm text-destructive" role="alert" data-testid="members-activity-query-error">
+          {queryError}
+        </p>
+      ) : activity.isPending ? (
         <p className="px-4 py-3 text-sm text-muted-foreground" role="status">
           Loading history…
         </p>
@@ -70,7 +115,9 @@ export function MembershipActivity({ org, members }: { org: MyOrg; members: OrgM
           {memberErrorMessage(activity.error, "load", "Could not load the membership history.")}
         </p>
       ) : events.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">Nothing has changed in this organization's membership yet.</p>
+        <p className="px-4 py-3 text-sm text-muted-foreground" data-testid="members-activity-empty">
+          {filtered ? "No membership changes match this search." : "Nothing has changed in this organization's membership yet."}
+        </p>
       ) : (
         <ul className="divide-y divide-border">
           {events.map((e) => (
@@ -84,7 +131,7 @@ export function MembershipActivity({ org, members }: { org: MyOrg; members: OrgM
           ))}
         </ul>
       )}
-      {activity.hasNextPage && (
+      {!queryError && activity.hasNextPage && (
         <div className="border-t border-border px-4 py-3">
           <Button variant="outline" size="sm" loading={activity.isFetchingNextPage} onClick={() => void activity.fetchNextPage()}>
             Show older

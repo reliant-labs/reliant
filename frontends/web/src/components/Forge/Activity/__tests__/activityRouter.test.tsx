@@ -13,13 +13,15 @@ import { forgeConsoleActivitySearchSchema } from "@/routeSchemas";
 
 import { ActivityFeed } from "../ActivityFeed";
 import { useActivitySearch } from "../ActivityFilterBar";
+import { activityFilters, type ActivitySearch } from "../activityUrl-model";
 
-const FILTERS = { actor: "123", actorKind: "machine", verb: "promote", kind: "release", target: "v1", via: "ci", period: "7d" } as const;
+const FILTERS: ActivitySearch = { q: "refund", actor: "123", actorKind: "machine", verb: ["promote"], kind: ["release"], target: "v1", via: "ci", period: "7d" };
 const PATH = "/forge/p/shop/activity";
 const scope = { orgId: "org", projectId: "shop", envIds: ["prod"] };
 
 function ActivityPage() {
-  const { filters, onSearch, onFilter } = useActivitySearch();
+  const { search, onSearch, onFilter } = useActivitySearch();
+  const filters = activityFilters(search);
   return <>
     <button onClick={() => onSearch(FILTERS)}>Apply filters</button>
     <ActivityFeed scope={scope} filters={filters} onFilter={onFilter} subject="activity" empty="No activity" />
@@ -50,7 +52,7 @@ function renderActivity(url = `${PATH}?env=prod`) {
 afterEach(cleanup);
 
 const expectedFilters = {
-  actorId: "123", actorKind: ActivityActorKind.MACHINE, verb: "promote", targetKind: "release", targetId: "v1", via: "ci",
+  query: "refund", actorId: "123", actorKind: ActivityActorKind.MACHINE, verb: "promote", verbs: ["promote"], targetKind: "release", targetKinds: ["release"], targetId: "v1", via: "ci",
 };
 
 async function expectFilteredRequest(requests: ListActivityRequest[]) {
@@ -78,7 +80,7 @@ describe("Activity's real console route", () => {
   it("sends both custom time bounds from a shared link", async () => {
     const from = "2026-11-18T10:00:00Z";
     const to = "2026-11-19T10:00:00Z";
-    const page = renderActivity(`${PATH}?${new URLSearchParams({ env: "prod", ...FILTERS, period: "", from, to })}`);
+    const page = renderActivity(`${PATH}?${new URLSearchParams({ env: "prod", q: "refund", actor: "123", actorKind: "machine", verb: "promote", kind: "release", target: "v1", via: "ci", from, to })}`);
     await waitFor(() => expect(page.requests.at(-1)).toMatchObject(expectedFilters));
     expect(page.requests.at(-1)?.scope?.timeRange).toMatchObject({
       start: { seconds: BigInt(Date.parse(from) / 1000) },
@@ -90,6 +92,7 @@ describe("Activity's real console route", () => {
   it("validates filter values with the URL model instead of passing invalid values through", () => {
     expect(forgeConsoleActivitySearchSchema.parse({ env: "prod", actor: 123, actorKind: "robot", verb: "x".repeat(65), kind: [], target: true, via: "x".repeat(33), period: "year", from: "bad", to: "bad" })).toEqual({ env: "prod", actor: "123" });
     expect(forgeConsoleActivitySearchSchema.parse({ period: "7d", from: "2026-11-18", to: "2026-11-19" })).toEqual({ period: "7d" });
+    expect(forgeConsoleActivitySearchSchema.parse({ q: "  refund ", verb: ["promote", "rollback"], kind: "release" })).toEqual({ q: "refund", verb: ["promote", "rollback"], kind: ["release"] });
     expect(forgeConsoleActivitySearchSchema.parse({ from: "2026-11-19", to: "2026-11-18" })).toEqual({});
   });
 });

@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/platform_events/v1/platform_events.proto.
  */
 export const file_services_platform_events_v1_platform_events: GenFile = /*@__PURE__*/
-  fileDesc("CjFzZXJ2aWNlcy9wbGF0Zm9ybV9ldmVudHMvdjEvcGxhdGZvcm1fZXZlbnRzLnByb3RvEg9jb250cm9scGxhbmUudjEiwwIKGUxpc3RQbGF0Zm9ybUV2ZW50c1JlcXVlc3QSFwoGY3Vyc29yGAEgASgJQge6SARyAhhAEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUY9AMoABI+CgV0eXBlcxgDIAMoCUIvukgskgEpEEAiJXIjMiFeW2Etel1bYS16X10qXC4oW2Etel1bYS16X10qfFwqKSQSIwoIcHJvamVjdHMYBCADKAlCEbpIDpIBCxBAIgdyBRABGIACEicKDGVudmlyb25tZW50cxgFIAMoCUIRukgOkgELEEAiB3IFEAEYgAISJAoJd29ya2xvYWRzGAYgAygJQhG6SA6SAQsQQCIHcgUQARiAAhIaChJpbmNsdWRlX2luZWxpZ2libGUYByABKAgSEwoGb3JnX2lkGAggASgJSACIAQFCCQoHX29yZ19pZCKIAQoaTGlzdFBsYXRmb3JtRXZlbnRzUmVzcG9uc2USLgoGZXZlbnRzGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlBsYXRmb3JtRXZlbnQSEwoLbmV4dF9jdXJzb3IYAiABKAkSEAoIaGFzX21vcmUYAyABKAgSEwoLaGVhZF9jdXJzb3IYBCABKAkiTwoXR2V0UGxhdGZvcm1FdmVudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiSQoYR2V0UGxhdGZvcm1FdmVudFJlc3BvbnNlEi0KBWV2ZW50GAEgASgLMh4uY29udHJvbHBsYW5lLnYxLlBsYXRmb3JtRXZlbnQi8hAKDVBsYXRmb3JtRXZlbnQSCgoCaWQYASABKAkSDgoGY3Vyc29yGAIgASgJEgwKBHR5cGUYAyABKAkSLwoLb2NjdXJyZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3JlY29yZGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZvcmdfaWQYBiABKAkSDwoHcHJvamVjdBgHIAEoCRI+CgtlbnZpcm9ubWVudBgIIAEoCzIpLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50RW52aXJvbm1lbnQSEAoId29ya2xvYWQYCSABKAkSNgoHcmVsZWFzZRgKIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50UmVsZWFzZRIyCgVhY3RvchgLIAEoCzIjLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50QWN0b3ISNgoHc3ViamVjdBgMIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50U3ViamVjdBISCgpkZWR1cGVfa2V5GA0gASgJEhYKDmFnZW50X2VsaWdpYmxlGA4gASgIEkgKC3JlbGVhc2VfY3V0GGQgASgLMiAuY29udHJvbHBsYW5lLnYxLlJlbGVhc2VDdXRFdmVudEIPyqUZC3JlbGVhc2UuY3V0SAASWAoQcmVsZWFzZV9wcm9tb3RlZBhlIAEoCzImLmNvbnRyb2xwbGFuZS52MS5SZWxlYXNlUHJvbW90aW9uRXZlbnRCFMqlGRByZWxlYXNlLnByb21vdGVkSAASXgoTcmVsZWFzZV9yb2xsZWRfYmFjaxhmIAEoCzImLmNvbnRyb2xwbGFuZS52MS5SZWxlYXNlUHJvbW90aW9uRXZlbnRCF8qlGRNyZWxlYXNlLnJvbGxlZF9iYWNrSAASWgoRcHJvbW90aW9uX3JlZnVzZWQYZyABKAsyJi5jb250cm9scGxhbmUudjEuUHJvbW90aW9uUmVmdXNlZEV2ZW50QhXKpRkRcHJvbW90aW9uLnJlZnVzZWRIABJoChZyZWxlYXNlX2hlYWx0aF92ZXJkaWN0GGggASgLMiouY29udHJvbHBsYW5lLnYxLlJlbGVhc2VIZWFsdGhWZXJkaWN0RXZlbnRCGsqlGRZyZWxlYXNlLmhlYWx0aF92ZXJkaWN0SAASTgoNZ2F0ZV9yZWNvcmRlZBhpIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5HYXRlUmVjb3JkZWRFdmVudEIRyqUZDWdhdGUucmVjb3JkZWRIABJOCg1kZXBsb3lfZmFpbGVkGGogASgLMiIuY29udHJvbHBsYW5lLnYxLkRlcGxveUZhaWxlZEV2ZW50QhHKpRkNZGVwbG95LmZhaWxlZEgAEk0KD3ByZXZpZXdfY3JlYXRlZBhrIAEoCzIdLmNvbnRyb2xwbGFuZS52MS5QcmV2aWV3RXZlbnRCE8qlGQ9wcmV2aWV3LmNyZWF0ZWRIABJNCg9wcmV2aWV3X2RlbGV0ZWQYbCABKAsyHS5jb250cm9scGxhbmUudjEuUHJldmlld0V2ZW50QhPKpRkPcHJldmlldy5kZWxldGVkSAASTwoMYWxlcnRfZmlyaW5nGHggASgLMiUuY29udHJvbHBsYW5lLnYxLkFsZXJ0VHJhbnNpdGlvbkV2ZW50QhDKpRkMYWxlcnQuZmlyaW5nSAASUwoOYWxlcnRfcmVzb2x2ZWQYeSABKAsyJS5jb250cm9scGxhbmUudjEuQWxlcnRUcmFuc2l0aW9uRXZlbnRCEsqlGQ5hbGVydC5yZXNvbHZlZEgAEkoKCWlzc3VlX25ldxiCASABKAsyJS5jb250cm9scGxhbmUudjEuSXNzdWVUcmFuc2l0aW9uRXZlbnRCDcqlGQlpc3N1ZS5uZXdIABJWCg9pc3N1ZV9yZWdyZXNzZWQYgwEgASgLMiUuY29udHJvbHBsYW5lLnYxLklzc3VlVHJhbnNpdGlvbkV2ZW50QhPKpRkPaXNzdWUucmVncmVzc2VkSAASUgoNaXNzdWVfc3Bpa2luZxiEASABKAsyJS5jb250cm9scGxhbmUudjEuSXNzdWVUcmFuc2l0aW9uRXZlbnRCEcqlGQ1pc3N1ZS5zcGlraW5nSAASVAoOaXNzdWVfcmVzb2x2ZWQYhQEgASgLMiUuY29udHJvbHBsYW5lLnYxLklzc3VlVHJhbnNpdGlvbkV2ZW50QhLKpRkOaXNzdWUucmVzb2x2ZWRIABJUCg5pc3N1ZV9hc3NpZ25lZBiGASABKAsyJS5jb250cm9scGxhbmUudjEuSXNzdWVUcmFuc2l0aW9uRXZlbnRCEsqlGQ5pc3N1ZS5hc3NpZ25lZEgAEloKEXRlc3RfcnVuX3JlY29yZGVkGIwBIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5UZXN0UnVuUmVjb3JkZWRFdmVudEIVyqUZEXRlc3RfcnVuLnJlY29yZGVkSAASXAoTdGVzdF9mbGFrZV9kZXRlY3RlZBiNASABKAsyIy5jb250cm9scGxhbmUudjEuRmxha2VEZXRlY3RlZEV2ZW50QhfKpRkTdGVzdC5mbGFrZV9kZXRlY3RlZEgAEnsKHHZ1bG5lcmFiaWxpdHlfc2Nhbl9jb21wbGV0ZWQYlgEgASgLMjAuY29udHJvbHBsYW5lLnYxLlZ1bG5lcmFiaWxpdHlTY2FuQ29tcGxldGVkRXZlbnRCIMqlGRx2dWxuZXJhYmlsaXR5LnNjYW5fY29tcGxldGVkSABCCQoHcGF5bG9hZCJCChhQbGF0Zm9ybUV2ZW50RW52aXJvbm1lbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIMCgRraW5kGAMgASgJIkMKFFBsYXRmb3JtRXZlbnRSZWxlYXNlEgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSDgoGY29tbWl0GAMgASgJIkkKElBsYXRmb3JtRXZlbnRBY3RvchIMCgRraW5kGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSCwoDdmlhGAQgASgJIkwKFFBsYXRmb3JtRXZlbnRTdWJqZWN0EgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkSDQoFbGFiZWwYAyABKAkSCwoDdXJsGAQgASgJIqMBCg9SZWxlYXNlQ3V0RXZlbnQSDwoHZ2l0X3RhZxgBIAEoCRIPCgdnaXRfcmVmGAIgASgJEhEKCXdvcmtsb2FkcxgDIAMoCRISCgptaWdyYXRpb25zGAQgAygJEhUKDXNib21fcmVjb3JkZWQYBSABKAgSFQoNcHVsbF9yZXF1ZXN0cxgGIAMoBRIZChFhdXRob3JlZF9ieV9hZ2VudBgHIAEoCCLYAgoVUmVsZWFzZVByb21vdGlvbkV2ZW50EhQKDHByb21vdGlvbl9pZBgBIAEoCRIYChBmcm9tX2Vudmlyb25tZW50GAIgASgJEj8KEHByZXZpb3VzX3JlbGVhc2UYAyABKAsyJS5jb250cm9scGxhbmUudjEuUGxhdGZvcm1FdmVudFJlbGVhc2USGQoRY2hhbmdlZF93b3JrbG9hZHMYBCADKAkSEgoKbWlncmF0aW9ucxgFIAMoCRIxCgVnYXRlcxgGIAMoCzIiLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50R2F0ZRITCgthcHByb3ZlZF9ieRgHIAEoCRIPCgdydW5fdXJsGAggASgJEhQKDGNvbW1pdF9jb3VudBgJIAEoBRIVCg1wdWxsX3JlcXVlc3RzGAogAygFEhkKEWF1dGhvcmVkX2J5X2FnZW50GAsgASgIIkMKEVBsYXRmb3JtRXZlbnRHYXRlEgwKBG5hbWUYASABKAkSDgoGcmVzdWx0GAIgASgJEhAKCHJlcXVpcmVkGAMgASgIIpIBChVQcm9tb3Rpb25SZWZ1c2VkRXZlbnQSEwoLcmVhc29uX2NvZGUYASABKAkSDgoGcmVhc29uGAIgASgJEhUKDWZhaWxpbmdfZ2F0ZXMYAyADKAkSPQoOcm9sbGJhY2tfZmxvb3IYBCABKAsyJS5jb250cm9scGxhbmUudjEuUGxhdGZvcm1FdmVudFJlbGVhc2UiuQEKGVJlbGVhc2VIZWFsdGhWZXJkaWN0RXZlbnQSDwoHdmVyZGljdBgBIAEoCRIVCg1mYWlsaW5nX2NvdW50GAIgASgFEjcKCGZpbmRpbmdzGAMgAygLMiUuY29udHJvbHBsYW5lLnYxLlBsYXRmb3JtRXZlbnRGaW5kaW5nEhQKDHByb21vdGlvbl9pZBgEIAEoCRIQCghzZXJ2aWNlcxgFIAMoCRITCgtyZWFzb25fY29kZRgGIAEoCSJHChRQbGF0Zm9ybUV2ZW50RmluZGluZxINCgVjaGVjaxgBIAEoCRIPCgdzZXJ2aWNlGAIgASgJEg8KB3N1bW1hcnkYAyABKAkiaQoRR2F0ZVJlY29yZGVkRXZlbnQSDAoEZ2F0ZRgBIAEoCRIOCgZyZXN1bHQYAiABKAkSEAoIcmVxdWlyZWQYAyABKAgSDwoHc3VtbWFyeRgEIAEoCRITCgtkZXRhaWxzX3VybBgFIAEoCSJFChFEZXBsb3lGYWlsZWRFdmVudBISCgphdHRlbXB0X2lkGAEgASgJEg0KBXBoYXNlGAIgASgJEg0KBWVycm9yGAMgASgJIp0BCgxQcmV2aWV3RXZlbnQSGgoSc291cmNlX2Vudmlyb25tZW50GAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBmJyYW5jaBgDIAEoCRIUCgxwdWxsX3JlcXVlc3QYBCABKAUSCwoDdXJsGAUgASgJEg4KBnJlYXNvbhgGIAEoCSLUAwoUQWxlcnRUcmFuc2l0aW9uRXZlbnQSEAoIYWxlcnRfaWQYASABKAkSDAoEcnVsZRgCIAEoCRIQCghzZXZlcml0eRgDIAEoCRJBCgZsYWJlbHMYBCADKAsyMS5jb250cm9scGxhbmUudjEuQWxlcnRUcmFuc2l0aW9uRXZlbnQuTGFiZWxzRW50cnkSSwoLYW5ub3RhdGlvbnMYBSADKAsyNi5jb250cm9scGxhbmUudjEuQWxlcnRUcmFuc2l0aW9uRXZlbnQuQW5ub3RhdGlvbnNFbnRyeRIPCgdzdW1tYXJ5GAYgASgJEhAKCHNpbGVuY2VkGAcgASgIEi4KCnN0YXJ0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3Jlc29sdmVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtjb25zb2xlX3VybBgKIAEoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjIKEEFubm90YXRpb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASLKAwoUSXNzdWVUcmFuc2l0aW9uRXZlbnQSEAoIaXNzdWVfaWQYASABKAkSEwoLZmluZ2VycHJpbnQYAiABKAkSDQoFdGl0bGUYAyABKAkSDwoHY3VscHJpdBgEIAEoCRIQCghwbGF0Zm9ybRgFIAEoCRIPCgdzZXJ2aWNlGAYgASgJEhUKDWZpcnN0X3JlbGVhc2UYByABKAkSFAoMcmVncmVzc2VkX2luGAggASgJEhEKCWNvdW50XzI0aBgJIAEoAxIUCgxpbmNpZGVudF9rZXkYCiABKAkSEwoLY29uc29sZV91cmwYCyABKAkSEgoKc3Bpa2VfcmF0ZRgMIAEoARIWCg5zcGlrZV9iYXNlbGluZRgNIAEoARIUCgxzcGlrZV9mYWN0b3IYDiABKAESEwoLcmVzb2x2ZWRfYnkYDyABKAkSEgoKcmVzb2x2ZV9pbhgQIAEoCRIxCg1maXJzdF9zZWVuX2F0GBEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZzdGF0dXMYEiABKAkSGAoQYXNzaWduZWVfdXNlcl9pZBgTIAEoCRIVCg1hc3NpZ25lZV9uYW1lGBQgASgJIoQCChRUZXN0UnVuUmVjb3JkZWRFdmVudBIOCgZydW5faWQYASABKAkSDAoEbGFuZRgCIAEoCRIOCgZicmFuY2gYAyABKAkSDgoGY29tbWl0GAQgASgJEhQKDHB1bGxfcmVxdWVzdBgFIAEoBRIOCgZwYXNzZWQYBiABKAUSDgoGZmFpbGVkGAcgASgFEg8KB3NraXBwZWQYCCABKAUSFQoIY292ZXJhZ2UYCSABKAFIAIgBARIbCg5jb3ZlcmFnZV9kZWx0YRgKIAEoAUgBiAEBEhMKC2NvbnNvbGVfdXJsGAsgASgJQgsKCV9jb3ZlcmFnZUIRCg9fY292ZXJhZ2VfZGVsdGEibgoSRmxha2VEZXRlY3RlZEV2ZW50EhAKCHRlc3Rfa2V5GAEgASgJEhEKCXRlc3RfbmFtZRgCIAEoCRISCgpmbGFrZV9yYXRlGAMgASgBEhEKCXNpZ25hdHVyZRgEIAEoCRIMCgRydW5zGAUgASgFIqIBCh9WdWxuZXJhYmlsaXR5U2NhbkNvbXBsZXRlZEV2ZW50EkUKD25ld19ieV9zZXZlcml0eRgBIAEoCzIsLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50U2V2ZXJpdHlDb3VudHMSDwoHbmV3X2tldhgCIAEoBRITCgtuZXdfZml4YWJsZRgDIAEoBRISCgpvcGVuX3RvdGFsGAQgASgFImsKG1BsYXRmb3JtRXZlbnRTZXZlcml0eUNvdW50cxIQCghjcml0aWNhbBgBIAEoBRIMCgRoaWdoGAIgASgFEg4KBm1lZGl1bRgDIAEoBRILCgNsb3cYBCABKAUSDwoHdW5rbm93bhgFIAEoBTL1AgoVUGxhdGZvcm1FdmVudHNTZXJ2aWNlEnoKEkxpc3RQbGF0Zm9ybUV2ZW50cxIqLmNvbnRyb2xwbGFuZS52MS5MaXN0UGxhdGZvcm1FdmVudHNSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkxpc3RQbGF0Zm9ybUV2ZW50c1Jlc3BvbnNlIguQAgGiuxgECAEYARJ0ChBHZXRQbGF0Zm9ybUV2ZW50EiguY29udHJvbHBsYW5lLnYxLkdldFBsYXRmb3JtRXZlbnRSZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldFBsYXRmb3JtRXZlbnRSZXNwb25zZSILkAIBorsYBAgBGAEaaoK1GGYKFVBsYXRmb3JtRXZlbnRzU2VydmljZRIFMS4wLjAaRlRoZSBvcmcncyB0eXBlZCBwbGF0Zm9ybSBldmVudCBsb2csIHdoaWNoIGF1dG9tYXRpb25zIGZvbGxvdyBieSBjdXJzb3I6TwoTcGxhdGZvcm1fZXZlbnRfdHlwZRIdLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMY2ZQDIAEoCVIRcGxhdGZvcm1FdmVudFR5cGVC5AEKE2NvbS5jb250cm9scGxhbmUudjFCE1BsYXRmb3JtRXZlbnRzUHJvdG9QAVpbZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL3BsYXRmb3JtX2V2ZW50cy92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_descriptor, file_google_protobuf_timestamp]);
+  fileDesc("CjFzZXJ2aWNlcy9wbGF0Zm9ybV9ldmVudHMvdjEvcGxhdGZvcm1fZXZlbnRzLnByb3RvEg9jb250cm9scGxhbmUudjEiwwIKGUxpc3RQbGF0Zm9ybUV2ZW50c1JlcXVlc3QSFwoGY3Vyc29yGAEgASgJQge6SARyAhhAEh0KCXBhZ2Vfc2l6ZRgCIAEoBUIKukgHGgUY9AMoABI+CgV0eXBlcxgDIAMoCUIvukgskgEpEEAiJXIjMiFeW2Etel1bYS16X10qXC4oW2Etel1bYS16X10qfFwqKSQSIwoIcHJvamVjdHMYBCADKAlCEbpIDpIBCxBAIgdyBRABGIACEicKDGVudmlyb25tZW50cxgFIAMoCUIRukgOkgELEEAiB3IFEAEYgAISJAoJd29ya2xvYWRzGAYgAygJQhG6SA6SAQsQQCIHcgUQARiAAhIaChJpbmNsdWRlX2luZWxpZ2libGUYByABKAgSEwoGb3JnX2lkGAggASgJSACIAQFCCQoHX29yZ19pZCKIAQoaTGlzdFBsYXRmb3JtRXZlbnRzUmVzcG9uc2USLgoGZXZlbnRzGAEgAygLMh4uY29udHJvbHBsYW5lLnYxLlBsYXRmb3JtRXZlbnQSEwoLbmV4dF9jdXJzb3IYAiABKAkSEAoIaGFzX21vcmUYAyABKAgSEwoLaGVhZF9jdXJzb3IYBCABKAkiTwoXR2V0UGxhdGZvcm1FdmVudFJlcXVlc3QSFAoCaWQYASABKAlCCLpIBXIDsAEBEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiSQoYR2V0UGxhdGZvcm1FdmVudFJlc3BvbnNlEi0KBWV2ZW50GAEgASgLMh4uY29udHJvbHBsYW5lLnYxLlBsYXRmb3JtRXZlbnQirxYKDVBsYXRmb3JtRXZlbnQSCgoCaWQYASABKAkSDgoGY3Vyc29yGAIgASgJEgwKBHR5cGUYAyABKAkSLwoLb2NjdXJyZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3JlY29yZGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZvcmdfaWQYBiABKAkSDwoHcHJvamVjdBgHIAEoCRI+CgtlbnZpcm9ubWVudBgIIAEoCzIpLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50RW52aXJvbm1lbnQSEAoId29ya2xvYWQYCSABKAkSNgoHcmVsZWFzZRgKIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50UmVsZWFzZRIyCgVhY3RvchgLIAEoCzIjLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50QWN0b3ISNgoHc3ViamVjdBgMIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50U3ViamVjdBISCgpkZWR1cGVfa2V5GA0gASgJEhYKDmFnZW50X2VsaWdpYmxlGA4gASgIEkgKC3JlbGVhc2VfY3V0GGQgASgLMiAuY29udHJvbHBsYW5lLnYxLlJlbGVhc2VDdXRFdmVudEIPyqUZC3JlbGVhc2UuY3V0SAASWAoQcmVsZWFzZV9wcm9tb3RlZBhlIAEoCzImLmNvbnRyb2xwbGFuZS52MS5SZWxlYXNlUHJvbW90aW9uRXZlbnRCFMqlGRByZWxlYXNlLnByb21vdGVkSAASXgoTcmVsZWFzZV9yb2xsZWRfYmFjaxhmIAEoCzImLmNvbnRyb2xwbGFuZS52MS5SZWxlYXNlUHJvbW90aW9uRXZlbnRCF8qlGRNyZWxlYXNlLnJvbGxlZF9iYWNrSAASWgoRcHJvbW90aW9uX3JlZnVzZWQYZyABKAsyJi5jb250cm9scGxhbmUudjEuUHJvbW90aW9uUmVmdXNlZEV2ZW50QhXKpRkRcHJvbW90aW9uLnJlZnVzZWRIABJoChZyZWxlYXNlX2hlYWx0aF92ZXJkaWN0GGggASgLMiouY29udHJvbHBsYW5lLnYxLlJlbGVhc2VIZWFsdGhWZXJkaWN0RXZlbnRCGsqlGRZyZWxlYXNlLmhlYWx0aF92ZXJkaWN0SAASTgoNZ2F0ZV9yZWNvcmRlZBhpIAEoCzIiLmNvbnRyb2xwbGFuZS52MS5HYXRlUmVjb3JkZWRFdmVudEIRyqUZDWdhdGUucmVjb3JkZWRIABJOCg1kZXBsb3lfZmFpbGVkGGogASgLMiIuY29udHJvbHBsYW5lLnYxLkRlcGxveUZhaWxlZEV2ZW50QhHKpRkNZGVwbG95LmZhaWxlZEgAEk0KD3ByZXZpZXdfY3JlYXRlZBhrIAEoCzIdLmNvbnRyb2xwbGFuZS52MS5QcmV2aWV3RXZlbnRCE8qlGQ9wcmV2aWV3LmNyZWF0ZWRIABJNCg9wcmV2aWV3X2RlbGV0ZWQYbCABKAsyHS5jb250cm9scGxhbmUudjEuUHJldmlld0V2ZW50QhPKpRkPcHJldmlldy5kZWxldGVkSAASTwoMYWxlcnRfZmlyaW5nGHggASgLMiUuY29udHJvbHBsYW5lLnYxLkFsZXJ0VHJhbnNpdGlvbkV2ZW50QhDKpRkMYWxlcnQuZmlyaW5nSAASUwoOYWxlcnRfcmVzb2x2ZWQYeSABKAsyJS5jb250cm9scGxhbmUudjEuQWxlcnRUcmFuc2l0aW9uRXZlbnRCEsqlGQ5hbGVydC5yZXNvbHZlZEgAEkoKCWlzc3VlX25ldxiCASABKAsyJS5jb250cm9scGxhbmUudjEuSXNzdWVUcmFuc2l0aW9uRXZlbnRCDcqlGQlpc3N1ZS5uZXdIABJWCg9pc3N1ZV9yZWdyZXNzZWQYgwEgASgLMiUuY29udHJvbHBsYW5lLnYxLklzc3VlVHJhbnNpdGlvbkV2ZW50QhPKpRkPaXNzdWUucmVncmVzc2VkSAASUgoNaXNzdWVfc3Bpa2luZxiEASABKAsyJS5jb250cm9scGxhbmUudjEuSXNzdWVUcmFuc2l0aW9uRXZlbnRCEcqlGQ1pc3N1ZS5zcGlraW5nSAASVAoOaXNzdWVfcmVzb2x2ZWQYhQEgASgLMiUuY29udHJvbHBsYW5lLnYxLklzc3VlVHJhbnNpdGlvbkV2ZW50QhLKpRkOaXNzdWUucmVzb2x2ZWRIABJUCg5pc3N1ZV9hc3NpZ25lZBiGASABKAsyJS5jb250cm9scGxhbmUudjEuSXNzdWVUcmFuc2l0aW9uRXZlbnRCEsqlGQ5pc3N1ZS5hc3NpZ25lZEgAEloKEXRlc3RfcnVuX3JlY29yZGVkGIwBIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5UZXN0UnVuUmVjb3JkZWRFdmVudEIVyqUZEXRlc3RfcnVuLnJlY29yZGVkSAASXAoTdGVzdF9mbGFrZV9kZXRlY3RlZBiNASABKAsyIy5jb250cm9scGxhbmUudjEuRmxha2VEZXRlY3RlZEV2ZW50QhfKpRkTdGVzdC5mbGFrZV9kZXRlY3RlZEgAEnsKHHZ1bG5lcmFiaWxpdHlfc2Nhbl9jb21wbGV0ZWQYlgEgASgLMjAuY29udHJvbHBsYW5lLnYxLlZ1bG5lcmFiaWxpdHlTY2FuQ29tcGxldGVkRXZlbnRCIMqlGRx2dWxuZXJhYmlsaXR5LnNjYW5fY29tcGxldGVkSAASTwoNc2JvbV9yZWNvcmRlZBiXASABKAsyIi5jb250cm9scGxhbmUudjEuU0JPTVJlY29yZGVkRXZlbnRCEcqlGQ1zYm9tLnJlY29yZGVkSAASXwoUYWRtaW5fYWN0aW9uX2ludm9rZWQYoAEgASgLMiQuY29udHJvbHBsYW5lLnYxLkFkbWluQWN0aW9uUnVuRXZlbnRCGMqlGRRhZG1pbl9hY3Rpb24uaW52b2tlZEgAEmMKFmFkbWluX2FjdGlvbl9jb21wbGV0ZWQYoQEgASgLMiQuY29udHJvbHBsYW5lLnYxLkFkbWluQWN0aW9uUnVuRXZlbnRCGsqlGRZhZG1pbl9hY3Rpb24uY29tcGxldGVkSAASXQoTYWRtaW5fYWN0aW9uX2ZhaWxlZBiiASABKAsyJC5jb250cm9scGxhbmUudjEuQWRtaW5BY3Rpb25SdW5FdmVudEIXyqUZE2FkbWluX2FjdGlvbi5mYWlsZWRIABJ6Ch9hZG1pbl9hY3Rpb25fYXBwcm92YWxfcmVxdWVzdGVkGKMBIAEoCzIpLmNvbnRyb2xwbGFuZS52MS5BZG1pbkFjdGlvbkFwcHJvdmFsRXZlbnRCI8qlGR9hZG1pbl9hY3Rpb24uYXBwcm92YWxfcmVxdWVzdGVkSAASZAoUYWRtaW5fYWN0aW9uX2RlY2lkZWQYpAEgASgLMikuY29udHJvbHBsYW5lLnYxLkFkbWluQWN0aW9uQXBwcm92YWxFdmVudEIYyqUZFGFkbWluX2FjdGlvbi5kZWNpZGVkSAASYwoUc2l0ZV9hdWRpdF9jb21wbGV0ZWQYqgEgASgLMiguY29udHJvbHBsYW5lLnYxLlNpdGVBdWRpdENvbXBsZXRlZEV2ZW50QhjKpRkUc2l0ZV9hdWRpdC5jb21wbGV0ZWRIAEIJCgdwYXlsb2FkIkIKGFBsYXRmb3JtRXZlbnRFbnZpcm9ubWVudBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEgwKBGtpbmQYAyABKAkiQwoUUGxhdGZvcm1FdmVudFJlbGVhc2USCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZjb21taXQYAyABKAkiSQoSUGxhdGZvcm1FdmVudEFjdG9yEgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRILCgN2aWEYBCABKAkiTAoUUGxhdGZvcm1FdmVudFN1YmplY3QSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCRILCgN1cmwYBCABKAkiowEKD1JlbGVhc2VDdXRFdmVudBIPCgdnaXRfdGFnGAEgASgJEg8KB2dpdF9yZWYYAiABKAkSEQoJd29ya2xvYWRzGAMgAygJEhIKCm1pZ3JhdGlvbnMYBCADKAkSFQoNc2JvbV9yZWNvcmRlZBgFIAEoCBIVCg1wdWxsX3JlcXVlc3RzGAYgAygFEhkKEWF1dGhvcmVkX2J5X2FnZW50GAcgASgIItgCChVSZWxlYXNlUHJvbW90aW9uRXZlbnQSFAoMcHJvbW90aW9uX2lkGAEgASgJEhgKEGZyb21fZW52aXJvbm1lbnQYAiABKAkSPwoQcHJldmlvdXNfcmVsZWFzZRgDIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50UmVsZWFzZRIZChFjaGFuZ2VkX3dvcmtsb2FkcxgEIAMoCRISCgptaWdyYXRpb25zGAUgAygJEjEKBWdhdGVzGAYgAygLMiIuY29udHJvbHBsYW5lLnYxLlBsYXRmb3JtRXZlbnRHYXRlEhMKC2FwcHJvdmVkX2J5GAcgASgJEg8KB3J1bl91cmwYCCABKAkSFAoMY29tbWl0X2NvdW50GAkgASgFEhUKDXB1bGxfcmVxdWVzdHMYCiADKAUSGQoRYXV0aG9yZWRfYnlfYWdlbnQYCyABKAgiQwoRUGxhdGZvcm1FdmVudEdhdGUSDAoEbmFtZRgBIAEoCRIOCgZyZXN1bHQYAiABKAkSEAoIcmVxdWlyZWQYAyABKAgikgEKFVByb21vdGlvblJlZnVzZWRFdmVudBITCgtyZWFzb25fY29kZRgBIAEoCRIOCgZyZWFzb24YAiABKAkSFQoNZmFpbGluZ19nYXRlcxgDIAMoCRI9Cg5yb2xsYmFja19mbG9vchgEIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5QbGF0Zm9ybUV2ZW50UmVsZWFzZSK5AQoZUmVsZWFzZUhlYWx0aFZlcmRpY3RFdmVudBIPCgd2ZXJkaWN0GAEgASgJEhUKDWZhaWxpbmdfY291bnQYAiABKAUSNwoIZmluZGluZ3MYAyADKAsyJS5jb250cm9scGxhbmUudjEuUGxhdGZvcm1FdmVudEZpbmRpbmcSFAoMcHJvbW90aW9uX2lkGAQgASgJEhAKCHNlcnZpY2VzGAUgAygJEhMKC3JlYXNvbl9jb2RlGAYgASgJIkcKFFBsYXRmb3JtRXZlbnRGaW5kaW5nEg0KBWNoZWNrGAEgASgJEg8KB3NlcnZpY2UYAiABKAkSDwoHc3VtbWFyeRgDIAEoCSJpChFHYXRlUmVjb3JkZWRFdmVudBIMCgRnYXRlGAEgASgJEg4KBnJlc3VsdBgCIAEoCRIQCghyZXF1aXJlZBgDIAEoCBIPCgdzdW1tYXJ5GAQgASgJEhMKC2RldGFpbHNfdXJsGAUgASgJIkUKEURlcGxveUZhaWxlZEV2ZW50EhIKCmF0dGVtcHRfaWQYASABKAkSDQoFcGhhc2UYAiABKAkSDQoFZXJyb3IYAyABKAkinQEKDFByZXZpZXdFdmVudBIaChJzb3VyY2VfZW52aXJvbm1lbnQYASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGYnJhbmNoGAMgASgJEhQKDHB1bGxfcmVxdWVzdBgEIAEoBRILCgN1cmwYBSABKAkSDgoGcmVhc29uGAYgASgJItQDChRBbGVydFRyYW5zaXRpb25FdmVudBIQCghhbGVydF9pZBgBIAEoCRIMCgRydWxlGAIgASgJEhAKCHNldmVyaXR5GAMgASgJEkEKBmxhYmVscxgEIAMoCzIxLmNvbnRyb2xwbGFuZS52MS5BbGVydFRyYW5zaXRpb25FdmVudC5MYWJlbHNFbnRyeRJLCgthbm5vdGF0aW9ucxgFIAMoCzI2LmNvbnRyb2xwbGFuZS52MS5BbGVydFRyYW5zaXRpb25FdmVudC5Bbm5vdGF0aW9uc0VudHJ5Eg8KB3N1bW1hcnkYBiABKAkSEAoIc2lsZW5jZWQYByABKAgSLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcmVzb2x2ZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2NvbnNvbGVfdXJsGAogASgJGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMgoQQW5ub3RhdGlvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIsoDChRJc3N1ZVRyYW5zaXRpb25FdmVudBIQCghpc3N1ZV9pZBgBIAEoCRITCgtmaW5nZXJwcmludBgCIAEoCRINCgV0aXRsZRgDIAEoCRIPCgdjdWxwcml0GAQgASgJEhAKCHBsYXRmb3JtGAUgASgJEg8KB3NlcnZpY2UYBiABKAkSFQoNZmlyc3RfcmVsZWFzZRgHIAEoCRIUCgxyZWdyZXNzZWRfaW4YCCABKAkSEQoJY291bnRfMjRoGAkgASgDEhQKDGluY2lkZW50X2tleRgKIAEoCRITCgtjb25zb2xlX3VybBgLIAEoCRISCgpzcGlrZV9yYXRlGAwgASgBEhYKDnNwaWtlX2Jhc2VsaW5lGA0gASgBEhQKDHNwaWtlX2ZhY3RvchgOIAEoARITCgtyZXNvbHZlZF9ieRgPIAEoCRISCgpyZXNvbHZlX2luGBAgASgJEjEKDWZpcnN0X3NlZW5fYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg4KBnN0YXR1cxgSIAEoCRIYChBhc3NpZ25lZV91c2VyX2lkGBMgASgJEhUKDWFzc2lnbmVlX25hbWUYFCABKAki1gIKFFRlc3RSdW5SZWNvcmRlZEV2ZW50Eg4KBnJ1bl9pZBgBIAEoCRIMCgRsYW5lGAIgASgJEg4KBmJyYW5jaBgDIAEoCRIOCgZjb21taXQYBCABKAkSFAoMcHVsbF9yZXF1ZXN0GAUgASgFEg4KBnBhc3NlZBgGIAEoBRIOCgZmYWlsZWQYByABKAUSDwoHc2tpcHBlZBgIIAEoBRIVCghjb3ZlcmFnZRgJIAEoAUgAiAEBEhsKDmNvdmVyYWdlX2RlbHRhGAogASgBSAGIAQESEwoLY29uc29sZV91cmwYCyABKAkSHAoUY292ZXJhZ2VfYmFzZV9ydW5faWQYDCABKAkSHAoUY292ZXJhZ2VfYmFzZV9jb21taXQYDSABKAkSFAoMcmV0cnlfcGFzc2VkGA4gASgFQgsKCV9jb3ZlcmFnZUIRCg9fY292ZXJhZ2VfZGVsdGEixQEKEkZsYWtlRGV0ZWN0ZWRFdmVudBIQCgh0ZXN0X2tleRgBIAEoCRIRCgl0ZXN0X25hbWUYAiABKAkSEgoKZmxha2VfcmF0ZRgDIAEoARIRCglzaWduYXR1cmUYBCABKAkSDAoEcnVucxgFIAEoBRINCgVzdGF0ZRgGIAEoCRIWCg5wcmV2aW91c19zdGF0ZRgHIAEoCRIPCgdwYWNrYWdlGAggASgJEh0KFWNvbmZpcm1lZF9jb21taXRzXzMwZBgJIAEoBSLGAQofVnVsbmVyYWJpbGl0eVNjYW5Db21wbGV0ZWRFdmVudBJFCg9uZXdfYnlfc2V2ZXJpdHkYASABKAsyLC5jb250cm9scGxhbmUudjEuUGxhdGZvcm1FdmVudFNldmVyaXR5Q291bnRzEg8KB25ld19rZXYYAiABKAUSEwoLbmV3X2ZpeGFibGUYAyABKAUSEgoKb3Blbl90b3RhbBgEIAEoBRIQCghyZW9wZW5lZBgFIAEoBRIQCghyZXNvbHZlZBgGIAEoBSJrChtQbGF0Zm9ybUV2ZW50U2V2ZXJpdHlDb3VudHMSEAoIY3JpdGljYWwYASABKAUSDAoEaGlnaBgCIAEoBRIOCgZtZWRpdW0YAyABKAUSCwoDbG93GAQgASgFEg8KB3Vua25vd24YBSABKAUi4gEKE0FkbWluQWN0aW9uUnVuRXZlbnQSDgoGcnVuX2lkGAEgASgJEhEKCXByb2NlZHVyZRgCIAEoCRILCgN2aWEYAyABKAkSEAoIYmF0Y2hfaWQYBCABKAkSFAoMY29ubmVjdF9jb2RlGAUgASgJEhYKDnJlYXNvbl9wcmVzZW50GAYgASgIEg8KB2RyeV9ydW4YByABKAgSFAoMaW1wZXJzb25hdGVkGAggASgIEhsKE2FwcHJvdmFsX3JlcXVlc3RfaWQYCSABKAkSFwoPcmVwb3J0ZWRfYnlfY2xpGAogASgIIvYBChhBZG1pbkFjdGlvbkFwcHJvdmFsRXZlbnQSGwoTYXBwcm92YWxfcmVxdWVzdF9pZBgBIAEoCRIOCgZydW5faWQYAiABKAkSEQoJcHJvY2VkdXJlGAMgASgJEhAKCGJhdGNoX2lkGAQgASgJEhEKCXJ1bl9jb3VudBgFIAEoBRIQCghyZXF1aXJlZBgGIAEoBRIRCglhcHByb3ZhbHMYByABKAUSEAoIZGVjaXNpb24YCCABKAkSDgoGc3RhdHVzGAkgASgJEi4KCmV4cGlyZXNfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIq0BChFTQk9NUmVjb3JkZWRFdmVudBIOCgZkaWdlc3QYASABKAkSDAoEa2luZBgCIAEoCRIQCghhcnRpZmFjdBgDIAEoCRILCgNyZWYYBCABKAkSDgoGY29tbWl0GAUgASgJEhYKDmRlZmF1bHRfYnJhbmNoGAYgASgIEg8KB3J1bl91cmwYByABKAkSEgoKY29tcG9uZW50cxgIIAEoBRIOCgZmb3JtYXQYCSABKAkikwQKF1NpdGVBdWRpdENvbXBsZXRlZEV2ZW50EhAKCGF1ZGl0X2lkGAEgASgJEhAKCGZyb250ZW5kGAIgASgJEg8KB3RyaWdnZXIYAyABKAkSDgoGc3RhdHVzGAQgASgJEhYKCXNlb19zY29yZRgFIAEoBUgAiAEBEhcKCmExMXlfc2NvcmUYBiABKAVIAYgBARIVCg1wYWdlc19mZXRjaGVkGAcgASgFEhYKDnBhZ2VzX3JlbmRlcmVkGAggASgFEhAKCGZpbmRpbmdzGAkgASgFEhQKDG5ld19maW5kaW5ncxgKIAEoBRJeChRmaW5kaW5nc19ieV9zZXZlcml0eRgLIAMoCzJALmNvbnRyb2xwbGFuZS52MS5TaXRlQXVkaXRDb21wbGV0ZWRFdmVudC5GaW5kaW5nc0J5U2V2ZXJpdHlFbnRyeRIcCg9zZW9fc2NvcmVfZGVsdGEYDCABKAVIAogBARIdChBhMTF5X3Njb3JlX2RlbHRhGA0gASgFSAOIAQESDQoFZXJyb3IYDiABKAkaOQoXRmluZGluZ3NCeVNldmVyaXR5RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgFOgI4AUIMCgpfc2VvX3Njb3JlQg0KC19hMTF5X3Njb3JlQhIKEF9zZW9fc2NvcmVfZGVsdGFCEwoRX2ExMXlfc2NvcmVfZGVsdGEy9QIKFVBsYXRmb3JtRXZlbnRzU2VydmljZRJ6ChJMaXN0UGxhdGZvcm1FdmVudHMSKi5jb250cm9scGxhbmUudjEuTGlzdFBsYXRmb3JtRXZlbnRzUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5MaXN0UGxhdGZvcm1FdmVudHNSZXNwb25zZSILkAIBorsYBAgBGAESdAoQR2V0UGxhdGZvcm1FdmVudBIoLmNvbnRyb2xwbGFuZS52MS5HZXRQbGF0Zm9ybUV2ZW50UmVxdWVzdBopLmNvbnRyb2xwbGFuZS52MS5HZXRQbGF0Zm9ybUV2ZW50UmVzcG9uc2UiC5ACAaK7GAQIARgBGmqCtRhmChVQbGF0Zm9ybUV2ZW50c1NlcnZpY2USBTEuMC4wGkZUaGUgb3JnJ3MgdHlwZWQgcGxhdGZvcm0gZXZlbnQgbG9nLCB3aGljaCBhdXRvbWF0aW9ucyBmb2xsb3cgYnkgY3Vyc29yOk8KE3BsYXRmb3JtX2V2ZW50X3R5cGUSHS5nb29nbGUucHJvdG9idWYuRmllbGRPcHRpb25zGNmUAyABKAlSEXBsYXRmb3JtRXZlbnRUeXBlQuQBChNjb20uY29udHJvbHBsYW5lLnYxQhNQbGF0Zm9ybUV2ZW50c1Byb3RvUAFaW2dpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9wbGF0Zm9ybV9ldmVudHMvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_descriptor, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.ListPlatformEventsRequest
@@ -408,6 +408,48 @@ export type PlatformEvent = Message<"controlplane.v1.PlatformEvent"> & {
      */
     value: VulnerabilityScanCompletedEvent;
     case: "vulnerabilityScanCompleted";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.SBOMRecordedEvent sbom_recorded = 151;
+     */
+    value: SBOMRecordedEvent;
+    case: "sbomRecorded";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.AdminActionRunEvent admin_action_invoked = 160;
+     */
+    value: AdminActionRunEvent;
+    case: "adminActionInvoked";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.AdminActionRunEvent admin_action_completed = 161;
+     */
+    value: AdminActionRunEvent;
+    case: "adminActionCompleted";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.AdminActionRunEvent admin_action_failed = 162;
+     */
+    value: AdminActionRunEvent;
+    case: "adminActionFailed";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.AdminActionApprovalEvent admin_action_approval_requested = 163;
+     */
+    value: AdminActionApprovalEvent;
+    case: "adminActionApprovalRequested";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.AdminActionApprovalEvent admin_action_decided = 164;
+     */
+    value: AdminActionApprovalEvent;
+    case: "adminActionDecided";
+  } | {
+    /**
+     * @generated from field: controlplane.v1.SiteAuditCompletedEvent site_audit_completed = 170;
+     */
+    value: SiteAuditCompletedEvent;
+    case: "siteAuditCompleted";
   } | { case: undefined; value?: undefined };
 };
 
@@ -535,7 +577,7 @@ export const PlatformEventActorSchema: GenMessage<PlatformEventActor> = /*@__PUR
 export type PlatformEventSubject = Message<"controlplane.v1.PlatformEventSubject"> & {
   /**
    * "release", "promotion", "gate", "alert", "issue", "test_run", "test",
-   * "preview", "scan".
+   * "preview", "scan", "admin_action_run", "sbom", "site_audit".
    *
    * @generated from field: string kind = 1;
    */
@@ -1284,7 +1326,11 @@ export const IssueTransitionEventSchema: GenMessage<IssueTransitionEvent> = /*@_
   messageDesc(file_services_platform_events_v1_platform_events, 19);
 
 /**
- * TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun).
+ * TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun)
+ * and its results were read. Recorded when the run's ingest completes, in
+ * the transaction that stores its totals and coverage, so the counts are
+ * final; a run whose ingest failed records none. The envelope's environment
+ * is the run's, when it named one.
  *
  * @generated from message controlplane.v1.TestRunRecordedEvent
  */
@@ -1341,8 +1387,10 @@ export type TestRunRecordedEvent = Message<"controlplane.v1.TestRunRecordedEvent
   coverage?: number | undefined;
 
   /**
-   * Coverage minus that of the base commit's run, in percentage points,
-   * when both are known.
+   * Coverage minus that of the coverage base run, in percentage points,
+   * when both are known. The base is the newest earlier run of the same
+   * project and lane that recorded coverage: at the run's base commit when
+   * it names one (a pull request's merge base), else on the same branch.
    *
    * @generated from field: optional double coverage_delta = 10;
    */
@@ -1352,6 +1400,25 @@ export type TestRunRecordedEvent = Message<"controlplane.v1.TestRunRecordedEvent
    * @generated from field: string console_url = 11;
    */
   consoleUrl: string;
+
+  /**
+   * The coverage base run's id and commit, "" when there is none.
+   *
+   * @generated from field: string coverage_base_run_id = 12;
+   */
+  coverageBaseRunId: string;
+
+  /**
+   * @generated from field: string coverage_base_commit = 13;
+   */
+  coverageBaseCommit: string;
+
+  /**
+   * Tests that failed and then passed on a retry within the run.
+   *
+   * @generated from field: int32 retry_passed = 14;
+   */
+  retryPassed: number;
 };
 
 /**
@@ -1362,7 +1429,11 @@ export const TestRunRecordedEventSchema: GenMessage<TestRunRecordedEvent> = /*@_
   messageDesc(file_services_platform_events_v1_platform_events, 20);
 
 /**
- * FlakeDetectedEvent: a test was newly judged flaky.
+ * FlakeDetectedEvent: a test was newly judged flaky: its flake state moved
+ * into flaky (or straight into quarantined) from any state outside those
+ * two. Recorded in the transaction that writes the state; a recompute that
+ * leaves a flaky test flaky records none. The envelope's workload is the
+ * test's package.
  *
  * @generated from message controlplane.v1.FlakeDetectedEvent
  */
@@ -1402,6 +1473,33 @@ export type FlakeDetectedEvent = Message<"controlplane.v1.FlakeDetectedEvent"> &
    * @generated from field: int32 runs = 5;
    */
   runs: number;
+
+  /**
+   * The state it moved into ("flaky" or "quarantined") and the one it
+   * left ("" for a test with no flake record before).
+   *
+   * @generated from field: string state = 6;
+   */
+  state: string;
+
+  /**
+   * @generated from field: string previous_state = 7;
+   */
+  previousState: string;
+
+  /**
+   * The test's package.
+   *
+   * @generated from field: string package = 8;
+   */
+  package: string;
+
+  /**
+   * Commits in the last 30 days on which the flake was confirmed.
+   *
+   * @generated from field: int32 confirmed_commits_30d = 9;
+   */
+  confirmedCommits30d: number;
 };
 
 /**
@@ -1413,8 +1511,13 @@ export const FlakeDetectedEventSchema: GenMessage<FlakeDetectedEvent> = /*@__PUR
 
 /**
  * VulnerabilityScanCompletedEvent: a rescan pass of the envelope's
- * environment finished. The new findings themselves are
- * ListVulnerabilityEvents' (vulnerability.found).
+ * environment finished and changed what it is known to run: a finding is
+ * new, reopened or resolved. The new findings themselves are
+ * ListVulnerabilityEvents' (vulnerability.found). Recorded in the
+ * observation's transaction. The pass runs hourly, so a pass that found
+ * exactly what the last one did records none, and neither does an
+ * environment's first observed pass (its baseline, which tells nobody).
+ * The envelope's release is the one the environment runs.
  *
  * @generated from message controlplane.v1.VulnerabilityScanCompletedEvent
  */
@@ -1446,6 +1549,19 @@ export type VulnerabilityScanCompletedEvent = Message<"controlplane.v1.Vulnerabi
    * @generated from field: int32 open_total = 4;
    */
   openTotal: number;
+
+  /**
+   * Findings seen again after being resolved, and findings this pass no
+   * longer saw.
+   *
+   * @generated from field: int32 reopened = 5;
+   */
+  reopened: number;
+
+  /**
+   * @generated from field: int32 resolved = 6;
+   */
+  resolved: number;
 };
 
 /**
@@ -1495,6 +1611,353 @@ export const PlatformEventSeverityCountsSchema: GenMessage<PlatformEventSeverity
   messageDesc(file_services_platform_events_v1_platform_events, 23);
 
 /**
+ * AdminActionRunEvent: a run was audited and is about to call the app
+ * (admin_action.invoked), or its call ended (admin_action.completed,
+ * admin_action.failed). The three share it; the type says which.
+ *
+ * @generated from message controlplane.v1.AdminActionRunEvent
+ */
+export type AdminActionRunEvent = Message<"controlplane.v1.AdminActionRunEvent"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+
+  /**
+   * The Connect procedure, "/pkg.Service/Method".
+   *
+   * @generated from field: string procedure = 2;
+   */
+  procedure: string;
+
+  /**
+   * "console", "cli", "workflow" or "agent".
+   *
+   * @generated from field: string via = 3;
+   */
+  via: string;
+
+  /**
+   * The batch the run belongs to, "" for none.
+   *
+   * @generated from field: string batch_id = 4;
+   */
+  batchId: string;
+
+  /**
+   * admin_action.failed: the Connect code, lower snake ("not_found",
+   * "unavailable"). "" otherwise.
+   *
+   * @generated from field: string connect_code = 5;
+   */
+  connectCode: string;
+
+  /**
+   * True when the operator gave a reason. The text itself is never here.
+   *
+   * @generated from field: bool reason_present = 6;
+   */
+  reasonPresent: boolean;
+
+  /**
+   * @generated from field: bool dry_run = 7;
+   */
+  dryRun: boolean;
+
+  /**
+   * True when the run acts as an app user (impersonation).
+   *
+   * @generated from field: bool impersonated = 8;
+   */
+  impersonated: boolean;
+
+  /**
+   * The approval request it ran under, "" when none was needed.
+   *
+   * @generated from field: string approval_request_id = 9;
+   */
+  approvalRequestId: string;
+
+  /**
+   * True when the outcome was reported by `forge admin call`, not observed
+   * by the control plane's own call.
+   *
+   * @generated from field: bool reported_by_cli = 10;
+   */
+  reportedByCli: boolean;
+};
+
+/**
+ * Describes the message controlplane.v1.AdminActionRunEvent.
+ * Use `create(AdminActionRunEventSchema)` to create a new message.
+ */
+export const AdminActionRunEventSchema: GenMessage<AdminActionRunEvent> = /*@__PURE__*/
+  messageDesc(file_services_platform_events_v1_platform_events, 24);
+
+/**
+ * AdminActionApprovalEvent: a run (or a batch) needs approval
+ * (admin_action.approval_requested), or an approver decided on it
+ * (admin_action.decided). The two share it; the type says which.
+ *
+ * @generated from message controlplane.v1.AdminActionApprovalEvent
+ */
+export type AdminActionApprovalEvent = Message<"controlplane.v1.AdminActionApprovalEvent"> & {
+  /**
+   * @generated from field: string approval_request_id = 1;
+   */
+  approvalRequestId: string;
+
+  /**
+   * The run asked for; the batch's first run for a batch.
+   *
+   * @generated from field: string run_id = 2;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string procedure = 3;
+   */
+  procedure: string;
+
+  /**
+   * The batch, "" for a single run.
+   *
+   * @generated from field: string batch_id = 4;
+   */
+  batchId: string;
+
+  /**
+   * How many runs the request covers.
+   *
+   * @generated from field: int32 run_count = 5;
+   */
+  runCount: number;
+
+  /**
+   * Approvals needed, and given so far (this decision included).
+   *
+   * @generated from field: int32 required = 6;
+   */
+  required: number;
+
+  /**
+   * @generated from field: int32 approvals = 7;
+   */
+  approvals: number;
+
+  /**
+   * admin_action.decided: "approve" or "decline". "" otherwise.
+   *
+   * @generated from field: string decision = 8;
+   */
+  decision: string;
+
+  /**
+   * admin_action.decided: the request's status after the decision:
+   * "pending", "approved" or "declined".
+   *
+   * @generated from field: string status = 9;
+   */
+  status: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 10;
+   */
+  expiresAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.AdminActionApprovalEvent.
+ * Use `create(AdminActionApprovalEventSchema)` to create a new message.
+ */
+export const AdminActionApprovalEventSchema: GenMessage<AdminActionApprovalEvent> = /*@__PURE__*/
+  messageDesc(file_services_platform_events_v1_platform_events, 25);
+
+/**
+ * SBOMRecordedEvent: an SBOM was recorded (VulnerabilityService
+ * RecordReleaseSBOM or RecordSourceSBOM) and queued for its scan. Recorded
+ * in the transaction that binds it; a retry that finds it already bound
+ * records none.
+ *
+ *   - kind "release": the SBOM of one artifact of the envelope's release.
+ *   - kind "source": the SBOM of a source tree, one ref at one commit
+ *     (`forge security scan --upload`). No release or environment.
+ *
+ * @generated from message controlplane.v1.SBOMRecordedEvent
+ */
+export type SBOMRecordedEvent = Message<"controlplane.v1.SBOMRecordedEvent"> & {
+  /**
+   * The document's sha256 ("sha256:...").
+   *
+   * @generated from field: string digest = 1;
+   */
+  digest: string;
+
+  /**
+   * "release" or "source".
+   *
+   * @generated from field: string kind = 2;
+   */
+  kind: string;
+
+  /**
+   * kind release: the artifact it describes, by the release's artifact name.
+   *
+   * @generated from field: string artifact = 3;
+   */
+  artifact: string;
+
+  /**
+   * kind source: the ref and commit scanned, whether the ref is the
+   * project's default branch, and the CI run that scanned it.
+   *
+   * @generated from field: string ref = 4;
+   */
+  ref: string;
+
+  /**
+   * @generated from field: string commit = 5;
+   */
+  commit: string;
+
+  /**
+   * @generated from field: bool default_branch = 6;
+   */
+  defaultBranch: boolean;
+
+  /**
+   * @generated from field: string run_url = 7;
+   */
+  runUrl: string;
+
+  /**
+   * The document's component count.
+   *
+   * @generated from field: int32 components = 8;
+   */
+  components: number;
+
+  /**
+   * The document's format, e.g. "cyclonedx-json@1.6".
+   *
+   * @generated from field: string format = 9;
+   */
+  format: string;
+};
+
+/**
+ * Describes the message controlplane.v1.SBOMRecordedEvent.
+ * Use `create(SBOMRecordedEventSchema)` to create a new message.
+ */
+export const SBOMRecordedEventSchema: GenMessage<SBOMRecordedEvent> = /*@__PURE__*/
+  messageDesc(file_services_platform_events_v1_platform_events, 26);
+
+/**
+ * SiteAuditCompletedEvent: a site audit (the SEO and accessibility crawl of
+ * a deployed frontend) finished. Recorded in the transaction that stores its
+ * scores, pages and findings. The envelope's workload is the frontend, its
+ * release the version the site served when crawled (version only).
+ *
+ * @generated from message controlplane.v1.SiteAuditCompletedEvent
+ */
+export type SiteAuditCompletedEvent = Message<"controlplane.v1.SiteAuditCompletedEvent"> & {
+  /**
+   * @generated from field: string audit_id = 1;
+   */
+  auditId: string;
+
+  /**
+   * @generated from field: string frontend = 2;
+   */
+  frontend: string;
+
+  /**
+   * What queued it: "promotion", "manual" or "scheduled".
+   *
+   * @generated from field: string trigger = 3;
+   */
+  trigger: string;
+
+  /**
+   * "done", or "failed" for an audit that judged no page (its findings
+   * are kept).
+   *
+   * @generated from field: string status = 4;
+   */
+  status: string;
+
+  /**
+   * Site-wide scores, 0 to 100, when the audit scored them.
+   *
+   * @generated from field: optional int32 seo_score = 5;
+   */
+  seoScore?: number | undefined;
+
+  /**
+   * @generated from field: optional int32 a11y_score = 6;
+   */
+  a11yScore?: number | undefined;
+
+  /**
+   * @generated from field: int32 pages_fetched = 7;
+   */
+  pagesFetched: number;
+
+  /**
+   * @generated from field: int32 pages_rendered = 8;
+   */
+  pagesRendered: number;
+
+  /**
+   * Every finding of the audit, and those of them (by category, code and
+   * route) the site's previous finished audit did not have. Every finding
+   * is new on a site's first audit.
+   *
+   * @generated from field: int32 findings = 9;
+   */
+  findings: number;
+
+  /**
+   * @generated from field: int32 new_findings = 10;
+   */
+  newFindings: number;
+
+  /**
+   * Findings by severity ("error", "warning", "info").
+   *
+   * @generated from field: map<string, int32> findings_by_severity = 11;
+   */
+  findingsBySeverity: { [key: string]: number };
+
+  /**
+   * The score changes since the previous finished audit, when both scored.
+   *
+   * @generated from field: optional int32 seo_score_delta = 12;
+   */
+  seoScoreDelta?: number | undefined;
+
+  /**
+   * @generated from field: optional int32 a11y_score_delta = 13;
+   */
+  a11yScoreDelta?: number | undefined;
+
+  /**
+   * What the audit did not see when it ran short. UNTRUSTED (it can quote
+   * the site).
+   *
+   * @generated from field: string error = 14;
+   */
+  error: string;
+};
+
+/**
+ * Describes the message controlplane.v1.SiteAuditCompletedEvent.
+ * Use `create(SiteAuditCompletedEventSchema)` to create a new message.
+ */
+export const SiteAuditCompletedEventSchema: GenMessage<SiteAuditCompletedEvent> = /*@__PURE__*/
+  messageDesc(file_services_platform_events_v1_platform_events, 27);
+
+/**
  * === PlatformEventsService (controlplane.v1.PlatformEventsService) ===
  *
  * The org's platform event log: one typed event per state change an
@@ -1527,10 +1990,12 @@ export const PlatformEventSeverityCountsSchema: GenMessage<PlatformEventSeverity
  * what the event describes another way, so the log never widens anyone's
  * reach. The family decides the scope:
  *
- *   - release, promotion, gate, deploy, preview: deploy:read
+ *   - release, promotion, gate, deploy, preview, site_audit: deploy:read
  *   - alert, issue: obs:read (every member of the org holds it)
  *   - test_run, test: tests:read (a person: deploy:read, as TestsService)
- *   - vulnerability: vuln:read
+ *   - vulnerability, sbom: vuln:read
+ *   - admin_action: db:query, until forge's scope vocabulary carries
+ *     admin:read (AdminActionsService's read scope), which replaces it
  *
  * A person must be a member of the org; a machine credential belongs to it
  * (the request's org_id may name only its own org). A grant or token bound to

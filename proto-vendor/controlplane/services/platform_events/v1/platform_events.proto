@@ -41,10 +41,12 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/platform
 // what the event describes another way, so the log never widens anyone's
 // reach. The family decides the scope:
 //
-//   - release, promotion, gate, deploy, preview: deploy:read
+//   - release, promotion, gate, deploy, preview, site_audit: deploy:read
 //   - alert, issue: obs:read (every member of the org holds it)
 //   - test_run, test: tests:read (a person: deploy:read, as TestsService)
-//   - vulnerability: vuln:read
+//   - vulnerability, sbom: vuln:read
+//   - admin_action: db:query, until forge's scope vocabulary carries
+//     admin:read (AdminActionsService's read scope), which replaces it
 //
 // A person must be a member of the org; a machine credential belongs to it
 // (the request's org_id may name only its own org). A grant or token bound to
@@ -250,6 +252,15 @@ message PlatformEvent {
     FlakeDetectedEvent test_flake_detected = 141 [(platform_event_type) = "test.flake_detected"];
 
     VulnerabilityScanCompletedEvent vulnerability_scan_completed = 150 [(platform_event_type) = "vulnerability.scan_completed"];
+    SBOMRecordedEvent sbom_recorded = 151 [(platform_event_type) = "sbom.recorded"];
+
+    AdminActionRunEvent admin_action_invoked = 160 [(platform_event_type) = "admin_action.invoked"];
+    AdminActionRunEvent admin_action_completed = 161 [(platform_event_type) = "admin_action.completed"];
+    AdminActionRunEvent admin_action_failed = 162 [(platform_event_type) = "admin_action.failed"];
+    AdminActionApprovalEvent admin_action_approval_requested = 163 [(platform_event_type) = "admin_action.approval_requested"];
+    AdminActionApprovalEvent admin_action_decided = 164 [(platform_event_type) = "admin_action.decided"];
+
+    SiteAuditCompletedEvent site_audit_completed = 170 [(platform_event_type) = "site_audit.completed"];
   }
 }
 
@@ -288,7 +299,7 @@ message PlatformEventActor {
 // PlatformEventSubject is the object an event is about.
 message PlatformEventSubject {
   // "release", "promotion", "gate", "alert", "issue", "test_run", "test",
-  // "preview", "scan".
+  // "preview", "scan", "admin_action_run", "sbom", "site_audit".
   string kind = 1;
   string id = 2;
   // A short human label: the gate's name, the issue's title. UNTRUSTED.
@@ -533,7 +544,11 @@ message IssueTransitionEvent {
 
 // === Tests (tests:read) ===
 
-// TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun).
+// TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun)
+// and its results were read. Recorded when the run's ingest completes, in
+// the transaction that stores its totals and coverage, so the counts are
+// final; a run whose ingest failed records none. The envelope's environment
+// is the run's, when it named one.
 message TestRunRecordedEvent {
   string run_id = 1;
   // The lane, e.g. "unit", "integration", "e2e".
@@ -547,13 +562,24 @@ message TestRunRecordedEvent {
   int32 skipped = 8;
   // Line coverage, percent, when the run recorded it.
   optional double coverage = 9;
-  // Coverage minus that of the base commit's run, in percentage points,
-  // when both are known.
+  // Coverage minus that of the coverage base run, in percentage points,
+  // when both are known. The base is the newest earlier run of the same
+  // project and lane that recorded coverage: at the run's base commit when
+  // it names one (a pull request's merge base), else on the same branch.
   optional double coverage_delta = 10;
   string console_url = 11;
+  // The coverage base run's id and commit, "" when there is none.
+  string coverage_base_run_id = 12;
+  string coverage_base_commit = 13;
+  // Tests that failed and then passed on a retry within the run.
+  int32 retry_passed = 14;
 }
 
-// FlakeDetectedEvent: a test was newly judged flaky.
+// FlakeDetectedEvent: a test was newly judged flaky: its flake state moved
+// into flaky (or straight into quarantined) from any state outside those
+// two. Recorded in the transaction that writes the state; a recompute that
+// leaves a flaky test flaky records none. The envelope's workload is the
+// test's package.
 message FlakeDetectedEvent {
   // The test's stable key.
   string test_key = 1;
@@ -566,13 +592,26 @@ message FlakeDetectedEvent {
   string signature = 4;
   // The runs the rate was computed over.
   int32 runs = 5;
+  // The state it moved into ("flaky" or "quarantined") and the one it
+  // left ("" for a test with no flake record before).
+  string state = 6;
+  string previous_state = 7;
+  // The test's package.
+  string package = 8;
+  // Commits in the last 30 days on which the flake was confirmed.
+  int32 confirmed_commits_30d = 9;
 }
 
 // === Vulnerabilities (vuln:read) ===
 
 // VulnerabilityScanCompletedEvent: a rescan pass of the envelope's
-// environment finished. The new findings themselves are
-// ListVulnerabilityEvents' (vulnerability.found).
+// environment finished and changed what it is known to run: a finding is
+// new, reopened or resolved. The new findings themselves are
+// ListVulnerabilityEvents' (vulnerability.found). Recorded in the
+// observation's transaction. The pass runs hourly, so a pass that found
+// exactly what the last one did records none, and neither does an
+// environment's first observed pass (its baseline, which tells nobody).
+// The envelope's release is the one the environment runs.
 message VulnerabilityScanCompletedEvent {
   // Findings new in this pass, by severity.
   PlatformEventSeverityCounts new_by_severity = 1;
@@ -582,6 +621,10 @@ message VulnerabilityScanCompletedEvent {
   int32 new_fixable = 3;
   // Every open finding of the environment after the pass.
   int32 open_total = 4;
+  // Findings seen again after being resolved, and findings this pass no
+  // longer saw.
+  int32 reopened = 5;
+  int32 resolved = 6;
 }
 
 // PlatformEventSeverityCounts counts findings by severity.
@@ -591,4 +634,123 @@ message PlatformEventSeverityCounts {
   int32 medium = 3;
   int32 low = 4;
   int32 unknown = 5;
+}
+
+// === Admin actions (db:query until admin:read exists) ===
+//
+// An operator ran one of an app's admin actions against the envelope's
+// environment (AdminActionsService). The envelope's actor is the operator,
+// its workload the one that serves the action, its release the one whose
+// manifest offered it, and its subject the run (kind "admin_action_run").
+// NEVER A BODY: no request or response body and no reason text is ever in an
+// event, only whether a reason was given.
+
+// AdminActionRunEvent: a run was audited and is about to call the app
+// (admin_action.invoked), or its call ended (admin_action.completed,
+// admin_action.failed). The three share it; the type says which.
+message AdminActionRunEvent {
+  string run_id = 1;
+  // The Connect procedure, "/pkg.Service/Method".
+  string procedure = 2;
+  // "console", "cli", "workflow" or "agent".
+  string via = 3;
+  // The batch the run belongs to, "" for none.
+  string batch_id = 4;
+  // admin_action.failed: the Connect code, lower snake ("not_found",
+  // "unavailable"). "" otherwise.
+  string connect_code = 5;
+  // True when the operator gave a reason. The text itself is never here.
+  bool reason_present = 6;
+  bool dry_run = 7;
+  // True when the run acts as an app user (impersonation).
+  bool impersonated = 8;
+  // The approval request it ran under, "" when none was needed.
+  string approval_request_id = 9;
+  // True when the outcome was reported by `forge admin call`, not observed
+  // by the control plane's own call.
+  bool reported_by_cli = 10;
+}
+
+// AdminActionApprovalEvent: a run (or a batch) needs approval
+// (admin_action.approval_requested), or an approver decided on it
+// (admin_action.decided). The two share it; the type says which.
+message AdminActionApprovalEvent {
+  string approval_request_id = 1;
+  // The run asked for; the batch's first run for a batch.
+  string run_id = 2;
+  string procedure = 3;
+  // The batch, "" for a single run.
+  string batch_id = 4;
+  // How many runs the request covers.
+  int32 run_count = 5;
+  // Approvals needed, and given so far (this decision included).
+  int32 required = 6;
+  int32 approvals = 7;
+  // admin_action.decided: "approve" or "decline". "" otherwise.
+  string decision = 8;
+  // admin_action.decided: the request's status after the decision:
+  // "pending", "approved" or "declined".
+  string status = 9;
+  google.protobuf.Timestamp expires_at = 10;
+}
+
+// SBOMRecordedEvent: an SBOM was recorded (VulnerabilityService
+// RecordReleaseSBOM or RecordSourceSBOM) and queued for its scan. Recorded
+// in the transaction that binds it; a retry that finds it already bound
+// records none.
+//
+//   - kind "release": the SBOM of one artifact of the envelope's release.
+//   - kind "source": the SBOM of a source tree, one ref at one commit
+//     (`forge security scan --upload`). No release or environment.
+message SBOMRecordedEvent {
+  // The document's sha256 ("sha256:...").
+  string digest = 1;
+  // "release" or "source".
+  string kind = 2;
+  // kind release: the artifact it describes, by the release's artifact name.
+  string artifact = 3;
+  // kind source: the ref and commit scanned, whether the ref is the
+  // project's default branch, and the CI run that scanned it.
+  string ref = 4;
+  string commit = 5;
+  bool default_branch = 6;
+  string run_url = 7;
+  // The document's component count.
+  int32 components = 8;
+  // The document's format, e.g. "cyclonedx-json@1.6".
+  string format = 9;
+}
+
+// === Site audits (deploy:read) ===
+
+// SiteAuditCompletedEvent: a site audit (the SEO and accessibility crawl of
+// a deployed frontend) finished. Recorded in the transaction that stores its
+// scores, pages and findings. The envelope's workload is the frontend, its
+// release the version the site served when crawled (version only).
+message SiteAuditCompletedEvent {
+  string audit_id = 1;
+  string frontend = 2;
+  // What queued it: "promotion", "manual" or "scheduled".
+  string trigger = 3;
+  // "done", or "failed" for an audit that judged no page (its findings
+  // are kept).
+  string status = 4;
+  // Site-wide scores, 0 to 100, when the audit scored them.
+  optional int32 seo_score = 5;
+  optional int32 a11y_score = 6;
+  int32 pages_fetched = 7;
+  int32 pages_rendered = 8;
+  // Every finding of the audit, and those of them (by category, code and
+  // route) the site's previous finished audit did not have. Every finding
+  // is new on a site's first audit.
+  int32 findings = 9;
+  int32 new_findings = 10;
+  // Findings by severity ("error", "warning", "info").
+  map<string, int32> findings_by_severity = 11;
+  // The score changes since the previous finished audit, when both scored.
+  optional int32 seo_score_delta = 12;
+  optional int32 a11y_score_delta = 13;
+  // What the audit did not see when it ran short. UNTRUSTED (it can quote
+  // the site).
+  string error = 14;
 }
