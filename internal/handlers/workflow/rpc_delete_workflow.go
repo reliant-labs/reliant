@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
@@ -48,7 +49,7 @@ func (s *Service) DeleteWorkflow(
 	// an automation of a deleted workflow can never run, it is only a broken
 	// row that later blocks enabling the workflow's replacement.
 	var removed []*core.Trigger
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		var err error
 		if removed, err = s.automationsOfDeletedWorkflow(ctx, userID, slug); err != nil {
 			return err

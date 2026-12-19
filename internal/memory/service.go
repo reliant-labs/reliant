@@ -155,6 +155,7 @@ func (s *service) Recall(ctx context.Context, req RecallRequest) (*RecallResult,
 		if err != nil {
 			return nil, err
 		}
+		search.OwnerOnly = true
 		search.Refs = make([]string, 0, len(read))
 		for _, ns := range read {
 			search.Refs = append(search.Refs, keyedRef(ns, key))
@@ -303,6 +304,10 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 	}
 	actor := trimmed(req.ActorUserID)
 	subject, body := trimmed(req.Subject), trimmed(req.Body)
+	if req.Key != "" {
+		// State is opaque: whitespace and case are part of its value.
+		subject, body = req.Subject, req.Body
+	}
 	switch {
 	case actor == "":
 		return nil, svcerr.InvalidArgument("actor_user_id is required")
@@ -388,7 +393,7 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 		// text are two facts, and neither dedupes into an unkeyed one.
 		ref := keyedRef(ns, key)
 		w.Item.LegacyRef = &ref
-		w.Item.ContentHash = ContentHash(ref+"\n"+subject, body)
+		w.Item.ContentHash = keyedContentHash(ref, subject, body)
 	}
 	w.Source = s.sourceRow(source, req.ChatID, req.ThreadID, req.MessageID, req.RunID, req.Excerpt)
 	var row *store.MemoryItem

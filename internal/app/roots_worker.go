@@ -3,6 +3,7 @@
 package app
 
 import (
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/accountlimits"
 	"github.com/reliant-labs/reliant/internal/triggers/recorddue"
 	"github.com/reliant-labs/reliant/internal/triggers/workflowevent"
@@ -103,10 +104,11 @@ type Worker struct {
 	Recorder            *AccountRecorder
 	Streaming           *StreamingHub
 	Temporal            *TemporalClient
-	// Feed publishes the repository's user and chat updates; it has no
-	// lifecycle, and orders the hubs after the Temporal client. NATS starts
-	// before the client, which publishes stop nudges on it (stopnudge).
-	Feed *RepoUpdateFeed
+	// Updates publishes the user and chat updates the services commit; it
+	// has no lifecycle, and orders the hubs after the Temporal client. NATS
+	// starts before the client, which publishes stop nudges on it
+	// (stopnudge).
+	Updates core.UpdatePublisher
 	// Debug is off with PPROF_PORT=0; it stops after NATS, so a profile can
 	// be taken through the drain.
 	Debug    *DebugServer

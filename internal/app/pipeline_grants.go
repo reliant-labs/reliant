@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -18,11 +19,11 @@ import (
 // service, List and Revoke for PipelineService, and the
 // reliant/pipeline.request_grant@1 server action on the worker. It reads and
 // writes nothing until the pipeline.enabled switch lets a caller reach it.
-func pipelineGrants(repo *db.Repo) (*grants.Service, error) {
+func pipelineGrants(repo *db.Repo, pub core.UpdatePublisher) (*grants.Service, error) {
 	return grants.New(grants.Deps{
 		Store:          store.NewPipelineGrantExtStore(repo.ORM()),
-		Cards:          pipelinestore.WithRepo(repo),
-		ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
+		Cards:          pipelinestore.Publishing(repo, pub),
+		ApprovalWrites: approvalwrite.NewFromRepo(repo, activityOver(repo, pub)),
 		Logger:         slog.Default(),
 	})
 }

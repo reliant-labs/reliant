@@ -25,6 +25,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -633,8 +634,9 @@ func keyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadSco
 //   - a fact already written under w.Item's idempotency key is returned as it
 //     is: a retry writes nothing;
 //   - a fact under the key that this scope may not read refuses the write;
-//   - a live fact saying the same (content, scope keys, status and trust)
-//     takes w.Item's expiry and the new source, and is returned;
+//   - a live fact saying the same (exact content, tags, scope keys, status
+//     and trust) takes w.Item's expiry and the new source, and is returned;
+//     each successful execution is recorded, including renewals;
 //   - any other is superseded by w.Item, pointing at it.
 func PutKeyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.ReadScope, w MemoryWrite) (*MemoryItem, error) {
 	if w.Item == nil || w.Item.LegacyRef == nil || *w.Item.LegacyRef == "" {
@@ -652,8 +654,9 @@ func PutKeyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.Read
 		}
 		if it.IdempotencyKey != nil {
 			var id string
-			err := db.QueryRow(ctx, `SELECT id FROM memory_items WHERE owner_user_id = $1 AND idempotency_key = $2`,
-				it.OwnerUserID, *it.IdempotencyKey).Scan(&id)
+			err := db.QueryRow(ctx, `SELECT memory_id FROM memory_keyed_receipts WHERE owner_user_id = $1 AND idempotency_key = $2
+UNION ALL SELECT id FROM memory_items WHERE owner_user_id = $1 AND idempotency_key = $2
+LIMIT 1`, it.OwnerUserID, *it.IdempotencyKey).Scan(&id)
 			if err == nil {
 				out, err = GetMemoryItemScoped(ctx, db, scope, id)
 				return err
@@ -666,8 +669,18 @@ func PutKeyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.Read
 		if err != nil && !svcerr.IsNotFound(err) {
 			return err
 		}
-		if cur != nil && cur.ContentHash == it.ContentHash && sameImportedFact(cur, it) &&
-			cur.Status == it.Status && cur.UntrustedSource == it.UntrustedSource {
+		record := func(id string) error {
+			if it.IdempotencyKey == nil {
+				return nil
+			}
+			_, err := db.Exec(ctx, `INSERT INTO memory_keyed_receipts (owner_user_id, idempotency_key, memory_id) VALUES ($1, $2, $3)`,
+				it.OwnerUserID, *it.IdempotencyKey, id)
+			return err
+		}
+		if cur != nil && cur.Subject == it.Subject && cur.Body == it.Body && slices.Equal(cur.Tags, it.Tags) &&
+			cur.Kind == it.Kind && cur.Scope == it.Scope && deref(cur.Namespace) == deref(it.Namespace) &&
+			deref(cur.ProjectID) == deref(it.ProjectID) && deref(cur.RepoKey) == deref(it.RepoKey) &&
+			deref(cur.OrgID) == deref(it.OrgID) && cur.Status == it.Status && cur.UntrustedSource == it.UntrustedSource {
 			if _, err := db.Exec(ctx, `UPDATE memory_items SET expires_at = $2, updated_at = now() WHERE id = $1`,
 				cur.ID, it.ExpiresAt); err != nil {
 				return fmt.Errorf("renew keyed memory: %w", err)
@@ -678,6 +691,9 @@ func PutKeyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.Read
 				if err := insertMemorySource(ctx, db, &src); err != nil {
 					return err
 				}
+			}
+			if err := record(cur.ID); err != nil {
+				return err
 			}
 			out, err = GetMemoryItemScoped(ctx, db, scope, cur.ID)
 			return err
@@ -695,6 +711,9 @@ func PutKeyedMemoryItem(ctx context.Context, db orm.Context, scope memscope.Read
 			if _, err := db.Exec(ctx, `UPDATE memory_items SET superseded_by = $2 WHERE id = $1`, cur.ID, stored.ID); err != nil {
 				return fmt.Errorf("link memory successor: %w", err)
 			}
+		}
+		if err := record(stored.ID); err != nil {
+			return err
 		}
 		out = stored
 		return nil

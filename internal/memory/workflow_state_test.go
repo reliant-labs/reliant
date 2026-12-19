@@ -161,6 +161,66 @@ func TestWorkflowKeyedStateSupersedes(t *testing.T) {
 	require.Equal(t, []string{"Last seen: 43"}, s.recall(map[string]any{"key": "cursor"}))
 }
 
+func TestWorkflowKeyedStateExactValuesAndTags(t *testing.T) {
+	w := newWorld(t)
+	w.project("p", "ada", "", false, "")
+	w.chat("c", "ada", "p", "", false)
+	s := w.step("ada", "c", []string{"gtm"}, "gtm")
+	first := s.remember(map[string]any{"key": "Cursor", "subject": "Last seen", "body": "ReleaseA"})
+	other := s.remember(map[string]any{"key": "cursor", "subject": "Last seen", "body": "ReleaseA"})
+	require.NotEqual(t, first["id"], other["id"])
+	for _, body := range []string{"releasea", "releasea  next", "releasea next", " releasea next "} {
+		next := s.remember(map[string]any{"key": "cursor", "subject": "Last seen", "body": body})
+		require.NotEqual(t, other["id"], next["id"])
+		require.Equal(t, []string{"Last seen: " + body}, s.recall(map[string]any{"key": "cursor"}))
+		other = next
+	}
+	require.Equal(t, []string{"Last seen: ReleaseA"}, s.recall(map[string]any{"key": "Cursor"}))
+	old := s.remember(map[string]any{"key": "tagged", "subject": "Last seen", "body": "42", "tags": []any{"old"}})
+	updated := s.remember(map[string]any{"key": "tagged", "subject": "Last seen", "body": "42", "tags": []any{"new"}})
+	require.NotEqual(t, old["id"], updated["id"])
+	require.Equal(t, []string{"Last seen: 42"}, s.recall(map[string]any{"key": "tagged", "tags": []any{"new"}}))
+	require.Empty(t, s.recall(map[string]any{"key": "tagged", "tags": []any{"old"}}))
+}
+
+func TestWorkflowKeyedStateRenewalRetryDoesNotRewind(t *testing.T) {
+	w := newWorld(t)
+	w.project("p", "ada", "", false, "")
+	w.chat("c", "ada", "p", "", false)
+	s := w.step("ada", "c", []string{"gtm"}, "gtm")
+	params := map[string]any{"key": "cursor", "subject": "Last seen", "body": "41"}
+	first := s.remember(params)
+	a := *s
+	renewed := s.remember(params)
+	b := *s
+	renewedAgain := s.remember(params)
+	require.Equal(t, first["id"], renewed["id"])
+	require.Equal(t, first["id"], renewedAgain["id"])
+	newer := s.remember(map[string]any{"key": "cursor", "subject": "Last seen", "body": "42"})
+	require.NotEqual(t, first["id"], newer["id"])
+	for _, retry := range []*step{&a, &b} {
+		require.Equal(t, first["id"], retry.remember(params)["id"])
+		require.Equal(t, []string{"Last seen: 42"}, s.recall(map[string]any{"key": "cursor"}))
+	}
+}
+
+func TestWorkflowKeyedRecallIsAuthorOwnedInSharedProject(t *testing.T) {
+	w := newWorld(t)
+	w.orgs.set("os", "ada", "member")
+	w.orgs.set("os", "bob", "member")
+	w.project("p", "ada", "os", true, "")
+	w.project("bob-home", "bob", "os", false, "") // establish Bob's org context
+	w.chat("ca", "ada", "p", "os", true)
+	w.chat("cb", "bob", "p", "os", true)
+	ada := w.step("ada", "ca", []string{"gtm"}, "gtm")
+	bob := w.step("bob", "cb", []string{"gtm"}, "gtm")
+	ada.remember(map[string]any{"key": "cursor", "scope": "project", "subject": "Cursor", "body": "41"})
+	require.Empty(t, bob.recall(map[string]any{"key": "cursor"}))
+	bob.remember(map[string]any{"key": "cursor", "scope": "project", "subject": "Cursor", "body": "99"})
+	require.Equal(t, []string{"Cursor: 41"}, ada.recall(map[string]any{"key": "cursor"}))
+	require.Equal(t, []string{"Cursor: 99"}, bob.recall(map[string]any{"key": "cursor"}))
+}
+
 // A run an outsider's event started is refused before memory is touched; a
 // run no person is behind (a schedule) keeps only unconfirmed facts.
 func TestWorkflowStateRefusesUntrustedRuns(t *testing.T) {

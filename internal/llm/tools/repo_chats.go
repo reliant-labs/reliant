@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -24,12 +25,25 @@ type RepoWithChats struct {
 	catalogreads.Catalog
 	rowreads.MessageWrites
 	rowreads.Updates
+	// pub is where the question writes publish what they commit.
+	pub core.UpdatePublisher
 }
 
-// WithChats wraps repo for a caller that builds a tool's role itself.
+// WithChats wraps repo for a test that builds a tool's role itself, its
+// writes publishing through the repository's update publisher. Production
+// passes the app's publisher (ChatsPublishing).
 func WithChats(repo *db.Repo) RepoWithChats {
-	rows := rowreads.WithRepo(repo)
-	return RepoWithChats{Repo: repo, Reads: rows.Reads, Workflows: rows.Workflows, Catalog: rows.Catalog, MessageWrites: rows.MessageWrites, Updates: rows.Updates}
+	if repo == nil {
+		return ChatsPublishing(nil, nil)
+	}
+	return ChatsPublishing(repo, repo.UpdatePublisher())
+}
+
+// ChatsPublishing wraps repo for a caller that builds a tool's role itself,
+// its writes publishing what they commit through pub.
+func ChatsPublishing(repo *db.Repo, pub core.UpdatePublisher) RepoWithChats {
+	rows := rowreads.Publishing(repo, pub)
+	return RepoWithChats{Repo: repo, Reads: rows.Reads, Workflows: rows.Workflows, Catalog: rows.Catalog, MessageWrites: rows.MessageWrites, Updates: rows.Updates, pub: pub}
 }
 
 // GetChat reads the chat id with its computed state.
@@ -56,11 +70,11 @@ func (r RepoWithChats) ResolveThreadAmbientMemoryExclusion(ctx context.Context, 
 // ListPendingQuestionsInThreadSubtree lists the pending questions asked on
 // threadID or below it (questions.Service).
 func (r RepoWithChats) ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error) {
-	return questions.NewFromRepo(r.Repo).ListPendingQuestionsInThreadSubtree(ctx, chatID, threadID)
+	return questions.Publishing(r.Repo, r.pub).ListPendingQuestionsInThreadSubtree(ctx, chatID, threadID)
 }
 
 // WithdrawAsyncQuestion withdraws a pending async question asked on threadID
 // or below it (questions.Service).
 func (r RepoWithChats) WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error) {
-	return questions.NewFromRepo(r.Repo).WithdrawAsyncQuestion(ctx, chatID, threadID, questionID, reason)
+	return questions.Publishing(r.Repo, r.pub).WithdrawAsyncQuestion(ctx, chatID, threadID, questionID, reason)
 }

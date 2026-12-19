@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Pushed is reliant/pr.pushed@1: it finishes this run's fix attempt (the
@@ -32,7 +33,7 @@ func (s *Service) Pushed(ctx context.Context, req *serveraction.Request) (*serve
 	}
 
 	var attempt *core.PipelineAttempt
-	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err = s.deps.Store.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		fixes, err := s.attempts(ctx, p.rec.ID, core.PipelineAttemptFix, attemptFix)
 		if err != nil {
 			return err
