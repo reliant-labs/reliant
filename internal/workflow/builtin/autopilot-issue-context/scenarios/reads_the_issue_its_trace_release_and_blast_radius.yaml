@@ -1,0 +1,47 @@
+name: reads_the_issue_its_trace_release_and_blast_radius
+description: >-
+  An issue of forge project shop in prod. The project is one directory down the checkout. The issue's latest trace,
+  the release it first appeared in and that release's blast radius are each read, and the investigator gets them as
+  one quoted block, with the release it replaced (what a rollback goes back to) and the suspect commits.
+inputs: {"root": "/w/ws", "project": "shop", "env": "prod", "issue_id": "0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e"}
+events:
+  - node: locate
+    output: {"exit_code": 0, "stdout": "/w/ws/shop"}
+  - node: issue
+    output:
+      exit_code: 0
+      stdout: >-
+        {"schema": "forge.obs.issue/v1", "ok": true,
+         "issue": {"id": "0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "title": "TypeError: cart is undefined", "status": "unresolved",
+                   "culprit": "src/cart.tsx in addItem", "latest_trace_id": "0af7651916cd43dd8448eb211c80319c", "first_version": "v1.4.0"},
+         "latest_event": {"trace_id": "0af7651916cd43dd8448eb211c80319c", "message": "cart is undefined"},
+         "first_release": {"version": "v1.4.0", "git_commit": "abc1234"},
+         "suspect_commits": [{"sha": "abc1234def5678", "subject": "feat(cart): lazy-load the cart", "pr": 42}, {"sha": "not a sha", "subject": "x"}]}
+  - node: trace
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.trace/v1\", \"ok\": true, \"spans\": 12}"}
+  - node: release_show
+    output:
+      exit_code: 0
+      stdout: >-
+        {"schema": "forge.env.releases.show/v1", "ok": true,
+         "entry": {"version": "v1.4.0", "previous_version": "v1.3.9",
+                   "commit_range": {"from_commit": "1111111aaaa", "to_commit": "2222222bbbb"}},
+         "commits": [{"sha": "abc1234def5678", "subject": "feat(cart): lazy-load the cart", "pr": 42}]}
+  - node: blast
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.blast-radius/v1\", \"ok\": true, \"base\": \"1111111aaaa\", \"head\": \"2222222bbbb\", \"ops\": [{\"name\": \"shop.v1.CartService/AddItem\", \"kind\": \"rpc\"}]}"}
+expect:
+  outcome: completed
+  completed: [check, locate, where, issue, issue_doc, pick, trace, release_show, range, blast, brief, render, brief_text, done]
+  not_reached: [invalid, no_project]
+  node_outputs:
+    pick: {trace_id: "0af7651916cd43dd8448eb211c80319c", release: "v1.4.0"}
+    range: {from: "1111111aaaa", to: "2222222bbbb", previous: "v1.3.9"}
+  outputs:
+    status: read
+    dir: /w/ws/shop
+    release: v1.4.0
+    previous_release: v1.3.9
+    trace_id: "0af7651916cd43dd8448eb211c80319c"
+    issue_status: unresolved
+    unread: []
+    suspect_commits: [{"sha": "abc1234def5678", "subject": "feat(cart): lazy-load the cart", "pr": "42"}]
