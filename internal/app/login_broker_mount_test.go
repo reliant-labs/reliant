@@ -59,13 +59,13 @@ func getSession(t *testing.T, base string) int {
 // listener then serves no /auth/* route; with one, /auth/session answers.
 func TestAPIListenerMountsSignInOnlyWithAnIdentity(t *testing.T) {
 	off := &config.ApiServerConfig{BindAddress: "127.0.0.1"}
-	signIn, err := NewSignInSessions(SignInSessionsDeps{API: off, DB: db.NewTestRepo(t)})
+	signIn, err := NewSignInSessions(SignInSessionsDeps{API: off, DB: db.NewTestRepo(t).ORM()})
 	require.NoError(t, err)
 	require.Nil(t, signIn, "no identity: the sign-in session node is absent")
 	require.Equal(t, http.StatusNotFound, getSession(t, serveAPIListener(t, off, signIn)), "no identity: no /auth/* route")
 
 	on := &config.ApiServerConfig{BindAddress: "127.0.0.1", OidcClientId: "native-broker-client", IdpBrokerToken: "broker-token"}
-	signIn, err = NewSignInSessions(SignInSessionsDeps{API: on, DB: db.NewTestRepo(t)})
+	signIn, err = NewSignInSessions(SignInSessionsDeps{API: on, DB: db.NewTestRepo(t).ORM()})
 	require.NoError(t, err)
 	require.NotNil(t, signIn, "a configured identity: the sign-in session node exists")
 	require.Equal(t, http.StatusOK, getSession(t, serveAPIListener(t, on, signIn)), "a configured identity mounts /auth/session")

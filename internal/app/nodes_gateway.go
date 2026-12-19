@@ -12,13 +12,13 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonquery"
 	"github.com/reliant-labs/reliant/internal/daemonstate"
-	"github.com/reliant-labs/reliant/internal/db"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -173,7 +173,7 @@ type StateDerivation struct{ d *daemonstate.Derivation }
 // StateDerivationDeps is what it consumes and writes.
 type StateDerivationDeps struct {
 	NATS        *NATSConn
-	DB          *db.Repo
+	DB          orm.Context
 	Mirror      daemonmirror.Service
 	ToolsDaemon *tools_daemon.Service
 }
@@ -462,7 +462,7 @@ type FlowHealth struct{ Handler http.Handler }
 
 // FlowHealthDeps is the registry and the connection map it asserts over.
 type FlowHealthDeps struct {
-	DB          *db.Repo
+	DB          orm.Context
 	ToolsDaemon *tools_daemon.Service
 }
 

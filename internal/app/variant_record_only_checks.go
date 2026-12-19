@@ -2,7 +2,7 @@
 package app
 
 import (
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 )
@@ -17,7 +17,7 @@ type RecordOnlyChecks struct{ workflowcheck.Service }
 
 // RecordOnlyChecksDeps is where the checks are recorded.
 type RecordOnlyChecksDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewRecordOnlyChecks builds the record-only workflowcheck.Service.
@@ -28,6 +28,6 @@ type RecordOnlyChecksDeps struct {
 //forge:root-only worker
 func NewRecordOnlyChecks(d RecordOnlyChecksDeps) (*RecordOnlyChecks, error) {
 	return &RecordOnlyChecks{Service: workflowcheck.NewInstrumented(workflowcheck.Deps{
-		Store: store.NewWorkflowCheckRunExtStore(d.DB.ORM()),
+		Store: store.NewWorkflowCheckRunExtStore(d.DB),
 	})}, nil
 }

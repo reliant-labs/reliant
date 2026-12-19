@@ -4,9 +4,9 @@ package app
 import (
 	"context"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/streaming"
 )
@@ -29,12 +29,12 @@ func (p hubPublisher) PublishUser(update *core.UserUpdate) {
 
 // updatesOver is the update streams over repo, publishing through pub
 // (internal/chatupdates).
-func updatesOver(repo *db.Repo, pub core.UpdatePublisher) chatupdates.Service {
-	return chatupdates.NewFromORM(repo.ORM(), repo, pub)
+func updatesOver(repo orm.Context, pub core.UpdatePublisher) chatupdates.Service {
+	return chatupdates.NewFromORM(repo, repo, pub)
 }
 
 // activityOver is the chat activity announcer over repo, publishing through
 // pub (internal/chatactivity).
-func activityOver(repo *db.Repo, pub core.UpdatePublisher) chatactivity.Service {
-	return chatactivity.NewFromORM(repo.ORM(), repo, pub)
+func activityOver(repo orm.Context, pub core.UpdatePublisher) chatactivity.Service {
+	return chatactivity.NewFromORM(repo, repo, pub)
 }
