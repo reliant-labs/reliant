@@ -207,12 +207,7 @@ func (s *service) episodes(ctx context.Context, scope ReadScope, query string, s
 		if !ok {
 			continue
 		}
-		ns := NamespaceGeneral
-		if e.Namespace != nil {
-			ns = *e.Namespace
-		}
-		out = append(out, &Episode{ID: e.ID, ChatID: e.ChatID, ThreadID: e.ThreadID, Namespace: ns, Title: e.Title,
-			Summary: e.Summary, Outcome: e.Outcome, StartedAt: e.StartedAt, EndedAt: e.EndedAt})
+		out = append(out, toEpisode(e))
 		if len(out) == limit {
 			break
 		}

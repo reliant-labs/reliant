@@ -1025,7 +1025,7 @@ func (m *MockNotices) ListTriggersForUserCalls() []MockNoticesListTriggersForUse
 var _ Notices = (*MockNotices)(nil)
 
 // forge:section MockStorage
-// forge:hash=5b85b935103c2367710ddf9dc20bc79631f735f9cc64859a6b4727574d945d28
+// forge:hash=46c96b62968b40f2625c4acf656258b9019b2758461f4c4998d7df13d977edf0
 
 // MockStorage is a test mock for the Storage interface.
 //
@@ -1046,7 +1046,6 @@ type MockStorage struct {
 	ListReposByProjectFunc                  func(context.Context, string) ([]*core.Repo, error)
 	ListWorktreesForReclaimFunc             func(context.Context) ([]*core.ReclaimCandidate, error)
 	MergeWorktreeCleanupMetadataFunc        func(context.Context, string, func(m *core.CleanupMetadata, archived bool) bool) error
-	TryAdvisoryLockFunc                     func(context.Context, int64) (func(), bool, error)
 	UpdateWorktreeCleanupMetadataFunc       func(context.Context, string, *core.CleanupMetadata) error
 }
 
@@ -1138,15 +1137,6 @@ func (m *MockStorage) MergeWorktreeCleanupMetadata(ctx context.Context, id strin
 		return m.MergeWorktreeCleanupMetadataFunc(ctx, id, fn)
 	}
 	return contractkit.MockNotSet("MockStorage", "MergeWorktreeCleanupMetadata")
-}
-
-// TryAdvisoryLock records the call and delegates to TryAdvisoryLockFunc when set.
-func (m *MockStorage) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, error) {
-	m.Recorder.Record("TryAdvisoryLock", ctx, key)
-	if m.TryAdvisoryLockFunc != nil {
-		return m.TryAdvisoryLockFunc(ctx, key)
-	}
-	return nil, false, contractkit.MockNotSet("MockStorage", "TryAdvisoryLock")
 }
 
 // UpdateWorktreeCleanupMetadata records the call and delegates to UpdateWorktreeCleanupMetadataFunc when set.
@@ -1359,26 +1349,6 @@ func (m *MockStorage) MergeWorktreeCleanupMetadataCalls() []MockStorageMergeWork
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Fn, _ = c.Args[2].(func(m *core.CleanupMetadata, archived bool) bool)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockStorageTryAdvisoryLockCall is one recorded call of MockStorage.TryAdvisoryLock, one
-// field per parameter.
-type MockStorageTryAdvisoryLockCall struct {
-	Ctx context.Context
-	Key int64
-}
-
-// TryAdvisoryLockCalls returns every recorded TryAdvisoryLock call, oldest first, with
-// its arguments typed. It reads the same log as Calls("TryAdvisoryLock").
-func (m *MockStorage) TryAdvisoryLockCalls() []MockStorageTryAdvisoryLockCall {
-	var out []MockStorageTryAdvisoryLockCall
-	for _, c := range m.Recorder.Calls("TryAdvisoryLock") {
-		var r MockStorageTryAdvisoryLockCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Key, _ = c.Args[1].(int64)
 		out = append(out, r)
 	}
 	return out

@@ -27,7 +27,7 @@ import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { serve } from "../handlers/serve";
 import { DAY, HOUR, MINUTE } from "../shopStory";
 import { projectCatalog } from "../handlers/reliant/projects";
-import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, isoAgo, projects } from "../workspace";
+import { APP_USER, CHAT_IDS, chats, DAEMON_IDS, DAEMON_NAMES, isoAgo, projects, worktreeSummary } from "../workspace";
 
 const ID = {
   reliant: "shop-proj-reliant",
@@ -71,6 +71,10 @@ const groupOf = (id: string, name: string, memberProjectIds: string[], extra: { 
 
 export const SCOPE_GROUP_IDS = { platform: "shop-group-platform", web: "shop-group-web", mobile: "shop-group-mobile" } as const;
 
+/** The pack's chats, the fixture chat started on Platform. */
+const scopedChats = () =>
+  chats().map((chat) => (chat.id === CHAT_IDS.cartTotals ? { ...chat, projectGroupId: SCOPE_GROUP_IDS.platform } : chat));
+
 export function chatScopeHandlers() {
   return {
     ...serve(ProjectService, {
@@ -101,10 +105,22 @@ export function chatScopeHandlers() {
       }),
     }),
     ...serve(ChatService, {
+      // The list says so too, so the sidebar lists the chat in Platform's own
+      // section (ChatShellNav: a group chat lives under its group), whose
+      // heading's `+` starts a chat on the group. A group's lens reads its
+      // chats by group (ListChatsRequest.project_group_id).
+      listChats: (req) => {
+        const wanted = new Set([req.projectId, ...req.projectIds].filter(Boolean));
+        const list = scopedChats().filter((c) =>
+          req.projectGroupId ? c.projectGroupId === req.projectGroupId : !wanted.size || wanted.has(c.projectId),
+        );
+        const mainWorktrees = [worktreeSummary("main"), worktreeSummary("docsMain")].filter((w) => !wanted.size || wanted.has(w.projectId));
+        return { chats: list, total: list.length, lastUserUpdateSequence: 10n, mainWorktrees };
+      },
       getChat: (req) => {
-        const chat = chats().find((c) => c.id === req.chatId);
+        const chat = scopedChats().find((c) => c.id === req.chatId);
         if (!chat) throw new ConnectError("chat not found", Code.NotFound);
-        return { chat: req.chatId === CHAT_IDS.cartTotals ? { ...chat, projectGroupId: SCOPE_GROUP_IDS.platform } : chat };
+        return { chat };
       },
       listChatProjects: (req) => {
         if (req.chatId !== CHAT_IDS.cartTotals) return { projects: [] };

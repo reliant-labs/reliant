@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
@@ -852,6 +853,7 @@ func (g *Graph) newMergeQueue() (*MergeQueue, error) {
 		Pipeline:     g.ServerProcessConfig.GetPipeline(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Publisher:    g.UpdatePublisher(),
+		Locks:        g.DBLocks(),
 	})
 }
 
@@ -1101,6 +1103,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 		DB:           g.Database(),
 		Vault:        g.Vault(),
 		Publisher:    g.UpdatePublisher(),
+		Locks:        g.DBLocks(),
 	})
 }
 
@@ -1155,6 +1158,7 @@ func (g *Graph) newWorktreeSweep() (*worktreesweep.Sweeper, error) {
 		Settings:     g.APISettings(),
 		DB:           g.Database(),
 		Publisher:    g.UpdatePublisher(),
+		Locks:        g.DBLocks(),
 	})
 }
 
@@ -1229,7 +1233,7 @@ func (g *Graph) newLLMUsageRetention() (*LLMUsageRetention, error) {
 func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error) {
 	return NewConnectionEventRetention(ConnectionEventRetentionDeps{
 		ConnectionVault: g.CredentialsConnectionvault(),
-		DB:              g.Database(),
+		Locks:           g.DBLocks(),
 	})
 }
 
@@ -2075,8 +2079,8 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 // newChatUpdateHeadsBackfill constructs the ChatUpdateHeadsBackfill provider (NewChatUpdateHeadsBackfill, internal/app/providers_api.go).
 func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	return NewChatUpdateHeadsBackfill(ChatUpdateHeadsBackfillDeps{
-		DB:      g.Database(),
 		Updates: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Locks:   g.DBLocks(),
 	})
 }
 
@@ -2578,6 +2582,7 @@ func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
 	return NewGtmAssetSweep(GtmAssetSweepDeps{
 		DB:     g.Database(),
 		Assets: g.GtmAssets(),
+		Locks:  g.DBLocks(),
 	})
 }
 
@@ -2953,5 +2958,19 @@ func (g *Graph) newMemories() (*memories.Service, error) {
 		Config: g.Cfg,
 		Memory: g.Memory(),
 		Chats:  store.NewChatExtStore(g.Database().ORM()),
+	})
+}
+
+// newDBLocks constructs the DBLocks provider (NewDBLocks, internal/app/providers.go).
+func (g *Graph) newDBLocks() (dblock.Service, error) {
+	return NewDBLocks(DBLocksDeps{
+		Sessions: g.Sessions(),
+	})
+}
+
+// newSessions constructs the Sessions provider (NewSessions, internal/app/providers.go).
+func (g *Graph) newSessions() (*Sessions, error) {
+	return NewSessions(SessionsDeps{
+		Pool: g.DBRepo(),
 	})
 }

@@ -40,7 +40,10 @@ func TestExchangeToken_AllUserOrgCapabilities(t *testing.T) {
 		// org permission (developer bundle and up) that rides a daemon and
 		// acts as no one, clipped like the rest. status:publish never rides
 		// a daemon and is never exchangeable.
-		fat.ScopeStatusWrite)
+		fat.ScopeStatusWrite,
+		// Platform events and app admin actions are clipped to the person's
+		// grants; invoking an action still needs its roles and policy checks.
+		fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke)
 	if got := fat.SetOf(exchangeableScopes...); !reflect.DeepEqual(got, want) {
 		t.Fatalf("exchangeable = %s, want %s", got, want)
 	}
@@ -90,7 +93,7 @@ func TestExchangeToken_ConfigAndStorageReadRequireHeldScope(t *testing.T) {
 	authority := tokenauthority.NewMemory()
 	svc := newTokenService(t, authority, TokenControlPlane{Issuer: testControlPlane})
 	bearer := mintSession(t, authority, "restricted-user", tokenauthority.MintRequest{Scopes: []fat.Scope{fat.ScopeDaemonConnect, fat.ScopeObsRead}})
-	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead} {
+	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead, fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke} {
 		_, err := svc.ExchangeToken(context.Background(), exchangeReq(bearer, &reliantv1.ExchangeTokenRequest{
 			Audience: testControlPlane, Scopes: []string{string(scope)},
 		}))
@@ -106,7 +109,7 @@ func TestExchangeToken_ConfigAndStorageReadRequireHeldScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead} {
+	for _, scope := range []fat.Scope{fat.ScopeDeployConfigRead, fat.ScopeStorageRead, fat.ScopeEventsRead, fat.ScopeAdminRead, fat.ScopeAdminInvoke} {
 		if child.Scopes.Has(scope) {
 			t.Fatalf("default exchange widened a restricted token with %s", scope)
 		}

@@ -625,6 +625,20 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-groups-new-chat'] },
   },
   {
+    // A project group's section in the chat list, under the pointer: the
+    // fixture chat was started on Platform, so it is listed under Platform,
+    // and the heading shows its `+` (New chat in Platform), as a project's does.
+    name: 'sidebar-group-new-chat',
+    path: '/?group=shop-group-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('sidebar-group-header-shop-group-platform'),
+    beforeShot: async (page) => {
+      await page.getByTestId('sidebar-group-header-shop-group-platform').hover()
+      await expect(page.getByRole('button', { name: 'New chat in Platform' })).toBeVisible()
+    },
+    harness: { overlays: ['chat-scope'] },
+  },
+  {
     // The chat list once three projects are chosen, from the URL: the
     // switcher names them; the Chats heading has no filter of its own.
     name: 'chat-list-several',
@@ -994,6 +1008,20 @@ const SURFACES: Surface[] = [
       await openNavDrawer(page)
       await page.getByTestId('nav-observability-toggle').click()
       await expect(page.getByTestId('nav-observability-toggle')).toHaveAttribute('aria-expanded', 'true')
+      // After the click the rows were left scrolled by about a group's height
+      // in most runs and at the top in others, on one commit (likely the
+      // click's scroll-into-view while the drawer still slides in). Capture
+      // the drawer from its top, as it opens for a person.
+      const rows = page.getByTestId('sidebar-regions').filter({ visible: true }).first()
+      await expect
+        .poll(async () => {
+          await rows.evaluate((el) => {
+            el.scrollTop = 0
+          })
+          await frames(page)
+          return rows.evaluate((el) => el.scrollTop)
+        })
+        .toBe(0)
     },
   },
   {

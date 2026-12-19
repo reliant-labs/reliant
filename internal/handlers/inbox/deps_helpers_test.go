@@ -61,7 +61,6 @@ func realStorage(repo Repository) worktreesweep.Stores {
 	type sweepFacade interface {
 		ORM() *orm.Client
 		ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error)
-		TryAdvisoryLock(context.Context, int64) (func(), bool, error)
 		ListDaemonStorageState(context.Context, string) (map[string]string, error)
 	}
 	// The lease and disk-state reads are rowreads', as the composition root

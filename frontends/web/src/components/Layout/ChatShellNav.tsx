@@ -83,7 +83,7 @@ import { useMarkUnread } from "../../hooks/message-queries";
 import { activityNeedsAttention } from "../../store/chatNavigationStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
-import { openChat, openNewChat } from "../../store/openChat";
+import { openChat, openNewChat, openNewGroupChat } from "../../store/openChat";
 import { openAddProject } from "../../store/addProjectDialogStore";
 import { useProjectDaemonInstalls, useProjects } from "../../hooks/project-queries";
 import { ChatListMenu } from "./ChatListMenu";
@@ -2013,7 +2013,8 @@ export function ChatShellNav({
 
   // A project group's chats: one section under the group's name, above the
   // project sections, open until closed. A group chat's workspace is its
-  // primary project's, an internal detail, so its rows name neither.
+  // primary project's, an internal detail, so its rows name neither. Its
+  // heading's `+` starts a chat on the group, as a project's does on the project.
   const renderGroupChatSection = (section: (typeof groupChatSections)[number]) => {
     const sectionKey = `group:${section.groupId}`;
     const isExpanded = expandedWorktreeGroups[sectionKey] ?? true;
@@ -2034,6 +2035,19 @@ export function ChatShellNav({
                 data-testid={`sidebar-group-needs-you-${section.groupId}`}
               />
             ) : undefined
+          }
+          actions={
+            <Tooltip content="New chat in this group" side="left" delay={300}>
+              <button
+                type="button"
+                aria-label={`New chat in ${section.groupName}`}
+                onClick={() => void openNewGroupChat(section.groupId)}
+                data-testid={`sidebar-group-new-chat-${section.groupId}`}
+                className={SIDEBAR_ICON_BUTTON}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+              </button>
+            </Tooltip>
           }
           testId={`sidebar-group-header-${section.groupId}`}
         />

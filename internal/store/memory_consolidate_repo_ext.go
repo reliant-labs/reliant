@@ -255,6 +255,80 @@ WHERE m.thread_id = $1 AND m.chat_id = $2 AND c.user_id = $3 AND `+memoryOwnerMe
 	return found, nil
 }
 
+// MemoryToolCall is one tool call a thread made: its tool and JSON input.
+type MemoryToolCall struct {
+	Name  string `bun:"name"`
+	Input string `bun:"input"`
+}
+
+// MemoryThreadTouches is what a thread and the sub-agent threads it spawned
+// did, up to a cut, as an episode's refs are derived from it: the calls of
+// the named tools that did not fail (newest first), and the pull request
+// URLs its messages and tool results name.
+type MemoryThreadTouches struct {
+	Calls []*MemoryToolCall
+	PRs   []string
+}
+
+// memoryPRURL is a GitHub pull request URL, as a POSIX regex.
+const memoryPRURL = `https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/[0-9]+`
+
+// memoryThreadTree is the thread ?0 of chat ?1 (owned by ?2) and the threads
+// it spawned in that chat, at most 8 deep, as a CTE named tree. Excluded
+// threads and their subtrees contribute no references.
+const memoryThreadTree = `WITH RECURSIVE tree(id, depth) AS (
+    SELECT t.id, 0 FROM threads t JOIN chats c ON c.id = t.chat_id WHERE t.id = ?0 AND c.id = ?1 AND c.user_id = ?2 AND NOT t.exclude_ambient_memory
+  UNION ALL
+    SELECT x.id, tree.depth + 1 FROM threads x JOIN tree ON x.parent_thread_id = tree.id WHERE x.chat_id = ?1 AND tree.depth < 8 AND NOT x.exclude_ambient_memory)`
+
+// ListMemoryThreadTouches reads what threadID of chatID (a chat the scope's
+// owner owns) and its sub-agents touched up to cut: at most maxCalls calls of
+// tools, and at most maxPRs pull request URLs. A thread of another person's
+// chat reads as nothing.
+func ListMemoryThreadTouches(ctx context.Context, db orm.Context, scope memscope.ReadScope, chatID, threadID string, cut time.Time, tools []string, maxCalls, maxPRs int) (*MemoryThreadTouches, error) {
+	if err := memoryOwnerScope(scope); err != nil {
+		return nil, err
+	}
+	out := &MemoryThreadTouches{}
+	if scope.Empty() {
+		return out, nil
+	}
+	if len(tools) > 0 && maxCalls > 0 {
+		if err := db.Bun().NewRaw(memoryThreadTree+`
+SELECT b.tool_name AS name, b.tool_input AS input
+FROM tree JOIN messages m ON m.thread_id = tree.id JOIN message_content_blocks b ON b.message_id = m.id
+WHERE m.chat_id = ?1 AND m.created_at <= ?3 AND b.block_type = 2 AND b.tool_name = ANY(?4::text[]) AND b.tool_input IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM message_content_blocks r WHERE r.tool_call_id = b.tool_call_id AND r.block_type = 3 AND r.is_error)
+ORDER BY m.created_at DESC, b.position DESC LIMIT ?5`, threadID, chatID, scope.Actor(), cut, orm.Arg(tools), maxCalls).
+			Scan(ctx, &out.Calls); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("thread tool calls: %w", err)
+		}
+	}
+	if maxPRs > 0 {
+		var prs []struct {
+			URL string `bun:"url"`
+		}
+		// Text (1) and tool results (3) that did not fail; the LIKE keeps the
+		// regex off every block that cannot match.
+		if err := db.Bun().NewRaw(memoryThreadTree+`
+SELECT u.url FROM (
+  SELECT DISTINCT ON (x.url) x.url, x.at FROM (
+    SELECT mt[1] AS url, m.created_at AS at
+    FROM tree JOIN messages m ON m.thread_id = tree.id JOIN message_content_blocks b ON b.message_id = m.id
+      CROSS JOIN LATERAL regexp_matches(b.content, '`+memoryPRURL+`', 'g') AS mt
+    WHERE m.chat_id = ?1 AND m.created_at <= ?3 AND b.block_type IN (1, 3) AND NOT COALESCE(b.is_error, false)
+      AND b.content LIKE '%github.com/%/pull/%') x
+  ORDER BY x.url, x.at) u
+ORDER BY u.at, u.url LIMIT ?4`, threadID, chatID, scope.Actor(), cut, maxPRs).Scan(ctx, &prs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("thread pull requests: %w", err)
+		}
+		for _, p := range prs {
+			out.PRs = append(out.PRs, p.URL)
+		}
+	}
+	return out, nil
+}
+
 // UpsertMemoryEpisode writes the digest of one of the owner's threads, or
 // replaces the one already written for it. A thread of a chat the owner does
 // not own is NotFound.
@@ -272,17 +346,22 @@ func UpsertMemoryEpisode(ctx context.Context, db orm.Context, scope memscope.Rea
 	if len(refs) == 0 {
 		refs = []byte("[]")
 	}
+	openEnds := e.OpenEnds
+	if openEnds == nil {
+		openEnds = []string{}
+	}
 	res, err := db.Exec(ctx, `INSERT INTO memory_episodes (id, chat_id, thread_id, namespace, owner_user_id, org_id, project_id,
-  title, summary, outcome, refs, started_at, ended_at, summarised_through_seq)
-SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14
+  title, summary, outcome, refs, started_at, ended_at, summarised_through_seq, goal, open_ends)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13, $14, $15, $16
 WHERE EXISTS (SELECT 1 FROM threads t JOIN chats c ON c.id = t.chat_id WHERE t.id = $3 AND c.id = $2 AND c.user_id = $5)
 ON CONFLICT (chat_id, thread_id) DO UPDATE SET namespace = EXCLUDED.namespace, org_id = EXCLUDED.org_id,
   project_id = EXCLUDED.project_id, title = EXCLUDED.title, summary = EXCLUDED.summary, outcome = EXCLUDED.outcome,
   refs = EXCLUDED.refs, started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at,
-  summarised_through_seq = EXCLUDED.summarised_through_seq, updated_at = now()
+  summarised_through_seq = EXCLUDED.summarised_through_seq, goal = EXCLUDED.goal, open_ends = EXCLUDED.open_ends,
+  updated_at = now()
 WHERE memory_episodes.owner_user_id = EXCLUDED.owner_user_id`,
 		e.ID, e.ChatID, e.ThreadID, deref(e.Namespace), e.OwnerUserID, e.OrgID, e.ProjectID, e.Title, e.Summary, e.Outcome,
-		string(refs), e.StartedAt, e.EndedAt, e.SummarisedThroughSeq)
+		string(refs), e.StartedAt, e.EndedAt, e.SummarisedThroughSeq, e.Goal, orm.StringArray(openEnds))
 	if err != nil {
 		return fmt.Errorf("upsert memory episode: %w", err)
 	}

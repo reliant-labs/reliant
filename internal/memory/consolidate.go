@@ -150,6 +150,12 @@ type ConsolidationThread struct {
 	Neighbours   []*Memory `json:"neighbours"`
 	ThroughSeq   int64     `json:"through_seq"`
 	UserMessages int       `json:"user_messages"`
+	// EpisodeOnly marks a thread with fewer than MinUserMessagesToLearn
+	// owner messages: it is digested, and nothing is learned from it (its
+	// decisions are dropped; it has no Neighbours).
+	EpisodeOnly bool `json:"episode_only"`
+	// Episode is what is already known of the thread's digest.
+	Episode EpisodeCandidate `json:"episode"`
 }
 
 // DecisionOp is what the model decided about one candidate fact.
@@ -172,13 +178,19 @@ type ThreadResult struct {
 	Decisions []CandidateDecision `json:"decisions,omitempty"`
 }
 
-// EpisodeDigest is a thread's digest (L3).
+// EpisodeDigest is a thread's digest (L3), as the model step writes it.
 type EpisodeDigest struct {
-	Title   string `json:"title"`
+	Title string `json:"title"`
+	// Goal is what the thread set out to do.
+	Goal    string `json:"goal,omitempty"`
 	Summary string `json:"summary"`
 	// Outcome is done, partial, abandoned or unknown.
 	Outcome string `json:"outcome,omitempty"`
-	// Refs are what the thread touched (files, PRs, deploys, issues).
+	// OpenEnds is what the thread left unfinished or undecided.
+	OpenEnds []string `json:"open_ends,omitempty"`
+	// Refs are what the model says the thread touched (files, PRs, deploys,
+	// issues): strings, or {kind, ref} objects. They are stored after the
+	// refs read from the thread's own tool calls (EpisodeCandidate.Refs).
 	Refs []any `json:"refs,omitempty"`
 }
 
@@ -378,8 +390,11 @@ func (s *service) PrepareConsolidation(ctx context.Context, req PrepareConsolida
 	if err != nil {
 		return nil, err
 	}
+	// Threads too short to learn from are offered for their episode only,
+	// after every thread there is something to learn from (the most owner
+	// messages first).
 	rows, err := store.ListLearnableMemoryThreads(ctx, s.deps.DB, owner, store.MemoryLearnableFilter{
-		Since: consolidationSince(state, cut), Cut: cut, MinUserMessages: MinUserMessagesToLearn, Limit: maxThreads * 2,
+		Since: consolidationSince(state, cut), Cut: cut, MinUserMessages: MinUserMessagesForEpisode, Limit: maxThreads * 2,
 	})
 	if err != nil {
 		return nil, err
@@ -432,14 +447,27 @@ func (s *service) prepareThread(ctx context.Context, actor string, owner ReadSco
 	if input == "" {
 		return nil, nil
 	}
-	hits, err := store.SearchMemoryItems(ctx, s.deps.DB, scope, store.MemorySearch{Query: neighbourQuery(text), Limit: MaxNeighbours})
+	refs, err := s.threadTouches(ctx, owner, row.ChatID, row.ThreadID, cut)
 	if err != nil {
 		return nil, err
+	}
+	episodeOnly := row.UserMessages < MinUserMessagesToLearn
+	if episodeOnly && len(refs) == 0 && text.Summary == "" {
+		// A short chat that touched nothing: not worth the owner's model call.
+		return nil, nil
 	}
 	th := &ConsolidationThread{
 		ChatID: row.ChatID, ThreadID: row.ThreadID, ProjectID: row.ProjectID, WriteNamespace: pol.Write,
 		ReadNamespaces: pol.Read, Input: input, Untrusted: automationOrigin(row.Origin), Neighbours: []*Memory{},
-		ThroughSeq: row.ThroughSeq, UserMessages: row.UserMessages,
+		ThroughSeq: row.ThroughSeq, UserMessages: row.UserMessages, EpisodeOnly: episodeOnly,
+		Episode: EpisodeCandidate{Refs: refs, Compacted: text.Summary != "", StartedAt: row.StartedAt, EndedAt: row.EndedAt},
+	}
+	if episodeOnly {
+		return th, nil
+	}
+	hits, err := store.SearchMemoryItems(ctx, s.deps.DB, scope, store.MemorySearch{Query: neighbourQuery(text), Limit: MaxNeighbours})
+	if err != nil {
+		return nil, err
 	}
 	for _, h := range hits {
 		th.Neighbours = append(th.Neighbours, toMemory(&h.MemoryItem))
@@ -642,7 +670,7 @@ func (s *service) consolidate(ctx context.Context, actor string, req ApplyConsol
 		// The threads must still be the owner's, learnable, and not learned
 		// since: a re-run finds them summarised and skips them.
 		rows, err := store.ListLearnableMemoryThreads(ctx, s.deps.DB, owner, store.MemoryLearnableFilter{
-			Since: cut.Add(-ConsolidationMaxLookback - 24*time.Hour), Cut: cut, MinUserMessages: MinUserMessagesToLearn,
+			Since: cut.Add(-ConsolidationMaxLookback - 24*time.Hour), Cut: cut, MinUserMessages: MinUserMessagesForEpisode,
 			ThreadIDs: ids, Limit: len(ids),
 		})
 		if err != nil {
@@ -684,7 +712,8 @@ func (s *service) consolidate(ctx context.Context, actor string, req ApplyConsol
 	rep.Flagged += flagged
 	// The watermark moves to the cut, but never past a thread still waiting
 	// to be learned (one the model step failed or the caps left out), so the
-	// next batch offers it again.
+	// next batch offers it again. An episode-only thread does not hold it:
+	// its digest is best effort, offered while the watermark has not passed it.
 	watermark := cut
 	oldest, err := store.OldestUnlearnedMemoryActivity(ctx, s.deps.DB, owner, store.MemoryLearnableFilter{
 		Since: consolidationSince(state, cut), Cut: cut, MinUserMessages: MinUserMessagesToLearn,
@@ -755,9 +784,15 @@ func (l *learner) learn(ctx context.Context, r ThreadResult) error {
 		return err
 	}
 	l.untrusted = automationOrigin(l.row.Origin)
-	for i, d := range r.Decisions {
+	decisions := r.Decisions
+	if l.row.UserMessages < MinUserMessagesToLearn {
+		// Episode only: too short a chat to learn a fact from.
+		l.rep.Dropped += len(decisions)
+		decisions = nil
+	}
+	for i, d := range decisions {
 		if i == MaxDecisionsPerThread {
-			l.rep.Dropped += len(r.Decisions) - i
+			l.rep.Dropped += len(decisions) - i
 			break
 		}
 		key := fmt.Sprintf("%s:%s:%d", l.batchID, l.row.ThreadID, i)
@@ -1019,23 +1054,26 @@ func (l *learner) episode(ctx context.Context, d EpisodeDigest) error {
 	if !episodeOutcomes[outcome] {
 		outcome = "unknown"
 	}
-	refs := d.Refs
-	if len(refs) > 50 {
-		refs = refs[:50]
+	// What the thread's own tool calls touched, read again as of the cut,
+	// goes first: the model's refs are its reading of the transcript.
+	touched, err := l.s.threadTouches(ctx, l.owner, l.row.ChatID, l.row.ThreadID, l.cut)
+	if err != nil {
+		return err
 	}
-	if refs == nil {
-		refs = []any{}
-	}
-	raw, err := json.Marshal(refs)
+	raw, err := json.Marshal(mergeRefs(touched, modelRefs(d.Refs)))
 	if err != nil {
 		return svcerr.InvalidArgument("episode refs must be JSON")
+	}
+	var goal *string
+	if g := clipRunes(trimmed(d.Goal), MaxEpisodeGoalLen); g != "" {
+		goal = &g
 	}
 	ns, project := l.pol.Write, l.row.ProjectID
 	started, ended, through := l.row.StartedAt, l.row.EndedAt, l.row.ThroughSeq
 	if err := store.UpsertMemoryEpisode(ctx, l.s.deps.DB, l.owner, &store.MemoryEpisode{
 		ID: l.s.newID(), ChatID: l.row.ChatID, ThreadID: l.row.ThreadID, Namespace: &ns, OwnerUserID: l.actor,
-		OrgID: l.row.OrgID, ProjectID: &project, Title: title, Summary: summary, Outcome: outcome, Refs: raw,
-		StartedAt: &started, EndedAt: &ended, SummarisedThroughSeq: &through,
+		OrgID: l.row.OrgID, ProjectID: &project, Title: title, Goal: goal, Summary: summary, Outcome: outcome,
+		OpenEnds: openEnds(d.OpenEnds), Refs: raw, StartedAt: &started, EndedAt: &ended, SummarisedThroughSeq: &through,
 	}); err != nil {
 		return err
 	}

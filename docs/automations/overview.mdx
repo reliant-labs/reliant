@@ -271,7 +271,22 @@ If an agent in a shell can write to GitHub as you, give the writing to an action
 
 ## Unattended by design
 
-Nobody is watching an automation's run. The agent is told to decide and proceed rather than ask, questions and approvals resolve immediately with no answer instead of waiting, and a run that pauses on a failure (a rate limit, a machine that went away) resumes itself with a growing wait instead of waiting for someone to resume it. Only a failure that outlasts about half an hour of retries leaves it paused, in **Workflows → Runs**, for a person to look at. Design workflows for this: give them everything they need in the prompt and inputs, and assume nothing can be clarified mid-run.
+Nobody is watching an automation's run. The agent is told to decide and proceed rather than ask, questions and approvals resolve immediately with no answer instead of waiting (unless the step opts in to waiting, below), and a run that pauses on a failure (a rate limit, a machine that went away) resumes itself with a growing wait instead of waiting for someone to resume it. Only a failure that outlasts about half an hour of retries leaves it paused, in **Workflows → Runs**, for a person to look at. Design workflows for this: give them everything they need in the prompt and inputs, and assume nothing can be clarified mid-run.
+
+### When a step should wait for you: `when_unattended: wait`
+
+Some steps should not happen without a person, even in an automation: opening a fix pull request, rolling back a deploy. An `approval` or `ask_question` step that sets `when_unattended: wait` waits for the automation's owner instead of resolving at once:
+
+```yaml
+- id: approve_rollback
+  type: approval
+  args:
+    title: "Roll back {{ inputs.env }} to the previous release?"
+    timeout: 4h               # required with wait; at most 168h (7 days)
+    when_unattended: wait
+```
+
+The approval or question is in the owner's [Inbox](#the-inbox), and the run fires its `blocked` [workflow event](/automations/workflow-events), so a [Slack or SMS notification](/guides/workflows/require-human-approval) reaches them. If nobody decides within `timeout`, an approval resolves as `timeout` and a question with no answer, so a step gated on `status == 'approved'` does not run. While it waits, the run keeps its `concurrency.max_running` slot, and later firings queue behind it. Only these steps wait: the agent's own `ask_user` still resolves at once, and the tools refused in unattended runs stay refused.
 
 ### Declare what a run needs: `requires:`
 
@@ -382,7 +397,7 @@ The **Inbox**, in the sidebar, is everything waiting on you across your projects
 
 A run that completed successfully is never in the Inbox, whatever its automation's notify setting: **Notify me when a run succeeds** is a desktop notification, not an Inbox item. A workflow that has something to tell you after a success says so itself, with a step that messages you (Slack, SMS or email) or an `ask_user` question.
 
-Approvals (**Approve** / **Deny**) and questions (**Answer**) can be dealt with from the Inbox itself; the rest **Open** the run, automation or machine. Every item, or a whole section, can be dismissed, with Undo. It shows the current project by default, with every project one click away. A run started by an automation is unattended and never waits on you, so the approvals and questions here come from chats and runs someone started by hand.
+Approvals (**Approve** / **Deny**) and questions (**Answer**) can be dealt with from the Inbox itself; the rest **Open** the run, automation or machine. Every item, or a whole section, can be dismissed, with Undo. It shows the current project by default, with every project one click away. A run started by an automation is unattended and waits on you only at a step that sets `when_unattended: wait`, so most approvals and questions here come from chats and runs someone started by hand.
 
 #### Who can decide an approval
 

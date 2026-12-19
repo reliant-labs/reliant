@@ -1041,6 +1041,8 @@ type TriggerAlertingDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
 	Vault        vault.Service
+	// Locks elects the replica that reconciles the receivers.
+	Locks dblock.Service
 }
 
 // NewTriggerAlerting builds the provisioner of `source: alerting` webhook
@@ -1053,11 +1055,11 @@ type TriggerAlertingDeps struct {
 //
 //forge:root-only api
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
-	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault)
+	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, pub core.UpdatePublisher, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo *db.Repo, pub core.UpdatePublisher, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1081,10 +1083,6 @@ func wireTriggerAlerting(repo *db.Repo, pub core.UpdatePublisher, cfg *configv1.
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: repo.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
 	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStoresPublishing(repo, pub), Sealer: sealer,
 		Locker: locker, PublicURL: publicURL}), nil
 }
@@ -1249,6 +1247,8 @@ type WorktreeSweepDeps struct {
 	Settings     *APISettings
 	// Updates tells the user's clients a worktree changed.
 	Updates chatupdates.Service
+	// Locks elects the replica that sweeps.
+	Locks dblock.Service
 }
 
 // The sweep records the use a daemon reports through the optional UseStore;
@@ -1332,7 +1332,8 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 				}
 			}).
 		WithLandedIdle(d.Settings.WorktreeLandedIdle).
-		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace), nil
+		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
+		WithLeaderLock(d.Locks), nil
 }
 
 // worktreeSweepInterval is how often the server asks each daemon to settle its
@@ -1699,22 +1700,19 @@ type ChatUpdateHeadsBackfill struct {
 	locker  dblock.Service
 }
 
-// ChatUpdateHeadsBackfillDeps is the repository whose heads are backfilled
-// and the update streams that backfill them.
+// ChatUpdateHeadsBackfillDeps is the update streams that backfill the heads,
+// and the lock a pass runs under.
 type ChatUpdateHeadsBackfillDeps struct {
-	DB      *db.Repo
 	Updates chatupdates.Service
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
 }
 
 // NewChatUpdateHeadsBackfill is the backfill loop.
 //
 //forge:root-only api
 func NewChatUpdateHeadsBackfill(d ChatUpdateHeadsBackfillDeps) (*ChatUpdateHeadsBackfill, error) {
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
-	return &ChatUpdateHeadsBackfill{updates: d.Updates, locker: locker}, nil
+	return &ChatUpdateHeadsBackfill{updates: d.Updates, locker: d.Locks}, nil
 }
 
 // Run backfills until ctx ends.
