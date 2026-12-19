@@ -8,7 +8,7 @@ import (
 )
 
 // Handle is one database handle a writer runs over: its transactions and the
-// ORM the generated stores read and write through. *db.Repo satisfies it.
+// ORM the generated stores read and write through (forge's orm.Context).
 type Handle = chatupdates.Handle
 
 // Repository is a Handle that also carries the publisher its chat updates go
@@ -26,17 +26,16 @@ func Over(repo Repository) Service {
 // over h: its RunTx joins a transaction the caller's context already carries,
 // and its chat updates publish through pub after that commits.
 func Publishing(h Handle, pub core.UpdatePublisher) Service {
-	o := h.ORM()
 	svc, err := New(Deps{
 		Tx:          h,
-		Order:       store.NewMessageOrderCounterExtStore(o),
-		Messages:    store.NewMessageExtStore(o),
-		Windows:     store.NewContextWindowExtStore(o),
-		Threads:     store.NewThreadExtStore(o),
-		Workflows:   store.NewWorkflowExtStore(o),
-		Blocks:      store.NewMessageContentBlockExtStore(o),
-		Attachments: store.NewAttachmentExtStore(o),
-		Updates:     chatupdates.NewFromORM(o, h, pub),
+		Order:       store.NewMessageOrderCounterExtStore(h),
+		Messages:    store.NewMessageExtStore(h),
+		Windows:     store.NewContextWindowExtStore(h),
+		Threads:     store.NewThreadExtStore(h),
+		Workflows:   store.NewWorkflowExtStore(h),
+		Blocks:      store.NewMessageContentBlockExtStore(h),
+		Attachments: store.NewAttachmentExtStore(h),
+		Updates:     chatupdates.NewFromORM(h, h, pub),
 		Publisher:   pub,
 	})
 	if err != nil {

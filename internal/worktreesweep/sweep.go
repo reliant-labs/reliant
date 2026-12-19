@@ -1623,14 +1623,14 @@ func ptrString(p *string) string {
 // facade is the sweep's reads that only the repository facade answers, and
 // the ORM handle NewStores builds the repos role over.
 type facade interface {
-	ORM() *orm.Client
+	orm.Context
 	ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error)
 	ListDaemonStorageState(ctx context.Context, userID string) (map[string]string, error)
 }
 
 // Stores is the sweep's Store (and StorageStore): the worktree rows through
 // store.WorktreeExtStore, a project's repos through store.RepoExtStore, and
-// the reads other areas share through the repository facade (*db.Repo).
+// the reads other areas share through the repository facade.
 type Stores struct {
 	facade
 	store.WorktreeExtStore
@@ -1640,7 +1640,7 @@ type Stores struct {
 // NewStores joins the repository facade's shared reads with the worktree rows
 // and the repos role over the facade's ORM.
 func NewStores(shared facade, rows store.WorktreeExtStore) Stores {
-	return Stores{facade: shared, WorktreeExtStore: rows, repos: store.NewRepoExtStore(shared.ORM())}
+	return Stores{facade: shared, WorktreeExtStore: rows, repos: store.NewRepoExtStore(shared)}
 }
 
 // UpdateWorktreeCleanupMetadata replaces a worktree's cleanup metadata (nil
@@ -1649,7 +1649,7 @@ func (s Stores) UpdateWorktreeCleanupMetadata(ctx context.Context, id string, me
 	if id == "" {
 		return fmt.Errorf("worktree ID cannot be empty")
 	}
-	return store.SetWorktreeCleanupMetadata(ctx, s.ORM(), id, metadata)
+	return store.SetWorktreeCleanupMetadata(ctx, s.facade, id, metadata)
 }
 
 // ListReposByProject is the project's nested repos (store.RepoExtStore).

@@ -273,13 +273,13 @@ func repoPublisher(repo *db.Repo) core.UpdatePublisher {
 	return repo.UpdatePublisher()
 }
 
-// updatesOver is the update streams over repo, publishing through pub.
-func updatesOver(repo *db.Repo, pub core.UpdatePublisher) chatupdates.Service {
-	return chatupdates.NewFromORM(repo.ORM(), repo, pub)
+// updatesOver is the update streams over db, publishing through pub.
+func updatesOver(db orm.Context, pub core.UpdatePublisher) chatupdates.Service {
+	return chatupdates.NewFromORM(db, db, pub)
 }
 
-// activityOver is the chat activity announcer over repo, publishing through
+// activityOver is the chat activity announcer over db, publishing through
 // pub.
-func activityOver(repo *db.Repo, pub core.UpdatePublisher) chatactivity.Service {
-	return chatactivity.NewFromORM(repo.ORM(), repo, pub)
+func activityOver(db orm.Context, pub core.UpdatePublisher) chatactivity.Service {
+	return chatactivity.NewFromORM(db, db, pub)
 }

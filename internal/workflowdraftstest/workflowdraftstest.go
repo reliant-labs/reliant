@@ -25,9 +25,9 @@ func NewWithTx(t testing.TB, repo *db.Repo, tx workflowdrafts.TxRunner) workflow
 	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      tx,
-		Locks:   locks.NewFromORM(repo.ORM()),
+		Locks:   locks.NewFromORM(repo),
 		Updates: chatupdates.Over(repo),
-		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
+		Drafts:  store.NewWorkflowDraftExtStore(repo),
 	})
 	if err != nil {
 		t.Fatalf("workflowdraftstest.New: %v", err)

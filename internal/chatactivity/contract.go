@@ -57,8 +57,9 @@ type Updates interface {
 	AppendUserUpdateBuiltUnderLock(ctx context.Context, userID string, build func(ctx context.Context) (*core.UserUpdate, error)) (*core.UserUpdate, error)
 }
 
-// Tx opens the transaction an announcement runs in. *db.Repo satisfies it,
-// and is what production hands over: its RunTx is the retry ladder.
+// Tx opens the transaction an announcement runs in. orm.Context satisfies
+// it, and is what production hands over: its RunTx is forge's
+// orm.Client.RunTx.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

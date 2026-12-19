@@ -63,7 +63,7 @@ func Machine(t testing.TB, repo *db.Repo, userID string, labels map[string]strin
 		t.Fatalf("grantstest: machine: %v", err)
 	}
 	if labels != nil {
-		if _, err := store.SetDaemonLabels(ctx, repo.ORM(), userID, id, labels); err != nil {
+		if _, err := store.SetDaemonLabels(ctx, repo, userID, id, labels); err != nil {
 			t.Fatalf("grantstest: machine labels: %v", err)
 		}
 	}

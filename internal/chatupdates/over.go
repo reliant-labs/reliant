@@ -8,11 +8,9 @@ import (
 )
 
 // Handle is one database handle a service runs over: its transactions and
-// the ORM the update stores read and write through. *db.Repo satisfies it.
-type Handle interface {
-	Tx
-	ORM() *orm.Client
-}
+// the ORM the update stores read and write through, forge's orm.Context.
+// *orm.Client satisfies it.
+type Handle = orm.Context
 
 // Repository is a Handle that also carries the publisher its committed
 // updates go out on (db.Repo.UpdatePublisher). It is what the tests build
@@ -26,5 +24,5 @@ type Repository interface {
 // publisher (db.Repo.SetUpdatePublisher): the tests' form. Production builds
 // the service with the app's publisher (NewFromORM), never the repository's.
 func Over(repo Repository) Service {
-	return NewFromORM(repo.ORM(), repo, repo.UpdatePublisher())
+	return NewFromORM(repo, repo, repo.UpdatePublisher())
 }

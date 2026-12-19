@@ -13,9 +13,9 @@ import (
 func New(t testing.TB, repo *db.Repo) planning.Service {
 	t.Helper()
 	svc, err := planning.NewInstrumented(planning.Deps{
-		Plans:        store.NewPlanExtStore(repo.ORM()),
-		Tasks:        store.NewTaskExtStore(repo.ORM()),
-		Dependencies: store.NewTaskDependencyExtStore(repo.ORM()),
+		Plans:        store.NewPlanExtStore(repo),
+		Tasks:        store.NewTaskExtStore(repo),
+		Dependencies: store.NewTaskDependencyExtStore(repo),
 	})
 	if err != nil {
 		t.Fatalf("planningtest.New: %v", err)
