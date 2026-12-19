@@ -54,6 +54,36 @@ type Poller interface {
 	Poll(ctx context.Context, req PollRequest) (*PollResult, error)
 }
 
+// PartialDelivery is implemented by a receiver (a Poller, a pushed provider)
+// that delivers only some of the event types its integration's manifest
+// declares: reliant_cloud declares every control-plane platform event type
+// ahead of the poller that delivers them. A trigger none of whose events it
+// delivers would never fire, so activating one is refused, naming what it
+// does deliver. A receiver without it delivers every declared type.
+type PartialDelivery interface {
+	// DeliveredEvents is every event type the receiver delivers.
+	DeliveredEvents() []string
+}
+
+// UndeliveredEvents is each of patterns (IntegrationSource.events, exact or
+// with a trailing ".*") that names no type of delivered.
+func UndeliveredEvents(patterns, delivered []string) []string {
+	var out []string
+	for _, p := range patterns {
+		hit := false
+		for _, t := range delivered {
+			if EventPatternMatches(p, t) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // PollRequest is one poll.
 type PollRequest struct {
 	TriggerID    string

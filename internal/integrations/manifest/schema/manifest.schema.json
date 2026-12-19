@@ -2495,6 +2495,27 @@
       "additionalProperties": false,
       "description": "ReliantTokenMint is the access token Reliant mints for an api_key connection (ApiKeyAuth.reliant_token).",
       "properties": {
+        "optional_scopes": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FragmentRef"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "OptionalScopes are scopes the token also carries when the person holds them (\"deploy:read\" for the release events of reliant_cloud): asked for at the mint and clipped like scopes, but a person without one still connects, and what needs it is left out. Never one of scopes."
+        },
         "scopes": {
           "anyOf": [
             {

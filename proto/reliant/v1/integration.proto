@@ -484,6 +484,11 @@ message ReliantTokenMint {
   // the least the integration needs. The control plane clips them to what the
   // person holds and refuses a token left with none.
   repeated string scopes = 1;
+  // OptionalScopes are scopes the token also carries when the person holds
+  // them ("deploy:read" for the release events of reliant_cloud): asked for
+  // at the mint and clipped like scopes, but a person without one still
+  // connects, and what needs it is left out. Never one of scopes.
+  repeated string optional_scopes = 2;
 }
 
 // BasicAuth is HTTP Basic: a username (often an account id) and a secret.

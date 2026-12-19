@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
@@ -20,7 +21,8 @@ import (
 // A connection whose credential is a Reliant access token (an api_key method
 // that declares reliant_token: Reliant Cloud's vuln:read token) can be made
 // with nothing pasted. Reliant mints the token, acting as the person making
-// the connection, with exactly the manifest's scopes; seals it as the
+// the connection, with exactly the manifest's scopes (its optional scopes too,
+// when the person holds them and the binding permits them); seals it as the
 // connection's api_key, exactly as a pasted one, so nothing that reads a
 // connection can tell the two apart; and revokes it when the connection is
 // deleted.
@@ -75,6 +77,17 @@ func reliantTokenScopes(prov *Provider) []string {
 	return m.GetApiKey().GetReliantToken().GetScopes()
 }
 
+// reliantTokenOptionalScopes is the scopes prov's reliant_token asks for
+// beyond the required ones: minted when the person holds them, never a
+// reason to refuse the connection.
+func reliantTokenOptionalScopes(prov *Provider) []string {
+	m, ok := prov.Method(MethodAPIKey)
+	if !ok {
+		return nil
+	}
+	return m.GetApiKey().GetReliantToken().GetOptionalScopes()
+}
+
 // CreateReliantTokenParams is a connection whose credential Reliant mints.
 type CreateReliantTokenParams struct {
 	// UserID is the person making it, whom the token acts as. The caller
@@ -88,7 +101,8 @@ type CreateReliantTokenParams struct {
 
 // CreateReliantToken mints an access token acting as p.UserID, in their
 // default organization, with exactly the scopes the integration's manifest
-// declares (api_key.reliant_token), and saves it as a new api_key connection
+// declares (api_key.reliant_token: its scopes, and its optional_scopes the
+// person holds), and saves it as a new api_key connection
 // of theirs. The token is named "<integration> connection: <name>". If the
 // connection cannot be saved, the token is revoked again.
 func (s *Service) CreateReliantToken(ctx context.Context, p CreateReliantTokenParams) (*core.Connection, error) {
@@ -108,25 +122,36 @@ func (s *Service) CreateReliantToken(ctx context.Context, p CreateReliantTokenPa
 	if name == "" || utf8.RuneCountInString(name) > maxNameLen {
 		return nil, newError(CodeInvalidArgument, "name is required and at most %d characters", maxNameLen)
 	}
-	scopes := make([]fat.Scope, 0, len(declared))
-	for _, raw := range declared {
-		scope, ok := fat.ParseScope(raw)
-		if !ok {
-			// Validated at catalog load; a defect, not a request error.
-			return nil, &Error{Code: CodeInternal, Message: "the integration declares an unknown access-token scope"}
-		}
-		scopes = append(scopes, scope)
-	}
 	req := accesstokenclient.MintRequest{
 		UserID: p.UserID,
 		Name:   prov.DisplayName + " connection: " + name,
-		Scopes: scopes,
 	}
 	if env := strings.TrimSpace(p.EnvironmentID); env != "" {
 		if len(env) > maxEnvironmentIDLen || strings.ContainsAny(env, "\x00\r\n") {
 			return nil, newError(CodeInvalidArgument, "environment_id is not an environment id")
 		}
 		req.Resource = &fat.Resource{Kind: fat.ResourceEnvironment, ID: env}
+	}
+	optional := reliantTokenOptionalScopes(prov)
+	req.Scopes = make([]fat.Scope, 0, len(declared)+len(optional))
+	for i, raw := range append(slices.Clone(declared), optional...) {
+		scope, ok := fat.ParseScope(raw)
+		if !ok {
+			// Validated at catalog load; a defect, not a request error.
+			return nil, &Error{Code: CodeInternal, Message: "the integration declares an unknown access-token scope"}
+		}
+		if i >= len(declared) {
+			// Optional authority must fit the requested binding even when
+			// the person holds it. Use forge's rules, not a second allow-list.
+			grant := fat.Grant{
+				OrgID: "connection", Name: req.Name, ActingUserID: p.UserID,
+				Scopes: fat.SetOf(append(slices.Clone(req.Scopes), scope)...), Resource: req.Resource,
+			}
+			if grant.Validate(time.Now()) != nil {
+				continue
+			}
+		}
+		req.Scopes = append(req.Scopes, scope)
 	}
 
 	minted, err := s.minter.MintForUser(ctx, req)
@@ -135,7 +160,8 @@ func (s *Service) CreateReliantToken(ctx context.Context, p CreateReliantTokenPa
 	}
 	// The authority clips a mint to what the person holds. A token missing
 	// a scope the integration needs would connect and then fail at every
-	// use, so it is refused here, naming what is missing.
+	// use, so it is refused here, naming what is missing. An optional scope
+	// the clip dropped is not missing: what needs it is left out.
 	if missing := missingScopes(declared, minted.Scopes); len(missing) > 0 {
 		s.revokeMinted(ctx, p.UserID, minted.TokenID)
 		return nil, newError(CodePermissionDenied,

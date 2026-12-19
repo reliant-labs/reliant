@@ -371,16 +371,22 @@ func IntegrationScopeMiss(cfg core.IntegrationConfig, eventType string, attrs ma
 	return ""
 }
 
+// EventPatternMatches reports whether an IntegrationSource.events entry
+// selects eventType: "*", the exact type, or a trailing ".*" over a prefix.
+func EventPatternMatches(pattern, eventType string) bool {
+	switch {
+	case pattern == "*" || pattern == eventType:
+		return true
+	case strings.HasSuffix(pattern, ".*"):
+		return strings.HasPrefix(eventType, strings.TrimSuffix(pattern, "*"))
+	}
+	return false
+}
+
 func routeIntegrationEvent(cfg core.IntegrationConfig, eventType string, attrs map[string]string) (ok bool, scopeMiss string) {
 	matched := false
 	for _, want := range cfg.Events {
-		switch {
-		case want == "*" || want == eventType:
-			matched = true
-		case strings.HasSuffix(want, ".*"):
-			matched = strings.HasPrefix(eventType, strings.TrimSuffix(want, "*"))
-		}
-		if matched {
+		if matched = EventPatternMatches(want, eventType); matched {
 			break
 		}
 	}

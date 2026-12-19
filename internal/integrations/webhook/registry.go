@@ -4,6 +4,7 @@ package webhook
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 
@@ -90,6 +91,32 @@ func (r *Registry) Provider(id string) (Provider, bool) {
 func (r *Registry) HasInboundSource(integration string) bool {
 	_, pushed := r.Provider(integration)
 	return pushed || r.IsPolled(integration)
+}
+
+// DeliveredEvents is the event types integration's receivers deliver, when
+// they deliver only some of those its manifest declares
+// (triggers.PartialDelivery); partial is false when they deliver every one.
+// A pushed and a polled receiver of one integration deliver the union.
+func (r *Registry) DeliveredEvents(integration string) (delivered []string, partial bool) {
+	receivers := []any{}
+	if p, ok := r.Provider(integration); ok {
+		receivers = append(receivers, p)
+	}
+	if p, ok := r.Poller(integration); ok {
+		receivers = append(receivers, p)
+	}
+	for _, rc := range receivers {
+		pd, ok := rc.(triggers.PartialDelivery)
+		if !ok {
+			return nil, false
+		}
+		delivered = append(delivered, pd.DeliveredEvents()...)
+	}
+	if len(receivers) == 0 {
+		return nil, false
+	}
+	sort.Strings(delivered)
+	return slices.Compact(delivered), true
 }
 
 // UserConfiguredURL reports whether integration's webhook is one each user

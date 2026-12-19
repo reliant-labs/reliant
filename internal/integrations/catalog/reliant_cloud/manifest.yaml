@@ -1,14 +1,25 @@
 # yaml-language-server: $schema=../../manifest/schema/manifest.schema.json
 # Reliant Cloud: the managed control plane forge projects deploy to. Authored
 # from control-plane's public Connect services, vendored here under
-# proto-vendor/controlplane/: VulnerabilityService (the trigger), and the
-# read rpcs of IssuesService, AlertingService, ObservabilityService,
-# DeployService and TestsService (the actions).
+# proto-vendor/controlplane/: VulnerabilityService and PlatformEvent (the
+# triggers), and the read rpcs of IssuesService, AlertingService,
+# ObservabilityService, DeployService and TestsService (the actions).
 #
-# One trigger, polled: vulnerability.found, from the feed of new findings the
+# TRIGGERS. vulnerability.found is hand-written here, authored from
+# controlplane.v1.VulnerabilityService (ListVulnerabilityEvents), and is the
+# one trigger delivered today: polled from the feed of new findings the
 # control plane's daily rescan appends for each deployed environment
 # (internal/integrations/reliantcloud). The rest of findings is
 # `reliant forge vuln ...` on a machine.
+#
+# Every other trigger is GENERATED (the block at the end of `triggers:`, and
+# events/*.yaml) by tools/integrationgen from the vendored
+# controlplane.v1.PlatformEvent (proto-vendor/controlplane/services/
+# platform_events/v1/platform_events.proto): one per arm of its payload oneof,
+# named by the arm's (controlplane.v1.platform_event_type) option, with the
+# JSON Schema of the event as trigger.payload.data. They are declared ahead of
+# their delivery: until the poller follows ListPlatformEvents, activating a
+# trigger on one is refused (reliantcloud.DeliversEvent).
 #
 # Read actions, one per rpc (actions/*.yaml): issues, alerts, traces, service
 # overviews, release health, promotions, deploy attempts, coverage, release
@@ -32,17 +43,22 @@
 #
 # Two ways to authenticate:
 #
-#   - api_key: an access token, saved as a connection. The trigger polls
+#   - api_key: an access token, saved as a connection. The triggers poll
 #     through it. It carries the vuln:read scope, optionally bound to one
 #     environment, in which case only that environment's events are read.
 #     Reliant mints it (reliant_token below: "Connect with your Reliant
 #     account" in the connect dialog, ConnectionService.CreateReliantTokenConnection)
-#     for the signed-in person, with vuln:read only, and revokes it when the
-#     connection is deleted; a token made by hand (Settings > Access tokens, or
-#     `reliant forge` with the scope) can still be pasted instead. No identity
-#     probe: the API has no "who am I" a vuln:read token may call, so a
-#     connection is checked on its first poll (a refused token pauses the
-#     trigger for a reconnect).
+#     for the signed-in person, and revokes it when the connection is
+#     deleted; a token made by hand (Settings > Access tokens, or
+#     `reliant forge` with the scope) can still be pasted instead. The mint
+#     also asks for the read scopes of the other platform event families
+#     (deploy:read: releases, promotions, gates, deploys, previews; obs:read:
+#     alerts, issues; tests:read: test runs, flakes) as optional scopes: a
+#     person who holds one gets it, one who does not still connects, and the
+#     control plane leaves that family's events out. No identity probe: the
+#     API has no "who am I" a vuln:read token may call, so a connection is
+#     checked on its first poll (a refused token pauses the trigger for a
+#     reconnect).
 #   - delegated (hosted deployments), scoped: it grants obs:read, deploy:read
 #     and tests:read, so it serves ONLY the actions whose required_scopes it
 #     covers, and is not a way to connect. The trigger (vuln:read), the
@@ -57,10 +73,14 @@
 id: reliant_cloud
 version: 1
 display_name: Reliant Cloud
-description: Read your forge apps' issues, alerts, latency, releases, coverage and usage on Reliant Cloud, and start runs when its daily rescan finds a new vulnerability.
+description: >-
+  Read your forge apps' issues, alerts, latency, releases, coverage and usage on Reliant Cloud, and
+  start runs when its daily rescan finds a new vulnerability in a deployed forge environment and
+  (coming) on every platform event a forge project records, such as a release promoted, a failed
+  health verdict, an alert firing or a new issue.
 icon: reliant
 category: engineering
-keywords: [reliant cloud, forge, vulnerabilities, cve, security, rescan, sbom, patch, deploy, advisories, issues, errors, alerts, latency, traces, releases, coverage, analytics]
+keywords: [reliant cloud, forge, vulnerabilities, cve, security, rescan, sbom, patch, deploy, advisories, issues, errors, alerts, latency, traces, releases, coverage, analytics, platform events]
 
 connection:
   base_url: https://admin.reliantapi.com
@@ -72,6 +92,10 @@ connection:
         label: Reliant Cloud access token with vuln:read
         reliant_token:
           scopes: [vuln:read]
+          # TODO(forge#3728): add events:read, the umbrella read scope of the
+          # deploy, obs and tests families, once forge's scope vocabulary
+          # carries it and reliant and control-plane pin that forge.
+          optional_scopes: [deploy:read, obs:read, tests:read]
     - delegated: { broker: controlplane-user, scopes: ["obs:read", "deploy:read", "tests:read"] }
 
 # The value type a workflow input scoping the trigger is typed as: the forge
@@ -143,3 +167,23 @@ triggers:
               fixed_versions: { type: array, items: { type: string } }
         observed_at: { type: string, description: When the rescan pass that found it ran, RFC 3339. }
         cursor: { type: string, description: "The feed position of the event's first package; opaque." }
+  # BEGIN Generated by tools/integrationgen from proto-vendor/controlplane/services/platform_events/v1/platform_events.proto. DO NOT EDIT this block.
+  - $ref: events/release.cut.yaml
+  - $ref: events/release.promoted.yaml
+  - $ref: events/release.rolled_back.yaml
+  - $ref: events/promotion.refused.yaml
+  - $ref: events/release.health_verdict.yaml
+  - $ref: events/gate.recorded.yaml
+  - $ref: events/deploy.failed.yaml
+  - $ref: events/preview.created.yaml
+  - $ref: events/preview.deleted.yaml
+  - $ref: events/alert.firing.yaml
+  - $ref: events/alert.resolved.yaml
+  - $ref: events/issue.new.yaml
+  - $ref: events/issue.regressed.yaml
+  - $ref: events/issue.spiking.yaml
+  - $ref: events/issue.resolved.yaml
+  - $ref: events/test_run.recorded.yaml
+  - $ref: events/test.flake_detected.yaml
+  - $ref: events/vulnerability.scan_completed.yaml
+  # END Generated by tools/integrationgen.
