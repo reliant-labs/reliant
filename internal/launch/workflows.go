@@ -1148,7 +1148,7 @@ func loadPresetFromDB(ctx context.Context, repo WorkflowResolver, userID, projec
 
 // ProjectWorkflowLoader is the one repository read LoadProjectWorkflowBySlugFromDB
 // needs. Declared at the consumer so both ChatService and WorkflowService can
-// call the function with their own *db.Repo.
+// call the function with their own rowreads.Repo.
 type ProjectWorkflowLoader interface {
 	GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error)
 }

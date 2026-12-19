@@ -78,7 +78,7 @@ func HasWorkflowCatalogSnapshot(ctx context.Context, db orm.Context, id string) 
 
 // TouchWorkflowCatalogSnapshot marks a pinned catalog used now without
 // reading it back, reporting whether one of that id is stored: the bump a
-// reader holding the catalog already (db.Repo's pinned catalog cache) owes
+// reader holding the catalog already (catalogpin.Service's pinned catalog cache) owes
 // the retention prune.
 func TouchWorkflowCatalogSnapshot(ctx context.Context, db orm.Context, id string, now time.Time) (bool, error) {
 	res, err := db.Exec(ctx, `UPDATE workflow_catalog_snapshots SET last_used_at = $1 WHERE id = $2`, now, id)

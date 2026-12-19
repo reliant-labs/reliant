@@ -8,8 +8,8 @@
 // another project under its owner's org lock.
 //
 // forge:provided because its roles are the repository's transactions and
-// user-update writer beside the generated stores: rowreads.WithRepo builds it
-// over a *db.Repo for every consumer that takes the repository.
+// user-update writer beside the generated stores: rowreads.Publishing builds
+// it over an orm.Context for every consumer that takes rowreads.Repo.
 //
 //forge:provided
 package chatwrite

@@ -43,7 +43,7 @@ type RunPlacements interface {
 }
 
 // TxRunner runs fn in one transaction; the stores above join it through ctx.
-// *db.Repo implements it.
+// *orm.Client implements it.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

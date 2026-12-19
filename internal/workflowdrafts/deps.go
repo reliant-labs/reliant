@@ -12,9 +12,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// TxRunner opens the transaction a draft write runs in. *db.Repo satisfies
-// it: its RunTx is forge's orm.Client.RunTx, retrying what each write's
-// policy names.
+// TxRunner opens the transaction a draft write runs in. *orm.Client
+// satisfies it: its RunTx retries what each write's policy names.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }
@@ -26,7 +25,7 @@ type OrgLocks interface {
 }
 
 // UserUpdates announces a draft write to its owner's open editors, in the
-// write's own transaction. *db.Repo satisfies it.
+// write's own transaction. chatupdates.Service satisfies it.
 type UserUpdates interface {
 	CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error
 }

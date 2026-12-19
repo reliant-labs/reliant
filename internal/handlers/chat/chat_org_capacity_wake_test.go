@@ -16,7 +16,7 @@ import (
 )
 
 // An org policy change wakes every chat of THAT org a refusal may have
-// blocked (capacitywake.WakeOrg over db.Repo.ListOrgCapacityWakeTargets),
+// blocked (capacitywake.WakeOrg over providerbackoff's ListOrgCapacityWakeTargets),
 // whoever's chat it is, and no chat of another org or of no org.
 func TestWakeOrg_FansOutToTheOrgsBlockedChats(t *testing.T) {
 	t.Parallel()

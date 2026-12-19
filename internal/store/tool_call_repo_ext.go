@@ -615,7 +615,7 @@ func ListLiveBackgroundSpawns(ctx context.Context, db orm.Context, rootWorkflowI
 // row, the thread, and the thread's own worktree. What a message needs to
 // resume a sub-agent that stopped on a failure, read from durable rows alone,
 // so it does not depend on the execution that saw it stop still being alive
-// (see db.Repo.GetStoppedSpawnAgent).
+// (see GetStoppedSpawnAgent).
 //
 // One thread can carry several runs: spawn(agent_id=...) resumes an agent as a
 // new workflow row on the same thread, while a message resumes it on the row it

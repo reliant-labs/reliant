@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
-// HooksStore is what the generic receiver reads. *db.Repo satisfies it.
+// HooksStore is what the generic receiver reads. Stores satisfies it.
 type HooksStore interface {
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
 	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)

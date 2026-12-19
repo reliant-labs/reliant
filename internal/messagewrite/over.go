@@ -14,7 +14,7 @@ import (
 type Handle = chatupdates.Handle
 
 // Repository is a Handle that also carries the publisher its chat updates go
-// out on (db.Repo.UpdatePublisher): what the tests build a writer from.
+// out on (db.TestDB.UpdatePublisher): what the tests build a writer from.
 type Repository = chatupdates.Repository
 
 // Over is the writer over repo, publishing through the repository's update

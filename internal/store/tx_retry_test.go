@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// The two classifiers split db.Repo's retry ladder: RetryTxAborted is what
+// The two classifiers split the deleted db.Repo's retry ladder: RetryTxAborted is what
 // every repository transaction keeps, RetryRacedInsert the 23505 only a
 // racing insert names. Neither claims the other's errors, so 23505 stays
 // an immediate AlreadyExists wherever a call site does not ask for it.

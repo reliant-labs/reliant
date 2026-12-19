@@ -106,7 +106,7 @@ type WorkflowStarter interface {
 }
 
 // RouteStore lists an owner's triggers, for the relay to tell which run events
-// reach none of them. *db.Repo satisfies it.
+// reach none of them. store.TriggerExtStore satisfies it.
 type RouteStore interface {
 	ListTriggersForUser(ctx context.Context, f core.TriggerFilters) ([]*core.Trigger, error)
 }

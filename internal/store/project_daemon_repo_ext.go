@@ -298,7 +298,7 @@ func projectDaemonsToCore(rows []*ProjectDaemon) []*core.ProjectDaemon {
 // of the project (its project_machine_catalogs row, whole; NULL when it has
 // none) — so dev-docs/machine-org-rollout.md can put both back exactly. It
 // reports whether there was a checkout to record. ctx must carry the
-// cleanup's transaction (db.Repo.DetachProjectDaemonOfOtherOrg), which then
+// cleanup's transaction (DetachProjectDaemonOfOtherOrg), which then
 // removes what was recorded.
 //
 // The catalog row is recorded with to_jsonb of the whole row: it has no

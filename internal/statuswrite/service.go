@@ -8,8 +8,8 @@
 // transaction, and a workflow status write announces its chat's activity.
 //
 // forge:provided because its roles are the repository's transactions beside
-// the generated stores: rowreads.StatusesOf builds it over a *db.Repo for
-// every consumer that takes the repository.
+// the generated stores: rowreads.Publishing builds it over an orm.Context for
+// every consumer that takes rowreads.Repo.
 //
 //forge:provided
 package statuswrite

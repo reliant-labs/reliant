@@ -85,7 +85,7 @@ type ApprovalWriter interface {
 }
 
 // Cards marks a card's chat unread and announces the card on its feed.
-// *db.Repo satisfies it.
+// rowreads.Repo satisfies it.
 type Cards interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
@@ -98,7 +98,8 @@ type Approvals interface {
 	ListPendingSecretRequestCards(ctx context.Context, orgIDs []string, limit int) ([]*core.Approval, error)
 }
 
-// Tx runs a function in a transaction the stores join. *db.Repo satisfies it.
+// Tx runs a function in a transaction the stores join. *orm.Client satisfies
+// it.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }

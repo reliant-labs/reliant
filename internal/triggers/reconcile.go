@@ -26,7 +26,7 @@ import (
 // does, because every fire re-reads the declaration.
 const ReconcileInterval = time.Minute
 
-// ProjectionStore is what the reconciler reads and writes. *db.Repo
+// ProjectionStore is what the reconciler reads and writes. Stores
 // satisfies it.
 type ProjectionStore interface {
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)

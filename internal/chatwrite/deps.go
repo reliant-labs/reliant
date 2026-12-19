@@ -60,7 +60,7 @@ type Activity interface {
 }
 
 // UserUpdates appends a typed update to the user's stream, published after
-// it commits. *db.Repo satisfies it.
+// it commits. chatupdates.Service satisfies it.
 type UserUpdates interface {
 	CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error
 }

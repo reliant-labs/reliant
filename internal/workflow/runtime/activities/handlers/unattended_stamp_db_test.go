@@ -23,7 +23,7 @@ import (
 // An org_only automation's run, and a sub-run its agent started, never reach
 // the owner's own account, before or after the trigger is deleted: deleting a
 // trigger clears its launch events' trigger_id, which must not turn its runs
-// attended (review of #2718, B1). On the migrated schema, through *db.Repo.
+// attended (review of #2718, B1). On the migrated schema, through *db.TestDB.
 func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := db.SetupTestDB(t)

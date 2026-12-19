@@ -46,7 +46,7 @@ import (
 // itself), and every one a fresh restart of a dead run forgot. So:
 //
 //   - A doorbell for a thread this execution has no record of asks the
-//     database (LookupStoppedSubAgent → db.Repo.GetStoppedSpawnAgent): the
+//     database (LookupStoppedSubAgent → store.GetStoppedSpawnAgent): the
 //     agent's thread and its latest spawn run both recorded failed. If so it
 //     is resumed exactly as a remembered one is.
 //   - A run that is ending does not start an agent nobody would wait on. A

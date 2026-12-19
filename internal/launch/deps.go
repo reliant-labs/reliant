@@ -211,7 +211,8 @@ type Transactor interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
-// Store is everything a Launcher needs from the database. *db.Repo satisfies it.
+// Store is everything a Launcher needs from the database. catalogpin.Repo
+// satisfies it.
 type Store interface {
 	ChatWriter
 	WorkflowStore

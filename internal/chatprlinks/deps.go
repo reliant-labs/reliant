@@ -15,7 +15,7 @@ type Store interface {
 }
 
 // Chats reads the chat a link read is decided on, with no owner check.
-// *db.Repo satisfies it.
+// store.ChatsWithActivityExtStore satisfies it.
 type Chats interface {
 	GetChat(ctx context.Context, id string) (*core.Chat, error)
 }

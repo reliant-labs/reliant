@@ -128,7 +128,7 @@ type serverActionRuns struct {
 }
 
 // NewServerActionResolver is the serveraction.Resolver over the run's
-// records: store is the run's chat and pinned workflow catalog (*db.Repo),
+// records: store is the run's chat and pinned workflow catalog (catalogpin.Repo),
 // runs its workflows row. Both must be set.
 func NewServerActionResolver(store LoadWorkflowStore, runs WorkflowLoader) serveraction.Resolver {
 	return &serverActionRuns{store: store, runs: runs}

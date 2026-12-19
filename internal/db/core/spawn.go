@@ -80,7 +80,7 @@ type StoppedSpawnRecord struct {
 
 // SpawnRun is the latest spawn run of the sub-agent on one thread: the spawn
 // tool call that started it, joined to that run's workflow row, the thread,
-// and the thread's own worktree. db.Repo.GetStoppedSpawnAgent decides from it
+// and the thread's own worktree. store.GetStoppedSpawnAgent decides from it
 // whether the agent stopped on a failure.
 type SpawnRun struct {
 	ToolCallID string

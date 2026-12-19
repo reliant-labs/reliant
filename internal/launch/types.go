@@ -25,7 +25,7 @@
 // runs. A single graph node could not be both.
 //
 //forge:provided
-//forge:lint-disable-next-line forge-exclude-contract-multi-impl: the store roles here are consumer-declared seams (db.Repo, request memo, trigger batch stores and test fakes satisfy them), not alternative Services; a contract.go would add nothing
+//forge:lint-disable-next-line forge-exclude-contract-multi-impl: the store roles here are consumer-declared seams (catalogpin.Repo, request memo, trigger batch stores and test fakes satisfy them), not alternative Services; a contract.go would add nothing
 //forge:exclude-contract: a concrete launcher built by hand with a plain Deps; callers take the narrow roles they need, not a Service interface
 package launch
 
@@ -468,10 +468,11 @@ func (e *InternalError) Unwrap() error { return svcerr.WithCause(svcerr.Internal
 // Is makes errors.Is(err, ErrInternal) match.
 func (e *InternalError) Is(target error) bool { return target == ErrInternal }
 
-// The Launcher reads and writes through these role interfaces instead of the
-// whole *db.Repo, so each dependency of a launch is visible here and a
-// fake implements only what a test exercises. Production's Store is the
-// repository with its row and catalog reads (rowreads.Repo).
+// The Launcher reads and writes through these role interfaces instead of one
+// whole repository, so each dependency of a launch is visible here and a
+// fake implements only what a test exercises. Production's Store is the row
+// and catalog reads (rowreads.Repo) joined with the catalog pins
+// (catalogpin.Repo).
 
 var (
 	_ Store         = catalogpin.Repo{}

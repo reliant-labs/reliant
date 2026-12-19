@@ -39,7 +39,7 @@ import (
 )
 
 // DerivationRepository is the narrow persistence surface the Derivation
-// consumer needs. Satisfied by *db.Repo.
+// consumer needs. Satisfied by rowreads.Reads.
 //
 // No attachment writes beyond the reaper: a lease is written only by the
 // gateway that holds its stream (see Derivation.dispatch).
