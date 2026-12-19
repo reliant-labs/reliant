@@ -327,7 +327,7 @@ func (f *ToolsFactory) integrationAttachments() chatattach.Store {
 	if f == nil || f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 func (f *ToolsFactory) integrationLedger() writeledger.Service {

@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -47,11 +48,23 @@ type Repo struct {
 	Stores
 }
 
-// WithRepo returns repo with the pipeline's queries over its handle. A nil
-// repo yields the zero Repo.
+// WithRepo returns repo with the pipeline's queries over its handle, whose
+// writes publish through the repository's update publisher: the tests' form.
+// Production passes the app's publisher (Publishing). A nil repo yields the
+// zero Repo.
 func WithRepo(repo *db.Repo) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: rowreads.WithRepo(repo), Stores: New(repo.ORM())}
+	return Publishing(repo, repo.UpdatePublisher())
+}
+
+// Publishing returns repo with the pipeline's queries over its handle, whose
+// writes publish what they commit through pub. A nil repo yields the zero
+// Repo.
+func Publishing(repo *db.Repo, pub core.UpdatePublisher) Repo {
+	if repo == nil {
+		return Repo{}
+	}
+	return Repo{Repo: rowreads.Publishing(repo, pub), Stores: New(repo.ORM())}
 }

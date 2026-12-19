@@ -6,9 +6,10 @@
 // its own, or in the caller's when ctx carries one, and published to the hubs
 // with orm.AfterCommit: a client is told only after the row it should read has
 // committed, and an attempt that rolls back publishes nothing. The publisher is
-// the server's hubs (Deps.Publisher); a service built over a *db.Repo (Over)
-// publishes through the repository's, which the server sets to the same hubs
-// (db.Repo.SetUpdatePublisher).
+// the server's hubs (Deps.Publisher), which the app hands every service it
+// builds (app.NewUpdatePublisher, through NewFromORM). A service built over a
+// *db.Repo (Over) publishes through the repository's own publisher
+// (db.Repo.SetUpdatePublisher), which only the tests set.
 //
 // internal/architecture/chat_updates_writers_test.go still holds the single
 // writer line for the chat_updates table itself: the append lives in

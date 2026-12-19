@@ -45,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/debugserver"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
@@ -503,8 +504,10 @@ func NewProcessRuntime(d ProcessRuntimeDeps) (*ProcessRuntime, error) {
 	warnPrivateEgress(d.Network, slog.Default())
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	repo := d.DB
-	// LLM drivers resolve per-user keys from the database.
-	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, rowreads.WithRepo(repo))
+	// LLM drivers resolve per-user keys from the database. The settings are
+	// only read, so the runtime needs no update publisher (and starts before
+	// the hubs and NATS).
+	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, rowreads.Of(repo))
 	healer := drivers.InstallReliantKeyHealer(d.ProviderAccounts, repo, cp.URL, cp.InternalServiceSecret, d.ControlPlane.GetManagedKeysPerOrg())
 	// A run's gateway calls carry its attribution, signed as the internal
 	// service; only the worker's activities attach one (llm.WithRunAttribution).
@@ -672,24 +675,20 @@ func NewChatUpdateHub(d ChatUpdateHubDeps) (*ChatUpdateHub, error) {
 // Close closes the hub, before the connection it publishes on.
 func (h *ChatUpdateHub) Close(context.Context) error { return h.NATSUpdateHub.Close() }
 
-// RepoUpdateFeed records that the repository publishes what it writes: each
-// user and chat update goes out on its hub, to the web clients watching it.
-type RepoUpdateFeed struct{}
-
-// RepoUpdateFeedDeps is the repository and the hubs it publishes on.
-type RepoUpdateFeedDeps struct {
-	DB    *db.Repo
+// UpdatePublisherDeps are the hubs the committed updates go out on.
+type UpdatePublisherDeps struct {
 	Users *UserUpdateHub
 	Chats *ChatUpdateHub
 }
 
-// NewRepoUpdateFeed sets the repository's update publisher to the hubs
-// (hubPublisher), so what the services built over the repository commit goes
-// out to the clients watching it.
-func NewRepoUpdateFeed(d RepoUpdateFeedDeps) (*RepoUpdateFeed, error) {
-	d.DB.SetUpdatePublisher(hubPublisher{users: d.Users, chats: d.Chats})
+// NewUpdatePublisher is where every service the graph builds publishes the
+// user and chat updates it commits: their hubs (hubPublisher), to the web
+// clients watching them. Each service is handed it explicitly; none reads the
+// repository's own publisher (db.Repo.SetUpdatePublisher), which is the
+// tests' (internal/architecture's TestProductionPassesTheUpdatePublisher).
+func NewUpdatePublisher(d UpdatePublisherDeps) (core.UpdatePublisher, error) {
 	logging.Info("Update hubs initialized (NATS)")
-	return &RepoUpdateFeed{}, nil
+	return hubPublisher{users: d.Users, chats: d.Chats}, nil
 }
 
 // VaultDeps is what boots the credential vault.
@@ -709,15 +708,17 @@ func NewVault(d VaultDeps) (vault.Service, error) {
 
 // PauseServiceDeps is what pauses and resumes runs.
 type PauseServiceDeps struct {
-	Temporal *TemporalClient
-	DB       *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Temporal  *TemporalClient
+	DB        *db.Repo
 	// Updates tells a chat's clients a run's executions changed.
 	Updates chatupdates.Service
 }
 
 // NewPauseService pauses and resumes runs through their workflows.
 func NewPauseService(d PauseServiceDeps) (*v2workflow.PauseService, error) {
-	ps := v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: d.Temporal.Client, Store: rowreads.WithRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Updates: d.Updates, MachinePause: store.NewChatExtStore(d.DB.ORM())})
+	ps := v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: d.Temporal.Client, Store: rowreads.Publishing(d.DB, d.Publisher), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Updates: d.Updates, MachinePause: store.NewChatExtStore(d.DB.ORM())})
 	ps.SetNamespace(d.Temporal.Namespace)
 	return ps, nil
 }
