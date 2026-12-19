@@ -75,12 +75,11 @@ func NewFromRepo(r chatupdates.Repository) *Closer {
 // Publishing returns a Closer over h's approvals, whose announcements publish
 // through pub once they commit.
 func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Closer {
-	o := h.ORM()
 	writes := struct {
 		chatupdates.Tx
 		chatupdates.Service
-	}{h, chatupdates.NewFromORM(o, h, pub)}
-	return New(writes, store.NewApprovalExtStore(o), chatactivity.NewFromORM(o, h, pub))
+	}{h, chatupdates.NewFromORM(h, h, pub)}
+	return New(writes, store.NewApprovalExtStore(h), chatactivity.NewFromORM(h, h, pub))
 }
 
 // ResolvePendingApproval closes a pending approval no one can act on any more

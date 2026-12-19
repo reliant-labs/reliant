@@ -207,7 +207,7 @@ func newTestLauncher(t *testing.T, repo launchTestStore, starter *fakeStarter) (
 	}
 	recorder := &recordingRunRecorder{repo: repo, chats: chats}
 	projects := projectsOf(repo)
-	return New(Deps{Store: repo, Locks: locks.NewFromORM(repo), Messages: messagewrite.NewFromORM(repo, repo.UpdatePublisher()), MachineBinding: store.NewChatExtStore(repo), Chats: chats, Workflows: store.NewWorkflowExtStore(repo), Worktrees: store.NewWorktreeExtStore(repo), Installs: daemonplacement.NewRecords(repo), ProjectRows: store.NewProjectExtStore(repo), TriggerEvents: store.NewTriggerEventExtStore(repo), Projects: projects, Selections: store.NewChatSelectionExtStore(repo), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo), Senders: store.NewThreadExtStore(repo)}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
+	return New(Deps{Store: repo, Locks: locks.NewFromORM(repo), Messages: messagewrite.NewFromORM(repo, repo.UpdatePublisher()), MachineBinding: store.NewChatExtStore(repo), Chats: chats, Workflows: store.NewWorkflowExtStore(repo), Worktrees: store.NewWorktreeExtStore(repo), Installs: daemonplacement.NewRecords(repo), ProjectRows: store.NewProjectExtStore(repo), TriggerEvents: store.NewTriggerEventExtStore(repo), Projects: projects, Selections: store.NewChatSelectionExtStore(repo), Threads: threads.New(threads.Deps{Repo: repo, DB: repo, Messages: store.NewMessageExtStore(repo), Senders: store.NewThreadExtStore(repo)}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
 }
 
 // chatStartEvent is what an interactive first send produces.

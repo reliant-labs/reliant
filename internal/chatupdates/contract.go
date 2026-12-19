@@ -167,8 +167,8 @@ type Messages interface {
 	GetThread(ctx context.Context, id string) (*core.Thread, error)
 }
 
-// Tx opens the transaction an append runs in. *db.Repo satisfies it, and is what
-// production hands over: its RunTx is forge's orm.Client.RunTx, so each append
+// Tx opens the transaction an append runs in. orm.Context satisfies it, and is
+// what production hands over: its RunTx is forge's orm.Client.RunTx, so each append
 // names store.RetryTxAborted for the 25P02, COMMIT-to-rollback and 40002 that
 // forge does not retry by default.
 type Tx interface {
