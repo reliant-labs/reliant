@@ -33,7 +33,7 @@ var branchNoteForkTime = time.Date(2026, 10, 6, 0, 39, 0, 0, time.UTC)
 // setupBranchNoteSource builds a chat whose transcript ends at forkPoint, with
 // `spawns` background sub-agents issued from an earlier assistant message —
 // the shape of the 2026-10-06 roofers orchestrator that was branched mid-wait.
-func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, projectID string, spawns int) (chatID, forkPoint string) {
+func setupBranchNoteSource(t *testing.T, repo *db.TestDB, ctx context.Context, projectID string, spawns int) (chatID, forkPoint string) {
 	t.Helper()
 	chatID = uuid.NewString()
 	threadID := chatID
@@ -86,7 +86,7 @@ func setupBranchNoteSource(t *testing.T, repo *db.Repo, ctx context.Context, pro
 
 // branchNote branches sourceChatID at forkPoint and returns the hidden note
 // the branch starts with — the only message the branch's own thread holds.
-func branchNote(t *testing.T, repo *db.Repo, ctx context.Context, sourceChatID, forkPoint string) string {
+func branchNote(t *testing.T, repo *db.TestDB, ctx context.Context, sourceChatID, forkPoint string) string {
 	t.Helper()
 	service := &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})}
 	resp, err := service.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{

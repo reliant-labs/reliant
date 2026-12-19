@@ -20,7 +20,7 @@ import (
 // and "cicd", as in the incident: default has control-plane's workflows,
 // cicd was set up without the checkouts.
 type twoMachineProject struct {
-	repo                  *Repo
+	repo                  *TestDB
 	projectID             string
 	defaultID, cicdID     string
 	releasePath, cpPreset string

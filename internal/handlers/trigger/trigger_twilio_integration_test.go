@@ -240,7 +240,7 @@ func TestTwilioMessagesLaunchRunsEndToEnd(t *testing.T) {
 
 // assertRunSees evaluates a CEL condition over the `trigger` root the launched
 // run's nodes see (the chat's launch event, as LoadChatTrigger rebuilds it).
-func assertRunSees(t *testing.T, repo *db.Repo, chatID, condition string) {
+func assertRunSees(t *testing.T, repo *db.TestDB, chatID, condition string) {
 	t.Helper()
 	info := launch.LoadChatTrigger(context.Background(), store.NewTriggerEventExtStore(repo.ORM()), chatID)
 	require.NotNil(t, info)

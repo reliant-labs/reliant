@@ -49,7 +49,7 @@ type toolBodiesStreamFixture struct {
 	updates []db.ChatUpdate
 }
 
-func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.Repo) toolBodiesStreamFixture {
+func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.TestDB) toolBodiesStreamFixture {
 	t.Helper()
 	f := toolBodiesStreamFixture{TranscriptBodies: dbtest.SeedTranscriptBodies(t, ctx, repo, raceTestUserID)}
 	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_TOOL_CALL, "filler", `{}`))

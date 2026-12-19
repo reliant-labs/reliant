@@ -19,7 +19,7 @@ import (
 // against the real schema rather than a stub of it.
 type inheritanceFixture struct {
 	t    *testing.T
-	repo *Repo
+	repo *TestDB
 	ctx  context.Context
 	now  time.Time
 }

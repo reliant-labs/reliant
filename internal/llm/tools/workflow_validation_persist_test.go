@@ -38,7 +38,7 @@ import (
 // The definition's `name:` must match the draft's own name, or an edit
 // re-derives a different slug and every later lookup misses for that reason
 // instead of the one under test.
-func createPersistDraft(t *testing.T, repo *db.Repo, status db.WorkflowDraftStatus) *db.WorkflowDraft {
+func createPersistDraft(t *testing.T, repo *db.TestDB, status db.WorkflowDraftStatus) *db.WorkflowDraft {
 	t.Helper()
 	now := time.Now()
 	name := "persist-" + uuid.New().String()[:8]
@@ -64,7 +64,7 @@ edges: []
 	return draft
 }
 
-func createValidPersistDraft(t *testing.T, repo *db.Repo) *db.WorkflowDraft {
+func createValidPersistDraft(t *testing.T, repo *db.TestDB) *db.WorkflowDraft {
 	return createPersistDraft(t, repo, db.WorkflowDraftStatusComplete)
 }
 
@@ -81,7 +81,7 @@ func boolPtr(b bool) *bool { return &b }
 
 // assertUnchanged reads the row back: the rejected write must not have
 // touched it, so it is still the last valid definition and still runnable.
-func assertUnchanged(t *testing.T, repo *db.Repo, before *db.WorkflowDraft) {
+func assertUnchanged(t *testing.T, repo *db.TestDB, before *db.WorkflowDraft) {
 	t.Helper()
 	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), before.ID)
 	require.NoError(t, err)

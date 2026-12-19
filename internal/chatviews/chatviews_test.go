@@ -54,7 +54,7 @@ func TestOf_AStoreWithNoChatReadsFails(t *testing.T) {
 // A bare database handle (forge's client, as the app hands it out) is read
 // through the generated stores, not refused: the reader finds the chat's
 // absence rather than answering that it reads no chats. A nil pointer in the
-// handle (a nil *db.Repo passed on) reads nothing.
+// handle (a nil *db.TestDB passed on) reads nothing.
 func TestOf_ABareDatabaseHandleReadsThroughTheStores(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := db.SetupTestDB(t)
@@ -72,7 +72,7 @@ func TestOf_ABareDatabaseHandleReadsThroughTheStores(t *testing.T) {
 	_, err = PersonTurnAt(ctx, repo.ORM(), "no-such-chat")
 	require.NotErrorIs(t, err, ErrNoChatReads)
 
-	var none *db.Repo
+	var none *db.TestDB
 	_, err = Of(none).GetChat(ctx, "x")
 	require.ErrorIs(t, err, ErrNoChatReads)
 	_, err = PendingApprovals(ctx, none, "x")

@@ -17,7 +17,7 @@ import (
 
 // checkoutFixture is a project with a checkout recorded on two machines.
 type checkoutFixture struct {
-	repo            *db.Repo
+	repo            *db.TestDB
 	rows            Reads
 	pid             string
 	here, elsewhere string

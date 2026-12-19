@@ -167,7 +167,7 @@ func TestReconcileNeverOverwritesABindingCommittedAfterItsRead(t *testing.T) {
 
 			stores := &afterRead{Stores: NewStores(repo), step: func() {
 				// What UpdateTrigger commits: the row's whole config, rebound.
-				_, err := repo.DB.DB(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, string(config(tc.after)), tr.ID)
+				_, err := repo.SQLConn(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, string(config(tc.after)), tr.ID)
 				require.NoError(t, err)
 			}}
 			report, err := NewReconciler(stores, fakeWorkflows{yaml: map[string]string{"triage": declaringWorkflow}}, nil).ReconcileAll(ctx)

@@ -159,7 +159,7 @@ func startTemporalDevServer() error {
 // ---------------------------------------------------------------------------
 
 type Stack struct {
-	Repo     *db.Repo
+	Repo     *db.TestDB
 	Temporal temporalclient.Client
 }
 

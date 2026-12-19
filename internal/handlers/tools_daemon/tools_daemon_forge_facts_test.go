@@ -22,7 +22,7 @@ import (
 // "api" repo registered, whose daemon commands are answered by a stub that
 // records them.
 type forgeFactsFixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	svc     *Service
 	conn    *daemonConnection
 	project *db.Project

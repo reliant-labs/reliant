@@ -30,7 +30,7 @@ import (
 // running — the state a user is in when they click cancel on a spawn card.
 func seedCancellableSpawn(
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	ctx context.Context,
 	childStatus core.WorkflowStatus,
 ) (toolCallID, childWorkflowID string) {

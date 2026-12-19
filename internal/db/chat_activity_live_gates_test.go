@@ -28,7 +28,7 @@ const activityPaused = int(reliantv1.ChatActivity_CHAT_ACTIVITY_PAUSED)
 // thread and workflows row (row id == thread id, as spawnRun names them).
 type liveGateChat struct {
 	t      *testing.T
-	repo   *Repo
+	repo   *TestDB
 	chatID string
 }
 

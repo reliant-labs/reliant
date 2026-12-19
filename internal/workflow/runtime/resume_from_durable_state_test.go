@@ -99,7 +99,7 @@ func TestToolGrantsFromDurableState(t *testing.T) {
 
 // seedDeadFanOut records what a root execution that died with one background
 // sub-agent in flight leaves in the database.
-func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, childThread string) {
+func seedDeadFanOut(t *testing.T, repo *db.TestDB, chatID, root, parentThread, childThread string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -129,7 +129,7 @@ func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, chi
 
 // recordLoad writes a completed load_tool call on thread and its result, as
 // ExecuteTools records them.
-func recordLoad(t *testing.T, repo *db.Repo, chatID, thread, toolCallID string, granted []string) {
+func recordLoad(t *testing.T, repo *db.TestDB, chatID, thread, toolCallID string, granted []string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()

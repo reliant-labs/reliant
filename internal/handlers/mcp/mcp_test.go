@@ -967,7 +967,7 @@ const mcpTestDaemon = "mcp-test-daemon"
 // installOnTestDaemon records project projectID as checked out at path on
 // mcpTestDaemon, owned by test-user: the record projectcheckout.Resolve reads
 // to find the machine holding the checkout and its path there.
-func installOnTestDaemon(t *testing.T, repo *db.Repo, projectID, path string) {
+func installOnTestDaemon(t *testing.T, repo *db.TestDB, projectID, path string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()

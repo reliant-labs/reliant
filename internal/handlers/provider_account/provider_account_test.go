@@ -32,7 +32,7 @@ import (
 
 type env struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	accounts provideraccounts.Service
 	svc      *provider_account.Service
 	valid    func(provider, key string) (bool, string)
@@ -479,7 +479,7 @@ func (m memberOf) IsMember(_ context.Context, userID, orgID string) (bool, bool,
 }
 
 // seedChat creates a chat for user with the root thread every real chat has (its id is the chat's).
-func seedChat(t *testing.T, repo *db.Repo, user string) (chatID, rootThreadID string) {
+func seedChat(t *testing.T, repo *db.TestDB, user string) (chatID, rootThreadID string) {
 	t.Helper()
 	ctx := as(user)
 	now := time.Now().UTC()

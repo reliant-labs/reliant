@@ -107,7 +107,7 @@ func (c *endedRunTemporalClient) runsStarted() []startedRun {
 // the ended run's history still replays (reset succeeds) or diverged (a
 // wedge: the caller restarts at the checkpoint).
 type resetPause struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	replays bool
 
 	mu     sync.Mutex
@@ -144,7 +144,7 @@ func (p *resetPause) resetCount() int {
 
 type continueFixture struct {
 	ctx      context.Context
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	threadID string
 	temporal *endedRunTemporalClient

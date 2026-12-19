@@ -17,7 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func reserved(t *testing.T, repo *db.Repo, id string) bool {
+func reserved(t *testing.T, repo *db.TestDB, id string) bool {
 	t.Helper()
 	d, err := store.GetDaemon(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)

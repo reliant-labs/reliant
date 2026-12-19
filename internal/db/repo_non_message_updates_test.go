@@ -29,7 +29,7 @@ import (
 // how much message traffic precedes the interesting rows, and exclusion of tool
 // calls (served from the durable table instead).
 
-func seedChatForUpdates(t *testing.T, repo *Repo, ctx context.Context) string {
+func seedChatForUpdates(t *testing.T, repo *TestDB, ctx context.Context) string {
 	t.Helper()
 	now := time.Now()
 	chatID := uuid.New().String()

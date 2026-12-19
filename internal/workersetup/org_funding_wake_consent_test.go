@@ -65,7 +65,7 @@ func (orgMembership) DefaultOrg(context.Context, string) (string, error) { retur
 type orgFundingWorld struct {
 	t        *testing.T
 	ctx      context.Context
-	repo     *db.Repo
+	repo     *db.TestDB
 	org      string
 	member   string
 	chatID   string

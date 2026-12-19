@@ -89,7 +89,7 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 
 	// ── The coarse fresh restart ────────────────────────────────────────
 	resume := v2.ResumeInputFromDurableState(ctx, struct {
-		*db.Repo
+		*db.TestDB
 		store.ToolCallExtStore
 		store.ToolCallResultExtStore
 		catalogpin.Service
@@ -185,7 +185,7 @@ func grantsWorkflowInput(chatID string, resume *v2.ResumeInput) v2.WorkflowInput
 
 // seedGrantsChat creates a project, a chat whose root thread is the chat id
 // (as every chat's is), and the user's message the run answers.
-func seedGrantsChat(t *testing.T, repo *db.Repo) string {
+func seedGrantsChat(t *testing.T, repo *db.TestDB) string {
 	t.Helper()
 	ctx := context.Background()
 	chatID := "chat-" + uuid.NewString()
@@ -224,7 +224,7 @@ func ptrTo[T any](v T) *T { return &v }
 // test's, and the status write needs a workflows row this test does not
 // create. When callLLMTurns > 0, the execution dies after that many call_llm
 // turns, at the next one.
-func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo *db.Repo, model *scriptedModel, executor toolexec.ToolExecutor, callLLMTurns int) {
+func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo *db.TestDB, model *scriptedModel, executor toolexec.ToolExecutor, callLLMTurns int) {
 	t.Helper()
 	// This is a DB-backed integration, not an in-memory activity mock. The
 	// SDK's default 3s idle watchdog races real activities (notably SaveMessage)
@@ -360,7 +360,7 @@ type grantsExecutor struct {
 	ran    []string
 }
 
-func newGrantsExecutor(repo *db.Repo) *grantsExecutor {
+func newGrantsExecutor(repo *db.TestDB) *grantsExecutor {
 	server := toolexec.NewRemoteExecutor(nil)
 	server.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()})))
 	return &grantsExecutor{server: server}

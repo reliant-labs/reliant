@@ -10,7 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func insertPendingQuestionTest(t *testing.T, repo *Repo, id, chatID, threadID, stepID string, status int, createdAt time.Time) {
+func insertPendingQuestionTest(t *testing.T, repo *TestDB, id, chatID, threadID, stepID string, status int, createdAt time.Time) {
 	t.Helper()
 	metadata := `{"questions":[{"question":"` + stepID + `?"}]}`
 	q := &Question{

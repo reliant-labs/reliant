@@ -98,7 +98,7 @@ func (c *startCountingTemporal) startCount() int {
 	return c.starts
 }
 
-func idempotentService(t *testing.T, repo *db.Repo, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *startCountingTemporal) {
+func idempotentService(t *testing.T, repo *db.TestDB, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *startCountingTemporal) {
 	t.Helper()
 	temporal := &startCountingTemporal{wakeTestTemporalClient: wakeTestTemporalClient{
 		absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: temporalStatus},
@@ -122,7 +122,7 @@ func timeNow() time.Time { return time.Now().UTC() }
 
 // seedAssistantTurn is the agent's reply landing in the root thread, standing
 // in for the history message a drain folds queued rows into.
-func seedAssistantTurn(t *testing.T, ctx context.Context, repo *db.Repo, fx absorbFixture) string {
+func seedAssistantTurn(t *testing.T, ctx context.Context, repo *db.TestDB, fx absorbFixture) string {
 	t.Helper()
 	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "[queued messages]", nil, nil, nil)
@@ -130,7 +130,7 @@ func seedAssistantTurn(t *testing.T, ctx context.Context, repo *db.Repo, fx abso
 	return msg.ID
 }
 
-func newSendAgentMessageService(repo *db.Repo) *Service {
+func newSendAgentMessageService(repo *db.TestDB) *Service {
 	tc := &signaltest.Recorder{}
 	return &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpin.WithRepo(repo, mustPins(repo)), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: tc, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: tc, Pause: nil})}
 }
@@ -143,7 +143,7 @@ func sendNamed(t *testing.T, chatID, content, id string) *connect.Request[relian
 }
 
 // countUserMessages is how many transcript rows hold this text.
-func countUserMessages(t *testing.T, ctx context.Context, repo *db.Repo, chatID, text string) int {
+func countUserMessages(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, text string) int {
 	t.Helper()
 	n := 0
 	for _, body := range transcriptBodies(t, ctx, repo, chatID) {

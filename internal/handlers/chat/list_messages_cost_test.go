@@ -46,7 +46,7 @@ const (
 // main thread compacted twice (three context windows, each parented on the
 // last) and 30 spawn threads whose messages interleave with, and outlast, the
 // main thread's newest ones. It returns the chat id.
-func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx context.Context, chatID string) {
+func seedLongCompactedChat(t *testing.T, repo *db.TestDB, raw *sql.DB) (ctx context.Context, chatID string) {
 	t.Helper()
 	ctx = context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -131,8 +131,7 @@ func TestListMessages_StatementCount_LongCompactedSpawnHeavyChat(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Tracer = counter
 	raw := db.OpenWaitingTestPool(t, cfg)
-	repo, err := db.NewRepoWithDriver(raw, db.DriverPostgres)
-	require.NoError(t, err)
+	repo := db.TestDBOver(t, raw)
 
 	ctx, chatID := seedLongCompactedChat(t, repo, raw)
 	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}

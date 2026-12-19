@@ -34,7 +34,7 @@ const (
 
 type moveFixture struct {
 	t    *testing.T
-	repo *Repo
+	repo *TestDB
 	raw  *sql.DB
 }
 

@@ -14,7 +14,7 @@ import (
 
 // workflowStatusDeps is the WorkflowStatusActivity's deps over a store: the
 // repository's own rows, and the run records over its ORM handle when the store
-// is (or wraps) a *db.Repo. A mock store brings its own MockRunRecords.
+// is (or wraps) a *db.TestDB. A mock store brings its own MockRunRecords.
 func workflowStatusDeps(repo WorkflowStatusStore) WorkflowStatusDeps {
 	d := WorkflowStatusDeps{Repo: repo}
 	if w, ok := repo.(TransitionMessageWriter); ok {
@@ -42,23 +42,23 @@ func readRunSource(ctx context.Context, repo interface{ ORM() *orm.Client }, id 
 	return db.DecodeRunWorkflowSource(raw)
 }
 
-// workflowRunsOf is the workflow roles over repo's ORM handle: a *db.Repo, or a
+// workflowRunsOf is the workflow roles over repo's ORM handle: a *db.TestDB, or a
 // fake embedding one.
 func workflowRunsOf(repo interface{ ORM() *orm.Client }) WorkflowRuns {
 	return NewWorkflowRuns(repo.ORM())
 }
 
-// dbRepoOf is the *db.Repo behind repo: the repo itself, or the one a test
+// dbRepoOf is the *db.TestDB behind repo: the repo itself, or the one a test
 // fake embeds. nil for a store with no database.
-func dbRepoOf(repo any) *db.Repo {
+func dbRepoOf(repo any) *db.TestDB {
 	switch r := repo.(type) {
-	case *db.Repo:
+	case *db.TestDB:
 		return r
 	case rowreads.Repo:
-		d, _ := r.Context.(*db.Repo)
+		d, _ := r.Context.(*db.TestDB)
 		return d
 	case *attemptCountingRepo:
-		d, _ := r.Context.(*db.Repo)
+		d, _ := r.Context.(*db.TestDB)
 		return d
 	}
 	return nil
@@ -77,7 +77,7 @@ func approvalCreateDeps(repo ApprovalCreateStore) ApprovalCreateDeps {
 	return d
 }
 
-// workspaceRowsOf is the workspace rows over repo's ORM handle: a *db.Repo, or
+// workspaceRowsOf is the workspace rows over repo's ORM handle: a *db.TestDB, or
 // a fake embedding one. Anything else (a mock store, nil) has no database, so
 // there are no rows to read.
 func workspaceRowsOf(repo any) WorkspaceRows {
@@ -87,7 +87,7 @@ func workspaceRowsOf(repo any) WorkspaceRows {
 	return nil
 }
 
-// toolCallsOf is the tool-call roles over repo's ORM handle: a *db.Repo, or a
+// toolCallsOf is the tool-call roles over repo's ORM handle: a *db.TestDB, or a
 // fake embedding one. Anything else (a mock store, nil) has no database, so
 // there are no tool-call rows to read.
 func toolCallsOf(repo any) ToolCalls {

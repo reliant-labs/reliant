@@ -137,7 +137,7 @@ func TestRunStepSurvivesAWorkerRestart(t *testing.T) {
 // restartRig is one machine, its gateway, NATS and Temporal, shared by the
 // scenarios; each scenario has its own task queue, workers and command.
 type restartRig struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	temporal  client.Client
 	natsURL   string
 	userID    string

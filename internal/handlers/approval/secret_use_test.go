@@ -35,7 +35,7 @@ func testSecretUse() core.SecretUse {
 
 // secretUseCard raises a secret-use card in chatID, as ApprovalCreate
 // records one.
-func secretUseCard(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
+func secretUseCard(t *testing.T, repo *db.TestDB, chatID string) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(map[string]any{
 		core.ApprovalMetadataSecretUse: testSecretUse(),

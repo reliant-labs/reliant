@@ -113,7 +113,7 @@ func TestSendMessage_RestartOfCompletedChatCarriesLaunchTrigger(t *testing.T) {
 	assert.NotContains(t, temporal.inputs[0].Inputs, v2.InputKeyUnattended)
 }
 
-func mustChatProject(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) string {
+func mustChatProject(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) string {
 	t.Helper()
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -192,7 +192,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 
 // seedScheduledChat adds a schedule launch event to the fixture chat, the way a
 // fired automation leaves one.
-func seedScheduledChat(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) {
+func seedScheduledChat(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) {
 	t.Helper()
 	at := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
 	triggerID := "trg-adopt-" + chatID

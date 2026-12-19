@@ -15,7 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func newReconcileTestProject(t *testing.T, repo *db.Repo, isGit bool) *db.Project {
+func newReconcileTestProject(t *testing.T, repo *db.TestDB, isGit bool) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	project := &db.Project{

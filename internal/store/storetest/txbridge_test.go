@@ -151,7 +151,7 @@ func TestNoSelfDeadlockOnARowTheTransactionLocked(t *testing.T) {
 		defer cancel()
 		// forge:lint-disable-next-line forgeconv-tx-lock-under-serializable: one writer, no contention — the row lock exists only so a store write on a second connection would block on it, which is what this test proves does not happen
 		err := env.Repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
-			if _, err := env.Repo.DB.DB(ctx).ExecContext(ctx, `SELECT 1 FROM chats WHERE id = $1 FOR UPDATE`, "chat-locked"); err != nil {
+			if _, err := env.Repo.SQLConn(ctx).ExecContext(ctx, `SELECT 1 FROM chats WHERE id = $1 FOR UPDATE`, "chat-locked"); err != nil {
 				return err
 			}
 			return store.UpdateChatMasked(ctx, env.ORM, &store.Chat{ID: "chat-locked", Title: "from the store"}, []string{store.ChatFieldTitle})

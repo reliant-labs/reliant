@@ -32,7 +32,7 @@ import (
 // chatWithRootWorkflow creates a chat plus a root workflow row whose id is the
 // chat's workflow_id, matching production: a chat's root workflow is the row
 // chats.workflow_id points at.
-func chatWithRootWorkflow(t *testing.T, repo *Repo, chatID, workflowID string, status WorkflowStatus) {
+func chatWithRootWorkflow(t *testing.T, repo *TestDB, chatID, workflowID string, status WorkflowStatus) {
 	t.Helper()
 	ctx := context.Background()
 

@@ -8,8 +8,8 @@
 // committed, and an attempt that rolls back publishes nothing. The publisher is
 // the server's hubs (Deps.Publisher), which the app hands every service it
 // builds (app.NewUpdatePublisher, through NewFromORM). A service built over a
-// *db.Repo (Over) publishes through the repository's own publisher
-// (db.Repo.SetUpdatePublisher), which only the tests set.
+// test database (Over) publishes through its own publisher (db.TestDB.Pub),
+// which only the tests set.
 //
 // internal/architecture/chat_updates_writers_test.go still holds the single
 // writer line for the chat_updates table itself: the append lives in

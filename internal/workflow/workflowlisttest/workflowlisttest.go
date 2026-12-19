@@ -31,15 +31,15 @@ import (
 
 // Repo is the repository ListWorkflows runs against, in memory and
 // counting every read workflow listing makes. Methods it does not implement
-// fall through to the nil embedded *db.Repo and panic, so a listing that
-// grows a new read fails here until the fake learns it. The nil *db.Repo,
+// fall through to the nil embedded *db.TestDB and panic, so a listing that
+// grows a new read fails here until the fake learns it. The nil *db.TestDB,
 // rather than any one consumer's role, is what lets it fill the Repo of every
 // handler that lists workflows (handlers/workflow, handlers/preset), whatever
 // each one declares.
 type Repo struct {
-	*db.Repo
+	*db.TestDB
 	// Reads are the by-id reads the facade no longer carries; the zero value
-	// fails every one, as the nil *db.Repo above panics.
+	// fails every one, as the nil *db.TestDB above panics.
 	rowreads.Reads
 
 	Project          *db.Project

@@ -24,7 +24,7 @@ import (
 // =============================================================================
 
 // setupTestRepoWithCleanup creates an in-memory repository for testing with cleanup
-func setupTestRepoWithCleanup(t *testing.T) (*db.Repo, func()) {
+func setupTestRepoWithCleanup(t *testing.T) (*db.TestDB, func()) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -41,7 +41,7 @@ func setupTestRepoWithCleanup(t *testing.T) (*db.Repo, func()) {
 }
 
 // createTestChatForConversation creates a test chat
-func createTestChatForConversation(t *testing.T, repo *db.Repo) string {
+func createTestChatForConversation(t *testing.T, repo *db.TestDB) string {
 	t.Helper()
 	ctx := context.Background()
 	chatID := uuid.New().String()
@@ -66,7 +66,7 @@ func createTestChatForConversation(t *testing.T, repo *db.Repo) string {
 // here to the message it names -- callers pass ordinals because fixtures
 // already track ordinals for message identity, and the resolution mirrors
 // 20260803010000_fork_points_reference_messages.sql's backfill.
-func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, parentThreadID *string, forkAtOrdinal *int64, forkAtContextWindowID *string, sequence int) (string, string) {
+func createThreadWithContextWindow(t *testing.T, repo *db.TestDB, chatID string, parentThreadID *string, forkAtOrdinal *int64, forkAtContextWindowID *string, sequence int) (string, string) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -110,7 +110,7 @@ func createThreadWithContextWindow(t *testing.T, repo *db.Repo, chatID string, p
 }
 
 // createMessageWithParts creates a message with text content using the new model
-func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, contextWindowID string, ordinal int64, role reliantv1.MessageRole, text string) *db.Message {
+func createMessageWithParts(t *testing.T, repo *db.TestDB, chatID, threadID, contextWindowID string, ordinal int64, role reliantv1.MessageRole, text string) *db.Message {
 	t.Helper()
 	ctx := context.Background()
 
@@ -149,7 +149,7 @@ func createMessageWithParts(t *testing.T, repo *db.Repo, chatID, threadID, conte
 }
 
 // createMessageWithToolCall creates an assistant message with a tool call
-func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, contextWindowID string, ordinal int64, toolCallID, toolName, toolInput string) *db.Message {
+func createMessageWithToolCall(t *testing.T, repo *db.TestDB, chatID, threadID, contextWindowID string, ordinal int64, toolCallID, toolName, toolInput string) *db.Message {
 	t.Helper()
 	ctx := context.Background()
 
@@ -190,7 +190,7 @@ func createMessageWithToolCall(t *testing.T, repo *db.Repo, chatID, threadID, co
 }
 
 // createMessageWithToolResult creates a tool message with a result
-func createMessageWithToolResult(t *testing.T, repo *db.Repo, chatID, threadID, contextWindowID string, ordinal int64, toolCallID, content string) *db.Message {
+func createMessageWithToolResult(t *testing.T, repo *db.TestDB, chatID, threadID, contextWindowID string, ordinal int64, toolCallID, content string) *db.Message {
 	t.Helper()
 	ctx := context.Background()
 
@@ -239,7 +239,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 
 	tests := []struct {
 		name                 string
-		setup                func(t *testing.T, repo *db.Repo) (chatID, thread string, explicitContextSeq *int)
+		setup                func(t *testing.T, repo *db.TestDB) (chatID, thread string, explicitContextSeq *int)
 		expectedMsgCount     int
 		expectedFirstMsgRole string // Role of first message
 		expectedLastMsgRole  string // Role of last message
@@ -248,7 +248,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 	}{
 		{
 			name: "non-forked thread loads local messages only",
-			setup: func(t *testing.T, repo *db.Repo) (string, string, *int) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string, *int) {
 				chatID := createTestChatForConversation(t, repo)
 				threadID, contextWindowID := createThreadWithContextWindow(t, repo, chatID, nil, nil, nil, 0)
 				createMessageWithParts(t, repo, chatID, threadID, contextWindowID, 1, reliantv1.MessageRole_MESSAGE_ROLE_USER, "Hello")
@@ -262,7 +262,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 		},
 		{
 			name: "forked thread includes parent messages up to fork point",
-			setup: func(t *testing.T, repo *db.Repo) (string, string, *int) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string, *int) {
 				chatID := createTestChatForConversation(t, repo)
 
 				// Parent thread with messages
@@ -286,7 +286,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 		},
 		{
 			name: "fork chain (A→B→C) resolves correctly",
-			setup: func(t *testing.T, repo *db.Repo) (string, string, *int) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string, *int) {
 				chatID := createTestChatForConversation(t, repo)
 
 				// Thread A: messages 1, 2
@@ -312,7 +312,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 		},
 		{
 			name: "latest context sequence is used when explicit not provided",
-			setup: func(t *testing.T, repo *db.Repo) (string, string, *int) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string, *int) {
 				chatID := createTestChatForConversation(t, repo)
 				threadID, _ := createThreadWithContextWindow(t, repo, chatID, nil, nil, nil, 0)
 
@@ -339,7 +339,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 		},
 		{
 			name: "empty thread returns empty slice",
-			setup: func(t *testing.T, repo *db.Repo) (string, string, *int) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string, *int) {
 				chatID := createTestChatForConversation(t, repo)
 				threadID, _ := createThreadWithContextWindow(t, repo, chatID, nil, nil, nil, 0)
 				return chatID, threadID, nil
@@ -348,7 +348,7 @@ func TestLoadMessagesForLLM_TableDriven(t *testing.T) {
 		},
 		{
 			name: "fork with no parent messages works",
-			setup: func(t *testing.T, repo *db.Repo) (string, string, *int) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string, *int) {
 				chatID := createTestChatForConversation(t, repo)
 
 				// Parent thread with no messages
@@ -409,13 +409,13 @@ func TestLoadMessagesForLLM_OrphanedToolCallRepair(t *testing.T) {
 
 	tests := []struct {
 		name             string
-		setup            func(t *testing.T, repo *db.Repo) (chatID, thread string)
+		setup            func(t *testing.T, repo *db.TestDB) (chatID, thread string)
 		expectedMsgCount int
 		validateRepair   func(t *testing.T, messages []message.Message) // Validate repair was applied
 	}{
 		{
 			name: "repairs orphaned tool call with synthetic result",
-			setup: func(t *testing.T, repo *db.Repo) (string, string) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string) {
 				chatID := createTestChatForConversation(t, repo)
 				threadID, contextWindowID := createThreadWithContextWindow(t, repo, chatID, nil, nil, nil, 0)
 
@@ -431,7 +431,7 @@ func TestLoadMessagesForLLM_OrphanedToolCallRepair(t *testing.T) {
 		},
 		{
 			name: "no repair needed when tool result exists",
-			setup: func(t *testing.T, repo *db.Repo) (string, string) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string) {
 				chatID := createTestChatForConversation(t, repo)
 				threadID, contextWindowID := createThreadWithContextWindow(t, repo, chatID, nil, nil, nil, 0)
 
@@ -450,7 +450,7 @@ func TestLoadMessagesForLLM_OrphanedToolCallRepair(t *testing.T) {
 		},
 		{
 			name: "repairs multiple orphaned tool calls",
-			setup: func(t *testing.T, repo *db.Repo) (string, string) {
+			setup: func(t *testing.T, repo *db.TestDB) (string, string) {
 				chatID := createTestChatForConversation(t, repo)
 				threadID, contextWindowID := createThreadWithContextWindow(t, repo, chatID, nil, nil, nil, 0)
 

@@ -146,7 +146,7 @@ type noopRunRecorder struct{}
 func (noopRunRecorder) RecordRun(context.Context, string, string, string) {}
 
 type fireFixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	starter *flakyStarter
 	firer   *Firer
 	trigger *core.Trigger

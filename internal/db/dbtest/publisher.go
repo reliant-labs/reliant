@@ -4,7 +4,7 @@ package dbtest
 import "github.com/reliant-labs/reliant/internal/db/core"
 
 // Publisher is a core.UpdatePublisher of two funcs, for a test that counts or
-// checks what a repository publishes (db.Repo.SetUpdatePublisher). A nil func
+// checks what a test database's services publish (db.TestDB.Pub). A nil func
 // ignores its stream.
 type Publisher struct {
 	Chat func(chatID string, seq int64, update core.ChatUpdate)

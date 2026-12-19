@@ -33,7 +33,7 @@ import (
 // source and ticket store, and a stand-in for the hosted controller only.
 type shadowEnv struct {
 	t         *testing.T
-	repo      *db.Repo
+	repo      *db.TestDB
 	userID    string
 	projectID string
 	daemonID  string

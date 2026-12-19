@@ -32,9 +32,9 @@ type RepoWithChats struct {
 }
 
 // WithChats wraps repo for a test that builds a tool's role itself, its
-// writes publishing through the repository's update publisher. Production
+// writes publishing through the test database's publisher (db.TestDB.Pub). Production
 // passes the app's publisher (ChatsPublishing).
-func WithChats(repo *db.Repo) RepoWithChats {
+func WithChats(repo *db.TestDB) RepoWithChats {
 	if repo == nil {
 		return ChatsPublishing(nil, nil)
 	}

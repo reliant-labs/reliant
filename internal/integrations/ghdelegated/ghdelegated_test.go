@@ -62,7 +62,7 @@ func (f *fakeCP) UserAccessToken(_ context.Context, externalUserID, provider str
 
 type env struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	svc      *connections.Service
 	resolver *connections.Resolver
 	cp       *fakeCP

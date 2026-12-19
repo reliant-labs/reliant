@@ -27,7 +27,7 @@ import (
 //	      └─ B
 type questionTree struct {
 	t      *testing.T
-	repo   *db.Repo
+	repo   *db.TestDB
 	svc    *Service
 	chatID string
 	userID string

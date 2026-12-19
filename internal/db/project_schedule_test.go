@@ -36,7 +36,7 @@ var deleteClock = time.Date(2026, time.January, 5, 12, 0, 0, 0, time.UTC)
 const lockRaceBudget = 2 * time.Minute
 
 type deleteFixture struct {
-	repo                       *Repo
+	repo                       *TestDB
 	purges                     projectpurge.Service
 	ctx                        context.Context
 	owner, project, chat       string

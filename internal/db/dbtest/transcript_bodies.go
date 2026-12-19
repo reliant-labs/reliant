@@ -50,7 +50,7 @@ type TranscriptBodies struct {
 //     large input, a finished small view, and a finished create_plan with a
 //     large input — each with its durable tool_calls row;
 //   - tool: the edit's large tool_result.
-func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, userID string) TranscriptBodies {
+func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.TestDB, userID string) TranscriptBodies {
 	t.Helper()
 	now := time.Now().UTC()
 	id := func() string { return uuid.New().String() }

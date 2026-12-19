@@ -20,9 +20,9 @@ type Repository interface {
 	UpdatePublisher() core.UpdatePublisher
 }
 
-// Over is the service over repo, publishing through the repository's update
-// publisher (db.Repo.SetUpdatePublisher): the tests' form. Production builds
-// the service with the app's publisher (NewFromORM), never the repository's.
+// Over is the service over repo, publishing through its own publisher (a
+// test database's db.TestDB.Pub): the tests' form. Production builds the
+// service with the app's publisher (NewFromORM), never a handle's own.
 func Over(repo Repository) Service {
 	return NewFromORM(repo, repo, repo.UpdatePublisher())
 }

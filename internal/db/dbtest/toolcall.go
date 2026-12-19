@@ -5,7 +5,7 @@
 // move to their own package (research/forge-migration/05-p3a-handler-map.md).
 // Only _test.go files import it.
 //
-//forge:exclude-contract: test fixtures that seed db.Repo, imported only by tests; nothing to fake behind them
+//forge:exclude-contract: test fixtures that seed the test database (db.TestDB), imported only by tests; nothing to fake behind them
 package dbtest
 
 import (
@@ -26,7 +26,7 @@ import (
 // ToolCall is what SeedToolCall created: a chat with one thread, one
 // assistant message, and on it one tool_call content block.
 type ToolCall struct {
-	Repo       *db.Repo
+	Repo       *db.TestDB
 	ChatID     string
 	ThreadID   string
 	MessageID  string
@@ -36,7 +36,7 @@ type ToolCall struct {
 // SeedToolCall creates a chat owned by "test-user" in the seeded
 // "test-project", with one assistant message carrying a "bash" tool_call
 // block whose input is toolInput. It creates no tool_calls row.
-func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput string) ToolCall {
+func SeedToolCall(t *testing.T, ctx context.Context, repo *db.TestDB, toolInput string) ToolCall {
 	t.Helper()
 	now := time.Now().UTC()
 

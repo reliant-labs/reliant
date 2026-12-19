@@ -12,9 +12,9 @@ import (
 // launcher given a store without one is refused at construction rather than
 // failing its first launch.
 func TestFacadeIsNotTheTriggerEventLedger(t *testing.T) {
-	var facade any = (*db.Repo)(nil)
+	var facade any = (*db.TestDB)(nil)
 	if _, ok := facade.(TriggerEventStore); ok {
-		t.Error("*db.Repo satisfies launch.TriggerEventStore")
+		t.Error("*db.TestDB satisfies launch.TriggerEventStore")
 	}
 }
 

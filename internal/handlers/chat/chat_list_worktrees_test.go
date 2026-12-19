@@ -28,7 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func seedListChatsWorktree(t *testing.T, ctx context.Context, repo *db.Repo, projectID, name string, isMain bool) *db.Worktree {
+func seedListChatsWorktree(t *testing.T, ctx context.Context, repo *db.TestDB, projectID, name string, isMain bool) *db.Worktree {
 	t.Helper()
 	now := time.Now().UTC()
 	w := &db.Worktree{
@@ -40,7 +40,7 @@ func seedListChatsWorktree(t *testing.T, ctx context.Context, repo *db.Repo, pro
 	return w
 }
 
-func seedListChatsChat(t *testing.T, ctx context.Context, repo *db.Repo, projectID string, worktreeID *string, title string) string {
+func seedListChatsChat(t *testing.T, ctx context.Context, repo *db.TestDB, projectID string, worktreeID *string, title string) string {
 	t.Helper()
 	now := time.Now().UTC()
 	id := uuid.NewString()

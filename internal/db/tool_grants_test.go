@@ -57,7 +57,7 @@ func TestListToolGrants(t *testing.T) {
 	}
 }
 
-func recordTestResult(t *testing.T, repo *Repo, chatID, thread, id, toolName string, granted []string) {
+func recordTestResult(t *testing.T, repo *TestDB, chatID, thread, id, toolName string, granted []string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()

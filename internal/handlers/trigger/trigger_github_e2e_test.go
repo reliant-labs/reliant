@@ -293,7 +293,7 @@ func TestGitHubTriggersFireEndToEnd(t *testing.T) {
 	assert.ErrorIs(t, err, ghaccess.ErrNotConnected, "refuse missing GitHub access, not missing App infrastructure")
 }
 
-func waitForEventCount(t *testing.T, repo *db.Repo, userID, triggerID string, want int) {
+func waitForEventCount(t *testing.T, repo *db.TestDB, userID, triggerID string, want int) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {

@@ -13,8 +13,8 @@ import (
 // be mistaken for the pauser, whose method is SystemPauseTrigger.
 func TestTriggerPauserIsTheWritesStore(t *testing.T) {
 	var _ TriggerPauser = store.TriggerWritesExtStore(nil)
-	var facade any = (*db.Repo)(nil)
+	var facade any = (*db.TestDB)(nil)
 	if _, ok := facade.(TriggerPauser); ok {
-		t.Error("*db.Repo satisfies TriggerPauser")
+		t.Error("*db.TestDB satisfies TriggerPauser")
 	}
 }

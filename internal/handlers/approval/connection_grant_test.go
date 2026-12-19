@@ -42,7 +42,7 @@ func (d *fakeDecider) DecideFromCard(_ context.Context, caller, requestID string
 }
 
 // grantCardApproval raises an access request's card in chatID.
-func grantCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
+func grantCardApproval(t *testing.T, repo *db.TestDB, chatID string) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(core.ConnectionGrantCard{
 		Kind: core.ApprovalKindConnectionGrantRequest, RequestID: "req-1", ConnectionID: "conn-1", ConnectionName: "Attio",
@@ -58,7 +58,7 @@ func grantCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval 
 	return a
 }
 
-func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.Repo) {
+func grantCardService(t *testing.T, d ConnectionGrantDecider) (*Service, *db.TestDB) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
@@ -161,7 +161,7 @@ func TestAnAccessRequestCardIsNotDecidedThroughEngine(t *testing.T) {
 	_ = svc
 }
 
-func mustApproval(t *testing.T, repo *db.Repo, id string) *db.Approval {
+func mustApproval(t *testing.T, repo *db.TestDB, id string) *db.Approval {
 	t.Helper()
 	a, err := store.NewApprovalExtStore(repo.ORM()).GetApproval(context.Background(), id)
 	require.NoError(t, err)

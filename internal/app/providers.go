@@ -690,8 +690,8 @@ type UpdatePublisherDeps struct {
 
 // NewUpdatePublisher is where every service the graph builds publishes the
 // user and chat updates it commits: their hubs (hubPublisher), to the web
-// clients watching them. Each service is handed it explicitly; none reads the
-// repository's own publisher (db.Repo.SetUpdatePublisher), which is the
+// clients watching them. Each service is handed it explicitly; none reads a
+// handle's own publisher (db.TestDB.Pub), which is the
 // tests' (internal/architecture's TestProductionPassesTheUpdatePublisher).
 func NewUpdatePublisher(d UpdatePublisherDeps) (core.UpdatePublisher, error) {
 	logging.Info("Update hubs initialized (NATS)")

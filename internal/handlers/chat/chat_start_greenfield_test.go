@@ -167,14 +167,14 @@ func (c *sendRecordingTemporal) lastInput(t *testing.T) v2.WorkflowInput {
 
 // newFirstTurnSendFixture is a started chat whose run completed, with a daemon
 // that never answers the code-presence probe.
-func newFirstTurnSendFixture(t *testing.T) (*Service, *codePresenceHangingRouter, *sendRecordingTemporal, *db.Repo, context.Context, absorbFixture) {
+func newFirstTurnSendFixture(t *testing.T) (*Service, *codePresenceHangingRouter, *sendRecordingTemporal, *db.TestDB, context.Context, absorbFixture) {
 	t.Helper()
 	return newClosedRunSendFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 }
 
 // newClosedRunSendFixture is a started chat whose run closed with status,
 // which Temporal reports as temporalStatus.
-func newClosedRunSendFixture(t *testing.T, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *codePresenceHangingRouter, *sendRecordingTemporal, *db.Repo, context.Context, absorbFixture) {
+func newClosedRunSendFixture(t *testing.T, status db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) (*Service, *codePresenceHangingRouter, *sendRecordingTemporal, *db.TestDB, context.Context, absorbFixture) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)

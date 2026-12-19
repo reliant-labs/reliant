@@ -13,7 +13,7 @@ import (
 // cannot import): the repository is the transaction runner, statusWrites the
 // subtree cascades, and it announces through the repository's own activity
 // and update writers.
-func workflowWrites(repo *Repo) workflowwrite.Service {
+func workflowWrites(repo *TestDB) workflowwrite.Service {
 	svc, err := workflowwrite.New(workflowwrite.Deps{
 		Tx:        repo,
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),
@@ -30,7 +30,7 @@ func workflowWrites(repo *Repo) workflowwrite.Service {
 
 // statusWrites is the workflow and thread status writes over repo, built as
 // rowreads.StatusesOf builds them for production.
-func statusWrites(repo *Repo) statuswrite.Service {
+func statusWrites(repo *TestDB) statuswrite.Service {
 	svc, err := statuswrite.New(statuswrite.Deps{
 		Tx:        repo,
 		Workflows: store.NewWorkflowExtStore(repo.ORM()),

@@ -14,7 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func selectionTestChat(t *testing.T, repo *Repo, id string) {
+func selectionTestChat(t *testing.T, repo *TestDB, id string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()

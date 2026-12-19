@@ -76,7 +76,7 @@ func placeOn(daemonID string) func() (placed, error) {
 	}
 }
 
-func newAdoptTestProject(t *testing.T, repo *db.Repo) *db.Project {
+func newAdoptTestProject(t *testing.T, repo *db.TestDB) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	project := &db.Project{

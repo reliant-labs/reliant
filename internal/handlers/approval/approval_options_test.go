@@ -44,7 +44,7 @@ var googleCard = &toolinput.InputRequired{
 // what the workflow writes for ir's card, beside the run keys and, to prove
 // they are never read, the request state under the keys a careless writer
 // might use.
-func createCardApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, ir *toolinput.InputRequired) string {
+func createCardApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string, ir *toolinput.InputRequired) string {
 	t.Helper()
 	metadata := map[string]any{
 		"workflow_id":   workflowID,
@@ -84,7 +84,7 @@ func requireInvalidActionTaken(t *testing.T, err error) {
 	assert.NotContains(t, ce.Message(), secretState)
 }
 
-func requireStatus(t *testing.T, repo *db.Repo, id string, want reliantv1.ApprovalStatus, wantAction string) {
+func requireStatus(t *testing.T, repo *db.TestDB, id string, want reliantv1.ApprovalStatus, wantAction string) {
 	t.Helper()
 	a, err := store.GetApproval(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)

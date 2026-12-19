@@ -39,7 +39,7 @@ func (r *initGitDaemonRouter) SendDaemonCommand(_ context.Context, _ string, com
 	return json.Marshal(map[string]any{})
 }
 
-func newInitGitProject(t *testing.T, repo *db.Repo, userID, projectID string) {
+func newInitGitProject(t *testing.T, repo *db.TestDB, userID, projectID string) {
 	t.Helper()
 	now := time.Now().UTC()
 	path := t.TempDir()

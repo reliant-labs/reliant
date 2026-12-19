@@ -33,8 +33,8 @@ func TestLockService_OneHolderAtATime(t *testing.T) {
 	// A key no production job uses, so parallel packages cannot collide with it.
 	key := dblock.Key(0x7465_7374_0000_0001)
 
-	first := newLocker(t, repo.SessionPool())
-	second := newLocker(t, repo.SessionPool())
+	first := newLocker(t, repo.DB())
+	second := newLocker(t, repo.DB())
 
 	release, ok, err := first.TryLock(ctx, key)
 	require.NoError(t, err)
@@ -60,8 +60,8 @@ func TestLockService_NamedLocks(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.Background()
-	first := newLocker(t, repo.SessionPool())
-	second := newLocker(t, repo.SessionPool())
+	first := newLocker(t, repo.DB())
+	second := newLocker(t, repo.DB())
 
 	release, ok, err := first.TryLockNamed(ctx, "test:one")
 	require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestLockService_ReleaseOfAnUntakenLockIsANoOp(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx := context.Background()
 	key := dblock.Key(0x7465_7374_0000_0002)
-	l := newLocker(t, repo.SessionPool())
+	l := newLocker(t, repo.DB())
 
 	holder, ok, err := l.TryLock(ctx, key)
 	require.NoError(t, err)

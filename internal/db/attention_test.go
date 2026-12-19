@@ -15,13 +15,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-func attentionChat(t *testing.T, r *Repo, id string) {
+func attentionChat(t *testing.T, r *TestDB, id string) {
 	t.Helper()
 	createActivityTestChat(t, r, id)
 	recordLaunchEvent(t, r, id, core.TriggerEventKindSchedule, nil, time.Now().UTC())
 }
 
-func attentionApply(t *testing.T, r *Repo, u core.AttentionUpdate) core.AttentionResult {
+func attentionApply(t *testing.T, r *TestDB, u core.AttentionUpdate) core.AttentionResult {
 	t.Helper()
 	result, err := applyAttentionUpdateRC(context.Background(), r, u)
 	require.NoError(t, err)
@@ -29,7 +29,7 @@ func attentionApply(t *testing.T, r *Repo, u core.AttentionUpdate) core.Attentio
 	return result
 }
 
-func attentionList(t *testing.T, r *Repo) []*core.AttentionIncident {
+func attentionList(t *testing.T, r *TestDB) []*core.AttentionIncident {
 	t.Helper()
 	items, err := store.ListAttentionIncidents(context.Background(), r.ORM(), "test-user")
 	require.NoError(t, err)

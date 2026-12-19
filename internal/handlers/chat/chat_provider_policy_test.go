@@ -30,7 +30,7 @@ func setPolicy(t *testing.T, ctx context.Context, service *Service, chatID strin
 	require.NoError(t, err)
 }
 
-func policyDefaults(t *testing.T, ctx context.Context, repo *db.Repo, value string) {
+func policyDefaults(t *testing.T, ctx context.Context, repo *db.TestDB, value string) {
 	t.Helper()
 	require.NoError(t, rowreads.Of(repo).SetString(ctx, "test-user", nil, launch.ProviderPolicyDefaultsKey, value))
 }

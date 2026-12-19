@@ -130,7 +130,7 @@ func (m *machinesDisk) SendDaemonCommandToDaemon(_ context.Context, _, machine, 
 // machinesFixture is a user with three machines — "laptop" (the default),
 // "cloud" and "desktop" — and another user's machine.
 type machinesFixture struct {
-	repo                            *db.Repo
+	repo                            *db.TestDB
 	disk                            *machinesDisk
 	svc                             *Service
 	ctx                             context.Context

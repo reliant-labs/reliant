@@ -22,26 +22,26 @@ func TestWorkflowAndStatusStoresWithoutDatabase(t *testing.T) {
 			return WorkflowsOf(nil), StatusesOf(nil)
 		}},
 		{"zero repo", func() (Workflows, Statuses) {
-			repo := &db.Repo{}
+			repo := &db.TestDB{}
 			return WorkflowsOf(repo), StatusesOf(repo)
 		}},
 		{"publishing zero repo", func() (Workflows, Statuses) {
-			r := Publishing(&db.Repo{}, nil)
+			r := Publishing(&db.TestDB{}, nil)
 			return r.Workflows, r.Statuses
 		}},
 		{"publishing typed nil repo", func() (Workflows, Statuses) {
-			r := Publishing((*db.Repo)(nil), nil)
+			r := Publishing((*db.TestDB)(nil), nil)
 			return r.Workflows, r.Statuses
 		}},
 		{"nil handle", func() (Workflows, Statuses) {
 			return WorkflowsPublishing(nil, nil), statusesOf(nil, nil)
 		}},
 		{"zero repo handle", func() (Workflows, Statuses) {
-			repo := &db.Repo{}
+			repo := &db.TestDB{}
 			return WorkflowsPublishing(repo, nil), statusesOf(repo, nil)
 		}},
 		{"typed nil repo handle", func() (Workflows, Statuses) {
-			var repo *db.Repo
+			var repo *db.TestDB
 			return WorkflowsPublishing(repo, nil), statusesOf(repo, nil)
 		}},
 		{"typed nil client handle", func() (Workflows, Statuses) {

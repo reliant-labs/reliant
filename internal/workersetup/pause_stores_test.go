@@ -15,10 +15,10 @@ import (
 // facade no longer carries the three writes, so it cannot stand in for the
 // store, and the joined store refuses to be built without its trigger read.
 func TestPauseStoresNeedBothHalves(t *testing.T) {
-	var facade any = (*db.Repo)(nil)
+	var facade any = (*db.TestDB)(nil)
 	_, store := facade.(PauseNoticeStore)
 	_, confirmer := facade.(pauseNoticeConfirmer)
-	assert.False(t, store || confirmer, "*db.Repo must not satisfy the notice store on its own")
+	assert.False(t, store || confirmer, "*db.TestDB must not satisfy the notice store on its own")
 
 	require.PanicsWithValue(t, "workersetup: newPauseStores requires the trigger read", func() { newPauseStores(nil, nil) })
 }

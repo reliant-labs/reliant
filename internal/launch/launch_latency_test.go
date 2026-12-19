@@ -34,7 +34,7 @@ import (
 // other to be issued. Issued one after the other, the first waits for a second
 // that never comes and fails; issued concurrently, both proceed.
 type rendezvousStarter struct {
-	repo *db.Repo
+	repo *db.TestDB
 
 	rootEntered  chan struct{}
 	titleEntered chan struct{}
@@ -50,7 +50,7 @@ type rendezvousStarter struct {
 	failTitle bool
 }
 
-func newRendezvousStarter(repo *db.Repo) *rendezvousStarter {
+func newRendezvousStarter(repo *db.TestDB) *rendezvousStarter {
 	return &rendezvousStarter{
 		repo:         repo,
 		rootEntered:  make(chan struct{}),

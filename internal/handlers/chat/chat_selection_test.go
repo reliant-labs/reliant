@@ -62,7 +62,7 @@ func (c *startRecorder) lastStart(t *testing.T) v2.WorkflowInput {
 	return c.started[len(c.started)-1]
 }
 
-func selectionFixture(t *testing.T, status db.WorkflowStatus) (context.Context, absorbFixture, *db.Repo, *startRecorder, *Service) {
+func selectionFixture(t *testing.T, status db.WorkflowStatus) (context.Context, absorbFixture, *db.TestDB, *startRecorder, *Service) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -78,7 +78,7 @@ func selectionFixture(t *testing.T, status db.WorkflowStatus) (context.Context, 
 	return ctx, fx, repo, temporal, service
 }
 
-func setSelection(t *testing.T, ctx context.Context, repo *db.Repo, chatID string, params map[string]any) *chatselection.Selection {
+func setSelection(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string, params map[string]any) *chatselection.Selection {
 	t.Helper()
 	sel, err := chatselection.New(chatselection.Deps{Store: store.NewChatSelectionExtStore(repo.ORM())}).Merge(ctx, chatID, "test-user", "builtin://agent", params, 0)
 	require.NoError(t, err)
@@ -372,7 +372,7 @@ func TestGetChat_CarriesTheSelectionToAnyDevice(t *testing.T) {
 	assert.EqualValues(t, 1, got.Msg.Chat.Selection.Version)
 }
 
-func branchTestContext(t *testing.T, repo *db.Repo) (context.Context, string) {
+func branchTestContext(t *testing.T, repo *db.TestDB) (context.Context, string) {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()

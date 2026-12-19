@@ -54,7 +54,7 @@ func (floorMembers) IsMember(_ context.Context, userID, _ string) (bool, bool, e
 }
 
 // orgChatFixture is a running agent chat of org (one with no org for "").
-func orgChatFixture(t *testing.T, repo *db.Repo, org string) (context.Context, string) {
+func orgChatFixture(t *testing.T, repo *db.TestDB, org string) (context.Context, string) {
 	t.Helper()
 	const userID = "floor-user"
 	ctx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, userID), floorMembers{})

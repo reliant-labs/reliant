@@ -27,12 +27,12 @@ import (
 // record carries every skill body and repo memory the daemon indexed — 18 MB
 // in prod — and none of the paths below needs more than one small column.
 //
-// It embeds the concrete *db.Repo, so every other read is real. Repository
+// It embeds the concrete *db.TestDB, so every other read is real. Repository
 // (deps.go) does not declare GetProjectConfigRecord, so the compiler already
 // keeps the gateway off the whole row; the spy catches the role growing it
 // back.
 type wholeConfigRowReads struct {
-	*db.Repo
+	*db.TestDB
 	catalogreads.Catalog
 	rowreads.Reads
 	rowreads.Updates
@@ -67,7 +67,7 @@ func bigSkillsJSON() *string {
 // the whole record to get it.
 func TestDaemonConfigSync_StalenessCheckReadsOnlyPushedAt(t *testing.T) {
 	repo := db.NewTestRepo(t)
-	spy := &wholeConfigRowReads{Repo: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo)}
+	spy := &wholeConfigRowReads{TestDB: repo, Catalog: catalogreads.Over(repo.ORM()), Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo)}
 	svc := newTestService(spy)
 	defer svc.Close()
 	ctx := context.Background()

@@ -11,7 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func insertTestWorkflowWithParent(t *testing.T, repo *Repo, id, chatID string, parentID *string, status WorkflowStatus) {
+func insertTestWorkflowWithParent(t *testing.T, repo *TestDB, id, chatID string, parentID *string, status WorkflowStatus) {
 	t.Helper()
 	wf := &Workflow{
 		ID:           id,

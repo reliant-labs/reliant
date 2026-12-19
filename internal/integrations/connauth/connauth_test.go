@@ -47,7 +47,7 @@ const canary = "sk-canary-7f3a9c1e5d2b8046"
 
 type env struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	svc      *connections.Service
 	resolver *connections.Resolver
 	source   connauth.Service

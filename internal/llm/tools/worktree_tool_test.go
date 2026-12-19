@@ -107,7 +107,7 @@ func (m *fakeRunMachine) to(commandType string) []sentWorktreeCommand {
 }
 
 type worktreeToolFixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	machine *fakeRunMachine
 	settler *fakeSettler
 	project *db.Project

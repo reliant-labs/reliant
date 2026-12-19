@@ -22,7 +22,7 @@ import (
 // or was cancelled stayed "pending" forever: the chat read as awaiting input
 // and the composer kept offering a gate nothing was behind.
 
-func insertTestQuestion(t *testing.T, repo *Repo, id, chatID, workflowID, threadID string) {
+func insertTestQuestion(t *testing.T, repo *TestDB, id, chatID, workflowID, threadID string) {
 	t.Helper()
 	require.NoError(t, createQuestionAnnounced(context.Background(), repo, &Question{
 		ID: id, ChatID: chatID, WorkflowID: workflowID, ThreadID: threadID,
@@ -30,7 +30,7 @@ func insertTestQuestion(t *testing.T, repo *Repo, id, chatID, workflowID, thread
 	}))
 }
 
-func requireQuestionStatus(t *testing.T, repo *Repo, id string, want int) *Question {
+func requireQuestionStatus(t *testing.T, repo *TestDB, id string, want int) *Question {
 	t.Helper()
 	q, err := store.GetQuestion(context.Background(), repo.ORM(), id)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func requireQuestionStatus(t *testing.T, repo *Repo, id string, want int) *Quest
 
 // resolvedQuestionUpdates returns the ids of the questions the chat's feed
 // last describes as resolved — what a client opening the chat receives.
-func resolvedQuestionUpdates(t *testing.T, repo *Repo, chatID string) []string {
+func resolvedQuestionUpdates(t *testing.T, repo *TestDB, chatID string) []string {
 	t.Helper()
 	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)

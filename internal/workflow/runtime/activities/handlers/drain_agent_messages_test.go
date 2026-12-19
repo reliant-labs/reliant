@@ -28,7 +28,7 @@ func newDrainTestActivity(h *IdempotencyTestHelper) *DrainAgentMessagesActivity 
 	return NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
 }
 
-func enqueueDrainTestMessage(t *testing.T, repo *db.Repo, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
+func enqueueDrainTestMessage(t *testing.T, repo *db.TestDB, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
 	t.Helper()
 	require.NoError(t, store.EnqueueAgentMessage(context.Background(), repo.ORM(), &db.AgentMessage{
 		ID:           uuid.New().String(),

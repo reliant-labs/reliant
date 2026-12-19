@@ -49,7 +49,7 @@ func (c *agentLoopTemporal) QueryWorkflowWithOptions(ctx context.Context, req *c
 
 // graphRunFixture is an absorb fixture whose run is a graph with agent node
 // threads (pr-fix's `implement`, a parallel `review`).
-func addNodeThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, title string) string {
+func addNodeThread(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, title string) string {
 	t.Helper()
 	id := chatID + "-" + title
 	titled := title
@@ -61,7 +61,7 @@ func addNodeThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, tit
 	return id
 }
 
-func routedService(repo *db.Repo, temporal *agentLoopTemporal) *Service {
+func routedService(repo *db.TestDB, temporal *agentLoopTemporal) *Service {
 	return lateMessageService(repo, &temporal.closingRunTemporalClient).withTemporal(temporal)
 }
 
@@ -70,7 +70,7 @@ func (s *Service) withTemporal(t Temporal) *Service {
 	return s
 }
 
-func queuedBodies(t *testing.T, ctx context.Context, repo *db.Repo, thread string) []string {
+func queuedBodies(t *testing.T, ctx context.Context, repo *db.TestDB, thread string) []string {
 	t.Helper()
 	rows, err := store.ListQueuedAgentMessagesForThread(ctx, repo.ORM(), thread)
 	require.NoError(t, err)
@@ -311,7 +311,7 @@ func TestSendAgentMessage_MainThreadOfAGraphRunRoutesToItsAgent(t *testing.T) {
 
 // addSpawnedThread is a sub-agent's thread and its run, spawned by the run
 // parentWorkflowID; status is the thread's (and so the sub-agent's) state.
-func addSpawnedThread(t *testing.T, ctx context.Context, repo *db.Repo, chatID, name, parentWorkflowID string, status db.ThreadStatus) string {
+func addSpawnedThread(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, name, parentWorkflowID string, status db.ThreadStatus) string {
 	t.Helper()
 	id := chatID + "-" + name
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

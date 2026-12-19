@@ -47,7 +47,7 @@ func (r *recorder) counts() (chats, users int) {
 }
 
 type fixture struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	pub    *recorder
 	svc    chatupdates.Service
 	chatID string

@@ -20,14 +20,14 @@ func ensureInput(org, user string) EnsureProjectForAppInput {
 	return EnsureProjectForAppInput{OrgID: org, UserID: user, AppName: "shop", Remote: "github.com/acme/shop", Subpath: "apps/web"}
 }
 
-func countOrgProjects(t *testing.T, r *Repo, org string) int {
+func countOrgProjects(t *testing.T, r *TestDB, org string) int {
 	t.Helper()
 	var n int
 	require.NoError(t, r.ORM().Bun().NewRaw(`SELECT count(*) FROM projects WHERE org_id = ?0`, org).Scan(context.Background(), &n))
 	return n
 }
 
-func forgeApps(t *testing.T, r *Repo, projectID string) []string {
+func forgeApps(t *testing.T, r *TestDB, projectID string) []string {
 	t.Helper()
 	apps, err := store.ListRepoForgeAppsByProject(context.Background(), r.ORM(), projectID)
 	require.NoError(t, err)

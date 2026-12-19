@@ -26,7 +26,7 @@ import (
 
 type runListFixture struct {
 	svc    *Service
-	repo   *db.Repo
+	repo   *db.TestDB
 	ctx    context.Context
 	userID string
 }

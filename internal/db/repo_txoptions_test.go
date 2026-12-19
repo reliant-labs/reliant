@@ -40,7 +40,7 @@ func TestReadOnlyTransactionTakesNoPredicateLocks(t *testing.T) {
 		err := repo.RunTx(context.Background(), policy, func(ctx context.Context) error {
 			// Force a scan that would take predicate locks under SERIALIZABLE.
 			var n int
-			if err := repo.DB.DB(ctx).QueryRowContext(ctx,
+			if err := repo.SQLConn(ctx).QueryRowContext(ctx,
 				"SELECT count(*) FROM messages WHERE chat_id = $1", chatID).Scan(&n); err != nil {
 				return err
 			}
@@ -51,7 +51,7 @@ func TestReadOnlyTransactionTakesNoPredicateLocks(t *testing.T) {
 			// listed under its backend's pid, so a count by pid also sees
 			// the seed writes' leftovers whenever other tests run
 			// serializable work at the same time.
-			return repo.DB.DB(ctx).QueryRowContext(ctx, `
+			return repo.SQLConn(ctx).QueryRowContext(ctx, `
 				SELECT count(*) FROM pg_locks
 				 WHERE mode = 'SIReadLock'
 				   AND virtualtransaction = (

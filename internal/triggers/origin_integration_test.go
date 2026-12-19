@@ -45,7 +45,7 @@ import (
 // skipped, and the Automations history says so.
 
 type scenario struct {
-	repo     *db.Repo
+	repo     *db.TestDB
 	starter  *flakyStarter
 	intake   *Intake
 	firer    *EventFirer

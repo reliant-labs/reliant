@@ -29,7 +29,7 @@ import (
 // The seeded project internal/db's harness creates.
 const seedProjectID = "test-project"
 
-func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
+func grantApprovalService(t *testing.T) (*Service, *db.TestDB, *grants.Service) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: pipelinestore.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo))})
@@ -45,7 +45,7 @@ func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
 }
 
 // grantCard raises a capability-grant card in chatID for f's activation.
-func grantCard(t *testing.T, repo *db.Repo, chatID string, f grantstest.Fixture, caps ...core.PipelineCapability) *db.Approval {
+func grantCard(t *testing.T, repo *db.TestDB, chatID string, f grantstest.Fixture, caps ...core.PipelineCapability) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(core.CapabilityGrantRequest{Kind: core.ApprovalKindPipelineCapabilityGrant,
 		TriggerID: f.TriggerID, MachinePoolID: f.PoolID, Capabilities: caps})
@@ -58,7 +58,7 @@ func grantCard(t *testing.T, repo *db.Repo, chatID string, f grantstest.Fixture,
 	return a
 }
 
-func statusOf(t *testing.T, repo *db.Repo, id string) reliantv1.ApprovalStatus {
+func statusOf(t *testing.T, repo *db.TestDB, id string) reliantv1.ApprovalStatus {
 	t.Helper()
 	a, err := store.NewApprovalExtStore(repo.ORM()).GetApproval(context.Background(), id)
 	require.NoError(t, err)

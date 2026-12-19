@@ -17,22 +17,21 @@ import (
 //
 // A service that commits a chat or user update publishes it to the web
 // clients watching it through a core.UpdatePublisher: the app's update hubs
-// (app.NewUpdatePublisher). The repository facade also carries one
-// (db.Repo.SetUpdatePublisher / UpdatePublisher), and the constructors that
-// build a service from a bare *db.Repo (rowreads.WithRepo, chatupdates.Over,
-// questions.NewFromRepo, ...) publish through it. Production used to set the
-// repository's publisher to the hubs and build through those constructors.
-// Now every server role is handed the hubs explicitly (the Publishing forms
-// and NewFromORM), and the repository's publisher is the tests' sugar until
-// the test harness stops handing out a *db.Repo (plan R7).
+// (app.NewUpdatePublisher). The test harness's database also carries one
+// (db.TestDB.Pub, read through its UpdatePublisher), and the constructors
+// that build a service from a bare handle (rowreads.WithRepo,
+// chatupdates.Over, questions.NewFromRepo, ...) publish through it: the
+// tests' sugar. Production used to set the repository's publisher to the
+// hubs and build through those constructors; now every server role is
+// handed the hubs explicitly (the Publishing forms and NewFromORM).
 //
-// Nothing sets the repository's publisher in production any more, so a
+// Nothing sets a handle's own publisher in production, so a
 // production path that went back to it would build, pass every test that
 // sets it, and publish NOTHING: the clients would show a stale chat until
 // their next snapshot. This guard fails that path in the server roles'
 // non-test code (serverClosure):
 //
-//   - a use of X.UpdatePublisher or X.SetUpdatePublisher, other than the
+//   - a use of X.UpdatePublisher, other than the
 //     graph's own UpdatePublisher node (g.UpdatePublisher() and its memo in
 //     a *Graph method of internal/app);
 //   - any use of a repoPublisherForms constructor,
@@ -47,7 +46,7 @@ import (
 // forms, each beside the production form that takes the publisher. A
 // function added here is test sugar; production may not use it.
 var repoPublisherForms = map[string][]string{
-	"internal/db":                     {"ChatActivity", "Repo.UpdatePublisher", "Repo.SetUpdatePublisher"},
+	"internal/db":                     {"ChatActivity", "TestDB.UpdatePublisher"},
 	"internal/chatupdates":            {"Over"},
 	"internal/messagewrite":           {"Over"},
 	"internal/questions":              {"NewFromRepo"},
@@ -67,8 +66,8 @@ var publisherOptions = map[string]map[string]string{
 	"internal/workersetup": {"Config": "Database"},
 }
 
-// repoPublisherMethods are the repository's publisher methods.
-var repoPublisherMethods = map[string]bool{"UpdatePublisher": true, "SetUpdatePublisher": true}
+// repoPublisherMethods are the methods that read a handle's own publisher.
+var repoPublisherMethods = map[string]bool{"UpdatePublisher": true}
 
 func TestProductionPassesTheUpdatePublisher(t *testing.T) {
 	t.Parallel()
@@ -315,7 +314,7 @@ func bad(repo, g any) {
 	_ = rr.WithRepo(repo)
 	_ = chatupdates.Over(repo)
 	_ = Deps{Pub: repo.UpdatePublisher()}
-	repo.SetUpdatePublisher(nil)
+	_ = rr.UpdatesOf(repo)
 	_ = g.UpdatePublisher()
 	f := rr.DraftsOf
 	_ = f
@@ -334,7 +333,7 @@ func bad(repo, g any) {
 		"internal/app/bad.go:19: rr.WithRepo publishes through the repository's update publisher",
 		"internal/app/bad.go:20: chatupdates.Over publishes through the repository's update publisher",
 		"internal/app/bad.go:21: UpdatePublisher reads or sets the repository's update publisher",
-		"internal/app/bad.go:22: SetUpdatePublisher reads or sets the repository's update publisher",
+		"internal/app/bad.go:22: rr.UpdatesOf publishes through the repository's update publisher",
 		"internal/app/bad.go:23: UpdatePublisher reads or sets the repository's update publisher",
 		"internal/app/bad.go:24: rr.DraftsOf publishes through the repository's update publisher",
 		"internal/app/bad.go:26: tools.ToolsOptions{Repo: ...} without Publisher publishes nothing",

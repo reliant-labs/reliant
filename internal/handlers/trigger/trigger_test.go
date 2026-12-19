@@ -128,7 +128,7 @@ type triggerTestEnv struct {
 	svc       *Service
 	deps      Deps
 	backend   *fakeTriggerBackend
-	repo      *db.Repo
+	repo      *db.TestDB
 	tokens    automationtokens.Service
 	userID    string
 	projectID string
@@ -848,7 +848,7 @@ func TestUpdateTriggerReplacesAndValidatesTheDaemon(t *testing.T) {
 
 // realOwners is the trigger owner service over repo's database, as the
 // composition root wires it.
-func realOwners(t testing.TB, repo *db.Repo) triggerowner.Service {
+func realOwners(t testing.TB, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

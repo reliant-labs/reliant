@@ -25,8 +25,8 @@ type Updates struct {
 }
 
 // UpdatesOf is the update streams over repo, publishing through the
-// repository's update publisher: the tests' form (production: Publishing).
-func UpdatesOf(repo *db.Repo) Updates { return updatesOf(repo, repoPublisher(repo)) }
+// test database's publisher (db.TestDB.Pub): the tests' form (production: Publishing).
+func UpdatesOf(repo *db.TestDB) Updates { return updatesOf(repo, repoPublisher(repo)) }
 
 // updatesOf is the update streams over db, publishing through pub.
 func updatesOf(db orm.Context, pub core.UpdatePublisher) Updates { return Updates{db: db, pub: pub} }

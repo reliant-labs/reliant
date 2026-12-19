@@ -90,7 +90,7 @@ func (te *tokenEndpoint) Do(req *http.Request) (*http.Response, error) {
 }
 
 type pollCredEnv struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	store  connectionvault.Service
 	vault  vault.Service
 	tokens *tokenEndpoint

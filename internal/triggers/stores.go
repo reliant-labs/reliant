@@ -132,9 +132,9 @@ type Stores struct {
 }
 
 // NewStores joins the repository facade with the generated trigger stores,
-// the workflow writes publishing through the repository's update publisher:
+// the workflow writes publishing through the test database's publisher (db.TestDB.Pub):
 // the tests' form. Production passes the app's publisher (NewStoresPublishing).
-func NewStores(repo *db.Repo) Stores {
+func NewStores(repo *db.TestDB) Stores {
 	if repo == nil {
 		panic("triggers: NewStores requires a repository")
 	}

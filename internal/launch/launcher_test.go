@@ -144,7 +144,7 @@ const launchTestUserID = "launch-user"
 
 // launchFixture builds a project with its main worktree — the minimum a launch
 // needs, since every chat must bind to a resolvable worktree.
-func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
+func launchFixture(t *testing.T) (*db.TestDB, context.Context, string, string) {
 	t.Helper()
 
 	repo, cleanup := db.SetupTestDB(t)
@@ -182,7 +182,7 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 }
 
 // launchTestStore is what newTestLauncher hands the Launcher and its thread
-// creator: a *db.Repo, or a fake wrapping one.
+// creator: a *db.TestDB, or a fake wrapping one.
 type launchTestStore interface {
 	Store
 	threads.Repository
@@ -221,7 +221,7 @@ func userSeed(content string) []SeedMessage {
 
 // messageText reads a message's rendered text, which lives in its content
 // blocks rather than on the row.
-func messageText(t *testing.T, ctx context.Context, repo *db.Repo, messageID string) string {
+func messageText(t *testing.T, ctx context.Context, repo *db.TestDB, messageID string) string {
 	t.Helper()
 	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, messageID)
 	require.NoError(t, err)
@@ -561,7 +561,7 @@ func TestLaunchValidationKinds(t *testing.T) {
 
 // pendingBranch seeds what BranchChat leaves behind: a chat whose root run is
 // pending, with a thread and one inherited message, and nothing started.
-func pendingBranch(t *testing.T, repo *db.Repo, ctx context.Context, projectID, worktreeID string) string {
+func pendingBranch(t *testing.T, repo *db.TestDB, ctx context.Context, projectID, worktreeID string) string {
 	t.Helper()
 	chatID := uuid.NewString()
 	now := time.Now().UTC()
@@ -584,7 +584,7 @@ func pendingBranch(t *testing.T, repo *db.Repo, ctx context.Context, projectID, 
 
 func ptr[T any](v T) *T { return &v }
 
-func eventsFor(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) *core.TriggerEvent {
+func eventsFor(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) *core.TriggerEvent {
 	t.Helper()
 	ev, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindChatStart, chatID)
 	require.NoError(t, err)

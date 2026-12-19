@@ -18,7 +18,7 @@ import (
 
 // seedProject returns the project every DB-backed test database starts with,
 // so rows go through the real unique index.
-func seedProject(t *testing.T, repo *db.Repo) *db.Project {
+func seedProject(t *testing.T, repo *db.TestDB) *db.Project {
 	t.Helper()
 	p, err := store.GetProject(context.Background(), repo.ORM(), "test-project")
 	require.NoError(t, err)

@@ -86,7 +86,7 @@ func (c *enforcingControlPlane) requestCount() int {
 }
 
 type automationHarness struct {
-	repo        *db.Repo
+	repo        *db.TestDB
 	cp          *enforcingControlPlane
 	activity    *PreflightDaemonCheckActivity
 	userID      string
@@ -191,7 +191,7 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 	}
 }
 
-func newFastPollPreflight(repo *db.Repo, router toolexec.DaemonRouter) *PreflightDaemonCheckActivity {
+func newFastPollPreflight(repo *db.TestDB, router toolexec.DaemonRouter) *PreflightDaemonCheckActivity {
 	a := NewPreflightDaemonCheckActivity(rowreads.WithRepo(repo), NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
 	a.pollInterval = 20 * time.Millisecond
 	return a

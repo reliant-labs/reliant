@@ -685,7 +685,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		WriteLedger:        g.IntegrationsWriteledger(),
 		CatalogSearch:      g.WorkerCatalogSearch(),
 		Router:             g.WorkerDaemonRouter(),
-		DB:                 g.Database(),
+		DB:                 g.Database().ORM(),
 		Membership:         g.OrgResolver(),
 		Logger:             g.Log,
 		Config:             g.Cfg,
@@ -772,7 +772,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Network:            g.ServerProcessConfig.GetNetwork(),
 		Pipeline:           g.ServerProcessConfig.GetPipeline(),
 		Recorder:           g.AccountRecorder(),
-		DB:                 g.Database(),
+		DB:                 g.Database().ORM(),
 		Vault:              g.Vault(),
 		// Read here, not in workersetup, so the worker root's config reach
 		// names them (pkg/config Roots).
@@ -1049,7 +1049,7 @@ func (g *Graph) newAPIToolsFactory() (*tools.ToolsFactory, error) {
 	return NewAPIToolsFactory(APIToolsFactoryDeps{
 		Network:   g.ServerProcessConfig.GetNetwork(),
 		Temporal:  g.TemporalClient(),
-		DB:        g.Database(),
+		DB:        g.Database().ORM(),
 		Publisher: g.UpdatePublisher(),
 	})
 }
@@ -2310,7 +2310,7 @@ func (g *Graph) newOrgPolicyImpact() (*org_policy_impact.Service, error) {
 // newOrgPolicyAttendance constructs the OrgPolicyAttendance provider (NewOrgPolicyAttendance, internal/app/providers_api.go).
 func (g *Graph) newOrgPolicyAttendance() (org_policy_impact.ChatAttendance, error) {
 	return NewOrgPolicyAttendance(OrgPolicyAttendanceDeps{
-		Store:     g.Database(),
+		Store:     g.Database().ORM(),
 		Publisher: g.UpdatePublisher(),
 	})
 }

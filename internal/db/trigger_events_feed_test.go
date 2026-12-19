@@ -17,14 +17,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
-func feedTrigger(t *testing.T, repo *Repo, id string) *core.Trigger {
+func feedTrigger(t *testing.T, repo *TestDB, id string) *core.Trigger {
 	t.Helper()
 	tr := newTestTrigger(id, "test-user", "test-project", id)
 	require.NoError(t, triggertest.Create(context.Background(), repo, tr))
 	return tr
 }
 
-func feedEvent(t *testing.T, repo *Repo, id, triggerID, userID string, outcome core.TriggerEventOutcome, at time.Time) {
+func feedEvent(t *testing.T, repo *TestDB, id, triggerID, userID string, outcome core.TriggerEventOutcome, at time.Time) {
 	t.Helper()
 	ev := newTestTriggerEvent(id, triggerID, userID, "dedupe-"+id, at)
 	ev.Outcome = outcome

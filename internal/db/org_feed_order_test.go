@@ -30,7 +30,7 @@ func shareChange(f *viewertest.Fixture, action core.ShareAction) core.ShareChang
 	}
 }
 
-func announce(ctx context.Context, repo *db.Repo, f *viewertest.Fixture) error {
+func announce(ctx context.Context, repo *db.TestDB, f *viewertest.Fixture) error {
 	chatID, projectID := f.ChatID, f.ProjectID
 	data, _ := json.Marshal(map[string]any{"chat_id": f.ChatID, "activity": 1, "working_threads": 1})
 	return chatupdates.Over(repo).CreateUserUpdate(ctx, &db.UserUpdate{
@@ -42,7 +42,7 @@ func announce(ctx context.Context, repo *db.Repo, f *viewertest.Fixture) error {
 
 // waitForLockWaiter returns once a session of this test's database waits for
 // a lock it has not been granted, or fails if done reports first.
-func waitForLockWaiter(t *testing.T, repo *db.Repo, done <-chan error) {
+func waitForLockWaiter(t *testing.T, repo *db.TestDB, done <-chan error) {
 	t.Helper()
 	deadline := time.After(10 * time.Second)
 	for {
@@ -64,7 +64,7 @@ func waitForLockWaiter(t *testing.T, repo *db.Repo, done <-chan error) {
 }
 
 // chatFeed is the shared chat's feed rows, in sequence order.
-func chatFeed(t *testing.T, repo *db.Repo, f *viewertest.Fixture) []reliantv1.OrgUpdateType {
+func chatFeed(t *testing.T, repo *db.TestDB, f *viewertest.Fixture) []reliantv1.OrgUpdateType {
 	t.Helper()
 	rows, err := store.OrgUpdatesSince(context.Background(), repo.ORM(), viewertest.OrgID, 0, 100)
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func chatFeed(t *testing.T, repo *db.Repo, f *viewertest.Fixture) []reliantv1.Or
 
 // holdOpen runs first in a transaction that stays open, after first returns,
 // until release is closed, and reports its end on the returned channel.
-func holdOpen(repo *db.Repo, first func(context.Context) error, entered chan<- struct{}, release <-chan struct{}) <-chan error {
+func holdOpen(repo *db.TestDB, first func(context.Context) error, entered chan<- struct{}, release <-chan struct{}) <-chan error {
 	done := make(chan error, 1)
 	go func() {
 		done <- repo.RunTx(context.Background(), orm.ReadCommitted, func(txCtx context.Context) error {

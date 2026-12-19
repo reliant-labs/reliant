@@ -37,7 +37,7 @@ import (
 // newInvariantTestProject creates a project, optionally with its main worktree,
 // and returns (projectID, mainWorktreeID). mainWorktreeID is empty when
 // withMainWorktree is false.
-func newInvariantTestProject(t *testing.T, ctx context.Context, repo *db.Repo, withMainWorktree bool) (string, string) {
+func newInvariantTestProject(t *testing.T, ctx context.Context, repo *db.TestDB, withMainWorktree bool) (string, string) {
 	t.Helper()
 
 	now := time.Now().UTC()

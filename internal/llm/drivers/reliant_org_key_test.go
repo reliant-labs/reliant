@@ -87,7 +87,7 @@ func (m *orgMinter) mints() []accesstokenclient.MintRequest {
 	return append([]accesstokenclient.MintRequest(nil), m.reqs...)
 }
 
-func reliantRows(t *testing.T, repo *db.Repo, user string) map[string]core.AccountWithSecrets {
+func reliantRows(t *testing.T, repo *db.TestDB, user string) map[string]core.AccountWithSecrets {
 	t.Helper()
 	accounts, err := db.TestAccounts(t, repo).ListProviderAccountsWithSecrets(context.Background(), user)
 	require.NoError(t, err)
@@ -100,7 +100,7 @@ func reliantRows(t *testing.T, repo *db.Repo, user string) map[string]core.Accou
 	return out
 }
 
-func newOrgKeyFixture(t *testing.T, minter *orgMinter) (*db.Repo, *ReliantKeyHealer) {
+func newOrgKeyFixture(t *testing.T, minter *orgMinter) (*db.TestDB, *ReliantKeyHealer) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -264,7 +264,7 @@ func TestUpsertProviderAccount_ManagedKeyShapes(t *testing.T) {
 // failingUpserts is the repository with UpsertProviderAccount failing while fail is set.
 type failingUpserts struct {
 	provideraccounts.Service
-	*db.Repo
+	*db.TestDB
 	fail bool
 }
 
@@ -283,7 +283,7 @@ func TestRotateOrgKeys_AFailedWriteLeavesTheStoredKeyServing(t *testing.T) {
 	minter := &orgMinter{created: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)}
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	store := &failingUpserts{Service: db.TestAccounts(t, repo), Repo: repo}
+	store := &failingUpserts{Service: db.TestAccounts(t, repo), TestDB: repo}
 	h := NewReliantKeyHealer(store, locks.NewFromORM(repo.ORM()), minter).WithPerOrgKeys(true)
 	now := minter.created
 	h.now = func() time.Time { return now }

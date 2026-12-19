@@ -23,7 +23,7 @@ import (
 // cleanupFixture: a project of org "acme" with a checkout record on a
 // machine of org "globex" — what the machine-org cleanup removes.
 type cleanupFixture struct {
-	repo                   *Repo
+	repo                   *TestDB
 	raw                    *sql.DB
 	dsn                    string
 	ctx                    context.Context
@@ -470,7 +470,7 @@ func TestMachineOrgCleanup_DocumentedRestoreBringsTheCheckoutBack(t *testing.T) 
 }
 
 // machineCatalogJSON is the machine's project_machine_catalogs row, whole.
-func machineCatalogJSON(t *testing.T, repo *Repo, projectID, daemonID string) string {
+func machineCatalogJSON(t *testing.T, repo *TestDB, projectID, daemonID string) string {
 	t.Helper()
 	var out []string
 	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT to_jsonb(c)::text FROM project_machine_catalogs c WHERE project_id = ? AND daemon_id = ?`,

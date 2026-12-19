@@ -20,7 +20,7 @@ import (
 // links to a real workflows row via childWorkflowID so the join
 // ListStrandedBackgroundSpawnToolCalls uses has something to match.
 func seedBackgroundSpawnToolCall(
-	t *testing.T, repo *Repo, ctx context.Context,
+	t *testing.T, repo *TestDB, ctx context.Context,
 	toolCallID, chatID, parentThreadID, childWorkflowID string,
 ) {
 	t.Helper()

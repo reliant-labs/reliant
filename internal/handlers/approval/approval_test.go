@@ -49,7 +49,7 @@ func (m *mockTemporalSignalClient) SignalWorkflow(_ context.Context, workflowID,
 }
 
 // setupTestApprovalService creates a database and approval service for testing.
-func setupTestApprovalService(t *testing.T) (*Service, *db.Repo) {
+func setupTestApprovalService(t *testing.T) (*Service, *db.TestDB) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -60,7 +60,7 @@ func setupTestApprovalService(t *testing.T) (*Service, *db.Repo) {
 
 // setupTestApprovalServiceWithMockClient creates an approval service wired to a mock Temporal client
 // so we can verify signal routing.
-func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.Repo, *mockTemporalSignalClient) {
+func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.TestDB, *mockTemporalSignalClient) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -71,7 +71,7 @@ func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.Repo, *
 }
 
 // createApprovalTestData creates the prerequisite project, chat, and workflow for approval tests.
-func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID string) {
+func createApprovalTestData(t *testing.T, repo *db.TestDB) (chatID, workflowID string) {
 	t.Helper()
 
 	projectID := uuid.New().String()
@@ -113,7 +113,7 @@ func createApprovalTestData(t *testing.T, repo *db.Repo) (chatID, workflowID str
 }
 
 // createTestApproval creates a pending or resolved approval in the database.
-func createTestApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, status int32) string {
+func createTestApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string, status int32) string {
 	t.Helper()
 	ctx := context.Background()
 
@@ -279,12 +279,12 @@ func TestApprovalService_Approve_MissingRequestID(t *testing.T) {
 // its run too: denying it must not write a denied tool_result for every call
 // in the turn, the others of which still run.
 func TestApprovalService_DenyToolCallApprovalWritesNoDenialMessage(t *testing.T) {
-	testDenyAnsweredByItsRun(t, func(t *testing.T, repo *db.Repo, chatID, workflowID string) string {
+	testDenyAnsweredByItsRun(t, func(t *testing.T, repo *db.TestDB, chatID, workflowID string) string {
 		return createBatchedApproval(t, repo, chatID, workflowID, "batch-1", int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
 	})
 }
 
-func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.Repo, chatID, workflowID string) string) {
+func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.TestDB, chatID, workflowID string) string) {
 	ctx := approvalTestCtx()
 
 	for name, deny := range map[string]func(*Service, string) error{
@@ -325,7 +325,7 @@ func testDenyAnsweredByItsRun(t *testing.T, create func(t *testing.T, repo *db.R
 
 // createBatchedApproval creates an approval about one of a run's own tool
 // calls, raised in batch.
-func createBatchedApproval(t *testing.T, repo *db.Repo, chatID, workflowID, batchID string, status int32) string {
+func createBatchedApproval(t *testing.T, repo *db.TestDB, chatID, workflowID, batchID string, status int32) string {
 	t.Helper()
 	approvalID := uuid.NewString()
 	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{

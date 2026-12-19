@@ -9,6 +9,6 @@ import (
 // testMessageWriter is the chat writer role as the app wires it
 // (app.Graph.newMessagewrite), over the test database: its RunTx joins a
 // transaction the caller's context already carries.
-func testMessageWriter(repo *db.Repo) messagewrite.Service {
+func testMessageWriter(repo *db.TestDB) messagewrite.Service {
 	return messagewrite.Over(repo)
 }

@@ -260,7 +260,7 @@ func TestListTriggers_LeavesOutALeftOrgsTriggers(t *testing.T) {
 // its write: the interleaving the write's own re-check exists for.
 type backfillBeforeWrite struct {
 	TriggerWrites
-	repo   *db.Repo
+	repo   *db.TestDB
 	userID string
 	org    string
 	// creates backfills before a create too; otherwise only updates.

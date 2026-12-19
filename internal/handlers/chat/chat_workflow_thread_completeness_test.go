@@ -46,7 +46,7 @@ import (
 
 // seedChatForThreadTree creates a project + chat and returns the chat id. The
 // chat's own id doubles as the main thread id, matching production.
-func seedChatForThreadTree(t *testing.T, repo *db.Repo, ctx context.Context, userID string) string {
+func seedChatForThreadTree(t *testing.T, repo *db.TestDB, ctx context.Context, userID string) string {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -75,7 +75,7 @@ func seedChatForThreadTree(t *testing.T, repo *db.Repo, ctx context.Context, use
 }
 
 // seedThread inserts a thread row, discarding the echoed row the repo returns.
-func seedThread(t *testing.T, repo *db.Repo, ctx context.Context, thread *db.Thread) {
+func seedThread(t *testing.T, repo *db.TestDB, ctx context.Context, thread *db.Thread) {
 	t.Helper()
 	_, err := rowreads.Of(repo).CreateThread(ctx, thread)
 	require.NoError(t, err)

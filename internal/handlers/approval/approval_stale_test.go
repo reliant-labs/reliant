@@ -23,7 +23,7 @@ import (
 
 // latestApprovalFeedStatus is the status the chat feed's newest update for an
 // approval names: what a client rebuilding the chat's approvals reads.
-func latestApprovalFeedStatus(t *testing.T, repo *db.Repo, chatID, approvalID string) string {
+func latestApprovalFeedStatus(t *testing.T, repo *db.TestDB, chatID, approvalID string) string {
 	t.Helper()
 	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)

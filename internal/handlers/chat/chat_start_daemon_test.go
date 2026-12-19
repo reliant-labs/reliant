@@ -57,7 +57,7 @@ func (c *inputRecordingTemporal) ExecuteWorkflow(
 
 type startDaemonEnv struct {
 	svc       *Service
-	repo      *db.Repo
+	repo      *db.TestDB
 	ctx       context.Context
 	router    *wakeRecordingRouter
 	temporal  *inputRecordingTemporal

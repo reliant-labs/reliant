@@ -45,7 +45,7 @@ const (
 
 // Fixture is a shared project and chat and the callers that read them.
 type Fixture struct {
-	Repo *db.Repo
+	Repo *db.TestDB
 	// Membership is what every caller's context asks (a real resolver over
 	// a fake control plane).
 	Membership *orgs.Resolver
@@ -90,7 +90,7 @@ func (m members) ResolveOrgMembership(_ context.Context, userID, orgID string) (
 // owner in OrgID and both shared with the org (visibility 'org', written
 // directly), plus a private chat in the same project; and returns the
 // callers.
-func New(t *testing.T, repo *db.Repo) *Fixture {
+func New(t *testing.T, repo *db.TestDB) *Fixture {
 	t.Helper()
 	suffix := uuid.NewString()[:8]
 	f := &Fixture{

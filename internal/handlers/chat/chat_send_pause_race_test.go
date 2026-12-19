@@ -37,7 +37,7 @@ import (
 // those two steps, which is exactly where the real one spent ~140ms on chat
 // 264b5697 (signal 20:57:00.721, paused row visible ~.865).
 type gatedPauseController struct {
-	repo *db.Repo
+	repo *db.TestDB
 
 	signalled chan struct{} // closed once the pause signal is "in Temporal"
 	release   chan struct{} // closed by the test to let the status write land
@@ -46,7 +46,7 @@ type gatedPauseController struct {
 	calls []string
 }
 
-func newGatedPauseController(repo *db.Repo) *gatedPauseController {
+func newGatedPauseController(repo *db.TestDB) *gatedPauseController {
 	return &gatedPauseController{
 		repo:      repo,
 		signalled: make(chan struct{}),
@@ -191,7 +191,7 @@ func TestSendMessage_RacingAnInFlightPauseResumesTheRun(t *testing.T) {
 	case sendErr = <-sendDone:
 		sendReturned = true
 		t.Log("send finished while the pause was still in flight")
-	case <-advisoryLockWaiter(t, repo.DB.SQLDB()):
+	case <-advisoryLockWaiter(t, repo.DB()):
 		t.Log("send parked behind the in-flight pause")
 	case <-time.After(5 * time.Second):
 		t.Log("send neither finished nor parked on an advisory lock within 5s")

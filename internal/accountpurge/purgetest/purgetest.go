@@ -15,7 +15,7 @@ import (
 )
 
 // New returns the Purger for repo's database.
-func New(tb testing.TB, repo *db.Repo) *accountpurge.Purger {
+func New(tb testing.TB, repo *db.TestDB) *accountpurge.Purger {
 	tb.Helper()
 	v := db.NewTestVault(tb, repo)
 	tokens, err := automationtokens.NewInstrumented(automationtokens.Deps{DB: repo, Sealer: v})

@@ -40,7 +40,7 @@ type writerCall struct {
 	content string
 }
 
-func newRecordingWriter(t *testing.T, repo *db.Repo) *recordingWriter {
+func newRecordingWriter(t *testing.T, repo *db.TestDB) *recordingWriter {
 	t.Helper()
 	o := repo.ORM()
 	svc, err := messagewrite.New(messagewrite.Deps{

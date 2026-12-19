@@ -21,7 +21,7 @@ import (
 // pin the database half — what a refresh records, what routing returns, and
 // what a revocation removes — against a real Postgres.
 
-func accessTrigger(t *testing.T, repo *Repo, userID, integration string, enabled bool, connectionID *string) *core.Trigger {
+func accessTrigger(t *testing.T, repo *TestDB, userID, integration string, enabled bool, connectionID *string) *core.Trigger {
 	t.Helper()
 	projectID := "proj-" + uuid.NewString()[:8]
 	createTestTriggerProject(t, repo, projectID, userID)
@@ -37,7 +37,7 @@ func accessTrigger(t *testing.T, repo *Repo, userID, integration string, enabled
 	return tr
 }
 
-func routedIDs(t *testing.T, repo *Repo, integration, account, resource string, freshAfter time.Time) []string {
+func routedIDs(t *testing.T, repo *TestDB, integration, account, resource string, freshAfter time.Time) []string {
 	t.Helper()
 	got, err := store.ListAccessRoutedTriggers(context.Background(), repo.ORM(), integration, account, resource, freshAfter)
 	require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestAccessRoutingHonoursANamedConnection(t *testing.T) {
 	fresh := now.Add(-time.Minute)
 	assert.ElementsMatch(t, []string{withConn.ID, delegated.ID}, routedIDs(t, repo, "github", "100", "1", fresh))
 
-	_, err := repo.DB.DB(ctx).ExecContext(ctx, `UPDATE connections SET status = 'needs_reauth' WHERE id = $1`, conn.ID)
+	_, err := repo.SQLConn(ctx).ExecContext(ctx, `UPDATE connections SET status = 'needs_reauth' WHERE id = $1`, conn.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{delegated.ID}, routedIDs(t, repo, "github", "100", "1", fresh),
 		"a trigger whose own connection cannot authenticate does not route")
@@ -262,7 +262,7 @@ func TestAccessRoutingABoundTriggerTakesOnlyItsInstallation(t *testing.T) {
 	bind := func(tr *core.Trigger, installation string) {
 		cfg, err := json.Marshal(core.IntegrationConfig{Integration: "github", Events: []string{"issues.opened"}, Installation: installation})
 		require.NoError(t, err)
-		_, err = repo.DB.DB(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, cfg, tr.ID)
+		_, err = repo.SQLConn(ctx).ExecContext(ctx, `UPDATE triggers SET config = $1 WHERE id = $2`, cfg, tr.ID)
 		require.NoError(t, err)
 	}
 	// Alice sees repo 1 in installation 100 and repo 9 in installation 200;

@@ -32,7 +32,7 @@ import (
 // straight into the transcript, so the recovered run read it before the older
 // queued messages, which its first call_llm delivers only then.
 
-func newFailedSendService(repo *db.Repo, temporalExists bool) (*Service, *wakeTestTemporalClient, *questionSignalPause) {
+func newFailedSendService(repo *db.TestDB, temporalExists bool) (*Service, *wakeTestTemporalClient, *questionSignalPause) {
 	temporal := &wakeTestTemporalClient{absorbTestTemporalClient: absorbTestTemporalClient{
 		exists: temporalExists, status: enums.WORKFLOW_EXECUTION_STATUS_FAILED,
 	}}

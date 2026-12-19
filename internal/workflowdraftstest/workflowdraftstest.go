@@ -14,14 +14,14 @@ import (
 
 // New is the workflow-drafts service over repo's database, transactions and
 // user updates.
-func New(t testing.TB, repo *db.Repo) workflowdrafts.Service {
+func New(t testing.TB, repo *db.TestDB) workflowdrafts.Service {
 	t.Helper()
 	return NewWithTx(t, repo, repo)
 }
 
 // NewWithTx is New opening its transactions through tx, for a test that
 // counts them (dbtest.CountTx).
-func NewWithTx(t testing.TB, repo *db.Repo, tx workflowdrafts.TxRunner) workflowdrafts.Service {
+func NewWithTx(t testing.TB, repo *db.TestDB, tx workflowdrafts.TxRunner) workflowdrafts.Service {
 	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      tx,

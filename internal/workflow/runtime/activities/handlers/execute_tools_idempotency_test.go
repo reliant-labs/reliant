@@ -109,7 +109,7 @@ func (m *mockToolExecutor) Reset() {
 func createTestToolCallBlock(
 	ctx context.Context,
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	messageID string,
 	toolCallID string,
 	toolName string,
@@ -135,7 +135,7 @@ func createTestToolCallBlock(
 func createTestMessage(
 	ctx context.Context,
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	chatID string,
 	threadID string,
 	contextWindowID string,

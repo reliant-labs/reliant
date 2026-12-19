@@ -26,7 +26,7 @@ import (
 // create (lostProjectCreateError) is reached only once the retries ran out,
 // which one attempt stands for.
 type createRaceRepo struct {
-	*db.Repo
+	*db.TestDB
 	rowreads.Reads
 	rowreads.Updates
 	once   sync.Once
@@ -35,14 +35,14 @@ type createRaceRepo struct {
 
 func (r *createRaceRepo) CreateProject(ctx context.Context, p *db.Project) error {
 	r.once.Do(r.winner)
-	return rowreads.Of(r.Repo).CreateProject(ctx, p)
+	return rowreads.Of(r.TestDB).CreateProject(ctx, p)
 }
 
 // raceCheckouts is the machine's checkouts with the locked transaction run
 // once, as createRaceRepo's comment says.
 type raceCheckouts struct {
 	MachineCheckouts
-	repo *db.Repo
+	repo *db.TestDB
 }
 
 func (r raceCheckouts) WithMachineCheckoutsLocked(ctx context.Context, _ string, fn func(ctx context.Context) error) error {
@@ -64,7 +64,7 @@ func TestDiscoveryThatLosesTheCreateRace_RecordsItsCheckoutAndStoresTheSnapshot(
 	path := "/home/workspace/projects/race-" + uuid.NewString()
 
 	var winnerID string
-	racing := &createRaceRepo{Repo: repo, Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo), winner: func() {
+	racing := &createRaceRepo{TestDB: repo, Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo), winner: func() {
 		// The winning machine's discovery, whole: its project, and its own
 		// checkout of it.
 		winnerID = uuid.NewString()

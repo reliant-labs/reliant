@@ -83,7 +83,7 @@ func (c *emptyAgentLoopsClient) QueryWorkflowWithOptions(ctx context.Context, re
 type pausedAgentMessageFixture struct {
 	sendAgentMessageFixture
 	ctx      context.Context
-	repo     *db.Repo
+	repo     *db.TestDB
 	service  *Service
 	pause    *orderedPauseController
 	temporal *orderedSignalClient

@@ -75,7 +75,7 @@ const (
 
 // seedPolicyUser gives the person a Claude subscription, an Anthropic API key
 // and the managed Reliant key, all their own.
-func seedPolicyUser(t *testing.T) *db.Repo {
+func seedPolicyUser(t *testing.T) *db.TestDB {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)

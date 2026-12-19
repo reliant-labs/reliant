@@ -18,7 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func seedThreads(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
+func seedThreads(t *testing.T, repo *db.TestDB, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
 	t.Helper()
 	now := time.Now().UTC()
 	chatID = uuid.New().String()
@@ -37,7 +37,7 @@ func seedThreads(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, pare
 
 // refetches counts the chat-scoped "agent_mailbox" refetches the chat's update
 // stream carries.
-func refetches(t *testing.T, repo *db.Repo, ctx context.Context, chatID string) int {
+func refetches(t *testing.T, repo *db.TestDB, ctx context.Context, chatID string) int {
 	t.Helper()
 	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 1000)
 	require.NoError(t, err)

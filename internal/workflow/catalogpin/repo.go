@@ -17,9 +17,9 @@ type Repo struct {
 }
 
 // WithRepo joins repo with pins, its writes publishing through the
-// repository's update publisher: the tests' form. Production passes the app's
+// test database's publisher (db.TestDB.Pub): the tests' form. Production passes the app's
 // publisher (Publishing).
-func WithRepo(repo *db.Repo, pins Service) Repo {
+func WithRepo(repo *db.TestDB, pins Service) Repo {
 	if repo == nil || pins == nil {
 		panic("catalogpin: WithRepo requires a repository and the catalog pins")
 	}

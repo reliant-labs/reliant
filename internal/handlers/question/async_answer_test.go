@@ -36,7 +36,7 @@ import (
 // asyncAnswerFixture is a chat with a main thread and a sub-agent, on a real
 // database, with the chat service's send paths recorded.
 type asyncAnswerFixture struct {
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	mainID   string
 	spawnID  string

@@ -35,7 +35,7 @@ func bodiesByID(resp *reliantv1.GetContentBlockBodiesResponse) map[string]*relia
 }
 
 // addBlock appends a block to an existing message.
-func addBlock(t *testing.T, repo *db.Repo, msgID string, pos int, b *db.MessageContentBlock) string {
+func addBlock(t *testing.T, repo *db.TestDB, msgID string, pos int, b *db.MessageContentBlock) string {
 	t.Helper()
 	now := time.Now().UTC()
 	b.ID, b.MessageID, b.Position = uuid.New().String(), msgID, pos

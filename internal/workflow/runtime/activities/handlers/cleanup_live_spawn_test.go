@@ -25,7 +25,7 @@ import (
 // given status. No tool_result block — a spawn writes that only at the end.
 func seedSpawnToolCall(
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	ctx context.Context,
 	chatID, contextWindowID string,
 	callStatus core.ToolCallStatus,

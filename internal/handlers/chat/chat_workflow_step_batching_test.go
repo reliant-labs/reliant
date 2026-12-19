@@ -122,7 +122,7 @@ func (r *countingRepo) chatScoped() int {
 // records the given steps against it.
 func seedWorkflowWithSteps(
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	ctx context.Context,
 	chatID string,
 	workflowID string,

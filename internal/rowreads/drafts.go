@@ -25,8 +25,8 @@ type Drafts struct {
 }
 
 // DraftsOf is the drafts reads over repo, publishing through the
-// repository's update publisher: the tests' form (production: Publishing).
-func DraftsOf(repo *db.Repo) Drafts { return draftsOf(repo, repoPublisher(repo)) }
+// test database's publisher (db.TestDB.Pub): the tests' form (production: Publishing).
+func DraftsOf(repo *db.TestDB) Drafts { return draftsOf(repo, repoPublisher(repo)) }
 
 // draftsOf is the drafts reads over repo: the Repo is the drafts service's
 // transaction runner, locks supplies its org locker, and pub is its user-update

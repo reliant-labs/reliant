@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string, context.Context) {
+func setupTestScenarioService(t *testing.T) (*Service, *db.TestDB, string, string, context.Context) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)

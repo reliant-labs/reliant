@@ -39,7 +39,7 @@ func (c reliantCloudConnections) ListConnections(_ context.Context, userID, _ st
 func TestReliantCloudTriggerFormIsAsBeforeTheReadBroker(t *testing.T) {
 	cp := &configv1.ControlPlaneConfig{Url: "http://admin-server.ns.svc.cluster.local:8090", InternalServiceSecret: "s"}
 	conns, err := buildAPIConnections(APIConnectionsDeps{
-		DB: &db.Repo{}, ControlPlane: cp, Tokens: tokenauthority.NewMemory(), AuthorizationServer: "https://admin.reliantapi.com",
+		DB: &db.TestDB{}, ControlPlane: cp, Tokens: tokenauthority.NewMemory(), AuthorizationServer: "https://admin.reliantapi.com",
 		Integrations: &IntegrationSettings{PublicURL: "https://reliant.example"},
 	}, builtin.MustBuiltin().Manifests())
 	require.NoError(t, err)

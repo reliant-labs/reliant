@@ -25,7 +25,7 @@ func New(tb testing.TB, db catalogpin.DB) catalogpin.Service {
 }
 
 // Repo is catalogpin.WithRepo(repo, New(tb, repo)).
-func Repo(tb testing.TB, repo *db.Repo) catalogpin.Repo {
+func Repo(tb testing.TB, repo *db.TestDB) catalogpin.Repo {
 	tb.Helper()
 	return catalogpin.WithRepo(repo, New(tb, repo))
 }

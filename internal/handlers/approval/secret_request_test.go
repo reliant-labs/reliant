@@ -27,7 +27,7 @@ import (
 // fakeReconciler records who asked to close which card, and handles only
 // secret-request cards, as secretrequests.Service does.
 type fakeReconciler struct {
-	repo  *db.Repo
+	repo  *db.TestDB
 	calls []string
 }
 
@@ -43,7 +43,7 @@ func (r *fakeReconciler) Reconcile(ctx context.Context, caller, id string, _ boo
 	return true, nil
 }
 
-func secretCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
+func secretCardApproval(t *testing.T, repo *db.TestDB, chatID string) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(core.SecretRequestCard{
 		Kind: core.ApprovalKindSecretRequest, RequestID: "cr-1", OrgID: "org-1", EnvironmentID: "env-1", Environment: "reliant/prod",
@@ -60,7 +60,7 @@ func secretCardApproval(t *testing.T, repo *db.Repo, chatID string) *db.Approval
 	return a
 }
 
-func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.Repo, *fakeReconciler) {
+func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.TestDB, *fakeReconciler) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	rec := &fakeReconciler{repo: repo}

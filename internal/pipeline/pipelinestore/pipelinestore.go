@@ -49,10 +49,10 @@ type Repo struct {
 }
 
 // WithRepo returns repo with the pipeline's queries over its handle, whose
-// writes publish through the repository's update publisher: the tests' form.
+// writes publish through the test database's publisher (db.TestDB.Pub): the tests' form.
 // Production passes the app's publisher (Publishing). A nil repo yields the
 // zero Repo.
-func WithRepo(repo *db.Repo) Repo {
+func WithRepo(repo *db.TestDB) Repo {
 	if repo == nil {
 		return Repo{}
 	}

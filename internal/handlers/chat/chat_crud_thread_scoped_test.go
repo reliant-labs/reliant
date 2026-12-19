@@ -40,7 +40,7 @@ type threadScopedFixture struct {
 	spawnMsgIDs  []string
 }
 
-func seedThreadScopedChat(t *testing.T, repo *db.Repo, ctx context.Context, mainCount, spawnCount int) threadScopedFixture {
+func seedThreadScopedChat(t *testing.T, repo *db.TestDB, ctx context.Context, mainCount, spawnCount int) threadScopedFixture {
 	t.Helper()
 	now := time.Now().UTC()
 

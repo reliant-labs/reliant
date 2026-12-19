@@ -28,9 +28,9 @@ type Workflows struct {
 }
 
 // WorkflowsOf is the workflow rows over repo, publishing through the
-// repository's update publisher: the tests' form (production:
+// test database's publisher (db.TestDB.Pub): the tests' form (production:
 // WorkflowsPublishing, or Publishing for the whole Repo).
-func WorkflowsOf(repo *db.Repo) Workflows {
+func WorkflowsOf(repo *db.TestDB) Workflows {
 	if repo == nil {
 		return Workflows{}
 	}

@@ -60,7 +60,7 @@ func (c *describeFake) DescribeWorkflowExecution(ctx context.Context, workflowID
 	}, nil
 }
 
-func seedRunningChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func seedRunningChat(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	projectID := "test-project-ghost-" + uuid.NewString()

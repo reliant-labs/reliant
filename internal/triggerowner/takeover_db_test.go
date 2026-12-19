@@ -21,7 +21,7 @@ import (
 )
 
 // takeoverTrigger is a schedule trigger of creator in acme.
-func takeoverTrigger(t *testing.T, repo *db.Repo, creator string) *core.Trigger {
+func takeoverTrigger(t *testing.T, repo *db.TestDB, creator string) *core.Trigger {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
@@ -96,7 +96,7 @@ func TestCreateTriggerOffer_RefusedOnceTheOwnerChanged(t *testing.T) {
 	assert.Empty(t, pending)
 }
 
-func ownerOf(t *testing.T, repo *db.Repo) triggerowner.Service {
+func ownerOf(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

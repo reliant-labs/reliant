@@ -21,7 +21,7 @@ import (
 )
 
 // fixture is the lock service over a fresh test database.
-func fixture(t *testing.T) (*db.Repo, locks.Service) {
+func fixture(t *testing.T) (*db.TestDB, locks.Service) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -39,7 +39,7 @@ func TestNew_RequiresDB(t *testing.T) {
 
 // newDraft is a saved workflow of userID with no org, the row the org lock's
 // tests stamp and re-check.
-func newDraft(t *testing.T, repo *db.Repo, userID string) *core.WorkflowDraft {
+func newDraft(t *testing.T, repo *db.TestDB, userID string) *core.WorkflowDraft {
 	t.Helper()
 	now := time.Now().UTC()
 	d := &core.WorkflowDraft{
@@ -57,7 +57,7 @@ func newDraft(t *testing.T, repo *db.Repo, userID string) *core.WorkflowDraft {
 }
 
 // draftOrg is the stored org of draft id.
-func draftOrg(t *testing.T, repo *db.Repo, id string) *string {
+func draftOrg(t *testing.T, repo *db.TestDB, id string) *string {
 	t.Helper()
 	d, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), id)
 	require.NoError(t, err)
@@ -66,7 +66,7 @@ func draftOrg(t *testing.T, repo *db.Repo, id string) *string {
 
 // orgLockWaiters is how many of this test database's sessions are queued on
 // an advisory lock.
-func orgLockWaiters(ctx context.Context, repo *db.Repo) (int, error) {
+func orgLockWaiters(ctx context.Context, repo *db.TestDB) (int, error) {
 	var waiting int
 	err := repo.ORM().Bun().NewRaw(`SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
 		WHERE l.locktype = 'advisory' AND NOT l.granted AND a.datname = current_database()`).Scan(ctx, &waiting)

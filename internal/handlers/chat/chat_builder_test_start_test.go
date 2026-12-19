@@ -42,7 +42,7 @@ nodes:
 `
 
 type builderTestFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	ctx       context.Context
 	projectID string
 	service   *Service

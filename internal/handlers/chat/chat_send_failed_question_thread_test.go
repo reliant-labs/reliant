@@ -49,7 +49,7 @@ func (p *questionSignalPause) ResumeInterruptedWorkflow(ctx context.Context, wor
 	return p.succeedingPauseController.ResumeInterruptedWorkflow(ctx, workflowID, chatID, update)
 }
 
-func setupFailedRunWithQuestion(t *testing.T, threadOf func(fx absorbFixture) string) (*db.Repo, context.Context, absorbFixture, *Service, *questionSignalPause, string) {
+func setupFailedRunWithQuestion(t *testing.T, threadOf func(fx absorbFixture) string) (*db.TestDB, context.Context, absorbFixture, *Service, *questionSignalPause, string) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)

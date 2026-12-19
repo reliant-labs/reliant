@@ -11,7 +11,7 @@ import (
 // chatWrites is the chat writes over r, wired as rowreads.ChatWritesOf wires
 // them in production (internal/rowreads imports this package, so its tests
 // here build the service themselves).
-func chatWrites(r *Repo) chatwrite.Service {
+func chatWrites(r *TestDB) chatwrite.Service {
 	s, err := chatwrite.New(chatwrite.Deps{
 		Tx:          r,
 		Chats:       store.NewChatExtStore(r.ORM()),

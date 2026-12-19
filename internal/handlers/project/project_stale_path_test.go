@@ -69,7 +69,7 @@ func (*daemonDownError) Error() string { return "no daemon connected" }
 
 // seedProject creates a project row the way a first-ever open would, then
 // returns its id. The router used here reports the directory as present.
-func seedProject(t *testing.T, repo *db.Repo, ctx context.Context, path string) string {
+func seedProject(t *testing.T, repo *db.TestDB, ctx context.Context, path string) string {
 	t.Helper()
 	// The machine the create ran on is the user's: its row records the
 	// checkout, and the find branch asks that machine about the path.

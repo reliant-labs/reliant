@@ -15,11 +15,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// testHelper wraps db.Repo and provides convenience methods for testing.
+// testHelper wraps db.TestDB and provides convenience methods for testing.
 // It uses a real Postgres database (via SetupTestDB) instead of mocks.
 type testHelper struct {
 	t    *testing.T
-	repo *db.Repo
+	repo *db.TestDB
 	svc  *Service
 	// attempts counts the transactions svc opens and their attempts.
 	attempts *dbtest.TxCounter

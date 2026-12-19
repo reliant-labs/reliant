@@ -212,7 +212,7 @@ func TestListInbox_MarkedWorktreeFollowsItsProjectsScope(t *testing.T) {
 
 // autoArchiveOf is the sweep's auto-archive store over repo's database: the
 // worktree queries and the chat lookup, as the composition root wires them.
-func autoArchiveOf(repo *db.Repo) worktreesweep.AutoArchiveStore {
+func autoArchiveOf(repo *db.TestDB) worktreesweep.AutoArchiveStore {
 	return autoArchive{WorktreeExtStore: store.NewWorktreeExtStore(repo.ORM()), chats: store.NewChatExtStore(repo.ORM())}
 }
 

@@ -8,7 +8,7 @@ import (
 
 // RealDeps is the Deps the composition root builds, over repo's database:
 // the generated stores, with repo itself telling clients to refetch.
-func RealDeps(repo *db.Repo) Deps {
+func RealDeps(repo *db.TestDB) Deps {
 	o := repo.ORM()
 	return Deps{
 		Plans:   store.NewPlanExtStore(o),

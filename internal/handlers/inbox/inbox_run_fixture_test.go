@@ -19,7 +19,7 @@ import (
 // user, their project, and seeded runs in a real database. The inbox tests
 // never call the run service, so this copy has none.
 type runListFixture struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	ctx    context.Context
 	userID string
 }

@@ -341,7 +341,7 @@ func TestOrgSensitiveWritesTakeTheOrgLock(t *testing.T) {
 				locked = locked || lockers[helper]
 			}
 			if !locked {
-				unlocked = append(unlocked, m.pos+": (*Repo)."+name+" calls store."+write)
+				unlocked = append(unlocked, m.pos+": (*TestDB)."+name+" calls store."+write)
 			}
 		}
 	}

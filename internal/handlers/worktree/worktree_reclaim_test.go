@@ -62,7 +62,7 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 type reclaimEnv struct {
 	svc     *Service
 	sweeper *worktreesweep.Sweeper
-	repo    *db.Repo
+	repo    *db.TestDB
 	router  *realDaemonRouter
 	userID  string
 	daemon  string

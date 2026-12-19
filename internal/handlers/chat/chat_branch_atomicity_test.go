@@ -48,7 +48,7 @@ func (r *branchAtomicityRepo) CreateUserUpdate(ctx context.Context, update *db.U
 
 // setupBranchAtomicitySource creates a source chat with one message,
 // suitable as a branch point, and returns (sourceChatID, messageID).
-func setupBranchAtomicitySource(t *testing.T, repo *db.Repo, ctx context.Context, projectID string) (string, string) {
+func setupBranchAtomicitySource(t *testing.T, repo *db.TestDB, ctx context.Context, projectID string) (string, string) {
 	t.Helper()
 	now := time.Now().UTC()
 

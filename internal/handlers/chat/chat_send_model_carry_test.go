@@ -95,7 +95,7 @@ func (v encodedInputs) Get(valuePtr interface{}) error {
 
 // carryFixture is a chat whose run is in dbStatus (Temporal: temporalStatus)
 // and holds model, for a user whose only connected provider is Claude.
-func carryFixture(t *testing.T, dbStatus db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus, model string) (context.Context, absorbFixture, *db.Repo, *carryTemporalClient, *Service) {
+func carryFixture(t *testing.T, dbStatus db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus, model string) (context.Context, absorbFixture, *db.TestDB, *carryTemporalClient, *Service) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)

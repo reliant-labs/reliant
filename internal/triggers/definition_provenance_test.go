@@ -44,7 +44,7 @@ const (
 // control-plane at main 1a2b3c4, with a scheduled activation of release's
 // nightly on cicd and a webhook trigger running release there.
 type provenanceProject struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	pins      catalogpin.Repo
 	ctx       context.Context
 	userID    string

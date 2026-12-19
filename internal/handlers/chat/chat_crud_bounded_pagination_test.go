@@ -27,7 +27,7 @@ import (
 
 // createChatWithMessages seeds a chat with a single (main) thread holding n
 // messages, seq/ordinal 1..n, each with one text content block.
-func createChatWithMessages(t *testing.T, repo *db.Repo, n int) (ctx context.Context, chatID string) {
+func createChatWithMessages(t *testing.T, repo *db.TestDB, n int) (ctx context.Context, chatID string) {
 	t.Helper()
 	ctx = context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
@@ -203,7 +203,7 @@ func TestListMessages_Bounded_MainThreadWithSiblings(t *testing.T) {
 
 // siblingChat seeds a chat with a main thread and one inline node thread, and
 // returns a function that adds a message to either at a given seq.
-func siblingChat(t *testing.T, repo *db.Repo) (ctx context.Context, chatID string, add func(onMain bool, seq int64) string) {
+func siblingChat(t *testing.T, repo *db.TestDB) (ctx context.Context, chatID string, add func(onMain bool, seq int64) string) {
 	t.Helper()
 	ctx = context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()

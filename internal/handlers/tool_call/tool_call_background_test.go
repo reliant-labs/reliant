@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
 
-func seedRunningToolCall(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, toolCallID string) {
+func seedRunningToolCall(t *testing.T, repo *db.TestDB, ctx context.Context) (chatID, toolCallID string) {
 	t.Helper()
 	now := time.Now().UTC()
 

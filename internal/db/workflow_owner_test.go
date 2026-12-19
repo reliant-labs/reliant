@@ -14,7 +14,7 @@ import (
 )
 
 // seedChatForRun creates the chat a run hangs off, and returns its id.
-func seedChatForRun(t *testing.T, repo *Repo, ctx context.Context, userID string) string {
+func seedChatForRun(t *testing.T, repo *TestDB, ctx context.Context, userID string) string {
 	t.Helper()
 	now := time.Now().UTC()
 

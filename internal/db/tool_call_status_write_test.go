@@ -19,7 +19,7 @@ import (
 // toolCallStatusRepo is repo as UpsertToolCallStatus's store, the way
 // rowreads.Repo serves it outside this package (which cannot import
 // rowreads): the facade's message reads, and the tool-call rows from the store.
-type toolCallStatusRepo struct{ *Repo }
+type toolCallStatusRepo struct{ *TestDB }
 
 func (r toolCallStatusRepo) GetToolCall(ctx context.Context, id string) (*core.ToolCall, error) {
 	call, err := store.FindToolCall(ctx, r.ORM(), id)

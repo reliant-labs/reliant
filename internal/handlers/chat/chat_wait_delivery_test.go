@@ -64,7 +64,7 @@ func (c *waitTemporalClient) threadWakes() []threadwake.Signal {
 
 type waitFixture struct {
 	ctx      context.Context
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	threadID string
 	temporal *waitTemporalClient

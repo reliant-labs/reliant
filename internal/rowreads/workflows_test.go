@@ -18,7 +18,7 @@ import (
 // The workflow reads and writes left the facade for Workflows: the wrapper
 // answers each, and the facade answers none.
 func TestRepoAnswersTheWorkflowRows(t *testing.T) {
-	facade := reflect.ValueOf(&db.Repo{})
+	facade := reflect.ValueOf(&db.TestDB{})
 	wrapped := reflect.ValueOf(Repo{})
 	for _, name := range []string{"CreateWorkflow", "GetWorkflowByThread", "ListWorkflowsByChat", "ListChildWorkflows",
 		"ListRootWorkflows", "CancelStoppedSpawn", "AbandonFailedWorkflowStart", "ListStrandedWorkflowStarts",

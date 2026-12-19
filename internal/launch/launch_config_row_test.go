@@ -19,7 +19,7 @@ import (
 // wholeConfigRowCounter counts reads of the whole project config record. The
 // row carries every skill body the daemon indexed and was 18 MB in prod; a
 // chat start read it once per workflow resolution and once per preset, which
-// is where StartChat's 2.3s p50 went. It embeds the concrete *db.Repo, so a
+// is where StartChat's 2.3s p50 went. It embeds the concrete *db.TestDB, so a
 // read of the whole row through any path the Launcher hands its store to is
 // still there to be counted.
 type wholeConfigRowCounter struct {

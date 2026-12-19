@@ -108,7 +108,7 @@ func controlPlane(t *testing.T, tickets secretexec.Store) *httptest.Server {
 
 type fixture struct {
 	svc      *Service
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	daemonID string
 	dir      string

@@ -51,7 +51,7 @@ func (r *recordingFSDaemonRouter) SendDaemonCommand(_ context.Context, _ string,
 func newProxy(t *testing.T, router Router, repo any) *Service {
 	t.Helper()
 	deps := Deps{Router: router}
-	if r, ok := repo.(*db.Repo); ok && r != nil {
+	if r, ok := repo.(*db.TestDB); ok && r != nil {
 		repo = rowreads.WithRepo(r)
 	}
 	if r, ok := repo.(Repository); ok {
@@ -336,7 +336,7 @@ func fsProxyContext() context.Context {
 
 // seedFSProxyProject registers a project whose path is a real directory, and
 // returns the repository, the project id, and that workspace root.
-func seedFSProxyProject(t *testing.T) (*db.Repo, string, string) {
+func seedFSProxyProject(t *testing.T) (*db.TestDB, string, string) {
 	t.Helper()
 	// The checkout is on the machines the test routers resolve to by default
 	// (toolexectest.Stub, machineRecordingRouter): the Files tab scopes to
@@ -346,7 +346,7 @@ func seedFSProxyProject(t *testing.T) (*db.Repo, string, string) {
 
 // seedFSProxyProjectOn is seedFSProxyProject with the project checked out on
 // exactly the named machines of the test user (none: on no machine).
-func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.Repo, string, string) {
+func seedFSProxyProjectOn(t *testing.T, machines ...string) (*db.TestDB, string, string) {
 	t.Helper()
 
 	repo, cleanup := db.SetupTestDB(t)

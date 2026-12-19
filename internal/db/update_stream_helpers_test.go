@@ -17,7 +17,7 @@ import (
 // (chatupdates.Service.GetUpdatesSince). A read that comes back without
 // content_blocks is an error: the stream sends such an update as written when
 // completing it fails.
-func enrichMessageUpdate(ctx context.Context, repo *Repo, update ChatUpdate) (json.RawMessage, error) {
+func enrichMessageUpdate(ctx context.Context, repo *TestDB, update ChatUpdate) (json.RawMessage, error) {
 	msg, err := store.FindMessage(ctx, repo.ORM(), update.EntityID)
 	if err != nil || msg == nil {
 		return nil, fmt.Errorf("message %s: %v", update.EntityID, err)

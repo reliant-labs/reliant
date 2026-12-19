@@ -44,7 +44,7 @@ func questionStatusesInSnapshot(t *testing.T, snapshot *reliantv1.ChatSyncSnapsh
 	return byQuestion
 }
 
-func seedQuestionChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func seedQuestionChat(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC()
 	chatID := uuid.NewString()

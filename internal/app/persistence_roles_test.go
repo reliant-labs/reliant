@@ -45,10 +45,10 @@ var needsTheRepository = map[string]string{
 	"SignInSessionsDeps.DB":         "the sign-in session store runs on the *sql.DB pool",
 	"system.Deps.Repo":              "the readiness ping (system.Pinger)",
 	"ORMDeps.Repo":                  "the ORM node is the client inside the repository",
-	"APIToolsFactoryDeps.DB":        "tools.FactoryOptions.Repo is still a *db.Repo",
-	"WorkerToolsFactoryDeps.DB":     "tools.FactoryOptions.Repo is still a *db.Repo",
-	"OrgPolicyAttendanceDeps.Store": "tools.ChatsPublishing still takes a *db.Repo",
-	"TemporalWorkerDeps.DB":         "workersetup.Config.Database is still a *db.Repo",
+	"APIToolsFactoryDeps.DB":        poolReads,
+	"WorkerToolsFactoryDeps.DB":     poolReads,
+	"OrgPolicyAttendanceDeps.Store": poolReads,
+	"TemporalWorkerDeps.DB":         poolReads,
 }
 
 const poolReads = "catalogreads.DB: the reads key their column cache by the pool and check InTx"

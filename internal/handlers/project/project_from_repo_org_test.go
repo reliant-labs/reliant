@@ -27,7 +27,7 @@ import (
 // unreadableMachines is a repository whose machine reads fail (not "no
 // such machine": an outage).
 type unreadableMachines struct {
-	*db.Repo
+	*db.TestDB
 	rowreads.Reads
 }
 
@@ -73,7 +73,7 @@ func TestCreateProjectFromRepo_AuthorizesTheMachineBeforeTheClone(t *testing.T) 
 		return cp, err
 	}
 
-	cp, err := clone(t, unreadableMachines{Repo: repo, Reads: rowreads.Of(repo)}, globexMachine, "globex")
+	cp, err := clone(t, unreadableMachines{TestDB: repo, Reads: rowreads.Of(repo)}, globexMachine, "globex")
 	assert.Equal(t, connect.CodeInternal, codeOf(err), "%v", err)
 	assert.Zero(t, cp.calls, "cloned with the machine's org unchecked")
 

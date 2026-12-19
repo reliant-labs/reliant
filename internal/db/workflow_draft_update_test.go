@@ -19,7 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
 
-func draftUpdates(t *testing.T, repo *Repo, userID string) []UserUpdate {
+func draftUpdates(t *testing.T, repo *TestDB, userID string) []UserUpdate {
 	t.Helper()
 	all, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 100)
 	require.NoError(t, err)
@@ -135,7 +135,7 @@ func TestWorkflowDraftWrite_RolledBackEmitsNothing(t *testing.T) {
 	require.Len(t, draftUpdates(t, repo, userID), 1)
 	dup := newDraftForTest(userID)
 	dup.Slug = draft.Slug
-	attempts := &attemptCounter{Repo: repo}
+	attempts := &attemptCounter{TestDB: repo}
 	err = testDraftsOver(t, repo, attempts).CreateWorkflowDraft(ctx, dup)
 	require.ErrorIs(t, err, ErrWorkflowSlugTaken)
 	require.Contains(t, err.Error(), draft.Slug)
@@ -200,13 +200,13 @@ func TestUpdateWorkflowDraftDefinitionAtVersion_RefusesAStaleVersion(t *testing.
 
 // testDrafts is the drafts package over repo (workflowdraftstest imports db,
 // so a db test builds it itself).
-func testDrafts(t *testing.T, repo *Repo) workflowdrafts.Service {
+func testDrafts(t *testing.T, repo *TestDB) workflowdrafts.Service {
 	t.Helper()
 	return testDraftsOver(t, repo, repo)
 }
 
 // testDraftsOver is testDrafts opening its transactions through tx.
-func testDraftsOver(t *testing.T, repo *Repo, tx workflowdrafts.TxRunner) workflowdrafts.Service {
+func testDraftsOver(t *testing.T, repo *TestDB, tx workflowdrafts.TxRunner) workflowdrafts.Service {
 	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      tx,
@@ -221,12 +221,12 @@ func testDraftsOver(t *testing.T, repo *Repo, tx workflowdrafts.TxRunner) workfl
 // attemptCounter opens the repository's transactions and counts how often
 // their bodies run: once per attempt (dbtest.TxCounter, which imports db).
 type attemptCounter struct {
-	*Repo
+	*TestDB
 	bodies atomic.Int64
 }
 
 func (c *attemptCounter) RunTx(ctx context.Context, policy orm.TxPolicy, f func(context.Context) error) error {
-	return c.Repo.RunTx(ctx, policy, func(ctx context.Context) error {
+	return c.TestDB.RunTx(ctx, policy, func(ctx context.Context) error {
 		c.bodies.Add(1)
 		return f(ctx)
 	})

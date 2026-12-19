@@ -26,7 +26,7 @@ type toolCallFixture struct {
 	messageID string
 }
 
-func setupToolCallFixture(t *testing.T, repo *Repo) toolCallFixture {
+func setupToolCallFixture(t *testing.T, repo *TestDB) toolCallFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()

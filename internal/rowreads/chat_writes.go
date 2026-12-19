@@ -75,8 +75,8 @@ type ChatWrites struct {
 }
 
 // ChatWritesOf is the chat writes over repo, publishing through the
-// repository's update publisher: the tests' form (production: Publishing).
-func ChatWritesOf(repo *db.Repo) ChatWrites { return chatWritesOf(repo, repoPublisher(repo)) }
+// test database's publisher (db.TestDB.Pub): the tests' form (production: Publishing).
+func ChatWritesOf(repo *db.TestDB) ChatWrites { return chatWritesOf(repo, repoPublisher(repo)) }
 
 // chatWritesOf is the chat writes over repo, announcing through pub. A nil
 // repo yields ChatWrites whose every call fails with ErrNoDatabase.

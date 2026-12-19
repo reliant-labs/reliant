@@ -82,7 +82,7 @@ import (
 // comes from unique user/project/chat IDs, which is what makes the stories
 // parallel-safe.
 type Stack struct {
-	Repo     *db.Repo
+	Repo     *db.TestDB
 	Temporal temporalclient.Client
 }
 
@@ -124,7 +124,7 @@ func TestStoryTemporalClientQueueIsolation(t *testing.T) {
 	wantRun := &struct{ temporalclient.WorkflowRun }{}
 	wantErr := errors.New("start failed")
 	baseClient := &workflowStartRecorder{}
-	shared := &Stack{Repo: &db.Repo{}, Temporal: baseClient}
+	shared := &Stack{Repo: &db.TestDB{}, Temporal: baseClient}
 	story := shared.forStory("story-queue")
 	otherStory := shared.forStory("other-story-queue")
 	require.Same(t, baseClient, shared.Temporal, "shared stack must not be mutated")
@@ -317,7 +317,7 @@ var noMCPServers = toolexec.MCPContextBinderFunc(func(tc *rctx.ToolContext) *rct
 // is torn down via t.Cleanup.
 // triggerOwners is the real triggerowner service over the story database, the
 // one the trigger service re-owns an orphaned trigger through.
-func triggerOwners(t *testing.T, repo *db.Repo) triggerowner.Service {
+func triggerOwners(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

@@ -9,7 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// DB is what the mirror needs of a test database: *db.Repo is one. Its user
+// DB is what the mirror needs of a test database: *db.TestDB is one. Its user
 // updates go through chatupdates over it.
 type DB = chatupdates.Repository
 

@@ -249,7 +249,7 @@ func TestCallLLM_ExcludeAmbientMemoryDurableRecovery(t *testing.T) {
 	// Real coarse-recovery builder has no former runtime policy to recover;
 	// even then the next actual provider request must consult durable lineage.
 	resume := wfruntime.ResumeInputFromDurableState(ctx, struct {
-		*db.Repo
+		*db.TestDB
 		store.ToolCallExtStore
 		store.ToolCallResultExtStore
 		catalogpin.Service
