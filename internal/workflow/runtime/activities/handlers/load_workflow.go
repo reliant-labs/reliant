@@ -12,16 +12,13 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
-	"github.com/reliant-labs/forge/pkg/orm"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
@@ -91,6 +88,9 @@ type LoadWorkflowActivity struct {
 	// sources marks a run whose later load shadowed a same-named definition
 	// (WithSources); nil marks nothing.
 	sources RunSourceStore
+	// chatRows reads the chat's own row for its Engine app (WithChatRows);
+	// nil leaves every run unattributed to an app.
+	chatRows ChatRowReader
 }
 
 // WithEngineSwitch sets the switch a root load asks whether the run's org
@@ -110,6 +110,14 @@ func NewLoadWorkflowActivity(repo LoadWorkflowStore, rows ProjectWorktreeReader)
 // recorded.
 func (a *LoadWorkflowActivity) WithSources(sources RunSourceStore) *LoadWorkflowActivity {
 	a.sources = sources
+	return a
+}
+
+// WithChatRows sets where a load reads the chat's own row, for the Engine app
+// that started it (chats.engine_app_id). Without it (a scenario's, a test's)
+// no run is attributed to an app.
+func (a *LoadWorkflowActivity) WithChatRows(rows ChatRowReader) *LoadWorkflowActivity {
+	a.chatRows = rows
 	return a
 }
 
@@ -477,21 +485,14 @@ func (a *LoadWorkflowActivity) resolveWorkflowContext(ctx context.Context, chatI
 
 // chatEngineApp is the Engine app that started the chat (chats.engine_app_id),
 // read from the chat's own row: the chats_with_activity view does not carry
-// it. "" when the store cannot read rows (a test double) or the chat has
-// none. A read failure is logged and leaves the run unattributed to an app:
+// it. "" without a chat-row reader (WithChatRows) or when the chat has none.
+// A read failure is logged and leaves the run unattributed to an app:
 // attribution never fails a run.
 func (a *LoadWorkflowActivity) chatEngineApp(ctx context.Context, chatID string) string {
-	rows, ok := a.repo.(interface {
-		GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
-	})
-	if !ok {
-		o, isORM := a.repo.(interface{ ORM() *orm.Client })
-		if !isORM || o.ORM() == nil {
-			return ""
-		}
-		rows = store.NewChatExtStore(o.ORM())
+	if a.chatRows == nil {
+		return ""
 	}
-	row, err := rows.GetChatRow(ctx, chatID)
+	row, err := a.chatRows.GetChatRow(ctx, chatID)
 	if err != nil {
 		logging.WarnContext(ctx, "could not read the chat's Engine app; the run's calls are not attributed to one",
 			"chat_id", chatID, "error", err)
