@@ -351,13 +351,13 @@ func (r *restartRig) startWorker(t *testing.T, queue string) *restartWorker {
 	nc := r.connectNATS(t)
 	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(r.repo)))
 	// The worker's executor as internal/app's NewRemoteExecutor builds it.
-	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo, Planning: planningtest.New(t, r.repo)})
+	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo.ORM(), Planning: planningtest.New(t, r.repo)})
 	executor := toolexec.NewRemoteExecutor(router)
 	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(factory))
 	executor.SetDaemonClientFactory(toolexec.RemoteDaemonClients(router))
 	w, _, err := workersetup.NewWorker(&workersetup.Config{
 		TemporalClient:  r.temporal,
-		Database:        r.repo,
+		Database:        r.repo.ORM(),
 		ToolsFactory:    factory,
 		ToolExecutor:    executor,
 		DaemonRouter:    router,

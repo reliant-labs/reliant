@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are each tool's own declaration of what it needs from
-// the database; mock_gen.go mocks them. *db.Repo satisfies every one, and
+// the database; mock_gen.go mocks them. RepoWithChats satisfies every one, and
 // ToolsFactory hands it to each tool as that tool's role (store, factory.go).
 //
 // A tool's store lists the methods the tool calls itself and embeds the role

@@ -8,16 +8,16 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
-// heldRepos walks v and reports every *db.Repo it holds in an interface field:
-// how many there are, and how many of them are a nil pointer. A nil *db.Repo in
+// heldRepos walks v and reports every *orm.Client it holds in an interface field:
+// how many there are, and how many of them are a nil pointer. A nil *orm.Client in
 // an interface is a non-nil interface, so a tool holding one passes its own
 // "requires a database connection" check and dereferences nil instead.
 func heldRepos(v reflect.Value, seen map[uintptr]bool) (held, typedNil int) {
-	repoType := reflect.TypeOf((*db.Repo)(nil))
+	repoType := reflect.TypeOf((*orm.Client)(nil))
 	switch v.Kind() {
 	case reflect.Interface:
 		if v.IsNil() {
@@ -56,7 +56,7 @@ func heldRepos(v reflect.Value, seen map[uintptr]bool) (held, typedNil int) {
 }
 
 // toolsHoldingRepos builds every registered tool from f and counts the
-// *db.Repo values they hold.
+// *orm.Client values they hold.
 func toolsHoldingRepos(t *testing.T, f *ToolsFactory) (tools, typedNil int) {
 	t.Helper()
 	for _, name := range f.ListAvailableTools() {
@@ -69,7 +69,7 @@ func toolsHoldingRepos(t *testing.T, f *ToolsFactory) (tools, typedNil int) {
 			tools++
 		}
 		if nilHeld > 0 {
-			t.Errorf("tool %s holds a nil *db.Repo as a non-nil role", name)
+			t.Errorf("tool %s holds a nil *orm.Client as a non-nil role", name)
 			typedNil++
 		}
 	}
@@ -78,17 +78,19 @@ func toolsHoldingRepos(t *testing.T, f *ToolsFactory) (tools, typedNil int) {
 
 // A factory with no database — the daemon runtime's, docgen's, a catalog
 // listing's — hands every tool a nil role, whether Repo was left unset or set
-// to a nil *db.Repo, so each database-backed tool reports that it is
+// to a nil *orm.Client, so each database-backed tool reports that it is
 // unavailable rather than dereferencing nil.
 func TestToolsFactoryWithoutRepoHandsToolsANilRole(t *testing.T) {
 	// The walk must reach the field a tool keeps its role in, or the
 	// assertions below are vacuous: a non-nil repo is found in many tools.
-	withRepo, _ := toolsHoldingRepos(t, NewToolsFactory(&ToolsOptions{Repo: new(db.Repo)}))
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	withRepo, _ := toolsHoldingRepos(t, NewToolsFactory(&ToolsOptions{Repo: repo.ORM()}))
 	require.Greater(t, withRepo, 20, "the walk finds the role each database-backed tool holds")
 
 	for name, opts := range map[string]*ToolsOptions{
 		"unset":       {},
-		"nil pointer": {Repo: (*db.Repo)(nil)},
+		"nil pointer": {Repo: (*orm.Client)(nil)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := NewToolsFactory(opts)

@@ -322,7 +322,7 @@ func newIntegrationTool(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpe
 
 // integrationAttachments is the store integration tools move chat
 // attachments through, or nil without a database (no attachments, rather
-// than a nil *db.Repo that would pass for a store).
+// than a nil *orm.Client that would pass for a store).
 func (f *ToolsFactory) integrationAttachments() chatattach.Store {
 	if f == nil || f.opts == nil || f.opts.Repo == nil {
 		return nil

@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -19,7 +21,7 @@ import (
 // pending approvals, when a person last wrote to it) and the services that
 // own a role's logic (the questions in a thread subtree).
 type RepoWithChats struct {
-	*db.Repo
+	*orm.Client
 	rowreads.Reads
 	rowreads.Workflows
 	catalogreads.Catalog
@@ -36,45 +38,46 @@ func WithChats(repo *db.Repo) RepoWithChats {
 	if repo == nil {
 		return ChatsPublishing(nil, nil)
 	}
-	return ChatsPublishing(repo, repo.UpdatePublisher())
+	// scope: test sugar; the roles built over the handle are the tools' own
+	return ChatsPublishing(repo.ORM(), repo.UpdatePublisher())
 }
 
 // ChatsPublishing wraps repo for a caller that builds a tool's role itself,
 // its writes publishing what they commit through pub.
-func ChatsPublishing(repo *db.Repo, pub core.UpdatePublisher) RepoWithChats {
+func ChatsPublishing(repo *orm.Client, pub core.UpdatePublisher) RepoWithChats {
 	rows := rowreads.Publishing(repo, pub)
-	return RepoWithChats{Repo: repo, Reads: rows.Reads, Workflows: rows.Workflows, Catalog: rows.Catalog, MessageWrites: rows.MessageWrites, Updates: rows.Updates, pub: pub}
+	return RepoWithChats{Client: repo, Reads: rows.Reads, Workflows: rows.Workflows, Catalog: rows.Catalog, MessageWrites: rows.MessageWrites, Updates: rows.Updates, pub: pub}
 }
 
 // GetChat reads the chat id with its computed state.
 func (r RepoWithChats) GetChat(ctx context.Context, id string) (*db.Chat, error) {
-	return chatviews.Of(r.Repo).GetChat(ctx, id)
+	return chatviews.Of(r.Client).GetChat(ctx, id)
 }
 
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
 func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
-	return chatviews.PendingApprovals(ctx, r.Repo, chatID)
+	return chatviews.PendingApprovals(ctx, r.Client, chatID)
 }
 
 // ChatPersonTurnAt is when a person last sent a message into the chat, or nil.
 func (r RepoWithChats) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
-	return chatviews.PersonTurnAt(ctx, r.Repo, chatID)
+	return chatviews.PersonTurnAt(ctx, r.Client, chatID)
 }
 
 // ResolveThreadAmbientMemoryExclusion latches a thread's ambient-memory
 // exclusion once and answers the value in force.
 func (r RepoWithChats) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return chatviews.AmbientMemory(r.Repo)(ctx, chatID, threadID, requested)
+	return chatviews.AmbientMemory(r.Client)(ctx, chatID, threadID, requested)
 }
 
 // ListPendingQuestionsInThreadSubtree lists the pending questions asked on
 // threadID or below it (questions.Service).
 func (r RepoWithChats) ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error) {
-	return questions.Publishing(r.Repo, r.pub).ListPendingQuestionsInThreadSubtree(ctx, chatID, threadID)
+	return questions.Publishing(r.Client, r.pub).ListPendingQuestionsInThreadSubtree(ctx, chatID, threadID)
 }
 
 // WithdrawAsyncQuestion withdraws a pending async question asked on threadID
 // or below it (questions.Service).
 func (r RepoWithChats) WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error) {
-	return questions.Publishing(r.Repo, r.pub).WithdrawAsyncQuestion(ctx, chatID, threadID, questionID, reason)
+	return questions.Publishing(r.Client, r.pub).WithdrawAsyncQuestion(ctx, chatID, threadID, questionID, reason)
 }

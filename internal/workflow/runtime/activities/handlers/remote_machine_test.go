@@ -79,7 +79,7 @@ func TestCallLLM_WaitForMachineIsOfferedOnlyWhereTheMachineIsRemote(t *testing.T
 }
 
 func observingFactory(f *noMachineFixture) *tools.ToolsFactory {
-	return tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo(), MachineObserver: fakeMachineObserver{}})
+	return tools.NewToolsFactory(&tools.ToolsOptions{Repo: f.h.Repo().ORM(), MachineObserver: fakeMachineObserver{}})
 }
 
 const offlineContent = "Failed to execute tool on daemon: unavailable: no daemon connected for user"

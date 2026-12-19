@@ -1,8 +1,9 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are what this package's helpers read from the
 // database; mock_gen.go mocks them. *db.Repo satisfies every one. Config
-// itself takes the concrete *db.Repo: Setup is composition, wiring every
-// activity and trigger firer over one repo.
+// itself takes forge's concrete *orm.Client: Setup is composition, wiring
+// every activity and trigger firer over one handle, and the catalog reads
+// it builds cache by that handle's pool (catalogreads.DB).
 package workersetup
 
 import (

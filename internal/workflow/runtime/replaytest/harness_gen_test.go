@@ -308,7 +308,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 		PushedAt:  now,
 	}), "seed synced (empty) project config snapshot")
 
-	toolsFactory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo})
+	toolsFactory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: s.Repo.ORM()})
 	if executor == nil {
 		executor = newLocalDaemonExecutor(toolsFactory)
 	}
@@ -333,7 +333,7 @@ func newHarnessWith(t *testing.T, llmScript *ScriptedLLM, executor toolexec.Tool
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
 		CatalogPins:     pins,
 		TemporalClient:  s.Temporal,
-		Database:        s.Repo,
+		Database:        s.Repo.ORM(),
 		StreamingHub:    hub,
 		ToolsFactory:    toolsFactory,
 		ToolExecutor:    executor,
