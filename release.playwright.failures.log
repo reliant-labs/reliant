@@ -1,0 +1,43 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/1e2a25129853.20261219T094532Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/workspace-sidebar-geometry.spec.ts:7:1 › New workspace matches every selector, including after the controls wrap  (playwright.log)
+  1) [chromium] › e2e/workspace-sidebar-geometry.spec.ts:7:1 › New workspace matches every selector, including after the controls wrap 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('[data-onboarding="workspace-buttons"]').getByRole('button', { name: 'New workspace', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for locator('[data-onboarding="workspace-buttons"]').getByRole('button', { name: 'New workspace', exact: true })
+
+
+      12 |   await page.goto(`/new?project=${PROJECT.id}`, { waitUntil: 'domcontentloaded' });
+      13 |   const controls = page.locator('[data-onboarding="workspace-buttons"]');
+    > 14 |   await expect(controls.getByRole('button', { name: 'New workspace', exact: true })).toBeVisible();
+         |                                                                                      ^
+      15 |   await expect(controls.getByTestId('new-chat-scope-chip')).toBeVisible();
+      16 |   await expect(controls.getByTestId('machine-picker')).toBeVisible();
+      17 |   await page.evaluate(() => document.fonts.ready);
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/workspace-sidebar-geometry.spec.ts:14:86
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/workspace-sidebar-geometry-28482-ing-after-the-controls-wrap-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/workspace-sidebar-geometry-28482-ing-after-the-controls-wrap-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/workspace-sidebar-geometry-28482-ing-after-the-controls-wrap-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/workspace-sidebar-geometry-28482-ing-after-the-controls-wrap-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/workspace-sidebar-geometry-28482-ing-after-the-controls-wrap-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+

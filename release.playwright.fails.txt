@@ -1,0 +1,2 @@
+[chromium] › e2e/workspace-sidebar-geometry.spec.ts:7:1 › New workspace matches every selector, including after the controls wrap
+::error file=e2e/workspace-sidebar-geometry.spec.ts,title=[chromium] › e2e/workspace-sidebar-geometry.spec.ts:7:1 › New workspace matches every selector, including after the controls wrap,line=14,col=86
