@@ -1,0 +1,11 @@
+version: "v1.70.1"
+date: "2026-12-19"
+title: "2 other changes"
+summary: "Every pull request merged since v1.70.0, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "hosting: the status page measures workflows too"
+        description: "[#4850](https://github.com/reliant-labs/reliant/pull/4850)"
+      - title: "pin: @reliantlabs/forge-web-runtime@0.14.7, as promoted in v1.63.0-rc.2"
+        description: "[#4851](https://github.com/reliant-labs/reliant/pull/4851)"
