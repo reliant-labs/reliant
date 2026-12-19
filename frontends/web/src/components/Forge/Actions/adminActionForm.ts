@@ -24,7 +24,7 @@
  */
 
 import { actionParamFields, fieldValueToParam, paramToFieldValue, type ActionParamField } from "@/lib/jsonSchemaFields";
-import { schemaProperties, schemaType, type JsonSchema } from "@/lib/jsonSchema";
+import { resolveLocalSchema, schemaProperties, schemaType, type JsonSchema } from "@/lib/jsonSchema";
 import type { AdminActionView } from "@/services/controlPlane/adminActions/adminActionsApi";
 
 /** One field of an action's form. */
@@ -59,13 +59,13 @@ function lookup<T>(map: Record<string, T>, name: string): T | undefined {
  * a later change); without one every field the operator must give is shown.
  */
 export function adminActionForm(action: Pick<AdminActionView, "requestSchema" | "hiddenFields" | "fromRow">, row?: Record<string, unknown>): AdminForm {
-  const schema = action.requestSchema;
+  const schema = action.requestSchema && resolveLocalSchema(action.requestSchema);
   if (!schema || schemaType(schema) !== "object") return { fields: [], fixed: {}, unrenderable: true };
   const hidden = new Set(action.hiddenFields.map(fieldKey));
   const properties = new Map(schemaProperties(schema));
   const fixed: Record<string, unknown> = {};
   const fields: AdminFormField[] = [];
-  for (const field of actionParamFields(schema)) {
+  for (const field of actionParamFields(schema, [], { reservedParams: new Set(), numericArraysAsJson: true })) {
     const fromRow = lookup(action.fromRow, field.name);
     const rowValue = fromRow && row ? row[fromRow] : undefined;
     if (rowValue !== undefined && rowValue !== null) {
@@ -115,6 +115,40 @@ function patternFails(pattern: string, value: string): boolean {
   }
 }
 
+/** Check structured JSON against the resolved message and item types. */
+function structuredError(schema: JsonSchema, value: unknown, depth = 0): string | null {
+  if (depth > 32) return null;
+  const type = schemaType(schema);
+  if (type === "array") {
+    if (!Array.isArray(value)) return "Enter a JSON list.";
+    for (const item of value) {
+      const error = schema.items && structuredError(schema.items, item, depth + 1);
+      if (error) return error;
+    }
+  } else if (type === "object") {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return "Enter a JSON object.";
+    const object = value as Record<string, unknown>;
+    for (const name of schema.required ?? []) if (object[name] === undefined) return `${name}: Required.`;
+    for (const [name, property] of schemaProperties(schema)) {
+      if (object[name] === undefined) continue;
+      const error = structuredError(property, object[name], depth + 1);
+      if (error) return `${name}: ${error}`;
+    }
+  } else if (type === "integer" || type === "number") {
+    if (typeof value !== "number" || !Number.isFinite(value)) return "Enter a number.";
+    if (type === "integer" && !Number.isInteger(value)) return "Enter a whole number.";
+    if (schema.minimum !== undefined && value < schema.minimum) return `At least ${schema.minimum}.`;
+    if (schema.maximum !== undefined && value > schema.maximum) return `At most ${schema.maximum}.`;
+  } else if (type === "string") {
+    if (typeof value !== "string") return "Enter a string.";
+    if (schema.minLength !== undefined && value.length < schema.minLength) return `At least ${schema.minLength} characters.`;
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) return `At most ${schema.maxLength} characters.`;
+    if (schema.pattern && patternFails(schema.pattern, value)) return "Doesn't match the expected format.";
+  } else if (type === "boolean" && typeof value !== "boolean") return "Enter a boolean.";
+  if (schema.enum && !schema.enum.includes(value)) return "Pick one of the options.";
+  return null;
+}
+
 /** What is wrong with one field's value, or null. `value` is the renderer's control value. */
 export function fieldError(field: AdminFormField, value: unknown): string | null {
   if (isBlank(value)) return field.required ? "Required." : null;
@@ -131,11 +165,10 @@ export function fieldError(field: AdminFormField, value: unknown): string | null
     }
     case "json": {
       try {
-        JSON.parse(String(value));
+        return structuredError(property, JSON.parse(String(value)));
       } catch {
         return "Not valid JSON.";
       }
-      return null;
     }
     case "string": {
       const text = String(param);
@@ -186,6 +219,7 @@ export const REDACT_ANNOTATION = "x-forge-redact";
  */
 export function redactedPaths(schema: JsonSchema | undefined, prefix = "", depth = 0): string[] {
   if (!schema || depth > 8) return [];
+  if (depth === 0) schema = resolveLocalSchema(schema);
   const out: string[] = [];
   for (const [name, property] of schemaProperties(schema)) {
     const path = prefix ? `${prefix}.${name}` : name;

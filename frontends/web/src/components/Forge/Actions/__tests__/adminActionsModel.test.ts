@@ -52,6 +52,41 @@ describe("mapping an action", () => {
 });
 
 describe("the form", () => {
+  it("renders, requires and sends connection like any other admin request field", () => {
+    const form = adminActionForm(refund({ requestSchemaJson: JSON.stringify({ type: "object", properties: { connection: { type: "string" } }, required: ["connection"] }) }));
+    expect(form.fields[0]).toMatchObject({ name: "connection", schema: { widget: "text" } });
+    expect(formErrors(form, {})).toEqual({ connection: "Required." });
+    expect(formErrors(form, { connection: "primary" })).toEqual({});
+    expect(requestJson(form, { connection: "primary" })).toBe('{"connection":"primary"}');
+  });
+
+  it.each(["integer", "number"])("uses typed JSON for %s arrays and rejects invalid items", (type) => {
+    const form = adminActionForm(refund({ requestSchemaJson: JSON.stringify({ type: "object", properties: { counts: { type: "array", items: { type, minimum: 0 }, default: [1, 2] } } }) }));
+    const field = form.fields[0];
+    expect(field.valueKind).toBe("json");
+    expect(JSON.parse(requestJson(form, initialValues(form)))).toEqual({ counts: [1, 2] });
+    expect(fieldError(field, '[1, "2"]')).toBe("Enter a number.");
+    expect(fieldError(field, '[null]')).toBe("Enter a number.");
+    expect(fieldError(field, '[-1]')).toBe("At least 0.");
+    expect(fieldError(field, '[1.5]')).toBe(type === "integer" ? "Enter a whole number." : null);
+    expect(fieldError(field, '[1, 2]')).toBeNull();
+    expect(requestJson(form, { counts: '[1, 2]' })).toBe('{"counts":[1,2]}');
+  });
+
+  it("resolves forge's local definitions for nested request widgets and validation", () => {
+    const form = adminActionForm(refund({ requestSchemaJson: JSON.stringify({
+      type: "object",
+      $defs: { "orders.v1.Line": { type: "object", required: ["sku"], properties: { sku: { type: "string" } } } },
+      properties: { line: { $ref: "#/$defs/orders.v1.Line" }, lines: { type: "array", items: { $ref: "#/$defs/orders.v1.Line" } } },
+    }) }));
+    expect(form.fields.map((field) => field.valueKind)).toEqual(["json", "json"]);
+    expect(fieldError(form.fields[0], '"not an object"')).toBe("Enter a JSON object.");
+    expect(fieldError(form.fields[0], '{}')).toBe("sku: Required.");
+    expect(fieldError(form.fields[1], '[{"sku": 1}]')).toBe("sku: Enter a string.");
+    const values = { line: '{"sku":"a"}', lines: '[{"sku":"b"}]' };
+    expect(formErrors(form, values)).toEqual({});
+    expect(JSON.parse(requestJson(form, values))).toEqual({ line: { sku: "a" }, lines: [{ sku: "b" }] });
+  });
   it("shows a row's field without a row, fills and hides it with one, and drops a hidden field no row fills", () => {
     const action = refund();
     const bare = adminActionForm(action);
@@ -118,6 +153,24 @@ describe("the form", () => {
 });
 
 describe("redaction", () => {
+  it("reads redaction from forge's referenced array items and stops recursive references", () => {
+    const schema = {
+      type: "object",
+      $defs: {
+        "orders.v1.Line": {
+          type: "object",
+          properties: {
+            costCents: { type: "string", format: "int64", "x-forge-redact": true },
+            sku: { type: "string" },
+            next: { $ref: "#/$defs/orders.v1.Line" },
+          },
+        },
+      },
+      properties: { lines: { type: "array", items: { $ref: "#/$defs/orders.v1.Line" } } },
+    };
+    expect(redactedPaths(schema)).toEqual(["lines.costCents"]);
+    expect(adminActionForm({ requestSchema: schema, hiddenFields: [], fromRow: {} }).fields[0].valueKind).toBe("json");
+  });
   it("reads every x-forge-redact path, nested and in arrays", () => {
     expect(redactedPaths(REFUND_RESPONSE as never)).toEqual(["card.number", "token"]);
     expect(

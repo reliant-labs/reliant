@@ -343,6 +343,21 @@ describe("runs", () => {
     expect(screen.queryByTestId("admin-runs-more")).toBeNull();
   });
 
+  it("drops saved cursors before requesting a different environment", async () => {
+    const user = userEvent.setup();
+    const fake = adminActionsFake([], { runs, pageSize: 2 });
+    const { rerender, client } = mount(fake, <AdminRunsList env={ENV} hrefs={HREFS} />);
+    await screen.findByTestId("admin-run-row-r2");
+    await user.click(screen.getByTestId("admin-runs-more"));
+    await screen.findByTestId("admin-run-row-r3");
+    const staging = { ...ENV, id: "env-staging", name: "staging" };
+    rerender(<QueryClientProvider client={client}><AdminRunsList env={staging} hrefs={HREFS} /></QueryClientProvider>);
+    await waitFor(() => expect(fake.calls.filter((call) => call.rpc === "ListAdminActionRuns" && call.req.environmentId === staging.id)).toHaveLength(1));
+    await screen.findByTestId("admin-run-row-r2");
+    expect(screen.queryByTestId("admin-run-row-r3")).toBeNull();
+    expect(fake.calls.filter((call) => call.rpc === "ListAdminActionRuns" && call.req.environmentId === staging.id).map((call) => call.req.cursor)).toEqual([""]);
+  });
+
   it("narrows to one action on its page", async () => {
     const fake = adminActionsFake([], { runs });
     mount(fake, <AdminRunsList env={ENV} hrefs={HREFS} procedure={REFUND} />);

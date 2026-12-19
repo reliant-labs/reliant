@@ -50,7 +50,7 @@ export function AdminRunsList({
   // The cursors of the pages past the first, in order.
   const [more, setMore] = useState<string[]>([]);
   const first = useAdminActionRuns(env.id, filter);
-  const filterKey = `${procedure ?? ""}|${status ?? ""}`;
+  const filterKey = JSON.stringify([env.id, procedure, status]);
   const [shownFor, setShownFor] = useState(filterKey);
   if (shownFor !== filterKey) {
     // A new filter starts from its first page.
