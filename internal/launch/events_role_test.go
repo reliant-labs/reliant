@@ -24,5 +24,5 @@ func TestNewRefusesAStoreWithoutTheLedger(t *testing.T) {
 			t.Error("New(Deps{Store: s}) without TriggerEvents did not panic")
 		}
 	}()
-	New(Deps{Store: &MockStore{}, Messages: nil, Installs: nil})
+	New(Deps{Locks: &MockOrgLocks{}, Store: &MockStore{}, Messages: nil, Installs: nil})
 }

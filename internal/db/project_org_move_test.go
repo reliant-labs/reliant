@@ -436,7 +436,7 @@ func TestMoveProjectOrg_SerializesWithTheOwnersOrgLock(t *testing.T) {
 	launchDone := make(chan error, 1)
 	go func() {
 		launchDone <- f.repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-			if err := f.repo.LockUserOrgs(ctx, moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)}); err != nil {
+			if err := store.LockUserOrgs(ctx, f.repo.ORM(), moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)}); err != nil {
 				return err
 			}
 			close(locked)
@@ -483,11 +483,11 @@ func TestMoveProjectOrg_SerializesWithTheOwnersOrgLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, strp(moveDst), f.org("workflows", "r-race"))
 	err = f.repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return f.repo.LockUserOrgs(ctx, moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)})
+		return store.LockUserOrgs(ctx, f.repo.ORM(), moveOwner, OrgRead{Table: "projects", ID: "p-race", Org: strp(moveSrc)})
 	})
 	require.True(t, errors.Is(err, ErrOrgChanged), "a decision on the source org after the move: %v", err)
 	err = f.repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		return f.repo.LockUserOrgs(ctx, moveOwner, OrgRead{Table: "chats", ID: "c-race", Org: strp(moveSrc)})
+		return store.LockUserOrgs(ctx, f.repo.ORM(), moveOwner, OrgRead{Table: "chats", ID: "c-race", Org: strp(moveSrc)})
 	})
 	require.True(t, errors.Is(err, ErrOrgChanged), "a chat decided on in the source org after the move: %v", err)
 }

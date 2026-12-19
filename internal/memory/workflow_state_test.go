@@ -209,16 +209,16 @@ func TestWorkflowKeyedRecallIsAuthorOwnedInSharedProject(t *testing.T) {
 	w.orgs.set("os", "ada", "member")
 	w.orgs.set("os", "bob", "member")
 	w.project("p", "ada", "os", true, "")
-	w.project("bob-home", "bob", "os", false, "") // establish Bob's org context
 	w.chat("ca", "ada", "p", "os", true)
-	w.chat("cb", "bob", "p", "os", true)
+	// A shared project is read-only to teammates. Seed a fact left by its
+	// previous owner rather than asking Bob to write Ada's project.
+	bobsFact := w.fact(fact{scope: "project", owner: "bob", project: "p", ns: "gtm", subject: "Cursor", body: "99"})
+	w.exec(`UPDATE memory_items SET legacy_ref = 'state:gtm:cursor' WHERE id = $1`, bobsFact)
 	ada := w.step("ada", "ca", []string{"gtm"}, "gtm")
-	bob := w.step("bob", "cb", []string{"gtm"}, "gtm")
+	require.Empty(t, ada.recall(map[string]any{"key": "cursor"}))
 	ada.remember(map[string]any{"key": "cursor", "scope": "project", "subject": "Cursor", "body": "41"})
-	require.Empty(t, bob.recall(map[string]any{"key": "cursor"}))
-	bob.remember(map[string]any{"key": "cursor", "scope": "project", "subject": "Cursor", "body": "99"})
 	require.Equal(t, []string{"Cursor: 41"}, ada.recall(map[string]any{"key": "cursor"}))
-	require.Equal(t, []string{"Cursor: 99"}, bob.recall(map[string]any{"key": "cursor"}))
+	require.Equal(t, 1, w.count(`SELECT count(*) FROM memory_items WHERE id = $1 AND owner_user_id = 'bob' AND body = '99' AND status = 'active'`, bobsFact))
 }
 
 // A run an outsider's event started is refused before memory is touched; a

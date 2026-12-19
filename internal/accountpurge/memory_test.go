@@ -21,6 +21,7 @@ var memoryTablesCovered = []string{
 	"memory_consolidation_state", // by owner
 	"memory_episodes",            // the user's chats' and their own
 	"memory_items",               // the user's facts; an approved org fact is reassigned (O2)
+	"memory_keyed_receipts",      // cascades with the user's keyed facts
 	"memory_org_settings",        // the org's: kept
 	"memory_review_flags",        // cascades with the facts; resolved_by nulled
 	"memory_sources",             // cascades with the facts; others' scrubbed of the user's chat
@@ -77,6 +78,8 @@ func TestPurge_RemovesMemory(t *testing.T) {
 		exec(`INSERT INTO memory_review_flags (id, kind, a_id, b_id, detected_by) VALUES ('flag-' || $1, 'duplicate', 'fact-' || $1, 'pfact-' || $1, 'consolidator')`, u)
 		exec(`INSERT INTO memory_user_settings (user_id, mode) VALUES ($1, 'no_learn')`, u)
 		exec(`INSERT INTO memory_consolidation_state (owner_user_id, watermark) VALUES ($1, now())`, u)
+		exec(`INSERT INTO memory_keyed_receipts (owner_user_id, idempotency_key, memory_id)
+			VALUES ($1, 'execution-' || $1, 'fact-' || $1), ($1, 'old-execution-' || $1, 'old-' || $1)`, u)
 	}
 	// The bystander's fact learned in the victim's (shared) chat, and a flag
 	// between bystander facts the victim resolved.
@@ -107,6 +110,7 @@ func TestPurge_RemovesMemory(t *testing.T) {
 		want int
 	}{{victim, 0}, {bystander, 1}} {
 		require.Equal(t, u.want*3, count(`SELECT count(*) FROM memory_items WHERE owner_user_id = $1 AND scope <> 'org'`, u.user), "memory_items of %s", u.user)
+		require.Equal(t, u.want*2, count(`SELECT count(*) FROM memory_keyed_receipts WHERE owner_user_id = $1`, u.user), "memory_keyed_receipts of %s", u.user)
 		require.Equal(t, u.want, count(`SELECT count(*) FROM memory_citations WHERE id = 'cite-' || $1`, u.user), "memory_citations of %s", u.user)
 		require.Equal(t, u.want, count(`SELECT count(*) FROM memory_sources WHERE id = 'src-' || $1`, u.user), "memory_sources of %s", u.user)
 		require.Equal(t, u.want, count(`SELECT count(*) FROM memory_episodes WHERE owner_user_id = $1`, u.user), "memory_episodes of %s", u.user)

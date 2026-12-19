@@ -82,6 +82,6 @@ func TestSaveSeedMessagesSavesAClientIDOnce(t *testing.T) {
 func TestNewRequiresMessagesBesideStore(t *testing.T) {
 	t.Parallel()
 	require.PanicsWithValue(t, "launch: New requires Deps.Messages beside Deps.Store", func() {
-		New(Deps{Store: &MockStore{}, Messages: nil, Chats: nil, TriggerEvents: &MockTriggerEventStore{}, Workflows: nil, Worktrees: nil, Installs: daemonplacement.NewRecords(nil), ProjectRows: nil, Projects: nil, Selections: nil, Threads: nil, Temporal: nil, Runs: nil, TaskQueue: "", Pinner: nil})
+		New(Deps{Locks: &MockOrgLocks{}, Store: &MockStore{}, Messages: nil, Chats: nil, TriggerEvents: &MockTriggerEventStore{}, Workflows: nil, Worktrees: nil, Installs: daemonplacement.NewRecords(nil), ProjectRows: nil, Projects: nil, Selections: nil, Threads: nil, Temporal: nil, Runs: nil, TaskQueue: "", Pinner: nil})
 	})
 }
