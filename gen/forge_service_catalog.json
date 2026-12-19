@@ -75,6 +75,7 @@
         "InternalControlPlane",
         "LLMUsageRetention",
         "Llmusage",
+        "Locks",
         "MCP",
         "Memories",
         "Memory",
@@ -659,6 +660,7 @@
         "IntegrationsWriteledger",
         "InternalControlPlane",
         "LedgerRetention",
+        "Locks",
         "MachineController",
         "Memory",
         "MergeQueue",
@@ -94537,6 +94539,27 @@
       ]
     },
     {
+      "id": "Locks",
+      "name": "Locks",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "source": {
+        "path": "internal/locks/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/locks.service",
+          "source": {
+            "path": "internal/locks/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "MCP",
       "name": "MCP",
       "kind": "component",
@@ -97172,6 +97195,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Locks",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Mailbox",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Mailbox",
       "methods": [],
@@ -99007,6 +99043,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Locks",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "MCP",
       "field": "ProjectConfigs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/mcp.ProjectConfigs",
@@ -99823,6 +99872,19 @@
       "candidates": [],
       "providers": [
         "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ProcessRuntime",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
       ],
       "resolution": "composition_expression"
     },
@@ -100763,6 +100825,19 @@
     },
     {
       "consumer": "RunLauncher",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
@@ -100810,6 +100885,19 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLifecycle",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
       ],
       "resolution": "composition_expression"
     },
@@ -102841,6 +102929,19 @@
     },
     {
       "consumer": "WorkerChat",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerChat",
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/projectaccess.Service",
       "methods": [],
@@ -103544,10 +103645,12 @@
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.OrgLocks",
       "methods": [],
       "candidates": [
-        "Database"
+        "Locks"
       ],
-      "providers": [],
-      "resolution": "unresolved"
+      "providers": [
+        "Locks"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Workflowdrafts",
@@ -103603,6 +103706,19 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Worktree",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/worktree.RunControlLocks",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Worktree",
@@ -104632,14 +104748,6 @@
     {
       "code": "binding_unresolved",
       "component": "Workflowdrafts.Drafts",
-      "source": {
-        "path": "internal/workflowdrafts/service.go",
-        "symbol": "New"
-      }
-    },
-    {
-      "code": "binding_unresolved",
-      "component": "Workflowdrafts.Locks",
       "source": {
         "path": "internal/workflowdrafts/service.go",
         "symbol": "New"

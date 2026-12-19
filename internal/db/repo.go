@@ -585,52 +585,6 @@ func (r *Repo) attemptTransaction(ctx context.Context, opts orm.TxOptions, f fun
 	return &result, nil
 }
 
-// BeginTxWithOptions starts a DETACHED transaction on the pool, at policy:
-// one the caller holds and ends itself, never carried in a ctx, so nothing
-// else joins it (the provider-key lock). RunTx's transactions are
-// beginSharedTx's. The caller owns it, so policy must be one attempt
-// (orm.ReadCommitted, or orm.Serializable.WithMaxAttempts(1)); like RunTx it
-// has no default level.
-//
-// database/sql's ReadOnly maps to Postgres READ ONLY. Combined with
-// SERIALIZABLE it is also made DEFERRABLE: the transaction takes no predicate
-// locks and cannot fail with a serialization error (see Repo.RunTxReadOnly).
-//
-//forge:tx-opener level-arg=1
-func (w *WrappedDBTX) BeginTxWithOptions(ctx context.Context, policy orm.TxPolicy) (*sql.Tx, error) {
-	opts, err := orm.ResolveDetachedTxPolicy("WrappedDBTX.BeginTxWithOptions", policy)
-	if err != nil {
-		return nil, err
-	}
-	level := sql.LevelSerializable
-	switch opts.Isolation {
-	case orm.ReadCommitted:
-		level = sql.LevelReadCommitted
-	case orm.RepeatableRead:
-		level = sql.LevelRepeatableRead
-	}
-	tx, err := w.db.BeginTx(ctx, &sql.TxOptions{Isolation: level, ReadOnly: opts.ReadOnly})
-	if err != nil {
-		return nil, err
-	}
-
-	// DEFERRABLE only has meaning for a SERIALIZABLE READ ONLY transaction —
-	// it is what buys the "no predicate locks, cannot be aborted" guarantee.
-	// It is a no-op under READ COMMITTED (which already takes none), so it is
-	// applied only where it does something.
-	if opts.ReadOnly && opts.Isolation == orm.Serializable {
-		// database/sql has no DEFERRABLE flag. Without it the transaction is
-		// READ ONLY but still participates in the serialization graph — it can
-		// still be aborted with 40001, which is the entire thing we are trying
-		// to avoid. Set it explicitly on the open transaction.
-		if _, err := tx.ExecContext(ctx, "SET TRANSACTION READ ONLY DEFERRABLE"); err != nil {
-			tx.Rollback()
-			return nil, fmt.Errorf("set read-only deferrable: %w", err)
-		}
-	}
-	return tx, nil
-}
-
 // SQLDB exposes the underlying pool for stores that own their SQL rather than
 // going through the Repository (see internal/connectorgrant). It
 // deliberately ignores any ambient transaction: callers of this are

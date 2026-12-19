@@ -54,6 +54,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -492,9 +493,11 @@ type ProcessRuntimeDeps struct {
 	Settings         *ProcessSettings
 	DB               *db.Repo
 	ProviderAccounts provideraccounts.Service
-	ControlPlane     *configv1.ControlPlaneConfig
-	Network          *configv1.NetworkConfig
-	Analytics        *configv1.AnalyticsConfig
+	// Locks serializes the Reliant-key healer's key replacement per user.
+	Locks        locks.Service
+	ControlPlane *configv1.ControlPlaneConfig
+	Network      *configv1.NetworkConfig
+	Analytics    *configv1.AnalyticsConfig
 	// Privacy is where each user's analytics consent is read from.
 	Privacy privacy.Service
 }
@@ -508,7 +511,7 @@ func NewProcessRuntime(d ProcessRuntimeDeps) (*ProcessRuntime, error) {
 	// only read, so the runtime needs no update publisher (and starts before
 	// the hubs and NATS).
 	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, rowreads.Of(repo))
-	healer := drivers.InstallReliantKeyHealer(d.ProviderAccounts, repo, cp.URL, cp.InternalServiceSecret, d.ControlPlane.GetManagedKeysPerOrg())
+	healer := drivers.InstallReliantKeyHealer(d.ProviderAccounts, d.Locks, cp.URL, cp.InternalServiceSecret, d.ControlPlane.GetManagedKeysPerOrg())
 	// A run's gateway calls carry its attribution, signed as the internal
 	// service; only the worker's activities attach one (llm.WithRunAttribution).
 	llm.ConfigureRunAttributionSecret(cp.InternalServiceSecret)

@@ -2,7 +2,6 @@
 package db
 
 import (
-	"context"
 	"database/sql"
 
 	"github.com/google/uuid"
@@ -55,20 +54,6 @@ type OrgRead = store.OrgRead
 // ErrOrgChanged refuses a write whose org decision a backfill changed before
 // it committed (store.ErrOrgChanged).
 var ErrOrgChanged = store.ErrOrgChanged
-
-// LockUserOrgs takes userID's org lock for the rest of the surrounding
-// transaction and re-checks each read (store.LockUserOrgs). Call it inside a
-// transaction, before any row lock of it.
-func (r *Repo) LockUserOrgs(ctx context.Context, userID string, reads ...OrgRead) error {
-	return store.LockUserOrgs(ctx, r.ORM(), userID, reads...)
-}
-
-// LockUserOrgsShared is LockUserOrgs in shared mode
-// (store.LockUserOrgsShared): it excludes the backfill, the moves and every
-// exclusive holder, but not another shared one.
-func (r *Repo) LockUserOrgsShared(ctx context.Context, userID string, reads ...OrgRead) error {
-	return store.LockUserOrgsShared(ctx, r.ORM(), userID, reads...)
-}
 
 // ==================== Threads ====================
 // First-class entity for thread hierarchy and fork relationships

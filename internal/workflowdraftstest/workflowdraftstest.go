@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -24,7 +25,7 @@ func NewWithTx(t testing.TB, repo *db.Repo, tx workflowdrafts.TxRunner) workflow
 	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      tx,
-		Locks:   repo,
+		Locks:   locks.NewFromORM(repo.ORM()),
 		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})

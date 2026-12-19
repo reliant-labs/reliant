@@ -37,6 +37,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/engineusage"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -490,6 +491,7 @@ func (g *Graph) newProcessRuntime() (*ProcessRuntime, error) {
 		Analytics:        g.ServerProcessConfig.GetAnalytics(),
 		DB:               g.Database(),
 		ProviderAccounts: g.CredentialsProvideraccounts(),
+		Locks:            g.Locks(),
 		Privacy:          g.Privacy(),
 	})
 }
@@ -593,6 +595,7 @@ func (g *Graph) newRunLifecycle() (*runs.Service, error) {
 		Temporal:  g.TemporalClient(),
 		Pause:     g.PauseService(),
 		DB:        g.Database(),
+		Locks:     g.Locks(),
 		Backoff:   g.Providerbackoff(),
 		Publisher: g.UpdatePublisher(),
 	})
@@ -604,6 +607,7 @@ func (g *Graph) newRunLauncher() (*launch.Launcher, error) {
 		Temporal:    g.TemporalClient(),
 		Runs:        g.RunLifecycle(),
 		DB:          g.Database(),
+		Locks:       g.Locks(),
 		Router:      g.WorkerDaemonRouter(),
 		Projects:    g.Projectaccess(),
 		Writer:      g.Messagewrite(),
@@ -620,6 +624,7 @@ func (g *Graph) newWorkerChat() (*WorkerChat, error) {
 		Pause:       g.PauseService(),
 		Router:      g.WorkerDaemonRouter(),
 		DB:          g.Database(),
+		Locks:       g.Locks(),
 		Projects:    g.Projectaccess(),
 		Updates:     chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
 		Backoff:     g.Providerbackoff(),
@@ -1425,6 +1430,7 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
+		Locks:          g.Locks(),
 		Chats:          store.NewChatsWithActivityExtStore(g.Database().ORM()),
 		Rows:           store.NewWorktreeExtStore(g.Database().ORM()),
 		Projects:       projectaccess.NewFromORM(g.Database().ORM()),
@@ -1449,6 +1455,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Logger:           g.Log,
 		Config:           g.Cfg,
 		Repo:             catalogpin.Publishing(g.Database(), g.WorkflowCatalogpin(), g.UpdatePublisher()),
+		Locks:            g.Locks(),
 		Writer:           g.Messagewrite(),
 		TriggerReads:     store.NewTriggerEventExtStore(g.Database().ORM()),
 		Chats:            chataccess.NewFromORM(g.Database().ORM()),
@@ -2018,16 +2025,16 @@ func (g *Graph) newWorkflowCatalogpin() (catalogpin.Service, error) {
 
 // newWorkflowdrafts constructs the workflowdrafts package
 // (internal/workflowdrafts): the one writer of saved workflows, which reads
-// them scoped to what a caller may see. The Repo is its transaction runner
-// and org locker, so each write runs in the Repo's retry ladder, as it did on
-// the facade; its user updates publish to the hubs (UpdatePublisher).
+// them scoped to what a caller may see. The Repo is its transaction runner, so
+// each write runs in the Repo's retry ladder, as it did on the facade; its org
+// lock is the locks package's; its user updates publish to the hubs (UpdatePublisher).
 func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
 	repo := g.Database()
 	return workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
 		Tx:      repo,
-		Locks:   repo,
+		Locks:   g.Locks(),
 		Updates: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
@@ -2959,6 +2966,20 @@ func (g *Graph) newMemories() (*memories.Service, error) {
 		Memory: g.Memory(),
 		Chats:  store.NewChatExtStore(g.Database().ORM()),
 	})
+}
+
+// newLocks constructs the locks package (internal/locks): the named database
+// locks, taken in the Repo's database.
+func (g *Graph) newLocks() (locks.Service, error) {
+	svc, err := locks.New(locks.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		DB:     g.Database().ORM(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return locks.NewServiceWithForgeMiddleware(svc), nil
 }
 
 // newDBLocks constructs the DBLocks provider (NewDBLocks, internal/app/providers.go).
