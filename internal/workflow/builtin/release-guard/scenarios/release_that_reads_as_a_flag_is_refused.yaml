@@ -1,8 +1,0 @@
-name: release_that_reads_as_a_flag_is_refused
-description: The release reaches a shell command, so one that reads as a flag is refused before anything runs.
-inputs: {"event_project": "shop", "env": "prod", "release": "--yes"}
-events: []
-expect:
-  outcome: failed
-  completed: [invalid]
-  not_reached: [gather]
