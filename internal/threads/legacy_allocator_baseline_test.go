@@ -3,11 +3,13 @@ package threads
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -90,9 +92,10 @@ func TestLegacyAllocatorBaseline_StillConflicts(t *testing.T) {
 
 				mu.Lock()
 				if err != nil {
-					if strings.Contains(err.Error(), "40001") ||
-						strings.Contains(err.Error(), "could not serialize") ||
-						strings.Contains(err.Error(), "transaction failed after retries") {
+					// The driver error, raw or as the cause of forge's
+					// Aborted once the retries are exhausted.
+					var pgErr *pgconn.PgError
+					if errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01") {
 						conflicts++
 					} else {
 						other = append(other, err)

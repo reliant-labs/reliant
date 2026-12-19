@@ -24,7 +24,9 @@ import (
 
 // MergeQueueDeps is what the worker's merge queue is built from.
 type MergeQueueDeps struct {
-	DB *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
 	// Router sends the gate pool's jobs and gates to its daemons.
 	Router *WorkerDaemonRouter
 	// Pipeline is ServerProcessConfig.pipeline: the enabled switch, and the
@@ -91,17 +93,17 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 	queue := store.NewPipelineQueueExtStore(d.DB.ORM())
 	records := store.NewPipelineSchedulerExtStore(d.DB.ORM())
 	land, err := lander.New(lander.Deps{
-		Store: pipelinestore.WithRepo(d.DB), PRs: store.NewPipelinePrExtStore(d.DB.ORM()), Queue: queue, Records: records, Credentials: clients, Verifier: mergequeue.GateVerifier{Gate: gate}, Logger: logger,
+		Store: pipelinestore.Publishing(d.DB, d.Publisher), PRs: store.NewPipelinePrExtStore(d.DB.ORM()), Queue: queue, Records: records, Credentials: clients, Verifier: mergequeue.GateVerifier{Gate: gate}, Logger: logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
-	authorizer, err := pipelineGrants(d.DB)
+	authorizer, err := pipelineGrants(d.DB, d.Publisher)
 	if err != nil {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
 	scheduler, err := mergequeue.New(mergequeue.Deps{
-		Store:      pipelinestore.WithRepo(d.DB),
+		Store:      pipelinestore.Publishing(d.DB, d.Publisher),
 		PRs:        store.NewPipelinePrExtStore(d.DB.ORM()),
 		Decisions:  store.NewPipelineDecisionExtStore(d.DB.ORM()),
 		Queue:      queue,

@@ -23,6 +23,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Deps are the service's collaborators.
@@ -43,7 +44,7 @@ type Deps struct {
 // predicate-lock conflicts with whatever else was inserting workflows, so
 // under load a run's status writes failed with SQLSTATE 40001. Called inside
 // a caller's transaction, they join it.
-var statusWrite = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+var statusWrite = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted)
 
 //forge:contract
 type service struct {
@@ -72,7 +73,7 @@ func (s *service) CreateWorkflow(ctx context.Context, workflow *core.Workflow) e
 	if workflow == nil {
 		return fmt.Errorf("workflow cannot be nil")
 	}
-	return s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.deps.Workflows.InsertWorkflowIfAbsent(txCtx, workflow); err != nil {
 			return err
 		}
@@ -110,7 +111,7 @@ func (s *service) AbandonFailedWorkflowStart(ctx context.Context, id string) (bo
 // PauseRunningWorkflowsByChat pauses every running workflow of the chat and
 // announces its activity.
 func (s *service) PauseRunningWorkflowsByChat(ctx context.Context, chatID string) error {
-	return s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.deps.Workflows.PauseRunningWorkflowsByChat(txCtx, chatID); err != nil {
 			return err
 		}
@@ -121,7 +122,7 @@ func (s *service) PauseRunningWorkflowsByChat(ctx context.Context, chatID string
 // ResumeWorkflowsByChat resumes every paused workflow of the chat and
 // announces its activity.
 func (s *service) ResumeWorkflowsByChat(ctx context.Context, chatID string) error {
-	return s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := s.deps.Workflows.ResumeWorkflowsByChat(txCtx, chatID); err != nil {
 			return err
 		}

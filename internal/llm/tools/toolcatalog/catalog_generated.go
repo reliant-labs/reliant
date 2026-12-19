@@ -3255,6 +3255,20 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"github__commit_list": {
+		Bindable: map[string]struct{}{
+			"connection": {},
+			"limit":      {},
+			"owner":      {},
+			"page":       {},
+			"path":       {},
+			"repo":       {},
+			"sha":        {},
+			"since":      {},
+			"until":      {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"github__commit_statuses": {
 		Bindable: map[string]struct{}{
 			"connection": {},

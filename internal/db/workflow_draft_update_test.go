@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -133,11 +134,11 @@ func TestWorkflowDraftWrite_RolledBackEmitsNothing(t *testing.T) {
 	require.Len(t, draftUpdates(t, repo, userID), 1)
 	dup := newDraftForTest(userID)
 	dup.Slug = draft.Slug
-	retries := RecordRetryBackoffs(repo)
-	err = testDrafts(t, repo).CreateWorkflowDraft(ctx, dup)
+	attempts := &attemptCounter{Repo: repo}
+	err = testDraftsOver(t, repo, attempts).CreateWorkflowDraft(ctx, dup)
 	require.ErrorIs(t, err, ErrWorkflowSlugTaken)
 	require.Contains(t, err.Error(), draft.Slug)
-	require.Zero(t, retries.Len(), "a unique violation must not walk the retry ladder")
+	require.EqualValues(t, 1, attempts.bodies.Load(), "a unique violation must not be retried")
 	require.Len(t, draftUpdates(t, repo, userID), 1)
 }
 
@@ -200,12 +201,32 @@ func TestUpdateWorkflowDraftDefinitionAtVersion_RefusesAStaleVersion(t *testing.
 // so a db test builds it itself).
 func testDrafts(t *testing.T, repo *Repo) workflowdrafts.Service {
 	t.Helper()
+	return testDraftsOver(t, repo, repo)
+}
+
+// testDraftsOver is testDrafts opening its transactions through tx.
+func testDraftsOver(t *testing.T, repo *Repo, tx workflowdrafts.TxRunner) workflowdrafts.Service {
+	t.Helper()
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
-		Tx:      repo,
+		Tx:      tx,
 		Locks:   repo,
 		Updates: chatupdates.Over(repo),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 	require.NoError(t, err)
 	return svc
+}
+
+// attemptCounter opens the repository's transactions and counts how often
+// their bodies run: once per attempt (dbtest.TxCounter, which imports db).
+type attemptCounter struct {
+	*Repo
+	bodies atomic.Int64
+}
+
+func (c *attemptCounter) RunTx(ctx context.Context, policy orm.TxPolicy, f func(context.Context) error) error {
+	return c.Repo.RunTx(ctx, policy, func(ctx context.Context) error {
+		c.bodies.Add(1)
+		return f(ctx)
+	})
 }

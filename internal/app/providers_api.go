@@ -356,6 +356,8 @@ func NewBriefDefaults(d BriefDefaultsDeps) (*BriefDefaults, error) {
 // HTTPRoutesDeps is what the API's plain-HTTP routes serve and
 // authenticate with.
 type HTTPRoutesDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher    core.UpdatePublisher
 	Settings     *APISettings
 	Auth         *grpcserver.UserAuth
 	DB           *db.Repo
@@ -394,7 +396,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
 		Auth:                d.Auth,
-		Repo:                rowreads.WithRepo(d.DB),
+		Repo:                rowreads.Publishing(d.DB, d.Publisher),
 		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
 		Router:              d.Router.NATSDaemonRouter,
 		OAuth:               d.Connections.OAuth,
@@ -648,9 +650,11 @@ func daemonRouterOptions(repo toolexec.DaemonRecords, cp *configv1.ControlPlaneC
 
 // APIToolsFactoryDeps is what the catalog's tool metadata reads.
 type APIToolsFactoryDeps struct {
-	DB       *db.Repo
-	Network  *configv1.NetworkConfig
-	Temporal *TemporalClient
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
+	Network   *configv1.NetworkConfig
+	Temporal  *TemporalClient
 }
 
 // NewAPIToolsFactory is the tools factory CatalogService lists tools from:
@@ -661,16 +665,17 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 	repo, temporalClient := d.DB, d.Temporal.Client
 	return tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
+		Publisher:          d.Publisher,
 		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
 		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: updatesOver(repo, d.Publisher)}),
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// Lets spawn_send wake a parent parked on its sub-agents instead of
 		// leaving the message queued until one of them finishes.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher))),
 		// Lets spawn_stop reach the root workflow running a sub-agent. Shares
 		// the one implementation the UI's cancel path uses.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), rowreads.WorkflowsOf(repo)),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
 		// Binds generate_image to the driver layer's image-model selection.
 		// Injected rather than imported: internal/llm/drivers already imports
 		// internal/llm/tools, so the tool cannot reach drivers directly.
@@ -1079,6 +1084,8 @@ func (l *GitHubAccessLoop) Run(ctx context.Context) error {
 // the URL its Alertmanager delivers to, and the vault that seals a token
 // handed to it until it is promoted.
 type TriggerAlertingDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher    core.UpdatePublisher
 	DB           *db.Repo
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
@@ -1097,11 +1104,11 @@ type TriggerAlertingDeps struct {
 //
 //forge:root-only api
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
-	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
+	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo *db.Repo, pub core.UpdatePublisher, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1125,14 +1132,16 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
-	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Sealer: sealer,
+	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStoresPublishing(repo, pub), Sealer: sealer,
 		Locker: locker, PublicURL: publicURL}), nil
 }
 
 // TriggerInboundDeps is what the inbound receivers record events in, start
 // fires through, and verify deliveries with.
 type TriggerInboundDeps struct {
-	DB *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins  catalogpin.Service
 	Temporal     *TemporalClient
@@ -1157,8 +1166,8 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	repo := d.DB
 	ws := webhook.NewStores(repo)
 	in := webhook.NewInbound(ws,
-		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-			WithWorkflows(launchWorkflows(repo, d.CatalogPins)).
+		triggers.NewIntake(triggers.NewStoresPublishing(repo, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).
+			WithWorkflows(launchWorkflows(repo, d.Publisher, d.CatalogPins)).
 			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
 			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
@@ -1279,6 +1288,8 @@ func (c *DaemonEventsConsumer) Run(ctx context.Context) error {
 // WorktreeSweepDeps is the database, the router the daemons are asked
 // through, and what the sweep does with finished worktrees.
 type WorktreeSweepDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher    core.UpdatePublisher
 	ControlPlane *configv1.ControlPlaneConfig
 	DB           *db.Repo
 	Router       *APIDaemonRouter
@@ -1356,11 +1367,11 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	o := database.ORM()
 	worktrees := store.NewWorktreeExtStore(o)
 	chats := store.NewChatExtStore(o)
-	return worktreesweep.New(worktreesweep.NewStores(rowreads.WithRepo(database), worktrees), d.Router.NATSDaemonRouter).
+	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
 		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
-		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.WithRepo(database)}).
+		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.Publishing(database, d.Publisher)}).
 		WithUseStore(worktrees).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
@@ -1406,16 +1417,18 @@ func (w *WorktreeSweeper) Run(ctx context.Context) error {
 // ScheduleSyncerDeps is the Temporal schedules, the triggers table, and the
 // integrations polled on a schedule.
 type ScheduleSyncerDeps struct {
-	Temporal *TemporalClient
-	DB       *db.Repo
-	Pollers  *webhook.Registry
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Temporal  *TemporalClient
+	DB        *db.Repo
+	Pollers   *webhook.Registry
 }
 
 // NewScheduleSyncer converges a trigger's Temporal Schedule onto its row.
 //
 //forge:root-only api
 func NewScheduleSyncer(d ScheduleSyncerDeps) (*triggers.Syncer, error) {
-	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), triggers.NewStores(d.DB), v2workflow.SharedTaskQueue).
+	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), triggers.NewStoresPublishing(d.DB, d.Publisher), v2workflow.SharedTaskQueue).
 		WithPolledIntegrations(d.Pollers.IsPolled), nil
 }
 
@@ -1455,7 +1468,9 @@ type TriggerReconciler struct{ reconciler *triggers.Reconciler }
 // TriggerReconcilerDeps is the triggers table, the syncer, and the alert
 // receivers it sweeps.
 type TriggerReconcilerDeps struct {
-	DB *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	Syncer      *triggers.Syncer
@@ -1469,7 +1484,7 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), launchWorkflows(repo, d.CatalogPins), d.Syncer).WithAlerting(d.Alerting)}, nil
+	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStoresPublishing(repo, d.Publisher), launchWorkflows(repo, d.Publisher, d.CatalogPins), d.Syncer).WithAlerting(d.Alerting)}, nil
 }
 
 // Run reconciles until ctx ends.
@@ -1486,8 +1501,10 @@ type TriggerRedriver struct{ redriver *triggers.Redriver }
 // TriggerRedriverDeps is the events table and the Temporal client fires
 // start on.
 type TriggerRedriverDeps struct {
-	DB       *db.Repo
-	Temporal *TemporalClient
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
+	Temporal  *TemporalClient
 }
 
 // NewTriggerRedriver is the redrive loop.
@@ -1497,7 +1514,7 @@ func NewTriggerRedriver(d TriggerRedriverDeps) (*TriggerRedriver, error) {
 	// The pool wake fires the firings a freed machine-pool slot is owed to,
 	// in the pool's queue order (internal/machinepool queue.go).
 	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB.ORM())).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB.ORM()))
-	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
+	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStoresPublishing(d.DB, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
 }
 
 // Run redrives until ctx ends.
@@ -1542,7 +1559,9 @@ type WorkflowReconciler struct{ reconciler *reconciliation.Reconciler }
 
 // WorkflowReconcilerDeps is everything a pass reads and repairs through.
 type WorkflowReconcilerDeps struct {
-	DB *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *db.Repo
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	// Messages is the transactional writer for reconciler recovery notes.
@@ -1615,14 +1634,14 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:            catalogpin.WithRepo(d.DB, d.CatalogPins),
+		Store:            catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
 		Messages:         d.Messages,
 		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
 		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
 		ToolCalls:        store.NewToolCallExtStore(d.DB.ORM()),
 		RunEvents:        runevents.NewStore(d.DB.ORM()),
 		Questions:        store.NewQuestionExtStore(d.DB.ORM()),
-		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: chatupdates.Over(d.DB)}),
+		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: updatesOver(d.DB, d.Publisher)}),
 		Orphans:          store.NewAgentMessageExtStore(d.DB.ORM()),
 		Temporal:         d.Temporal.Client,
 		Config:           cfg,
@@ -1634,7 +1653,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)
-	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB.ORM()), closer: approvalclose.NewFromRepo(d.DB)})
+	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB.ORM()), closer: approvalclose.Publishing(d.DB, d.Publisher)})
 	r.SetQueuedDelivery(d.Queued)
 	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB.ORM())})
 	if d.Activity != nil {
@@ -2057,7 +2076,9 @@ func inboxMembers(r *orgs.Resolver) inbox.OrgMemberCounter {
 // OrgPolicyAttendanceDeps is the store the attendance rule reads: chats,
 // their launch events and whether a person has taken a turn.
 type OrgPolicyAttendanceDeps struct {
-	Store *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Store     *db.Repo
 }
 
 // NewOrgPolicyAttendance is the attendance rule GetPolicyImpact judges an
@@ -2065,5 +2086,5 @@ type OrgPolicyAttendanceDeps struct {
 // call made for a chat is scoped with, so the preview of the automations
 // policy counts exactly the chats it will govern.
 func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (org_policy_impact.ChatAttendance, error) {
-	return handlers.Attendance{Store: tools.WithChats(d.Store), Triggers: handlers.NewTriggerReads(d.Store.ORM())}, nil
+	return handlers.Attendance{Store: tools.ChatsPublishing(d.Store, d.Publisher), Triggers: handlers.NewTriggerReads(d.Store.ORM())}, nil
 }

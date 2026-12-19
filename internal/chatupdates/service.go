@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 type service struct {
@@ -52,7 +53,7 @@ func (s *service) appendChat(ctx context.Context, chatID string, updateType reli
 	// Service.CreateChatUpdate documents: one counter row per chat, so a
 	// waiter takes the next number instead of aborting with 40001. A call
 	// inside an outer transaction inherits its isolation.
-	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
+	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		update, err := s.store.AppendChatUpdate(ctx, chatID, updateType, entityID, data)
 		if err != nil {
 			return err
@@ -95,7 +96,7 @@ func (s *service) EmitUserRefetch(ctx context.Context, userID string, refetchTyp
 	// scoped allocation of a failed attempt rolls back, so the retry takes the
 	// then-current next value.
 	callerChoseID := update.ID != ""
-	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(ctx context.Context) error {
+	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if err := s.store.AppendUserUpdate(ctx, update, callerChoseID); err != nil {
 			return err
 		}

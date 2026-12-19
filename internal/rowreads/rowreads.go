@@ -38,6 +38,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
+	"github.com/reliant-labs/reliant/internal/chatactivity"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -244,11 +246,40 @@ func (r Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, t
 	return chatviews.AmbientMemory(r.Repo)(ctx, chatID, threadID, requested)
 }
 
-// WithRepo returns repo with its row reads. A nil repo yields a Repo whose
-// every read fails.
+// WithRepo returns repo with its row reads, whose writes publish through the
+// repository's update publisher (db.Repo.SetUpdatePublisher): the tests'
+// form. Production passes the app's publisher (Publishing). A nil repo yields
+// a Repo whose every read fails.
 func WithRepo(repo *db.Repo) Repo {
+	return Publishing(repo, repoPublisher(repo))
+}
+
+// Publishing returns repo with its row reads, whose writes publish what they
+// commit through pub: the update hubs, in the app. A nil repo yields a Repo
+// whose every read fails.
+func Publishing(repo *db.Repo, pub core.UpdatePublisher) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: DraftsOf(repo), Workflows: WorkflowsOf(repo), ChatWrites: ChatWritesOf(repo), Statuses: StatusesOf(repo), Catalog: catalogreads.Over(repo.ORM()), MessageWrites: MessageWritesOf(repo), Updates: UpdatesOf(repo)}
+	return Repo{Repo: repo, Reads: Of(repo), Drafts: draftsOf(repo, pub), Workflows: WorkflowsPublishing(repo, pub), ChatWrites: chatWritesOf(repo, pub), Statuses: statusesOf(repo, pub), Catalog: catalogreads.Over(repo.ORM()), MessageWrites: messageWritesOf(repo, pub), Updates: updatesOf(repo, pub)}
+}
+
+// repoPublisher is the repository's own update publisher, nil without a
+// repository: what the tests' forms (WithRepo, DraftsOf, ...) publish through.
+func repoPublisher(repo *db.Repo) core.UpdatePublisher {
+	if repo == nil {
+		return nil
+	}
+	return repo.UpdatePublisher()
+}
+
+// updatesOver is the update streams over repo, publishing through pub.
+func updatesOver(repo *db.Repo, pub core.UpdatePublisher) chatupdates.Service {
+	return chatupdates.NewFromORM(repo.ORM(), repo, pub)
+}
+
+// activityOver is the chat activity announcer over repo, publishing through
+// pub.
+func activityOver(repo *db.Repo, pub core.UpdatePublisher) chatactivity.Service {
+	return chatactivity.NewFromORM(repo.ORM(), repo, pub)
 }

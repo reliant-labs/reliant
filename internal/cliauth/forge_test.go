@@ -43,7 +43,7 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// grant, audience-bound, issued to a third-party client and never
 		// bound to a daemon.
 		fat.ScopeMCPOAuth,
-		// The hosted Reliant Forge MCP server's OAuth token (forge #2706):
+		// The hosted Reliant Cloud MCP server's OAuth token (forge #2706):
 		// the same shape as mcp:oauth, for another resource.
 		fat.ScopeMCPForge,
 		// Marking a hosted runbook revision reviewed (forge #3431): a

@@ -9,6 +9,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -20,6 +21,8 @@ type testHelper struct {
 	t    *testing.T
 	repo *db.Repo
 	svc  *Service
+	// attempts counts the transactions svc opens and their attempts.
+	attempts *dbtest.TxCounter
 
 	// Track created entities for cleanup/reference
 	chatID    string
@@ -45,7 +48,8 @@ func newTestHelper(t *testing.T) *testHelper {
 	// ID would collide (chats_pkey) across every test function that builds a helper.
 	h.chatID = h.createChat("")
 
-	h.svc = New(Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	h.attempts = dbtest.CountTx(rowreads.WithRepo(repo))
+	h.svc = New(Deps{Repo: countedRepository{Repo: rowreads.WithRepo(repo), tx: h.attempts}, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
 	return h
 }
 

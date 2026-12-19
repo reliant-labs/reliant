@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/automationcred"
@@ -81,6 +82,9 @@ type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
 	Database       *db.Repo
+	// Publisher is where the updates the worker's writes over Database commit
+	// go out: the app's update hubs. Nil publishes nothing (tests).
+	Publisher core.UpdatePublisher
 	// CatalogPins pins and reads the workflow catalogs runs start with
 	// (catalogpin.Service), and holds the process's cache of them: pass the
 	// process's one. Nil builds one over Database for this worker.
@@ -332,13 +336,13 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 			}
 		}
 	}
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(cfg.Database), Workflows: workflows})
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.Publishing(cfg.Database, cfg.Publisher), Workflows: workflows})
 	if cfg.StopNudges != nil {
 		registry.SetStopNudges(cfg.StopNudges)
 	}
 
 	// Create threads service
-	threadsService := threads.New(threads.Deps{Repo: rowreads.WithRepo(cfg.Database), Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
+	threadsService := threads.New(threads.Deps{Repo: rowreads.Publishing(cfg.Database, cfg.Publisher), Chats: chataccess.NewFromORM(cfg.Database.ORM()), Messages: store.NewMessageExtStore(cfg.Database.ORM()), Senders: store.NewThreadExtStore(cfg.Database.ORM())})
 
 	// Create activity dependencies
 	activityDeps := v2activities.NewActivities(
@@ -353,6 +357,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		cfg.ConfigProvider,
 	)
 	activityDeps.CatalogPins = pins
+	activityDeps.Publisher = cfg.Publisher
 
 	activityDeps.TransitionMessages = cfg.TransitionMessages
 	activityDeps.GreenfieldMessages = cfg.GreenfieldMessages
@@ -372,7 +377,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.SecretRequests = cfg.SecretRequests
 	serverActions := cfg.ServerActions
 	if serverActions.Resolver == nil && cfg.Database != nil {
-		serverActions.Resolver = handlers.NewServerActionResolver(catalogpin.WithRepo(cfg.Database, pins), store.NewWorkflowExtStore(cfg.Database.ORM()))
+		serverActions.Resolver = handlers.NewServerActionResolver(catalogpin.Publishing(cfg.Database, pins, cfg.Publisher), store.NewWorkflowExtStore(cfg.Database.ORM()))
 	}
 	dispatcher, err := serveraction.NewDispatcher(serverActions)
 	if err != nil {
@@ -392,14 +397,14 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 		activityDeps.LLMUsage = usage
 		activityDeps.ToolUsage = usage
-		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: db.ChatActivity(cfg.Database)})
+		backoff, err := providerbackoff.NewInstrumented(providerbackoff.Deps{Markers: store.NewProviderBackoffExtStore(cfg.Database.ORM()), Tx: cfg.Database, Activity: chatactivity.NewFromORM(cfg.Database.ORM(), cfg.Database, cfg.Publisher)})
 		if err != nil {
 			return nil, nil, fmt.Errorf("provider backoff markers: %w", err)
 		}
 		activityDeps.ProviderBackoff = backoff
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
-		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.WithRepo(cfg.Database), cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.Publishing(cfg.Database, cfg.Publisher), cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
 	}
 
 	// Register all activities
@@ -447,7 +452,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	// resolution run start uses.
 	var declarations triggers.LaunchWorkflows
 	if cfg.Database != nil {
-		declarations = triggers.LaunchWorkflows{Repo: catalogpin.WithRepo(cfg.Database, pins), Pinner: pins}
+		declarations = triggers.LaunchWorkflows{Repo: catalogpin.Publishing(cfg.Database, pins, cfg.Publisher), Pinner: pins}
 	}
 	// A workflow's `check:` (workflowcheck): an event fire opens the check
 	// and the run reports its start and end through these activities. They
@@ -485,9 +490,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	if cfg.TriggerPollers != nil {
 		if repo := cfg.Database; repo != nil {
 			poller := triggers.NewTriggerPoller(
-				triggerPollRepo{Stores: triggers.NewStores(repo), connections: cfg.Connections},
+				triggerPollRepo{Stores: triggers.NewStoresPublishing(repo, cfg.Publisher), connections: cfg.Connections},
 				cfg.TriggerPollers,
-				triggers.NewIntake(triggers.NewStores(repo), cfg.TemporalClient, cfg.taskQueueName()).WithWorkflows(declarations).WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}),
+				triggers.NewIntake(triggers.NewStoresPublishing(repo, cfg.Publisher), cfg.TemporalClient, cfg.taskQueueName()).WithWorkflows(declarations).WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}),
 				cfg.TriggerCredentials,
 			).WithAutoPause(triggerAutoPause(cfg)).WithDeliveryInbox(cfg.TriggerPollInbox)
 			w.RegisterActivityWithOptions(poller.Poll, activity.RegisterOptions{Name: triggers.PollActivityName})
@@ -506,13 +511,13 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		// in their run log: the SDK's line about it must not page.
 		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
-			triggers.NewFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).
+			triggers.NewFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).
 				// A daily brief its owner cannot pay for is skipped with a notice.
 				WithBriefPreflight(drivers.LookupAvailableDrivers, store.NewInboxNoticeExtStore(cfg.Database.ORM())).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
 		)
 		w.RegisterActivityWithOptions(
-			triggers.NewEventFirer(triggers.NewStores(cfg.Database), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
+			triggers.NewEventFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
 			activity.RegisterOptions{Name: triggers.EventFireActivityName},
 		)
 	} else {
@@ -569,7 +574,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		Name: workflowevent.DispatchWorkflowName,
 	})
 	if cfg.TriggerLauncher != nil {
-		dispatcher := workflowevent.NewDispatcher(rowreads.WithRepo(cfg.Database), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database.ORM()), store.NewTriggerEventExtStore(cfg.Database.ORM())}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		dispatcher := workflowevent.NewDispatcher(rowreads.Publishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database.ORM()), store.NewTriggerEventExtStore(cfg.Database.ORM())}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
 		w.RegisterActivityWithOptions(
 			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database.ORM()), dispatcher).Dispatch,
 			activity.RegisterOptions{Name: workflowevent.DispatchActivityName},

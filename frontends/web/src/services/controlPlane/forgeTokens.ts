@@ -116,6 +116,20 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     ],
   },
   {
+    id: "events",
+    title: "Platform events",
+    scopes: [{ scope: "events:read", label: "Read platform event summaries (sensitive families also require their own scopes)" }],
+  },
+  {
+    id: "admin-actions",
+    title: "App admin actions",
+    description: "Invoking an action also requires its roles and policy checks; this scope alone does not authorize it.",
+    scopes: [
+      { scope: "admin:read", label: "Read an environment's admin actions and their run history (not request or response bodies)" },
+      { scope: "admin:invoke", label: "Invoke an environment's admin actions, including batches and dry runs (includes admin:read)" },
+    ],
+  },
+  {
     id: "runbooks",
     title: "Runbooks",
     description: "Every member may grant runbooks:read and runbooks:write; runbooks:review must be granted to you and requires a person, not a machine credential.",

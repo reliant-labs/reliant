@@ -77,11 +77,8 @@ type BriefChoices interface {
 	// GetSetting is an error satisfying svcerr.IsNotFound when the user has
 	// not set key.
 	GetSetting(ctx context.Context, userID string, projectID *string, key string) (*core.Setting, error)
-	// ClaimSetting writes a user-level setting only if there is none, and
-	// reports whether it wrote.
-	ClaimSetting(ctx context.Context, s *core.Setting) (bool, error)
+	LockBriefDecision(ctx context.Context, userID string) (func(), error)
 	UpsertSetting(ctx context.Context, s *core.Setting) error
-	RemoveSetting(ctx context.Context, id string) error
 }
 
 // BriefProjects lists a person's projects, most recently active first.
@@ -245,10 +242,10 @@ func (o DefaultBriefOutcome) Final() bool {
 
 // EnsureDefaultBrief turns the daily brief on, once, for the person ctx is
 // bound to who never decided about it: someone who onboarded before the
-// brief existed. It is idempotent, across processes too: the choice setting
-// is claimed before the trigger is created, so of two concurrent ensures one
-// creates it and the other does nothing; and it never touches a person who
-// turned the brief off, or who already has a brief trigger.
+// brief existed. A per-user database lock serializes creation and explicit
+// choices across processes. Only a completed creation settles the answer;
+// losing the process releases the lock, so a later ensure can recover.
+// It never touches a person who turned the brief off or already has a brief.
 //
 // The brief runs weekdays at 08:00 in timezone (the browser's, when the
 // caller knows it), else in the zone of the person's newest schedule trigger,
@@ -263,8 +260,24 @@ func (s *Service) EnsureDefaultBrief(ctx context.Context, timezone string) (Defa
 	if prefs == nil || s.deps.BriefProjects == nil {
 		return DefaultBriefUnavailable, nil
 	}
-	if _, err := prefs.GetSetting(ctx, userID, nil, BriefChoiceSettingKey); err == nil {
-		return DefaultBriefDecided, nil
+	release, err := prefs.LockBriefDecision(ctx, userID)
+	if err != nil {
+		return "", fmt.Errorf("lock the daily brief decision: %w", err)
+	}
+	defer release()
+	if choice, err := prefs.GetSetting(ctx, userID, nil, BriefChoiceSettingKey); err == nil {
+		if choice.Value != BriefChoiceAuto {
+			return DefaultBriefDecided, nil
+		}
+		// Older servers persisted auto before creating the trigger. Recover
+		// that abandoned claim rather than treating it as a settled answer.
+		existing, err := s.briefTrigger(ctx, userID)
+		if err != nil {
+			return "", fmt.Errorf("read the daily brief: %w", err)
+		}
+		if existing != nil {
+			return DefaultBriefDecided, nil
+		}
 	} else if !svcerr.IsNotFound(err) {
 		return "", fmt.Errorf("read the daily brief choice: %w", err)
 	}
@@ -292,23 +305,13 @@ func (s *Service) EnsureDefaultBrief(ctx context.Context, timezone string) (Defa
 		tz = storedTimezone(all)
 	}
 
-	now := time.Now().UTC()
-	claim := &core.Setting{ID: uuid.NewString(), UserID: userID, Key: BriefChoiceSettingKey, Value: BriefChoiceAuto, ValueType: "string", CreatedAt: now, UpdatedAt: now}
-	claimed, err := prefs.ClaimSetting(ctx, claim)
-	if err != nil {
-		return "", fmt.Errorf("claim the daily brief choice: %w", err)
-	}
-	if !claimed {
-		return DefaultBriefDecided, nil
-	}
 	if _, err := s.createBrief(ctx, userID, projects[0].ID, tz); err != nil {
-		// Released, so a later ensure tries again: the brief is not on.
-		if relErr := prefs.RemoveSetting(ctx, claim.ID); relErr != nil {
-			logging.WarnContext(ctx, "could not release the daily brief claim after a failed create", "error", relErr)
-		}
 		return "", fmt.Errorf("create the daily brief: %w", err)
 	}
-	s.noticeBriefOn(ctx, userID, projects[0].ID, tz, now)
+	if err := s.recordBriefChoice(ctx, userID, BriefChoiceAuto); err != nil {
+		return "", fmt.Errorf("record the daily brief created: %w", err)
+	}
+	s.noticeBriefOn(ctx, userID, projects[0].ID, tz, time.Now().UTC())
 	return DefaultBriefCreated, nil
 }
 

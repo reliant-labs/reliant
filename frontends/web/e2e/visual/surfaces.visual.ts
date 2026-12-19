@@ -1008,6 +1008,20 @@ const SURFACES: Surface[] = [
       await openNavDrawer(page)
       await page.getByTestId('nav-observability-toggle').click()
       await expect(page.getByTestId('nav-observability-toggle')).toHaveAttribute('aria-expanded', 'true')
+      // After the click the rows were left scrolled by about a group's height
+      // in most runs and at the top in others, on one commit (likely the
+      // click's scroll-into-view while the drawer still slides in). Capture
+      // the drawer from its top, as it opens for a person.
+      const rows = page.getByTestId('sidebar-regions').filter({ visible: true }).first()
+      await expect
+        .poll(async () => {
+          await rows.evaluate((el) => {
+            el.scrollTop = 0
+          })
+          await frames(page)
+          return rows.evaluate((el) => el.scrollTop)
+        })
+        .toBe(0)
     },
   },
   {

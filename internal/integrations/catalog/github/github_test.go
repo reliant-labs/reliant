@@ -1142,6 +1142,7 @@ var minimal = map[string]map[string]any{
 
 	"branch.rules":    {"owner": "acme", "repo": "app", "branch": "main"},
 	"compare":         {"owner": "acme", "repo": "app", "base": "v1.4.0", "head": "main"},
+	"commit.list":     {"owner": "acme", "repo": "app", "path": "a.go"},
 	"commit.statuses": {"owner": "acme", "repo": "app", "ref": "main"},
 	"release.create":  {"owner": "acme", "repo": "app", "tag_name": "v1.5.0"},
 	"release.update":  {"owner": "acme", "repo": "app", "release_id": 1, "draft": false},

@@ -20,7 +20,33 @@ func (s *Service) ChooseDailyBrief(
 	req *connect.Request[reliantv1.ChooseDailyBriefRequest],
 ) (*connect.Response[reliantv1.ChooseDailyBriefResponse], error) {
 	userID := auth.MustGetUserID(ctx)
+	if s.deps.BriefChoices != nil {
+		release, err := s.deps.BriefChoices.LockBriefDecision(ctx, userID)
+		if err != nil {
+			return nil, svcerr.Wrap(err)
+		}
+		defer release()
+	}
 	if !req.Msg.GetOn() {
+		if s.deps.BriefChoices == nil {
+			return connect.NewResponse(&reliantv1.ChooseDailyBriefResponse{}), nil
+		}
+		// An automatic create may have completed while this choice waited.
+		// A successful off answer must leave that schedule paused, too.
+		existing, err := s.briefTrigger(ctx, userID)
+		if err != nil {
+			return nil, triggerDBError("list triggers", err)
+		}
+		if existing != nil {
+			if _, err := s.ownedTrigger(ctx, existing.ID); err != nil {
+				return nil, err
+			}
+			if existing.Enabled {
+				if _, err := s.SetTriggerEnabled(ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: existing.ID})); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if err := s.recordBriefChoice(ctx, userID, BriefChoiceOff); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("could not record that the daily brief is off"))
 		}
@@ -36,6 +62,10 @@ func (s *Service) ChooseDailyBrief(
 	}
 	out := &reliantv1.ChooseDailyBriefResponse{}
 	if existing != nil {
+		existing, err = s.ownedTrigger(ctx, existing.ID)
+		if err != nil {
+			return nil, err
+		}
 		out.Trigger = s.render(ctx, existing)
 	} else if out.Trigger, err = s.createBrief(ctx, userID, projectID, req.Msg.GetTimezone()); err != nil {
 		return nil, err

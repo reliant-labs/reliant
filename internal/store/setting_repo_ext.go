@@ -80,6 +80,13 @@ func UpsertSetting(ctx context.Context, db orm.Context, s *core.Setting) error {
 	return err
 }
 
+// LockBriefDecision serializes a user's daily-brief decisions across replicas.
+// The detached lock owns no application writes and is released on process loss;
+// callers recheck both the choice and trigger after acquiring it.
+func LockBriefDecision(ctx context.Context, db orm.Context, userID string) (func(), error) {
+	return LockChatRunControl(ctx, db, "daily-brief:"+userID)
+}
+
 // ClaimSetting writes a user-level setting only when the user has none with
 // its key, and reports whether it wrote: of two writers racing for the same
 // key, across processes, exactly one claims it. s.ProjectID must be nil.

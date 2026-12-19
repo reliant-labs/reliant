@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -30,6 +31,7 @@ type coordinatedDrainStore struct {
 	DrainAgentMessagesStore
 	MailboxQueue
 	serializable bool
+	attempts     *dbtest.TxCounter
 	claims       atomic.Int32
 	arrived      chan struct{}
 	release      chan struct{}
@@ -39,7 +41,7 @@ func (s *coordinatedDrainStore) RunTx(ctx context.Context, policy orm.TxPolicy, 
 	if s.serializable {
 		policy = orm.Serializable.WithMaxAttempts(orm.DefaultTxMaxAttempts)
 	}
-	return s.DrainAgentMessagesStore.RunTx(ctx, policy, f)
+	return s.attempts.RunTx(ctx, policy, f)
 }
 
 func (s *coordinatedDrainStore) MarkAgentMessagesDelivered(ctx context.Context, ids []string, at time.Time, messageID string) ([]string, error) {
@@ -109,11 +111,13 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 		enqueueDrainTestMessage(t, h.Repo(), chatID, chatID, threadIDs[i], fmt.Sprintf("message for agent %d", i), time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
 	}
 
-	retries := db.RecordRetryBackoffs(h.Repo())
+	pinned := catalogpintest.Repo(t, h.Repo())
+	attempts := dbtest.CountTx(pinned)
 	store := &coordinatedDrainStore{
-		DrainAgentMessagesStore: catalogpintest.Repo(t, h.Repo()),
+		DrainAgentMessagesStore: pinned,
 		MailboxQueue:            dbstore.NewAgentMessageExtStore(h.Repo().ORM()),
 		serializable:            serializable,
+		attempts:                attempts,
 		arrived:                 make(chan struct{}, threadsInChat),
 		release:                 make(chan struct{}),
 	}
@@ -155,10 +159,11 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 		require.NoError(t, err, "drain of thread %d of %d", i+1, threadsInChat)
 		assert.Equal(t, 1, outputs[i].Count, "drain of thread %d delivered its message", i+1)
 	}
+	assert.Equal(t, threadsInChat, attempts.Transactions(), "each drain ran one transaction")
 	if serializable {
-		assert.Positive(t, retries.Len(), "the old isolation must conflict on the overlapping snapshots")
+		assert.Positive(t, attempts.Retries(), "the old isolation must conflict on the overlapping snapshots")
 	} else {
-		assert.Zero(t, retries.Len(), "no drain transaction conflicted and had to be retried")
+		assert.Zero(t, attempts.Retries(), "no drain transaction conflicted and had to be retried")
 	}
 	for _, thread := range threadIDs {
 		queued, err := dbstore.ListQueuedAgentMessagesForThread(ctx, h.Repo().ORM(), thread)

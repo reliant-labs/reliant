@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -64,13 +65,22 @@ func New(repo Repo, approvals store.ApprovalExtStore, activity ChatActivity) *Cl
 	return &Closer{repo: repo, approvals: approvals, activity: activity}
 }
 
-// NewFromRepo returns a Closer over the repository's own approvals.
-func NewFromRepo(r *db.Repo) *Closer {
+// NewFromRepo returns a Closer over the repository's own approvals, announcing
+// through the repository's update publisher: the tests' form. Production
+// passes the app's publisher (Publishing).
+func NewFromRepo(r chatupdates.Repository) *Closer {
+	return Publishing(r, r.UpdatePublisher())
+}
+
+// Publishing returns a Closer over h's approvals, whose announcements publish
+// through pub once they commit.
+func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Closer {
+	o := h.ORM()
 	writes := struct {
-		*db.Repo
+		chatupdates.Tx
 		chatupdates.Service
-	}{r, chatupdates.Over(r)}
-	return New(writes, store.NewApprovalExtStore(r.ORM()), db.ChatActivity(r))
+	}{h, chatupdates.NewFromORM(o, h, pub)}
+	return New(writes, store.NewApprovalExtStore(o), chatactivity.NewFromORM(o, h, pub))
 }
 
 // ResolvePendingApproval closes a pending approval no one can act on any more
@@ -79,7 +89,7 @@ func NewFromRepo(r *db.Repo) *Closer {
 // changing nothing, when the approval is no longer pending.
 func (c *Closer) ResolvePendingApproval(ctx context.Context, id string, status int32, reason, actionTaken string) (bool, error) {
 	var closed *core.Approval
-	err := c.repo.RunTx(ctx, orm.Serializable, func(ctx context.Context) error {
+	err := c.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		closed = nil
 		a, err := c.approvals.ResolvePendingApproval(ctx, id, reliantv1.ApprovalStatus(status), reason, actionTaken, time.Now().UTC())
 		if err != nil || a == nil {
