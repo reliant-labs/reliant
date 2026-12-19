@@ -182,6 +182,7 @@ type (
 	HeldWorktree                             = sdk.HeldWorktree
 	ImportWorktreeRequest                    = sdk.ImportWorktreeRequest
 	ImportWorktreeResponse                   = sdk.ImportWorktreeResponse
+	InboxAdminActionApproval                 = sdk.InboxAdminActionApproval
 	InboxApproval                            = sdk.InboxApproval
 	InboxAutomationDefinitionBroken          = sdk.InboxAutomationDefinitionBroken
 	InboxAutomationFailing                   = sdk.InboxAutomationFailing
@@ -194,6 +195,7 @@ type (
 	InboxConnectionGrantRequest              = sdk.InboxConnectionGrantRequest
 	InboxItem                                = sdk.InboxItem
 	InboxItemKind                            = sdk.InboxItemKind
+	InboxItem_AdminActionApproval            = sdk.InboxItem_AdminActionApproval
 	InboxItem_Approval                       = sdk.InboxItem_Approval
 	InboxItem_AutomationDefinitionBroken     = sdk.InboxItem_AutomationDefinitionBroken
 	InboxItem_AutomationFailing              = sdk.InboxItem_AutomationFailing
@@ -623,6 +625,7 @@ const (
 	InboxCategory_INBOX_CATEGORY_HOUSEKEEPING                                  = sdk.InboxCategory_INBOX_CATEGORY_HOUSEKEEPING
 	InboxCategory_INBOX_CATEGORY_NEEDS_YOU                                     = sdk.InboxCategory_INBOX_CATEGORY_NEEDS_YOU
 	InboxCategory_INBOX_CATEGORY_UNSPECIFIED                                   = sdk.InboxCategory_INBOX_CATEGORY_UNSPECIFIED
+	InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL                        = sdk.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL
 	InboxItemKind_INBOX_ITEM_KIND_APPROVAL                                     = sdk.InboxItemKind_INBOX_ITEM_KIND_APPROVAL
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS             = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATIONS_ON_PERSONAL_ACCOUNTS
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN                 = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN

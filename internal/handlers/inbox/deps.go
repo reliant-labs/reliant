@@ -33,6 +33,13 @@ type MlRemediations interface {
 	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.MlRemediation, error)
 }
 
+// AdminActionApprovals lists the admin action approvals of an org the
+// caller may decide now, from the control plane, as the caller (jwt is their
+// session). controlplane.Service satisfies it.
+type AdminActionApprovals interface {
+	ListPendingAdminActionApprovals(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.AdminActionApproval, error)
+}
+
 // OrgMemberCounter is how many live members an org has, asked of the control
 // plane now as userID (orgs.Resolver.LiveMembersFresh); known is false when it
 // gives no count.

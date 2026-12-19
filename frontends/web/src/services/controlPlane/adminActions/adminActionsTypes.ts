@@ -111,6 +111,8 @@ export interface AdminRunDecision {
 
 export interface AdminRunApproval {
   required: number;
+  /** Approvals so far, when the source counts them without listing the decisions (the Inbox's item). */
+  received?: number;
   requesterCounts: boolean;
   /** "pending", "approved", "declined", "expired", "cancelled" or "executed". */
   status: string;
