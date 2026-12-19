@@ -13,6 +13,75 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.66.0" description="December 19, 2026">
+### 4 new features, 4 fixes and 7 other changes
+
+Every pull request merged since v1.65.0 (set v1.61.0-rc.19, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **workflows: an approval step can wait for a person in a run an automation started** [#4733](https://github.com/reliant-labs/reliant/pull/4733)
+- **brief: Reliant Cloud sources and code facts in the daily brief (brief B5)** [#4800](https://github.com/reliant-labs/reliant/pull/4800)
+- **gtm: GTM seed templates read and write the gtm memory namespace** [#4829](https://github.com/reliant-labs/reliant/pull/4829)
+- **telemetry: stamp reliant's own release version on its servers' telemetry (reliant.release.version)** [#4824](https://github.com/reliant-labs/reliant/pull/4824)
+
+#### Changed
+
+- **app: session-scoped locks come from a Sessions node** [#4818](https://github.com/reliant-labs/reliant/pull/4818)
+- **web: re-capture the 70 visual baselines main drifted from, and pin the phone Observability drawer's scroll** [#4819](https://github.com/reliant-labs/reliant/pull/4819)
+- **quarantine flaky TestPRReviewProductionRender (internal/forgetest)** [#4817](https://github.com/reliant-labs/reliant/pull/4817)
+- **pin: forge@f7e81567b6b1 (activity ExcludeTargetKinds and search, Reliant Cloud connector)** [#4812](https://github.com/reliant-labs/reliant/pull/4812)
+- **db: name each transaction's retry classifiers at its call site** [#4825](https://github.com/reliant-labs/reliant/pull/4825)
+- **chatupdates: the update publisher is injected, not read from the repository** [#4820](https://github.com/reliant-labs/reliant/pull/4820)
+- **locks: the named database locks move to internal/locks** [#4821](https://github.com/reliant-labs/reliant/pull/4821)
+
+#### Fixed
+
+- **db: recognise a transaction conflict whether it arrives raw or as Aborted** [#4816](https://github.com/reliant-labs/reliant/pull/4816)
+- **rc: retry sdk-release-pins go get of the Go SDK on a transient GitHub fetch failure** [#4822](https://github.com/reliant-labs/reliant/pull/4822)
+- **deps: bump google.golang.org/genai to v1.85.0, pinning the API version we post to** [#4826](https://github.com/reliant-labs/reliant/pull/4826)
+- **mcp: the hosted connector's server name, resource name and errors say Reliant Cloud** [#4830](https://github.com/reliant-labs/reliant/pull/4830)
+
+</Update>
+
+<Update label="v1.65.0" description="December 18, 2026">
+### 5 new features, 7 fixes and 10 other changes
+
+Every pull request merged since v1.64.0 (set v1.61.0-rc.15, unreleased at this cut), grouped by its conventional-commit type.
+
+#### Added
+
+- **web: link the status page and tell people when the service is degraded** [#4752](https://github.com/reliant-labs/reliant/pull/4752)
+- **brief: daily brief settings and onboarding offer (brief B8)** [#4789](https://github.com/reliant-labs/reliant/pull/4789)
+- **web: the Overview is one 12-column grid: severity-ranked Needs attention, one flaky-tests row, one release per version, a third column from 1760px** [#4744](https://github.com/reliant-labs/reliant/pull/4744)
+- **tracing: daemons relay their spans to the gateway's collector** [#4802](https://github.com/reliant-labs/reliant/pull/4802)
+- **memory: episodes, past-chat digests made by the daily brief's consolidation step** [#4799](https://github.com/reliant-labs/reliant/pull/4799)
+
+#### Changed
+
+- **pin: forge@08d6ad2206f8 (KCL 0.13.4 renders, pkg/skills.Search on main)** [#4801](https://github.com/reliant-labs/reliant/pull/4801)
+- **db: thread rows leave the facade; callers use rowreads.Reads** [#4756](https://github.com/reliant-labs/reliant/pull/4756)
+- **quarantine flaky TestQueriesUnderASpanAreTraced (internal/db)** [#4805](https://github.com/reliant-labs/reliant/pull/4805)
+- **db: the chat writes leave the facade; callers use internal/chatwrite through rowreads** [#4751](https://github.com/reliant-labs/reliant/pull/4751)
+- **assistant design (memory, daily brief, voice)** [#4785](https://github.com/reliant-labs/reliant/pull/4785)
+- **quarantine flaky TestStartChatOnGroupRefusals (internal/handlers/chat)** [#4807](https://github.com/reliant-labs/reliant/pull/4807)
+- **db: the message row writes leave the facade; callers use messagewrite through rowreads.MessageWrites** [#4749](https://github.com/reliant-labs/reliant/pull/4749)
+- **db: the update stream reads leave the facade; callers use chatupdates.Service through rowreads.Updates** [#4810](https://github.com/reliant-labs/reliant/pull/4810)
+- **db: the scenario, attention, connection, access, LLM-call and tool-grant reads leave the facade; callers use rowreads and the generated stores** [#4811](https://github.com/reliant-labs/reliant/pull/4811)
+- **db: the update stream writes leave the facade; callers use chatupdates.Service, publishing through the repository's update publisher** [#4813](https://github.com/reliant-labs/reliant/pull/4813)
+
+#### Fixed
+
+- **memory: resolve a member's org from membership, not ownership** [#4782](https://github.com/reliant-labs/reliant/pull/4782)
+- **web: Activity is one feed under the page title, its app marks in one column, the same event in several apps one row** [#4788](https://github.com/reliant-labs/reliant/pull/4788)
+- **web: sparse group pages lead with the agent action and each app's line** [#4790](https://github.com/reliant-labs/reliant/pull/4790)
+- **integrations: keep Google Calendar's MCP tools read-only until guest notification is explicit** [#4791](https://github.com/reliant-labs/reliant/pull/4791)
+- **tracing: bound queued relay bytes, drop relayed spans from connections with no known org** [#4809](https://github.com/reliant-labs/reliant/pull/4809)
+- **web: the MCP connector consent says Reliant Cloud, not Reliant Forge** [#4814](https://github.com/reliant-labs/reliant/pull/4814)
+- **web: a project group's sidebar section gets the + that starts a chat on it** [#4771](https://github.com/reliant-labs/reliant/pull/4771)
+
+</Update>
+
 <Update label="v1.61.0" description="December 17, 2026">
 ### 28 new features, 20 fixes and 23 other changes
 
