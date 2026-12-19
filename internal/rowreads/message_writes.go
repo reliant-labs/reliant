@@ -4,6 +4,8 @@ package rowreads
 import (
 	"context"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -18,8 +20,8 @@ import (
 // announces its chat update through pub after the commit. The zero value
 // writes nothing.
 type MessageWrites struct {
-	repo *db.Repo
-	pub  core.UpdatePublisher
+	db  orm.Context
+	pub core.UpdatePublisher
 }
 
 // MessageWritesOf is the message writes over repo, publishing through the
@@ -28,16 +30,16 @@ func MessageWritesOf(repo *db.Repo) MessageWrites {
 	return messageWritesOf(repo, repoPublisher(repo))
 }
 
-// messageWritesOf is the message writes over repo, publishing through pub.
-func messageWritesOf(repo *db.Repo, pub core.UpdatePublisher) MessageWrites {
-	return MessageWrites{repo: repo, pub: pub}
+// messageWritesOf is the message writes over db, publishing through pub.
+func messageWritesOf(db orm.Context, pub core.UpdatePublisher) MessageWrites {
+	return MessageWrites{db: db, pub: pub}
 }
 
 func (w MessageWrites) writer() (messagewrite.Service, error) {
-	if w.repo == nil || w.repo.ORM() == nil {
+	if noHandle(w.db) {
 		return nil, ErrNoDatabase
 	}
-	return messagewrite.Publishing(w.repo, w.pub), nil
+	return messagewrite.NewFromORM(w.db, w.pub), nil
 }
 
 // CreateMessage writes msg with the numbers it carries

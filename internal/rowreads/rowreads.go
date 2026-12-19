@@ -2,7 +2,7 @@
 
 // Package rowreads is the by-id reads of the rows every area shares, served by
 // the generated stores over one database handle, for a consumer whose store
-// role names both the repository facade's remaining methods and these reads.
+// role names both that handle (forge's orm.Context) and these reads.
 //
 // The reads check no owner: each caller already holds a row (a chat, a
 // trigger) that names the id and decides what its user may see. They keep the
@@ -32,6 +32,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -123,17 +124,26 @@ func New(db orm.Context) Reads {
 		projectDaemons: store.NewProjectDaemonExtStore(db), generalChat: store.NewGeneralChatExtStore(db), db: db}
 }
 
-// Of is the reads over the database handle of s (a *db.Repo), or reads that
-// fail every call when s has none.
-func Of(s interface{ ORM() *orm.Client }) Reads {
-	if s == nil {
+// Of is the reads over db, or reads that fail every call when db is nil (or a
+// nil pointer in one): New for a caller that may hold no handle.
+func Of(db orm.Context) Reads {
+	if noHandle(db) {
 		return Reads{}
 	}
-	c := s.ORM()
-	if c == nil {
-		return Reads{}
+	return New(db)
+}
+
+// noHandle reports whether db holds no database: a nil interface, a nil
+// pointer in one, or a *db.Repo with no client (a test's zero repository).
+func noHandle(db orm.Context) bool {
+	if db == nil {
+		return true
 	}
-	return New(c)
+	if v := reflect.ValueOf(db); v.Kind() == reflect.Pointer && v.IsNil() {
+		return true
+	}
+	c, ok := db.(interface{ ORM() *orm.Client })
+	return ok && c.ORM() == nil
 }
 
 // GetDaemon reads a machine's record; a missing row is svcerr.NotFound.
@@ -198,14 +208,15 @@ func (r Reads) ListReposByProject(ctx context.Context, projectID string) ([]*cor
 	return r.repos.ListReposByProject(ctx, projectID)
 }
 
-// Repo is the repository facade with the by-id row reads served by the
-// generated stores, and the live workflow catalog's reads (catalogreads:
-// the synced workflow and preset columns, provenance, source diagnostics and
-// machine names). The facade no longer carries those reads, so the embedded
-// Reads and Catalog are the only source of them. The embedded Drafts are the
-// saved-workflow reads, scoped to the caller as the drafts service scopes them.
+// Repo is one database handle (forge's orm.Context: its transactions and raw
+// SQL) with the by-id row reads served by the generated stores, and the live
+// workflow catalog's reads (catalogreads: the synced workflow and preset
+// columns, provenance, source diagnostics and machine names). The embedded
+// Drafts are the saved-workflow reads, scoped to the caller as the drafts
+// service scopes them. Its writes publish through the publisher it was built
+// with (Publishing), never one read from the handle.
 type Repo struct {
-	*db.Repo
+	orm.Context
 	Reads
 	Drafts
 	// Workflows are the workflow rows, their checkpoints and the workflow
@@ -223,27 +234,33 @@ type Repo struct {
 	MessageWrites
 	// Updates are the update streams' reads and appends (updates.go).
 	Updates
+	// pub is where the writes above publish what they commit.
+	pub core.UpdatePublisher
 }
+
+// UpdatePublisher is where the Repo's writes publish what they commit: the
+// publisher it was built with.
+func (r Repo) UpdatePublisher() core.UpdatePublisher { return r.pub }
 
 // GetChat retains the computed chat read moved out of the facade on main.
 func (r Repo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
-	return chatviews.Of(r.Repo).GetChat(ctx, id)
+	return chatviews.Over(r.Context).GetChat(ctx, id)
 }
 
 // ChatPersonTurnAt is when a person last sent a message into the chat, or nil.
 func (r Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
-	return chatviews.PersonTurnAt(ctx, r.Repo, chatID)
+	return chatviews.PersonTurnAt(ctx, r.Context, chatID)
 }
 
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
 func (r Repo) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*core.Approval, error) {
-	return chatviews.PendingApprovals(ctx, r.Repo, chatID)
+	return chatviews.PendingApprovals(ctx, r.Context, chatID)
 }
 
 // ResolveThreadAmbientMemoryExclusion latches a thread's ambient-memory
 // exclusion once and answers the value in force.
 func (r Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return chatviews.AmbientMemory(r.Repo)(ctx, chatID, threadID, requested)
+	return chatviews.AmbientMemoryOver(r.Context)(ctx, chatID, threadID, requested)
 }
 
 // WithRepo returns repo with its row reads, whose writes publish through the
@@ -254,14 +271,23 @@ func WithRepo(repo *db.Repo) Repo {
 	return Publishing(repo, repoPublisher(repo))
 }
 
-// Publishing returns repo with its row reads, whose writes publish what they
-// commit through pub: the update hubs, in the app. A nil repo yields a Repo
-// whose every read fails.
-func Publishing(repo *db.Repo, pub core.UpdatePublisher) Repo {
-	if repo == nil {
+// Publishing returns the row reads over db, whose writes publish what they
+// commit through pub: the update hubs, in the app. db is forge's client, or a
+// value that embeds it (catalogreads.DB: the catalog cache is the pool's). A
+// nil db yields the zero Repo, and a handle with no database one whose every
+// read fails.
+func Publishing(db catalogreads.DB, pub core.UpdatePublisher) Repo {
+	if db == nil {
 		return Repo{}
 	}
-	return Repo{Repo: repo, Reads: Of(repo), Drafts: draftsOf(repo, pub), Workflows: WorkflowsPublishing(repo, pub), ChatWrites: chatWritesOf(repo, pub), Statuses: statusesOf(repo, pub), Catalog: catalogreads.Over(repo.ORM()), MessageWrites: messageWritesOf(repo, pub), Updates: updatesOf(repo, pub)}
+	if v := reflect.ValueOf(db); v.Kind() == reflect.Pointer && v.IsNil() {
+		return Repo{}
+	}
+	var catalog catalogreads.Catalog
+	if !noHandle(db) {
+		catalog = catalogreads.Over(db)
+	}
+	return Repo{Context: db, Reads: Of(db), Drafts: draftsOf(db, pub), Workflows: WorkflowsPublishing(db, pub), ChatWrites: chatWritesOf(db, pub), Statuses: statusesOf(db, pub), Catalog: catalog, MessageWrites: messageWritesOf(db, pub), Updates: updatesOf(db, pub), pub: pub}
 }
 
 // repoPublisher is the repository's own update publisher, nil without a

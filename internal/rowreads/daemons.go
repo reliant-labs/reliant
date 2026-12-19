@@ -351,7 +351,7 @@ func (r Reads) ListAttachedDaemonIDsForUser(ctx context.Context, userID string, 
 // not exist) is svcerr.NotFound, and nothing changes. It runs in a
 // transaction of its own, or joins the one on ctx.
 func (r Repo) SetDefaultDaemon(ctx context.Context, userID, daemonID string) error {
-	if r.Repo == nil {
+	if r.Context == nil {
 		return ErrNoDatabase
 	}
 	if userID == "" {

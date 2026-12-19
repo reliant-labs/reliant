@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -60,6 +62,10 @@ func (c *atomicityTestTemporalClient) ExecuteWorkflow(
 // the transaction (chat row, workflow, thread, messages) survives the abort.
 type failAfterUserUpdateRepo struct {
 	Repository
+	// Context keeps the real database handle visible to the launcher's thread
+	// service while CreateUserUpdate still goes through the failure-injecting
+	// wrapper.
+	orm.Context
 	shouldFail bool
 	// injected records that the failure fired, so a StartChat that failed
 	// earlier for another reason cannot pass for an atomic abort.
@@ -73,6 +79,18 @@ var _ Repository = (*failAfterUserUpdateRepo)(nil)
 // the failure-injecting wrapper.
 func (r *failAfterUserUpdateRepo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
 	return r.Repository.(threads.AmbientMemory).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+}
+
+// ORM keeps the real database handle visible to the launcher's thread service
+// while CreateUserUpdate still goes through the failure-injecting wrapper.
+func (r *failAfterUserUpdateRepo) ORM() *orm.Client {
+	return r.Context.(interface{ ORM() *orm.Client }).ORM()
+}
+
+// RunTx opens the transaction on the real database handle, which the wrapped
+// repository shares.
+func (r *failAfterUserUpdateRepo) RunTx(ctx context.Context, policy orm.TxPolicy, fn func(context.Context) error) error {
+	return r.Context.RunTx(ctx, policy, fn)
 }
 
 func (r *failAfterUserUpdateRepo) CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error {
@@ -126,7 +144,7 @@ func TestChatService_CreateChat_AtomicOnMidTransactionFailure(t *testing.T) {
 		LastActive: now,
 	}))
 
-	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: true}
+	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), Context: repo, shouldFail: true}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{Writer: testMessageWriter(repo),
@@ -211,7 +229,7 @@ func TestChatService_CreateChat_SucceedsWithoutInjectedFailure(t *testing.T) {
 		LastActive: now,
 	}))
 
-	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), shouldFail: false}
+	failingRepo := &failAfterUserUpdateRepo{Repository: catalogpintest.Repo(t, repo), Context: repo, shouldFail: false}
 	temporal := &atomicityTestTemporalClient{}
 	service := &Service{
 		deps: Deps{Writer: testMessageWriter(repo),

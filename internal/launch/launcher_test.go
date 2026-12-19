@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -184,7 +186,8 @@ func launchFixture(t *testing.T) (*db.Repo, context.Context, string, string) {
 type launchTestStore interface {
 	Store
 	threads.Repository
-	messagewrite.Repository
+	orm.Context
+	UpdatePublisher() core.UpdatePublisher
 }
 
 func projectsOf(repo launchTestStore) projectaccess.Service {
@@ -204,7 +207,7 @@ func newTestLauncher(t *testing.T, repo launchTestStore, starter *fakeStarter) (
 	}
 	recorder := &recordingRunRecorder{repo: repo, chats: chats}
 	projects := projectsOf(repo)
-	return New(Deps{Store: repo, Locks: locks.NewFromORM(repo), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo), Chats: chats, Workflows: store.NewWorkflowExtStore(repo), Worktrees: store.NewWorktreeExtStore(repo), Installs: daemonplacement.NewRecords(repo), ProjectRows: store.NewProjectExtStore(repo), TriggerEvents: store.NewTriggerEventExtStore(repo), Projects: projects, Selections: store.NewChatSelectionExtStore(repo), Threads: threads.New(threads.Deps{Repo: repo, DB: repo, Messages: store.NewMessageExtStore(repo), Senders: store.NewThreadExtStore(repo)}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
+	return New(Deps{Store: repo, Locks: locks.NewFromORM(repo), Messages: messagewrite.NewFromORM(repo, repo.UpdatePublisher()), MachineBinding: store.NewChatExtStore(repo), Chats: chats, Workflows: store.NewWorkflowExtStore(repo), Worktrees: store.NewWorktreeExtStore(repo), Installs: daemonplacement.NewRecords(repo), ProjectRows: store.NewProjectExtStore(repo), TriggerEvents: store.NewTriggerEventExtStore(repo), Projects: projects, Selections: store.NewChatSelectionExtStore(repo), Threads: threads.New(threads.Deps{Repo: repo, DB: repo, Messages: store.NewMessageExtStore(repo), Senders: store.NewThreadExtStore(repo)}), Temporal: starter, Runs: recorder, TaskQueue: "test-task-queue"}), recorder
 }
 
 // chatStartEvent is what an interactive first send produces.

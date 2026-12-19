@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -18,22 +20,22 @@ import (
 // publishes through pub after it commits. The zero value reads and writes
 // nothing.
 type Updates struct {
-	repo *db.Repo
-	pub  core.UpdatePublisher
+	db  orm.Context
+	pub core.UpdatePublisher
 }
 
 // UpdatesOf is the update streams over repo, publishing through the
 // repository's update publisher: the tests' form (production: Publishing).
 func UpdatesOf(repo *db.Repo) Updates { return updatesOf(repo, repoPublisher(repo)) }
 
-// updatesOf is the update streams over repo, publishing through pub.
-func updatesOf(repo *db.Repo, pub core.UpdatePublisher) Updates { return Updates{repo: repo, pub: pub} }
+// updatesOf is the update streams over db, publishing through pub.
+func updatesOf(db orm.Context, pub core.UpdatePublisher) Updates { return Updates{db: db, pub: pub} }
 
 func (u Updates) service() (chatupdates.Service, error) {
-	if u.repo == nil || u.repo.ORM() == nil {
+	if noHandle(u.db) {
 		return nil, ErrNoDatabase
 	}
-	return updatesOver(u.repo, u.pub), nil
+	return updatesOver(u.db, u.pub), nil
 }
 
 // GetLatestUpdateSequence is the newest sequence number of a chat's stream

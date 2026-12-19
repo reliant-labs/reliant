@@ -1620,8 +1620,8 @@ func ptrString(p *string) string {
 	return *p
 }
 
-// facade is the sweep's reads that only the repository facade answers, and
-// the ORM handle NewStores builds the repos role over.
+// facade is the sweep's reads that only the shared row reads answer, and
+// the database handle NewStores builds the repos role over.
 type facade interface {
 	orm.Context
 	ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error)

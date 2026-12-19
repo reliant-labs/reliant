@@ -62,7 +62,7 @@ func newResumeWakeFixture(t *testing.T, router toolexec.DaemonRouter) (*MachineR
 	require.NoError(t, rowreads.Of(base).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "u1", Title: "t", ProjectID: projectID,
 		State: db.ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now()}))
 	repo := &markerRepo{Repo: rowreads.WithRepo(base)}
-	a := NewMachineResumeWakeActivity(repo, NewTriggerReads(repo.ORM()), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
+	a := NewMachineResumeWakeActivity(repo, NewTriggerReads(repo), workspaceRowsOf(repo), toolexec.NewRemoteExecutor(router))
 	a.pollInterval = 5 * time.Millisecond
 	return a, repo, chatID
 }
