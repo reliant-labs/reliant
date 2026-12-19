@@ -40,7 +40,7 @@ func (r *recorder) count() int {
 }
 
 type fixture struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	pub    *recorder
 	svc    chatactivity.Service
 	chatID string
@@ -58,7 +58,7 @@ func newFixture(t *testing.T) *fixture {
 }
 
 // newChat creates a chat userID owns and returns its id.
-func newChat(t *testing.T, repo *db.Repo, userID string) string {
+func newChat(t *testing.T, repo *db.TestDB, userID string) string {
 	t.Helper()
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	chat := &db.Chat{ID: uuid.NewString(), Title: "t", ProjectID: "test-project", UserID: userID, CreatedAt: at, UpdatedAt: at, LastActive: at}
@@ -67,7 +67,7 @@ func newChat(t *testing.T, repo *db.Repo, userID string) string {
 }
 
 // ledger is every update on userID's stream, oldest first.
-func ledger(t *testing.T, repo *db.Repo, userID string) []core.UserUpdate {
+func ledger(t *testing.T, repo *db.TestDB, userID string) []core.UserUpdate {
 	t.Helper()
 	rows, err := store.UserUpdatesSince(context.Background(), repo.ORM(), userID, 0, 100)
 	require.NoError(t, err)

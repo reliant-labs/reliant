@@ -36,7 +36,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/featuregate"
@@ -668,7 +667,7 @@ type WorkerToolsFactoryDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher       core.UpdatePublisher
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              *orm.Client
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	// Updates writes the plan, task and worktree refetches the tools announce.
@@ -777,7 +776,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		gtmService, gtmEmail = d.GTM.Service, d.GTM.Email
 	}
 	return &WorkerToolsFactory{tools.NewToolsFactory(&tools.ToolsOptions{
-		Repo:               repo.ORM(),
+		Repo:               repo,
 		Publisher:          d.Publisher,
 		SpawnQuestions:     store.NewQuestionExtStore(repo),
 		SpawnTree:          store.NewToolCallExtStore(repo),
@@ -795,13 +794,13 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// The worker is where spawn_send actually executes (inside the
 		// ExecuteTools activity), so this is the wiring that matters most for
 		// agent-to-agent delivery.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo.ORM(), d.Publisher))),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher))),
 		// spawn_status reads which sub-agents are parked on a usage limit.
 		ProviderBackoff: d.Backoff,
 		// spawn_stop executes here too, and the stop is NOT best-effort: with
 		// no stopper the tool reports that it cannot stop anything rather than
 		// claiming a cancellation that never left the process.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo.ORM(), d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
 		// generate_image executes here, inside the ExecuteTools activity, so
 		// this is the wiring that actually decides whether the tool works.
 		ImageGeneratorResolver: resolveImageGenerator,
@@ -971,7 +970,7 @@ type TemporalWorkerDeps struct {
 	// Carries reads and saves workflows' activation carry (workflowcarry).
 	Carries         workflowcarry.Service
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              *orm.Client
 	// Updates writes refetch signals and publishes them to the hubs.
 	Updates chatupdates.Service
 	// TransitionMessages writes workflow transition notes.
@@ -1311,7 +1310,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		OrgAdmins:              orgAdminNotifier(d),
 		MemberNudges:           memberNudger(d),
 		TemporalClient:         d.Temporal.Client,
-		Database:               d.DB.ORM(),
+		Database:               d.DB,
 		TransitionMessages:     d.TransitionMessages,
 		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,

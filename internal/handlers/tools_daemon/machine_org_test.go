@@ -41,7 +41,7 @@ func (m defaultOrgMembership) DefaultOrg(context.Context, string) (string, error
 // the schema of the release after this one, which these readers must already
 // handle.
 type orgMachinesFixture struct {
-	repo           *db.Repo
+	repo           *db.TestDB
 	ctx            context.Context
 	userID         string
 	globexMachine  string

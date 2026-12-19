@@ -18,7 +18,7 @@ const (
 	activityWaitingOnDaemon = 5
 )
 
-func activityOf(t *testing.T, repo *Repo, chatID string) int {
+func activityOf(t *testing.T, repo *TestDB, chatID string) int {
 	t.Helper()
 	chat, err := store.GetChat(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)

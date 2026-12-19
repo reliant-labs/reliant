@@ -33,7 +33,7 @@ type listRunSeed struct {
 }
 
 // seedListRun creates a chat whose root workflow shares its id, as every run is.
-func seedListRun(t *testing.T, repo *Repo, s listRunSeed) {
+func seedListRun(t *testing.T, repo *TestDB, s listRunSeed) {
 	t.Helper()
 	ctx := context.Background()
 	if s.user == "" {

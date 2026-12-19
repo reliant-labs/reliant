@@ -94,7 +94,7 @@ func TestListLiveBackgroundSpawns(t *testing.T) {
 	}
 }
 
-func setToolInput(t *testing.T, repo *Repo, toolCallID, input string) {
+func setToolInput(t *testing.T, repo *TestDB, toolCallID, input string) {
 	t.Helper()
 	call, err := store.FindToolCall(context.Background(), repo.ORM(), toolCallID)
 	if err != nil {

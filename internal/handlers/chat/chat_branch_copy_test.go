@@ -89,7 +89,7 @@ SELECT $1 || '-task-' || p || '-' || i, $1 || '-plan-' || p,
 	return src
 }
 
-func branchCopyThreads(repo *db.Repo) *threads.Service {
+func branchCopyThreads(repo *db.TestDB) *threads.Service {
 	return threads.New(threads.Deps{
 		Repo: rowreads.WithRepo(repo), Chats: chataccesstest.For(repo),
 		Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
@@ -377,7 +377,7 @@ func requireBranchCopiedPlansCount(t *testing.T, env *storetest.Env, ctx context
 }
 
 // mustPins is a catalogpin.Service over repo's database.
-func mustPins(repo *db.Repo) catalogpin.Service {
+func mustPins(repo *db.TestDB) catalogpin.Service {
 	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
 	if err != nil {
 		panic(err)

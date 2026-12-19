@@ -20,7 +20,7 @@ import (
 // env is one test's database, its credential vault and the store over both.
 type env struct {
 	provideraccounts.Service
-	repo  *db.Repo
+	repo  *db.TestDB
 	vault vault.Service
 }
 

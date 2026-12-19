@@ -26,7 +26,7 @@ import (
 type env struct {
 	orgaccounts.Service
 	accounts provideraccounts.Service
-	repo     *db.Repo
+	repo     *db.TestDB
 	vault    vault.Service
 }
 
@@ -37,7 +37,7 @@ func newEnv(t *testing.T) (*env, *sql.DB) {
 	return newEnvOver(t, repo, db.NewTestVault(t, repo)), raw
 }
 
-func newEnvOver(t *testing.T, repo *db.Repo, v vault.Service) *env {
+func newEnvOver(t *testing.T, repo *db.TestDB, v vault.Service) *env {
 	t.Helper()
 	org, err := orgaccounts.New(orgaccounts.Deps{DB: repo.ORM(), Sealer: v})
 	require.NoError(t, err)

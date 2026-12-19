@@ -15,7 +15,7 @@ import (
 func newTestService(t *testing.T, deps Deps) *Service {
 	t.Helper()
 	if repo, ok := deps.Repo.(rowreads.Repo); ok && deps.Accounts == nil {
-		if facade, ok := repo.Context.(*db.Repo); ok {
+		if facade, ok := repo.Context.(*db.TestDB); ok {
 			deps.Accounts = db.TestAccounts(t, facade)
 		}
 	}

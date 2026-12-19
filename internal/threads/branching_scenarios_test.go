@@ -26,7 +26,7 @@ import (
 
 type testEnv struct {
 	t       *testing.T
-	repo    *db.Repo
+	repo    *db.TestDB
 	service *Service
 	ctx     context.Context
 }

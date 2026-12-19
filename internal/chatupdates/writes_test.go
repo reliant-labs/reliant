@@ -61,10 +61,10 @@ func TestOver_PublishesThroughTheRepositorysPublisher(t *testing.T) {
 
 	svc := chatupdates.Over(f.repo)
 	var chats, users int
-	f.repo.SetUpdatePublisher(dbtest.Publisher{
+	f.repo.Pub = dbtest.Publisher{
 		Chat: func(string, int64, core.ChatUpdate) { chats++ },
 		User: func(*core.UserUpdate) { users++ },
-	})
+	}
 
 	require.NoError(t, svc.CreateChatUpdate(ctx, f.chatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_INFO, "info-1", `{}`))
 	require.NoError(t, svc.CreateUserUpdate(ctx, &core.UserUpdate{

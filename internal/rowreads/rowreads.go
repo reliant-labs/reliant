@@ -264,10 +264,10 @@ func (r Repo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, t
 }
 
 // WithRepo returns repo with its row reads, whose writes publish through the
-// repository's update publisher (db.Repo.SetUpdatePublisher): the tests'
+// test database's publisher (db.TestDB.Pub): the tests'
 // form. Production passes the app's publisher (Publishing). A nil repo yields
 // a Repo whose every read fails.
-func WithRepo(repo *db.Repo) Repo {
+func WithRepo(repo *db.TestDB) Repo {
 	return Publishing(repo, repoPublisher(repo))
 }
 
@@ -290,9 +290,9 @@ func Publishing(db catalogreads.DB, pub core.UpdatePublisher) Repo {
 	return Repo{Context: db, Reads: Of(db), Drafts: draftsOf(db, pub), Workflows: WorkflowsPublishing(db, pub), ChatWrites: chatWritesOf(db, pub), Statuses: statusesOf(db, pub), Catalog: catalog, MessageWrites: messageWritesOf(db, pub), Updates: updatesOf(db, pub), pub: pub}
 }
 
-// repoPublisher is the repository's own update publisher, nil without a
-// repository: what the tests' forms (WithRepo, DraftsOf, ...) publish through.
-func repoPublisher(repo *db.Repo) core.UpdatePublisher {
+// repoPublisher is the test database's publisher (db.TestDB.Pub), nil
+// without one: what the tests' forms (WithRepo, DraftsOf, ...) publish through.
+func repoPublisher(repo *db.TestDB) core.UpdatePublisher {
 	if repo == nil {
 		return nil
 	}

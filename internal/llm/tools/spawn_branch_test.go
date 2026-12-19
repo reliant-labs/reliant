@@ -39,7 +39,7 @@ type branchedSpawnFixture struct {
 	laterChildID     string // spawned by the original AFTER the branch point
 }
 
-func saveFixtureMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) string {
+func saveFixtureMessage(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, threadID string, role reliantv1.MessageRole, content string) string {
 	t.Helper()
 	if _, err := store.GetLatestContextWindow(ctx, repo.ORM(), threadID); err != nil {
 		_, cwErr := store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
@@ -62,7 +62,7 @@ func saveFixtureMessage(t *testing.T, repo *db.Repo, ctx context.Context, chatID
 // seedFixtureSpawn records a spawn issued by parentThreadID from the assistant
 // message issuingMessageID, exactly as the runtime persists one: a spawn child
 // thread, its workflow row, and a tool_calls row naming the parent.
-func seedFixtureSpawn(t *testing.T, repo *db.Repo, ctx context.Context, chatID, parentThreadID, issuingMessageID, title string) string {
+func seedFixtureSpawn(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, parentThreadID, issuingMessageID, title string) string {
 	t.Helper()
 	now := time.Now()
 	childThreadID := uuid.New().String()
@@ -86,7 +86,7 @@ func seedFixtureSpawn(t *testing.T, repo *db.Repo, ctx context.Context, chatID, 
 	return childThreadID
 }
 
-func seedBranchedSpawnFixture(t *testing.T, repo *db.Repo, ctx context.Context) branchedSpawnFixture {
+func seedBranchedSpawnFixture(t *testing.T, repo *db.TestDB, ctx context.Context) branchedSpawnFixture {
 	t.Helper()
 	var f branchedSpawnFixture
 

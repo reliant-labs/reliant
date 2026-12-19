@@ -10,7 +10,7 @@ import (
 )
 
 // New is the planning service over repo's database.
-func New(t testing.TB, repo *db.Repo) planning.Service {
+func New(t testing.TB, repo *db.TestDB) planning.Service {
 	t.Helper()
 	svc, err := planning.NewInstrumented(planning.Deps{
 		Plans:        store.NewPlanExtStore(repo),

@@ -155,7 +155,7 @@ func TestSendMessage_RejectedParamsPersistNothing(t *testing.T) {
 // had (Claude, no Codex), so the model check runs for real rather than
 // failing on "no provider" first. No provider catalog is consulted:
 // availability falls back to "every configured provider serves".
-func connectOnlyAnthropic(t *testing.T, ctx context.Context, repo *db.Repo, userID string) {
+func connectOnlyAnthropic(t *testing.T, ctx context.Context, repo *db.TestDB, userID string) {
 	t.Helper()
 	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	original := llmdrivers.AccountAvailabilityClient

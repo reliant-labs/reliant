@@ -27,7 +27,7 @@ import (
 // signInSessions is the Manager app.NewSignInSessions builds, over a fresh
 // migrated database. A refresh is never expected (every token outlives the
 // test); one that happens fails the test.
-func signInSessions(t *testing.T) (*session.Manager, *Repo) {
+func signInSessions(t *testing.T) (*session.Manager, *TestDB) {
 	t.Helper()
 	repo := NewTestRepo(t)
 	m, err := session.NewManager(session.Config{
@@ -43,7 +43,7 @@ func signInSessions(t *testing.T) (*session.Manager, *Repo) {
 	return m, repo
 }
 
-func countSessions(t *testing.T, repo *Repo, subject string) int {
+func countSessions(t *testing.T, repo *TestDB, subject string) int {
 	t.Helper()
 	var n int
 	require.NoError(t, repo.ORM().DB().QueryRow(`SELECT count(*) FROM auth_sessions WHERE subject = $1`, subject).Scan(&n))

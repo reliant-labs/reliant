@@ -14,7 +14,7 @@ import (
 // WithReadRoles fills the read roles a test left unset (Rows' GetWorktree,
 // Projects, ProjectRows, Repos, Daemons, and Locks when unset or an
 // unprogrammed mock) from the test's Repo: the real stores
-// over a *db.Repo's ORM, or the same reads a mock repository is programmed
+// over a *db.TestDB's client, or the same reads a mock repository is programmed
 // with, so a fixture keeps programming one mock and the handler reads it
 // through the roles it declares. Each mock read is resolved at call time, so
 // a test that reprograms the repository after building the service still

@@ -19,7 +19,7 @@ import (
 // returns the ids. This is the state the world is in when a live tool-call
 // writer runs: the assistant message and its block are already persisted, and
 // the tool_calls row does not exist yet.
-func seedToolCallBlock(t *testing.T, repo *Repo, ctx context.Context, toolCallID, toolName string) (chatID, threadID, messageID string) {
+func seedToolCallBlock(t *testing.T, repo *TestDB, ctx context.Context, toolCallID, toolName string) (chatID, threadID, messageID string) {
 	t.Helper()
 	now := time.Now().UTC()
 

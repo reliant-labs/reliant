@@ -42,7 +42,7 @@ type sendAgentMessageFixture struct {
 	childThreadID string
 }
 
-func setupSendAgentMessageFixture(t *testing.T, repo *db.Repo, userID string) (context.Context, sendAgentMessageFixture) {
+func setupSendAgentMessageFixture(t *testing.T, repo *db.TestDB, userID string) (context.Context, sendAgentMessageFixture) {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()

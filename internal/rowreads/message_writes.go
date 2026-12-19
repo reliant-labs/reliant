@@ -25,8 +25,8 @@ type MessageWrites struct {
 }
 
 // MessageWritesOf is the message writes over repo, publishing through the
-// repository's update publisher: the tests' form (production: Publishing).
-func MessageWritesOf(repo *db.Repo) MessageWrites {
+// test database's publisher (db.TestDB.Pub): the tests' form (production: Publishing).
+func MessageWritesOf(repo *db.TestDB) MessageWrites {
 	return messageWritesOf(repo, repoPublisher(repo))
 }
 

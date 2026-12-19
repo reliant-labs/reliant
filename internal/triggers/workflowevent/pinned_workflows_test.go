@@ -10,7 +10,7 @@ import (
 
 // pinnedWorkflows is triggers.LaunchWorkflows over repo that pins its
 // firings, as production's are.
-func pinnedWorkflows(t testing.TB, repo *db.Repo) triggers.LaunchWorkflows {
+func pinnedWorkflows(t testing.TB, repo *db.TestDB) triggers.LaunchWorkflows {
 	r := catalogpintest.Repo(t, repo)
 	return triggers.LaunchWorkflows{Repo: r, Pinner: r}
 }

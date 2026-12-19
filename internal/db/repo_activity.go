@@ -6,9 +6,9 @@ import (
 )
 
 // ChatActivity is the chat activity announcer over r (internal/chatactivity),
-// publishing what it commits through the repository's update publisher
-// (SetUpdatePublisher), as chatupdates.Over does: the tests' form. Production
+// publishing what it commits through the test database's publisher
+// (TestDB.Pub), as chatupdates.Over does: the tests' form. Production
 // builds chatactivity.NewFromORM with the app's publisher.
-func ChatActivity(r *Repo) chatactivity.Service {
+func ChatActivity(r *TestDB) chatactivity.Service {
 	return chatactivity.NewFromORM(r.ORM(), r, r.UpdatePublisher())
 }

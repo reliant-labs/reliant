@@ -28,7 +28,7 @@ func TestMessageWriteCommitRollbackAndIdempotency(t *testing.T) {
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	var notifications int
-	repo.SetUpdatePublisher(dbtest.Publisher{Chat: func(string, int64, db.ChatUpdate) { notifications++ }})
+	repo.Pub = dbtest.Publisher{Chat: func(string, int64, db.ChatUpdate) { notifications++ }}
 	o := repo.ORM()
 	svc, err := messagewrite.New(messagewrite.Deps{Tx: repo, Order: store.NewMessageOrderCounterExtStore(o), Messages: store.NewMessageExtStore(o), Windows: store.NewContextWindowExtStore(o), Threads: store.NewThreadExtStore(o), Workflows: store.NewWorkflowExtStore(o), Blocks: store.NewMessageContentBlockExtStore(o), Attachments: store.NewAttachmentExtStore(o), Updates: chatupdates.Over(repo)})
 	require.NoError(t, err)

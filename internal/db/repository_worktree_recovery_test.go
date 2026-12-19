@@ -17,7 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
-func recoveryFixture(t *testing.T) (*Repo, *core.WorktreeRecovery, worktreereclaim.RecoveryCapture) {
+func recoveryFixture(t *testing.T) (*TestDB, *core.WorktreeRecovery, worktreereclaim.RecoveryCapture) {
 	t.Helper()
 	repo := NewTestRepo(t)
 	ctx := context.Background()

@@ -40,7 +40,7 @@ func (m roleMembership) RoleFresh(_ context.Context, userID, orgID string) (stri
 
 type grantRPCFixture struct {
 	svc  *connection.Service
-	repo *db.Repo
+	repo *db.TestDB
 	m    roleMembership
 }
 

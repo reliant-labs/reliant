@@ -43,7 +43,7 @@ func (r *unmovedRouter) SendDaemonCommandToDaemon(ctx context.Context, userID, d
 
 type previewFixture struct {
 	svc     *Service
-	repo    *db.Repo
+	repo    *db.TestDB
 	router  *unmovedRouter
 	ctx     context.Context
 	userID  string

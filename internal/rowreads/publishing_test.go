@@ -25,14 +25,14 @@ func TestPublishingPublishesThroughItsPublisherNotTheRepos(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	repo.SetUpdatePublisher(dbtest.Publisher{
+	repo.Pub = dbtest.Publisher{
 		Chat: func(chatID string, _ int64, _ db.ChatUpdate) {
 			t.Errorf("chat %s's update was published through the repository's publisher", chatID)
 		},
 		User: func(u *db.UserUpdate) {
 			t.Errorf("user %s's update was published through the repository's publisher", u.UserID)
 		},
-	})
+	}
 	var mu sync.Mutex
 	var chats, users int
 	w := Publishing(repo, dbtest.Publisher{

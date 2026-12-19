@@ -60,7 +60,7 @@ func (r *mkdirRecordingRouter) SendDaemonCommandToDaemon(_ context.Context, _, d
 }
 
 // healTestProjects creates n plain (healable) projects for userID.
-func healTestProjects(t *testing.T, repo *db.Repo, userID string, n int) {
+func healTestProjects(t *testing.T, repo *db.TestDB, userID string, n int) {
 	t.Helper()
 	now := time.Now().UTC()
 	for i := 0; i < n; i++ {

@@ -8,6 +8,6 @@ import (
 
 // stores is the sweep's store over a real repository, as the composition root
 // wires it: the facade's shared reads and the worktree rows' ext store.
-func stores(repo *db.Repo) Stores {
+func stores(repo *db.TestDB) Stores {
 	return NewStores(rowreads.WithRepo(repo), store.NewWorktreeExtStore(repo.ORM()))
 }

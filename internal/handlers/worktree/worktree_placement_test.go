@@ -105,7 +105,7 @@ func (r *placementRouter) daemonsFor(commandType string) []string {
 
 // placementFixture is a project with one repo, owned by userID.
 type placementFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	router    *placementRouter
 	svc       *Service
 	userID    string
@@ -144,7 +144,7 @@ var testMachines = []string{"test-daemon-id", placementDefaultDaemon}
 // each owned by userID: the project_daemons rows create, clone and the
 // connect-time reconcile write, from which every worktree command resolves
 // the repos it names.
-func installProject(t testing.TB, repo *db.Repo, projectID, userID, path string, daemonIDs ...string) {
+func installProject(t testing.TB, repo *db.TestDB, projectID, userID, path string, daemonIDs ...string) {
 	t.Helper()
 	ctx := context.Background()
 	for _, id := range daemonIDs {

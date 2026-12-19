@@ -12,7 +12,7 @@ import (
 
 // applyAttentionUpdateRC is the attention write the workflow-status activity
 // makes: one READ COMMITTED transaction around store.ApplyAttentionUpdate.
-func applyAttentionUpdateRC(ctx context.Context, r *Repo, u core.AttentionUpdate) (core.AttentionResult, error) {
+func applyAttentionUpdateRC(ctx context.Context, r *TestDB, u core.AttentionUpdate) (core.AttentionResult, error) {
 	var result core.AttentionResult
 	err := r.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var err error

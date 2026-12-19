@@ -27,7 +27,7 @@ import (
 // ids. childThreadStatus controls whether the child looks alive or finished.
 func seedSpawnRelationship(
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	ctx context.Context,
 	chatID string,
 	childThreadStatus db.ThreadStatus,

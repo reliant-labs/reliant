@@ -14,7 +14,7 @@ import (
 // predicate is a time window around the reset point, so the timestamps ARE the
 // fixture.
 func insertTestWorkflowAt(
-	t *testing.T, repo *Repo, id, chatID string, parentID *string,
+	t *testing.T, repo *TestDB, id, chatID string, parentID *string,
 	status WorkflowStatus, createdAt time.Time, completedAt *time.Time,
 ) {
 	t.Helper()
@@ -34,7 +34,7 @@ func insertTestWorkflowAt(
 
 // insertTerminalThread creates a threads row owned by workflowID and stamps it
 // terminal, mirroring what the reaps leave behind.
-func insertTerminalThread(t *testing.T, repo *Repo, id, chatID, workflowID string, status ThreadStatus, completedAt time.Time) {
+func insertTerminalThread(t *testing.T, repo *TestDB, id, chatID, workflowID string, status ThreadStatus, completedAt time.Time) {
 	t.Helper()
 	insertTestThreadForWorkflow(t, repo, id, chatID, workflowID, ThreadStatusRunning)
 	if _, err := statusWrites(repo).UpdateThreadStatus(context.Background(), id, status, &completedAt); err != nil {

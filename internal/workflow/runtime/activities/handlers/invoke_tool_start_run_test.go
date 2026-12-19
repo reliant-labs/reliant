@@ -40,7 +40,7 @@ func (e startRunNodeExecutor) Close() error { return nil }
 
 type nodeRunStarter struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	requests []tools.StartRunRequest
 }
 

@@ -75,7 +75,7 @@ func TestRecordPersonTurn(t *testing.T) {
 }
 
 // launchByTrigger makes chatID the chat a schedule trigger's fire launched.
-func launchByTrigger(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) {
+func launchByTrigger(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) {
 	t.Helper()
 	at := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
 	triggerID := "trg-" + chatID

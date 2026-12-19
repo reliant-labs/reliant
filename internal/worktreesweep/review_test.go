@@ -133,7 +133,7 @@ func TestSweepAsLeader_OnlyOneReplicaSweeps(t *testing.T) {
 
 	e := newEnv(t)
 	_, path := e.worktree(t, "leader", true)
-	locks, err := dblock.New(dblock.Deps{Sessions: e.repo.SessionPool()})
+	locks, err := dblock.New(dblock.Deps{Sessions: e.repo.DB()})
 	require.NoError(t, err)
 	e.sweeper.WithLeaderLock(locks)
 	// Another replica holds the lock, on a session of its own.

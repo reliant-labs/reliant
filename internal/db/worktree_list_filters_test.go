@@ -14,7 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func seedFilterWorktree(t *testing.T, repo *Repo, projectID, id string, isMain bool, lastActive time.Time) {
+func seedFilterWorktree(t *testing.T, repo *TestDB, projectID, id string, isMain bool, lastActive time.Time) {
 	t.Helper()
 	require.NoError(t, store.InsertWorktree(context.Background(), repo.ORM(), &Worktree{
 		ID: id, Name: id, Path: "/ws/" + id, Branch: "b-" + id, BaseBranch: "main",

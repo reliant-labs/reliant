@@ -24,12 +24,12 @@ import (
 )
 
 // A fixture that builds a Service without naming Deps.Chats reads chats
-// through its own repository: the real chataccess service over a *db.Repo's
-// ORM, or the reads a fixture bound to a mock (chataccesstest.Bind). A test
+// through its own repository: the real chataccess service over a *db.TestDB's
+// client, or the reads a fixture bound to a mock (chataccesstest.Bind). A test
 // that needs another answer names Chats itself, which always wins.
 func init() {
 	fixtureChats = func(repo Repository) chataccess.Service { return chataccesstest.For(repo) }
-	// Locks, likewise: the real locks over a *db.Repo's ORM, the generated
+	// Locks, likewise: the real locks over a *db.TestDB's client, the generated
 	// mock over a mock repository.
 	fixtureLocks = func(repo Repository) Locks {
 		if client := ormOf(repo); client != nil {
@@ -62,7 +62,7 @@ func TestValidateDepsRequiresPlans(t *testing.T) {
 }
 
 // A fixture that names neither ChatRows nor ChatViews reads them through its
-// own repository: the generated stores over a *db.Repo's ORM, or a repository
+// own repository: the generated stores over a *db.TestDB's client, or a repository
 // with its own GetChat and GetChatRow (a hand fixture, or a MockRepository
 // that programs them). A test that needs another answer names the role itself,
 // which always wins.
@@ -91,7 +91,7 @@ func init() {
 
 // A fixture that builds a Service without naming Deps.TriggerReads reads a
 // chat's launch event through its own repository: the generated trigger event
-// store over a *db.Repo's ORM, or the repository itself when it answers the
+// store over a *db.TestDB's client, or the repository itself when it answers the
 // read (a hand fixture). A test that needs another answer names the role.
 func init() {
 	fixtureTriggerReads = func(repo Repository, reads TriggerReads) TriggerReads {
@@ -109,8 +109,8 @@ func init() {
 }
 
 // A fixture that builds a Service without naming Deps.Plans lists and copies
-// plans through its own repository: the planning service over a *db.Repo's
-// ORM. A test that needs another answer names the role (or programs the
+// plans through its own repository: the planning service over a *db.TestDB's
+// client. A test that needs another answer names the role (or programs the
 // harness's mock).
 func init() {
 	fixturePlans = func(repo Repository, plans Plans) Plans {

@@ -33,7 +33,7 @@ type toolResultFixture struct {
 	chatID, threadID, cwID string
 }
 
-func seedToolResult(t *testing.T, repo *db.Repo, userID, toolCallID, content string, parentCW *string) toolResultFixture {
+func seedToolResult(t *testing.T, repo *db.TestDB, userID, toolCallID, content string, parentCW *string) toolResultFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()

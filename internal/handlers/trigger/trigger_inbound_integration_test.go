@@ -188,7 +188,7 @@ func TestInboundTriggersFireEndToEnd(t *testing.T) {
 	assertFirings(t, repo, userID, intTrigger.GetId(), map[core.TriggerEventOutcome]int{core.TriggerEventLaunched: 1})
 }
 
-func waitForLaunched(t *testing.T, repo *db.Repo, userID, triggerID string) *core.TriggerEvent {
+func waitForLaunched(t *testing.T, repo *db.TestDB, userID, triggerID string) *core.TriggerEvent {
 	t.Helper()
 	launched := core.TriggerEventLaunched
 	deadline := time.Now().Add(60 * time.Second)
@@ -203,7 +203,7 @@ func waitForLaunched(t *testing.T, repo *db.Repo, userID, triggerID string) *cor
 	return nil
 }
 
-func assertFirings(t *testing.T, repo *db.Repo, userID, triggerID string, want map[core.TriggerEventOutcome]int) {
+func assertFirings(t *testing.T, repo *db.TestDB, userID, triggerID string, want map[core.TriggerEventOutcome]int) {
 	t.Helper()
 	// Give a would-be duplicate fire time to (wrongly) land.
 	// forge:lint-disable-next-line forge-test-fixed-sleep: asserting nothing happens — a duplicate fire correctly suppressed leaves no event to wait for

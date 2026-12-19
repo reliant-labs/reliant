@@ -29,7 +29,7 @@ import (
 // newModelEndpoint builds the endpoint handler with no daemon router and no
 // credential store, under a network policy that refuses private targets
 // unless allowPrivateEgress opts a self-hosted deployment in.
-func newModelEndpoint(t *testing.T, repo *db.Repo, allowPrivateEgress bool) *model_endpoint.Service {
+func newModelEndpoint(t *testing.T, repo *db.TestDB, allowPrivateEgress bool) *model_endpoint.Service {
 	t.Helper()
 	svc, err := model_endpoint.New(model_endpoint.Deps{
 		Logger:    slog.New(slog.DiscardHandler),

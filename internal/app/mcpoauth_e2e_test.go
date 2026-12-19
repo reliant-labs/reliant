@@ -220,7 +220,7 @@ func newAttioMCPHandler() (*attioMCPRecorder, http.Handler) {
 // against the fakes.
 type attioE2E struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	raw      *sql.DB
 	fake     *mcpauthtest.Server
 	mcp      *attioMCPRecorder
@@ -590,7 +590,7 @@ func TestAttioToolSurface(t *testing.T) {
 // client metadata that names its callback (buildAPIConnections).
 func TestAttioAPIConnectionsServeTheSignIn(t *testing.T) {
 	m := loadAttio(t, "https://mcp.attio.example", "https://app.attio.example", "https://mcp.attio.example/mcp")
-	conns, err := buildAPIConnections(APIConnectionsDeps{DB: &db.Repo{}, Integrations: &IntegrationSettings{PublicURL: attioPublicURL}}, []*reliantv1.IntegrationManifest{m})
+	conns, err := buildAPIConnections(APIConnectionsDeps{DB: &db.TestDB{}, Integrations: &IntegrationSettings{PublicURL: attioPublicURL}}, []*reliantv1.IntegrationManifest{m})
 	require.NoError(t, err)
 
 	var found bool

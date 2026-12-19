@@ -49,7 +49,7 @@ var _ client.Client = (*usageLimitTemporalClient)(nil)
 
 // seedWaitingRun creates a chat whose live root run is parked until a usage
 // limit resets: the shape the workflow's marker write leaves.
-func seedWaitingRun(t *testing.T, repo *db.Repo, ctx context.Context) (chatID string) {
+func seedWaitingRun(t *testing.T, repo *db.TestDB, ctx context.Context) (chatID string) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	projectID := "test-project-limit-" + uuid.NewString()

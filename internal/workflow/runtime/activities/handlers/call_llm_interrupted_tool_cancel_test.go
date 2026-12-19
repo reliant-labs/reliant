@@ -158,7 +158,7 @@ func TestInterruptedStream_RespectsAnAlreadyTerminalRow(t *testing.T) {
 // upsertCompletedToolCall seeds a call that finished normally.
 func upsertCompletedToolCall(
 	ctx context.Context,
-	repo *db.Repo,
+	repo *db.TestDB,
 	chatID, callID string,
 	at time.Time,
 ) error {

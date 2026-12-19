@@ -31,7 +31,7 @@ import (
 // all the time.
 type userStreamRaceRepo struct {
 	Repository
-	real     *db.Repo
+	real     *db.TestDB
 	attempts atomic.Int32
 }
 
@@ -57,7 +57,7 @@ func (r *userStreamRaceRepo) CreateUserUpdate(ctx context.Context, update *db.Us
 // branchTestTime is a fixed instant for the rows these tests seed.
 var branchTestTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-func newBranchTestService(repo *db.Repo, role Repository) *Service {
+func newBranchTestService(repo *db.TestDB, role Repository) *Service {
 	return &Service{
 		deps: Deps{
 			Writer: testMessageWriter(repo), Repo: role, Chats: chataccesstest.For(repo),
@@ -72,7 +72,7 @@ func newBranchTestService(repo *db.Repo, role Repository) *Service {
 	}
 }
 
-func setupBranchProject(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func setupBranchProject(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	projectID := "test-project-branch-" + uuid.NewString()
 	now := branchTestTime

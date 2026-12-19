@@ -72,7 +72,7 @@ var fixedNow = time.Date(2026, 11, 18, 0, 0, 0, 0, time.UTC)
 
 // seedWorkspaceProject creates a project with the workspace's three repos
 // registered, as CreateProject leaves it.
-func seedWorkspaceProject(t *testing.T, repo *db.Repo, userID string) (*db.Project, map[string]*core.Repo) {
+func seedWorkspaceProject(t *testing.T, repo *db.TestDB, userID string) (*db.Project, map[string]*core.Repo) {
 	t.Helper()
 	ctx := context.Background()
 	project := &db.Project{
@@ -92,7 +92,7 @@ func seedWorkspaceProject(t *testing.T, repo *db.Repo, userID string) (*db.Proje
 
 // appsByRepoPath reads back what is recorded, keyed by repo relative path,
 // with each repo's scan stamp.
-func appsByRepoPath(t *testing.T, repo *db.Repo, projectID string) (map[string][]string, map[string]*time.Time) {
+func appsByRepoPath(t *testing.T, repo *db.TestDB, projectID string) (map[string][]string, map[string]*time.Time) {
 	t.Helper()
 	ctx := context.Background()
 	repos, err := store.ListReposByProject(ctx, repo.ORM(), projectID)

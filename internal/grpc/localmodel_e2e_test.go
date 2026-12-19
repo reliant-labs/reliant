@@ -87,7 +87,7 @@ func e2eStartNATS(t *testing.T) *nats.Conn {
 // e2eAPI serves DaemonRegistryService and CatalogService, with the caller's
 // user id taken from the X-Test-User header (the real API derives it from the
 // session JWT; that layer is not under test here).
-func e2eAPI(t *testing.T, repo *db.Repo, router toolexec.DaemonRouter) (reliantv1connect.DaemonRegistryServiceClient, reliantv1connect.CatalogServiceClient) {
+func e2eAPI(t *testing.T, repo *db.TestDB, router toolexec.DaemonRouter) (reliantv1connect.DaemonRegistryServiceClient, reliantv1connect.CatalogServiceClient) {
 	t.Helper()
 	asUser := connect.WithInterceptors(connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {

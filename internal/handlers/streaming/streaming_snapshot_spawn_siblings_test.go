@@ -38,7 +38,7 @@ type spawnSiblingsFixture struct {
 // seedSpawnSiblingsChat writes, in seq order: mainBefore main-thread messages
 // (the last of which carries the spawn tool call), two node-thread messages,
 // spawnCount spawn-thread messages, and one closing main-thread message.
-func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mainBefore, spawnCount int) spawnSiblingsFixture {
+func seedSpawnSiblingsChat(t *testing.T, repo *db.TestDB, ctx context.Context, mainBefore, spawnCount int) spawnSiblingsFixture {
 	t.Helper()
 	now := time.Now().UTC()
 

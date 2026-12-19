@@ -20,7 +20,7 @@ import (
 // syncFixture: a project of org "acme" with a checkout record on a machine,
 // and the service over the same database.
 type syncFixture struct {
-	repo                   *db.Repo
+	repo                   *db.TestDB
 	svc                    machinecatalog.Service
 	user, project, machine string
 }

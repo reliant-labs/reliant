@@ -66,7 +66,7 @@ func New(repo Repo, approvals store.ApprovalExtStore, activity ChatActivity) *Cl
 }
 
 // NewFromRepo returns a Closer over the repository's own approvals, announcing
-// through the repository's update publisher: the tests' form. Production
+// through the test database's publisher (db.TestDB.Pub): the tests' form. Production
 // passes the app's publisher (Publishing).
 func NewFromRepo(r chatupdates.Repository) *Closer {
 	return Publishing(r, r.UpdatePublisher())

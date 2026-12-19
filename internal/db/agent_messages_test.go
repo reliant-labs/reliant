@@ -18,7 +18,7 @@ import (
 // seedAgentMessageThreads creates a chat with a parent and a child thread --
 // the shape a spawn_send / completion-notification write always has -- and
 // returns their ids.
-func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
+func seedAgentMessageThreads(t *testing.T, repo *TestDB, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -40,7 +40,7 @@ func seedAgentMessageThreads(t *testing.T, repo *Repo, ctx context.Context) (cha
 
 // seedDeliveredMessage creates a real message row on the given thread, for
 // use as an agent_messages.delivered_message_id target.
-func seedDeliveredMessage(t *testing.T, repo *Repo, ctx context.Context, chatID, threadID string) string {
+func seedDeliveredMessage(t *testing.T, repo *TestDB, ctx context.Context, chatID, threadID string) string {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -56,7 +56,7 @@ func seedDeliveredMessage(t *testing.T, repo *Repo, ctx context.Context, chatID,
 	return messageID
 }
 
-func enqueueTestAgentMessage(t *testing.T, repo *Repo, ctx context.Context, id, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
+func enqueueTestAgentMessage(t *testing.T, repo *TestDB, ctx context.Context, id, chatID, fromThreadID, toThreadID, body string, createdAt time.Time) {
 	t.Helper()
 	require.NoError(t, store.EnqueueAgentMessage(ctx, repo.ORM(), &AgentMessage{
 		ID: id, ChatID: chatID, FromThreadID: fromThreadID, ToThreadID: toThreadID,

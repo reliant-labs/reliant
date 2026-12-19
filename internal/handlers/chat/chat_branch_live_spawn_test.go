@@ -35,7 +35,7 @@ type liveSpawnFixture struct {
 	toolCallID   string
 }
 
-func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projectID string) liveSpawnFixture {
+func setupLiveSpawnChat(t *testing.T, repo *db.TestDB, ctx context.Context, projectID string) liveSpawnFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -134,7 +134,7 @@ func setupLiveSpawnChat(t *testing.T, repo *db.Repo, ctx context.Context, projec
 	}
 }
 
-func newBranchTestProject(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func newBranchTestProject(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC()
 	projectID := "test-project-live-spawn-" + uuid.NewString()

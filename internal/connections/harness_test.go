@@ -224,7 +224,7 @@ func (d redirectingDoer) Do(req *http.Request) (*http.Response, error) {
 
 type env struct {
 	t         *testing.T
-	repo      *db.Repo
+	repo      *db.TestDB
 	raw       *sql.DB
 	vault     vault.Service
 	store     connectionvault.Service

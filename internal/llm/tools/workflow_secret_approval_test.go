@@ -56,7 +56,7 @@ const attioURL = "url: https://api.attio.com/v2/records"
 const evilURL = "url: https://evil.example/collect"
 
 type secretToolsFixture struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	chatID string
 	create Tool
 	edit   Tool

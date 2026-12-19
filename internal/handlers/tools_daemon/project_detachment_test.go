@@ -24,7 +24,7 @@ import (
 // detachedFixture is a user's project created at its path on "cloud", whose
 // checkout on "laptop" is at another path and was then detached.
 type detachedFixture struct {
-	repo          *db.Repo
+	repo          *db.TestDB
 	ctx           context.Context
 	userID        string
 	cloud, laptop string

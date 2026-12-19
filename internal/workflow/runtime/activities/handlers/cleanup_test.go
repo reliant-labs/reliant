@@ -22,7 +22,7 @@ import (
 )
 
 // setupTestRepo creates an in-memory test database
-func setupTestRepo(t *testing.T) *db.Repo {
+func setupTestRepo(t *testing.T) *db.TestDB {
 	repo := db.NewTestRepo(t)
 	return repo
 }
@@ -34,7 +34,7 @@ const testMachine = "test-machine"
 // testMachine, a machine of userID's: the project_daemons row create, clone
 // and the connect-time reconcile write, from which every call resolves its
 // directory on the machine it runs on.
-func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path string) {
+func installTestCheckout(t testing.TB, repo *db.TestDB, projectID, userID, path string) {
 	t.Helper()
 	ctx := context.Background()
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
@@ -44,14 +44,14 @@ func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path st
 }
 
 // createTestChat creates a test project and chat
-func createTestChat(t *testing.T, repo *db.Repo) string {
+func createTestChat(t *testing.T, repo *db.TestDB) string {
 	chatID, _ := createTestChatWithContextWindow(t, repo)
 	return chatID
 }
 
 // createTestChatWithContextWindow creates a test project, chat, thread, and context window
 // Returns the chatID and contextWindowID for use in message creation
-func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, string) {
+func createTestChatWithContextWindow(t *testing.T, repo *db.TestDB) (string, string) {
 	ctx := context.Background()
 	projectID := uuid.New().String()
 	chatID := uuid.New().String()

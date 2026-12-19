@@ -23,7 +23,7 @@ import (
 // gitFlagFixture is one project held on one machine, and a connection whose
 // daemon commands are answered by check (nil: none expected).
 type gitFlagFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *Service
 	conn      *daemonConnection
 	userID    string

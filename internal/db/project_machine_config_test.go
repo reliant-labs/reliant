@@ -109,7 +109,7 @@ func TestStoredConfigProvider_ReadsTheRunsMachine(t *testing.T) {
 
 // machineRecordStore adapts *Repo to config.MachineConfigStore the way
 // configadapter does, without importing it (it imports this package).
-type machineRecordStore struct{ repo *Repo }
+type machineRecordStore struct{ repo *TestDB }
 
 func (s machineRecordStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*config.StoredProjectConfigRecord, error) {
 	r, err := store.GetProjectConfigRecord(ctx, s.repo.ORM(), projectID)

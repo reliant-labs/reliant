@@ -96,7 +96,7 @@ type fakeCatalog struct{}
 func (fakeCatalog) HasInboundSource(string) bool { return true }
 
 type env struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *trigger.Service
 	list      tools.Tool
 	backend   *fakeBackend
@@ -108,7 +108,7 @@ type env struct {
 
 // realOwners is the real triggerowner service over the test database, the one
 // the trigger service re-owns an orphaned trigger through.
-func realOwners(t *testing.T, repo *db.Repo) triggerowner.Service {
+func realOwners(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

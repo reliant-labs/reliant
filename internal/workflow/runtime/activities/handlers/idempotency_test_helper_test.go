@@ -25,7 +25,7 @@ import (
 type IdempotencyTestHelper struct {
 	t       *testing.T
 	env     *testsuite.TestActivityEnvironment
-	repo    *db.Repo
+	repo    *db.TestDB
 	sqlDB   *sql.DB
 	cleanup func()
 }
@@ -86,7 +86,7 @@ func (h *IdempotencyTestHelper) ExecuteActivityWithAttempt(activity interface{},
 }
 
 // Repo returns the repository for database verification
-func (h *IdempotencyTestHelper) Repo() *db.Repo {
+func (h *IdempotencyTestHelper) Repo() *db.TestDB {
 	return h.repo
 }
 
@@ -94,7 +94,7 @@ func (h *IdempotencyTestHelper) Repo() *db.Repo {
 // database. Fixtures set Ordinal by hand (often reusing the same ordinal
 // across threads of one chat), so seq cannot simply mirror it without
 // violating UNIQUE(chat_id, seq).
-func createMessageWithSeq(ctx context.Context, t *testing.T, repo *db.Repo, msg *db.Message) error {
+func createMessageWithSeq(ctx context.Context, t *testing.T, repo *db.TestDB, msg *db.Message) error {
 	t.Helper()
 	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
 	if err != nil {

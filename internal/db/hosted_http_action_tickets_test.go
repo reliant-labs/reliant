@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
 
-func ticketFixture(t *testing.T) (*Repo, core.HostedHTTPActionTicket) {
+func ticketFixture(t *testing.T) (*TestDB, core.HostedHTTPActionTicket) {
 	t.Helper()
 	repo, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
@@ -41,7 +42,7 @@ func TestHostedHTTPActionTicketDurableSingleUse(t *testing.T) {
 	require.Nil(t, got)
 	// A different Repo (API replica) sees the same durable ticket. Every racer
 	// hits the actual conditional UPDATE; exactly one receives authority.
-	replica, err := NewRepoWithDriver(repo.ORM().DB(), DriverPostgres)
+	replica, err := orm.NewClientWithDB(repo.DB(), "postgres")
 	require.NoError(t, err)
 	var wg sync.WaitGroup
 	var success atomic.Int32
@@ -49,7 +50,7 @@ func TestHostedHTTPActionTicketDurableSingleUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			got, err := store.RedeemHostedHTTPActionTicket(ctx, replica.ORM(), ticket.ID, ticket.GrantID, ticket.RequestSHA256)
+			got, err := store.RedeemHostedHTTPActionTicket(ctx, replica, ticket.ID, ticket.GrantID, ticket.RequestSHA256)
 			require.NoError(t, err)
 			if got != nil {
 				success.Add(1)
@@ -195,7 +196,7 @@ func TestRunDefinitionProvenanceReadsTheRootsRecordedSource(t *testing.T) {
 	require.Equal(t, "the shadow", got.Shadowed)
 }
 
-func chatIDOfRun(t *testing.T, repo *Repo, runID string) string {
+func chatIDOfRun(t *testing.T, repo *TestDB, runID string) string {
 	t.Helper()
 	var chatID string
 	require.NoError(t, repo.ORM().Bun().NewRaw(`SELECT chat_id FROM workflows WHERE id = ?`, runID).Scan(context.Background(), &chatID))

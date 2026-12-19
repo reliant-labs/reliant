@@ -54,7 +54,7 @@ const (
 // whose admin is ada and member is mel, and another organization.
 type fixture struct {
 	t    *testing.T
-	repo *db.Repo
+	repo *db.TestDB
 	svc  *connectiongrants.Service
 	m    roles
 }

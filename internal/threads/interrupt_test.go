@@ -97,7 +97,7 @@ func (c *recordingThreadInterruptCanceler) cancelledIDs() []string {
 	return out
 }
 
-func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFixture {
+func newInterruptFixture(t *testing.T, repo *db.TestDB, userID string) interruptFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -153,7 +153,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 	}
 }
 
-func insertInterruptToolCall(t *testing.T, repo *db.Repo, id, chatID, threadID, toolName string, status core.ToolCallStatus) {
+func insertInterruptToolCall(t *testing.T, repo *db.TestDB, id, chatID, threadID, toolName string, status core.ToolCallStatus) {
 	t.Helper()
 	now := time.Now().UTC()
 	var completedAt *time.Time
@@ -630,7 +630,7 @@ func TestInterruptThread_DurableCancelIsScopedToTheThread(t *testing.T) {
 // taken away, so a test learns if interrupt or pause still reads every tool
 // call a chat ever made to find the few in flight.
 type historyRefusingRepo struct {
-	*db.Repo
+	*db.TestDB
 	rowreads.Reads
 	rowreads.Workflows
 	rowreads.MessageWrites
@@ -656,7 +656,7 @@ func TestInterruptThread_ReadsOnlyLiveCalls(t *testing.T) {
 	ctx := context.Background()
 	fx := newInterruptFixture(t, repo, "test-user")
 	canceler := newRecordingThreadInterruptCanceler()
-	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo), MessageWrites: rowreads.MessageWritesOf(repo), Updates: rowreads.UpdatesOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
+	svc := New(Deps{Repo: historyRefusingRepo{TestDB: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo), MessageWrites: rowreads.MessageWritesOf(repo), Updates: rowreads.UpdatesOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
 
 	executing := "toolu_" + uuid.NewString()
 	pending := "toolu_" + uuid.NewString()

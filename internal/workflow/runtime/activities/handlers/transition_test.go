@@ -34,7 +34,7 @@ const (
 )
 
 // setChatWorkflow points a test chat at a given workflow name.
-func setChatWorkflow(t *testing.T, ctx context.Context, repo *db.Repo, chatID, workflowName string) {
+func setChatWorkflow(t *testing.T, ctx context.Context, repo *db.TestDB, chatID, workflowName string) {
 	t.Helper()
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -42,7 +42,7 @@ func setChatWorkflow(t *testing.T, ctx context.Context, repo *db.Repo, chatID, w
 	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 }
 
-func chatWorkflowName(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) string {
+func chatWorkflowName(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) string {
 	t.Helper()
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)

@@ -32,7 +32,7 @@ type Fixture struct {
 // Seed writes a Fixture for userID in projectID (which must exist): a
 // webhook activation of builtin://pr on a pool selecting pool=gate, a machine labelled
 // pool=gate by its owner, and a chat.
-func Seed(t testing.TB, repo *db.Repo, userID, orgID, projectID string) Fixture {
+func Seed(t testing.TB, repo *db.TestDB, userID, orgID, projectID string) Fixture {
 	t.Helper()
 	ctx := context.Background()
 	f := Fixture{
@@ -55,7 +55,7 @@ func Seed(t testing.TB, repo *db.Repo, userID, orgID, projectID string) Fixture 
 
 // Machine writes a machine of userID's with the durable labels its owner
 // set, and returns its id. nil labels leave it unlabelled.
-func Machine(t testing.TB, repo *db.Repo, userID string, labels map[string]string) string {
+func Machine(t testing.TB, repo *db.TestDB, userID string, labels map[string]string) string {
 	t.Helper()
 	ctx := context.Background()
 	id := uuid.NewString()
@@ -71,12 +71,12 @@ func Machine(t testing.TB, repo *db.Repo, userID string, labels map[string]strin
 }
 
 // Exec runs one statement against the test's database.
-func Exec(t testing.TB, repo *db.Repo, query string, args ...any) {
+func Exec(t testing.TB, repo *db.TestDB, query string, args ...any) {
 	t.Helper()
 	exec(t, repo, query, args...)
 }
 
-func exec(t testing.TB, repo *db.Repo, query string, args ...any) {
+func exec(t testing.TB, repo *db.TestDB, query string, args ...any) {
 	t.Helper()
 	if _, err := repo.ORM().Bun().NewRaw(query, args...).Exec(context.Background()); err != nil {
 		t.Fatalf("grantstest: %s: %v", query, err)

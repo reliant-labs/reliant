@@ -29,7 +29,7 @@ import (
 
 // seedChatRun creates a chat of userID whose root run has status, and returns
 // the chat's (and root workflow's) id.
-func seedChatRun(t *testing.T, repo *db.Repo, ctx context.Context, userID string, status db.WorkflowStatus) string {
+func seedChatRun(t *testing.T, repo *db.TestDB, ctx context.Context, userID string, status db.WorkflowStatus) string {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	projectID := "test-project-wake-" + uuid.NewString()

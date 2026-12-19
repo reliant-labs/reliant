@@ -22,7 +22,7 @@ import (
 const reusedToolCallID = "call_0"
 
 // childThread creates a spawn's child thread: mailbox rows reference threads.
-func childThread(t *testing.T, repo *Repo, id, chatID string) {
+func childThread(t *testing.T, repo *TestDB, id, chatID string) {
 	t.Helper()
 	_, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{ID: id, ChatID: chatID, ParentThreadID: &chatID, CreatedAt: time.Now()})
 	require.NoError(t, err)

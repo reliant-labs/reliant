@@ -26,8 +26,8 @@ type Statuses struct {
 }
 
 // StatusesOf is the status writes over repo, publishing through the
-// repository's update publisher: the tests' form (production: Publishing).
-func StatusesOf(repo *db.Repo) Statuses {
+// test database's publisher (db.TestDB.Pub): the tests' form (production: Publishing).
+func StatusesOf(repo *db.TestDB) Statuses {
 	if repo == nil {
 		return Statuses{}
 	}

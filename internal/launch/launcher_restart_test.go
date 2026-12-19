@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func threadTexts(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
+func threadTexts(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) []string {
 	t.Helper()
 	rootThread := chatID
 	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
@@ -171,7 +171,7 @@ func TestLaunchPendingConcurrentStartsDoNotLoseMessages(t *testing.T) {
 }
 
 // failingLookups makes the named reads fail the way a database outage does,
-// over a real *db.Repo.
+// over a real *db.TestDB.
 type failingLookups struct {
 	catalogpin.Repo
 	failProject  bool

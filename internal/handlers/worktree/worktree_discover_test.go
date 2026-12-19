@@ -64,7 +64,7 @@ func (r *discoverRouter) SendDaemonCommandToDaemon(_ context.Context, _, daemonI
 }
 
 type discoverFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	router    *discoverRouter
 	svc       *Service
 	ctx       context.Context

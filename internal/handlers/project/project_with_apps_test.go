@@ -59,7 +59,7 @@ type withAppsFixture struct {
 	Apps []controlplane.HostedApp
 }
 
-func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.Repo) {
+func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.TestDB) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)

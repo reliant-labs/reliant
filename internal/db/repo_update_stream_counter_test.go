@@ -178,7 +178,7 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 	defer cleanup()
 
 	var userNotifications, chatNotifications int
-	repo.SetUpdatePublisher(testPublisher{
+	repo.Pub = testPublisher{
 		user: func(update *UserUpdate) {
 			userNotifications++
 			if update.SequenceNumber != 1 {
@@ -191,7 +191,7 @@ func TestUpdateNotificationsRunOnlyAfterOutermostCommit(t *testing.T) {
 				t.Errorf("notified chat sequence=%d, want 1", sequenceNumber)
 			}
 		},
-	})
+	}
 	updates := chatupdates.Over(repo)
 
 	ctx := context.Background()

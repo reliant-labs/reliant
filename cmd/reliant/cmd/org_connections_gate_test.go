@@ -39,7 +39,7 @@ func (orgAdmins) RoleFresh(_ context.Context, userID, orgID string) (string, boo
 // app.APIOrgConnections) and has an org admin, signed in as a person, create
 // an org-owned connection with it, over repo (one database per test: a
 // refused create writes nothing, and each test creates the connection once).
-func createOrgConnectionThrough(t *testing.T, repo *db.Repo, api interface{ GetCorsAllowedOrigins() []string }, enabled bool) error {
+func createOrgConnectionThrough(t *testing.T, repo *db.TestDB, api interface{ GetCorsAllowedOrigins() []string }, enabled bool) error {
 	t.Helper()
 	k := make([]byte, 32)
 	_, err := rand.Read(k)

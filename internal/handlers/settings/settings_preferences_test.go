@@ -39,7 +39,7 @@ func (r *countingSettingsRepo) ListSettings(ctx context.Context, userID string, 
 
 var _ Repository = (*countingSettingsRepo)(nil)
 
-func writeSetting(t *testing.T, ctx context.Context, repo *db.Repo, projectID *string, key, value string) {
+func writeSetting(t *testing.T, ctx context.Context, repo *db.TestDB, projectID *string, key, value string) {
 	t.Helper()
 	require.NoError(t, rowreads.Of(repo).CreateSetting(ctx, &db.Setting{
 		ID:        uuid.New().String(),
@@ -53,7 +53,7 @@ func writeSetting(t *testing.T, ctx context.Context, repo *db.Repo, projectID *s
 	}))
 }
 
-func writeUserSetting(t *testing.T, ctx context.Context, repo *db.Repo, key, value string) {
+func writeUserSetting(t *testing.T, ctx context.Context, repo *db.TestDB, key, value string) {
 	t.Helper()
 	writeSetting(t, ctx, repo, nil, key, value)
 }

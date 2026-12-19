@@ -443,7 +443,7 @@ func heldConn(svc *Service, daemonID string) *daemonConnection {
 	return svc.connections[daemonID]
 }
 
-func leaseFixture(t *testing.T) (repo *db.Repo, rawDB *sql.DB, registry *daemon_registry.Service, userID, daemonID string) {
+func leaseFixture(t *testing.T) (repo *db.TestDB, rawDB *sql.DB, registry *daemon_registry.Service, userID, daemonID string) {
 	t.Helper()
 	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)

@@ -48,7 +48,7 @@ import (
 // drainThreadMailbox runs the drain call_llm runs immediately before it reads
 // history (DrainAgentMessagesActivity), in a Temporal test activity
 // environment because Execute reads activity.GetLogger.
-func drainThreadMailbox(t *testing.T, repo *db.Repo, chatID, threadID string) {
+func drainThreadMailbox(t *testing.T, repo *db.TestDB, chatID, threadID string) {
 	t.Helper()
 	drain := handlers.NewDrainAgentMessagesActivity(handlers.DrainAgentMessagesDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})})
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
@@ -70,7 +70,7 @@ func only(bodies []string, want ...string) []string {
 	return out
 }
 
-func newPausedSendService(repo *db.Repo, pause runs.PauseController) (*Service, *wakeTestTemporalClient) {
+func newPausedSendService(repo *db.TestDB, pause runs.PauseController) (*Service, *wakeTestTemporalClient) {
 	temporal := &wakeTestTemporalClient{absorbTestTemporalClient: absorbTestTemporalClient{
 		exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_RUNNING,
 	}}

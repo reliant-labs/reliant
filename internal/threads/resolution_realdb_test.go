@@ -22,7 +22,7 @@ import (
 type testContext struct {
 	t       *testing.T
 	ctx     context.Context
-	repo    *db.Repo
+	repo    *db.TestDB
 	svc     *Service
 	cleanup func()
 }

@@ -22,7 +22,7 @@ var prodLaunch = core.ChangeApprovalCard{ChangeID: "chg-1", Action: "launch", Ex
 
 // createToolApproval records a pending tool-call card, as the ApprovalCreate
 // activity does; card is its Forge Change approval, or nil for another tool's.
-func createToolApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, card *core.ChangeApprovalCard) string {
+func createToolApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string, card *core.ChangeApprovalCard) string {
 	t.Helper()
 	meta := map[string]any{"workflow_id": workflowID, "tool_call_id": "call-" + uuid.NewString()}
 	if card != nil {

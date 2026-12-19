@@ -12,7 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// DB is what the service needs of a test database: *db.Repo is one.
+// DB is what the service needs of a test database: *db.TestDB is one.
 type DB interface {
 	providerbackoff.TxRunner
 	ORM() *orm.Client

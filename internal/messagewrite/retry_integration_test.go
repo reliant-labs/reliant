@@ -98,7 +98,7 @@ func TestRetryDiscardsFailedAttemptNotification(t *testing.T) {
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	var notifications, attempts int
-	repo.SetUpdatePublisher(dbtest.Publisher{Chat: func(string, int64, db.ChatUpdate) { notifications++ }})
+	repo.Pub = dbtest.Publisher{Chat: func(string, int64, db.ChatUpdate) { notifications++ }}
 	updates := &messagewrite.MockUpdates{CreateChatUpdateFunc: func(ctx context.Context, chatID string, typ pb.ChatUpdateType, id, data string) error {
 		attempts++
 		if err := chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, typ, id, data); err != nil {

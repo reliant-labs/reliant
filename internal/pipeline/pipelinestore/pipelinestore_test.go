@@ -30,7 +30,7 @@ var pipelineQueries = []string{
 func TestRepoKeepsTheFacadeAndAddsThePipelineQueries(t *testing.T) {
 	wrapped := reflect.TypeOf(Repo{})
 	rows := reflect.TypeOf(rowreads.Repo{})
-	for _, from := range []reflect.Type{reflect.TypeOf(&db.Repo{}), rows} {
+	for _, from := range []reflect.Type{reflect.TypeOf(&db.TestDB{}), rows} {
 		for i := 0; i < from.NumMethod(); i++ {
 			m := from.Method(i)
 			if _, onRows := rows.MethodByName(m.Name); !onRows {
@@ -48,7 +48,7 @@ func TestRepoKeepsTheFacadeAndAddsThePipelineQueries(t *testing.T) {
 			}
 		}
 	}
-	facade := reflect.TypeOf(&db.Repo{})
+	facade := reflect.TypeOf(&db.TestDB{})
 	for _, name := range pipelineQueries {
 		_, ok := wrapped.MethodByName(name)
 		require.True(t, ok, "pipelinestore.Repo has no %s", name)

@@ -9,13 +9,11 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
-	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/vault"
 )
 
 // Repo is the Repository: the forge ORM client over the database pool, plus
-// the session pool, the update publisher and a test's credential vault.
+// the session pool.
 //
 // It embeds the client, so a Repo IS an orm.Context: RunTx, RunTxReadOnly,
 // RunTransaction and BeginDetached are forge's (pkg/orm), with forge's retry
@@ -30,20 +28,10 @@ type Repo struct {
 	DB     *WrappedDBTX
 	driver DatabaseDriver
 
-	// testVault is the throwaway credential vault a test Repo carries (EnableTestCredentialSealing),
-	// so the credential packages a test builds over it seal and open. Nil in production, where
-	// internal/app builds them over the booted vault.
-	testVault vault.Service
-
 	// session is the DatabaseConfig.DirectURL pool, for work that needs a
 	// Postgres session to itself. Nil means DB already has session
 	// semantics; see sessionPool.
 	session *sql.DB
-
-	// publisher is where the update streams the tests' constructors build
-	// over this repository publish (SetUpdatePublisher). Production never
-	// sets it: it hands the services the hubs itself. Nil publishes nothing.
-	publisher core.UpdatePublisher
 }
 
 // NewRepo creates a new Repo with the given database

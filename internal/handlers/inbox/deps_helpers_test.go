@@ -21,7 +21,7 @@ func noRecoveries() Recoveries {
 }
 
 // realDeps is Deps over a real database: its stores are the generated ones.
-func realDeps(repo *db.Repo) Deps {
+func realDeps(repo *db.TestDB) Deps {
 	pins, err := catalogpin.New(catalogpin.Deps{DB: repo.ORM()})
 	if err != nil {
 		panic(err)
@@ -66,7 +66,7 @@ func realStorage(repo Repository) worktreesweep.Stores {
 	// The lease and disk-state reads are rowreads', as the composition root
 	// wires them.
 	var r sweepFacade
-	if facade, ok := any(repo).(*db.Repo); ok {
+	if facade, ok := any(repo).(*db.TestDB); ok {
 		r = rowreads.WithRepo(facade)
 	} else {
 		r = repo.(sweepFacade)

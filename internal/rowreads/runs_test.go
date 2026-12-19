@@ -14,7 +14,7 @@ import (
 )
 
 // A chat whose root workflow shares its id, as every run is.
-func seedRun(t *testing.T, repo *db.Repo, id, user string) {
+func seedRun(t *testing.T, repo *db.TestDB, id, user string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)

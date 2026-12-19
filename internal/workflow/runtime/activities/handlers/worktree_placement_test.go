@@ -87,7 +87,7 @@ func (r *placementRecordingRouter) daemonsFor(commandType string) []string {
 }
 
 type activityPlacementFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	router    *placementRecordingRouter
 	projectID string
 	userID    string

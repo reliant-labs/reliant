@@ -94,7 +94,7 @@ func (d redirectDoer) Do(req *http.Request) (*http.Response, error) {
 
 type googleE2E struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	google   *fakeGoogle
 	svc      *connections.Service
 	tokens   *connections.TokenSource

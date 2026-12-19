@@ -26,7 +26,7 @@ import (
 // that's how they already track message identity; this mirrors the
 // resolution 20260803010000_fork_points_reference_messages.sql's backfill
 // does against real data.
-func messageIDAtOrdinal(t *testing.T, ctx context.Context, repo *db.Repo, cwID string, ordinal int64) *string {
+func messageIDAtOrdinal(t *testing.T, ctx context.Context, repo *db.TestDB, cwID string, ordinal int64) *string {
 	t.Helper()
 	msgs, err := Of(repo).GetMessagesByContextWindow(ctx, cwID, nil)
 	require.NoError(t, err)

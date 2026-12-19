@@ -98,7 +98,7 @@ type absorbFixture struct {
 	rootThreadID string
 }
 
-func setupAbsorbFixture(t *testing.T, repo *db.Repo, userID string, status db.WorkflowStatus) (context.Context, absorbFixture) {
+func setupAbsorbFixture(t *testing.T, repo *db.TestDB, userID string, status db.WorkflowStatus) (context.Context, absorbFixture) {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()
@@ -152,7 +152,7 @@ func sendMessageRequest(t *testing.T, chatID, content string) *connect.Request[r
 
 // transcriptBodies returns every message body in the chat, in the seq order the
 // transcript renders (queries in messages.sql all ORDER BY seq).
-func transcriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
+func transcriptBodies(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) []string {
 	t.Helper()
 	msgs, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)

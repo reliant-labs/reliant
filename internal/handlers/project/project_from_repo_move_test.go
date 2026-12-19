@@ -31,7 +31,7 @@ func fromRepoCtx() (context.Context, string) {
 
 // seedMultiRepoProject is a project with a root repository and two nested
 // ones, one of which has no remote.
-func seedMultiRepoProject(t *testing.T, ctx context.Context, repo *db.Repo, userID, rootRemote string) *db.Project {
+func seedMultiRepoProject(t *testing.T, ctx context.Context, repo *db.TestDB, userID, rootRemote string) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	p := &db.Project{
@@ -157,7 +157,7 @@ func TestMachineProjectsDir_ADaemonStartedInsideACheckoutUsesItsParent(t *testin
 
 // seedCheckout records a project checked out at path on machine; a deleted
 // project is scheduled for deletion, as DeleteProject leaves it.
-func seedCheckout(t *testing.T, ctx context.Context, repo *db.Repo, userID, machine, path string, deleted bool) *db.Project {
+func seedCheckout(t *testing.T, ctx context.Context, repo *db.TestDB, userID, machine, path string, deleted bool) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	p := &db.Project{

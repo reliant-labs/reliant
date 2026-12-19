@@ -231,9 +231,9 @@ func rttProxy(tb testing.TB, target string, oneWay time.Duration) string {
 	return ln.Addr().String()
 }
 
-// perfRepo opens a Repo on dsn through an rttProxy, with production's pool
+// perfRepo opens a TestDB on dsn through an rttProxy, with production's pool
 // settings (internal/db/connect.go: 25 open, 20 idle).
-func perfRepo(tb testing.TB, dsn string, oneWay time.Duration) *db.Repo {
+func perfRepo(tb testing.TB, dsn string, oneWay time.Duration) *db.TestDB {
 	tb.Helper()
 	u, err := url.Parse(dsn)
 	require.NoError(tb, err)
@@ -243,9 +243,7 @@ func perfRepo(tb testing.TB, dsn string, oneWay time.Duration) *db.Repo {
 	pool.SetMaxOpenConns(25)
 	pool.SetMaxIdleConns(10)
 	tb.Cleanup(func() { _ = pool.Close() })
-	repo, err := db.NewRepo(pool)
-	require.NoError(tb, err)
-	return repo
+	return db.TestDBOver(tb, pool)
 }
 
 // timeToCaughtUp opens a chat stream at sinceSeq and returns how long the

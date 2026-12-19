@@ -87,7 +87,7 @@ func (noopRunRecorder) RecordRun(context.Context, string, string, string) {}
 
 type fixture struct {
 	t          *testing.T
-	repo       *db.Repo
+	repo       *db.TestDB
 	starter    *countingStarter
 	dispatcher *Dispatcher
 	userID     string

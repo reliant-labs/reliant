@@ -17,7 +17,7 @@ import (
 )
 
 // unreadUpdates returns the reasons of userID's unread announcements for chatID.
-func unreadUpdates(t *testing.T, repo *Repo, userID, chatID string) []string {
+func unreadUpdates(t *testing.T, repo *TestDB, userID, chatID string) []string {
 	t.Helper()
 	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)

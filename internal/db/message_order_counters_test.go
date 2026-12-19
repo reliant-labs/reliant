@@ -33,7 +33,7 @@ const (
 // counterPerWrite numbers in turn, every allocation in a SERIALIZABLE
 // transaction of its own (as a launch or a send runs), and returns each
 // writer's numbers in the order it got them.
-func allocateConcurrently(t *testing.T, repo *Repo, allocate func(ctx context.Context) (int64, error)) [][]int64 {
+func allocateConcurrently(t *testing.T, repo *TestDB, allocate func(ctx context.Context) (int64, error)) [][]int64 {
 	t.Helper()
 	got := make([][]int64, counterWriters)
 	errs := make([]error, counterWriters)
@@ -90,7 +90,7 @@ func assertUniqueAndMonotonic(t *testing.T, got [][]int64, floor int64) {
 
 // createCounterTestWindow opens the chat's root thread's first context window
 // at windowSequence (createActivityTestChat created the thread).
-func createCounterTestWindow(t *testing.T, repo *Repo, chatID string, windowSequence int) string {
+func createCounterTestWindow(t *testing.T, repo *TestDB, chatID string, windowSequence int) string {
 	t.Helper()
 	cwID := fmt.Sprintf("%s:%s:%d", chatID, chatID, windowSequence)
 	_, err := store.InsertContextWindow(context.Background(), repo.ORM(), &ContextWindow{ID: cwID, ThreadID: chatID, Sequence: windowSequence, CreatedAt: time.Now().UTC()})

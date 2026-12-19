@@ -35,7 +35,7 @@ import (
 // createTestTriggerProject inserts a project owned by userID, for the
 // project-scoped filtering and CASCADE tests. The seeded "test-project"
 // belongs to "test-user" and must not be deleted, since the template is shared.
-func createTestTriggerProject(t *testing.T, repo *Repo, projectID, userID string) {
+func createTestTriggerProject(t *testing.T, repo *TestDB, projectID, userID string) {
 	t.Helper()
 	now := time.Now().UTC()
 	if err := store.InsertProject(context.Background(), repo.ORM(), &Project{
@@ -728,7 +728,7 @@ func TestCreateTriggerEventRollsBackWithTransaction(t *testing.T) {
 // assert on what is PHYSICALLY in the table — a duplicate insert writing no
 // second row, and the ON DELETE behaviors. Those are claims about the
 // database, and asking the repo would only re-ask the code under test.
-func setupTriggerTestDB(t *testing.T) (*Repo, func(), *sql.DB) {
+func setupTriggerTestDB(t *testing.T) (*TestDB, func(), *sql.DB) {
 	t.Helper()
 	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	return repo, cleanup, rawDB

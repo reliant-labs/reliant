@@ -56,7 +56,7 @@ var orgs = members{
 }
 
 type engineFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *Service
 	temporal  *mockTemporalSignalClient
 	authority *tokenauthority.Memory

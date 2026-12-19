@@ -34,7 +34,7 @@ var errTemporalUnavailable = errors.New("test: temporal is unavailable")
 // (numbered from 1) fail before reaching it; hold, when set, runs between
 // the read and the write.
 type temporalSchedules struct {
-	repo *db.Repo
+	repo *db.TestDB
 
 	mu     sync.Mutex
 	calls  int

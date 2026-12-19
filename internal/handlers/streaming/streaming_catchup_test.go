@@ -225,7 +225,7 @@ const (
 
 // setupCatchupDB returns a fresh test database holding both projects the
 // user-update tests filter between.
-func setupCatchupDB(t *testing.T) *db.Repo {
+func setupCatchupDB(t *testing.T) *db.TestDB {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -237,7 +237,7 @@ func setupCatchupDB(t *testing.T) *db.Repo {
 
 // seedUserUpdates writes user updates for raceTestUserID, in order, and
 // returns them with their allocated sequence numbers.
-func seedUserUpdates(t *testing.T, repo *db.Repo, specs ...userUpdateSpec) []db.UserUpdate {
+func seedUserUpdates(t *testing.T, repo *db.TestDB, specs ...userUpdateSpec) []db.UserUpdate {
 	t.Helper()
 	out := make([]db.UserUpdate, 0, len(specs))
 	for i, spec := range specs {

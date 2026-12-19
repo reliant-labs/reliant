@@ -60,7 +60,7 @@ func (m deleteMembers) ResolveOrgMembership(_ context.Context, userID, orgID str
 
 type deleteAuthFixture struct {
 	t                              *testing.T
-	repo                           *db.Repo
+	repo                           *db.TestDB
 	purges                         projectpurge.Service
 	owner, admin, member, outsider string
 	project, trigger               string
@@ -380,7 +380,7 @@ func TestPurgeProjectNowAnswersBeforeItsBatchesRun(t *testing.T) {
 // commits the project's restamp to another org, as MoveProjectOrg would.
 type movesBeforeWrite struct {
 	projectpurge.Service
-	repo *db.Repo
+	repo *db.TestDB
 	to   string
 }
 

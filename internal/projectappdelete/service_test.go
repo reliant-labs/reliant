@@ -114,7 +114,7 @@ func (f *fakeCP) callsSince(n int) []string {
 }
 
 type fixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	ctx     context.Context
 	org     string
 	project string

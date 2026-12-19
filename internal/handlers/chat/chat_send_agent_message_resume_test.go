@@ -40,7 +40,7 @@ import (
 
 // stopSubAgent puts the fixture's child in the state a spawn ends in: its
 // thread and its own workflow row both terminal with the given outcome.
-func stopSubAgent(t *testing.T, repo *db.Repo, ctx context.Context, fx sendAgentMessageFixture, threadStatus db.ThreadStatus, workflowStatus core.WorkflowStatus) {
+func stopSubAgent(t *testing.T, repo *db.TestDB, ctx context.Context, fx sendAgentMessageFixture, threadStatus db.ThreadStatus, workflowStatus core.WorkflowStatus) {
 	t.Helper()
 	stoppedAt := time.Now().UTC()
 	_, err := rowreads.StatusesOf(repo).UpdateThreadStatus(ctx, fx.childThreadID, threadStatus, &stoppedAt)
@@ -107,7 +107,7 @@ func TestSendAgentMessage_SubAgentStoppedByTheUserStaysFinished(t *testing.T) {
 
 // stoppedSpawnRun records the spawn call that started the fixture's child, the
 // durable half of "this agent stopped on a failure" a run resumes it from.
-func stoppedSpawnRun(t *testing.T, repo *db.Repo, ctx context.Context, fx sendAgentMessageFixture, toolCallID string) {
+func stoppedSpawnRun(t *testing.T, repo *db.TestDB, ctx context.Context, fx sendAgentMessageFixture, toolCallID string) {
 	t.Helper()
 	now := time.Now().UTC()
 	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{

@@ -76,7 +76,7 @@ func New(s Store, chats Chats, activity ChatActivity, updates Updates) *Service 
 }
 
 // NewFromRepo returns a Service over the repository's own questions, whose
-// updates publish through the repository's update publisher: the tests' form.
+// updates publish through the test database's publisher (db.TestDB.Pub): the tests' form.
 // Production passes the app's publisher (Publishing).
 func NewFromRepo(r chatupdates.Repository) *Service {
 	return Publishing(r, r.UpdatePublisher())

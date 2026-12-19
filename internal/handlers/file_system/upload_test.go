@@ -98,7 +98,7 @@ func mustJSON(t *testing.T, v any) []byte {
 
 // uploadEnv is one project whose workspace is base, served by svc over router.
 type uploadEnv struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	projectID string
 	base      string
 }

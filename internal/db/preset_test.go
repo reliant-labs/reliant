@@ -15,7 +15,7 @@ import (
 
 // setupPresetTestDB creates a database with migrations for preset testing.
 // Returns a Repo and a cleanup function.
-func setupPresetTestRepo(t *testing.T) (*Repo, func()) {
+func setupPresetTestRepo(t *testing.T) (*TestDB, func()) {
 	t.Helper()
 	return SetupTestDB(t)
 }

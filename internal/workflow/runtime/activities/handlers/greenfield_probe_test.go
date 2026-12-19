@@ -79,7 +79,7 @@ func (d *codePresenceDaemon) probeCount() int {
 // greenfieldRun is a chat on its first turn: the root thread holds the user's
 // first message and nothing else, exactly what the probe runs against.
 type greenfieldRun struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	writer messagewrite.Service
 	ctx    context.Context
 	input  GreenfieldProbeInput

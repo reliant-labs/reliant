@@ -186,7 +186,7 @@ func runNewPathUnderContention(t *testing.T, h *testHelper, writers, messagesPer
 // legacyMaxAllocation is the allocation production no longer has: one past
 // the highest ordinal of the thread and the highest seq of the chat, read
 // from messages. It lives on here only as this control's contention source.
-func legacyMaxAllocation(ctx context.Context, repo *db.Repo, threadID, chatID string) (ordinal, seq int64, err error) {
+func legacyMaxAllocation(ctx context.Context, repo *db.TestDB, threadID, chatID string) (ordinal, seq int64, err error) {
 	err = repo.ORM().QueryRow(ctx, `
 SELECT COALESCE((SELECT MAX(ordinal) FROM messages WHERE thread_id = $1), -1) + 1,
        COALESCE((SELECT MAX(seq) FROM messages WHERE chat_id = $2), -1) + 1`,

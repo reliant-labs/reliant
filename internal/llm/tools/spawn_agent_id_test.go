@@ -138,7 +138,7 @@ func TestSpawnStatus_Listing_RunningFirstDedupedAndFilterable(t *testing.T) {
 }
 
 // addSpawnChild seeds one more spawn child under an existing parent.
-func addSpawnChild(t *testing.T, repo *db.Repo, ctx context.Context, chatID, parentID string, status db.ThreadStatus, at time.Time) string {
+func addSpawnChild(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, parentID string, status db.ThreadStatus, at time.Time) string {
 	t.Helper()
 	childID := uuid.New().String()
 	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{

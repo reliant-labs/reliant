@@ -70,7 +70,7 @@ func sampleInventory() *reliantv1.LocalModelInventory {
 }
 
 // seedDaemon creates a daemon row, optionally attached (online).
-func seedDaemon(t *testing.T, repo *db.Repo, userID, daemonID string, online bool) {
+func seedDaemon(t *testing.T, repo *db.TestDB, userID, daemonID string, online bool) {
 	t.Helper()
 	ctx := context.Background()
 	host := "laptop"

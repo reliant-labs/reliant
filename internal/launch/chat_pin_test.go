@@ -26,7 +26,7 @@ import (
 // stubPinner stands in for daemonplacement.Pinner: it targets one machine and
 // writes through the repo, like the real one.
 type stubPinner struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	target string
 	pinned []string
 }

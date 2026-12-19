@@ -25,7 +25,7 @@ import (
 
 // seedLaunchUser gives userID a project with its main worktree in repo, the
 // minimum a launch needs (launchFixture, for a user of the caller's choosing).
-func seedLaunchUser(t *testing.T, repo *db.Repo, userID string) string {
+func seedLaunchUser(t *testing.T, repo *db.TestDB, userID string) string {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -55,7 +55,7 @@ func launchFor(ctx context.Context, launcher *Launcher, params map[string]*struc
 }
 
 // activityEvents is chatID's chat_activity_changed events in userID's ledger.
-func activityEvents(t *testing.T, repo *db.Repo, userID, chatID string) []db.UserUpdate {
+func activityEvents(t *testing.T, repo *db.TestDB, userID, chatID string) []db.UserUpdate {
 	t.Helper()
 	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), userID, 0, 1000)
 	require.NoError(t, err)

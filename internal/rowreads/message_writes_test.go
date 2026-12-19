@@ -38,7 +38,7 @@ func TestMessageWrites(t *testing.T) {
 	require.NoError(t, err)
 
 	var announced []int64
-	repo.SetUpdatePublisher(dbtest.Publisher{Chat: func(_ string, seq int64, _ db.ChatUpdate) { announced = append(announced, seq) }})
+	repo.Pub = dbtest.Publisher{Chat: func(_ string, seq int64, _ db.ChatUpdate) { announced = append(announced, seq) }}
 
 	save := func(ctx context.Context) (*db.AtomicMessageResult, error) {
 		id := uuid.NewString()

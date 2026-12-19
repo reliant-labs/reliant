@@ -23,7 +23,7 @@ import (
 // Test helpers for the activity integration tests
 // ---------------------------------------------------------------------------
 
-func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
+func createActivityTestChat(t *testing.T, repo *TestDB, chatID string) {
 	t.Helper()
 	ctx := context.Background()
 	chat := &Chat{
@@ -47,7 +47,7 @@ func createActivityTestChat(t *testing.T, repo *Repo, chatID string) {
 
 // createTestRootThread creates the root thread row for a chat, matching the
 // production invariant that a chat's root thread id equals the chat id.
-func createTestRootThread(t *testing.T, repo *Repo, chatID string) {
+func createTestRootThread(t *testing.T, repo *TestDB, chatID string) {
 	t.Helper()
 	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{
 		ID:        chatID,
@@ -58,7 +58,7 @@ func createTestRootThread(t *testing.T, repo *Repo, chatID string) {
 	}
 }
 
-func insertTestWorkflow(t *testing.T, repo *Repo, id, chatID, workflowName string, status WorkflowStatus) {
+func insertTestWorkflow(t *testing.T, repo *TestDB, id, chatID, workflowName string, status WorkflowStatus) {
 	t.Helper()
 	ctx := context.Background()
 	wf := &Workflow{
@@ -74,7 +74,7 @@ func insertTestWorkflow(t *testing.T, repo *Repo, id, chatID, workflowName strin
 	}
 }
 
-func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int32) {
+func insertTestApproval(t *testing.T, repo *TestDB, id, chatID string, status int32) {
 	t.Helper()
 	ctx := context.Background()
 	approval := &Approval{
@@ -93,7 +93,7 @@ func insertTestApproval(t *testing.T, repo *Repo, id, chatID string, status int3
 
 // activityUpdatesForChat filters user_updates to only chat_activity_changed
 // events for the given chat.
-func activityUpdatesForChat(t *testing.T, repo *Repo, chatID string) []UserUpdate {
+func activityUpdatesForChat(t *testing.T, repo *TestDB, chatID string) []UserUpdate {
 	t.Helper()
 	updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 1000)
 	if err != nil {
@@ -367,7 +367,7 @@ func TestEmitChatActivityIfChanged_TransitionRunningToIdle(t *testing.T) {
 // production path, which is what stamps completed_at (see setWorkflowStatus
 // in internal/store/workflow_repo_ext.go). The ERROR branch compares those timestamps, so a
 // fixture that only INSERTed rows would not exercise it.
-func completeWorkflowNow(t *testing.T, repo *Repo, id string, status WorkflowStatus) {
+func completeWorkflowNow(t *testing.T, repo *TestDB, id string, status WorkflowStatus) {
 	t.Helper()
 	if err := statusWrites(repo).UpdateWorkflowStatus(context.Background(), id, status); err != nil {
 		t.Fatalf("completeWorkflowNow(%s, %d): %v", id, status, err)

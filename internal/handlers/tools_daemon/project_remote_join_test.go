@@ -21,7 +21,7 @@ import (
 // same repository checked out at its own path, and the remote forms each
 // reports of it.
 type remoteJoinFixture struct {
-	repo          *db.Repo
+	repo          *db.TestDB
 	svc           *Service
 	ctx           context.Context
 	userID        string

@@ -16,7 +16,7 @@ import (
 
 // recordRunSource and readRunSource record and read a run's workflow source
 // as its callers do: the store's workflows queries over the source's codec.
-func recordRunSource(ctx context.Context, repo *Repo, id string, src RunWorkflowSource) (bool, error) {
+func recordRunSource(ctx context.Context, repo *TestDB, id string, src RunWorkflowSource) (bool, error) {
 	encoded, err := src.Encode()
 	if err != nil {
 		return false, err
@@ -24,7 +24,7 @@ func recordRunSource(ctx context.Context, repo *Repo, id string, src RunWorkflow
 	return store.RecordWorkflowSource(ctx, repo.ORM(), id, encoded)
 }
 
-func readRunSource(ctx context.Context, repo *Repo, id string) (*RunWorkflowSource, error) {
+func readRunSource(ctx context.Context, repo *TestDB, id string) (*RunWorkflowSource, error) {
 	raw, err := store.GetWorkflowSourceJSON(ctx, repo.ORM(), id)
 	if err != nil {
 		return nil, err

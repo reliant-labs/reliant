@@ -31,7 +31,7 @@ import (
 // through the RPC rather than the store, because the RPC is the thing that can
 // forget to set it.
 
-func newRunOwnerProject(t *testing.T, ctx context.Context, repo *db.Repo) string {
+func newRunOwnerProject(t *testing.T, ctx context.Context, repo *db.TestDB) string {
 	t.Helper()
 	now := time.Now().UTC()
 	projectID := "test-project-run-owner-" + uuid.NewString()
@@ -42,7 +42,7 @@ func newRunOwnerProject(t *testing.T, ctx context.Context, repo *db.Repo) string
 	return projectID
 }
 
-func requireRunOwner(t *testing.T, repo *db.Repo, runID, want string) {
+func requireRunOwner(t *testing.T, repo *db.TestDB, runID, want string) {
 	t.Helper()
 	run, err := store.LoadWorkflow(context.Background(), repo.ORM(), runID)
 	require.NoError(t, err)

@@ -34,7 +34,7 @@ const moveUser = "move-user"
 type moveFixture struct {
 	t       *testing.T
 	ctx     context.Context
-	repo    *db.Repo
+	repo    *db.TestDB
 	service *Service
 	now     time.Time
 }
@@ -227,9 +227,9 @@ func (w noteFailingWriter) SaveMessageToThreadOnce(ctx context.Context, chatID, 
 // would run its next turn on the old project's paths with no warning.
 func TestMoveChatToProject_NoteFailureLeavesTheChatWhereItWas(t *testing.T) {
 	t.Parallel()
-	for name, writer := range map[string]func(*db.Repo) MessageWriter{
-		"refused":           func(*db.Repo) MessageWriter { return noteFailingWriter{} },
-		"failed after save": func(repo *db.Repo) MessageWriter { return noteFailingWriter{saved: testMessageWriter(repo)} },
+	for name, writer := range map[string]func(*db.TestDB) MessageWriter{
+		"refused":           func(*db.TestDB) MessageWriter { return noteFailingWriter{} },
+		"failed after save": func(repo *db.TestDB) MessageWriter { return noteFailingWriter{saved: testMessageWriter(repo)} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

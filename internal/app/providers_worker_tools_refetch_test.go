@@ -48,7 +48,7 @@ func TestWorkerToolsFactoryAnnouncesPlanWritesThroughUpdates(t *testing.T) {
 	}
 
 	factory, err := NewWorkerToolsFactory(WorkerToolsFactoryDeps{
-		DB:            repo,
+		DB:            repo.ORM(),
 		Updates:       updates,
 		Triggers:      &WorkerTrigger{},
 		Credentials:   &WorkerIntegrationCredentials{},

@@ -12,7 +12,7 @@ import (
 
 // applyShareChange is how the sharing handler writes a visibility: the change
 // and its share event in one ReadCommitted transaction.
-func applyShareChange(ctx context.Context, repo *db.Repo, c core.ShareChange) (bool, error) {
+func applyShareChange(ctx context.Context, repo *db.TestDB, c core.ShareChange) (bool, error) {
 	var changed bool
 	err := repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var err error

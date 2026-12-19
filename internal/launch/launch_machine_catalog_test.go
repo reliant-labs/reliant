@@ -194,7 +194,7 @@ func TestResolveProviderPolicyKeepsTheRunsPolicyWhenAPresetIsGone(t *testing.T) 
 
 // fixedPinner places every unpinned chat on one machine.
 type fixedPinner struct {
-	repo *db.Repo
+	repo *db.TestDB
 	id   string
 }
 
