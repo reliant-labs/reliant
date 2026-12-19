@@ -6,88 +6,27 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
-	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/reliant-labs/forge/pkg/orm"
-	"github.com/reliant-labs/forge/pkg/retry"
-	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
-const (
-	// Retry configuration.
-	//
-	// maxRetries is the retry count orm.Serializable's attempt budget
-	// (orm.DefaultTxMaxAttempts == maxRetries+1, pinned by
-	// repo_runtx_retry_test.go) was sized from; RunTx spends that budget.
-	//
-	// maxRetries is sized for the contention the product actually generates,
-	// not for an idle database. Update sequences are allocated from ONE
-	// counter row per user (update_stream_counters), so every concurrent chat
-	// belonging to a user contends on that single row — and a user running
-	// many chats at once is the normal case, not the edge case.
-	//
-	// Measured on the dev Postgres, 5 writes per writer, all on one counter:
-	//
-	//	writers   failure rate at maxRetries=3
-	//	2         0%
-	//	4         0%
-	//	8         5%
-	//	16        8.8%
-	//
-	// A failed allocation surfaces to the user as a lost update event, so this
-	// was a real defect above ~8 concurrent chats and not merely a flaky test.
-	// The same measurement shows the work always completes with a little more
-	// headroom: at 32 writers every write succeeded within one additional
-	// outer attempt. 6 retries (7 attempts) covers 32-way contention with
-	// margin, and the ladder is capped by maxRetryDelay so the added budget
-	// costs nothing when there is no conflict — a transaction that does not
-	// conflict never sleeps at all.
-	//
-	// That budget was never enough on its own: under SERIALIZABLE every
-	// commit on the counter row aborts each writer waiting behind it, so the
-	// failure rate keeps climbing with fan-out whatever the budget is. User
-	// update allocation has since moved off the serializable path
-	// (CreateUserUpdate runs at READ COMMITTED), where a waiter takes the
-	// next number instead of aborting. The budget still covers every other
-	// SERIALIZABLE writer.
-	maxRetries     = 6
-	baseRetryDelay = 50 * time.Millisecond
-	maxRetryDelay  = 1 * time.Second
-
-	// Default timeout for database operations
-	defaultDBTimeout = 10 * time.Second
-)
-
-// ============================================================================
-// TRANSACTION HELPER TYPES
-// ============================================================================
-
-// txMetrics holds timing and retry data for transaction monitoring
-type txMetrics struct {
-	txStartTime  time.Time
-	totalRetries int
-}
-
-// txResult represents the outcome of a transaction attempt
-type txResult struct {
-	committed      bool
-	beginDuration  time.Duration
-	execDuration   time.Duration
-	commitDuration time.Duration
-	err            error
-}
-
+// Repo is the Repository: the forge ORM client over the database pool, plus
+// the session pool, the update publisher and a test's credential vault.
+//
+// It embeds the client, so a Repo IS an orm.Context: RunTx, RunTxReadOnly,
+// RunTransaction and BeginDetached are forge's (pkg/orm), with forge's retry
+// loop — 40001/40P01 plus whatever each call site's policy adds with
+// WithRetryOn (store.RetryTxAborted, store.RetryRacedInsert) — and forge's
+// error at exhaustion, svcerr.Aborted with the driver error as its cause. The
+// DB field shadows the client's DB(), and Close and Ping are the Repo's own
+// (they close the session pool too).
 type Repo struct {
+	*orm.Client
+
 	DB     *WrappedDBTX
 	driver DatabaseDriver
 
@@ -105,22 +44,6 @@ type Repo struct {
 	// over this repository publish (SetUpdatePublisher). Production never
 	// sets it: it hands the services the hubs itself. Nil publishes nothing.
 	publisher core.UpdatePublisher
-
-	// retrySleep waits out RunTx's backoff between attempts. Nil (always, in
-	// production) means time.Sleep. A test sets it to record the backoff
-	// ladder instead of sleeping through it: an exhausted retry budget is
-	// ~2.5s of sleep. Per Repo, so parallel tests cannot see each other's.
-	retrySleep func(time.Duration)
-}
-
-// backoffBeforeRetry sleeps calculateBackoff(attempt) before RunTx retries.
-func (r *Repo) backoffBeforeRetry(attempt int) {
-	delay := calculateBackoff(attempt)
-	if r.retrySleep != nil {
-		r.retrySleep(delay)
-		return
-	}
-	time.Sleep(delay)
 }
 
 // NewRepo creates a new Repo with the given database
@@ -137,21 +60,20 @@ func NewRepoWithDriver(db *sql.DB, driver DatabaseDriver) (*Repo, error) {
 		return nil, fmt.Errorf("orm client: %w", err)
 	}
 	return &Repo{
+		Client: client,
 		DB:     &WrappedDBTX{db: db, orm: client},
 		driver: driver,
 	}, nil
 }
 
 // ORM is the forge ORM client over the Repository's pool — the orm.Context
-// internal/store's generated delegates and _repo_ext.go queries take. It
-// shares the Repository's transaction in both directions (WrappedDBTX), so a
-// store call inside RunTx and a Repository call inside ORM().RunTx each join
-// the transaction the other opened.
+// internal/store's generated delegates and _repo_ext.go queries take, and the
+// one the Repo embeds: r.RunTx is r.ORM().RunTx.
 func (r *Repo) ORM() *orm.Client {
-	if r == nil || r.DB == nil {
+	if r == nil {
 		return nil
 	}
-	return r.DB.orm
+	return r.Client
 }
 
 func NewRepoFromConfig(cfg DatabaseConfig) (*Repo, error) {
@@ -210,89 +132,6 @@ func (r *Repo) Ping(ctx context.Context) error {
 	return r.DB.Ping(ctx)
 }
 
-// isRetryableError checks if an error is retryable (e.g., transaction conflicts)
-func isRetryableError(err error) bool {
-	if err == nil {
-		return false
-	}
-
-	// Prefer classifying by SQLSTATE code when the pgx error is still in the
-	// chain. This is robust against message-text variations (e.g. a 40001 can
-	// be "could not serialize access ..." or "canceling statement due to
-	// conflict with recovery" depending on where it was raised).
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch pgErr.Code {
-		case "40001", // serialization_failure
-			"40P01", // deadlock_detected
-			"40002", // transaction_integrity_constraint_violation
-			"25P02", // in_failed_sql_transaction (aborted tx; fresh BEGIN on retry)
-			"23505": // unique_violation (parallel writers; see comment below)
-			return true
-		}
-	}
-
-	errMsg := strings.ToLower(err.Error())
-
-	// Fallback for errors flattened to strings (e.g. re-wrapped with
-	// errors.New) where the pgconn error is no longer in the chain.
-	if strings.Contains(errMsg, "sqlstate 40001") ||
-		strings.Contains(errMsg, "sqlstate 40p01") {
-		return true
-	}
-
-	// Generic transaction/concurrency errors
-	if strings.Contains(errMsg, "concurrent update") ||
-		strings.Contains(errMsg, "could not serialize") ||
-		strings.Contains(errMsg, "deadlock") ||
-		strings.Contains(errMsg, "transaction conflict") {
-		return true
-	}
-
-	// COMMIT of a transaction a statement had already aborted. The body
-	// swallowed that statement's error — a best-effort read (render, health)
-	// that logs and carries on — so the cause never reached this loop, and
-	// under SERIALIZABLE it is almost always a 40001. Nothing was committed,
-	// so a fresh attempt is safe; a cause that repeats every attempt just
-	// exhausts the budget and fails as it would have.
-	if errors.Is(err, pgx.ErrTxCommitRollback) ||
-		strings.Contains(errMsg, "commit unexpectedly resulted in rollback") {
-		return true
-	}
-
-	// Postgres: transaction already aborted by a prior failed statement (SQLSTATE 25P02).
-	// Retrying the whole transaction from scratch will start a fresh BEGIN.
-	if strings.Contains(errMsg, "25p02") ||
-		strings.Contains(errMsg, "current transaction is aborted") {
-		return true
-	}
-
-	// UNIQUE constraint violations during parallel operations
-	// This handles the case where multiple parallel tool executions try to create
-	// the same tool result message simultaneously. The constraint violation means
-	// another transaction succeeded, so we should retry to find the created record.
-	if strings.Contains(errMsg, "unique constraint") ||
-		strings.Contains(errMsg, "constraint failed") {
-		return true
-	}
-
-	return false
-}
-
-// txRetryBackoff is RunTx's wait ladder: baseRetryDelay doubling per retry,
-// capped at maxRetryDelay, then ±25% jitter.
-var txRetryBackoff = retry.Backoff{
-	Initial: baseRetryDelay,
-	Max:     maxRetryDelay,
-	Jitter:  retry.ProportionalJitter(0.25),
-}
-
-// calculateBackoff returns the wait after the failed attempt (0-based):
-// baseRetryDelay<<attempt, capped at maxRetryDelay, ±25%.
-func calculateBackoff(attempt int) time.Duration {
-	return txRetryBackoff.Delay(attempt + 1)
-}
-
 // GetPendingWrites returns 0 — write serialization has been removed (Postgres only).
 func GetPendingWrites() int64 { return 0 }
 
@@ -302,299 +141,15 @@ func GetPeakPendingWrites() int64 { return 0 }
 // ResetPeakPendingWrites is a no-op — write serialization has been removed (Postgres only).
 func ResetPeakPendingWrites() {}
 
-// ============================================================================
-// TRANSACTION EXECUTION HELPERS
-// ============================================================================
-
-// executeTransaction executes a function within a transaction and handles commit/rollback.
-// The returned txResult always has execDuration and commitDuration set; beginDuration
-// should be set by the caller (attemptTransaction) since it tracks the BeginImmediate call.
-func (r *Repo) executeTransaction(ctx context.Context, tx *orm.Tx, f func(ctx context.Context) error) txResult {
-	var result txResult
-
-	// Setup deferred rollback for panics and errors
-	defer func() {
-		if !result.committed {
-			_ = tx.Rollback()
-		}
-	}()
-
-	// Execute the transaction function under the ctx tx.RunTx hands it: a
-	// forge transaction context, which this package's queries (WrappedDBTX)
-	// and internal/store's both resolve to. After-commit callbacks
-	// (orm.AfterCommit) belong to this attempt, so a
-	// SERIALIZABLE retry cannot publish events created by the rolled-back
-	// attempt.
-	execTime := time.Now()
-	err := tx.Join(ctx, f)
-	result.execDuration = time.Since(execTime)
-
-	if err != nil {
-		result.err = err
-		return result
-	}
-
-	// Commit, which runs the attempt's after-commit callbacks once it has.
-	commitTime := time.Now()
-	err = tx.Commit()
-	result.commitDuration = time.Since(commitTime)
-
-	if err != nil {
-		observability.DBErrorsTotal.WithLabelValues("commit", string(r.driver)).Inc()
-		result.err = err
-		return result
-	}
-
-	result.committed = true
-	return result
-}
-
-// logTransactionTiming logs slow or notable transaction timing
-func logTransactionTiming(metrics *txMetrics, result *txResult) {
-	totalDuration := time.Since(metrics.txStartTime)
-
-	if totalDuration > 1*time.Second {
-		logging.Warn("Slow transaction detected",
-			"totalDuration", totalDuration,
-			"begin", result.beginDuration,
-			"exec", result.execDuration,
-			"commit", result.commitDuration,
-			"retries", metrics.totalRetries)
-	} else if totalDuration > 100*time.Millisecond {
-		logging.Debug("Transaction timing",
-			"totalDuration", totalDuration,
-			"begin", result.beginDuration,
-			"exec", result.execDuration,
-			"commit", result.commitDuration,
-			"retries", metrics.totalRetries)
-	}
-}
-
-// RunTx runs f in a transaction at policy — an orm level (orm.Serializable,
-// orm.ReadCommitted, orm.RepeatableRead) or an orm.TxOptions refined from one
-// (orm.ReadCommitted.WithMaxAttempts(n), orm.Serializable.WithReadOnly()).
-// There is no default: SERIALIZABLE and READ COMMITTED make opposite
-// correctness arguments (the database proves serializability, versus a lock
-// or a single statement does), so a level is the caller's decision, spelled
-// at the call site. A blank one is refused (orm.ErrInvalidTxOptions) naming
-// that site. internal/db/SCHEMA.md rule 7 says how to choose.
-//
-// The policy's attempt budget bounds how many times f runs; this
-// Repository's own ladder (isRetryableError: 40001 and 40P01 as pkg/orm
-// retries, plus 23505, 25P02 and 40002) decides which failures spend it, with
-// calculateBackoff between attempts. orm.Serializable carries 7 attempts and
-// orm.ReadCommitted 1, so a lock-based READ COMMITTED transaction is not
-// re-run unless its caller asks with WithMaxAttempts(n). A failure that is not
-// retryable, or the last attempt's, is returned verbatim; with one attempt
-// (WithMaxAttempts(1)) the raw conflict reaches the caller unabsorbed, which
-// is what a contention measurement wants.
-//
-// Inside a transaction ctx already carries, f joins it and the policy (still
-// validated) is ignored: the ambient transaction's mode cannot change
-// mid-flight. That is safe in the direction that matters — a read-only inner
-// call joining a read-write transaction just reads — and the reverse, a write
-// joining a read-only transaction, is rejected by Postgres at the write,
-// which is exactly where the mistake is.
-//
-//forge:tx-opener level-arg=1
-func (r *Repo) RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error {
-	opts, err := orm.ResolveTxPolicy("Repo.RunTx", policy)
-	if err != nil {
-		return err
-	}
-	if r.DB == nil {
-		observability.DBErrorsTotal.WithLabelValues("transaction", string(r.driver)).Inc()
-		return errors.New("database connection not initialized")
-	}
-
-	// Already inside a transaction: join it rather than opening a nested one.
-	if r.DB.inTx(ctx) {
-		return f(ctx)
-	}
-
-	metrics := &txMetrics{txStartTime: time.Now()}
-	err = r.runTxWithRetries(ctx, opts, f, metrics)
-	duration := time.Since(metrics.txStartTime).Seconds()
-	observability.DBQueryDuration.WithLabelValues("transaction", string(r.driver)).Observe(duration)
-	return err
-}
-
-// RunTxReadOnly runs f in a SERIALIZABLE READ ONLY DEFERRABLE transaction:
-// RunTx(ctx, orm.Serializable.WithReadOnly(), f), as orm.Client.RunTxReadOnly
-// is. It takes no level because a read-only transaction has one right answer:
-// Postgres rejects every write in it, so the lost update the level choice
-// guards against cannot happen.
-//
-// This is a scalability lever, not a safety annotation. A SERIALIZABLE read
-// takes PREDICATE LOCKS over whatever it touched — and a read that cannot use
-// an index takes one over the whole relation. Those locks are what make two
-// transactions on completely disjoint chats abort each other with SQLSTATE
-// 40001. A READ ONLY DEFERRABLE transaction takes NO predicate locks and can
-// never be aborted with a serialization failure: it waits at BEGIN until it
-// can obtain a snapshot guaranteed free of later conflicts, and from then on
-// runs without contributing to — or suffering from — the serialization graph.
-// With one user running a dozen agents against one chat, measured contention
-// was 81 serialization failures in ~50 minutes (12 of which exhausted the
-// retry budget and reached the user), so removing read paths from the graph
-// is the highest-leverage change available short of a schema redesign.
-//
-// The cost is the DEFERRABLE wait: on a busy database BEGIN can block
-// briefly. That is the right trade for a read (it delays one query) and the
-// wrong one for anything that writes — Postgres rejects writes in a read-only
-// transaction outright, so a mislabelled path fails loudly rather than
-// silently corrupting.
-func (r *Repo) RunTxReadOnly(ctx context.Context, f func(ctx context.Context) error) error {
-	return r.RunTx(ctx, orm.Serializable.WithReadOnly().WithRetryOn(store.RetryTxAborted), f)
-}
-
-// attemptFailure is the error one attemptTransaction ended with: BEGIN's, or
-// the transaction's own when it did not commit. nil when it committed.
-func attemptFailure(beginErr error, result *txResult) error {
-	if beginErr != nil {
-		return beginErr
-	}
-	if result.committed {
-		return nil
-	}
-	return result.err
-}
-
-// runTxWithRetries runs the transaction up to opts.MaxAttempts times, while
-// it fails with an error isRetryableError accepts. When the caller's context
-// has ended it stops at once and logs nothing above DEBUG: the failure is the
-// cancellation, and the caller reports it.
-func (r *Repo) runTxWithRetries(ctx context.Context, opts orm.TxOptions, f func(ctx context.Context) error, metrics *txMetrics) error {
-	// Each attempt is one forge transaction; this loop owns the retries.
-	attemptOpts := opts.WithMaxAttempts(1)
-	retries := opts.MaxAttempts - 1
-	var lastErr error
-
-	for attempt := 0; attempt <= retries; attempt++ {
-		result, err := r.attemptTransaction(ctx, attemptOpts, f, metrics)
-		if failure := attemptFailure(err, result); failure != nil && ctx.Err() != nil {
-			// The caller's context ended — an activity's start-to-close
-			// timeout, a request's deadline, a cancel — so BEGIN, or a
-			// statement inside, failed for that reason and not for anything
-			// the database did. Retrying is pointless and an ERROR here
-			// pins the failure on the DB: during the 2026-10-23 worker CPU
-			// stall every starved activity logged "Failed to begin
-			// transaction" while Postgres was idle. The caller reports it,
-			// once, with what it was doing (the activity wrapper: one WARN).
-			logging.DebugContext(ctx, "Transaction abandoned: the caller's context ended",
-				"error", failure,
-				"ctxErr", ctx.Err(),
-				"attempts", attempt+1,
-				"duration", time.Since(metrics.txStartTime))
-			return failure
-		}
-		if err != nil {
-			// Begin transaction failed
-			if isRetryableError(err) && attempt < retries {
-				metrics.totalRetries++
-				logging.DebugContext(ctx, "Transaction begin failed, retrying",
-					"attempt", attempt+1,
-					"maxRetries", retries,
-					"error", err)
-				r.backoffBeforeRetry(attempt)
-				continue
-			}
-			logging.ErrorContext(ctx, "Failed to begin transaction", "error", err, "attempts", attempt+1)
-			return err
-		}
-
-		if result.committed {
-			logTransactionTiming(metrics, result)
-			return nil
-		}
-
-		// Transaction failed - check if retryable
-		if isRetryableError(result.err) && attempt < retries {
-			metrics.totalRetries++
-			lastErr = result.err
-			logging.DebugContext(ctx, "Transaction failed, retrying",
-				"attempt", attempt+1,
-				"maxRetries", retries,
-				"error", result.err)
-			r.backoffBeforeRetry(attempt)
-			continue
-		}
-
-		// Non-retryable business errors (e.g. a not-found from a lookup
-		// inside the tx, or a TxOutcome such as a declined launch) are
-		// expected control flow for callers — log them quietly so genuine
-		// transaction failures stand out.
-		if isExpectedTxOutcome(result.err) {
-			logging.DebugContext(ctx, "Transaction returned business error (not retryable)",
-				"error", result.err,
-				"attempts", attempt+1,
-				"duration", time.Since(metrics.txStartTime))
-		} else {
-			logging.ErrorContext(ctx, "Transaction failed",
-				"error", result.err,
-				"attempts", attempt+1,
-				"duration", time.Since(metrics.txStartTime))
-		}
-		return result.err
-	}
-
-	// All retries exhausted
-	logging.ErrorContext(ctx, "Transaction failed after all retries",
-		"retries", metrics.totalRetries,
-		"lastError", lastErr,
-		"duration", time.Since(metrics.txStartTime))
-	observability.DBErrorsTotal.WithLabelValues("transaction", string(r.driver)).Inc()
-
-	if lastErr != nil {
-		return errors.New("transaction failed after retries: " + lastErr.Error())
-	}
-	return errors.New("transaction failed after retries")
-}
-
-// TxOutcome marks an error a RunTx body returns to roll its transaction back ON
-// PURPOSE: a decision the caller acts on, not a failure. launch.DeclinedError
-// is one — a trigger waiting for workflow capacity declines its launch every
-// poll until a slot frees. RunTx logs such an error at DEBUG instead of ERROR
-// (an ERROR here becomes an issue in the error tracker, and the caller, which
-// owns the decision, reports it however it should be reported).
-type TxOutcome interface {
-	error
-	TxOutcome()
-}
-
-// isExpectedTxOutcome reports whether a RunTx body's error is expected
-// control flow rather than a transaction failure.
-func isExpectedTxOutcome(err error) bool {
-	if svcerr.IsNotFound(err) || errors.Is(err, orm.ErrNoRows) {
-		return true
-	}
-	var outcome TxOutcome
-	return errors.As(err, &outcome)
-}
-
-// attemptTransaction tries to begin and execute a single transaction
-// Returns (result, nil) if transaction was started, (nil, err) if begin failed
-func (r *Repo) attemptTransaction(ctx context.Context, opts orm.TxOptions, f func(ctx context.Context) error, metrics *txMetrics) (*txResult, error) {
-	beginTime := time.Now()
-	tx, err := r.DB.beginSharedTx(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-
-	result := r.executeTransaction(ctx, tx, f)
-	result.beginDuration = time.Since(beginTime)
-	return &result, nil
-}
-
 // BeginTxWithOptions starts a DETACHED transaction on the pool, at policy:
 // one the caller holds and ends itself, never carried in a ctx, so nothing
-// else joins it (the provider-key lock). RunTx's transactions are
-// beginSharedTx's. The caller owns it, so policy must be one attempt
+// else joins it (the provider-key lock). The caller owns it, so policy must be one attempt
 // (orm.ReadCommitted, or orm.Serializable.WithMaxAttempts(1)); like RunTx it
 // has no default level.
 //
 // database/sql's ReadOnly maps to Postgres READ ONLY. Combined with
 // SERIALIZABLE it is also made DEFERRABLE: the transaction takes no predicate
-// locks and cannot fail with a serialization error (see Repo.RunTxReadOnly).
+// locks and cannot fail with a serialization error (see orm.Client.RunTxReadOnly).
 //
 //forge:tx-opener level-arg=1
 func (w *WrappedDBTX) BeginTxWithOptions(ctx context.Context, policy orm.TxPolicy) (*sql.Tx, error) {

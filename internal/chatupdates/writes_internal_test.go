@@ -36,10 +36,6 @@ func TestUserUpdateForADeletedChatIsRecognised(t *testing.T) {
 	if !chatDeletedUnder(err) {
 		t.Fatalf("chatDeletedUnder(%v) = false; want the chat_id foreign-key violation recognised", err)
 	}
-	var outcome db.TxOutcome
-	if !errors.As(err, &outcome) {
-		t.Errorf("the refusal is not a TxOutcome, so RunTx logs it as \"Transaction failed\": %v", err)
-	}
 
 	if chatDeletedUnder(errors.New("insert or update on table \"user_updates\" violates foreign key constraint")) {
 		t.Error("chatDeletedUnder matched an error with no constraint: it must read the driver's constraint name, not text")

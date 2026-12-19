@@ -24,9 +24,6 @@ func (s *service) CreateUserUpdate(ctx context.Context, update *core.UserUpdate)
 	callerChoseID := update.ID != ""
 	return s.tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if err := s.store.AppendUserUpdate(ctx, update, callerChoseID); err != nil {
-			if chatDeletedUnder(err) {
-				return chatGoneError{err}
-			}
 			return err
 		}
 		if s.publisher == nil {
@@ -98,12 +95,3 @@ func (s *service) EmitNodeExecutionEvent(ctx context.Context, eventType string, 
 func chatDeletedUnder(err error) bool {
 	return err != nil && orm.ConstraintName(err) == store.UserUpdateConstraintChatIDFkey
 }
-
-// chatGoneError carries a chatDeletedUnder failure out of a transaction as a
-// TxOutcome, so RunTx does not log it as "Transaction failed"; errors.As and
-// orm.ConstraintName still see the driver error.
-type chatGoneError struct{ err error }
-
-func (e chatGoneError) Error() string { return e.err.Error() }
-func (e chatGoneError) Unwrap() error { return e.err }
-func (chatGoneError) TxOutcome()      {}

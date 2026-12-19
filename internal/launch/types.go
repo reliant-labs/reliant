@@ -309,11 +309,6 @@ func (e *DeclinedError) Error() string { return "launch declined: " + e.Reason }
 // Is makes errors.Is(err, ErrDeclined) match.
 func (e *DeclinedError) Is(target error) bool { return target == ErrDeclined }
 
-// TxOutcome marks a decline as the launch transaction's intended rollback,
-// not a failure: the repo logs it quietly (a trigger waiting for workflow
-// capacity is declined on every poll, and each one was an ERROR and an issue).
-func (e *DeclinedError) TxOutcome() {}
-
 // chatCreatedError carries Spec.OnChatCreated's refusal out of the launch
 // transaction, so Launch returns it unchanged instead of as an InternalError.
 type chatCreatedError struct{ err error }
@@ -321,14 +316,9 @@ type chatCreatedError struct{ err error }
 func (e *chatCreatedError) Error() string { return e.err.Error() }
 func (e *chatCreatedError) Unwrap() error { return e.err }
 
-// TxOutcome: the refusal is the transaction's intended rollback.
-func (e *chatCreatedError) TxOutcome() {}
-
-var _ db.TxOutcome = (*DeclinedError)(nil)
-
 // ErrorClass implements svcerr.Classed: a guard declining a launch ("waiting
 // for workflow capacity") is the system working, never a fault, wherever the
-// error surfaces. TxOutcome only quiets the transaction ladder's own log.
+// error surfaces.
 func (e *DeclinedError) ErrorClass() svcerr.Class { return svcerr.ClassUser }
 
 // ErrNotPending reports that Spec.ChatID names a chat whose root run has

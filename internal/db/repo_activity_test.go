@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -813,7 +814,7 @@ func assertAllocationWaitsOutConcurrentCommits(t *testing.T, rawDB *sql.DB, kind
 	var writerErr error
 	var writerTxn waitingTxn
 	finished := false
-	for round := 0; round <= maxRetries+1 && !finished; round++ {
+	for round := 0; round <= orm.DefaultTxMaxAttempts && !finished; round++ {
 		var waiter waitingTxn
 		finished, waiter, writerErr = awaitWriter()
 		if finished {

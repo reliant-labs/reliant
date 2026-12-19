@@ -13,8 +13,8 @@ import (
 )
 
 // TxRunner opens the transaction a draft write runs in. *db.Repo satisfies
-// it, so the retry ladder a write ran under before it left the facade is the
-// one it still runs under.
+// it: its RunTx is forge's orm.Client.RunTx, retrying what each write's
+// policy names.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }
