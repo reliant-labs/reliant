@@ -7,9 +7,7 @@ summary: A test was newly judged flaky.
 description: >-
   A test was newly judged flaky. trigger.payload.data is the event: its
   envelope (project, environment, release, actor, subject) and the
-  FlakeDetectedEvent fields beside it. Not delivered yet: Reliant Cloud
-  records this event, but Reliant does not follow the platform event log yet,
-  so activating a trigger on it is refused until it does.
+  FlakeDetectedEvent fields beside it.
 keywords: [reliant cloud, platform event, test, flake detected]
 events: [test.flake_detected]
 attributes:

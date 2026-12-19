@@ -7,11 +7,11 @@ summary: >-
   A preview environment (the envelope's) was created or deleted.
 description: >-
   A preview environment (the envelope's) was created or deleted.
-  preview.created and preview.deleted share it. trigger.payload.data is the
+  preview.created and preview.deleted share it. A preview is created when an
+  environment first declares one (`forge env preview create`, then the deploy
+  that ensures it); deleted with the environment. trigger.payload.data is the
   event: its envelope (project, environment, release, actor, subject) and the
-  PreviewEvent fields beside it. Not delivered yet: Reliant Cloud records this
-  event, but Reliant does not follow the platform event log yet, so activating
-  a trigger on it is refused until it does.
+  PreviewEvent fields beside it.
 keywords: [reliant cloud, platform event, preview, deleted]
 events: [preview.deleted]
 attributes:

@@ -10,9 +10,7 @@ description: >-
   A release's health verdict in the envelope's environment was decided (`forge
   obs check`). trigger.payload.data is the event: its envelope (project,
   environment, release, actor, subject) and the ReleaseHealthVerdictEvent
-  fields beside it. Not delivered yet: Reliant Cloud records this event, but
-  Reliant does not follow the platform event log yet, so activating a trigger
-  on it is refused until it does.
+  fields beside it.
 keywords: [reliant cloud, platform event, release, health verdict]
 events: [release.health_verdict]
 attributes:

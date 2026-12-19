@@ -8,10 +8,7 @@ description: >-
   An alert rule's condition became true. An alert started firing or resolved.
   alert.firing and alert.resolved share it; the type says which.
   trigger.payload.data is the event: its envelope (project, environment,
-  release, actor, subject) and the AlertTransitionEvent fields beside it. Not
-  delivered yet: Reliant Cloud records this event, but Reliant does not follow
-  the platform event log yet, so activating a trigger on it is refused until
-  it does.
+  release, actor, subject) and the AlertTransitionEvent fields beside it.
 keywords: [reliant cloud, platform event, alert, firing]
 events: [alert.firing]
 attributes:

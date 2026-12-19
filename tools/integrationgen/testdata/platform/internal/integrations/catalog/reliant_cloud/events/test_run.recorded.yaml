@@ -7,9 +7,7 @@ summary: A test run was recorded.
 description: >-
   A test run was recorded. trigger.payload.data is the event: its envelope
   (project, environment, release, actor, subject) and the TestRunRecordedEvent
-  fields beside it. Not delivered yet: Reliant Cloud records this event, but
-  Reliant does not follow the platform event log yet, so activating a trigger
-  on it is refused until it does.
+  fields beside it.
 keywords: [reliant cloud, platform event, test run, recorded]
 events: [test_run.recorded]
 attributes:

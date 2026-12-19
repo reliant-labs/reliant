@@ -10,9 +10,7 @@ description: >-
   A gate result was recorded for the envelope's release (`forge gate record`,
   a health gate, a promotion check). trigger.payload.data is the event: its
   envelope (project, environment, release, actor, subject) and the
-  GateRecordedEvent fields beside it. Not delivered yet: Reliant Cloud records
-  this event, but Reliant does not follow the platform event log yet, so
-  activating a trigger on it is refused until it does.
+  GateRecordedEvent fields beside it.
 keywords: [reliant cloud, platform event, gate, recorded]
 events: [gate.recorded]
 attributes:
