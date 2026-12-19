@@ -1,0 +1,547 @@
+syntax = "proto3";
+
+// StatusService is the written half of an environment's status page: the
+// incidents people and agents post about it, and the labelled overrides of a
+// component's measured state. Design: forge docs/proposals/status-page.md
+// (sections 3, 4 and 8; slice 5 of section 12). Maintenance windows
+// (ScheduleMaintenance, UpdateMaintenance) are a later addition to this
+// service.
+//
+// THE RELEASE DECLARES THE PAGE; THIS SERVICE HOLDS WHAT PEOPLE SAY ON IT. An
+// environment has a status page only when the release deployed to it declares
+// forge.StatusPage (opt-in: no declaration, no page, not even the private
+// view). Every rpc refuses an environment whose current release declares no
+// page: NotFound, reason "status_page_not_declared". Components are named by
+// id, the declared component's name slugged ("Hosted deploys" ->
+// "hosted-deploys"); an id the current declaration does not have is
+// InvalidArgument, reason "component_not_declared".
+//
+// A STATUS INCIDENT IS A COMMUNICATION, NOT A DETECTION. A measured outage
+// shows as the component's state on its own; an incident is the written notice
+// about it, and either can exist without the other.
+//
+// WHO MAY DO WHAT. Every rpc names its environment or incident; a caller who
+// is not a member of the environment's org, or a credential of another org,
+// gets NotFound, so ids are no existence oracle.
+//   - GetStatusPage, ListStatusIncidents: obs:read (every member holds it; a
+//     token must carry it, or status:write / status:publish).
+//   - CreateStatusIncident, DraftStatusUpdate, DiscardStatusDraft:
+//     status:write (org-wide or bound to the environment). People and agents
+//     both draft.
+//   - PublishStatusUpdate, SetComponentOverride, HideStatusUpdate:
+//     status:publish (which implies status:write), AND a person's browser
+//     session of the console or the Reliant app. A CLI login, any token (a
+//     person's token held by an agent included), a reliant identity bearer
+//     token and a request carrying `Reliant-Acting-For-User` are refused:
+//     PermissionDenied, reason "console_session_required". Public words are
+//     published only by a person (owner decision 4).
+//
+// LIFECYCLE. CreateStatusIncident makes a draft incident with its first update
+// as a draft; nothing is public. Publishing an incident's first update makes
+// the incident public (published_at). Each later update is drafted, then
+// published; the incident's status is its newest published update's.
+// Publishing a RESOLVED update resolves it (resolved_at). A resolved incident
+// takes further updates only with status RESOLVED (a closing note); to report
+// a new problem, open a new incident.
+//
+// APPEND-ONLY UPDATES. A draft may be edited (DraftStatusUpdate with its
+// update_id) or discarded; a published update never changes. It may be hidden
+// from the page with a reason (HideStatusUpdate: a mistake, a leaked secret),
+// and the hidden update stays in the ledger. An incident whose published
+// updates are all hidden is not shown on the page.
+//
+// OVERRIDES. A component's state is measured by the uptime probes. A person
+// may override it on an incident (SetComponentOverride: a single-region false
+// positive, a problem the probes cannot see); the page labels it. An override
+// is in force while its incident is published and not resolved.
+//
+// OPTIMISTIC CONCURRENCY. Every mutation of an incident names
+// expected_revision, the incident's revision the caller read, and bumps it by
+// one; a stale one is FailedPrecondition, reason "status_revision_conflict",
+// and changes nothing.
+//
+// AUDIT. Every mutation writes the incident and one audit event (who, which
+// kind of author, what) in one transaction.
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/status/v1;statusv1";
+
+// StatusService reads an environment's status page and posts its incidents.
+service StatusService {
+  option (forge.v1.service) = {
+    name: "StatusService"
+    version: "1.0.0"
+    description: "Status pages: an environment's incidents and component overrides, drafted by people and agents, published by a person"
+  };
+
+  // GetStatusPage returns the environment's declared page: its components
+  // with their measured and shown states, and its open incidents (drafts
+  // included). NotFound, reason "status_page_not_declared", when the
+  // environment's current release declares no forge.StatusPage.
+  //
+  // forge:custom — joins the release's declaration with live state.
+  rpc GetStatusPage(GetStatusPageRequest) returns (GetStatusPageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ListStatusIncidents lists an environment's incidents, newest started
+  // first: open ones (drafts included), and resolved ones with
+  // include_resolved.
+  //
+  // forge:custom — membership- and scope-checked read.
+  rpc ListStatusIncidents(ListStatusIncidentsRequest) returns (ListStatusIncidentsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // CreateStatusIncident drafts an incident and its first update. Nothing is
+  // public until a person publishes that update.
+  //
+  // forge:custom — writes the audit event beside the rows and checks the scope.
+  rpc CreateStatusIncident(CreateStatusIncidentRequest) returns (CreateStatusIncidentResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "status_incident"
+          id: "response.incident.id"
+          label: "response.incident.title"
+        }
+        env: "environment_id"
+        scope: "response.incident.org_id"
+      }
+    };
+  }
+
+  // DraftStatusUpdate drafts an update of an incident, or with update_id
+  // edits a draft that is not yet published.
+  rpc DraftStatusUpdate(DraftStatusUpdateRequest) returns (DraftStatusUpdateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "draft_update"
+        target: {
+          kind: "status_incident"
+          id: "incident_id"
+          label: "response.incident.title"
+        }
+        env: "response.incident.environment_id"
+        scope: "response.incident.org_id"
+        detail: ["update_id"]
+      }
+    };
+  }
+
+  // DiscardStatusDraft discards a draft update. It stays in the ledger.
+  rpc DiscardStatusDraft(DiscardStatusDraftRequest) returns (DiscardStatusDraftResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "discard_draft"
+        target: {
+          kind: "status_incident"
+          id: "incident_id"
+          label: "response.incident.title"
+        }
+        env: "response.incident.environment_id"
+        scope: "response.incident.org_id"
+        detail: ["update_id"]
+      }
+    };
+  }
+
+  // PublishStatusUpdate publishes a draft update, optionally with its text
+  // edited first. The first published update makes the incident public; a
+  // RESOLVED one resolves it. A person in a browser session only.
+  rpc PublishStatusUpdate(PublishStatusUpdateRequest) returns (PublishStatusUpdateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "publish"
+        target: {
+          kind: "status_incident"
+          id: "incident_id"
+          label: "response.incident.title"
+        }
+        env: "response.incident.environment_id"
+        scope: "response.incident.org_id"
+        detail: ["update_id"]
+      }
+    };
+  }
+
+  // SetComponentOverride sets (or, with state UNSPECIFIED, clears) a
+  // person's override of a component's state on an incident. A component the
+  // incident does not list yet is added to it. A person in a browser session
+  // only.
+  rpc SetComponentOverride(SetComponentOverrideRequest) returns (SetComponentOverrideResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_override"
+        target: {
+          kind: "status_incident"
+          id: "incident_id"
+          label: "response.incident.title"
+        }
+        env: "response.incident.environment_id"
+        scope: "response.incident.org_id"
+        detail: [
+          "component_id",
+          "state"
+        ]
+      }
+    };
+  }
+
+  // HideStatusUpdate hides a published update from the page, with a reason.
+  // The update stays in the ledger. A person in a browser session only.
+  rpc HideStatusUpdate(HideStatusUpdateRequest) returns (HideStatusUpdateResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "hide_update"
+        target: {
+          kind: "status_incident"
+          id: "incident_id"
+          label: "response.incident.title"
+        }
+        env: "response.incident.environment_id"
+        scope: "response.incident.org_id"
+        detail: ["update_id"]
+      }
+    };
+  }
+}
+
+// StatusIncidentImpact is how badly an incident affects users.
+enum StatusIncidentImpact {
+  STATUS_INCIDENT_IMPACT_UNSPECIFIED = 0;
+  STATUS_INCIDENT_IMPACT_MINOR = 1;
+  STATUS_INCIDENT_IMPACT_MAJOR = 2;
+  STATUS_INCIDENT_IMPACT_CRITICAL = 3;
+}
+
+// StatusIncidentStatus is an incident's lifecycle step, and the step each of
+// its updates announces.
+enum StatusIncidentStatus {
+  STATUS_INCIDENT_STATUS_UNSPECIFIED = 0;
+  STATUS_INCIDENT_STATUS_INVESTIGATING = 1;
+  STATUS_INCIDENT_STATUS_IDENTIFIED = 2;
+  STATUS_INCIDENT_STATUS_MONITORING = 3;
+  STATUS_INCIDENT_STATUS_RESOLVED = 4;
+}
+
+// StatusUpdateState is where an update is in its life.
+enum StatusUpdateState {
+  STATUS_UPDATE_STATE_UNSPECIFIED = 0;
+  // Written, not public; editable.
+  STATUS_UPDATE_STATE_DRAFT = 1;
+  // Public (unless hidden); never changes again.
+  STATUS_UPDATE_STATE_PUBLISHED = 2;
+  // Withdrawn before publishing.
+  STATUS_UPDATE_STATE_DISCARDED = 3;
+}
+
+// StatusComponentState is a component's state on the page.
+enum StatusComponentState {
+  STATUS_COMPONENT_STATE_UNSPECIFIED = 0;
+  STATUS_COMPONENT_STATE_OPERATIONAL = 1;
+  STATUS_COMPONENT_STATE_DEGRADED = 2;
+  STATUS_COMPONENT_STATE_OUTAGE = 3;
+  // A published maintenance window covers it (a later addition).
+  STATUS_COMPONENT_STATE_MAINTENANCE = 4;
+  // No current measurement: never shown as operational.
+  STATUS_COMPONENT_STATE_NO_DATA = 5;
+}
+
+// StatusPageComponent is one declared component of the page.
+message StatusPageComponent {
+  // The declared name slugged: the stable key incidents and history use.
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  // What the uptime probes measure. UNSPECIFIED when this control plane
+  // does not read this environment's measurements (yet).
+  StatusComponentState measured_state = 4;
+  // A person's override in force, from an open published incident;
+  // UNSPECIFIED when none.
+  StatusComponentState override_state = 5;
+  // The incident whose override is in force; "" when none.
+  string override_incident_id = 6;
+  // What the page shows: override_state when set, else measured_state.
+  StatusComponentState state = 7;
+}
+
+// StatusIncident is one incident of one environment, with every update.
+message StatusIncident {
+  string id = 1;
+  string org_id = 2;
+  string environment_id = 3;
+  string title = 4;
+  StatusIncidentImpact impact = 5;
+  // The newest published update's step; UNSPECIFIED while nothing is
+  // published (a draft incident).
+  StatusIncidentStatus status = 6;
+  repeated StatusIncidentComponent components = 7;
+  google.protobuf.Timestamp started_at = 8;
+  // Set exactly when status is RESOLVED.
+  google.protobuf.Timestamp resolved_at = 9;
+  // When its first update was published; unset while it is a draft.
+  google.protobuf.Timestamp published_at = 10;
+  // Whether the public page shows it: published, with at least one
+  // published update that is not hidden.
+  bool public = 11;
+  // Every update, oldest first: drafts, discarded and hidden ones included.
+  repeated StatusUpdate updates = 12;
+  int64 revision = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+  // Who opened it: "person" or "agent" (a token, or a person's token an
+  // agent holds).
+  string created_by_kind = 16;
+  string created_by = 17;
+  // The alert the incident was opened from, if any (its fingerprint).
+  string alert_fingerprint = 18;
+}
+
+// StatusIncidentComponent is one component an incident affects.
+message StatusIncidentComponent {
+  string component_id = 1;
+  // A person's override of the component's state on this incident;
+  // UNSPECIFIED when none.
+  StatusComponentState override_state = 2;
+  google.protobuf.Timestamp override_set_at = 3;
+  string override_set_by = 4;
+}
+
+// StatusUpdate is one update of an incident.
+message StatusUpdate {
+  string id = 1;
+  string incident_id = 2;
+  StatusIncidentStatus status = 3;
+  // Plain text; a blank line starts a paragraph. Never rendered as HTML.
+  string body = 4;
+  StatusUpdateState state = 5;
+  // "person" or "agent".
+  string author_kind = 6;
+  // The author's user id (or, for an org automation token, the token id).
+  string author_id = 7;
+  // The person the author is or acts for; "" for an org automation token.
+  string author_email = 8;
+  google.protobuf.Timestamp created_at = 9;
+  // The last edit of a draft.
+  google.protobuf.Timestamp updated_at = 10;
+  google.protobuf.Timestamp published_at = 11;
+  string published_by = 12;
+  google.protobuf.Timestamp discarded_at = 13;
+  string discarded_by = 14;
+  // Set when a person hid it from the page; it stays in the ledger.
+  google.protobuf.Timestamp hidden_at = 15;
+  string hidden_by = 16;
+  string hidden_reason = 17;
+}
+
+message GetStatusPageRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+}
+
+message GetStatusPageResponse {
+  string environment_id = 1;
+  // The declared page title.
+  string title = 2;
+  // The declared components, in the declaration's order.
+  repeated StatusPageComponent components = 3;
+  // The incidents not resolved, newest started first, drafts included.
+  repeated StatusIncident open_incidents = 4;
+  // Whether the caller may draft (status:write) and publish (status:publish
+  // and a browser session) here, so a client shows only what will work.
+  bool can_draft = 5;
+  bool can_publish = 6;
+}
+
+message ListStatusIncidentsRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Also list resolved incidents.
+  bool include_resolved = 2;
+  // Unset or 0 = 50; max 200.
+  int32 page_size = 3 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  // next_page_token from the previous page.
+  string page_token = 4 [(buf.validate.field).string.max_len = 512];
+}
+
+message ListStatusIncidentsResponse {
+  repeated StatusIncident incidents = 1;
+  string next_page_token = 2;
+}
+
+message CreateStatusIncidentRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  string title = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  StatusIncidentImpact impact = 3 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // The affected components' ids, at least one.
+  repeated string component_ids = 4 [
+    (buf.validate.field).repeated.min_items = 1,
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  // When the problem began; unset = now. Not in the future.
+  google.protobuf.Timestamp started_at = 5;
+  // The first update's step; unset = INVESTIGATING. Not RESOLVED.
+  StatusIncidentStatus status = 6 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [4]
+  }];
+  // The first update's text, drafted.
+  string body = 7 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 5000
+  }];
+  // The alert this incident is about, if any.
+  string alert_fingerprint = 8 [(buf.validate.field).string.max_len = 256];
+}
+
+message CreateStatusIncidentResponse {
+  StatusIncident incident = 1;
+  // The drafted first update.
+  string update_id = 2;
+}
+
+message DraftStatusUpdateRequest {
+  string incident_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  // A draft of this incident to edit; "" drafts a new update.
+  string update_id = 3 [(buf.validate.field).string.max_len = 128];
+  StatusIncidentStatus status = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string body = 5 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 5000
+  }];
+}
+
+message DraftStatusUpdateResponse {
+  StatusIncident incident = 1;
+  string update_id = 2;
+}
+
+message DiscardStatusDraftRequest {
+  string incident_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  string update_id = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+}
+
+message DiscardStatusDraftResponse {
+  StatusIncident incident = 1;
+}
+
+message PublishStatusUpdateRequest {
+  string incident_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  string update_id = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Publish this text instead of the draft's (the person's edit). Unset
+  // publishes the draft as written.
+  optional string body = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 5000
+  }];
+}
+
+message PublishStatusUpdateResponse {
+  StatusIncident incident = 1;
+}
+
+message SetComponentOverrideRequest {
+  string incident_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  string component_id = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // OPERATIONAL, DEGRADED or OUTAGE; UNSPECIFIED clears the override.
+  StatusComponentState state = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    in: [
+      0,
+      1,
+      2,
+      3
+    ]
+  }];
+}
+
+message SetComponentOverrideResponse {
+  StatusIncident incident = 1;
+}
+
+message HideStatusUpdateRequest {
+  string incident_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  string update_id = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  string reason = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 500
+  }];
+}
+
+message HideStatusUpdateResponse {
+  StatusIncident incident = 1;
+}

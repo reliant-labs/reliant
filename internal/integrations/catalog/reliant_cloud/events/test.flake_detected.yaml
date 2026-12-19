@@ -3,11 +3,16 @@
 # (controlplane.v1.PlatformEvent.test_flake_detected, payload FlakeDetectedEvent). DO NOT EDIT: change the proto in control-plane, re-vendor it, and run `task generate:forge`.
 id: test.flake_detected
 display_name: "Test: flake detected"
-summary: A test was newly judged flaky.
+summary: >-
+  A test was newly judged flaky: its flake state moved into flaky (or straight
+  into quarantined) from any state outside those two.
 description: >-
-  A test was newly judged flaky. trigger.payload.data is the event: its
-  envelope (project, environment, release, actor, subject) and the
-  FlakeDetectedEvent fields beside it.
+  A test was newly judged flaky: its flake state moved into flaky (or straight
+  into quarantined) from any state outside those two. Recorded in the
+  transaction that writes the state; a recompute that leaves a flaky test
+  flaky records none. The envelope's workload is the test's package.
+  trigger.payload.data is the event: its envelope (project, environment,
+  release, actor, subject) and the FlakeDetectedEvent fields beside it.
 keywords: [reliant cloud, platform event, test, flake detected]
 events: [test.flake_detected]
 attributes:
@@ -92,7 +97,8 @@ data:
           type: string
           description: >-
             "release", "promotion", "gate", "alert", "issue", "test_run",
-            "test", "preview", "scan".
+            "test", "preview", "scan", "admin_action_run", "sbom",
+            "site_audit".
         id: { type: string }
         label: { type: string, description: "A short human label: the gate's name, the issue's title. UNTRUSTED.", x-untrusted: true }
         url: { type: string, description: The console page that shows it. }
@@ -114,4 +120,29 @@ data:
     flake_rate: { type: number, description: "The share of recent runs that both passed and failed on one commit, 0 to 1." }
     signature: { type: string, description: "The failure's normalised signature." }
     runs: { type: integer, description: The runs the rate was computed over. }
-  required: [id, cursor, type, org_id, project, workload, dedupe_key, agent_eligible, test_key, test_name, flake_rate, signature, runs]
+    state:
+      type: string
+      description: >-
+        The state it moved into ("flaky" or "quarantined") and the one it left
+        ("" for a test with no flake record before).
+    previous_state: { type: string }
+    package: { type: string, description: "The test's package." }
+    confirmed_commits_30d: { type: integer, description: Commits in the last 30 days on which the flake was confirmed. }
+  required:
+    - id
+    - cursor
+    - type
+    - org_id
+    - project
+    - workload
+    - dedupe_key
+    - agent_eligible
+    - test_key
+    - test_name
+    - flake_rate
+    - signature
+    - runs
+    - state
+    - previous_state
+    - package
+    - confirmed_commits_30d

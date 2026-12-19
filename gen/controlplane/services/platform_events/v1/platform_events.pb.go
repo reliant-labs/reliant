@@ -373,6 +373,13 @@ type PlatformEvent struct {
 	//	*PlatformEvent_TestRunRecorded
 	//	*PlatformEvent_TestFlakeDetected
 	//	*PlatformEvent_VulnerabilityScanCompleted
+	//	*PlatformEvent_SbomRecorded
+	//	*PlatformEvent_AdminActionInvoked
+	//	*PlatformEvent_AdminActionCompleted
+	//	*PlatformEvent_AdminActionFailed
+	//	*PlatformEvent_AdminActionApprovalRequested
+	//	*PlatformEvent_AdminActionDecided
+	//	*PlatformEvent_SiteAuditCompleted
 	Payload       isPlatformEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -684,6 +691,69 @@ func (x *PlatformEvent) GetVulnerabilityScanCompleted() *VulnerabilityScanComple
 	return nil
 }
 
+func (x *PlatformEvent) GetSbomRecorded() *SBOMRecordedEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_SbomRecorded); ok {
+			return x.SbomRecorded
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetAdminActionInvoked() *AdminActionRunEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_AdminActionInvoked); ok {
+			return x.AdminActionInvoked
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetAdminActionCompleted() *AdminActionRunEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_AdminActionCompleted); ok {
+			return x.AdminActionCompleted
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetAdminActionFailed() *AdminActionRunEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_AdminActionFailed); ok {
+			return x.AdminActionFailed
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetAdminActionApprovalRequested() *AdminActionApprovalEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_AdminActionApprovalRequested); ok {
+			return x.AdminActionApprovalRequested
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetAdminActionDecided() *AdminActionApprovalEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_AdminActionDecided); ok {
+			return x.AdminActionDecided
+		}
+	}
+	return nil
+}
+
+func (x *PlatformEvent) GetSiteAuditCompleted() *SiteAuditCompletedEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*PlatformEvent_SiteAuditCompleted); ok {
+			return x.SiteAuditCompleted
+		}
+	}
+	return nil
+}
+
 type isPlatformEvent_Payload interface {
 	isPlatformEvent_Payload()
 }
@@ -764,6 +834,34 @@ type PlatformEvent_VulnerabilityScanCompleted struct {
 	VulnerabilityScanCompleted *VulnerabilityScanCompletedEvent `protobuf:"bytes,150,opt,name=vulnerability_scan_completed,json=vulnerabilityScanCompleted,proto3,oneof"`
 }
 
+type PlatformEvent_SbomRecorded struct {
+	SbomRecorded *SBOMRecordedEvent `protobuf:"bytes,151,opt,name=sbom_recorded,json=sbomRecorded,proto3,oneof"`
+}
+
+type PlatformEvent_AdminActionInvoked struct {
+	AdminActionInvoked *AdminActionRunEvent `protobuf:"bytes,160,opt,name=admin_action_invoked,json=adminActionInvoked,proto3,oneof"`
+}
+
+type PlatformEvent_AdminActionCompleted struct {
+	AdminActionCompleted *AdminActionRunEvent `protobuf:"bytes,161,opt,name=admin_action_completed,json=adminActionCompleted,proto3,oneof"`
+}
+
+type PlatformEvent_AdminActionFailed struct {
+	AdminActionFailed *AdminActionRunEvent `protobuf:"bytes,162,opt,name=admin_action_failed,json=adminActionFailed,proto3,oneof"`
+}
+
+type PlatformEvent_AdminActionApprovalRequested struct {
+	AdminActionApprovalRequested *AdminActionApprovalEvent `protobuf:"bytes,163,opt,name=admin_action_approval_requested,json=adminActionApprovalRequested,proto3,oneof"`
+}
+
+type PlatformEvent_AdminActionDecided struct {
+	AdminActionDecided *AdminActionApprovalEvent `protobuf:"bytes,164,opt,name=admin_action_decided,json=adminActionDecided,proto3,oneof"`
+}
+
+type PlatformEvent_SiteAuditCompleted struct {
+	SiteAuditCompleted *SiteAuditCompletedEvent `protobuf:"bytes,170,opt,name=site_audit_completed,json=siteAuditCompleted,proto3,oneof"`
+}
+
 func (*PlatformEvent_ReleaseCut) isPlatformEvent_Payload() {}
 
 func (*PlatformEvent_ReleasePromoted) isPlatformEvent_Payload() {}
@@ -801,6 +899,20 @@ func (*PlatformEvent_TestRunRecorded) isPlatformEvent_Payload() {}
 func (*PlatformEvent_TestFlakeDetected) isPlatformEvent_Payload() {}
 
 func (*PlatformEvent_VulnerabilityScanCompleted) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_SbomRecorded) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_AdminActionInvoked) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_AdminActionCompleted) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_AdminActionFailed) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_AdminActionApprovalRequested) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_AdminActionDecided) isPlatformEvent_Payload() {}
+
+func (*PlatformEvent_SiteAuditCompleted) isPlatformEvent_Payload() {}
 
 // PlatformEventEnvironment is the environment an event happened in, as it
 // was when the event was recorded.
@@ -1007,7 +1119,7 @@ func (x *PlatformEventActor) GetVia() string {
 type PlatformEventSubject struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "release", "promotion", "gate", "alert", "issue", "test_run", "test",
-	// "preview", "scan".
+	// "preview", "scan", "admin_action_run", "sbom", "site_audit".
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	Id   string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
 	// A short human label: the gate's name, the issue's title. UNTRUSTED.
@@ -2215,7 +2327,11 @@ func (x *IssueTransitionEvent) GetAssigneeName() string {
 	return ""
 }
 
-// TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun).
+// TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun)
+// and its results were read. Recorded when the run's ingest completes, in
+// the transaction that stores its totals and coverage, so the counts are
+// final; a run whose ingest failed records none. The envelope's environment
+// is the run's, when it named one.
 type TestRunRecordedEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	RunId string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -2230,10 +2346,17 @@ type TestRunRecordedEvent struct {
 	Skipped     int32 `protobuf:"varint,8,opt,name=skipped,proto3" json:"skipped,omitempty"`
 	// Line coverage, percent, when the run recorded it.
 	Coverage *float64 `protobuf:"fixed64,9,opt,name=coverage,proto3,oneof" json:"coverage,omitempty"`
-	// Coverage minus that of the base commit's run, in percentage points,
-	// when both are known.
+	// Coverage minus that of the coverage base run, in percentage points,
+	// when both are known. The base is the newest earlier run of the same
+	// project and lane that recorded coverage: at the run's base commit when
+	// it names one (a pull request's merge base), else on the same branch.
 	CoverageDelta *float64 `protobuf:"fixed64,10,opt,name=coverage_delta,json=coverageDelta,proto3,oneof" json:"coverage_delta,omitempty"`
 	ConsoleUrl    string   `protobuf:"bytes,11,opt,name=console_url,json=consoleUrl,proto3" json:"console_url,omitempty"`
+	// The coverage base run's id and commit, "" when there is none.
+	CoverageBaseRunId  string `protobuf:"bytes,12,opt,name=coverage_base_run_id,json=coverageBaseRunId,proto3" json:"coverage_base_run_id,omitempty"`
+	CoverageBaseCommit string `protobuf:"bytes,13,opt,name=coverage_base_commit,json=coverageBaseCommit,proto3" json:"coverage_base_commit,omitempty"`
+	// Tests that failed and then passed on a retry within the run.
+	RetryPassed   int32 `protobuf:"varint,14,opt,name=retry_passed,json=retryPassed,proto3" json:"retry_passed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2345,7 +2468,32 @@ func (x *TestRunRecordedEvent) GetConsoleUrl() string {
 	return ""
 }
 
-// FlakeDetectedEvent: a test was newly judged flaky.
+func (x *TestRunRecordedEvent) GetCoverageBaseRunId() string {
+	if x != nil {
+		return x.CoverageBaseRunId
+	}
+	return ""
+}
+
+func (x *TestRunRecordedEvent) GetCoverageBaseCommit() string {
+	if x != nil {
+		return x.CoverageBaseCommit
+	}
+	return ""
+}
+
+func (x *TestRunRecordedEvent) GetRetryPassed() int32 {
+	if x != nil {
+		return x.RetryPassed
+	}
+	return 0
+}
+
+// FlakeDetectedEvent: a test was newly judged flaky: its flake state moved
+// into flaky (or straight into quarantined) from any state outside those
+// two. Recorded in the transaction that writes the state; a recompute that
+// leaves a flaky test flaky records none. The envelope's workload is the
+// test's package.
 type FlakeDetectedEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The test's stable key.
@@ -2358,9 +2506,17 @@ type FlakeDetectedEvent struct {
 	// The failure's normalised signature.
 	Signature string `protobuf:"bytes,4,opt,name=signature,proto3" json:"signature,omitempty"`
 	// The runs the rate was computed over.
-	Runs          int32 `protobuf:"varint,5,opt,name=runs,proto3" json:"runs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Runs int32 `protobuf:"varint,5,opt,name=runs,proto3" json:"runs,omitempty"`
+	// The state it moved into ("flaky" or "quarantined") and the one it
+	// left ("" for a test with no flake record before).
+	State         string `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`
+	PreviousState string `protobuf:"bytes,7,opt,name=previous_state,json=previousState,proto3" json:"previous_state,omitempty"`
+	// The test's package.
+	Package string `protobuf:"bytes,8,opt,name=package,proto3" json:"package,omitempty"`
+	// Commits in the last 30 days on which the flake was confirmed.
+	ConfirmedCommits_30D int32 `protobuf:"varint,9,opt,name=confirmed_commits_30d,json=confirmedCommits30d,proto3" json:"confirmed_commits_30d,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *FlakeDetectedEvent) Reset() {
@@ -2428,9 +2584,42 @@ func (x *FlakeDetectedEvent) GetRuns() int32 {
 	return 0
 }
 
+func (x *FlakeDetectedEvent) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *FlakeDetectedEvent) GetPreviousState() string {
+	if x != nil {
+		return x.PreviousState
+	}
+	return ""
+}
+
+func (x *FlakeDetectedEvent) GetPackage() string {
+	if x != nil {
+		return x.Package
+	}
+	return ""
+}
+
+func (x *FlakeDetectedEvent) GetConfirmedCommits_30D() int32 {
+	if x != nil {
+		return x.ConfirmedCommits_30D
+	}
+	return 0
+}
+
 // VulnerabilityScanCompletedEvent: a rescan pass of the envelope's
-// environment finished. The new findings themselves are
-// ListVulnerabilityEvents' (vulnerability.found).
+// environment finished and changed what it is known to run: a finding is
+// new, reopened or resolved. The new findings themselves are
+// ListVulnerabilityEvents' (vulnerability.found). Recorded in the
+// observation's transaction. The pass runs hourly, so a pass that found
+// exactly what the last one did records none, and neither does an
+// environment's first observed pass (its baseline, which tells nobody).
+// The envelope's release is the one the environment runs.
 type VulnerabilityScanCompletedEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Findings new in this pass, by severity.
@@ -2440,7 +2629,11 @@ type VulnerabilityScanCompletedEvent struct {
 	// New findings with a fixed version.
 	NewFixable int32 `protobuf:"varint,3,opt,name=new_fixable,json=newFixable,proto3" json:"new_fixable,omitempty"`
 	// Every open finding of the environment after the pass.
-	OpenTotal     int32 `protobuf:"varint,4,opt,name=open_total,json=openTotal,proto3" json:"open_total,omitempty"`
+	OpenTotal int32 `protobuf:"varint,4,opt,name=open_total,json=openTotal,proto3" json:"open_total,omitempty"`
+	// Findings seen again after being resolved, and findings this pass no
+	// longer saw.
+	Reopened      int32 `protobuf:"varint,5,opt,name=reopened,proto3" json:"reopened,omitempty"`
+	Resolved      int32 `protobuf:"varint,6,opt,name=resolved,proto3" json:"resolved,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2499,6 +2692,20 @@ func (x *VulnerabilityScanCompletedEvent) GetNewFixable() int32 {
 func (x *VulnerabilityScanCompletedEvent) GetOpenTotal() int32 {
 	if x != nil {
 		return x.OpenTotal
+	}
+	return 0
+}
+
+func (x *VulnerabilityScanCompletedEvent) GetReopened() int32 {
+	if x != nil {
+		return x.Reopened
+	}
+	return 0
+}
+
+func (x *VulnerabilityScanCompletedEvent) GetResolved() int32 {
+	if x != nil {
+		return x.Resolved
 	}
 	return 0
 }
@@ -2580,6 +2787,547 @@ func (x *PlatformEventSeverityCounts) GetUnknown() int32 {
 	return 0
 }
 
+// AdminActionRunEvent: a run was audited and is about to call the app
+// (admin_action.invoked), or its call ended (admin_action.completed,
+// admin_action.failed). The three share it; the type says which.
+type AdminActionRunEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	RunId string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// The Connect procedure, "/pkg.Service/Method".
+	Procedure string `protobuf:"bytes,2,opt,name=procedure,proto3" json:"procedure,omitempty"`
+	// "console", "cli", "workflow" or "agent".
+	Via string `protobuf:"bytes,3,opt,name=via,proto3" json:"via,omitempty"`
+	// The batch the run belongs to, "" for none.
+	BatchId string `protobuf:"bytes,4,opt,name=batch_id,json=batchId,proto3" json:"batch_id,omitempty"`
+	// admin_action.failed: the Connect code, lower snake ("not_found",
+	// "unavailable"). "" otherwise.
+	ConnectCode string `protobuf:"bytes,5,opt,name=connect_code,json=connectCode,proto3" json:"connect_code,omitempty"`
+	// True when the operator gave a reason. The text itself is never here.
+	ReasonPresent bool `protobuf:"varint,6,opt,name=reason_present,json=reasonPresent,proto3" json:"reason_present,omitempty"`
+	DryRun        bool `protobuf:"varint,7,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// True when the run acts as an app user (impersonation).
+	Impersonated bool `protobuf:"varint,8,opt,name=impersonated,proto3" json:"impersonated,omitempty"`
+	// The approval request it ran under, "" when none was needed.
+	ApprovalRequestId string `protobuf:"bytes,9,opt,name=approval_request_id,json=approvalRequestId,proto3" json:"approval_request_id,omitempty"`
+	// True when the outcome was reported by `forge admin call`, not observed
+	// by the control plane's own call.
+	ReportedByCli bool `protobuf:"varint,10,opt,name=reported_by_cli,json=reportedByCli,proto3" json:"reported_by_cli,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminActionRunEvent) Reset() {
+	*x = AdminActionRunEvent{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminActionRunEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminActionRunEvent) ProtoMessage() {}
+
+func (x *AdminActionRunEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminActionRunEvent.ProtoReflect.Descriptor instead.
+func (*AdminActionRunEvent) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *AdminActionRunEvent) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *AdminActionRunEvent) GetProcedure() string {
+	if x != nil {
+		return x.Procedure
+	}
+	return ""
+}
+
+func (x *AdminActionRunEvent) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *AdminActionRunEvent) GetBatchId() string {
+	if x != nil {
+		return x.BatchId
+	}
+	return ""
+}
+
+func (x *AdminActionRunEvent) GetConnectCode() string {
+	if x != nil {
+		return x.ConnectCode
+	}
+	return ""
+}
+
+func (x *AdminActionRunEvent) GetReasonPresent() bool {
+	if x != nil {
+		return x.ReasonPresent
+	}
+	return false
+}
+
+func (x *AdminActionRunEvent) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
+func (x *AdminActionRunEvent) GetImpersonated() bool {
+	if x != nil {
+		return x.Impersonated
+	}
+	return false
+}
+
+func (x *AdminActionRunEvent) GetApprovalRequestId() string {
+	if x != nil {
+		return x.ApprovalRequestId
+	}
+	return ""
+}
+
+func (x *AdminActionRunEvent) GetReportedByCli() bool {
+	if x != nil {
+		return x.ReportedByCli
+	}
+	return false
+}
+
+// AdminActionApprovalEvent: a run (or a batch) needs approval
+// (admin_action.approval_requested), or an approver decided on it
+// (admin_action.decided). The two share it; the type says which.
+type AdminActionApprovalEvent struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalRequestId string                 `protobuf:"bytes,1,opt,name=approval_request_id,json=approvalRequestId,proto3" json:"approval_request_id,omitempty"`
+	// The run asked for; the batch's first run for a batch.
+	RunId     string `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Procedure string `protobuf:"bytes,3,opt,name=procedure,proto3" json:"procedure,omitempty"`
+	// The batch, "" for a single run.
+	BatchId string `protobuf:"bytes,4,opt,name=batch_id,json=batchId,proto3" json:"batch_id,omitempty"`
+	// How many runs the request covers.
+	RunCount int32 `protobuf:"varint,5,opt,name=run_count,json=runCount,proto3" json:"run_count,omitempty"`
+	// Approvals needed, and given so far (this decision included).
+	Required  int32 `protobuf:"varint,6,opt,name=required,proto3" json:"required,omitempty"`
+	Approvals int32 `protobuf:"varint,7,opt,name=approvals,proto3" json:"approvals,omitempty"`
+	// admin_action.decided: "approve" or "decline". "" otherwise.
+	Decision string `protobuf:"bytes,8,opt,name=decision,proto3" json:"decision,omitempty"`
+	// admin_action.decided: the request's status after the decision:
+	// "pending", "approved" or "declined".
+	Status        string                 `protobuf:"bytes,9,opt,name=status,proto3" json:"status,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdminActionApprovalEvent) Reset() {
+	*x = AdminActionApprovalEvent{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdminActionApprovalEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdminActionApprovalEvent) ProtoMessage() {}
+
+func (x *AdminActionApprovalEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdminActionApprovalEvent.ProtoReflect.Descriptor instead.
+func (*AdminActionApprovalEvent) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *AdminActionApprovalEvent) GetApprovalRequestId() string {
+	if x != nil {
+		return x.ApprovalRequestId
+	}
+	return ""
+}
+
+func (x *AdminActionApprovalEvent) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *AdminActionApprovalEvent) GetProcedure() string {
+	if x != nil {
+		return x.Procedure
+	}
+	return ""
+}
+
+func (x *AdminActionApprovalEvent) GetBatchId() string {
+	if x != nil {
+		return x.BatchId
+	}
+	return ""
+}
+
+func (x *AdminActionApprovalEvent) GetRunCount() int32 {
+	if x != nil {
+		return x.RunCount
+	}
+	return 0
+}
+
+func (x *AdminActionApprovalEvent) GetRequired() int32 {
+	if x != nil {
+		return x.Required
+	}
+	return 0
+}
+
+func (x *AdminActionApprovalEvent) GetApprovals() int32 {
+	if x != nil {
+		return x.Approvals
+	}
+	return 0
+}
+
+func (x *AdminActionApprovalEvent) GetDecision() string {
+	if x != nil {
+		return x.Decision
+	}
+	return ""
+}
+
+func (x *AdminActionApprovalEvent) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *AdminActionApprovalEvent) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+// SBOMRecordedEvent: an SBOM was recorded (VulnerabilityService
+// RecordReleaseSBOM or RecordSourceSBOM) and queued for its scan. Recorded
+// in the transaction that binds it; a retry that finds it already bound
+// records none.
+//
+//   - kind "release": the SBOM of one artifact of the envelope's release.
+//   - kind "source": the SBOM of a source tree, one ref at one commit
+//     (`forge security scan --upload`). No release or environment.
+type SBOMRecordedEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The document's sha256 ("sha256:...").
+	Digest string `protobuf:"bytes,1,opt,name=digest,proto3" json:"digest,omitempty"`
+	// "release" or "source".
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// kind release: the artifact it describes, by the release's artifact name.
+	Artifact string `protobuf:"bytes,3,opt,name=artifact,proto3" json:"artifact,omitempty"`
+	// kind source: the ref and commit scanned, whether the ref is the
+	// project's default branch, and the CI run that scanned it.
+	Ref           string `protobuf:"bytes,4,opt,name=ref,proto3" json:"ref,omitempty"`
+	Commit        string `protobuf:"bytes,5,opt,name=commit,proto3" json:"commit,omitempty"`
+	DefaultBranch bool   `protobuf:"varint,6,opt,name=default_branch,json=defaultBranch,proto3" json:"default_branch,omitempty"`
+	RunUrl        string `protobuf:"bytes,7,opt,name=run_url,json=runUrl,proto3" json:"run_url,omitempty"`
+	// The document's component count.
+	Components int32 `protobuf:"varint,8,opt,name=components,proto3" json:"components,omitempty"`
+	// The document's format, e.g. "cyclonedx-json@1.6".
+	Format        string `protobuf:"bytes,9,opt,name=format,proto3" json:"format,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SBOMRecordedEvent) Reset() {
+	*x = SBOMRecordedEvent{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SBOMRecordedEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SBOMRecordedEvent) ProtoMessage() {}
+
+func (x *SBOMRecordedEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SBOMRecordedEvent.ProtoReflect.Descriptor instead.
+func (*SBOMRecordedEvent) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *SBOMRecordedEvent) GetDigest() string {
+	if x != nil {
+		return x.Digest
+	}
+	return ""
+}
+
+func (x *SBOMRecordedEvent) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *SBOMRecordedEvent) GetArtifact() string {
+	if x != nil {
+		return x.Artifact
+	}
+	return ""
+}
+
+func (x *SBOMRecordedEvent) GetRef() string {
+	if x != nil {
+		return x.Ref
+	}
+	return ""
+}
+
+func (x *SBOMRecordedEvent) GetCommit() string {
+	if x != nil {
+		return x.Commit
+	}
+	return ""
+}
+
+func (x *SBOMRecordedEvent) GetDefaultBranch() bool {
+	if x != nil {
+		return x.DefaultBranch
+	}
+	return false
+}
+
+func (x *SBOMRecordedEvent) GetRunUrl() string {
+	if x != nil {
+		return x.RunUrl
+	}
+	return ""
+}
+
+func (x *SBOMRecordedEvent) GetComponents() int32 {
+	if x != nil {
+		return x.Components
+	}
+	return 0
+}
+
+func (x *SBOMRecordedEvent) GetFormat() string {
+	if x != nil {
+		return x.Format
+	}
+	return ""
+}
+
+// SiteAuditCompletedEvent: a site audit (the SEO and accessibility crawl of
+// a deployed frontend) finished. Recorded in the transaction that stores its
+// scores, pages and findings. The envelope's workload is the frontend, its
+// release the version the site served when crawled (version only).
+type SiteAuditCompletedEvent struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	AuditId  string                 `protobuf:"bytes,1,opt,name=audit_id,json=auditId,proto3" json:"audit_id,omitempty"`
+	Frontend string                 `protobuf:"bytes,2,opt,name=frontend,proto3" json:"frontend,omitempty"`
+	// What queued it: "promotion", "manual" or "scheduled".
+	Trigger string `protobuf:"bytes,3,opt,name=trigger,proto3" json:"trigger,omitempty"`
+	// "done", or "failed" for an audit that judged no page (its findings
+	// are kept).
+	Status string `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	// Site-wide scores, 0 to 100, when the audit scored them.
+	SeoScore      *int32 `protobuf:"varint,5,opt,name=seo_score,json=seoScore,proto3,oneof" json:"seo_score,omitempty"`
+	A11YScore     *int32 `protobuf:"varint,6,opt,name=a11y_score,json=a11yScore,proto3,oneof" json:"a11y_score,omitempty"`
+	PagesFetched  int32  `protobuf:"varint,7,opt,name=pages_fetched,json=pagesFetched,proto3" json:"pages_fetched,omitempty"`
+	PagesRendered int32  `protobuf:"varint,8,opt,name=pages_rendered,json=pagesRendered,proto3" json:"pages_rendered,omitempty"`
+	// Every finding of the audit, and those of them (by category, code and
+	// route) the site's previous finished audit did not have. Every finding
+	// is new on a site's first audit.
+	Findings    int32 `protobuf:"varint,9,opt,name=findings,proto3" json:"findings,omitempty"`
+	NewFindings int32 `protobuf:"varint,10,opt,name=new_findings,json=newFindings,proto3" json:"new_findings,omitempty"`
+	// Findings by severity ("error", "warning", "info").
+	FindingsBySeverity map[string]int32 `protobuf:"bytes,11,rep,name=findings_by_severity,json=findingsBySeverity,proto3" json:"findings_by_severity,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	// The score changes since the previous finished audit, when both scored.
+	SeoScoreDelta  *int32 `protobuf:"varint,12,opt,name=seo_score_delta,json=seoScoreDelta,proto3,oneof" json:"seo_score_delta,omitempty"`
+	A11YScoreDelta *int32 `protobuf:"varint,13,opt,name=a11y_score_delta,json=a11yScoreDelta,proto3,oneof" json:"a11y_score_delta,omitempty"`
+	// What the audit did not see when it ran short. UNTRUSTED (it can quote
+	// the site).
+	Error         string `protobuf:"bytes,14,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SiteAuditCompletedEvent) Reset() {
+	*x = SiteAuditCompletedEvent{}
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SiteAuditCompletedEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SiteAuditCompletedEvent) ProtoMessage() {}
+
+func (x *SiteAuditCompletedEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_services_platform_events_v1_platform_events_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SiteAuditCompletedEvent.ProtoReflect.Descriptor instead.
+func (*SiteAuditCompletedEvent) Descriptor() ([]byte, []int) {
+	return file_services_platform_events_v1_platform_events_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *SiteAuditCompletedEvent) GetAuditId() string {
+	if x != nil {
+		return x.AuditId
+	}
+	return ""
+}
+
+func (x *SiteAuditCompletedEvent) GetFrontend() string {
+	if x != nil {
+		return x.Frontend
+	}
+	return ""
+}
+
+func (x *SiteAuditCompletedEvent) GetTrigger() string {
+	if x != nil {
+		return x.Trigger
+	}
+	return ""
+}
+
+func (x *SiteAuditCompletedEvent) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *SiteAuditCompletedEvent) GetSeoScore() int32 {
+	if x != nil && x.SeoScore != nil {
+		return *x.SeoScore
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetA11YScore() int32 {
+	if x != nil && x.A11YScore != nil {
+		return *x.A11YScore
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetPagesFetched() int32 {
+	if x != nil {
+		return x.PagesFetched
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetPagesRendered() int32 {
+	if x != nil {
+		return x.PagesRendered
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetFindings() int32 {
+	if x != nil {
+		return x.Findings
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetNewFindings() int32 {
+	if x != nil {
+		return x.NewFindings
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetFindingsBySeverity() map[string]int32 {
+	if x != nil {
+		return x.FindingsBySeverity
+	}
+	return nil
+}
+
+func (x *SiteAuditCompletedEvent) GetSeoScoreDelta() int32 {
+	if x != nil && x.SeoScoreDelta != nil {
+		return *x.SeoScoreDelta
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetA11YScoreDelta() int32 {
+	if x != nil && x.A11YScoreDelta != nil {
+		return *x.A11YScoreDelta
+	}
+	return 0
+}
+
+func (x *SiteAuditCompletedEvent) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var file_services_platform_events_v1_platform_events_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
@@ -2624,7 +3372,7 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
 	"\a_org_id\"P\n" +
 	"\x18GetPlatformEventResponse\x124\n" +
-	"\x05event\x18\x01 \x01(\v2\x1e.controlplane.v1.PlatformEventR\x05event\"\xad\x14\n" +
+	"\x05event\x18\x01 \x01(\v2\x1e.controlplane.v1.PlatformEventR\x05event\"\xfc\x1a\n" +
 	"\rPlatformEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12\x12\n" +
@@ -2663,7 +3411,14 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x0eissue_assigned\x18\x86\x01 \x01(\v2%.controlplane.v1.IssueTransitionEventB\x12ʥ\x19\x0eissue.assignedH\x00R\rissueAssigned\x12k\n" +
 	"\x11test_run_recorded\x18\x8c\x01 \x01(\v2%.controlplane.v1.TestRunRecordedEventB\x15ʥ\x19\x11test_run.recordedH\x00R\x0ftestRunRecorded\x12o\n" +
 	"\x13test_flake_detected\x18\x8d\x01 \x01(\v2#.controlplane.v1.FlakeDetectedEventB\x17ʥ\x19\x13test.flake_detectedH\x00R\x11testFlakeDetected\x12\x97\x01\n" +
-	"\x1cvulnerability_scan_completed\x18\x96\x01 \x01(\v20.controlplane.v1.VulnerabilityScanCompletedEventB ʥ\x19\x1cvulnerability.scan_completedH\x00R\x1avulnerabilityScanCompletedB\t\n" +
+	"\x1cvulnerability_scan_completed\x18\x96\x01 \x01(\v20.controlplane.v1.VulnerabilityScanCompletedEventB ʥ\x19\x1cvulnerability.scan_completedH\x00R\x1avulnerabilityScanCompleted\x12]\n" +
+	"\rsbom_recorded\x18\x97\x01 \x01(\v2\".controlplane.v1.SBOMRecordedEventB\x11ʥ\x19\rsbom.recordedH\x00R\fsbomRecorded\x12s\n" +
+	"\x14admin_action_invoked\x18\xa0\x01 \x01(\v2$.controlplane.v1.AdminActionRunEventB\x18ʥ\x19\x14admin_action.invokedH\x00R\x12adminActionInvoked\x12y\n" +
+	"\x16admin_action_completed\x18\xa1\x01 \x01(\v2$.controlplane.v1.AdminActionRunEventB\x1aʥ\x19\x16admin_action.completedH\x00R\x14adminActionCompleted\x12p\n" +
+	"\x13admin_action_failed\x18\xa2\x01 \x01(\v2$.controlplane.v1.AdminActionRunEventB\x17ʥ\x19\x13admin_action.failedH\x00R\x11adminActionFailed\x12\x98\x01\n" +
+	"\x1fadmin_action_approval_requested\x18\xa3\x01 \x01(\v2).controlplane.v1.AdminActionApprovalEventB#ʥ\x19\x1fadmin_action.approval_requestedH\x00R\x1cadminActionApprovalRequested\x12x\n" +
+	"\x14admin_action_decided\x18\xa4\x01 \x01(\v2).controlplane.v1.AdminActionApprovalEventB\x18ʥ\x19\x14admin_action.decidedH\x00R\x12adminActionDecided\x12w\n" +
+	"\x14site_audit_completed\x18\xaa\x01 \x01(\v2(.controlplane.v1.SiteAuditCompletedEventB\x18ʥ\x19\x14site_audit.completedH\x00R\x12siteAuditCompletedB\t\n" +
 	"\apayload\"R\n" +
 	"\x18PlatformEventEnvironment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -2797,7 +3552,7 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\rfirst_seen_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\vfirstSeenAt\x12\x16\n" +
 	"\x06status\x18\x12 \x01(\tR\x06status\x12(\n" +
 	"\x10assignee_user_id\x18\x13 \x01(\tR\x0eassigneeUserId\x12#\n" +
-	"\rassignee_name\x18\x14 \x01(\tR\fassigneeName\"\xec\x02\n" +
+	"\rassignee_name\x18\x14 \x01(\tR\fassigneeName\"\xf2\x03\n" +
 	"\x14TestRunRecordedEvent\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x12\n" +
 	"\x04lane\x18\x02 \x01(\tR\x04lane\x12\x16\n" +
@@ -2811,29 +3566,100 @@ const file_services_platform_events_v1_platform_events_proto_rawDesc = "" +
 	"\x0ecoverage_delta\x18\n" +
 	" \x01(\x01H\x01R\rcoverageDelta\x88\x01\x01\x12\x1f\n" +
 	"\vconsole_url\x18\v \x01(\tR\n" +
-	"consoleUrlB\v\n" +
+	"consoleUrl\x12/\n" +
+	"\x14coverage_base_run_id\x18\f \x01(\tR\x11coverageBaseRunId\x120\n" +
+	"\x14coverage_base_commit\x18\r \x01(\tR\x12coverageBaseCommit\x12!\n" +
+	"\fretry_passed\x18\x0e \x01(\x05R\vretryPassedB\v\n" +
 	"\t_coverageB\x11\n" +
-	"\x0f_coverage_delta\"\x9d\x01\n" +
+	"\x0f_coverage_delta\"\xa8\x02\n" +
 	"\x12FlakeDetectedEvent\x12\x19\n" +
 	"\btest_key\x18\x01 \x01(\tR\atestKey\x12\x1b\n" +
 	"\ttest_name\x18\x02 \x01(\tR\btestName\x12\x1d\n" +
 	"\n" +
 	"flake_rate\x18\x03 \x01(\x01R\tflakeRate\x12\x1c\n" +
 	"\tsignature\x18\x04 \x01(\tR\tsignature\x12\x12\n" +
-	"\x04runs\x18\x05 \x01(\x05R\x04runs\"\xd0\x01\n" +
+	"\x04runs\x18\x05 \x01(\x05R\x04runs\x12\x14\n" +
+	"\x05state\x18\x06 \x01(\tR\x05state\x12%\n" +
+	"\x0eprevious_state\x18\a \x01(\tR\rpreviousState\x12\x18\n" +
+	"\apackage\x18\b \x01(\tR\apackage\x122\n" +
+	"\x15confirmed_commits_30d\x18\t \x01(\x05R\x13confirmedCommits30d\"\x88\x02\n" +
 	"\x1fVulnerabilityScanCompletedEvent\x12T\n" +
 	"\x0fnew_by_severity\x18\x01 \x01(\v2,.controlplane.v1.PlatformEventSeverityCountsR\rnewBySeverity\x12\x17\n" +
 	"\anew_kev\x18\x02 \x01(\x05R\x06newKev\x12\x1f\n" +
 	"\vnew_fixable\x18\x03 \x01(\x05R\n" +
 	"newFixable\x12\x1d\n" +
 	"\n" +
-	"open_total\x18\x04 \x01(\x05R\topenTotal\"\x91\x01\n" +
+	"open_total\x18\x04 \x01(\x05R\topenTotal\x12\x1a\n" +
+	"\breopened\x18\x05 \x01(\x05R\breopened\x12\x1a\n" +
+	"\bresolved\x18\x06 \x01(\x05R\bresolved\"\x91\x01\n" +
 	"\x1bPlatformEventSeverityCounts\x12\x1a\n" +
 	"\bcritical\x18\x01 \x01(\x05R\bcritical\x12\x12\n" +
 	"\x04high\x18\x02 \x01(\x05R\x04high\x12\x16\n" +
 	"\x06medium\x18\x03 \x01(\x05R\x06medium\x12\x10\n" +
 	"\x03low\x18\x04 \x01(\x05R\x03low\x12\x18\n" +
-	"\aunknown\x18\x05 \x01(\x05R\aunknown2\xf9\x01\n" +
+	"\aunknown\x18\x05 \x01(\x05R\aunknown\"\xd6\x02\n" +
+	"\x13AdminActionRunEvent\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1c\n" +
+	"\tprocedure\x18\x02 \x01(\tR\tprocedure\x12\x10\n" +
+	"\x03via\x18\x03 \x01(\tR\x03via\x12\x19\n" +
+	"\bbatch_id\x18\x04 \x01(\tR\abatchId\x12!\n" +
+	"\fconnect_code\x18\x05 \x01(\tR\vconnectCode\x12%\n" +
+	"\x0ereason_present\x18\x06 \x01(\bR\rreasonPresent\x12\x17\n" +
+	"\adry_run\x18\a \x01(\bR\x06dryRun\x12\"\n" +
+	"\fimpersonated\x18\b \x01(\bR\fimpersonated\x12.\n" +
+	"\x13approval_request_id\x18\t \x01(\tR\x11approvalRequestId\x12&\n" +
+	"\x0freported_by_cli\x18\n" +
+	" \x01(\bR\rreportedByCli\"\xe0\x02\n" +
+	"\x18AdminActionApprovalEvent\x12.\n" +
+	"\x13approval_request_id\x18\x01 \x01(\tR\x11approvalRequestId\x12\x15\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12\x1c\n" +
+	"\tprocedure\x18\x03 \x01(\tR\tprocedure\x12\x19\n" +
+	"\bbatch_id\x18\x04 \x01(\tR\abatchId\x12\x1b\n" +
+	"\trun_count\x18\x05 \x01(\x05R\brunCount\x12\x1a\n" +
+	"\brequired\x18\x06 \x01(\x05R\brequired\x12\x1c\n" +
+	"\tapprovals\x18\a \x01(\x05R\tapprovals\x12\x1a\n" +
+	"\bdecision\x18\b \x01(\tR\bdecision\x12\x16\n" +
+	"\x06status\x18\t \x01(\tR\x06status\x129\n" +
+	"\n" +
+	"expires_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xfd\x01\n" +
+	"\x11SBOMRecordedEvent\x12\x16\n" +
+	"\x06digest\x18\x01 \x01(\tR\x06digest\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1a\n" +
+	"\bartifact\x18\x03 \x01(\tR\bartifact\x12\x10\n" +
+	"\x03ref\x18\x04 \x01(\tR\x03ref\x12\x16\n" +
+	"\x06commit\x18\x05 \x01(\tR\x06commit\x12%\n" +
+	"\x0edefault_branch\x18\x06 \x01(\bR\rdefaultBranch\x12\x17\n" +
+	"\arun_url\x18\a \x01(\tR\x06runUrl\x12\x1e\n" +
+	"\n" +
+	"components\x18\b \x01(\x05R\n" +
+	"components\x12\x16\n" +
+	"\x06format\x18\t \x01(\tR\x06format\"\xc6\x05\n" +
+	"\x17SiteAuditCompletedEvent\x12\x19\n" +
+	"\baudit_id\x18\x01 \x01(\tR\aauditId\x12\x1a\n" +
+	"\bfrontend\x18\x02 \x01(\tR\bfrontend\x12\x18\n" +
+	"\atrigger\x18\x03 \x01(\tR\atrigger\x12\x16\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12 \n" +
+	"\tseo_score\x18\x05 \x01(\x05H\x00R\bseoScore\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"a11y_score\x18\x06 \x01(\x05H\x01R\ta11yScore\x88\x01\x01\x12#\n" +
+	"\rpages_fetched\x18\a \x01(\x05R\fpagesFetched\x12%\n" +
+	"\x0epages_rendered\x18\b \x01(\x05R\rpagesRendered\x12\x1a\n" +
+	"\bfindings\x18\t \x01(\x05R\bfindings\x12!\n" +
+	"\fnew_findings\x18\n" +
+	" \x01(\x05R\vnewFindings\x12r\n" +
+	"\x14findings_by_severity\x18\v \x03(\v2@.controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntryR\x12findingsBySeverity\x12+\n" +
+	"\x0fseo_score_delta\x18\f \x01(\x05H\x02R\rseoScoreDelta\x88\x01\x01\x12-\n" +
+	"\x10a11y_score_delta\x18\r \x01(\x05H\x03R\x0ea11yScoreDelta\x88\x01\x01\x12\x14\n" +
+	"\x05error\x18\x0e \x01(\tR\x05error\x1aE\n" +
+	"\x17FindingsBySeverityEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01B\f\n" +
+	"\n" +
+	"_seo_scoreB\r\n" +
+	"\v_a11y_scoreB\x12\n" +
+	"\x10_seo_score_deltaB\x13\n" +
+	"\x11_a11y_score_delta2\xf9\x01\n" +
 	"\x15PlatformEventsService\x12r\n" +
 	"\x12ListPlatformEvents\x12*.controlplane.v1.ListPlatformEventsRequest\x1a+.controlplane.v1.ListPlatformEventsResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x10GetPlatformEvent\x12(.controlplane.v1.GetPlatformEventRequest\x1a).controlplane.v1.GetPlatformEventResponse\"\x03\x90\x02\x01:O\n" +
@@ -2852,7 +3678,7 @@ func file_services_platform_events_v1_platform_events_proto_rawDescGZIP() []byte
 	return file_services_platform_events_v1_platform_events_proto_rawDescData
 }
 
-var file_services_platform_events_v1_platform_events_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_services_platform_events_v1_platform_events_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_services_platform_events_v1_platform_events_proto_goTypes = []any{
 	(*ListPlatformEventsRequest)(nil),       // 0: controlplane.v1.ListPlatformEventsRequest
 	(*ListPlatformEventsResponse)(nil),      // 1: controlplane.v1.ListPlatformEventsResponse
@@ -2878,16 +3704,21 @@ var file_services_platform_events_v1_platform_events_proto_goTypes = []any{
 	(*FlakeDetectedEvent)(nil),              // 21: controlplane.v1.FlakeDetectedEvent
 	(*VulnerabilityScanCompletedEvent)(nil), // 22: controlplane.v1.VulnerabilityScanCompletedEvent
 	(*PlatformEventSeverityCounts)(nil),     // 23: controlplane.v1.PlatformEventSeverityCounts
-	nil,                                     // 24: controlplane.v1.AlertTransitionEvent.LabelsEntry
-	nil,                                     // 25: controlplane.v1.AlertTransitionEvent.AnnotationsEntry
-	(*timestamppb.Timestamp)(nil),           // 26: google.protobuf.Timestamp
-	(*descriptorpb.FieldOptions)(nil),       // 27: google.protobuf.FieldOptions
+	(*AdminActionRunEvent)(nil),             // 24: controlplane.v1.AdminActionRunEvent
+	(*AdminActionApprovalEvent)(nil),        // 25: controlplane.v1.AdminActionApprovalEvent
+	(*SBOMRecordedEvent)(nil),               // 26: controlplane.v1.SBOMRecordedEvent
+	(*SiteAuditCompletedEvent)(nil),         // 27: controlplane.v1.SiteAuditCompletedEvent
+	nil,                                     // 28: controlplane.v1.AlertTransitionEvent.LabelsEntry
+	nil,                                     // 29: controlplane.v1.AlertTransitionEvent.AnnotationsEntry
+	nil,                                     // 30: controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntry
+	(*timestamppb.Timestamp)(nil),           // 31: google.protobuf.Timestamp
+	(*descriptorpb.FieldOptions)(nil),       // 32: google.protobuf.FieldOptions
 }
 var file_services_platform_events_v1_platform_events_proto_depIdxs = []int32{
 	4,  // 0: controlplane.v1.ListPlatformEventsResponse.events:type_name -> controlplane.v1.PlatformEvent
 	4,  // 1: controlplane.v1.GetPlatformEventResponse.event:type_name -> controlplane.v1.PlatformEvent
-	26, // 2: controlplane.v1.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	26, // 3: controlplane.v1.PlatformEvent.recorded_at:type_name -> google.protobuf.Timestamp
+	31, // 2: controlplane.v1.PlatformEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	31, // 3: controlplane.v1.PlatformEvent.recorded_at:type_name -> google.protobuf.Timestamp
 	5,  // 4: controlplane.v1.PlatformEvent.environment:type_name -> controlplane.v1.PlatformEventEnvironment
 	6,  // 5: controlplane.v1.PlatformEvent.release:type_name -> controlplane.v1.PlatformEventRelease
 	7,  // 6: controlplane.v1.PlatformEvent.actor:type_name -> controlplane.v1.PlatformEventActor
@@ -2911,27 +3742,36 @@ var file_services_platform_events_v1_platform_events_proto_depIdxs = []int32{
 	20, // 24: controlplane.v1.PlatformEvent.test_run_recorded:type_name -> controlplane.v1.TestRunRecordedEvent
 	21, // 25: controlplane.v1.PlatformEvent.test_flake_detected:type_name -> controlplane.v1.FlakeDetectedEvent
 	22, // 26: controlplane.v1.PlatformEvent.vulnerability_scan_completed:type_name -> controlplane.v1.VulnerabilityScanCompletedEvent
-	6,  // 27: controlplane.v1.ReleasePromotionEvent.previous_release:type_name -> controlplane.v1.PlatformEventRelease
-	11, // 28: controlplane.v1.ReleasePromotionEvent.gates:type_name -> controlplane.v1.PlatformEventGate
-	6,  // 29: controlplane.v1.PromotionRefusedEvent.rollback_floor:type_name -> controlplane.v1.PlatformEventRelease
-	14, // 30: controlplane.v1.ReleaseHealthVerdictEvent.findings:type_name -> controlplane.v1.PlatformEventFinding
-	26, // 31: controlplane.v1.PreviewEvent.expires_at:type_name -> google.protobuf.Timestamp
-	24, // 32: controlplane.v1.AlertTransitionEvent.labels:type_name -> controlplane.v1.AlertTransitionEvent.LabelsEntry
-	25, // 33: controlplane.v1.AlertTransitionEvent.annotations:type_name -> controlplane.v1.AlertTransitionEvent.AnnotationsEntry
-	26, // 34: controlplane.v1.AlertTransitionEvent.started_at:type_name -> google.protobuf.Timestamp
-	26, // 35: controlplane.v1.AlertTransitionEvent.resolved_at:type_name -> google.protobuf.Timestamp
-	26, // 36: controlplane.v1.IssueTransitionEvent.first_seen_at:type_name -> google.protobuf.Timestamp
-	23, // 37: controlplane.v1.VulnerabilityScanCompletedEvent.new_by_severity:type_name -> controlplane.v1.PlatformEventSeverityCounts
-	27, // 38: controlplane.v1.platform_event_type:extendee -> google.protobuf.FieldOptions
-	0,  // 39: controlplane.v1.PlatformEventsService.ListPlatformEvents:input_type -> controlplane.v1.ListPlatformEventsRequest
-	2,  // 40: controlplane.v1.PlatformEventsService.GetPlatformEvent:input_type -> controlplane.v1.GetPlatformEventRequest
-	1,  // 41: controlplane.v1.PlatformEventsService.ListPlatformEvents:output_type -> controlplane.v1.ListPlatformEventsResponse
-	3,  // 42: controlplane.v1.PlatformEventsService.GetPlatformEvent:output_type -> controlplane.v1.GetPlatformEventResponse
-	41, // [41:43] is the sub-list for method output_type
-	39, // [39:41] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	38, // [38:39] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	26, // 27: controlplane.v1.PlatformEvent.sbom_recorded:type_name -> controlplane.v1.SBOMRecordedEvent
+	24, // 28: controlplane.v1.PlatformEvent.admin_action_invoked:type_name -> controlplane.v1.AdminActionRunEvent
+	24, // 29: controlplane.v1.PlatformEvent.admin_action_completed:type_name -> controlplane.v1.AdminActionRunEvent
+	24, // 30: controlplane.v1.PlatformEvent.admin_action_failed:type_name -> controlplane.v1.AdminActionRunEvent
+	25, // 31: controlplane.v1.PlatformEvent.admin_action_approval_requested:type_name -> controlplane.v1.AdminActionApprovalEvent
+	25, // 32: controlplane.v1.PlatformEvent.admin_action_decided:type_name -> controlplane.v1.AdminActionApprovalEvent
+	27, // 33: controlplane.v1.PlatformEvent.site_audit_completed:type_name -> controlplane.v1.SiteAuditCompletedEvent
+	6,  // 34: controlplane.v1.ReleasePromotionEvent.previous_release:type_name -> controlplane.v1.PlatformEventRelease
+	11, // 35: controlplane.v1.ReleasePromotionEvent.gates:type_name -> controlplane.v1.PlatformEventGate
+	6,  // 36: controlplane.v1.PromotionRefusedEvent.rollback_floor:type_name -> controlplane.v1.PlatformEventRelease
+	14, // 37: controlplane.v1.ReleaseHealthVerdictEvent.findings:type_name -> controlplane.v1.PlatformEventFinding
+	31, // 38: controlplane.v1.PreviewEvent.expires_at:type_name -> google.protobuf.Timestamp
+	28, // 39: controlplane.v1.AlertTransitionEvent.labels:type_name -> controlplane.v1.AlertTransitionEvent.LabelsEntry
+	29, // 40: controlplane.v1.AlertTransitionEvent.annotations:type_name -> controlplane.v1.AlertTransitionEvent.AnnotationsEntry
+	31, // 41: controlplane.v1.AlertTransitionEvent.started_at:type_name -> google.protobuf.Timestamp
+	31, // 42: controlplane.v1.AlertTransitionEvent.resolved_at:type_name -> google.protobuf.Timestamp
+	31, // 43: controlplane.v1.IssueTransitionEvent.first_seen_at:type_name -> google.protobuf.Timestamp
+	23, // 44: controlplane.v1.VulnerabilityScanCompletedEvent.new_by_severity:type_name -> controlplane.v1.PlatformEventSeverityCounts
+	31, // 45: controlplane.v1.AdminActionApprovalEvent.expires_at:type_name -> google.protobuf.Timestamp
+	30, // 46: controlplane.v1.SiteAuditCompletedEvent.findings_by_severity:type_name -> controlplane.v1.SiteAuditCompletedEvent.FindingsBySeverityEntry
+	32, // 47: controlplane.v1.platform_event_type:extendee -> google.protobuf.FieldOptions
+	0,  // 48: controlplane.v1.PlatformEventsService.ListPlatformEvents:input_type -> controlplane.v1.ListPlatformEventsRequest
+	2,  // 49: controlplane.v1.PlatformEventsService.GetPlatformEvent:input_type -> controlplane.v1.GetPlatformEventRequest
+	1,  // 50: controlplane.v1.PlatformEventsService.ListPlatformEvents:output_type -> controlplane.v1.ListPlatformEventsResponse
+	3,  // 51: controlplane.v1.PlatformEventsService.GetPlatformEvent:output_type -> controlplane.v1.GetPlatformEventResponse
+	50, // [50:52] is the sub-list for method output_type
+	48, // [48:50] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	47, // [47:48] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_services_platform_events_v1_platform_events_proto_init() }
@@ -2961,15 +3801,23 @@ func file_services_platform_events_v1_platform_events_proto_init() {
 		(*PlatformEvent_TestRunRecorded)(nil),
 		(*PlatformEvent_TestFlakeDetected)(nil),
 		(*PlatformEvent_VulnerabilityScanCompleted)(nil),
+		(*PlatformEvent_SbomRecorded)(nil),
+		(*PlatformEvent_AdminActionInvoked)(nil),
+		(*PlatformEvent_AdminActionCompleted)(nil),
+		(*PlatformEvent_AdminActionFailed)(nil),
+		(*PlatformEvent_AdminActionApprovalRequested)(nil),
+		(*PlatformEvent_AdminActionDecided)(nil),
+		(*PlatformEvent_SiteAuditCompleted)(nil),
 	}
 	file_services_platform_events_v1_platform_events_proto_msgTypes[20].OneofWrappers = []any{}
+	file_services_platform_events_v1_platform_events_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_platform_events_v1_platform_events_proto_rawDesc), len(file_services_platform_events_v1_platform_events_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   26,
+			NumMessages:   31,
 			NumExtensions: 1,
 			NumServices:   1,
 		},
