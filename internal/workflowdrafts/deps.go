@@ -20,7 +20,7 @@ type TxRunner interface {
 }
 
 // OrgLocks takes a user's org lock for the rest of the surrounding
-// transaction (store.LockUserOrgs). *db.Repo satisfies it.
+// transaction (store.LockUserOrgs). locks.Service satisfies it.
 type OrgLocks interface {
 	LockUserOrgs(ctx context.Context, userID string, reads ...store.OrgRead) error
 }

@@ -1078,8 +1078,87 @@ func (m *MockPlans) CopyChatPlansToThreadCalls() []MockPlansCopyChatPlansToThrea
 // Compile-time check.
 var _ Plans = (*MockPlans)(nil)
 
+// forge:section MockLocks
+// forge:hash=663f3c2b4dca41cd83a37ec8e209e13efb1e142c6572d7b509f1114537f71111
+
+// MockLocks is a test mock for the Locks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockLocks.<Method>Func not set" error.
+type MockLocks struct {
+	contractkit.Recorder
+	LockChatRunControlFunc func(context.Context, string) (func(), error)
+	LockUserOrgsSharedFunc func(context.Context, string, ...db.OrgRead) error
+}
+
+// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
+func (m *MockLocks) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
+	m.Recorder.Record("LockChatRunControl", ctx, chatID)
+	if m.LockChatRunControlFunc != nil {
+		return m.LockChatRunControlFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockLocks", "LockChatRunControl")
+}
+
+// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
+func (m *MockLocks) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
+	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
+	if m.LockUserOrgsSharedFunc != nil {
+		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
+	}
+	return contractkit.MockNotSet("MockLocks", "LockUserOrgsShared")
+}
+
+// MockLocksLockChatRunControlCall is one recorded call of MockLocks.LockChatRunControl, one
+// field per parameter.
+type MockLocksLockChatRunControlCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockChatRunControl").
+func (m *MockLocks) LockChatRunControlCalls() []MockLocksLockChatRunControlCall {
+	var out []MockLocksLockChatRunControlCall
+	for _, c := range m.Recorder.Calls("LockChatRunControl") {
+		var r MockLocksLockChatRunControlCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockLocksLockUserOrgsSharedCall is one recorded call of MockLocks.LockUserOrgsShared, one
+// field per parameter.
+type MockLocksLockUserOrgsSharedCall struct {
+	Ctx    context.Context
+	UserID string
+	Reads  []db.OrgRead
+}
+
+// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
+func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall {
+	var out []MockLocksLockUserOrgsSharedCall
+	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
+		var r MockLocksLockUserOrgsSharedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Reads, _ = c.Args[2].([]db.OrgRead)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Locks = (*MockLocks)(nil)
+
 // forge:section MockRepository
-// forge:hash=747be2ea9be0b2ac74e8778631712171fb3cf7ea73bce37e02ca3c6d6ff0ad41
+// forge:hash=7733b030a25ee0bacb2c79e6709b5869c80914e7b26e35fb846fd17fe6b914b6
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1169,7 +1248,6 @@ type MockRepository struct {
 	DeleteWorkflowCheckpointFunc                             func(context.Context, string) error
 	CascadeTerminalStatusToDescendantsFunc                   func(context.Context, string, db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtreeFunc                 func(context.Context, string, db.WorkflowStopReason) error
-	LockChatRunControlFunc                                   func(context.Context, string) (func(), error)
 	ClaimWorkflowStartFunc                                   func(context.Context, string) (bool, error)
 	CountMessagesInChatFunc                                  func(context.Context, string) (int, error)
 	CreateChatFunc                                           func(context.Context, *db.Chat) error
@@ -1185,7 +1263,6 @@ type MockRepository struct {
 	GetUsableWorkflowBySlugFunc                              func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorkflowDraftBySlugFunc                               func(context.Context, string, string) (*db.WorkflowDraft, error)
 	ListWorktreesFunc                                        func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error)
-	LockUserOrgsSharedFunc                                   func(context.Context, string, ...db.OrgRead) error
 	MarkWorkflowStartFailedFunc                              func(context.Context, string) (bool, error)
 	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
 	UpdateWorkflowNameFunc                                   func(context.Context, string, string) error
@@ -1909,15 +1986,6 @@ func (m *MockRepository) CascadeTerminalStatusToThreadSubtree(ctx context.Contex
 	return contractkit.MockNotSet("MockRepository", "CascadeTerminalStatusToThreadSubtree")
 }
 
-// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
-func (m *MockRepository) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
-	m.Recorder.Record("LockChatRunControl", ctx, chatID)
-	if m.LockChatRunControlFunc != nil {
-		return m.LockChatRunControlFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "LockChatRunControl")
-}
-
 // ClaimWorkflowStart records the call and delegates to ClaimWorkflowStartFunc when set.
 func (m *MockRepository) ClaimWorkflowStart(ctx context.Context, id string) (bool, error) {
 	m.Recorder.Record("ClaimWorkflowStart", ctx, id)
@@ -2051,15 +2119,6 @@ func (m *MockRepository) ListWorktrees(ctx context.Context, filters db.WorktreeF
 		return m.ListWorktreesFunc(ctx, filters)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListWorktrees")
-}
-
-// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
-func (m *MockRepository) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
-	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
-	if m.LockUserOrgsSharedFunc != nil {
-		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
-	}
-	return contractkit.MockNotSet("MockRepository", "LockUserOrgsShared")
 }
 
 // MarkWorkflowStartFailed records the call and delegates to MarkWorkflowStartFailedFunc when set.
@@ -3824,26 +3883,6 @@ func (m *MockRepository) CascadeTerminalStatusToThreadSubtreeCalls() []MockRepos
 	return out
 }
 
-// MockRepositoryLockChatRunControlCall is one recorded call of MockRepository.LockChatRunControl, one
-// field per parameter.
-type MockRepositoryLockChatRunControlCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockChatRunControl").
-func (m *MockRepository) LockChatRunControlCalls() []MockRepositoryLockChatRunControlCall {
-	var out []MockRepositoryLockChatRunControlCall
-	for _, c := range m.Recorder.Calls("LockChatRunControl") {
-		var r MockRepositoryLockChatRunControlCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryClaimWorkflowStartCall is one recorded call of MockRepository.ClaimWorkflowStart, one
 // field per parameter.
 type MockRepositoryClaimWorkflowStartCall struct {
@@ -4157,28 +4196,6 @@ func (m *MockRepository) ListWorktreesCalls() []MockRepositoryListWorktreesCall 
 		var r MockRepositoryListWorktreesCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Filters, _ = c.Args[1].(db.WorktreeFilters)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryLockUserOrgsSharedCall is one recorded call of MockRepository.LockUserOrgsShared, one
-// field per parameter.
-type MockRepositoryLockUserOrgsSharedCall struct {
-	Ctx    context.Context
-	UserID string
-	Reads  []db.OrgRead
-}
-
-// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
-func (m *MockRepository) LockUserOrgsSharedCalls() []MockRepositoryLockUserOrgsSharedCall {
-	var out []MockRepositoryLockUserOrgsSharedCall
-	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
-		var r MockRepositoryLockUserOrgsSharedCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Reads, _ = c.Args[2].([]db.OrgRead)
 		out = append(out, r)
 	}
 	return out

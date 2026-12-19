@@ -61,6 +61,7 @@ type RunRecorder interface {
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
 	repo           Store
+	locks          OrgLocks
 	messages       MessageWriter
 	chats          ChatReader
 	machineBinding MachineBinding
@@ -135,8 +136,12 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.Messages == nil {
 		panic("launch: New requires Deps.Messages beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Locks == nil {
+		panic("launch: New requires Deps.Locks beside Deps.Store")
+	}
 	return &Launcher{
 		repo:           deps.Store,
+		locks:          deps.Locks,
 		messages:       deps.Messages,
 		chats:          deps.Chats,
 		machineBinding: deps.MachineBinding,
@@ -641,7 +646,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// trigger fires held a StartChat here for hundreds of milliseconds).
 		// Nothing this transaction calls takes the lock again, exclusive or
 		// not (store.LockUserOrgsShared).
-		if err := l.repo.LockUserOrgsShared(txCtx, userID, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
+		if err := l.locks.LockUserOrgsShared(txCtx, userID, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
 			return err
 		}
 		if spec.Guard != nil {

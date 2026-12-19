@@ -19,8 +19,7 @@ import (
 // its WithRetryOn classifiers.
 
 // WrappedDBTX holds the Repository's pool and the forge ORM client over it:
-// DB(ctx) for a raw statement in whatever transaction ctx carries (tests), and
-// the detached BeginTxWithOptions.
+// DB(ctx) for a raw statement in whatever transaction ctx carries (tests).
 type WrappedDBTX struct {
 	db *sql.DB
 	// orm is the forge ORM client over db, the Repo's embedded client: the

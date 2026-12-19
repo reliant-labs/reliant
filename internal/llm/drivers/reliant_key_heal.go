@@ -15,7 +15,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -33,10 +32,14 @@ type reliantKeyAccounts interface {
 	ListUserIDsWithProviderAccount(ctx context.Context, provider string) ([]string, error)
 }
 
-// reliantKeyLocker serializes key replacement per (user, provider) across replicas. *db.Repo satisfies it.
+// reliantKeyLocker serializes key replacement per (user, provider) across replicas. locks.Service satisfies it.
 type reliantKeyLocker interface {
 	LockProviderKey(ctx context.Context, userID, provider string) (release func(), err error)
 }
+
+// ProviderKeyLocker is the lock InstallReliantKeyHealer serializes key
+// replacement with (reliantKeyLocker). locks.Service satisfies it.
+type ProviderKeyLocker = reliantKeyLocker
 
 // keyStore joins the accounts and the lock into the healer's store.
 type keyStore struct {
@@ -562,7 +565,7 @@ func RunReliantKeySweeps(ctx context.Context, h *ReliantKeyHealer, interval time
 //
 // perOrg is ControlPlaneConfig.managed_keys_per_org: whether a managed key is
 // minted per (person, org).
-func InstallReliantKeyHealer(accounts reliantKeyAccounts, repo *db.Repo, baseURL, internalSecret string, perOrg bool) *ReliantKeyHealer {
+func InstallReliantKeyHealer(accounts reliantKeyAccounts, locker ProviderKeyLocker, baseURL, internalSecret string, perOrg bool) *ReliantKeyHealer {
 	if baseURL == "" || internalSecret == "" {
 		return nil
 	}
@@ -570,7 +573,7 @@ func InstallReliantKeyHealer(accounts reliantKeyAccounts, repo *db.Repo, baseURL
 		BaseURL: baseURL,
 		Sign:    func() (string, error) { return auth.SignInternalServiceToken(internalSecret) },
 	})
-	h := NewReliantKeyHealer(accounts, repo, minter).WithPerOrgKeys(perOrg)
+	h := NewReliantKeyHealer(accounts, locker, minter).WithPerOrgKeys(perOrg)
 	SetReliantKeyHealer(h)
 	return h
 }
