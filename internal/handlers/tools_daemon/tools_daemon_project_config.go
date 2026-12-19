@@ -367,7 +367,7 @@ func (s *Service) handleProjectConfigDelta(ctx context.Context, conn *daemonConn
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
-	if errors.Is(err, errProjectPathDismissed) {
+	if errors.Is(err, errProjectPathDismissed) || errors.Is(err, errNotAnImplicitProject) {
 		s.unwatchDismissedPath(conn, projectPath)
 		return nil
 	}
@@ -418,7 +418,7 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
-	if errors.Is(err, errProjectPathDismissed) {
+	if errors.Is(err, errProjectPathDismissed) || errors.Is(err, errNotAnImplicitProject) {
 		s.unwatchDismissedPath(conn, projectPath)
 	}
 	if errors.Is(err, errProjectDetached) {
@@ -689,6 +689,18 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 		return nil, false, err
 	}
 
+	// Past here the folder is no project of the user's yet, and what follows
+	// makes it one: joined to a project of its repository as this machine's
+	// checkout, or created. Neither happens for a folder Reliant, an agent
+	// or a tool made for itself (scratch, worktrees, caches, temp, the home
+	// directory): an agent's clone in its scratch directory is not the
+	// machine's checkout of the project, and not a project of its own.
+	if reason := implicitProjectRefusal(path); reason != "" {
+		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Not making a reported folder a project: it is "+reason,
+			"projectPath", path, "daemonID", conn.daemonID, "userID", conn.userID)
+		return nil, false, errNotAnImplicitProject
+	}
+
 	// A checkout of a repository the user already has as a project — on
 	// another machine, at another path — is that project, here: the
 	// machine's checkout of it is recorded at this path (unrecorded), and no
@@ -785,7 +797,8 @@ func (s *Service) pathDismissed(ctx context.Context, conn *daemonConnection, pat
 }
 
 // unwatchDismissedPath tells the machine to stop watching the config of a
-// folder whose project the user deleted, so it stops reporting it. Best
+// folder whose project the user deleted, or one that never becomes a project
+// implicitly (errNotAnImplicitProject), so it stops reporting it. Best
 // effort: the gateway ignores its reports either way.
 func (s *Service) unwatchDismissedPath(conn *daemonConnection, path string) {
 	msg := &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_UnwatchProjectConfigs{
