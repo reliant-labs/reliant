@@ -96976,6 +96976,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "APICatalogSearch",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "APIConnections",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
@@ -96985,6 +96999,20 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "APIConnections",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97011,6 +97039,20 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "APIDaemonRouter",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97091,6 +97133,33 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "AccountUsagePoller",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "AgentRuns",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "AgentRuns",
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
@@ -97123,7 +97192,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97134,7 +97203,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97165,7 +97234,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97225,7 +97294,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -97237,7 +97306,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97248,7 +97317,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97299,7 +97368,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97365,7 +97434,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97423,13 +97492,27 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "ChangeController",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Chat",
       "field": "AgentMessages",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.AgentMessages",
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97453,7 +97536,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97464,7 +97547,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97475,7 +97558,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97486,7 +97569,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97497,7 +97580,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97508,7 +97591,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97528,7 +97611,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97552,7 +97635,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -97564,7 +97647,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97575,7 +97658,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97612,7 +97695,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97632,7 +97715,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97643,7 +97726,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97667,7 +97750,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -97679,7 +97762,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97717,7 +97800,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97728,7 +97811,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97739,7 +97822,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97750,7 +97833,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97772,7 +97855,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97783,7 +97866,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97794,7 +97877,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97805,7 +97888,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97816,7 +97899,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97827,7 +97910,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97851,7 +97934,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97875,7 +97958,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97899,7 +97982,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -97911,7 +97994,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -97922,7 +98005,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98022,6 +98105,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "ConnectorGrants",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "CoverageSource",
       "field": "Blobs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/coverage_source.Blobs",
@@ -98080,7 +98177,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98107,7 +98204,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98121,7 +98218,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98148,7 +98245,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98264,7 +98361,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98275,7 +98372,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98330,7 +98427,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98344,7 +98441,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98355,7 +98452,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -98367,7 +98464,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98417,7 +98514,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98467,7 +98564,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98526,7 +98623,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98603,7 +98700,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98747,7 +98844,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98786,7 +98883,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98797,7 +98894,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98812,6 +98909,20 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "FlowHealth",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98869,6 +98980,20 @@
     },
     {
       "consumer": "GitHubAccess",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GitHubAccess",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -98877,6 +99002,20 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GtmAssetSweep",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -98917,6 +99056,20 @@
     },
     {
       "consumer": "GtmDomain",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GtmDomain",
       "field": "Gate",
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
       "methods": [],
@@ -98952,6 +99105,19 @@
       ],
       "providers": [
         "IntegrationsWriteledger"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -99015,7 +99181,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99026,7 +99192,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99037,7 +99203,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99048,7 +99214,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99059,7 +99225,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99070,7 +99236,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99081,7 +99247,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99135,7 +99301,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99172,7 +99338,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99183,7 +99349,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99194,7 +99360,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99205,7 +99371,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99245,6 +99411,7 @@
       "candidates": [],
       "providers": [
         "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -99276,6 +99443,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "InputOptions",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "IntegrationsWriteledger",
       "field": "PRLinks",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.PRLinker",
@@ -99295,7 +99476,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99319,7 +99500,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99356,7 +99537,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99367,7 +99548,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99381,7 +99562,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99395,7 +99576,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99406,7 +99587,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99417,7 +99598,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99441,7 +99622,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -99469,6 +99650,19 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "MachineController",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -99518,7 +99712,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99546,6 +99740,19 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "MergeQueue",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -99582,7 +99789,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99605,7 +99812,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99677,7 +99884,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99688,7 +99895,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -99727,7 +99934,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99794,12 +100001,26 @@
     },
     {
       "consumer": "OrgMoves",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "OrgMoves",
       "field": "Updates",
       "interface": "github.com/reliant-labs/reliant/internal/chatupdates.Service",
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -99871,6 +100092,20 @@
       ],
       "providers": [
         "Providerbackoff"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "OrgPolicyWatcher",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100000,7 +100235,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100011,7 +100246,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100035,7 +100270,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100050,6 +100285,19 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PauseService",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -100073,8 +100321,22 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PayloadStore",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100094,7 +100356,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100107,6 +100369,20 @@
       "providers": [
         "Database",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PipelineConfigRefresh",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100149,7 +100425,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100217,7 +100493,21 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ProcessRuntime",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100600,7 +100890,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100627,7 +100917,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100641,7 +100931,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100679,7 +100969,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100690,7 +100980,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100701,7 +100991,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100737,7 +101027,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100749,7 +101039,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100763,7 +101053,7 @@
         "ORM"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100774,7 +101064,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100785,7 +101075,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100796,7 +101086,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100807,7 +101097,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100833,7 +101123,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100844,7 +101134,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100868,7 +101158,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -100900,6 +101190,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "QueuedDeliverer",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "QueuedDelivery",
       "field": "Deliverer",
       "interface": "github.com/reliant-labs/reliant/internal/queueddelivery.Service",
@@ -100927,6 +101231,19 @@
     },
     {
       "consumer": "RecordDueScanner",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RecordDueScanner",
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
       "methods": [],
@@ -100935,6 +101252,20 @@
       ],
       "providers": [
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RecordOnlyChecks",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -100970,7 +101301,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101049,7 +101380,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101060,7 +101391,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101071,7 +101402,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101121,7 +101452,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101132,7 +101463,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101143,7 +101474,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101154,7 +101485,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101168,6 +101499,19 @@
       ],
       "providers": [
         "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLauncher",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -101238,6 +101582,19 @@
     },
     {
       "consumer": "RunLifecycle",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "RunLifecycle",
       "field": "Locks",
       "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
       "methods": [],
@@ -101282,7 +101639,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101293,7 +101650,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101304,7 +101661,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101328,7 +101685,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101339,7 +101696,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101389,7 +101746,21 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ScheduleSyncer",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101462,7 +101833,7 @@
         "Approvalwrite"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101482,7 +101853,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101493,7 +101864,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101505,7 +101876,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101530,7 +101901,7 @@
         "SecretExecResolver"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101541,7 +101912,21 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExecResolver",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101605,7 +101990,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -101711,6 +102096,20 @@
     },
     {
       "consumer": "StateDerivation",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "StateDerivation",
       "field": "Mirror",
       "interface": "github.com/reliant-labs/reliant/internal/daemonmirror.Service",
       "methods": [],
@@ -101723,13 +102122,27 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "StoredConfigProvider",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Streaming",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.ChatRows",
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101764,7 +102177,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101775,7 +102188,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101799,7 +102212,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101822,7 +102235,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101833,7 +102246,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101844,7 +102257,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101855,7 +102268,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101866,7 +102279,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101920,6 +102333,20 @@
       ],
       "providers": [
         "GtmSharePage"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SyncingChecks",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101997,7 +102424,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -102171,7 +102598,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -102248,6 +102675,20 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "TokenAuthority",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ToolBridge",
       "field": "JetStream",
       "interface": "github.com/nats-io/nats.go/jetstream.JetStream",
@@ -102267,7 +102708,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102315,7 +102756,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102339,7 +102780,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102350,7 +102791,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102361,7 +102802,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102372,7 +102813,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102383,7 +102824,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102394,7 +102835,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102418,7 +102859,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102429,7 +102870,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102440,7 +102881,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -102547,7 +102988,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102558,7 +102999,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102569,7 +103010,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102580,7 +103021,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102602,7 +103043,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102648,7 +103089,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102659,7 +103100,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102704,7 +103145,7 @@
       "providers": [
         "APIConnections",
         "CredentialsConnectionvault",
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102735,7 +103176,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102772,7 +103213,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102805,7 +103246,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102866,7 +103307,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102877,7 +103318,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102888,7 +103329,21 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerAlerting",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -102959,6 +103414,19 @@
     },
     {
       "consumer": "TriggerDeliveryRelay",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerDeliveryRelay",
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
       "methods": [],
@@ -102980,6 +103448,19 @@
       ],
       "providers": [
         "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerInbound",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -103024,6 +103505,19 @@
     },
     {
       "consumer": "TriggerReconciler",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerReconciler",
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
       "methods": [],
@@ -103032,6 +103526,20 @@
       ],
       "providers": [
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerRedriver",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103058,6 +103566,20 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TriggerSenders",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103176,6 +103698,20 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "Vault",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WaitReader",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
@@ -103190,6 +103726,20 @@
     },
     {
       "consumer": "WaitReader",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WaitReader",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -103198,6 +103748,34 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WaitScanner",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WebhookRelay",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103302,6 +103880,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "WorkerCatalogSearch",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WorkerChat",
       "field": "Backoff",
       "interface": "github.com/reliant-labs/reliant/internal/providerbackoff.Service",
@@ -103324,6 +103916,19 @@
       ],
       "providers": [
         "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerChat",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -103373,7 +103978,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -103405,6 +104010,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "WorkerDaemonRouter",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WorkerGtmDomain",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
@@ -103414,6 +104033,20 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerGtmDomain",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103485,6 +104118,20 @@
     },
     {
       "consumer": "WorkerIntegrationCredentials",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerIntegrationCredentials",
       "field": "Vault",
       "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
       "methods": [],
@@ -103493,6 +104140,19 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerRun",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -103633,7 +104293,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -103700,6 +104360,19 @@
       ],
       "providers": [
         "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerTrigger",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -103803,7 +104476,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103814,7 +104487,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103864,7 +104537,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -103882,6 +104555,20 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "WorkflowEventRelay",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WorkflowReconciler",
       "field": "CatalogPins",
       "interface": "github.com/reliant-labs/reliant/internal/workflow/catalogpin.Service",
@@ -103891,6 +104578,19 @@
       ],
       "providers": [
         "WorkflowCatalogpin"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -104074,7 +104774,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -104086,7 +104786,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104097,7 +104797,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104143,7 +104843,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104156,7 +104856,7 @@
         "Projectaccess"
       ],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104167,7 +104867,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104178,7 +104878,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
       ],
       "resolution": "composition_expression"
@@ -104202,7 +104902,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104227,7 +104927,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104262,7 +104962,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104273,7 +104973,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104284,7 +104984,7 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database"
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104299,6 +104999,19 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorktreeSweep",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "Database"
+      ],
+      "providers": [
+        "Database"
       ],
       "resolution": "composition_expression"
     },
@@ -104335,8 +105048,22 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "Database",
+        "ORM",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WriteLedgerPrune",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -104350,6 +105077,20 @@
       ],
       "providers": [
         "IntegrationsWriteledger"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WriteLedgerStore",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "Database",
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     }

@@ -2,7 +2,7 @@
 package app
 
 import (
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/ghdelegated"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -20,7 +20,7 @@ type SyncingChecks struct{ workflowcheck.Service }
 // SyncingChecksDeps is where checks are recorded and the credential source
 // whose GitHub broker writes them as the App.
 type SyncingChecksDeps struct {
-	DB          *db.Repo
+	DB          orm.Context
 	Credentials *WorkerIntegrationCredentials
 }
 
@@ -43,7 +43,7 @@ func NewSyncingChecks(d SyncingChecksDeps) (*SyncingChecks, error) {
 		}
 	}
 	return &SyncingChecks{Service: workflowcheck.NewInstrumented(workflowcheck.Deps{
-		Store:  store.NewWorkflowCheckRunExtStore(d.DB.ORM()),
+		Store:  store.NewWorkflowCheckRunExtStore(d.DB),
 		GitHub: workflowcheck.NewGitHub(workflowcheck.GitHubDeps{Runner: httpaction.NewRunner(netguard.New()), Broker: broker}),
 		RunURL: workflowcheck.HostedRunURL,
 	})}, nil

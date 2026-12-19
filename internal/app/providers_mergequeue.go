@@ -7,8 +7,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/mergequeue"
@@ -26,7 +27,7 @@ import (
 type MergeQueueDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
-	DB        *db.Repo
+	DB        catalogreads.DB
 	// Router sends the gate pool's jobs and gates to its daemons.
 	Router *WorkerDaemonRouter
 	// Pipeline is ServerProcessConfig.pipeline: the enabled switch, and the
@@ -76,9 +77,9 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
 	clients := &queuetoken.Clients{Source: source}
-	pools := store.NewMachinePoolExtStore(d.DB.ORM())
+	pools := store.NewMachinePoolExtStore(d.DB)
 	gate := mergequeue.DispatchGate{Dispatcher: gaterun.NewDispatcher(gaterun.Deps{
-		Repos: mergequeue.GateRepos{Store: store.NewPipelineRepoExtStore(d.DB.ORM())}, Pools: pools, Daemons: d.Router,
+		Repos: mergequeue.GateRepos{Store: store.NewPipelineRepoExtStore(d.DB)}, Pools: pools, Daemons: d.Router,
 		PollInterval: 0, // gaterun's default, 15s
 	})}
 	builder, err := jobrun.NewBuilder(jobrun.Deps{
@@ -90,10 +91,10 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 	if err != nil {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
-	queue := store.NewPipelineQueueExtStore(d.DB.ORM())
-	records := store.NewPipelineSchedulerExtStore(d.DB.ORM())
+	queue := store.NewPipelineQueueExtStore(d.DB)
+	records := store.NewPipelineSchedulerExtStore(d.DB)
 	land, err := lander.New(lander.Deps{
-		Store: pipelinestore.Publishing(d.DB, d.Publisher), PRs: store.NewPipelinePrExtStore(d.DB.ORM()), Queue: queue, Records: records, Credentials: clients, Verifier: mergequeue.GateVerifier{Gate: gate}, Logger: logger,
+		Store: pipelinestore.Publishing(d.DB, d.Publisher), PRs: store.NewPipelinePrExtStore(d.DB), Queue: queue, Records: records, Credentials: clients, Verifier: mergequeue.GateVerifier{Gate: gate}, Logger: logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("merge queue: %w", err)
@@ -104,8 +105,8 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 	}
 	scheduler, err := mergequeue.New(mergequeue.Deps{
 		Store:      pipelinestore.Publishing(d.DB, d.Publisher),
-		PRs:        store.NewPipelinePrExtStore(d.DB.ORM()),
-		Decisions:  store.NewPipelineDecisionExtStore(d.DB.ORM()),
+		PRs:        store.NewPipelinePrExtStore(d.DB),
+		Decisions:  store.NewPipelineDecisionExtStore(d.DB),
 		Queue:      queue,
 		Records:    records,
 		Leader:     mergequeue.AdvisoryLeader{Locks: d.Locks},
@@ -120,7 +121,7 @@ func NewMergeQueue(d MergeQueueDeps) (*MergeQueue, error) {
 		return nil, fmt.Errorf("merge queue: %w", err)
 	}
 	logger.Info("the Reliant merge queue is ON (pipeline.enabled): every enrolled repository not off is driven, its code operations on its gate pool")
-	return &MergeQueue{scheduler: scheduler, repos: store.NewPipelineRepoExtStore(d.DB.ORM())}, nil
+	return &MergeQueue{scheduler: scheduler, repos: store.NewPipelineRepoExtStore(d.DB)}, nil
 }
 
 // Run drives the queue until ctx ends.
@@ -146,7 +147,7 @@ func (q queueGitHub) Client(ctx context.Context, repo *core.PipelineRepo) (ghpor
 // PipelineConfigRefreshDeps is what the worker's pipeline.yaml refresh is
 // built from.
 type PipelineConfigRefreshDeps struct {
-	DB *db.Repo
+	DB orm.Context
 	// Router sends the config jobs to the gate pool's daemons.
 	Router *WorkerDaemonRouter
 	// Pipeline is ServerProcessConfig.pipeline: the enabled switch.
@@ -177,7 +178,7 @@ func NewPipelineConfigRefresh(d PipelineConfigRefreshDeps) (*PipelineConfigRefre
 		return nil, nil
 	}
 	reader, err := jobrun.NewConfigReader(jobrun.Deps{
-		Pools: store.NewMachinePoolExtStore(d.DB.ORM()), Daemons: d.Router, Repos: store.NewPipelineStatusExtStore(d.DB.ORM()),
+		Pools: store.NewMachinePoolExtStore(d.DB), Daemons: d.Router, Repos: store.NewPipelineStatusExtStore(d.DB),
 		GitHub:       nil, // only a Builder checks a report through GitHub
 		Configs:      nil, // pipeline_repos.config_json, as mergequeue.StoredConfig reads it
 		PollInterval: 0,   // jobrun's default, 5s
@@ -186,7 +187,7 @@ func NewPipelineConfigRefresh(d PipelineConfigRefreshDeps) (*PipelineConfigRefre
 		return nil, fmt.Errorf("pipeline config refresh: %w", err)
 	}
 	refresher, err := prrecords.NewConfigRefresher(prrecords.ConfigRefresherDeps{
-		Store: pipelinestore.New(d.DB.ORM()), Contents: reader, Logger: slog.Default().With("component", "pipeline_config_refresh"),
+		Store: pipelinestore.New(d.DB), Contents: reader, Logger: slog.Default().With("component", "pipeline_config_refresh"),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("pipeline config refresh: %w", err)

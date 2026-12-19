@@ -41,6 +41,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/certs"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
@@ -130,21 +131,24 @@ func (r *DBRepo) Close(context.Context) error {
 // DatabaseDeps is the lifecycle node that owns the pools.
 type DatabaseDeps struct{ Pool *DBRepo }
 
-// NewDatabase is the database's VALUE: the persistence API every consumer's
-// role interface is filled with. It is the only node producing *db.Repo, so
-// forge fills a persistence field it resolves by type with g.Database(), and
-// TestPersistenceRolesAreTheDatabase holds every hand-written one to that.
-// Reaching it reaches DBRepo, so whatever reads the database still stops
-// before the pools close.
+// NewDatabase is the database's repository: what a field needs that forge's
+// orm.Context does not carry. That is the pool itself (catalogreads.DB, for
+// the catalog cache and the publishing reads), a ping (system.Pinger), or a
+// *db.Repo that a package still takes. Every other persistence field is
+// orm.Context, filled with g.ORM(). Reaching it reaches DBRepo, so whatever
+// reads the database still stops before the pools close.
 func NewDatabase(d DatabaseDeps) (*db.Repo, error) { return d.Pool.Repo, nil }
 
 // ORMDeps is the database whose handle the generated CRUD ops run on.
 type ORMDeps struct{ Repo *db.Repo }
 
-// NewORM is the database's forge ORM handle: the orm.Context a handler's
-// generated CRUD ops (and its scoped transactions) run on. It is the same
-// client Repo.ORM() hands the stores, so every path shares one pool and one
-// transaction context.
+// NewORM is the database's forge ORM handle, the only node producing
+// orm.Context. forge fills every orm.Context field it resolves by type with
+// g.ORM(), and compose.go fills every hand-written one the same way
+// (TestPersistenceRolesAreTheORM): a handler's generated CRUD ops, the stores,
+// and the services' transactions all run on it. It is the client inside the
+// repository, so every path shares one pool and one transaction context, and
+// reaching it reaches DBRepo.
 func NewORM(d ORMDeps) (orm.Context, error) { return d.Repo.ORM(), nil }
 
 // Sessions is the database's session pool: where work that needs a Postgres
@@ -263,7 +267,7 @@ func (h *UserUpdateHub) Close(context.Context) error { return h.NATSUpdateHub.Cl
 // control plane, when one is configured, else reliant's own store.
 type TokenAuthorityDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
-	DB           *db.Repo
+	DB           orm.Context
 }
 
 // NewTokenAuthority is the ONE machine-credential authority (`rlat_`):
@@ -271,7 +275,7 @@ type TokenAuthorityDeps struct {
 // self-hosted (tokenauthority). Uncached here: a revoked credential is
 // refused on its next check.
 func NewTokenAuthority(d TokenAuthorityDeps) (tokenauthority.Authority, error) {
-	authority, mode, err := tokenauthority.New(tokenauthority.Deps{ControlPlane: d.ControlPlane, DB: d.DB.ORM()})
+	authority, mode, err := tokenauthority.New(tokenauthority.Deps{ControlPlane: d.ControlPlane, DB: d.DB})
 	if err != nil {
 		return nil, fmt.Errorf("token authority: %w", err)
 	}
@@ -491,7 +495,7 @@ type ProcessRuntime struct {
 // config-only globals (drivers.Configure before the key provider).
 type ProcessRuntimeDeps struct {
 	Settings         *ProcessSettings
-	DB               *db.Repo
+	DB               orm.Context
 	ProviderAccounts provideraccounts.Service
 	// Locks serializes the Reliant-key healer's key replacement per user.
 	Locks        locks.Service
@@ -515,13 +519,13 @@ func NewProcessRuntime(d ProcessRuntimeDeps) (*ProcessRuntime, error) {
 	// A run's gateway calls carry its attribution, signed as the internal
 	// service; only the worker's activities attach one (llm.WithRunAttribution).
 	llm.ConfigureRunAttributionSecret(cp.InternalServiceSecret)
-	analytics.Start(AnalyticsSettings(d.Analytics), d.Privacy, store.NewUserAppSessionExtStore(repo.ORM()))
+	analytics.Start(AnalyticsSettings(d.Analytics), d.Privacy, store.NewUserAppSessionExtStore(repo))
 	return &ProcessRuntime{KeyHealer: healer}, nil
 }
 
 // PayloadStoreDeps is the database the claim-checked payloads live in.
 type PayloadStoreDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewPayloadStore is where large Temporal payloads are claim-checked: the
@@ -529,7 +533,7 @@ type PayloadStoreDeps struct {
 // process's Temporal client must use the same store, or histories become
 // unreadable across them.
 func NewPayloadStore(d PayloadStoreDeps) (*claimcheck.PostgresStore, error) {
-	return claimcheck.NewPostgresStore(d.DB.ORM()), nil
+	return claimcheck.NewPostgresStore(d.DB), nil
 }
 
 // TemporalClient is the process's client of the external Temporal server, and
@@ -697,16 +701,26 @@ func NewUpdatePublisher(d UpdatePublisherDeps) (core.UpdatePublisher, error) {
 // VaultDeps is what boots the credential vault.
 type VaultDeps struct {
 	Ctx          context.Context
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 	DataDir      string
 	Integrations *IntegrationSettings
 }
 
-// NewVault boots the credential vault: its key is required when hosted and
-// generated when self-hosted. A missing or malformed key fails startup.
+// NewVault boots the credential vault, which seals api_keys and
+// provider_accounts: its key is required when hosted and generated (and
+// persisted) when self-hosted. A missing or malformed key fails startup.
 func NewVault(d VaultDeps) (vault.Service, error) {
-	return db.BootVault(d.Ctx, d.DB, ControlPlaneEndpoint(d.ControlPlane).Hosted(), d.DataDir, d.Integrations.VaultKey)
+	v, err := vault.Boot(d.Ctx, vault.BootOptions{
+		Hosted:  ControlPlaneEndpoint(d.ControlPlane).Hosted(),
+		Key:     d.Integrations.VaultKey,
+		DataDir: d.DataDir,
+		DB:      d.DB,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("vault: %w", err)
+	}
+	return v, nil
 }
 
 // PauseServiceDeps is what pauses and resumes runs.
@@ -714,14 +728,14 @@ type PauseServiceDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
 	Temporal  *TemporalClient
-	DB        *db.Repo
+	DB        catalogreads.DB
 	// Updates tells a chat's clients a run's executions changed.
 	Updates chatupdates.Service
 }
 
 // NewPauseService pauses and resumes runs through their workflows.
 func NewPauseService(d PauseServiceDeps) (*v2workflow.PauseService, error) {
-	ps := v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: d.Temporal.Client, Store: rowreads.Publishing(d.DB, d.Publisher), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Updates: d.Updates, MachinePause: store.NewChatExtStore(d.DB.ORM())})
+	ps := v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: d.Temporal.Client, Store: rowreads.Publishing(d.DB, d.Publisher), Workflows: store.NewWorkflowExtStore(d.DB), Updates: d.Updates, MachinePause: store.NewChatExtStore(d.DB)})
 	ps.SetNamespace(d.Temporal.Namespace)
 	return ps, nil
 }
