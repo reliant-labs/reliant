@@ -436,8 +436,14 @@ function TraceBuildsLine({ builds }: { builds: TraceBuilds }) {
         </span>
       )}
       {builds.backendBuilds.map((b) => (
-        <span key={`${b.service}@${b.version}`}>
+        <span key={`${b.service}@${b.version}@${b.release ?? ""}`}>
           {b.service} <span className="font-mono text-ink">{b.version}</span>
+          {b.release && (
+            <span title="The reliant release this service's binary was built as" data-testid="trace-build-release">
+              {" "}
+              (release <span className="font-mono text-ink">{b.release}</span>)
+            </span>
+          )}
         </span>
       ))}
     </p>
