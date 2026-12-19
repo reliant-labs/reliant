@@ -46,7 +46,7 @@ Tools are organized by tags for filtering:
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
-- [Other Tools](#other-tools) (212 tools)
+- [Other Tools](#other-tools) (213 tools)
 
 ---
 
@@ -1876,6 +1876,7 @@ _Miscellaneous tools and utilities._
 | [`github__branch_rules`](#github__branch_rules) | integration | List every rule that applies to a branch from the repository's and its organization's active rule... |
 | [`github__check_run_list`](#github__check_run_list) | integration | List the check runs on a commit, newest first, with name, status, conclusion, the App that wrote ... |
 | [`github__code_search`](#github__code_search) | integration | Search file contents with GitHub's code search syntax. Scope the query with a qualifier, repo:own... |
+| [`github__commit_list`](#github__commit_list) | integration | List the commits reachable from a branch, tag or commit sha (the default branch when omitted), ne... |
 | [`github__commit_statuses`](#github__commit_statuses) | integration | Read the commit statuses of a branch, tag or commit: the combined state (failure if any context f... |
 | [`github__compare`](#github__compare) | integration | Compare two branches, tags or commits of one repository: status (ahead, behind, diverged or ident... |
 | [`github__issue_comment`](#github__issue_comment) | integration | Post a markdown comment on an issue, or on a pull request's conversation tab (pull requests share... |
@@ -2336,6 +2337,14 @@ List the check runs on a commit, newest first, with name, status, conclusion, th
 **Tags:** `integration`
 
 Search file contents with GitHub's code search syntax. Scope the query with a qualifier, repo:owner/name, org:name or user:name; without one it searches every repository the connection can see. language:, path: and extension: narrow it further, for example "ParseDuration repo:golang/go language:go". Only default branches are indexed, files over 384 KB are not, and GitHub allows about ten code searches a minute, so prefer one precise query over many broad ones.
+
+---
+
+### github__commit_list
+
+**Tags:** `integration`
+
+List the commits reachable from a branch, tag or commit sha (the default branch when omitted), newest first, optionally only those that touched a path and only those in a time range: each as its sha, its author's login and name, its author date and the first line of its message (capped at 300 characters). One page of up to limit commits (at most 100); has_more says whether a later page may hold more, read with page.
 
 ---
 
