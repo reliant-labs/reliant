@@ -232,13 +232,14 @@ func TestLockUserOrgsShared_SharesWithItselfAndNotWithTheExclusiveLock(t *testin
 // would stall every send in the system.
 func TestLockChatRunControl_SerializesOneChatOnly(t *testing.T) {
 	t.Parallel()
-	_, svc := fixture(t)
+	repo, svc := fixture(t)
 	ctx := context.Background()
 
 	release, err := svc.LockChatRunControl(ctx, "chat-a")
 	if err != nil {
 		t.Fatalf("first acquire: %v", err)
 	}
+	t.Cleanup(release)
 
 	otherChat, err := svc.LockChatRunControl(ctx, "chat-b")
 	if err != nil {
@@ -257,10 +258,14 @@ func TestLockChatRunControl_SerializesOneChatOnly(t *testing.T) {
 		acquired <- second
 	}()
 
+	require.Eventually(t, func() bool {
+		waiting, err := orgLockWaiters(ctx, repo)
+		return err == nil && waiting > 0
+	}, 10*time.Second, 5*time.Millisecond, "the second acquisition never queued on the run-control lock")
 	select {
 	case <-acquired:
 		t.Fatal("a second holder for the same chat got the lock while the first still held it")
-	case <-time.After(200 * time.Millisecond):
+	default:
 	}
 
 	release()
@@ -300,11 +305,12 @@ func TestLockChatRunControl_CancelledWaitGivesUp(t *testing.T) {
 // idempotent and lets the waiter in.
 func TestLockProviderKey_SerializesOneUserProviderOnly(t *testing.T) {
 	t.Parallel()
-	_, svc := fixture(t)
+	repo, svc := fixture(t)
 	ctx := context.Background()
 
 	release, err := svc.LockProviderKey(ctx, "user-a", "reliant")
 	require.NoError(t, err)
+	t.Cleanup(release)
 
 	for _, other := range [][2]string{{"user-a", "anthropic"}, {"user-b", "reliant"}} {
 		r, err := svc.LockProviderKey(ctx, other[0], other[1])
@@ -322,10 +328,14 @@ func TestLockProviderKey_SerializesOneUserProviderOnly(t *testing.T) {
 		}
 		acquired <- second
 	}()
+	require.Eventually(t, func() bool {
+		waiting, err := orgLockWaiters(ctx, repo)
+		return err == nil && waiting > 0
+	}, 10*time.Second, 5*time.Millisecond, "the second acquisition never queued on the provider-key lock")
 	select {
 	case <-acquired:
 		t.Fatal("a second holder for the same user and provider got the lock while the first still held it")
-	case <-time.After(200 * time.Millisecond):
+	default:
 	}
 
 	release()

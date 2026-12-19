@@ -18,6 +18,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -132,7 +133,11 @@ func TestSweepAsLeader_OnlyOneReplicaSweeps(t *testing.T) {
 
 	e := newEnv(t)
 	_, path := e.worktree(t, "leader", true)
-	release, ok, err := e.repo.TryAdvisoryLock(e.ctx, sweepLockKey)
+	locks, err := dblock.New(dblock.Deps{Sessions: e.repo.SessionPool()})
+	require.NoError(t, err)
+	e.sweeper.WithLeaderLock(locks)
+	// Another replica holds the lock, on a session of its own.
+	release, ok, err := locks.TryLock(e.ctx, dblock.WorktreeSweep)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NoError(t, e.sweeper.SweepAsLeader(e.ctx))
