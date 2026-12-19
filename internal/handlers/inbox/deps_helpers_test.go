@@ -59,7 +59,7 @@ func mockDeps(repo Repository) Deps {
 // root wires it.
 func realStorage(repo Repository) worktreesweep.Stores {
 	type sweepFacade interface {
-		ORM() *orm.Client
+		orm.Context
 		ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error)
 		ListDaemonStorageState(context.Context, string) (map[string]string, error)
 	}
@@ -71,7 +71,7 @@ func realStorage(repo Repository) worktreesweep.Stores {
 	} else {
 		r = repo.(sweepFacade)
 	}
-	return worktreesweep.NewStores(r, store.NewWorktreeExtStore(r.ORM()))
+	return worktreesweep.NewStores(r, store.NewWorktreeExtStore(r))
 }
 
 // withDeps is WithInboxDeps with the recovery list and marked-worktree store

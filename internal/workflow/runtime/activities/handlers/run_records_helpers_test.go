@@ -20,15 +20,15 @@ func workflowStatusDeps(repo WorkflowStatusStore) WorkflowStatusDeps {
 	if w, ok := repo.(TransitionMessageWriter); ok {
 		d.Messages = w
 	}
-	if o, ok := repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
-		d.MachinePause = store.NewChatExtStore(o.ORM())
-		d.Triggers = NewTriggerReads(o.ORM())
-		d.Runs = NewRunRecords(o.ORM())
-		d.Workflows = NewWorkflowRuns(o.ORM())
-		d.Attention = NewAttentionRecorder(o.ORM())
-		d.Pauser = store.NewTriggerWritesExtStore(o.ORM())
-		d.RunEvents = runevents.NewStore(o.ORM())
-		d.Sources = store.NewWorkflowExtStore(o.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		d.MachinePause = store.NewChatExtStore(o)
+		d.Triggers = NewTriggerReads(o)
+		d.Runs = NewRunRecords(o)
+		d.Workflows = NewWorkflowRuns(o)
+		d.Attention = NewAttentionRecorder(o)
+		d.Pauser = store.NewTriggerWritesExtStore(o)
+		d.RunEvents = runevents.NewStore(o)
+		d.Sources = store.NewWorkflowExtStore(o)
 	}
 	return d
 }
@@ -55,9 +55,11 @@ func dbRepoOf(repo any) *db.Repo {
 	case *db.Repo:
 		return r
 	case rowreads.Repo:
-		return r.Repo
+		d, _ := r.Context.(*db.Repo)
+		return d
 	case *attemptCountingRepo:
-		return r.Repo.Repo
+		d, _ := r.Context.(*db.Repo)
+		return d
 	}
 	return nil
 }
@@ -68,9 +70,9 @@ func approvalCreateDeps(repo ApprovalCreateStore) ApprovalCreateDeps {
 	if r := dbRepoOf(repo); r != nil && r.ORM() != nil {
 		d.ApprovalWrites = approvalwrite.NewFromRepo(r, db.ChatActivity(r))
 	}
-	if o, ok := repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
-		d.Approvals = store.NewApprovalExtStore(o.ORM())
-		d.RunEvents = runevents.NewStore(o.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		d.Approvals = store.NewApprovalExtStore(o)
+		d.RunEvents = runevents.NewStore(o)
 	}
 	return d
 }
@@ -79,8 +81,8 @@ func approvalCreateDeps(repo ApprovalCreateStore) ApprovalCreateDeps {
 // a fake embedding one. Anything else (a mock store, nil) has no database, so
 // there are no rows to read.
 func workspaceRowsOf(repo any) WorkspaceRows {
-	if o, ok := repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
-		return NewWorkspaceRows(o.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return NewWorkspaceRows(o)
 	}
 	return nil
 }
@@ -89,8 +91,8 @@ func workspaceRowsOf(repo any) WorkspaceRows {
 // fake embedding one. Anything else (a mock store, nil) has no database, so
 // there are no tool-call rows to read.
 func toolCallsOf(repo any) ToolCalls {
-	if o, ok := repo.(interface{ ORM() *orm.Client }); ok && o.ORM() != nil {
-		return NewToolCalls(o.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return NewToolCalls(o)
 	}
 	return nil
 }

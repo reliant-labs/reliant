@@ -424,11 +424,11 @@ type nudgeSaveFailingRepo struct {
 }
 
 func (r *nudgeSaveFailingRepo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
-	return store.ChatPersonTurnAt(ctx, r.ORM(), chatID)
+	return store.ChatPersonTurnAt(ctx, r, chatID)
 }
 
 func (r *nudgeSaveFailingRepo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return tools.WithChats(r.Repo.Repo.Repo).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+	return r.Repo.ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
 }
 
 func (r *nudgeSaveFailingRepo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
@@ -465,7 +465,7 @@ func TestCallLLM_UnsavedNudgeFailsTheAttemptInsteadOfContinuing(t *testing.T) {
 	saveTextOnlyAssistantMessage(t, h, chat.ID, chat.ID, "part 1")
 
 	repo := &nudgeSaveFailingRepo{Repo: catalogpintest.Repo(t, h.Repo())}
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: turnScriptResolver(driver), MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: repo, Mailbox: store.NewAgentMessageExtStore(repo), Threads: threads.New(threads.Deps{Repo: repo, Messages: store.NewMessageExtStore(repo), Senders: store.NewThreadExtStore(repo)}), Spawns: store.NewToolCallExtStore(repo), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: turnScriptResolver(driver), MCPBinder: nil})
 
 	for range maxTruncationContinuations + 1 {
 		var output CallLLMOutput

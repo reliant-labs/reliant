@@ -2,6 +2,8 @@
 package messagewrite
 
 import (
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -37,6 +39,28 @@ func Publishing(h Handle, pub core.UpdatePublisher) Service {
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
 		Updates:     chatupdates.NewFromORM(o, h, pub),
+		Publisher:   pub,
+	})
+	if err != nil {
+		panic(err) // only a missing dependency, which the literal above rules out
+	}
+	return svc
+}
+
+// NewFromORM is the writer over db, its transactions included, publishing
+// its chat updates through pub after they commit: Publishing for a caller
+// that holds forge's handle rather than a Handle.
+func NewFromORM(db orm.Context, pub core.UpdatePublisher) Service {
+	svc, err := New(Deps{
+		Tx:          db,
+		Order:       store.NewMessageOrderCounterExtStore(db),
+		Messages:    store.NewMessageExtStore(db),
+		Windows:     store.NewContextWindowExtStore(db),
+		Threads:     store.NewThreadExtStore(db),
+		Workflows:   store.NewWorkflowExtStore(db),
+		Blocks:      store.NewMessageContentBlockExtStore(db),
+		Attachments: store.NewAttachmentExtStore(db),
+		Updates:     chatupdates.NewFromORM(db, db, pub),
 		Publisher:   pub,
 	})
 	if err != nil {

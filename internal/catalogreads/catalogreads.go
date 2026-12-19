@@ -7,8 +7,8 @@
 // and file provides it (ProjectWorkflowProvenance), why one that missed did
 // not resolve (WorkflowSourceDiagnostic), and a machine's display name.
 //
-// A Catalog is what rowreads.Repo carries beside the repository, so every
-// store built with rowreads.WithRepo answers these reads as *db.Repo did.
+// A Catalog is what rowreads.Repo carries beside its database handle, so every
+// store built with rowreads.Publishing answers these reads.
 //
 //forge:exclude-contract: a cached read set over one handle; nothing to fake behind it
 package catalogreads
@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime"
 	"sort"
 	"strings"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -34,30 +36,42 @@ import (
 // errNoDatabase is a read through a Catalog built over no database.
 var errNoDatabase = errors.New("catalogreads: no database")
 
+// DB is the database handle the catalog reads run on: forge's *orm.Client,
+// or a value that embeds it. Its pool (BunDB) keys the column cache, so every
+// Catalog over one pool shares one cache whichever handle it was built from.
+type DB interface {
+	orm.Context
+	BunDB() *bun.DB
+	InTx(ctx context.Context) bool
+}
+
 // Catalog is the catalog reads over one database handle.
 type Catalog struct {
-	db    *orm.Client
+	db    DB
 	cache *catalogColumnCache
 }
 
-// Over returns the catalog reads over db. Every Catalog over the same handle
-// shares one cache, as every read through one *db.Repo did; a nil db yields a
-// Catalog whose every read fails.
-func Over(db *orm.Client) Catalog {
+// Over returns the catalog reads over db. Every Catalog over the same pool
+// shares one cache; a nil db (or a nil pointer in one) yields a Catalog whose
+// every read fails.
+func Over(db DB) Catalog {
 	if db == nil {
 		return Catalog{}
 	}
-	return Catalog{db: db, cache: cacheFor(db)}
+	if v := reflect.ValueOf(db); v.Kind() == reflect.Pointer && v.IsNil() {
+		return Catalog{}
+	}
+	return Catalog{db: db, cache: cacheFor(db.BunDB())}
 }
 
-// caches is each live database handle's catalog column cache. A handle is
-// held weakly: its cache goes when it does (a test's database, say).
+// caches is each live pool's catalog column cache. A pool is held weakly: its
+// cache goes when it does (a test's database, say).
 var (
 	cachesMu sync.Mutex
-	caches   = map[weak.Pointer[orm.Client]]*catalogColumnCache{}
+	caches   = map[weak.Pointer[bun.DB]]*catalogColumnCache{}
 )
 
-func cacheFor(db *orm.Client) *catalogColumnCache {
+func cacheFor(db *bun.DB) *catalogColumnCache {
 	key := weak.Make(db)
 	cachesMu.Lock()
 	defer cachesMu.Unlock()
@@ -66,7 +80,7 @@ func cacheFor(db *orm.Client) *catalogColumnCache {
 	}
 	c := newCatalogColumnCache(catalogColumnCacheBytes)
 	caches[key] = c
-	runtime.AddCleanup(db, func(key weak.Pointer[orm.Client]) {
+	runtime.AddCleanup(db, func(key weak.Pointer[bun.DB]) {
 		cachesMu.Lock()
 		defer cachesMu.Unlock()
 		delete(caches, key)

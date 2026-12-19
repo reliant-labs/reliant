@@ -75,7 +75,7 @@ func TestQuestionCreate_WaitsOutAConcurrentChatWriterInOneTransaction(t *testing
 	metadata := `{"type":"ask_user","questions":[{"question":"Which region?","options":[]}]}`
 	var out QuestionCreateOutput
 	assertCreateWaitsOutChatWriter(t, f, repo, func() error {
-		return f.h.ExecuteActivity(NewQuestionCreateActivity(repo, questions.NewFromRepo(repo.Repo.Repo), store.NewQuestionExtStore(repo.ORM()), runevents.NewStore(repo.ORM())).Execute, QuestionCreateInput{
+		return f.h.ExecuteActivity(NewQuestionCreateActivity(repo, questions.NewFromRepo(f.h.Repo()), store.NewQuestionExtStore(repo.Context), runevents.NewStore(repo.Context)).Execute, QuestionCreateInput{
 			ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, ThreadID: f.chatID, StepID: "ask", Metadata: &metadata,
 		}, &out)
 	})

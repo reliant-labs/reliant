@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/chatwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -78,16 +80,16 @@ func ChatWritesOf(repo *db.Repo) ChatWrites { return chatWritesOf(repo, repoPubl
 
 // chatWritesOf is the chat writes over repo, announcing through pub. A nil
 // repo yields ChatWrites whose every call fails with ErrNoDatabase.
-func chatWritesOf(repo *db.Repo, pub core.UpdatePublisher) ChatWrites {
-	if repo == nil || repo.ORM() == nil {
+func chatWritesOf(repo orm.Context, pub core.UpdatePublisher) ChatWrites {
+	if noHandle(repo) {
 		return ChatWrites{}
 	}
 	writes, err := chatwrite.NewInstrumented(chatwrite.Deps{
 		Tx:          repo,
-		Chats:       store.NewChatExtStore(repo.ORM()),
-		Views:       store.NewChatsWithActivityExtStore(repo.ORM()),
-		Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
-		Orgs:        locks.NewFromORM(repo.ORM()),
+		Chats:       store.NewChatExtStore(repo),
+		Views:       store.NewChatsWithActivityExtStore(repo),
+		Worktrees:   store.NewWorktreeExtStore(repo),
+		Orgs:        locks.NewFromORM(repo),
 		Activity:    activityOver(repo, pub),
 		UserUpdates: updatesOver(repo, pub),
 		Refetch:     updatesOver(repo, pub),
