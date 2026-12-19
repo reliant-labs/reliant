@@ -56,14 +56,14 @@ export function useMembershipActivity(orgId: string, search: { query?: string; w
 const SUPPORT_PROBE = { lastMs: 60_000 };
 
 /**
- * Whether the control plane applies a membership search: false only when it
- * is from before search (ListActivityFacets, which shipped with the search
- * fields, is Unimplemented). Any other answer, or none yet, is taken as yes:
- * the server knows the fields, or will say what is wrong with the search.
+ * Search is supported only after a successful probe. Unimplemented selects
+ * the legacy fallback; pending and failed probes must not enable searches.
  */
-export function useMembershipSearchSupport(orgId: string): boolean {
+export function useMembershipSearchSupport(orgId: string) {
   const probe = useActivityFacets(orgId ? { orgId, envIds: [] } : null, { window: SUPPORT_PROBE });
-  return !isActivitySearchUnsupported(probe.error);
+  if (isActivitySearchUnsupported(probe.error)) return "legacy";
+  if (probe.data !== undefined) return "full";
+  return probe.isError ? "error" : "pending";
 }
 
 /** Re-read everything the members page shows for `orgId` after a change. */

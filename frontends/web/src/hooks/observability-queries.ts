@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo } from "react";
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
-import { hashKey, keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { hashKey, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { useListDashboardDatabases } from "@/hooks/controlplane/app-database-service-hooks_gen";
 import { toDashboardDatabases } from "@/services/controlPlane/observability/appDatabaseApi";
@@ -1589,7 +1589,6 @@ export function useActivityFacets(scope: DeliveryScope | null, filters: Activity
     select: toActivityFacets,
     enabled: !!scope && (options.enabled ?? true),
     staleTime: 30_000,
-    placeholderData: keepPreviousData,
     retry: (failureCount: number, error: unknown) => !isActivitySearchUnsupported(error) && obsRetry(failureCount, error),
     retryDelay: obsRetryDelay,
   });

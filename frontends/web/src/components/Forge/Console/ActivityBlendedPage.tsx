@@ -30,7 +30,7 @@
  * is display-only: the feeds, their paging and the filters are unchanged.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import Button from "@/components/forge-ui/button";
 import { useActivity, useObservabilityOrg } from "@/hooks/observability-queries";
@@ -49,7 +49,6 @@ import {
   useFeedFacets,
   useLoadedFacets,
   type FeedFacets,
-  type SearchSupport,
 } from "../Activity/ActivityFilterBar";
 import { ACTIVITY_ABOUT, activitySentence } from "../Activity/activityText";
 import { ObsLoadingRows } from "../Observability/ObsStates";
@@ -168,11 +167,9 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   );
   const { search, onSearch, onFilter } = useActivitySearch();
   // Every feed reads one control plane: what one app's facets say of it is what the page sends to all (activitySearchView).
-  const [support, setSupport] = useState<SearchSupport>("pending");
-  const { applied, dropped, queryError, filters, filtered } = activitySearchView(search, support);
-
   const useAppActivity = (app: SeveralApp): AppActivity => {
     const facets = useFeedFacets(feedScopes.get(app.app) ?? null, search);
+    const { filters, queryError } = activitySearchView(search, facets.support);
     const feed = useActivity(feedScopes.get(app.app) ?? null, filters, { enabled: !queryError });
     const pages = feed.data?.pages;
     const events = useMemo(() => pages?.flatMap((page) => page.events), [pages]);
@@ -195,14 +192,12 @@ export function ActivityBlendedPage(props: BlendedPageProps) {
   const tagged = blendTagged(scope);
   const loaded = useLoadedFacets(
     useMemo(() => events.map(({ event }) => event), [events]),
-    `${orgId}|${scope.shown.map((app) => app.app).join(",")}`,
+    JSON.stringify([...feedScopes.values()]),
   );
   const served = useMemo(() => scope.shown.flatMap((app) => fan.results.get(app.app)?.facets ?? []), [scope.shown, fan.results]);
   const facets = pickerFacets(served, loaded);
-  const known = combinedSupport(served.map((feed) => feed.support));
-  useEffect(() => {
-    if (known !== support) setSupport(known);
-  }, [known, support]);
+  const support = combinedSupport(scope.shown.map((app) => fan.results.get(app.app)?.facets.support ?? "pending"));
+  const { applied, dropped, queryError, filtered } = activitySearchView(search, support);
 
   return (
     <div className="space-y-4" data-testid="activity-blended">

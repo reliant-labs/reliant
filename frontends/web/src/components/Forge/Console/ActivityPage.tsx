@@ -48,7 +48,7 @@ export function ActivityPage() {
   // The same read as the feed's (one request): without the server's facets, the pickers offer what it has shown.
   const feed = useActivity(feedScope, filters, { enabled: !queryError });
   const events = useMemo(() => feed.data?.pages.flatMap((page) => page.events), [feed.data]);
-  const loaded = useLoadedFacets(events, `${org.orgId}|${forgeProject}`);
+  const loaded = useLoadedFacets(events, JSON.stringify(feedScope));
   const facets = pickerFacets([served], loaded);
   return (
     <Page testId="console-activity">

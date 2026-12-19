@@ -156,6 +156,7 @@ describe("ActivityBlendedPage's filters", () => {
   });
 
   it("sends the search and several actions with every app's read, and counts each picker without its own filter", async () => {
+    state.facets = { data: { actors: [], verbs: [], targetKinds: [], vias: [], truncated: false }, error: null };
     state.search = { q: "refund", verb: ["promote", "rollback"] };
     render(<ActivityBlendedPage page={{ kind: "activity" }} apps={APPS} mode="many" />);
     await screen.findByTestId("activity-blend-feed");

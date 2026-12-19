@@ -71,7 +71,13 @@ export function useActivitySearch() {
  * search ignores `query`, `verbs` and `target_kinds`), `pending` until one
  * of them is known.
  */
-export type SearchSupport = "full" | "legacy" | "pending";
+export type SearchSupport = "full" | "legacy" | "pending" | "error";
+
+export function searchSupportMessage(support: SearchSupport): string | undefined {
+  if (support === "pending") return "Checking search support…";
+  if (support === "error") return "Could not verify search support. Try again.";
+  return undefined;
+}
 
 const DIMENSIONS: readonly FacetDimension[] = ["actor", "verb", "kind", "via"];
 
@@ -99,7 +105,9 @@ export function useFeedFacets(scope: DeliveryScope | null, search: ActivitySearc
     ? "legacy"
     : reads.some((read) => read.data !== undefined)
       ? "full"
-      : "pending";
+      : reads.some((read) => read.isError)
+        ? "error"
+        : "pending";
   return useMemo(
     () => ({ answers: { actor: actor.data, verb: verb.data, kind: kind.data, via: via.data }, support }),
     [actor.data, verb.data, kind.data, via.data, support],
@@ -109,7 +117,8 @@ export function useFeedFacets(scope: DeliveryScope | null, search: ActivitySearc
 /** Several feeds' support (a page across several apps): legacy when any feed's server is, full once one answers. */
 export function combinedSupport(supports: readonly SearchSupport[]): SearchSupport {
   if (supports.includes("legacy")) return "legacy";
-  return supports.includes("full") ? "full" : "pending";
+  if (supports.includes("error")) return "error";
+  return supports.length > 0 && supports.every((support) => support === "full") ? "full" : "pending";
 }
 
 /**
@@ -132,7 +141,8 @@ export function pickerFacets(feeds: readonly FeedFacets[], loaded: ActivityFacet
  */
 export function activitySearchView(search: ActivitySearch, support: SearchSupport) {
   const { search: applied, dropped } = support === "legacy" ? supportedSearch(search) : { search, dropped: [] as string[] };
-  const queryError = activityQueryError(applied.q);
+  const needsSupport = supportedSearch(search).dropped.length > 0;
+  const queryError = activityQueryError(applied.q) ?? (needsSupport ? searchSupportMessage(support) : undefined);
   const filters: ActivityFilters = activityFilters(applied);
   return { applied, dropped, queryError, filters, filtered: activityFilterCount(applied) > 0 };
 }

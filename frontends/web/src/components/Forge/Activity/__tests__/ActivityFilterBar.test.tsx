@@ -121,7 +121,7 @@ describe("on a control plane from before search", () => {
 });
 
 describe("useFeedFacets", () => {
-  const SCOPE = { orgId: "org-a", projectId: "shop", envIds: [] };
+  const SCOPE = { orgId: "org-a", projectId: "shop", envIds: [] as string[] };
   let requests: Record<string, unknown>[];
   beforeEach(() => {
     requests = [];
@@ -163,9 +163,49 @@ describe("useFeedFacets", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("stays pending on another failure: the server knows the rpc", async () => {
+  it("blocks searched results on a failed capability probe", async () => {
     const { result } = facetsOf({ error: new ConnectError("denied", Code.PermissionDenied) });
-    await waitFor(() => expect(requests.length).toBeGreaterThan(0));
+    await waitFor(() => expect(result.current.support).toBe("error"));
+    expect(activitySearchView({ q: "refund" }, result.current.support).queryError).toMatch(/Could not verify/);
+  });
+
+  it("blocks every new search field until a deferred probe succeeds", async () => {
+    let resolve!: (value: object) => void;
+    const response = new Promise<object>((done) => { resolve = done; });
+    setTransport(mockTransport({ "ActivityService.ListActivityFacets": () => response }));
+    const client = createTestQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useFeedFacets(SCOPE, {}), { wrapper });
+    for (const search of [{ q: "refund" }, { verb: ["promote", "rollback"] }, { kind: ["release", "issue"] }]) {
+      expect(activitySearchView(search, result.current.support).queryError).toMatch(/Checking/);
+    }
+    await act(async () => resolve({}));
+    await waitFor(() => expect(result.current.support).toBe("full"));
+    expect(activitySearchView({ q: "refund" }, result.current.support).queryError).toBeUndefined();
+  });
+
+  it.each([
+    { orgId: "org-b", projectId: "shop", envIds: [] },
+    { orgId: "org-a", projectId: "other", envIds: [] },
+    { orgId: "org-a", projectId: "shop", envIds: ["prod"] },
+  ])("drops facet metadata immediately on scope change to %j, even on denial", async (nextScope) => {
+    let deny!: (error: Error) => void;
+    const pending = new Promise<object>((_, reject) => { deny = reject; });
+    let first = true;
+    setTransport(mockTransport({ "ActivityService.ListActivityFacets": () => {
+      if (!first) return pending;
+      first = false;
+      return { actors: [{ actor: { id: "alice", name: "Alice" }, count: 7n }], verbs: [{ value: "promote", count: 7n }] };
+    } }));
+    const client = createTestQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(({ scope }) => useFeedFacets(scope, {}), { wrapper, initialProps: { scope: SCOPE } });
+    await waitFor(() => expect(result.current.answers.actor?.actors[0]).toMatchObject({ count: 7 }));
+    rerender({ scope: nextScope });
+    expect(Object.values(result.current.answers).every((answer) => answer === undefined)).toBe(true);
     expect(result.current.support).toBe("pending");
+    await act(async () => deny(new ConnectError("denied", Code.PermissionDenied)));
+    await waitFor(() => expect(result.current.support).toBe("error"));
+    expect(Object.values(result.current.answers).every((answer) => answer === undefined)).toBe(true);
   });
 });

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { activityQueryError, ACTIVITY_PERIODS, PERIOD_LABEL, type ActivityPeriod } from "@/components/Forge/Activity/activityUrl-model";
-import { ActivitySearchBox } from "@/components/Forge/Activity/ActivityFilterBar";
+import { ActivitySearchBox, searchSupportMessage } from "@/components/Forge/Activity/ActivityFilterBar";
 import Button from "@/components/forge-ui/button";
 import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
@@ -67,9 +67,10 @@ export function describeMembershipEvent(e: ActivityEvent, nameOf: (userId: strin
 export function MembershipActivity({ org, members }: { org: MyOrg; members: OrgMember[] }) {
   const [query, setQuery] = useState("");
   const [period, setPeriod] = useState<ActivityPeriod | undefined>();
-  const searchable = useMembershipSearchSupport(org.id);
-  const applied = searchable ? { query, period } : { query: "", period: undefined };
-  const queryError = activityQueryError(applied.query);
+  const support = useMembershipSearchSupport(org.id);
+  const searchable = support === "full";
+  const applied = support !== "legacy" ? { query, period } : { query: "", period: undefined };
+  const queryError = activityQueryError(applied.query) ?? searchSupportMessage(support);
   const activity = useMembershipActivity(org.id, {
     query: applied.query,
     window: applied.period ? relativeWindow(rangeMs(applied.period)) : undefined,
