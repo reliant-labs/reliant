@@ -110,6 +110,21 @@ type Invocation struct {
 	// is the key a writing handler is idempotent on. It falls back to
 	// PositionKey outside an activity.
 	ExecutionKey string
+	// Memory is the run's resolved memory namespaces (MEMORY_DESIGN.md
+	// §3.6), nil for a run that declares none (general).
+	Memory *MemoryPolicy
+}
+
+// MemoryPolicy is a run's memory namespaces as the runtime resolved them:
+// from the preset it started with, its workflow's `memory:` block, or the
+// run it was started from (mempolicy.Policy).
+type MemoryPolicy struct {
+	// Read is the read set in priority order; it contains Write.
+	Read []string
+	// Write is where the run files new facts.
+	Write string
+	// From is where it came from: preset, workflow, inherited or default.
+	From string
 }
 
 // Principal is who a run acts for, as the run's own records say.

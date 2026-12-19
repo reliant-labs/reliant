@@ -81,7 +81,9 @@ func propagateMemoryPolicy(parent, child map[string]interface{}, declared *relia
 }
 
 // MemoryPolicy is the memory policy a run with these inputs has, for its
-// call_llm turns: general when it carries none.
+// call_llm turns and its reliant/memory.* server actions (whose recall and
+// remember read and file in exactly these namespaces): general when it
+// carries none.
 func MemoryPolicy(inputs map[string]interface{}) *types.RunMemoryPolicy {
 	pol, from, ok := mempolicy.FromInput(inputs[mempolicy.InputKey])
 	if !ok {

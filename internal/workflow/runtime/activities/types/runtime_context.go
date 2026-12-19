@@ -26,7 +26,8 @@ type RuntimeContext struct {
 	// Excludes automatic saved memory only; never grants or revokes tools.
 	ExcludeAmbientMemory bool `json:"exclude_ambient_memory,omitempty"`
 	// MemoryPolicy is the run's memory namespaces (runtime.MemoryPolicy), for
-	// the core memory block and the thread's recorded policy. Nil (a router
+	// the core memory block and the thread's recorded policy, and for a
+	// reliant/memory.* server action's namespaces. Nil (a router
 	// call, an older workflow) records nothing and reads the thread's
 	// recorded policy, else general.
 	MemoryPolicy *RunMemoryPolicy `json:"memory_policy,omitempty"`

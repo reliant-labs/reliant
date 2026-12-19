@@ -24,6 +24,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -48,6 +49,8 @@ const (
 	MaxTags            = 16
 	MaxTagLen          = 100
 	MaxExcerptLen      = 500
+	// MaxKeyLen bounds a keyed fact's key (RememberRequest.Key).
+	MaxKeyLen = 200
 	// recallCandidates is how many full-text hits are ranked before the
 	// limit: ranking folds in recency, confidence and namespace, which the
 	// database's order does not know.
@@ -139,13 +142,29 @@ func (s *service) Recall(ctx context.Context, req RecallRequest) (*RecallResult,
 	if scope.Empty() {
 		return out, nil
 	}
-	hits, err := store.SearchMemoryItems(ctx, s.deps.DB, scope, store.MemorySearch{
-		Query: req.Query, Kinds: kindStrings(req.Kinds), Scopes: scopeStrings(req.Scopes), Since: req.Since, Limit: recallCandidates,
-	})
+	tags, err := cleanTags(req.Tags)
 	if err != nil {
 		return nil, err
 	}
 	read, _ := scope.Namespaces()
+	search := store.MemorySearch{
+		Query: req.Query, Kinds: kindStrings(req.Kinds), Scopes: scopeStrings(req.Scopes), Since: req.Since, Tags: tags, Limit: recallCandidates,
+	}
+	if req.Key != "" {
+		key, err := cleanKey(req.Key)
+		if err != nil {
+			return nil, err
+		}
+		search.OwnerOnly = true
+		search.Refs = make([]string, 0, len(read))
+		for _, ns := range read {
+			search.Refs = append(search.Refs, keyedRef(ns, key))
+		}
+	}
+	hits, err := store.SearchMemoryItems(ctx, s.deps.DB, scope, search)
+	if err != nil {
+		return nil, err
+	}
 	now := s.now()
 	hasQuery := trimmed(req.Query) != ""
 	rs := make([]ranked, 0, len(hits))
@@ -285,6 +304,10 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 	}
 	actor := trimmed(req.ActorUserID)
 	subject, body := trimmed(req.Subject), trimmed(req.Body)
+	if req.Key != "" {
+		// State is opaque: whitespace and case are part of its value.
+		subject, body = req.Subject, req.Body
+	}
 	switch {
 	case actor == "":
 		return nil, svcerr.InvalidArgument("actor_user_id is required")
@@ -325,6 +348,15 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 			return nil, err
 		}
 	}
+	var key string
+	if req.Key != "" {
+		if req.Supersedes != "" {
+			return nil, svcerr.InvalidArgument("a keyed fact replaces what its key held; name a key or supersedes, not both")
+		}
+		if key, err = cleanKey(req.Key); err != nil {
+			return nil, err
+		}
+	}
 	st, err := s.userSettings(ctx, actor)
 	if err != nil {
 		return nil, err
@@ -335,7 +367,8 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 	if st.Mode == ModeNoLearn && !req.ByPerson {
 		return nil, ErrNotLearning
 	}
-	scope, err := s.ScopeFor(ctx, ScopeRequest{ActorUserID: actor, ChatID: req.ChatID, ThreadID: req.ThreadID, ProjectID: req.ProjectID})
+	scope, err := s.ScopeFor(ctx, ScopeRequest{ActorUserID: actor, ChatID: req.ChatID, ThreadID: req.ThreadID, ProjectID: req.ProjectID,
+		Namespaces: req.Namespaces})
 	if err != nil {
 		return nil, err
 	}
@@ -355,9 +388,21 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 	if datedIdentity != "" {
 		w.Item.ContentHash = ContentHash("dated-note", datedIdentity)
 	}
+	if key != "" {
+		// The key is part of the fact's identity: two keys holding the same
+		// text are two facts, and neither dedupes into an unkeyed one.
+		ref := keyedRef(ns, key)
+		w.Item.LegacyRef = &ref
+		w.Item.ContentHash = keyedContentHash(ref, subject, body)
+	}
 	w.Source = s.sourceRow(source, req.ChatID, req.ThreadID, req.MessageID, req.RunID, req.Excerpt)
 	var row *store.MemoryItem
-	if req.Supersedes != "" {
+	if key != "" {
+		row, err = store.PutKeyedMemoryItem(ctx, s.deps.DB, writeScope, w)
+		if err != nil {
+			return nil, classify(err)
+		}
+	} else if req.Supersedes != "" {
 		r := reviser{s: s, actor: actor, chatID: req.ChatID, threadID: req.ThreadID, byPerson: req.ByPerson, source: source, via: source}
 		r.scope, r.all = scope, scope.WithNamespaces(nil, true)
 		old, err := store.GetMemoryItemScoped(ctx, s.deps.DB, r.all, req.Supersedes)
@@ -399,6 +444,21 @@ func cleanTags(tags []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// KeyedRefPrefix starts the legacy_ref of a workflow's keyed state:
+// "state:<namespace>:<key>", one live fact per owner and ref.
+const KeyedRefPrefix = "state:"
+
+func keyedRef(ns, key string) string { return KeyedRefPrefix + ns + ":" + key }
+
+// cleanKey trims a keyed fact's key and refuses an empty or overlong one.
+func cleanKey(key string) (string, error) {
+	key = trimmed(key)
+	if key == "" || len(key) > MaxKeyLen {
+		return "", svcerr.InvalidArgument(fmt.Sprintf("a key is 1 to %d characters", MaxKeyLen))
+	}
+	return key, nil
 }
 
 // agentPath is a write an agent made in a chat (the remember tool), as
