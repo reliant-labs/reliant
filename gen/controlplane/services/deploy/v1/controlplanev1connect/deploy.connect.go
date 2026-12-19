@@ -142,6 +142,15 @@ const (
 	// DeployServiceListRollbackFloorsProcedure is the fully-qualified name of the DeployService's
 	// ListRollbackFloors RPC.
 	DeployServiceListRollbackFloorsProcedure = "/controlplane.v1.DeployService/ListRollbackFloors"
+	// DeployServiceSetDeployFreezeProcedure is the fully-qualified name of the DeployService's
+	// SetDeployFreeze RPC.
+	DeployServiceSetDeployFreezeProcedure = "/controlplane.v1.DeployService/SetDeployFreeze"
+	// DeployServiceLiftDeployFreezeProcedure is the fully-qualified name of the DeployService's
+	// LiftDeployFreeze RPC.
+	DeployServiceLiftDeployFreezeProcedure = "/controlplane.v1.DeployService/LiftDeployFreeze"
+	// DeployServiceListDeployFreezesProcedure is the fully-qualified name of the DeployService's
+	// ListDeployFreezes RPC.
+	DeployServiceListDeployFreezesProcedure = "/controlplane.v1.DeployService/ListDeployFreezes"
 	// DeployServiceGetTelemetryExportStatusProcedure is the fully-qualified name of the DeployService's
 	// GetTelemetryExportStatus RPC.
 	DeployServiceGetTelemetryExportStatusProcedure = "/controlplane.v1.DeployService/GetTelemetryExportStatus"
@@ -437,6 +446,19 @@ type DeployServiceClient interface {
 	// ListRollbackFloors returns an environment's floors, oldest first: the
 	// active ones, or every one with include_lifted.
 	ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error)
+	// SetDeployFreeze sets an ad-hoc freeze on an environment, from starts_at
+	// (unset: now) until ends_at, at most 31 days (`forge env freeze set`).
+	SetDeployFreeze(context.Context, *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error)
+	// LiftDeployFreeze lifts ad-hoc freezes, named or every standing one
+	// (`forge env freeze lift`), in one transaction. Each lifted freeze is its
+	// own activity event. A declared window is lifted by changing the
+	// environment's KCL.
+	LiftDeployFreeze(context.Context, *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error)
+	// ListDeployFreezes returns an environment's freezes and what they add up
+	// to now (`forge env freeze show`): the declared policy, the ad-hoc
+	// freezes, the periods in force, when they clear, and the next one.
+	// forge:custom
+	ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error)
 	// GetTelemetryExportStatus reports the health of each hosted telemetry
 	// export the environment's current deploy shape declares (forge
 	// Observability.exports): what the export tier delivered and dropped in
@@ -1078,6 +1100,25 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		setDeployFreeze: connect.NewClient[v1.SetDeployFreezeRequest, v1.SetDeployFreezeResponse](
+			httpClient,
+			baseURL+DeployServiceSetDeployFreezeProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("SetDeployFreeze")),
+			connect.WithClientOptions(opts...),
+		),
+		liftDeployFreeze: connect.NewClient[v1.LiftDeployFreezeRequest, v1.LiftDeployFreezeResponse](
+			httpClient,
+			baseURL+DeployServiceLiftDeployFreezeProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("LiftDeployFreeze")),
+			connect.WithClientOptions(opts...),
+		),
+		listDeployFreezes: connect.NewClient[v1.ListDeployFreezesRequest, v1.ListDeployFreezesResponse](
+			httpClient,
+			baseURL+DeployServiceListDeployFreezesProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListDeployFreezes")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getTelemetryExportStatus: connect.NewClient[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse](
 			httpClient,
 			baseURL+DeployServiceGetTelemetryExportStatusProcedure,
@@ -1370,6 +1411,9 @@ type deployServiceClient struct {
 	setRollbackFloor                *connect.Client[v1.SetRollbackFloorRequest, v1.SetRollbackFloorResponse]
 	liftRollbackFloor               *connect.Client[v1.LiftRollbackFloorRequest, v1.LiftRollbackFloorResponse]
 	listRollbackFloors              *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
+	setDeployFreeze                 *connect.Client[v1.SetDeployFreezeRequest, v1.SetDeployFreezeResponse]
+	liftDeployFreeze                *connect.Client[v1.LiftDeployFreezeRequest, v1.LiftDeployFreezeResponse]
+	listDeployFreezes               *connect.Client[v1.ListDeployFreezesRequest, v1.ListDeployFreezesResponse]
 	getTelemetryExportStatus        *connect.Client[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse]
 	checkTelemetryExportCredentials *connect.Client[v1.CheckTelemetryExportCredentialsRequest, v1.CheckTelemetryExportCredentialsResponse]
 	scale                           *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
@@ -1588,6 +1632,21 @@ func (c *deployServiceClient) LiftRollbackFloor(ctx context.Context, req *connec
 // ListRollbackFloors calls controlplane.v1.DeployService.ListRollbackFloors.
 func (c *deployServiceClient) ListRollbackFloors(ctx context.Context, req *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error) {
 	return c.listRollbackFloors.CallUnary(ctx, req)
+}
+
+// SetDeployFreeze calls controlplane.v1.DeployService.SetDeployFreeze.
+func (c *deployServiceClient) SetDeployFreeze(ctx context.Context, req *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error) {
+	return c.setDeployFreeze.CallUnary(ctx, req)
+}
+
+// LiftDeployFreeze calls controlplane.v1.DeployService.LiftDeployFreeze.
+func (c *deployServiceClient) LiftDeployFreeze(ctx context.Context, req *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error) {
+	return c.liftDeployFreeze.CallUnary(ctx, req)
+}
+
+// ListDeployFreezes calls controlplane.v1.DeployService.ListDeployFreezes.
+func (c *deployServiceClient) ListDeployFreezes(ctx context.Context, req *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error) {
+	return c.listDeployFreezes.CallUnary(ctx, req)
 }
 
 // GetTelemetryExportStatus calls controlplane.v1.DeployService.GetTelemetryExportStatus.
@@ -1967,6 +2026,19 @@ type DeployServiceHandler interface {
 	// ListRollbackFloors returns an environment's floors, oldest first: the
 	// active ones, or every one with include_lifted.
 	ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error)
+	// SetDeployFreeze sets an ad-hoc freeze on an environment, from starts_at
+	// (unset: now) until ends_at, at most 31 days (`forge env freeze set`).
+	SetDeployFreeze(context.Context, *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error)
+	// LiftDeployFreeze lifts ad-hoc freezes, named or every standing one
+	// (`forge env freeze lift`), in one transaction. Each lifted freeze is its
+	// own activity event. A declared window is lifted by changing the
+	// environment's KCL.
+	LiftDeployFreeze(context.Context, *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error)
+	// ListDeployFreezes returns an environment's freezes and what they add up
+	// to now (`forge env freeze show`): the declared policy, the ad-hoc
+	// freezes, the periods in force, when they clear, and the next one.
+	// forge:custom
+	ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error)
 	// GetTelemetryExportStatus reports the health of each hosted telemetry
 	// export the environment's current deploy shape declares (forge
 	// Observability.exports): what the export tier delivered and dropped in
@@ -2604,6 +2676,25 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceSetDeployFreezeHandler := connect.NewUnaryHandler(
+		DeployServiceSetDeployFreezeProcedure,
+		svc.SetDeployFreeze,
+		connect.WithSchema(deployServiceMethods.ByName("SetDeployFreeze")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceLiftDeployFreezeHandler := connect.NewUnaryHandler(
+		DeployServiceLiftDeployFreezeProcedure,
+		svc.LiftDeployFreeze,
+		connect.WithSchema(deployServiceMethods.ByName("LiftDeployFreeze")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceListDeployFreezesHandler := connect.NewUnaryHandler(
+		DeployServiceListDeployFreezesProcedure,
+		svc.ListDeployFreezes,
+		connect.WithSchema(deployServiceMethods.ByName("ListDeployFreezes")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceGetTelemetryExportStatusHandler := connect.NewUnaryHandler(
 		DeployServiceGetTelemetryExportStatusProcedure,
 		svc.GetTelemetryExportStatus,
@@ -2929,6 +3020,12 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceLiftRollbackFloorHandler.ServeHTTP(w, r)
 		case DeployServiceListRollbackFloorsProcedure:
 			deployServiceListRollbackFloorsHandler.ServeHTTP(w, r)
+		case DeployServiceSetDeployFreezeProcedure:
+			deployServiceSetDeployFreezeHandler.ServeHTTP(w, r)
+		case DeployServiceLiftDeployFreezeProcedure:
+			deployServiceLiftDeployFreezeHandler.ServeHTTP(w, r)
+		case DeployServiceListDeployFreezesProcedure:
+			deployServiceListDeployFreezesHandler.ServeHTTP(w, r)
 		case DeployServiceGetTelemetryExportStatusProcedure:
 			deployServiceGetTelemetryExportStatusHandler.ServeHTTP(w, r)
 		case DeployServiceCheckTelemetryExportCredentialsProcedure:
@@ -3156,6 +3253,18 @@ func (UnimplementedDeployServiceHandler) LiftRollbackFloor(context.Context, *con
 
 func (UnimplementedDeployServiceHandler) ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListRollbackFloors is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) SetDeployFreeze(context.Context, *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.SetDeployFreeze is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) LiftDeployFreeze(context.Context, *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.LiftDeployFreeze is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListDeployFreezes is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error) {
