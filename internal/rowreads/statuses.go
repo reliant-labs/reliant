@@ -38,7 +38,7 @@ func StatusesOf(repo *db.Repo) Statuses {
 // update writers that publish through pub. A nil repo yields Statuses whose
 // every call fails with ErrNoDatabase.
 func statusesOf(db orm.Context, pub core.UpdatePublisher) Statuses {
-	if db == nil {
+	if noHandle(db) {
 		return Statuses{}
 	}
 	writes, err := statuswrite.NewInstrumented(statuswrite.Deps{

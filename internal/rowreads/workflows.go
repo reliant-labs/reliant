@@ -40,7 +40,7 @@ func WorkflowsOf(repo *db.Repo) Workflows {
 // WorkflowsPublishing is the workflow rows over db, announcing through pub.
 // A nil db yields a Workflows whose every call fails with ErrNoDatabase.
 func WorkflowsPublishing(db orm.Context, pub core.UpdatePublisher) Workflows {
-	if db == nil {
+	if noHandle(db) {
 		return Workflows{}
 	}
 	writes, err := workflowwrite.NewInstrumented(workflowwrite.Deps{

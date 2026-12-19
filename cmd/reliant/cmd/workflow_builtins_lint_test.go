@@ -17,18 +17,21 @@ import (
 // one of these a finding fails here, and a builtin that becomes clean must be
 // added (the test says which).
 var lintCleanBuiltins = map[string]bool{
-	"autopilot-oncall":          true,
-	"autopilot-runbook-ingest":  true,
-	"autopilot-runbook-upkeep":  true,
-	"autopilot-security-review": true,
-	"build-workflow":            true,
-	"daily-brief":               true,
-	"fix-flaky-test":            true,
-	"forge-migrate":             true,
-	"forge-one-shot":            true,
-	"raise-coverage":            true,
-	"vuln-patch":                true,
-	"vuln-patch-agent":          true,
+	"autopilot-investigate-issue": true,
+	"autopilot-issue-context":     true,
+	"autopilot-oncall":            true,
+	"autopilot-runbook-ingest":    true,
+	"autopilot-runbook-upkeep":    true,
+	"autopilot-security-review":   true,
+	"build-workflow":              true,
+	"daily-brief":                 true,
+	"fix-flaky-test":              true,
+	"forge-migrate":               true,
+	"forge-one-shot":              true,
+	"raise-coverage":              true,
+	"release-guard":               true,
+	"vuln-patch":                  true,
+	"vuln-patch-agent":            true,
 }
 
 func TestLintCleanBuiltinsStayClean(t *testing.T) {

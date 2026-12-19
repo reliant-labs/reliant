@@ -1,0 +1,31 @@
+name: denied_fix_drafts_nothing
+description: >-
+  The person read the report and denied the fix: nothing is drafted, and the run ends with the report filed.
+inputs: {"unattended": true, "event": "issue.spiking", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "0af7651916cd43dd8448eb211c80319c", "issue_status": "unresolved", "suspect_commits": []}
+  - node: repo
+    output: {"exit_code": 0, "stdout": "acme/shop"}
+  - node: agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "addItem reads the cart before it loads", "root_cause": "The lazy cart load in abc1234 races addItem.", "suspect_commit": {"sha": "abc1234def5678", "subject": "feat(cart): lazy-load the cart", "why": "It made the cart load async."}, "evidence": "src/cart.tsx:41 reads cart.items before await.", "evidence_links": ["https://github.com/acme/shop/commit/abc1234def5678", "javascript:alert(1)"], "proposed_fix": "Await the load in addItem.", "fixable": true, "confidence": "high"}}
+  - node: labels
+    black_box: true
+    output: {}
+  - node: search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: filed
+    output: {"is_error": false, "data": {"number": 31}}
+  - node: platform_comment
+    output: {"exit_code": 0, "stdout": ""}
+  - node: approve
+    output: {"status": "denied", "approval_id": "a1"}
+expect:
+  outcome: completed
+  completed: [fix_declined, done]
+  not_reached: [fix]
+  messages:
+    fix_declined:
+      content_contains: ["the approval was denied", "agent:ready"]
