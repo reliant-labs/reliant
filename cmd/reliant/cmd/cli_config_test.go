@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	userconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -50,9 +51,12 @@ func TestCLIConfigGroupsAreEveryBoundGroup(t *testing.T) {
 		listed[group] = true
 	}
 	for _, cmd := range NewRootCmd().Commands() {
-		if cmd.PersistentFlags().Lookup(flagServer) != nil && !listed[cmd.Name()] {
-			t.Errorf("%s carries CLIConfig (bindCLIConfig) but is not in cliConfigGroups", cmd.Name())
-		}
+		// Inspect registration only, not the raw connection flag's value.
+		cmd.PersistentFlags().VisitAll(func(flag *pflag.Flag) {
+			if flag.Name == flagServer && !listed[cmd.Name()] {
+				t.Errorf("%s carries CLIConfig (bindCLIConfig) but is not in cliConfigGroups", cmd.Name())
+			}
+		})
 	}
 }
 
