@@ -476,6 +476,14 @@ function panelHandlers(fixtures: ObservabilityApi, clock: PackClock) {
         seriesTotal: res.seriesTotal,
         warnings: [...res.warnings],
         compiledSql: res.compiledSql.map((c) => ({ sql: c.sql, params: { ...c.params } })),
+        cost: res.cost && {
+          readRows: int64(res.cost.readRows),
+          readBytes: int64(res.cost.readBytes),
+          elapsedMs: int64(res.cost.elapsedMs),
+          statements: res.cost.statements,
+          cached: res.cost.cached,
+          computedAt: ts(res.cost.computedAtMs),
+        },
       };
     },
     listAttributeValues: async (req) => {
