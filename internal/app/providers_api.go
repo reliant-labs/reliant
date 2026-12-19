@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
@@ -20,6 +21,7 @@ import (
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
 	"github.com/reliant-labs/forge/pkg/mountkit"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/serverkit"
 	"github.com/reliant-labs/forge/pkg/session"
 	enumspb "go.temporal.io/api/enums/v1"
@@ -233,7 +235,7 @@ type SignInSessions struct{ *session.Manager }
 // broker reads.
 type SignInSessionsDeps struct {
 	API    *config.ApiServerConfig
-	DB     *db.Repo
+	DB     *orm.Client
 	Logger *slog.Logger
 }
 
@@ -246,7 +248,7 @@ func NewSignInSessions(d SignInSessionsDeps) (*SignInSessions, error) {
 		return nil, nil
 	}
 	m, err := session.NewManager(session.Config{
-		Store:     session.NewPostgresStore(d.DB.ORM().DB()),
+		Store:     session.NewPostgresStore(d.DB.DB()),
 		Refresher: SessionRefresher(d.API),
 		Logger:    d.Logger,
 	})
@@ -361,7 +363,7 @@ type HTTPRoutesDeps struct {
 	Publisher    core.UpdatePublisher
 	Settings     *APISettings
 	Auth         *grpcserver.UserAuth
-	DB           *db.Repo
+	DB           catalogreads.DB
 	Router       *APIDaemonRouter
 	Connections  *APIConnections
 	Inbound      *webhook.Inbound
@@ -401,7 +403,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
 		Auth:                d.Auth,
 		Repo:                rowreads.Publishing(d.DB, d.Publisher),
-		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
+		Placement:           daemonplacement.NewRecords(d.DB),
 		Router:              d.Router.NATSDaemonRouter,
 		OAuth:               d.Connections.OAuth,
 		Inbound:             d.Inbound,
@@ -412,17 +414,17 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		OAuthScopes:         d.OAuthScopes,
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
+		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
+		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
 		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
-			Chats: store.NewChatExtStore(d.DB.ORM()), Threads: store.NewThreadExtStore(d.DB.ORM()),
-			Messages: store.NewMessageExtStore(d.DB.ORM()), Blocks: store.NewMessageContentBlockExtStore(d.DB.ORM()),
+			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
+			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
 		}, cp.InternalServiceSecret),
-		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
-		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
+		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
 	})
@@ -436,7 +438,7 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	if secret == "" || d.Schedules == nil || d.DB == nil {
 		return nil
 	}
-	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB.ORM()), d.Schedules)
+	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
 	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
 }
 
@@ -469,9 +471,9 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	}
 	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
 		Assets: objects,
-		Rows:   gtmsvc.NewStore(d.DB.ORM()),
+		Rows:   gtmsvc.NewStore(d.DB),
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
-			return gtmsvc.WithAssetMutation(ctx, d.DB.ORM(), orgID, id, fn)
+			return gtmsvc.WithAssetMutation(ctx, d.DB, orgID, id, fn)
 		},
 		Gate:   d.Gate,
 		Secret: secret,
@@ -628,7 +630,7 @@ type APIDaemonRouter struct{ *toolexec.NATSDaemonRouter }
 // daemon records come from, and the control plane that wakes machines.
 type APIDaemonRouterDeps struct {
 	NATS         *NATSConn
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 }
 
@@ -683,9 +685,9 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 	return tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
 		Publisher:          d.Publisher,
-		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
-		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: updatesOver(repo, d.Publisher)}),
+		SpawnQuestions:     store.NewQuestionExtStore(repo),
+		SpawnTree:          store.NewToolCallExtStore(repo),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo), Announcer: updatesOver(repo, d.Publisher)}),
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// Lets spawn_send wake a parent parked on its sub-agents instead of
 		// leaving the message queued until one of them finishes.
@@ -700,7 +702,7 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 		// generate_video executes in the worker; the api-server only reads its
 		// catalog metadata. The job store is what makes a render resumable.
 		VideoGeneratorResolver: resolveVideoGenerator,
-		VideoJobs:              videojobs.NewSQLStore(repo.ORM()),
+		VideoJobs:              videojobs.NewSQLStore(repo),
 		// run_scenario / write_scenario execute on the real runtime via the
 		// scenario runner; injected because the runner imports this package's
 		// dependents.
@@ -726,7 +728,7 @@ type APIConnections struct {
 // relayed back to.
 type APIConnectionsDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	Integrations    *IntegrationSettings
 	AppOrigins      []string
@@ -800,7 +802,7 @@ type APICatalogSearch struct{ *catalogindex.Service }
 // control plane hosts this deployment.
 type APICatalogSearchDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	ControlPlane    *configv1.ControlPlaneConfig
 }
 
@@ -849,7 +851,7 @@ func delegatedAvailable(cp *configv1.ControlPlaneConfig) connections.DelegatedAv
 // to.
 type InputOptionsDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Connections     *APIConnections
 	ControlPlane    *configv1.ControlPlaneConfig
 }
@@ -870,7 +872,7 @@ func NewInputOptions(d InputOptionsDeps) (inputoptions.Service, error) {
 		return nil, fmt.Errorf("input options: %w", err)
 	}
 	repo := d.DB
-	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
 	if err != nil {
 		return nil, err
 	}
@@ -916,8 +918,8 @@ type triggerRecentEvents struct {
 
 // newTriggerRecentEvents builds it over the saved connections' resolver, as
 // the input-option service authenticates a person's picker reads.
-func newTriggerRecentEvents(pollers triggers.Pollers, repo *db.Repo, vaultStore connectionvault.Service, tokens *connections.TokenSource, cp *configv1.ControlPlaneConfig) (trigger.RecentEventsSource, error) {
-	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), cp)
+func newTriggerRecentEvents(pollers triggers.Pollers, repo orm.Context, vaultStore connectionvault.Service, tokens *connections.TokenSource, cp *configv1.ControlPlaneConfig) (trigger.RecentEventsSource, error) {
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: vaultStore, Tokens: tokens}), cp)
 	if err != nil {
 		return nil, fmt.Errorf("trigger recent events: %w", err)
 	}
@@ -982,7 +984,7 @@ func (c optionsChecker) CheckValues(ctx context.Context, check trigger.ValueChec
 
 // ConnectorGrantsDeps is the database connector grants live in.
 type ConnectorGrantsDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewConnectorGrants stores connector grants, their audit log and the OAuth
@@ -991,14 +993,14 @@ type ConnectorGrantsDeps struct {
 //
 //forge:root-only api
 func NewConnectorGrants(d ConnectorGrantsDeps) (connectorgrant.Store, error) {
-	return connectorgrant.NewSQLStore(connectorgrant.Deps{DB: d.DB.ORM()}), nil
+	return connectorgrant.NewSQLStore(connectorgrant.Deps{DB: d.DB}), nil
 }
 
 // GitHubAccessDeps is where an owner's GitHub token comes from: the control
 // plane when hosted, the owner's saved connection otherwise.
 type GitHubAccessDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	ControlPlane    *configv1.ControlPlaneConfig
 	Integrations    *IntegrationSettings
@@ -1034,7 +1036,7 @@ type TriggerSenders map[string]trigger.SenderDirectory
 // GitHubAccessDeps.
 type TriggerSendersDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	ControlPlane    *configv1.ControlPlaneConfig
 	Integrations    *IntegrationSettings
@@ -1073,7 +1075,7 @@ func (gitHubSenders) IsPermanent(err error) bool {
 func (gitHubSenders) IsInvalid(err error) bool { return errors.Is(err, ghusers.ErrTooManyQueries) }
 
 // wireGitHubSenders is NewTriggerSenders over its parts.
-func wireGitHubSenders(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (TriggerSenders, error) {
+func wireGitHubSenders(repo orm.Context, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (TriggerSenders, error) {
 	if strings.TrimSpace(hooks.GitHubWebhookSecret) == "" {
 		return nil, nil
 	}
@@ -1087,7 +1089,7 @@ func wireGitHubSenders(repo *db.Repo, conns connectionvault.Service, keys vault.
 }
 
 // wireGitHubAccess is NewGitHubAccess over its parts.
-func wireGitHubAccess(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (*ghaccess.Refresher, error) {
+func wireGitHubAccess(repo orm.Context, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (*ghaccess.Refresher, error) {
 	if strings.TrimSpace(hooks.GitHubWebhookSecret) == "" {
 		return nil, nil
 	}
@@ -1098,15 +1100,15 @@ func wireGitHubAccess(repo *db.Repo, conns connectionvault.Service, keys vault.S
 	var grants ghaccess.Grants
 	var refreshes ghaccess.Refreshes
 	if repo != nil {
-		grants = store.NewIntegrationEventAccessExtStore(repo.ORM())
-		refreshes = store.NewIntegrationAccessRefreshExtStore(repo.ORM())
+		grants = store.NewIntegrationEventAccessExtStore(repo)
+		refreshes = store.NewIntegrationAccessRefreshExtStore(repo)
 	}
 	return ghaccess.New(grants, refreshes, tokens, ghaccess.Options{
 		Logger: slog.Default().With("component", "ghaccess"),
 	}), nil
 }
 
-func gitHubTokenSource(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, clients connections.OAuthClients) (ghaccess.TokenSource, error) {
+func gitHubTokenSource(repo orm.Context, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, clients connections.OAuthClients) (ghaccess.TokenSource, error) {
 	if cp := ControlPlaneEndpoint(cfg); cp.Hosted() {
 		secret := cp.InternalServiceSecret
 		if secret == "" {
@@ -1163,7 +1165,7 @@ func (l *GitHubAccessLoop) Run(ctx context.Context) error {
 type TriggerAlertingDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher    core.UpdatePublisher
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
 	Vault        vault.Service
@@ -1185,7 +1187,7 @@ func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, pub core.UpdatePublisher, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo orm.Context, pub core.UpdatePublisher, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1218,7 +1220,7 @@ func wireTriggerAlerting(repo *db.Repo, pub core.UpdatePublisher, cfg *configv1.
 type TriggerInboundDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
-	DB        *db.Repo
+	DB        catalogreads.DB
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins  catalogpin.Service
 	Temporal     *TemporalClient
@@ -1245,15 +1247,15 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	in := webhook.NewInbound(ws,
 		triggers.NewIntake(triggers.NewStoresPublishing(repo, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).
 			WithWorkflows(launchWorkflows(repo, d.Publisher, d.CatalogPins)).
-			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
+			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo)}).
+			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
 		WithDeliveryInbox(ws).
 		WithConnectionSecrets(d.Connections.Tokens).
 		// A trigger whose org's policy does not allow its integration is
 		// paused (org-policies §4.3). The API holds no schedule client, and an
 		// integration trigger's events have no schedule to pause.
-		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo.ORM()), nil))
+		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo), nil))
 	if d.GitHubAccess != nil {
 		in.Access = map[string]webhook.AccessRefresher{ghaccess.IntegrationID: gitHubAccess{d.GitHubAccess}}
 	}
@@ -1282,7 +1284,7 @@ func NewResetGuard(d ResetGuardDeps) (*v2workflow.ResetAttemptGuard, error) {
 // QueuedDelivererDeps is where queued messages are kept, the machines they
 // wait for, and what delivers and wakes them.
 type QueuedDelivererDeps struct {
-	DB       *db.Repo
+	DB       orm.Context
 	Router   *APIDaemonRouter
 	Chat     *chat.Service
 	Temporal *TemporalClient
@@ -1296,7 +1298,7 @@ type QueuedDelivererDeps struct {
 //forge:root-only api
 func NewQueuedDeliverer(d QueuedDelivererDeps) (queueddelivery.Service, error) {
 	return queueddelivery.NewInstrumented(queueddelivery.Deps{
-		Store:     store.NewChatExtStore(d.DB.ORM()),
+		Store:     store.NewChatExtStore(d.DB),
 		Machines:  d.Router.NATSDaemonRouter,
 		Deliverer: d.Chat,
 		Signaler:  d.Temporal.Client,
@@ -1368,7 +1370,7 @@ type WorktreeSweepDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher    core.UpdatePublisher
 	ControlPlane *configv1.ControlPlaneConfig
-	DB           *db.Repo
+	DB           catalogreads.DB
 	Router       *APIDaemonRouter
 	Settings     *APISettings
 	// Updates tells the user's clients a worktree changed.
@@ -1441,7 +1443,7 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	if err != nil {
 		return nil, err
 	}
-	o := database.ORM()
+	o := database
 	worktrees := store.NewWorktreeExtStore(o)
 	chats := store.NewChatExtStore(o)
 	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
@@ -1497,7 +1499,7 @@ type ScheduleSyncerDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
 	Temporal  *TemporalClient
-	DB        *db.Repo
+	DB        orm.Context
 	Pollers   *webhook.Registry
 }
 
@@ -1547,7 +1549,7 @@ type TriggerReconciler struct{ reconciler *triggers.Reconciler }
 type TriggerReconcilerDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
-	DB        *db.Repo
+	DB        catalogreads.DB
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	Syncer      *triggers.Syncer
@@ -1580,7 +1582,7 @@ type TriggerRedriver struct{ redriver *triggers.Redriver }
 type TriggerRedriverDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
-	DB        *db.Repo
+	DB        orm.Context
 	Temporal  *TemporalClient
 }
 
@@ -1590,7 +1592,7 @@ type TriggerRedriverDeps struct {
 func NewTriggerRedriver(d TriggerRedriverDeps) (*TriggerRedriver, error) {
 	// The pool wake fires the firings a freed machine-pool slot is owed to,
 	// in the pool's queue order (internal/machinepool queue.go).
-	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB.ORM())).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB.ORM()))
+	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB)).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB))
 	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStoresPublishing(d.DB, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
 }
 
@@ -1638,7 +1640,7 @@ type WorkflowReconciler struct{ reconciler *reconciliation.Reconciler }
 type WorkflowReconcilerDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
-	DB        *db.Repo
+	DB        catalogreads.DB
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	// Messages is the transactional writer for reconciler recovery notes.
@@ -1713,28 +1715,28 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	r := reconciliation.New(reconciliation.Deps{
 		Store:            catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
 		Messages:         d.Messages,
-		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
-		ToolCalls:        store.NewToolCallExtStore(d.DB.ORM()),
-		RunEvents:        runevents.NewStore(d.DB.ORM()),
-		Questions:        store.NewQuestionExtStore(d.DB.ORM()),
-		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: updatesOver(d.DB, d.Publisher)}),
-		Orphans:          store.NewAgentMessageExtStore(d.DB.ORM()),
+		Chats:            store.NewChatsWithActivityExtStore(d.DB),
+		PendingApprovals: store.NewApprovalExtStore(d.DB),
+		ToolCalls:        store.NewToolCallExtStore(d.DB),
+		RunEvents:        runevents.NewStore(d.DB),
+		Questions:        store.NewQuestionExtStore(d.DB),
+		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB), Announcer: updatesOver(d.DB, d.Publisher)}),
+		Orphans:          store.NewAgentMessageExtStore(d.DB),
 		Temporal:         d.Temporal.Client,
 		Config:           cfg,
-		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
-		Daemons:          store.NewDaemonExtStore(d.DB.ORM()),
+		Workflows:        store.NewWorkflowExtStore(d.DB),
+		Daemons:          store.NewDaemonExtStore(d.DB),
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
-		Observations:  store.NewNodeObservationExtStore(d.DB.ORM()),
+		Observations:  store.NewNodeObservationExtStore(d.DB),
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)
-	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB.ORM()), closer: approvalclose.Publishing(d.DB, d.Publisher)})
+	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
 	r.SetQueuedDelivery(d.Queued)
-	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB.ORM())})
+	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {
-		r.SetHeldRunActivity(d.Activity, store.NewProviderBackoffExtStore(d.DB.ORM()))
+		r.SetHeldRunActivity(d.Activity, store.NewProviderBackoffExtStore(d.DB))
 	}
 	return &WorkflowReconciler{r}, nil
 }
@@ -2081,7 +2083,7 @@ func ChatTraceSpans(cfg *configv1.ControlPlaneConfig) chat_trace.Spans {
 // nil (and no error) on a hosted deployment without INTERNAL_SERVICE_SECRET,
 // which cannot fetch delegated tokens: every read is then NOT_YET_AVAILABLE,
 // as the org usage view shows no estimates (OrgUsageListPrices).
-func CoverageSourceBlobs(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, integrations *IntegrationSettings) (coverage_source.Blobs, error) {
+func CoverageSourceBlobs(repo orm.Context, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, integrations *IntegrationSettings) (coverage_source.Blobs, error) {
 	if cp := ControlPlaneEndpoint(cfg); cp.Hosted() && cp.InternalServiceSecret == "" {
 		return nil, nil
 	}
@@ -2163,5 +2165,5 @@ type OrgPolicyAttendanceDeps struct {
 // call made for a chat is scoped with, so the preview of the automations
 // policy counts exactly the chats it will govern.
 func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (org_policy_impact.ChatAttendance, error) {
-	return handlers.Attendance{Store: tools.ChatsPublishing(d.Store, d.Publisher), Triggers: handlers.NewTriggerReads(d.Store.ORM())}, nil
+	return handlers.Attendance{Store: tools.ChatsPublishing(d.Store, d.Publisher), Triggers: handlers.NewTriggerReads(d.Store)}, nil
 }

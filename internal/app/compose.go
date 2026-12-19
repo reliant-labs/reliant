@@ -194,8 +194,9 @@ func (g *Graph) newDBRepo() (*DBRepo, error) {
 	})
 }
 
-// newDatabase is the value every persistence role below is filled with
-// (TestPersistenceRolesAreTheDatabase); DBRepo is its lifecycle.
+// newDatabase fills the persistence fields below that need the pool itself or
+// a *db.Repo; every orm.Context field is g.ORM() (TestPersistenceRolesAreTheORM).
+// DBRepo is its lifecycle.
 func (g *Graph) newDatabase() (*db.Repo, error) {
 	return NewDatabase(DatabaseDeps{
 		Pool: g.DBRepo(),
@@ -224,7 +225,7 @@ func (g *Graph) newUserUpdateHub() (*UserUpdateHub, error) {
 func (g *Graph) newTokenAuthority() (tokenauthority.Authority, error) {
 	return NewTokenAuthority(TokenAuthorityDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
-		DB:           g.Database(),
+		DB:           g.ORM(),
 	})
 }
 
@@ -237,7 +238,7 @@ func (g *Graph) newOrgResolver() (*orgs.Resolver, error) {
 func (g *Graph) newOrgPolicyWatcher() (*OrgPolicyWatcher, error) {
 	return NewOrgPolicyWatcher(OrgPolicyWatcherDeps{
 		Policies: g.OrgPolicyResolver(),
-		DB:       g.Database(),
+		DB:       g.ORM(),
 		Backoff:  g.Providerbackoff(),
 		Temporal: g.TemporalClient(),
 	})
@@ -266,19 +267,19 @@ func (g *Graph) newPprof() (*serverkit.Pprof, error) {
 
 func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 	return tools_daemon.New(tools_daemon.Deps{
-		Refetch:         chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Refetch:         chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Logger:          g.Log,
 		Config:          g.Cfg,
 		Repo:            rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Projects:        store.NewProjectExtStore(g.Database().ORM()),
+		Projects:        store.NewProjectExtStore(g.ORM()),
 		Access:          g.Projectaccess(),
-		Installs:        store.NewProjectDaemonExtStore(g.Database().ORM()),
-		Catalogs:        machinecatalog.NewFromORM(g.Database().ORM(), g.Database()),
-		Attachments:     store.NewDaemonAttachmentExtStore(g.Database().ORM()),
-		LocalModels:     store.NewDaemonExtStore(g.Database().ORM()),
-		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.Database().ORM()),
-		Dismissals:      store.NewProjectPathDismissalExtStore(g.Database().ORM()),
-		Pools:           store.NewMachinePoolExtStore(g.Database().ORM()),
+		Installs:        store.NewProjectDaemonExtStore(g.ORM()),
+		Catalogs:        machinecatalog.NewFromORM(g.ORM(), g.ORM()),
+		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
+		LocalModels:     store.NewDaemonExtStore(g.ORM()),
+		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
+		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
+		Pools:           store.NewMachinePoolExtStore(g.ORM()),
 		UserUpdateHub:   g.UserUpdateHub(),
 		StatePublisher:  g.DaemonStatePublisher(),
 		ResultPublisher: g.ToolResultPublisher(),
@@ -347,7 +348,7 @@ func (g *Graph) newStateDerivation() (*StateDerivation, error) {
 	return NewStateDerivation(StateDerivationDeps{
 		NATS:        g.NATSConn(),
 		ToolsDaemon: g.ToolsDaemon(),
-		DB:          g.Database(),
+		DB:          g.ORM(),
 		Mirror:      g.Daemonmirror(),
 	})
 }
@@ -411,7 +412,7 @@ func (g *Graph) newManagedReconciler() (*ManagedReconciler, error) {
 func (g *Graph) newFlowHealth() (*FlowHealth, error) {
 	fh, err := NewFlowHealth(FlowHealthDeps{
 		ToolsDaemon: g.ToolsDaemon(),
-		DB:          g.Database(),
+		DB:          g.ORM(),
 	})
 	if err != nil {
 		return nil, err
@@ -431,7 +432,7 @@ func (g *Graph) newCatalog() (*catalog.Service, error) {
 		Config:             g.Cfg,
 		Tools:              g.APIToolsFactory(),
 		TagPrefs:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		LocalModels:        local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:        local.NewRepoDirectory(rowreads.Of(g.ORM()), store.NewModelEndpointExtStore(g.ORM())),
 		Search:             g.APICatalogSearch(),
 		InputOptions:       g.InputOptions(),
 		IntegrationMethods: catalog.IntegrationMethodsFrom(g.APIConnections().Service),
@@ -489,7 +490,7 @@ func (g *Graph) newProcessRuntime() (*ProcessRuntime, error) {
 		ControlPlane:     g.ServerProcessConfig.GetControlPlane(),
 		Network:          g.ServerProcessConfig.GetNetwork(),
 		Analytics:        g.ServerProcessConfig.GetAnalytics(),
-		DB:               g.Database(),
+		DB:               g.ORM(),
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		Locks:            g.Locks(),
 		Privacy:          g.Privacy(),
@@ -498,7 +499,7 @@ func (g *Graph) newProcessRuntime() (*ProcessRuntime, error) {
 
 func (g *Graph) newPayloadStore() (*claimcheck.PostgresStore, error) {
 	return NewPayloadStore(PayloadStoreDeps{
-		DB: g.Database(),
+		DB: g.ORM(),
 	})
 }
 
@@ -538,7 +539,7 @@ func (g *Graph) newVault() (vault.Service, error) {
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		DataDir:      g.ServerProcessConfig.GetDataDir(),
 		Integrations: g.IntegrationSettings(),
-		DB:           g.Database(),
+		DB:           g.ORM(),
 	})
 }
 
@@ -546,7 +547,7 @@ func (g *Graph) newPauseService() (*v2workflow.PauseService, error) {
 	return NewPauseService(PauseServiceDeps{
 		Temporal:  g.TemporalClient(),
 		DB:        g.Database(),
-		Updates:   chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:   chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Publisher: g.UpdatePublisher(),
 	})
 }
@@ -561,7 +562,7 @@ func (g *Graph) newWorkerDaemonRouter() (*WorkerDaemonRouter, error) {
 	return NewWorkerDaemonRouter(WorkerDaemonRouterDeps{
 		NATS:             g.NATSConn(),
 		ControlPlane:     g.ServerProcessConfig.GetControlPlane(),
-		DB:               g.Database(),
+		DB:               g.ORM(),
 		AutomationTokens: g.CredentialsAutomationtokens(),
 	})
 }
@@ -572,7 +573,7 @@ func (g *Graph) newWorkerIntegrationCredentials() (*WorkerIntegrationCredentials
 		Vault:           g.Vault(),
 		Integrations:    g.IntegrationSettings(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
@@ -580,13 +581,13 @@ func (g *Graph) newWorkerCatalogSearch() (*WorkerCatalogSearch, error) {
 	return NewWorkerCatalogSearch(WorkerCatalogSearchDeps{
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Credentials:     g.WorkerIntegrationCredentials(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
 func (g *Graph) newStoredConfigProvider() (*reliantconfig.StoredConfigProvider, error) {
 	return NewStoredConfigProvider(StoredConfigProviderDeps{
-		DB: g.Database(),
+		DB: g.ORM(),
 	})
 }
 
@@ -626,7 +627,7 @@ func (g *Graph) newWorkerChat() (*WorkerChat, error) {
 		DB:          g.Database(),
 		Locks:       g.Locks(),
 		Projects:    g.Projectaccess(),
-		Updates:     chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:     chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Backoff:     g.Providerbackoff(),
 		Writer:      g.Messagewrite(),
 		Publisher:   g.UpdatePublisher(),
@@ -674,7 +675,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 	return NewWorkerToolsFactory(WorkerToolsFactoryDeps{
 		CatalogPins:        g.WorkflowCatalogpin(),
-		Updates:            chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:            chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		ConnectionVault:    g.CredentialsConnectionvault(),
 		Network:            g.ServerProcessConfig.GetNetwork(),
 		Temporal:           g.TemporalClient(),
@@ -714,12 +715,12 @@ func (g *Graph) newMachineController() (tools.MachineController, error) {
 
 func (g *Graph) newOrgMoves() (orgmove.Service, error) {
 	return NewOrgMoves(OrgMovesDeps{
-		DB:           g.Database(),
+		DB:           g.ORM(),
 		Router:       g.WorkerDaemonRouter(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Triggers:     g.WorkerTrigger(),
 		Membership:   g.OrgResolver(),
-		Updates:      chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:      chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 }
 
@@ -752,7 +753,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Checks:             g.RecordOnlyChecks(),
 		Carries:            g.Workflowcarry(),
 		ConnectionVault:    g.CredentialsConnectionvault(),
-		Updates:            chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:            chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		TransitionMessages: g.Messagewrite(),
 		ProviderAccounts:   g.CredentialsProvideraccounts(),
 		OrgAccounts:        g.CredentialsOrgaccounts(),
@@ -800,14 +801,14 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 func (g *Graph) newWorkflowEventRelay() (*workflowevent.Relay, error) {
 	return NewWorkflowEventRelay(WorkflowEventRelayDeps{
 		Temporal: g.TemporalClient(),
-		DB:       g.Database(),
+		DB:       g.ORM(),
 	})
 }
 
 func (g *Graph) newWebhookRelay() (*webhookdelivery.Relay, error) {
 	return NewWebhookRelay(WebhookRelayDeps{
 		Temporal: g.TemporalClient(),
-		DB:       g.Database(),
+		DB:       g.ORM(),
 	})
 }
 
@@ -838,13 +839,13 @@ func (g *Graph) newWaitReader() (*ghread.Reader, error) {
 		Vault:           g.Vault(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		Integrations:    g.IntegrationSettings(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
 func (g *Graph) newWaitScanner() (waitscanner.Service, error) {
 	return NewWaitScanner(WaitScannerDeps{
-		DB: g.Database(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
+		DB: g.ORM(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
 		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
 	})
 }
@@ -864,7 +865,7 @@ func (g *Graph) newMergeQueue() (*MergeQueue, error) {
 
 func (g *Graph) newPipelineConfigRefresh() (*PipelineConfigRefresh, error) {
 	return NewPipelineConfigRefresh(PipelineConfigRefreshDeps{
-		DB:       g.Database(),
+		DB:       g.ORM(),
 		Router:   g.WorkerDaemonRouter(),
 		Pipeline: g.ServerProcessConfig.GetPipeline(),
 	})
@@ -872,7 +873,7 @@ func (g *Graph) newPipelineConfigRefresh() (*PipelineConfigRefresh, error) {
 
 func (g *Graph) newAccountUsagePoller() (*accountlimits.Poller, error) {
 	return NewAccountUsagePoller(AccountUsagePollerDeps{
-		DB:       g.Database(),
+		DB:       g.ORM(),
 		Accounts: g.CredentialsProvideraccounts(),
 		Temporal: g.TemporalClient(),
 		Backoff:  g.Providerbackoff(),
@@ -882,7 +883,7 @@ func (g *Graph) newAccountUsagePoller() (*accountlimits.Poller, error) {
 func (g *Graph) newWriteLedgerPrune() (*WriteLedgerPrune, error) {
 	return NewWriteLedgerPrune(WriteLedgerPruneDeps{
 		Ledger: g.IntegrationsWriteledger(),
-		DB:     g.Database(),
+		DB:     g.ORM(),
 	})
 }
 
@@ -914,7 +915,7 @@ func (g *Graph) newRunRetention() (*RunRetention, error) {
 // newRetention constructs the ledger and run retention passes over the
 // generated stores.
 func (g *Graph) newRetention() (retention.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	return retention.New(retention.Deps{
 		ChatUpdates:  store.NewChatUpdateExtStore(o),
 		Steps:        store.NewStepExecutionExtStore(o),
@@ -956,7 +957,7 @@ func (g *Graph) newUserAuth() (*grpcserver.UserAuth, error) {
 func (g *Graph) newSignInSessions() (*SignInSessions, error) {
 	return NewSignInSessions(SignInSessionsDeps{
 		API:    g.ApiServerConfig,
-		DB:     g.Database(),
+		DB:     g.Database().ORM(),
 		Logger: g.Log,
 	})
 }
@@ -1040,7 +1041,7 @@ func (g *Graph) newAPIDaemonRouter() (*APIDaemonRouter, error) {
 	return NewAPIDaemonRouter(APIDaemonRouterDeps{
 		NATS:         g.NATSConn(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
-		DB:           g.Database(),
+		DB:           g.ORM(),
 	})
 }
 
@@ -1060,7 +1061,7 @@ func (g *Graph) newAPIConnections() (*APIConnections, error) {
 		Integrations:    g.IntegrationSettings(),
 		AppOrigins:      g.ApiServerConfig.GetCorsAllowedOrigins(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 		// Off until every replica and the rollback target read org
 		// connections (org-sharing.md §9, D13).
 		OrgConnections:      APIOrgConnections(g.ApiServerConfig),
@@ -1073,7 +1074,7 @@ func (g *Graph) newAPICatalogSearch() (*APICatalogSearch, error) {
 	return NewAPICatalogSearch(APICatalogSearchDeps{
 		ConnectionVault: g.CredentialsConnectionvault(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
@@ -1082,7 +1083,7 @@ func (g *Graph) newInputOptions() (inputoptions.Service, error) {
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Connections:     g.APIConnections(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
@@ -1092,7 +1093,7 @@ func (g *Graph) newGitHubAccess() (*ghaccess.Refresher, error) {
 		Vault:           g.Vault(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		Integrations:    g.IntegrationSettings(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
@@ -1102,7 +1103,7 @@ func (g *Graph) newTriggerSenders() (TriggerSenders, error) {
 		Vault:           g.Vault(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		Integrations:    g.IntegrationSettings(),
-		DB:              g.Database(),
+		DB:              g.ORM(),
 	})
 }
 
@@ -1116,7 +1117,7 @@ func (g *Graph) newTriggerAlerting() (*triggers.Alerting, error) {
 	return NewTriggerAlerting(TriggerAlertingDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Integrations: g.IntegrationSettings(),
-		DB:           g.Database(),
+		DB:           g.ORM(),
 		Vault:        g.Vault(),
 		Publisher:    g.UpdatePublisher(),
 		Locks:        g.DBLocks(),
@@ -1148,7 +1149,7 @@ func (g *Graph) newQueuedDeliverer() (queueddelivery.Service, error) {
 		Router:   g.APIDaemonRouter(),
 		Chat:     g.Chat(),
 		Temporal: g.TemporalClient(),
-		DB:       g.Database(),
+		DB:       g.ORM(),
 	})
 }
 
@@ -1168,7 +1169,7 @@ func (g *Graph) newDaemonEventsConsumer() (*DaemonEventsConsumer, error) {
 
 func (g *Graph) newWorktreeSweep() (*worktreesweep.Sweeper, error) {
 	return NewWorktreeSweep(WorktreeSweepDeps{
-		Updates:      chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:      chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Router:       g.APIDaemonRouter(),
 		Settings:     g.APISettings(),
@@ -1188,7 +1189,7 @@ func (g *Graph) newScheduleSyncer() (*triggers.Syncer, error) {
 	return NewScheduleSyncer(ScheduleSyncerDeps{
 		Temporal:  g.TemporalClient(),
 		Pollers:   g.TriggerPollers(),
-		DB:        g.Database(),
+		DB:        g.ORM(),
 		Publisher: g.UpdatePublisher(),
 	})
 }
@@ -1212,7 +1213,7 @@ func (g *Graph) newTriggerReconciler() (*TriggerReconciler, error) {
 func (g *Graph) newTriggerRedriver() (*TriggerRedriver, error) {
 	return NewTriggerRedriver(TriggerRedriverDeps{
 		Temporal:  g.TemporalClient(),
-		DB:        g.Database(),
+		DB:        g.ORM(),
 		Publisher: g.UpdatePublisher(),
 	})
 }
@@ -1333,7 +1334,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 // reliant has no platform account to delete.
 func (g *Graph) newAccount() (*account.Service, error) {
 	purger, err := accountpurge.New(accountpurge.Deps{
-		DB:          g.Database().ORM(),
+		DB:          g.ORM(),
 		Automation:  g.CredentialsAutomationtokens(),
 		Accounts:    g.CredentialsProvideraccounts(),
 		Connections: g.CredentialsConnectionvault(),
@@ -1363,13 +1364,13 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
+		Approvals:      store.NewApprovalExtStore(g.ORM()),
 		ApprovalWrites: g.Approvalwrite(),
-		Chats:          store.NewChatExtStore(g.Database().ORM()),
+		Chats:          store.NewChatExtStore(g.ORM()),
 		Signals:        g.PauseService(),
 		Connections:    g.APIConnections().Service,
 		Grants:         capabilityGrants,
-		Deciders:       store.NewWorkflowExtStore(g.Database().ORM()),
+		Deciders:       store.NewWorkflowExtStore(g.ORM()),
 		// An access request's card is decided as the connection's
 		// administrator, through the grants service.
 		ConnectionGrants: connectionGrantCards{grants},
@@ -1384,7 +1385,7 @@ func (g *Graph) newAttachment() (*attachment.Service, error) {
 	return attachment.New(attachment.Deps{
 		Logger:      g.Log,
 		Config:      g.Cfg,
-		Attachments: store.NewAttachmentExtStore(g.Database().ORM()),
+		Attachments: store.NewAttachmentExtStore(g.ORM()),
 		API:         g.ApiServerConfig,
 		DB:          g.ORM(),
 		Orgs:        g.OrgResolver(),
@@ -1436,19 +1437,19 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 		return nil, err
 	}
 	return worktree.New(worktree.Deps{
-		Refetch:        chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Refetch:        chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		GitCredentials: recoveryCredentials{client: credentials},
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
 		Locks:          g.Locks(),
-		Chats:          store.NewChatsWithActivityExtStore(g.Database().ORM()),
-		Rows:           store.NewWorktreeExtStore(g.Database().ORM()),
-		Projects:       projectaccess.NewFromORM(g.Database().ORM()),
-		ProjectRows:    store.NewProjectExtStore(g.Database().ORM()),
-		Repos:          store.NewRepoExtStore(g.Database().ORM()),
-		Daemons:        store.NewDaemonExtStore(g.Database().ORM()),
-		Recoveries:     store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
+		Chats:          store.NewChatsWithActivityExtStore(g.ORM()),
+		Rows:           store.NewWorktreeExtStore(g.ORM()),
+		Projects:       projectaccess.NewFromORM(g.ORM()),
+		ProjectRows:    store.NewProjectExtStore(g.ORM()),
+		Repos:          store.NewRepoExtStore(g.ORM()),
+		Daemons:        store.NewDaemonExtStore(g.ORM()),
+		Recoveries:     store.NewWorktreeRecoveryExtStore(g.ORM()),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		Temporal:       g.TemporalClient().Client,
 		Settler:        g.WorktreeSweep(),
@@ -1458,7 +1459,7 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 
 // newChat constructs the chat handler (internal/handlers/chat).
 func (g *Graph) newChat() (*chat.Service, error) {
-	plans, err := newToolPlanning(g.Log, g.Cfg, g.Database())
+	plans, err := newToolPlanning(g.Log, g.Cfg, g.ORM())
 	if err != nil {
 		return nil, fmt.Errorf("planning: %w", err)
 	}
@@ -1468,41 +1469,41 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Repo:             catalogpin.Publishing(g.Database(), g.WorkflowCatalogpin(), g.UpdatePublisher()),
 		Locks:            g.Locks(),
 		Writer:           g.Messagewrite(),
-		TriggerReads:     store.NewTriggerEventExtStore(g.Database().ORM()),
-		Chats:            chataccess.NewFromORM(g.Database().ORM()),
+		TriggerReads:     store.NewTriggerEventExtStore(g.ORM()),
+		Chats:            chataccess.NewFromORM(g.ORM()),
 		Projects:         g.Projectaccess(),
-		ChatRows:         store.NewChatExtStore(g.Database().ORM()),
-		ChatViews:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
-		ChatLists:        store.NewChatsWithActivityExtStore(g.Database().ORM()),
-		StepExecutions:   store.NewStepExecutionExtStore(g.Database().ORM()),
-		QuestionResolver: questions.Publishing(g.Database(), g.UpdatePublisher()),
-		Workflows:        store.NewWorkflowExtStore(g.Database().ORM()),
-		Worktrees:        store.NewWorktreeExtStore(g.Database().ORM()),
-		ProjectRows:      store.NewProjectExtStore(g.Database().ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.Database().ORM()),
-		Questions:         store.NewQuestionExtStore(g.Database().ORM()),
-		Spawns:            store.NewToolCallExtStore(g.Database().ORM()),
-		ChatProjects:      store.NewChatProjectExtStore(g.Database().ORM()),
-		Selections:        store.NewChatSelectionExtStore(g.Database().ORM()),
-		Messages:          store.NewMessageExtStore(g.Database().ORM()),
-		ToolBlocks:        store.NewMessageContentBlockExtStore(g.Database().ORM()),
-		MessageReads:      store.NewMessageExtStore(g.Database().ORM()),
-		ContentBlockReads: store.NewMessageContentBlockExtStore(g.Database().ORM()),
-		Senders:           store.NewThreadExtStore(g.Database().ORM()),
+		ChatRows:         store.NewChatExtStore(g.ORM()),
+		ChatViews:        store.NewChatsWithActivityExtStore(g.ORM()),
+		ChatLists:        store.NewChatsWithActivityExtStore(g.ORM()),
+		StepExecutions:   store.NewStepExecutionExtStore(g.ORM()),
+		QuestionResolver: questions.Publishing(g.ORM(), g.UpdatePublisher()),
+		Workflows:        store.NewWorkflowExtStore(g.ORM()),
+		Worktrees:        store.NewWorktreeExtStore(g.ORM()),
+		ProjectRows:      store.NewProjectExtStore(g.ORM()), TriggerEvents: store.NewTriggerEventExtStore(g.ORM()),
+		Questions:         store.NewQuestionExtStore(g.ORM()),
+		Spawns:            store.NewToolCallExtStore(g.ORM()),
+		ChatProjects:      store.NewChatProjectExtStore(g.ORM()),
+		Selections:        store.NewChatSelectionExtStore(g.ORM()),
+		Messages:          store.NewMessageExtStore(g.ORM()),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(g.ORM()),
+		MessageReads:      store.NewMessageExtStore(g.ORM()),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(g.ORM()),
+		Senders:           store.NewThreadExtStore(g.ORM()),
 		Backoff:           g.Providerbackoff(),
 		Temporal:          g.TemporalClient().Client,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
-		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.Database()), store.NewModelEndpointExtStore(g.Database().ORM())),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.ORM()), store.NewModelEndpointExtStore(g.ORM())),
 		Orgs:              g.OrgResolver(),
-		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher())}),
-		AgentMessages:     store.NewAgentMessageExtStore(g.Database().ORM()),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.ORM()), Announcer: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())}),
+		AgentMessages:     store.NewAgentMessageExtStore(g.ORM()),
 		// A chat started on a project group (StartChatRequest.project_group_id).
-		ProjectGroups: store.NewProjectGroupExtStore(g.Database().ORM()),
+		ProjectGroups: store.NewProjectGroupExtStore(g.ORM()),
 		GroupMembers:  g.projectGroupResolver(),
 		Plans:         plans,
 		// A run started for a wait's result acts as the run that waited.
-		Waits:       store.NewWaitExtStore(g.Database().ORM()),
-		PersonTurns: store.NewChatExtStore(g.Database().ORM()),
+		Waits:       store.NewWaitExtStore(g.ORM()),
+		PersonTurns: store.NewChatExtStore(g.ORM()),
 	})
 }
 
@@ -1514,17 +1515,17 @@ func (g *Graph) newRun() (*run.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Repo:      rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		RunLists:  store.NewRunListExtStore(g.Database().ORM()),
-		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
-		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		RunLists:  store.NewRunListExtStore(g.ORM()),
+		Workflows: store.NewWorkflowExtStore(g.ORM()),
+		ChatRows:  store.NewChatExtStore(g.ORM()),
+		ChatViews: store.NewChatsWithActivityExtStore(g.ORM()),
 		Chats:     g.Chat(),
-		CarryRuns: store.NewWorkflowCarryExtStore(g.Database().ORM()),
-		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.Database().ORM())}),
+		CarryRuns: store.NewWorkflowCarryExtStore(g.ORM()),
+		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(g.ORM())}),
 		// Read here, not in a provider, so the API root's config reach names
 		// them. Zero is runlimit's built-in default.
 		StartLimits: runlimit.New(runlimit.Deps{
-			Store: store.NewRunStartLimitExtStore(g.Database().ORM()),
+			Store: store.NewRunStartLimitExtStore(g.ORM()),
 			Limits: store.RunStartLimits{
 				KeyStartsPerMinute: int(g.ApiServerConfig.GetServiceAccountKeyStartsPerMinute()),
 				KeyMaxActiveRuns:   int(g.ApiServerConfig.GetServiceAccountKeyMaxActiveRuns()),
@@ -1543,7 +1544,7 @@ func (g *Graph) newRun() (*run.Service, error) {
 // inbound receivers.
 func (g *Graph) newTrigger() (*trigger.Service, error) {
 	in := g.TriggerInbound()
-	syncer, fires := trigger.TemporalBackend(g.TemporalClient().Client, triggers.NewStoresPublishing(g.Database(), g.UpdatePublisher()), v2workflow.SharedTaskQueue, in.Registry.IsPolled)
+	syncer, fires := trigger.TemporalBackend(g.TemporalClient().Client, triggers.NewStoresPublishing(g.ORM(), g.UpdatePublisher()), v2workflow.SharedTaskQueue, in.Registry.IsPolled)
 	// An org's linked GitHub App installations, from control-plane: nil when
 	// self-hosted, which refuses binding a trigger to one.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -1552,7 +1553,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 	}
 	// A trigger's match preview reads its source's recent events as the
 	// caller, and judges them with the receivers' own intake.
-	recent, err := newTriggerRecentEvents(in.Registry, g.Database(), g.CredentialsConnectionvault(), g.APIConnections().Tokens, g.ServerProcessConfig.GetControlPlane())
+	recent, err := newTriggerRecentEvents(in.Registry, g.ORM(), g.CredentialsConnectionvault(), g.APIConnections().Tokens, g.ServerProcessConfig.GetControlPlane())
 	if err != nil {
 		return nil, err
 	}
@@ -1561,12 +1562,12 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           catalogpin.Publishing(g.Database(), g.WorkflowCatalogpin(), g.UpdatePublisher()),
-		Chats:          store.NewChatExtStore(g.Database().ORM()),
+		Chats:          store.NewChatExtStore(g.ORM()),
 		Owners:         g.Triggerowner(),
-		Firings:        store.NewTriggerEventExtStore(g.Database().ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.Database().ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.Database().ORM()), Carries: store.NewWorkflowCarryExtStore(g.Database().ORM()), Triggers: store.NewTriggerExtStore(g.Database().ORM()), FiringReads: store.NewTriggerEventExtStore(g.Database().ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
-		OrgMoves:       store.NewProjectOrgMoveExtStore(g.Database().ORM()),
-		Pools:          store.NewMachinePoolExtStore(g.Database().ORM()),
+		Firings:        store.NewTriggerEventExtStore(g.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.ORM()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: store.NewTriggerExtStore(g.ORM()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
+		OrgMoves:       store.NewProjectOrgMoveExtStore(g.ORM()),
+		Pools:          store.NewMachinePoolExtStore(g.ORM()),
 		Syncer:         syncer,
 		Fires:          fires,
 		ControlPlane:   g.CallerControlPlane().Client(),
@@ -1592,14 +1593,14 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		// The connections a workflow names for its agents are checked on
 		// enable by the rule a run's call applies.
 		NamedConnections: connections.NewResolver(connections.ResolverDeps{
-			Owners: connections.NewOwners(g.Database().ORM()), Runs: store.NewWorkflowExtStore(g.Database().ORM()),
+			Owners: connections.NewOwners(g.ORM()), Runs: store.NewWorkflowExtStore(g.ORM()),
 			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
 		}),
 		// The daily brief's choice, the project it turns on in, and the
 		// notice that says so (daily_brief.go).
-		BriefChoices:  store.NewSettingExtStore(g.Database().ORM()),
-		BriefProjects: store.NewProjectExtStore(g.Database().ORM()),
-		BriefNotices:  store.NewInboxNoticeExtStore(g.Database().ORM()),
+		BriefChoices:  store.NewSettingExtStore(g.ORM()),
+		BriefProjects: store.NewProjectExtStore(g.ORM()),
+		BriefNotices:  store.NewInboxNoticeExtStore(g.ORM()),
 	})
 }
 
@@ -1624,8 +1625,8 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Logger:       g.Log,
 		Config:       g.Cfg,
 		Repo:         rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Pools:        store.NewMachinePoolExtStore(g.Database().ORM()),
-		Queues:       store.NewMachinePoolWaiterExtStore(g.Database().ORM()),
+		Pools:        store.NewMachinePoolExtStore(g.ORM()),
+		Queues:       store.NewMachinePoolWaiterExtStore(g.ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -1642,8 +1643,8 @@ func (g *Graph) newFileSystem() (*file_system.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
-		Repo:      store.NewChatsWithActivityExtStore(g.Database().ORM()),
-		Placement: daemonplacement.NewRecords(g.Database().ORM()),
+		Repo:      store.NewChatsWithActivityExtStore(g.ORM()),
+		Placement: daemonplacement.NewRecords(g.ORM()),
 		API:       g.ApiServerConfig,
 	})
 }
@@ -1668,18 +1669,18 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Logger:        g.Log,
 		Config:        g.Cfg,
 		Repo:          catalogpin.Publishing(g.Database(), g.WorkflowCatalogpin(), g.UpdatePublisher()),
-		Chats:         store.NewChatsWithActivityExtStore(g.Database().ORM()),
-		ProjectRows:   store.NewProjectExtStore(g.Database().ORM()),
-		Machines:      store.NewDaemonExtStore(g.Database().ORM()),
+		Chats:         store.NewChatsWithActivityExtStore(g.ORM()),
+		ProjectRows:   store.NewProjectExtStore(g.ORM()),
+		Machines:      store.NewDaemonExtStore(g.ORM()),
 		OrgKeys:       g.CredentialsOrgaccounts(),
-		Items:         store.NewInboxDismissalExtStore(g.Database().ORM()),
-		Firings:       store.NewTriggerEventExtStore(g.Database().ORM()),
-		Notices:       store.NewTriggerExtStore(g.Database().ORM()),
-		InboxNotices:  store.NewInboxNoticeExtStore(g.Database().ORM()),
-		Registrations: store.NewTriggerRegistrationExtStore(g.Database().ORM()),
-		Recoveries:    store.NewWorktreeRecoveryExtStore(g.Database().ORM()),
-		Marks:         store.NewWorktreeExtStore(g.Database().ORM()),
-		Storage:       worktreesweep.NewStores(rowreads.Publishing(g.Database(), g.UpdatePublisher()), store.NewWorktreeExtStore(g.Database().ORM())),
+		Items:         store.NewInboxDismissalExtStore(g.ORM()),
+		Firings:       store.NewTriggerEventExtStore(g.ORM()),
+		Notices:       store.NewTriggerExtStore(g.ORM()),
+		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),
+		Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
+		Recoveries:    store.NewWorktreeRecoveryExtStore(g.ORM()),
+		Marks:         store.NewWorktreeExtStore(g.ORM()),
+		Storage:       worktreesweep.NewStores(rowreads.Publishing(g.Database(), g.UpdatePublisher()), store.NewWorktreeExtStore(g.ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
 		// The caller's live orgs, asked of the control plane as the caller;
@@ -1692,9 +1693,9 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		// automations still on their own accounts; nil without orgs.
 		Members: inboxMembers(g.OrgResolver()),
 		// The person's Inbox filters (inbox.show_*).
-		Preferences: store.NewSettingExtStore(g.Database().ORM()),
+		Preferences: store.NewSettingExtStore(g.ORM()),
 		// The pending access requests of host-pinned connections.
-		GrantRequests: store.NewConnectionGrantRequestExtStore(g.Database().ORM()),
+		GrantRequests: store.NewConnectionGrantRequestExtStore(g.ORM()),
 		// The pending secret requests of the orgs the caller administers.
 		SecretRequests: inboxSecretRequests(secretRequests(g.Database(), g.UpdatePublisher(), g.WorkflowCatalogpin(), g.TokenAuthority(), g.InternalControlPlane().Client())),
 	})
@@ -1703,13 +1704,13 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 // newMCP constructs the mcp handler (internal/handlers/mcp).
 func (g *Graph) newMCP() (*mcp.Service, error) {
 	return mcp.New(mcp.Deps{
-		Refetch:        chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Refetch:        chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Projects:       g.Projectaccess(),
-		ProjectConfigs: store.NewProjectConfigExtStore(g.Database().ORM()),
+		ProjectConfigs: store.NewProjectConfigExtStore(g.ORM()),
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		ProjectRows:    store.NewProjectExtStore(g.Database().ORM()),
+		ProjectRows:    store.NewProjectExtStore(g.ORM()),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 	})
 }
@@ -1720,8 +1721,8 @@ func (g *Graph) newMessage() (*message.Service, error) {
 		Logger:  g.Log,
 		Config:  g.Cfg,
 		Repo:    rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Chats:   store.NewChatExtStore(g.Database().ORM()),
-		Senders: store.NewThreadExtStore(g.Database().ORM()),
+		Chats:   store.NewChatExtStore(g.ORM()),
+		Senders: store.NewThreadExtStore(g.ORM()),
 	})
 }
 
@@ -1734,7 +1735,7 @@ func (g *Graph) newModelEndpoint() (*model_endpoint.Service, error) {
 	return model_endpoint.New(model_endpoint.Deps{
 		Logger:      g.Log,
 		Config:      g.Cfg,
-		Endpoints:   store.NewModelEndpointExtStore(g.Database().ORM()),
+		Endpoints:   store.NewModelEndpointExtStore(g.ORM()),
 		Machines:    rowreads.Publishing(g.Database(), g.UpdatePublisher()),
 		Router:      g.APIDaemonRouter().NATSDaemonRouter,
 		Credentials: nil,
@@ -1752,37 +1753,37 @@ func (g *Graph) newPackageCommands() (*package_commands.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
-		Repo:      rowreads.Of(g.Database()),
-		Favorites: store.NewCommandFavoriteExtStore(g.Database().ORM()),
-		Placement: daemonplacement.NewRecords(g.Database().ORM()),
+		Repo:      rowreads.Of(g.ORM()),
+		Favorites: store.NewCommandFavoriteExtStore(g.ORM()),
+		Placement: daemonplacement.NewRecords(g.ORM()),
 	})
 }
 
 // newTask constructs the task handler (internal/handlers/task).
 func (g *Graph) newTask() (*task.Service, error) {
-	repo := g.Database()
+	repo := g.ORM()
 	return task.New(task.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Plans:   store.NewPlanExtStore(repo.ORM()),
-		Threads: store.NewThreadExtStore(repo.ORM()),
-		Chats:   store.NewChatExtStore(repo.ORM()),
-		Refetch: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Plans:   store.NewPlanExtStore(repo),
+		Threads: store.NewThreadExtStore(repo),
+		Chats:   store.NewChatExtStore(repo),
+		Refetch: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		DB:      g.ORM(),
 	})
 }
 
 // newPlan constructs the plan handler (internal/handlers/plan).
 func (g *Graph) newPlan() (*plan.Service, error) {
-	repo := g.Database()
+	repo := g.ORM()
 	return plan.New(plan.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Plans:   store.NewPlanExtStore(repo.ORM()),
-		Tasks:   store.NewTaskExtStore(repo.ORM()),
-		Threads: store.NewThreadExtStore(repo.ORM()),
-		Chats:   store.NewChatExtStore(repo.ORM()),
-		Refetch: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Plans:   store.NewPlanExtStore(repo),
+		Tasks:   store.NewTaskExtStore(repo),
+		Threads: store.NewThreadExtStore(repo),
+		Chats:   store.NewChatExtStore(repo),
+		Refetch: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		DB:      g.ORM(),
 	})
 }
@@ -1802,7 +1803,7 @@ func (g *Graph) newPreset() (*preset.Service, error) {
 // a deployment WITH a control plane can clone from GitHub on the user's
 // behalf; self-hosted leaves ControlPlane nil.
 func (g *Graph) newProject() (*project.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	return project.New(project.Deps{
 		Projects:       g.Projectaccess(),
 		Purges:         g.Projectpurge(),
@@ -1850,13 +1851,13 @@ func (g *Graph) newProject() (*project.Service, error) {
 // a live request.
 func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 	return provider_account.New(provider_account.Deps{
-		Refetch:     chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Refetch:     chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Store:       rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Chats:       chataccess.NewFromORM(g.Database().ORM()),
+		Chats:       chataccess.NewFromORM(g.ORM()),
 		Accounts:    g.CredentialsProvideraccounts(),
-		Funding:     store.NewChatPersonalFundingExtStore(g.Database().ORM()),
+		Funding:     store.NewChatPersonalFundingExtStore(g.ORM()),
 		ValidateKey: keyvalidate.Validate,
 		UsageRefresher: &accountlimits.Fetcher{
 			Store:  g.CredentialsProvideraccounts(),
@@ -1874,14 +1875,14 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 func (g *Graph) newQuestion() (*question.Service, error) {
 	return question.New(question.Deps{
 		Writer:    g.Messagewrite(),
-		Refetch:   chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Refetch:   chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Repo:      rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		ChatRows:  store.NewChatExtStore(g.Database().ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(g.Database().ORM()),
-		Resolver:  questions.Publishing(g.Database(), g.UpdatePublisher()), Questions: store.NewQuestionExtStore(g.Database().ORM()),
-		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.Database().ORM()), Announcer: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher())}),
+		ChatRows:  store.NewChatExtStore(g.ORM()),
+		ChatViews: store.NewChatsWithActivityExtStore(g.ORM()),
+		Resolver:  questions.Publishing(g.ORM(), g.UpdatePublisher()), Questions: store.NewQuestionExtStore(g.ORM()),
+		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.ORM()), Announcer: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())}),
 		Signals:  g.PauseService(),
 		Messages: g.Chat(),
 	})
@@ -1894,13 +1895,13 @@ func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 		Config:         g.Cfg,
 		Repo:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
 		ApprovalWrites: g.Approvalwrite(),
-		Approvals:      store.NewApprovalExtStore(g.Database().ORM()),
-		Chats:          store.NewChatExtStore(g.Database().ORM()),
-		Daemons:        store.NewDaemonExtStore(g.Database().ORM()),
-		Closer:         approvalclose.Publishing(g.Database(), g.UpdatePublisher()),
-		Tickets:        store.NewSecretExecTicketExtStore(g.Database().ORM()),
+		Approvals:      store.NewApprovalExtStore(g.ORM()),
+		Chats:          store.NewChatExtStore(g.ORM()),
+		Daemons:        store.NewDaemonExtStore(g.ORM()),
+		Closer:         approvalclose.Publishing(g.ORM(), g.UpdatePublisher()),
+		Tickets:        store.NewSecretExecTicketExtStore(g.ORM()),
 		Catalogs:       secretExecCatalogs(g.ServerProcessConfig.GetControlPlane()),
-		Resolver:       apiSecretExecResolver(g.Database(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
+		Resolver:       apiSecretExecResolver(g.ORM(), g.ServerProcessConfig.GetControlPlane(), g.ApiServerConfig, g.Log),
 	})
 }
 
@@ -1908,7 +1909,7 @@ func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 func (g *Graph) newRepo() (*repo.Service, error) {
 	return repo.New(repo.Deps{
 		Projects: g.Projectaccess(),
-		Repos:    store.NewRepoExtStore(g.Database().ORM()),
+		Repos:    store.NewRepoExtStore(g.ORM()),
 		Logger:   g.Log,
 		Config:   g.Cfg,
 		Repo:     rowreads.Publishing(g.Database(), g.UpdatePublisher()),
@@ -1923,10 +1924,10 @@ func (g *Graph) newScenario() (*scenario.Service, error) {
 		Logger:         g.Log,
 		Config:         g.Cfg,
 		Repo:           rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Scenarios:      store.NewWorkflowScenarioExtStore(g.Database().ORM()),
+		Scenarios:      store.NewWorkflowScenarioExtStore(g.ORM()),
 		Drafts:         g.Workflowdrafts(),
-		ProjectConfigs: store.NewProjectConfigExtStore(g.Database().ORM()),
-		ProjectRows:    store.NewProjectExtStore(g.Database().ORM()),
+		ProjectConfigs: store.NewProjectConfigExtStore(g.ORM()),
+		ProjectRows:    store.NewProjectExtStore(g.ORM()),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 	})
 }
@@ -1934,7 +1935,7 @@ func (g *Graph) newScenario() (*scenario.Service, error) {
 // newSettings constructs the settings handler (internal/handlers/settings).
 func (g *Graph) newSettings() (*settings.Service, error) {
 	return settings.New(settings.Deps{
-		Refetch:                 chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Refetch:                 chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Logger:                  g.Log,
 		Config:                  g.Cfg,
 		Repo:                    rowreads.Publishing(g.Database(), g.UpdatePublisher()),
@@ -1961,15 +1962,15 @@ func (g *Graph) newStreaming() (*streaminghandler.Service, error) {
 		Logger:       g.Log,
 		Config:       g.Cfg,
 		Repo:         rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		TriggerReads: store.NewTriggerEventExtStore(g.Database().ORM()),
-		ChatRows:     store.NewChatExtStore(g.Database().ORM()),
-		Senders:      store.NewThreadExtStore(g.Database().ORM()),
-		Projects:     store.NewProjectExtStore(g.Database().ORM()),
-		SpawnCalls:   store.NewToolCallExtStore(g.Database().ORM()),
-		Heads:        store.NewChatUpdateExtStore(g.Database().ORM()),
-		UserLog:      store.NewUserUpdateExtStore(g.Database().ORM()),
-		OrgFeed:      store.NewOrgUpdateExtStore(g.Database().ORM()),
-		Siblings:     store.NewMessageExtStore(g.Database().ORM()),
+		TriggerReads: store.NewTriggerEventExtStore(g.ORM()),
+		ChatRows:     store.NewChatExtStore(g.ORM()),
+		Senders:      store.NewThreadExtStore(g.ORM()),
+		Projects:     store.NewProjectExtStore(g.ORM()),
+		SpawnCalls:   store.NewToolCallExtStore(g.ORM()),
+		Heads:        store.NewChatUpdateExtStore(g.ORM()),
+		UserLog:      store.NewUserUpdateExtStore(g.ORM()),
+		OrgFeed:      store.NewOrgUpdateExtStore(g.ORM()),
+		Siblings:     store.NewMessageExtStore(g.ORM()),
 		Deltas:       g.StreamingHub().Hub,
 		UserUpdates:  g.UserUpdateHub(),
 		ChatUpdates:  g.ChatUpdateHub(),
@@ -2014,8 +2015,8 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Repo:      rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
-		Chats:     store.NewChatExtStore(g.Database().ORM()),
+		Workflows: store.NewWorkflowExtStore(g.ORM()),
+		Chats:     store.NewChatExtStore(g.ORM()),
 		Temporal:  g.TemporalClient().Client,
 		Router:    g.APIDaemonRouter().NATSDaemonRouter,
 	})
@@ -2026,7 +2027,7 @@ func (g *Graph) newToolCall() (*tool_call.Service, error) {
 // (with GTM_ALL_ORGS) and GtmService's org switch rpcs read and write. One
 // per process, so a switch set in the api is seen by its gate at once.
 func (g *Graph) newOrgfeatures() (orgfeatures.Service, error) {
-	s := store.NewStore(g.Database().ORM())
+	s := store.NewStore(g.ORM())
 	return orgfeatures.NewInstrumented(orgfeatures.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
@@ -2053,14 +2054,14 @@ func (g *Graph) newWorkflowCatalogpin() (catalogpin.Service, error) {
 // each write runs in the Repo's retry ladder, as it did on the facade; its org
 // lock is the locks package's; its user updates publish to the hubs (UpdatePublisher).
 func (g *Graph) newWorkflowdrafts() (workflowdrafts.Service, error) {
-	repo := g.Database()
+	repo := g.ORM()
 	return workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
 		Tx:      repo,
 		Locks:   g.Locks(),
-		Updates: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
-		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
+		Updates: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
+		Drafts:  store.NewWorkflowDraftExtStore(repo),
 	})
 }
 
@@ -2073,9 +2074,9 @@ func (g *Graph) newWorkflow() (*workflowhandler.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        rowreads.Publishing(g.Database(), g.UpdatePublisher()),
-		Triggers:    store.NewTriggerExtStore(g.Database().ORM()),
-		ProjectRows: store.NewProjectExtStore(g.Database().ORM()),
-		Pools:       store.NewMachinePoolExtStore(g.Database().ORM()),
+		Triggers:    store.NewTriggerExtStore(g.ORM()),
+		ProjectRows: store.NewProjectExtStore(g.ORM()),
+		Pools:       store.NewMachinePoolExtStore(g.ORM()),
 		Drafts:      g.Workflowdrafts(),
 		Router:      g.APIDaemonRouter().NATSDaemonRouter,
 		Automations: g.Trigger(),
@@ -2085,11 +2086,11 @@ func (g *Graph) newWorkflow() (*workflowhandler.Service, error) {
 
 // newUsage constructs the usage handler (internal/handlers/usage).
 func (g *Graph) newUsage() (*usage.Service, error) {
-	repo := g.Database()
+	repo := g.ORM()
 	return usage.New(usage.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Usage:    store.NewLlmCallUsageExtStore(repo.ORM()),
+		Usage:    store.NewLlmCallUsageExtStore(repo),
 		Accounts: g.CredentialsProvideraccounts(),
 		Now:      nil, // optional — no provider
 	})
@@ -2100,9 +2101,9 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 	return worktree_reclaim.New(worktree_reclaim.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
-		Repo:    rowreads.Of(g.Database()),
-		Chats:   store.NewChatExtStore(g.Database().ORM()),
-		Daemons: store.NewDaemonExtStore(g.Database().ORM()),
+		Repo:    rowreads.Of(g.ORM()),
+		Chats:   store.NewChatExtStore(g.ORM()),
+		Daemons: store.NewDaemonExtStore(g.ORM()),
 		Sender:  g.APIDaemonRouter().NATSDaemonRouter,
 	})
 }
@@ -2110,7 +2111,7 @@ func (g *Graph) newWorktreeReclaim() (*worktree_reclaim.Service, error) {
 // newChatUpdateHeadsBackfill constructs the ChatUpdateHeadsBackfill provider (NewChatUpdateHeadsBackfill, internal/app/providers_api.go).
 func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	return NewChatUpdateHeadsBackfill(ChatUpdateHeadsBackfillDeps{
-		Updates: chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Locks:   g.DBLocks(),
 	})
 }
@@ -2119,7 +2120,7 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 // read-only sharing of chats, projects and saved workflows with their org's
 // live members.
 func (g *Graph) newSharing() (*sharing.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	return sharing.New(sharing.Deps{
 		Logger:         g.Log,
 		Config:         g.Cfg,
@@ -2143,7 +2144,7 @@ func (g *Graph) newAutomationTakeover() (*automation_takeover.Service, error) {
 	return automation_takeover.New(automation_takeover.Deps{
 		Logger:       g.Log,
 		Config:       g.Cfg,
-		TriggerReads: store.NewTriggerExtStore(g.Database().ORM()),
+		TriggerReads: store.NewTriggerExtStore(g.ORM()),
 		Offers:       g.Triggerowner(),
 		Triggers:     g.Trigger(),
 		Now:          nil, // optional — no provider
@@ -2181,7 +2182,7 @@ func (g *Graph) newPrivacy() (privacy.Service, error) {
 	svc, err := privacy.New(privacy.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Settings: store.NewSettingExtStore(g.Database().ORM()),
+		Settings: store.NewSettingExtStore(g.ORM()),
 	})
 	if err != nil {
 		return nil, err
@@ -2195,9 +2196,9 @@ func (g *Graph) newProviderbackoff() (providerbackoff.Service, error) {
 	svc, err := providerbackoff.New(providerbackoff.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Markers:  store.NewProviderBackoffExtStore(g.Database().ORM()),
-		Tx:       g.Database(),
-		Activity: chatactivity.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Markers:  store.NewProviderBackoffExtStore(g.ORM()),
+		Tx:       g.ORM(),
+		Activity: chatactivity.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 	if err != nil {
 		return nil, err
@@ -2211,9 +2212,9 @@ func (g *Graph) newLlmusage() (llmusage.Service, error) {
 	svc, err := llmusage.New(llmusage.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Ledger: store.NewLlmCallUsageExtStore(g.Database().ORM()),
-		Tools:  store.NewToolCallUsageExtStore(g.Database().ORM()),
-		Tx:     g.Database(),
+		Ledger: store.NewLlmCallUsageExtStore(g.ORM()),
+		Tools:  store.NewToolCallUsageExtStore(g.ORM()),
+		Tx:     g.ORM(),
 	})
 	if err != nil {
 		return nil, err
@@ -2224,14 +2225,14 @@ func (g *Graph) newLlmusage() (llmusage.Service, error) {
 // newDaemonmirror constructs the daemonmirror package (internal/daemonmirror):
 // the registry replica of the control plane's daemon set.
 func (g *Graph) newDaemonmirror() (daemonmirror.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	svc, err := daemonmirror.New(daemonmirror.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Daemons:   daemonmirror.NewStores(o),
-		Tx:        g.Database(),
-		Lifecycle: rowreads.Of(g.Database()),
-		Updates:   chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Tx:        g.ORM(),
+		Lifecycle: rowreads.Of(g.ORM()),
+		Updates:   chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 	if err != nil {
 		return nil, err
@@ -2259,7 +2260,7 @@ func (g *Graph) newSeatmatch() (seatmatch.Service, error) {
 // newTriggerowner constructs the triggerowner package (internal/triggerowner):
 // the one writer of a trigger's owner after it is created (the takeover).
 func (g *Graph) newTriggerowner() (triggerowner.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	owned, trigs := store.NewTriggerOwnerExtStore(o), store.NewTriggerExtStore(o)
 	svc, err := triggerowner.New(triggerowner.Deps{
 		Logger:    g.Log,
@@ -2282,11 +2283,11 @@ func (g *Graph) newTriggerowner() (triggerowner.Service, error) {
 // an org's billing:read holders read its org-funded usage, priced at list
 // through control-plane (InternalControlPlane; nil shows no estimates).
 func (g *Graph) newOrgUsage() (*org_usage.Service, error) {
-	repo := g.Database()
+	repo := g.ORM()
 	return org_usage.New(org_usage.Deps{
 		Logger:   g.Log,
 		Config:   g.Cfg,
-		Usage:    store.NewLlmOrgUsageDailyExtStore(repo.ORM()),
+		Usage:    store.NewLlmOrgUsageDailyExtStore(repo),
 		Accounts: g.CredentialsProvideraccounts(),
 		Prices:   g.InternalControlPlane().Client(),
 		Now:      nil, // optional — no provider
@@ -2295,12 +2296,12 @@ func (g *Graph) newOrgUsage() (*org_usage.Service, error) {
 
 // newOrgPolicyImpact constructs the org-policy-impact handler (internal/handlers/org_policy_impact).
 func (g *Graph) newOrgPolicyImpact() (*org_policy_impact.Service, error) {
-	repo := g.Database()
+	repo := g.ORM()
 	return org_policy_impact.New(org_policy_impact.Deps{
 		Logger:     g.Log,
 		Config:     g.Cfg,
-		Calls:      store.NewLlmCallUsageExtStore(repo.ORM()),
-		Chats:      store.NewChatsWithActivityExtStore(repo.ORM()),
+		Calls:      store.NewLlmCallUsageExtStore(repo),
+		Chats:      store.NewChatsWithActivityExtStore(repo),
 		Now:        nil, // optional — no provider
 		Attendance: g.OrgPolicyAttendance(),
 	})
@@ -2332,7 +2333,7 @@ func (g *Graph) newWorkflowCheckSyncer() (*workflowcheck.Syncer, error) {
 // (2026-11-27), bounded in memory (ghblobs.MaxBytes per blob, a bounded
 // number in flight, the handler's capped cache).
 func (g *Graph) newCoverageSource() (*coverage_source.Service, error) {
-	blobs, err := CoverageSourceBlobs(g.Database(), g.CredentialsConnectionvault(), g.Vault(), g.ServerProcessConfig.GetControlPlane(), g.IntegrationSettings())
+	blobs, err := CoverageSourceBlobs(g.ORM(), g.CredentialsConnectionvault(), g.Vault(), g.ServerProcessConfig.GetControlPlane(), g.IntegrationSettings())
 	if err != nil {
 		return nil, err
 	}
@@ -2352,7 +2353,7 @@ func (g *Graph) newPullRequestRecord() (*pull_request_record.Service, error) {
 	return pull_request_record.New(pull_request_record.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Store:  store.NewPrRecordExtStore(g.Database().ORM()),
+		Store:  store.NewPrRecordExtStore(g.ORM()),
 		Now:    nil, // optional — no provider
 	})
 }
@@ -2368,8 +2369,8 @@ func (g *Graph) newORM() (orm.Context, error) {
 func (g *Graph) newIntegrationsWriteledger() (writeledger.Service, error) {
 	return writeledger.NewServiceWithForgeMiddleware(writeledger.New(writeledger.Deps{
 		Store:     g.WriteLedgerStore(),
-		Runs:      writeledger.NewRuns(g.Database().ORM()),
-		Workflows: store.NewWorkflowExtStore(g.Database().ORM()),
+		Runs:      writeledger.NewRuns(g.ORM()),
+		Workflows: store.NewWorkflowExtStore(g.ORM()),
 		PRLinks:   g.Chatprlinks(),
 		Now:       time.Now, // framework clock
 	})), nil
@@ -2378,19 +2379,19 @@ func (g *Graph) newIntegrationsWriteledger() (writeledger.Service, error) {
 // newWriteLedgerStore constructs the WriteLedgerStore provider (NewWriteLedgerStore, internal/app/providers_worker.go).
 func (g *Graph) newWriteLedgerStore() (writeledger.Store, error) {
 	return NewWriteLedgerStore(WriteLedgerStoreDeps{
-		DB: g.Database(),
+		DB: g.ORM(),
 	})
 }
 
 // newProjectaccess constructs the projectaccess package (internal/projectaccess).
 func (g *Graph) newProjectaccess() (projectaccess.Service, error) {
 	return projectaccess.NewServiceWithForgeMiddleware(projectaccess.New(projectaccess.Deps{
-		Store: store.NewProjectExtStore(g.Database().ORM()),
+		Store: store.NewProjectExtStore(g.ORM()),
 	})), nil
 }
 
 func (g *Graph) newCredentialsAutomationtokens() (automationtokens.Service, error) {
-	svc, err := automationtokens.New(automationtokens.Deps{DB: g.Database().ORM(), Sealer: g.Vault()})
+	svc, err := automationtokens.New(automationtokens.Deps{DB: g.ORM(), Sealer: g.Vault()})
 	if err != nil {
 		return nil, err
 	}
@@ -2398,7 +2399,7 @@ func (g *Graph) newCredentialsAutomationtokens() (automationtokens.Service, erro
 }
 
 func (g *Graph) newCredentialsProvideraccounts() (provideraccounts.Service, error) {
-	svc, err := provideraccounts.New(provideraccounts.Deps{DB: g.Database().ORM(), Sealer: g.Vault()})
+	svc, err := provideraccounts.New(provideraccounts.Deps{DB: g.ORM(), Sealer: g.Vault()})
 	if err != nil {
 		return nil, err
 	}
@@ -2406,7 +2407,7 @@ func (g *Graph) newCredentialsProvideraccounts() (provideraccounts.Service, erro
 }
 
 func (g *Graph) newCredentialsConnectionvault() (connectionvault.Service, error) {
-	svc, err := connectionvault.New(connectionvault.Deps{DB: g.Database().ORM()})
+	svc, err := connectionvault.New(connectionvault.Deps{DB: g.ORM()})
 	if err != nil {
 		return nil, err
 	}
@@ -2414,7 +2415,7 @@ func (g *Graph) newCredentialsConnectionvault() (connectionvault.Service, error)
 }
 
 func (g *Graph) newCredentialsOrgaccounts() (orgaccounts.Service, error) {
-	svc, err := orgaccounts.New(orgaccounts.Deps{DB: g.Database().ORM(), Sealer: g.Vault()})
+	svc, err := orgaccounts.New(orgaccounts.Deps{DB: g.ORM(), Sealer: g.Vault()})
 	if err != nil {
 		return nil, err
 	}
@@ -2423,14 +2424,14 @@ func (g *Graph) newCredentialsOrgaccounts() (orgaccounts.Service, error) {
 
 func (g *Graph) newConnectorGrants() (connectorgrant.Store, error) {
 	return NewConnectorGrants(ConnectorGrantsDeps{
-		DB: g.Database(),
+		DB: g.ORM(),
 	})
 }
 
 // newChangeController constructs the ChangeController provider (NewChangeController, internal/app/providers_worker.go).
 func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	return NewChangeController(ChangeControllerDeps{
-		DB:           g.Database(),
+		DB:           g.ORM(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	}), nil
 }
@@ -2445,7 +2446,7 @@ func (g *Graph) newSecretLister() (tools.SecretLister, error) {
 // newSecretExecResolver constructs the SecretExecResolver provider (NewSecretExecResolver, internal/app/providers_secret_exec.go).
 func (g *Graph) newSecretExecResolver() (secretexec.Resolver, error) {
 	return NewSecretExecResolver(SecretExecResolverDeps{
-		DB:           g.Database(),
+		DB:           g.ORM(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Worker:       g.WorkerConfig,
 		Logger:       g.Log,
@@ -2455,14 +2456,14 @@ func (g *Graph) newSecretExecResolver() (secretexec.Resolver, error) {
 // newRecordOnlyChecks constructs the RecordOnlyChecks provider (NewRecordOnlyChecks, internal/app/variant_record_only_checks.go).
 func (g *Graph) newRecordOnlyChecks() (*RecordOnlyChecks, error) {
 	return NewRecordOnlyChecks(RecordOnlyChecksDeps{
-		DB: g.Database(),
+		DB: g.ORM(),
 	})
 }
 
 // newSyncingChecks constructs the SyncingChecks provider (NewSyncingChecks, internal/app/variant_syncing_checks.go).
 func (g *Graph) newSyncingChecks() (*SyncingChecks, error) {
 	return NewSyncingChecks(SyncingChecksDeps{
-		DB:          g.Database(),
+		DB:          g.ORM(),
 		Credentials: g.WorkerIntegrationCredentials(),
 	})
 }
@@ -2473,7 +2474,7 @@ func (g *Graph) newSyncingChecks() (*SyncingChecks, error) {
 // control plane) deletes no apps.
 func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
 	d := projectappdelete.Deps{
-		DB:           g.Database().ORM(),
+		DB:           g.ORM(),
 		ControlPlane: nil, // set below when this process can sign as the internal service
 		Now:          nil, // optional — no provider
 	}
@@ -2486,7 +2487,7 @@ func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
 // newProjectpurge constructs the projectpurge package (internal/projectpurge).
 func (g *Graph) newProjectpurge() (projectpurge.Service, error) {
 	return projectpurge.NewServiceWithForgeMiddleware(projectpurge.New(projectpurge.Deps{
-		DB: g.Database().ORM(), // the project's ORM client
+		DB: g.ORM(), // the project's ORM client
 	})), nil
 }
 
@@ -2497,8 +2498,8 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	return chat_trace.New(chat_trace.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Store:  store.NewLlmCallUsageExtStore(g.Database().ORM()),
-		Chats:  store.NewChatExtStore(g.Database().ORM()),
+		Store:  store.NewLlmCallUsageExtStore(g.ORM()),
+		Chats:  store.NewChatExtStore(g.ORM()),
 		Spans:  ChatTraceSpans(g.ServerProcessConfig.GetControlPlane()),
 		Now:    nil, // optional — no provider
 	})
@@ -2507,8 +2508,8 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 // newChatprlinks constructs the chatprlinks package (internal/chatprlinks).
 func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	svc, err := chatprlinks.New(chatprlinks.Deps{
-		Store: store.NewChatPrLinkExtStore(g.Database().ORM()),
-		Chats: store.NewChatsWithActivityExtStore(g.Database().ORM()),
+		Store: store.NewChatPrLinkExtStore(g.ORM()),
+		Chats: store.NewChatsWithActivityExtStore(g.ORM()),
 		Now:   time.Now, // framework clock
 	})
 	if err != nil {
@@ -2523,8 +2524,8 @@ func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
 	svc, err := approvalwrite.New(approvalwrite.Deps{
 		Logger:    g.Log,
 		Config:    g.Cfg,
-		Approvals: store.NewApprovalExtStore(g.Database().ORM()),
-		Activity:  chatactivity.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Approvals: store.NewApprovalExtStore(g.ORM()),
+		Activity:  chatactivity.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 	if err != nil {
 		return nil, err
@@ -2537,9 +2538,9 @@ func (g *Graph) newApprovalwrite() (approvalwrite.Service, error) {
 // whose RunTx keeps the retry classification; Updates and Publisher publish to the hubs (UpdatePublisher) after the commit of the
 // context they are handed.
 func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	svc, err := messagewrite.New(messagewrite.Deps{
-		Tx:          g.Database(),
+		Tx:          g.ORM(),
 		Order:       store.NewMessageOrderCounterExtStore(o),
 		Messages:    store.NewMessageExtStore(o),
 		Windows:     store.NewContextWindowExtStore(o),
@@ -2547,7 +2548,7 @@ func (g *Graph) newMessagewrite() (messagewrite.Service, error) {
 		Workflows:   store.NewWorkflowExtStore(o),
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
-		Updates:     chatupdates.NewFromORM(g.Database().ORM(), g.Database(), g.UpdatePublisher()),
+		Updates:     chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Publisher:   g.UpdatePublisher(),
 	})
 	if err != nil {
@@ -2584,7 +2585,7 @@ func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
 // internal/app/providers_gtm.go).
 func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 	return NewGtmDomain(GtmDomainDeps{
-		DB:              g.Database(),
+		DB:              g.ORM(),
 		Gate:            g.FeatureGate(),
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Assets:          g.GtmAssets(),
@@ -2611,7 +2612,7 @@ func (g *Graph) newGtmAssets() (*GtmAssets, error) {
 // internal/app/providers_gtm.go).
 func (g *Graph) newGtmAssetSweep() (*GtmAssetSweep, error) {
 	return NewGtmAssetSweep(GtmAssetSweepDeps{
-		DB:     g.Database(),
+		DB:     g.ORM(),
 		Assets: g.GtmAssets(),
 		Locks:  g.DBLocks(),
 	})
@@ -2639,7 +2640,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		assets = g.GtmAssets()
 	}
 	return NewWorkerGtmDomain(WorkerGtmDomainDeps{
-		DB:              g.Database(),
+		DB:              g.ORM(),
 		Gate:            g.FeatureGate(),
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Credentials:     g.WorkerIntegrationCredentials(),
@@ -2670,7 +2671,7 @@ func (g *Graph) newPipeline() (*pipeline.Service, error) {
 		// config reach must not include it.
 		Pipeline: &configv1.PipelineConfig{Enabled: g.ServerProcessConfig.GetPipeline().GetEnabled()},
 		Store:    pipelinestore.Publishing(g.Database(), g.UpdatePublisher()),
-		Queue:    store.NewPipelineQueueExtStore(g.Database().ORM()),
+		Queue:    store.NewPipelineQueueExtStore(g.ORM()),
 		Now:      nil, // optional — no provider
 		Grants:   capabilityGrants,
 	})
@@ -2703,7 +2704,7 @@ func (g *Graph) newGtmSharePage() (*GtmSharePage, error) {
 // (internal/handlers/project_group): named groups of projects, resolved per
 // caller.
 func (g *Graph) newProjectGroup() (*project_group.Service, error) {
-	o := g.Database().ORM()
+	o := g.ORM()
 	return project_group.New(project_group.Deps{
 		Logger:  g.Log,
 		Config:  g.Cfg,
@@ -2718,7 +2719,7 @@ func (g *Graph) newProjectGroup() (*project_group.Service, error) {
 // tags, for one caller (internal/projectgroups): over the projects they may
 // read, never more.
 func (g *Graph) projectGroupResolver() projectgroups.Resolver {
-	o := g.Database().ORM()
+	o := g.ORM()
 	return projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
 }
 
@@ -2728,9 +2729,9 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 	svc, err := runlog.New(runlog.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		Events: store.NewRunEventLogExtStore(g.Database().ORM()),
-		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
-		Chats:  store.NewChatExtStore(g.Database().ORM()),
+		Events: store.NewRunEventLogExtStore(g.ORM()),
+		Runs:   store.NewWorkflowExtStore(g.ORM()),
+		Chats:  store.NewChatExtStore(g.ORM()),
 	})
 	if err != nil {
 		return nil, err
@@ -2746,7 +2747,7 @@ func (g *Graph) newRunlog() (runlog.Service, error) {
 // (an Engine app key) manages its org's endpoints, as do its owners and
 // admins.
 func (g *Graph) newWebhookout() (webhookout.Service, error) {
-	orm := g.Database().ORM()
+	orm := g.ORM()
 	svc, err := webhookout.New(webhookout.Deps{
 		Endpoints:  store.NewWebhookEndpointExtStore(orm),
 		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
@@ -2781,7 +2782,7 @@ func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 		Logger:    g.Log,
 		Config:    g.Cfg,
 		Runs:      g.Run(),
-		Records:   store.NewEngineRunExtStore(g.Database().ORM()),
+		Records:   store.NewEngineRunExtStore(g.ORM()),
 		Events:    g.Runlog(),
 		Gate:      g.EngineGate(),
 		Orgs:      engineOrgs(g.OrgResolver()),
@@ -2789,7 +2790,7 @@ func (g *Graph) newEngineRun() (*engine_run.Service, error) {
 		Admission: g.Engineadmission(),
 		Catalog:   g.Workflowcatalog(),
 		// The app's hidden app project, created on its first run.
-		AppProjects: store.NewEngineAppProjectExtStore(g.Database().ORM()),
+		AppProjects: store.NewEngineAppProjectExtStore(g.ORM()),
 	})
 }
 
@@ -2810,7 +2811,7 @@ func (g *Graph) newEngineEndUser() (*engine_end_user.Service, error) {
 		Config:    g.Cfg,
 		EndUsers:  g.Endusers(),
 		Tokens:    g.TokenAuthority(),
-		Lifecycle: store.NewEngineEndUserExtStore(g.Database().ORM()),
+		Lifecycle: store.NewEngineEndUserExtStore(g.ORM()),
 		// Slice 1 seals nothing per end user; slice 2's vault TenantEndUser
 		// replaces it (engine design §4.2).
 		Shredder: endusers.NoShred{},
@@ -2822,7 +2823,7 @@ func (g *Graph) newEngineEndUser() (*engine_end_user.Service, error) {
 // the ORM store: what the engine handlers resolve, manage and delete them
 // through.
 func (g *Graph) newEndusers() (endusers.Service, error) {
-	return endusers.NewServiceWithForgeMiddleware(endusers.NewInstrumented(endusers.Deps{Store: store.NewEngineEndUserExtStore(g.Database().ORM()),
+	return endusers.NewServiceWithForgeMiddleware(endusers.NewInstrumented(endusers.Deps{Store: store.NewEngineEndUserExtStore(g.ORM()),
 		NewID: func() string { return ulid.Make().String() }, // framework id generator
 	})), nil
 }
@@ -2834,7 +2835,7 @@ func (g *Graph) newEngineApproval() (*engine_approval.Service, error) {
 		Config:    g.Cfg,
 		Approvals: g.Approval(),
 		Questions: g.Question(),
-		Pending:   store.NewEngineRunExtStore(g.Database().ORM()),
+		Pending:   store.NewEngineRunExtStore(g.ORM()),
 		Gate:      g.EngineGate(),
 		Orgs:      engineOrgs(g.OrgResolver()),
 	})
@@ -2855,7 +2856,7 @@ func (g *Graph) newEngineWorkflow() (*engine_workflow.Service, error) {
 // (internal/workflowcatalog): Engine's publish, list and resolve, and the
 // resolver an engine run start pins a published version with.
 func (g *Graph) newWorkflowcatalog() (workflowcatalog.Service, error) {
-	orm := g.Database().ORM()
+	orm := g.ORM()
 	// An org's linked GitHub App installations, from control-plane: nil when
 	// self-hosted, which refuses publishing a workflow that names one.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -2922,7 +2923,7 @@ func (g *Graph) newEngineusage() (engineusage.Service, error) {
 		Logger: g.Log,
 		Config: g.Cfg,
 		Usage:  g.InternalControlPlane().Client(),
-		Runs:   store.NewWorkflowExtStore(g.Database().ORM()),
+		Runs:   store.NewWorkflowExtStore(g.ORM()),
 		Orgs:   g.OrgResolver(),
 	})
 	if err != nil {
@@ -2988,7 +2989,7 @@ func (g *Graph) newMemories() (*memories.Service, error) {
 		Logger: g.Log,
 		Config: g.Cfg,
 		Memory: g.Memory(),
-		Chats:  store.NewChatExtStore(g.Database().ORM()),
+		Chats:  store.NewChatExtStore(g.ORM()),
 	})
 }
 
@@ -2998,7 +2999,7 @@ func (g *Graph) newLocks() (locks.Service, error) {
 	svc, err := locks.New(locks.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
-		DB:     g.Database().ORM(),
+		DB:     g.ORM(),
 	})
 	if err != nil {
 		return nil, err

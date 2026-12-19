@@ -5,9 +5,9 @@ package app
 import (
 	"fmt"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/connections"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
@@ -22,12 +22,12 @@ import (
 // Its HTTP client is mcpauth's netguard-guarded default, as the integration
 // action runner's is (httpaction.NewRunner(netguard.New())): an MCP server
 // or authorization server never resolves to a private address.
-func newConnectionRegistry(ms []*reliantv1.IntegrationManifest, repo *db.Repo, keys vault.Service, clients connections.OAuthClients) (*connections.Registry, error) {
+func newConnectionRegistry(ms []*reliantv1.IntegrationManifest, repo orm.Context, keys vault.Service, clients connections.OAuthClients) (*connections.Registry, error) {
 	providers, err := connections.ProvidersFromCatalog(ms, clients)
 	if err != nil {
 		return nil, fmt.Errorf("connections: %w", err)
 	}
 	return providers.WithMCPAuth(connections.MCPAuthConfig{
-		Registrations: connections.NewRegistrations(repo.ORM(), keys),
+		Registrations: connections.NewRegistrations(repo, keys),
 	}), nil
 }
