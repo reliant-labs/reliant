@@ -57,6 +57,9 @@ const (
 	// AdminActionsServiceDecideAdminActionRunProcedure is the fully-qualified name of the
 	// AdminActionsService's DecideAdminActionRun RPC.
 	AdminActionsServiceDecideAdminActionRunProcedure = "/controlplane.v1.AdminActionsService/DecideAdminActionRun"
+	// AdminActionsServiceListAdminActionApprovalsProcedure is the fully-qualified name of the
+	// AdminActionsService's ListAdminActionApprovals RPC.
+	AdminActionsServiceListAdminActionApprovalsProcedure = "/controlplane.v1.AdminActionsService/ListAdminActionApprovals"
 	// AdminActionsServiceCancelAdminActionRunProcedure is the fully-qualified name of the
 	// AdminActionsService's CancelAdminActionRun RPC.
 	AdminActionsServiceCancelAdminActionRunProcedure = "/controlplane.v1.AdminActionsService/CancelAdminActionRun"
@@ -118,6 +121,22 @@ type AdminActionsServiceClient interface {
 	// closes the run DECLINED. A run that no longer waits is
 	// FailedPrecondition, reason "run_not_pending".
 	DecideAdminActionRun(context.Context, *connect.Request[v1.DecideAdminActionRunRequest]) (*connect.Response[v1.DecideAdminActionRunResponse], error)
+	// ListAdminActionApprovals lists the approval requests waiting on the
+	// caller across every environment of one org, newest first: the inbox of
+	// runs the caller may decide now with DecideAdminActionRun. An item is
+	// listed only when all of DecideAdminActionRun's checks would admit the
+	// caller: a person (never a token, which decides nothing: PermissionDenied,
+	// reason "approval_not_allowed"), a member of the org, holding
+	// admin:invoke on the item's environment, admitted by the request's rule
+	// (their email or org role), not its requester unless requester_counts,
+	// not decided by them yet, and the request pending and not past expiry. A
+	// batch is one item covering its runs. Membership is the only org-wide
+	// check (PermissionDenied for a non-member); an environment the caller
+	// holds no grant on simply contributes nothing.
+	//
+	// forge:custom — the inbox is a projection of approval requests and runs,
+	// not the CRUD of a table.
+	ListAdminActionApprovals(context.Context, *connect.Request[v1.ListAdminActionApprovalsRequest]) (*connect.Response[v1.ListAdminActionApprovalsResponse], error)
 	// CancelAdminActionRun withdraws a run waiting for approval (its requester
 	// or an org admin), or the runs of a batch not yet executed. A run already
 	// executing or finished is FailedPrecondition, reason "run_not_pending".
@@ -186,6 +205,13 @@ func NewAdminActionsServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(adminActionsServiceMethods.ByName("DecideAdminActionRun")),
 			connect.WithClientOptions(opts...),
 		),
+		listAdminActionApprovals: connect.NewClient[v1.ListAdminActionApprovalsRequest, v1.ListAdminActionApprovalsResponse](
+			httpClient,
+			baseURL+AdminActionsServiceListAdminActionApprovalsProcedure,
+			connect.WithSchema(adminActionsServiceMethods.ByName("ListAdminActionApprovals")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		cancelAdminActionRun: connect.NewClient[v1.CancelAdminActionRunRequest, v1.CancelAdminActionRunResponse](
 			httpClient,
 			baseURL+AdminActionsServiceCancelAdminActionRunProcedure,
@@ -197,15 +223,16 @@ func NewAdminActionsServiceClient(httpClient connect.HTTPClient, baseURL string,
 
 // adminActionsServiceClient implements AdminActionsServiceClient.
 type adminActionsServiceClient struct {
-	listAdminActions        *connect.Client[v1.ListAdminActionsRequest, v1.ListAdminActionsResponse]
-	invokeAdminAction       *connect.Client[v1.InvokeAdminActionRequest, v1.InvokeAdminActionResponse]
-	invokeAdminActionBatch  *connect.Client[v1.InvokeAdminActionBatchRequest, v1.InvokeAdminActionBatchResponse]
-	mintOperatorToken       *connect.Client[v1.MintOperatorTokenRequest, v1.MintOperatorTokenResponse]
-	reportAdminActionResult *connect.Client[v1.ReportAdminActionResultRequest, v1.ReportAdminActionResultResponse]
-	getAdminActionRun       *connect.Client[v1.GetAdminActionRunRequest, v1.GetAdminActionRunResponse]
-	listAdminActionRuns     *connect.Client[v1.ListAdminActionRunsRequest, v1.ListAdminActionRunsResponse]
-	decideAdminActionRun    *connect.Client[v1.DecideAdminActionRunRequest, v1.DecideAdminActionRunResponse]
-	cancelAdminActionRun    *connect.Client[v1.CancelAdminActionRunRequest, v1.CancelAdminActionRunResponse]
+	listAdminActions         *connect.Client[v1.ListAdminActionsRequest, v1.ListAdminActionsResponse]
+	invokeAdminAction        *connect.Client[v1.InvokeAdminActionRequest, v1.InvokeAdminActionResponse]
+	invokeAdminActionBatch   *connect.Client[v1.InvokeAdminActionBatchRequest, v1.InvokeAdminActionBatchResponse]
+	mintOperatorToken        *connect.Client[v1.MintOperatorTokenRequest, v1.MintOperatorTokenResponse]
+	reportAdminActionResult  *connect.Client[v1.ReportAdminActionResultRequest, v1.ReportAdminActionResultResponse]
+	getAdminActionRun        *connect.Client[v1.GetAdminActionRunRequest, v1.GetAdminActionRunResponse]
+	listAdminActionRuns      *connect.Client[v1.ListAdminActionRunsRequest, v1.ListAdminActionRunsResponse]
+	decideAdminActionRun     *connect.Client[v1.DecideAdminActionRunRequest, v1.DecideAdminActionRunResponse]
+	listAdminActionApprovals *connect.Client[v1.ListAdminActionApprovalsRequest, v1.ListAdminActionApprovalsResponse]
+	cancelAdminActionRun     *connect.Client[v1.CancelAdminActionRunRequest, v1.CancelAdminActionRunResponse]
 }
 
 // ListAdminActions calls controlplane.v1.AdminActionsService.ListAdminActions.
@@ -246,6 +273,11 @@ func (c *adminActionsServiceClient) ListAdminActionRuns(ctx context.Context, req
 // DecideAdminActionRun calls controlplane.v1.AdminActionsService.DecideAdminActionRun.
 func (c *adminActionsServiceClient) DecideAdminActionRun(ctx context.Context, req *connect.Request[v1.DecideAdminActionRunRequest]) (*connect.Response[v1.DecideAdminActionRunResponse], error) {
 	return c.decideAdminActionRun.CallUnary(ctx, req)
+}
+
+// ListAdminActionApprovals calls controlplane.v1.AdminActionsService.ListAdminActionApprovals.
+func (c *adminActionsServiceClient) ListAdminActionApprovals(ctx context.Context, req *connect.Request[v1.ListAdminActionApprovalsRequest]) (*connect.Response[v1.ListAdminActionApprovalsResponse], error) {
+	return c.listAdminActionApprovals.CallUnary(ctx, req)
 }
 
 // CancelAdminActionRun calls controlplane.v1.AdminActionsService.CancelAdminActionRun.
@@ -310,6 +342,22 @@ type AdminActionsServiceHandler interface {
 	// closes the run DECLINED. A run that no longer waits is
 	// FailedPrecondition, reason "run_not_pending".
 	DecideAdminActionRun(context.Context, *connect.Request[v1.DecideAdminActionRunRequest]) (*connect.Response[v1.DecideAdminActionRunResponse], error)
+	// ListAdminActionApprovals lists the approval requests waiting on the
+	// caller across every environment of one org, newest first: the inbox of
+	// runs the caller may decide now with DecideAdminActionRun. An item is
+	// listed only when all of DecideAdminActionRun's checks would admit the
+	// caller: a person (never a token, which decides nothing: PermissionDenied,
+	// reason "approval_not_allowed"), a member of the org, holding
+	// admin:invoke on the item's environment, admitted by the request's rule
+	// (their email or org role), not its requester unless requester_counts,
+	// not decided by them yet, and the request pending and not past expiry. A
+	// batch is one item covering its runs. Membership is the only org-wide
+	// check (PermissionDenied for a non-member); an environment the caller
+	// holds no grant on simply contributes nothing.
+	//
+	// forge:custom — the inbox is a projection of approval requests and runs,
+	// not the CRUD of a table.
+	ListAdminActionApprovals(context.Context, *connect.Request[v1.ListAdminActionApprovalsRequest]) (*connect.Response[v1.ListAdminActionApprovalsResponse], error)
 	// CancelAdminActionRun withdraws a run waiting for approval (its requester
 	// or an org admin), or the runs of a batch not yet executed. A run already
 	// executing or finished is FailedPrecondition, reason "run_not_pending".
@@ -374,6 +422,13 @@ func NewAdminActionsServiceHandler(svc AdminActionsServiceHandler, opts ...conne
 		connect.WithSchema(adminActionsServiceMethods.ByName("DecideAdminActionRun")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminActionsServiceListAdminActionApprovalsHandler := connect.NewUnaryHandler(
+		AdminActionsServiceListAdminActionApprovalsProcedure,
+		svc.ListAdminActionApprovals,
+		connect.WithSchema(adminActionsServiceMethods.ByName("ListAdminActionApprovals")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminActionsServiceCancelAdminActionRunHandler := connect.NewUnaryHandler(
 		AdminActionsServiceCancelAdminActionRunProcedure,
 		svc.CancelAdminActionRun,
@@ -398,6 +453,8 @@ func NewAdminActionsServiceHandler(svc AdminActionsServiceHandler, opts ...conne
 			adminActionsServiceListAdminActionRunsHandler.ServeHTTP(w, r)
 		case AdminActionsServiceDecideAdminActionRunProcedure:
 			adminActionsServiceDecideAdminActionRunHandler.ServeHTTP(w, r)
+		case AdminActionsServiceListAdminActionApprovalsProcedure:
+			adminActionsServiceListAdminActionApprovalsHandler.ServeHTTP(w, r)
 		case AdminActionsServiceCancelAdminActionRunProcedure:
 			adminActionsServiceCancelAdminActionRunHandler.ServeHTTP(w, r)
 		default:
@@ -439,6 +496,10 @@ func (UnimplementedAdminActionsServiceHandler) ListAdminActionRuns(context.Conte
 
 func (UnimplementedAdminActionsServiceHandler) DecideAdminActionRun(context.Context, *connect.Request[v1.DecideAdminActionRunRequest]) (*connect.Response[v1.DecideAdminActionRunResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.AdminActionsService.DecideAdminActionRun is not implemented"))
+}
+
+func (UnimplementedAdminActionsServiceHandler) ListAdminActionApprovals(context.Context, *connect.Request[v1.ListAdminActionApprovalsRequest]) (*connect.Response[v1.ListAdminActionApprovalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.AdminActionsService.ListAdminActionApprovals is not implemented"))
 }
 
 func (UnimplementedAdminActionsServiceHandler) CancelAdminActionRun(context.Context, *connect.Request[v1.CancelAdminActionRunRequest]) (*connect.Response[v1.CancelAdminActionRunResponse], error) {

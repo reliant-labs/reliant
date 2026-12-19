@@ -1127,8 +1127,14 @@ type MintOperatorTokenRequest struct {
 	ActAsUserId    string `protobuf:"bytes,7,opt,name=act_as_user_id,json=actAsUserId,proto3" json:"act_as_user_id,omitempty"`
 	DryRun         bool   `protobuf:"varint,8,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	ReleaseId      string `protobuf:"bytes,9,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The pod the CLI will call (a ready pod of the action's workload it
+	// picked before minting): the token is bound to it (its inst claim, which
+	// the app checks against its HOSTNAME), so it is useless on any other pod.
+	// A DNS-1123 name. Required: an environment MintOperatorToken serves is
+	// reached only through a pod the CLI port-forwards to.
+	Pod           string `protobuf:"bytes,10,opt,name=pod,proto3" json:"pod,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MintOperatorTokenRequest) Reset() {
@@ -1220,6 +1226,13 @@ func (x *MintOperatorTokenRequest) GetDryRun() bool {
 func (x *MintOperatorTokenRequest) GetReleaseId() string {
 	if x != nil {
 		return x.ReleaseId
+	}
+	return ""
+}
+
+func (x *MintOperatorTokenRequest) GetPod() string {
+	if x != nil {
+		return x.Pod
 	}
 	return ""
 }
@@ -2255,6 +2268,340 @@ func (x *DecideAdminActionRunResponse) GetResponseJson() string {
 	return ""
 }
 
+type ListAdminActionApprovalsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The org whose environments' approvals are listed.
+	OrgId string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// Items per page. Default 50, max 200.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// next_cursor of an earlier page. Empty: the newest.
+	Cursor        string `protobuf:"bytes,3,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminActionApprovalsRequest) Reset() {
+	*x = ListAdminActionApprovalsRequest{}
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminActionApprovalsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminActionApprovalsRequest) ProtoMessage() {}
+
+func (x *ListAdminActionApprovalsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminActionApprovalsRequest.ProtoReflect.Descriptor instead.
+func (*ListAdminActionApprovalsRequest) Descriptor() ([]byte, []int) {
+	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ListAdminActionApprovalsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListAdminActionApprovalsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListAdminActionApprovalsRequest) GetCursor() string {
+	if x != nil {
+		return x.Cursor
+	}
+	return ""
+}
+
+type ListAdminActionApprovalsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Newest first. A page may hold fewer than page_size items while more
+	// follow: keep reading while next_cursor is set.
+	Approvals []*PendingAdminActionApproval `protobuf:"bytes,1,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	// Where the next page starts; "" when this is the last.
+	NextCursor    string `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAdminActionApprovalsResponse) Reset() {
+	*x = ListAdminActionApprovalsResponse{}
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAdminActionApprovalsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAdminActionApprovalsResponse) ProtoMessage() {}
+
+func (x *ListAdminActionApprovalsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAdminActionApprovalsResponse.ProtoReflect.Descriptor instead.
+func (*ListAdminActionApprovalsResponse) Descriptor() ([]byte, []int) {
+	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ListAdminActionApprovalsResponse) GetApprovals() []*PendingAdminActionApproval {
+	if x != nil {
+		return x.Approvals
+	}
+	return nil
+}
+
+func (x *ListAdminActionApprovalsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+// PendingAdminActionApproval is one approval request waiting on the caller:
+// a run, or a batch's runs, of one action in one environment. It never
+// carries a request body or the requester's reason (GetAdminActionRun reads
+// the run).
+type PendingAdminActionApproval struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The approval request (AdminActionApproval.id).
+	ApprovalId string `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	// The run DecideAdminActionRun takes: for a batch, its first waiting run
+	// (the decision covers the batch).
+	RunId         string `protobuf:"bytes,2,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	EnvironmentId string `protobuf:"bytes,3,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// The environment's name, e.g. "prod".
+	EnvironmentName string `protobuf:"bytes,4,opt,name=environment_name,json=environmentName,proto3" json:"environment_name,omitempty"`
+	// The action's procedure, "/pkg.Service/Method", and its label when the
+	// run was made.
+	Procedure string `protobuf:"bytes,5,opt,name=procedure,proto3" json:"procedure,omitempty"`
+	Label     string `protobuf:"bytes,6,opt,name=label,proto3" json:"label,omitempty"`
+	// Who asked.
+	Requester *AdminActionActor `protobuf:"bytes,7,opt,name=requester,proto3" json:"requester,omitempty"`
+	// Whether the requester gave a reason.
+	ReasonPresent bool `protobuf:"varint,8,opt,name=reason_present,json=reasonPresent,proto3" json:"reason_present,omitempty"`
+	// Approvals so far, and the approvals needed.
+	ApprovalsReceived int32 `protobuf:"varint,9,opt,name=approvals_received,json=approvalsReceived,proto3" json:"approvals_received,omitempty"`
+	ApprovalsRequired int32 `protobuf:"varint,10,opt,name=approvals_required,json=approvalsRequired,proto3" json:"approvals_required,omitempty"`
+	// Whether the requester's own approval counts.
+	RequesterCounts bool                   `protobuf:"varint,11,opt,name=requester_counts,json=requesterCounts,proto3" json:"requester_counts,omitempty"`
+	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// After this the request expires and its runs with it.
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// The batch it belongs to, "" for a single run.
+	BatchId string `protobuf:"bytes,14,opt,name=batch_id,json=batchId,proto3" json:"batch_id,omitempty"`
+	// The runs waiting on it: 1, or a batch's runs.
+	RunCount int32 `protobuf:"varint,15,opt,name=run_count,json=runCount,proto3" json:"run_count,omitempty"`
+	DryRun   bool  `protobuf:"varint,16,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// "console", "cli", "workflow" or "agent".
+	Via string `protobuf:"bytes,17,opt,name=via,proto3" json:"via,omitempty"`
+	// The app user it would run as, "" for none.
+	ActAsUserId string `protobuf:"bytes,18,opt,name=act_as_user_id,json=actAsUserId,proto3" json:"act_as_user_id,omitempty"`
+	Workload    string `protobuf:"bytes,19,opt,name=workload,proto3" json:"workload,omitempty"`
+	// The release whose manifest offered the action.
+	ReleaseId     string `protobuf:"bytes,20,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PendingAdminActionApproval) Reset() {
+	*x = PendingAdminActionApproval{}
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PendingAdminActionApproval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PendingAdminActionApproval) ProtoMessage() {}
+
+func (x *PendingAdminActionApproval) ProtoReflect() protoreflect.Message {
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PendingAdminActionApproval.ProtoReflect.Descriptor instead.
+func (*PendingAdminActionApproval) Descriptor() ([]byte, []int) {
+	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *PendingAdminActionApproval) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetEnvironmentName() string {
+	if x != nil {
+		return x.EnvironmentName
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetProcedure() string {
+	if x != nil {
+		return x.Procedure
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetRequester() *AdminActionActor {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
+func (x *PendingAdminActionApproval) GetReasonPresent() bool {
+	if x != nil {
+		return x.ReasonPresent
+	}
+	return false
+}
+
+func (x *PendingAdminActionApproval) GetApprovalsReceived() int32 {
+	if x != nil {
+		return x.ApprovalsReceived
+	}
+	return 0
+}
+
+func (x *PendingAdminActionApproval) GetApprovalsRequired() int32 {
+	if x != nil {
+		return x.ApprovalsRequired
+	}
+	return 0
+}
+
+func (x *PendingAdminActionApproval) GetRequesterCounts() bool {
+	if x != nil {
+		return x.RequesterCounts
+	}
+	return false
+}
+
+func (x *PendingAdminActionApproval) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *PendingAdminActionApproval) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *PendingAdminActionApproval) GetBatchId() string {
+	if x != nil {
+		return x.BatchId
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetRunCount() int32 {
+	if x != nil {
+		return x.RunCount
+	}
+	return 0
+}
+
+func (x *PendingAdminActionApproval) GetDryRun() bool {
+	if x != nil {
+		return x.DryRun
+	}
+	return false
+}
+
+func (x *PendingAdminActionApproval) GetVia() string {
+	if x != nil {
+		return x.Via
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetActAsUserId() string {
+	if x != nil {
+		return x.ActAsUserId
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetWorkload() string {
+	if x != nil {
+		return x.Workload
+	}
+	return ""
+}
+
+func (x *PendingAdminActionApproval) GetReleaseId() string {
+	if x != nil {
+		return x.ReleaseId
+	}
+	return ""
+}
+
 type CancelAdminActionRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -2265,7 +2612,7 @@ type CancelAdminActionRunRequest struct {
 
 func (x *CancelAdminActionRunRequest) Reset() {
 	*x = CancelAdminActionRunRequest{}
-	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[22]
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2277,7 +2624,7 @@ func (x *CancelAdminActionRunRequest) String() string {
 func (*CancelAdminActionRunRequest) ProtoMessage() {}
 
 func (x *CancelAdminActionRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[22]
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2290,7 +2637,7 @@ func (x *CancelAdminActionRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelAdminActionRunRequest.ProtoReflect.Descriptor instead.
 func (*CancelAdminActionRunRequest) Descriptor() ([]byte, []int) {
-	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{22}
+	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CancelAdminActionRunRequest) GetRunId() string {
@@ -2316,7 +2663,7 @@ type CancelAdminActionRunResponse struct {
 
 func (x *CancelAdminActionRunResponse) Reset() {
 	*x = CancelAdminActionRunResponse{}
-	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[23]
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2328,7 +2675,7 @@ func (x *CancelAdminActionRunResponse) String() string {
 func (*CancelAdminActionRunResponse) ProtoMessage() {}
 
 func (x *CancelAdminActionRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[23]
+	mi := &file_services_admin_actions_v1_admin_actions_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2341,7 +2688,7 @@ func (x *CancelAdminActionRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelAdminActionRunResponse.ProtoReflect.Descriptor instead.
 func (*CancelAdminActionRunResponse) Descriptor() ([]byte, []int) {
-	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{23}
+	return file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CancelAdminActionRunResponse) GetRun() *AdminActionRun {
@@ -2430,7 +2777,7 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"p\n" +
 	"\x1eInvokeAdminActionBatchResponse\x12\x19\n" +
 	"\bbatch_id\x18\x01 \x01(\tR\abatchId\x123\n" +
-	"\x04runs\x18\x02 \x03(\v2\x1f.controlplane.v1.AdminActionRunR\x04runs\"\xc1\x02\n" +
+	"\x04runs\x18\x02 \x03(\v2\x1f.controlplane.v1.AdminActionRunR\x04runs\"\xd3\x02\n" +
 	"\x18MintOperatorTokenRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1c\n" +
 	"\tprocedure\x18\x02 \x01(\tR\tprocedure\x12!\n" +
@@ -2442,7 +2789,9 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x0eact_as_user_id\x18\a \x01(\tR\vactAsUserId\x12\x17\n" +
 	"\adry_run\x18\b \x01(\bR\x06dryRun\x12\x1d\n" +
 	"\n" +
-	"release_id\x18\t \x01(\tR\treleaseId\"\x92\x03\n" +
+	"release_id\x18\t \x01(\tR\treleaseId\x12\x10\n" +
+	"\x03pod\x18\n" +
+	" \x01(\tR\x03pod\"\x92\x03\n" +
 	"\x19MintOperatorTokenResponse\x121\n" +
 	"\x03run\x18\x01 \x01(\v2\x1f.controlplane.v1.AdminActionRunR\x03run\x12\x19\n" +
 	"\x05token\x18\x02 \x01(\tB\x03\x80\x01\x01R\x05token\x129\n" +
@@ -2534,7 +2883,41 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\"v\n" +
 	"\x1cDecideAdminActionRunResponse\x121\n" +
 	"\x03run\x18\x01 \x01(\v2\x1f.controlplane.v1.AdminActionRunR\x03run\x12#\n" +
-	"\rresponse_json\x18\x02 \x01(\tR\fresponseJson\"L\n" +
+	"\rresponse_json\x18\x02 \x01(\tR\fresponseJson\"m\n" +
+	"\x1fListAdminActionApprovalsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x1b\n" +
+	"\tpage_size\x18\x02 \x01(\x05R\bpageSize\x12\x16\n" +
+	"\x06cursor\x18\x03 \x01(\tR\x06cursor\"\x8e\x01\n" +
+	" ListAdminActionApprovalsResponse\x12I\n" +
+	"\tapprovals\x18\x01 \x03(\v2+.controlplane.v1.PendingAdminActionApprovalR\tapprovals\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\"\x84\x06\n" +
+	"\x1aPendingAdminActionApproval\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x12\x15\n" +
+	"\x06run_id\x18\x02 \x01(\tR\x05runId\x12%\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tR\renvironmentId\x12)\n" +
+	"\x10environment_name\x18\x04 \x01(\tR\x0fenvironmentName\x12\x1c\n" +
+	"\tprocedure\x18\x05 \x01(\tR\tprocedure\x12\x14\n" +
+	"\x05label\x18\x06 \x01(\tR\x05label\x12?\n" +
+	"\trequester\x18\a \x01(\v2!.controlplane.v1.AdminActionActorR\trequester\x12%\n" +
+	"\x0ereason_present\x18\b \x01(\bR\rreasonPresent\x12-\n" +
+	"\x12approvals_received\x18\t \x01(\x05R\x11approvalsReceived\x12-\n" +
+	"\x12approvals_required\x18\n" +
+	" \x01(\x05R\x11approvalsRequired\x12)\n" +
+	"\x10requester_counts\x18\v \x01(\bR\x0frequesterCounts\x129\n" +
+	"\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"expires_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x19\n" +
+	"\bbatch_id\x18\x0e \x01(\tR\abatchId\x12\x1b\n" +
+	"\trun_count\x18\x0f \x01(\x05R\brunCount\x12\x17\n" +
+	"\adry_run\x18\x10 \x01(\bR\x06dryRun\x12\x10\n" +
+	"\x03via\x18\x11 \x01(\tR\x03via\x12#\n" +
+	"\x0eact_as_user_id\x18\x12 \x01(\tR\vactAsUserId\x12\x1a\n" +
+	"\bworkload\x18\x13 \x01(\tR\bworkload\x12\x1d\n" +
+	"\n" +
+	"release_id\x18\x14 \x01(\tR\treleaseId\"L\n" +
 	"\x1bCancelAdminActionRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"Q\n" +
@@ -2571,7 +2954,7 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x17AdminActionDecisionKind\x12*\n" +
 	"&ADMIN_ACTION_DECISION_KIND_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"ADMIN_ACTION_DECISION_KIND_APPROVE\x10\x01\x12&\n" +
-	"\"ADMIN_ACTION_DECISION_KIND_DECLINE\x10\x022\xa6\b\n" +
+	"\"ADMIN_ACTION_DECISION_KIND_DECLINE\x10\x022\xad\t\n" +
 	"\x13AdminActionsService\x12l\n" +
 	"\x10ListAdminActions\x12(.controlplane.v1.ListAdminActionsRequest\x1a).controlplane.v1.ListAdminActionsResponse\"\x03\x90\x02\x01\x12j\n" +
 	"\x11InvokeAdminAction\x12).controlplane.v1.InvokeAdminActionRequest\x1a*.controlplane.v1.InvokeAdminActionResponse\x12y\n" +
@@ -2580,7 +2963,8 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x17ReportAdminActionResult\x12/.controlplane.v1.ReportAdminActionResultRequest\x1a0.controlplane.v1.ReportAdminActionResultResponse\x12o\n" +
 	"\x11GetAdminActionRun\x12).controlplane.v1.GetAdminActionRunRequest\x1a*.controlplane.v1.GetAdminActionRunResponse\"\x03\x90\x02\x01\x12u\n" +
 	"\x13ListAdminActionRuns\x12+.controlplane.v1.ListAdminActionRunsRequest\x1a,.controlplane.v1.ListAdminActionRunsResponse\"\x03\x90\x02\x01\x12s\n" +
-	"\x14DecideAdminActionRun\x12,.controlplane.v1.DecideAdminActionRunRequest\x1a-.controlplane.v1.DecideAdminActionRunResponse\x12s\n" +
+	"\x14DecideAdminActionRun\x12,.controlplane.v1.DecideAdminActionRunRequest\x1a-.controlplane.v1.DecideAdminActionRunResponse\x12\x84\x01\n" +
+	"\x18ListAdminActionApprovals\x120.controlplane.v1.ListAdminActionApprovalsRequest\x1a1.controlplane.v1.ListAdminActionApprovalsResponse\"\x03\x90\x02\x01\x12s\n" +
 	"\x14CancelAdminActionRun\x12,.controlplane.v1.CancelAdminActionRunRequest\x1a-.controlplane.v1.CancelAdminActionRunResponseB\xe0\x01\n" +
 	"\x13com.controlplane.v1B\x11AdminActionsProtoP\x01ZYgithub.com/reliant-labs/reliant/gen/controlplane/services/admin_actions/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
@@ -2597,45 +2981,48 @@ func file_services_admin_actions_v1_admin_actions_proto_rawDescGZIP() []byte {
 }
 
 var file_services_admin_actions_v1_admin_actions_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_services_admin_actions_v1_admin_actions_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_services_admin_actions_v1_admin_actions_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_services_admin_actions_v1_admin_actions_proto_goTypes = []any{
-	(AdminActionConfirm)(0),                 // 0: controlplane.v1.AdminActionConfirm
-	(AdminActionReason)(0),                  // 1: controlplane.v1.AdminActionReason
-	(AdminActionUnavailableReason)(0),       // 2: controlplane.v1.AdminActionUnavailableReason
-	(AdminActionRunStatus)(0),               // 3: controlplane.v1.AdminActionRunStatus
-	(AdminActionDecisionKind)(0),            // 4: controlplane.v1.AdminActionDecisionKind
-	(*ListAdminActionsRequest)(nil),         // 5: controlplane.v1.ListAdminActionsRequest
-	(*ListAdminActionsResponse)(nil),        // 6: controlplane.v1.ListAdminActionsResponse
-	(*AdminAction)(nil),                     // 7: controlplane.v1.AdminAction
-	(*InvokeAdminActionRequest)(nil),        // 8: controlplane.v1.InvokeAdminActionRequest
-	(*InvokeAdminActionResponse)(nil),       // 9: controlplane.v1.InvokeAdminActionResponse
-	(*InvokeAdminActionBatchRequest)(nil),   // 10: controlplane.v1.InvokeAdminActionBatchRequest
-	(*AdminActionBatchItem)(nil),            // 11: controlplane.v1.AdminActionBatchItem
-	(*InvokeAdminActionBatchResponse)(nil),  // 12: controlplane.v1.InvokeAdminActionBatchResponse
-	(*MintOperatorTokenRequest)(nil),        // 13: controlplane.v1.MintOperatorTokenRequest
-	(*MintOperatorTokenResponse)(nil),       // 14: controlplane.v1.MintOperatorTokenResponse
-	(*ReportAdminActionResultRequest)(nil),  // 15: controlplane.v1.ReportAdminActionResultRequest
-	(*ReportAdminActionResultResponse)(nil), // 16: controlplane.v1.ReportAdminActionResultResponse
-	(*GetAdminActionRunRequest)(nil),        // 17: controlplane.v1.GetAdminActionRunRequest
-	(*GetAdminActionRunResponse)(nil),       // 18: controlplane.v1.GetAdminActionRunResponse
-	(*ListAdminActionRunsRequest)(nil),      // 19: controlplane.v1.ListAdminActionRunsRequest
-	(*ListAdminActionRunsResponse)(nil),     // 20: controlplane.v1.ListAdminActionRunsResponse
-	(*AdminActionRun)(nil),                  // 21: controlplane.v1.AdminActionRun
-	(*AdminActionActor)(nil),                // 22: controlplane.v1.AdminActionActor
-	(*AdminActionApproval)(nil),             // 23: controlplane.v1.AdminActionApproval
-	(*AdminActionDecision)(nil),             // 24: controlplane.v1.AdminActionDecision
-	(*DecideAdminActionRunRequest)(nil),     // 25: controlplane.v1.DecideAdminActionRunRequest
-	(*DecideAdminActionRunResponse)(nil),    // 26: controlplane.v1.DecideAdminActionRunResponse
-	(*CancelAdminActionRunRequest)(nil),     // 27: controlplane.v1.CancelAdminActionRunRequest
-	(*CancelAdminActionRunResponse)(nil),    // 28: controlplane.v1.CancelAdminActionRunResponse
-	nil,                                     // 29: controlplane.v1.AdminAction.FromRowEntry
-	nil,                                     // 30: controlplane.v1.MintOperatorTokenResponse.PodSelectorEntry
-	(*timestamppb.Timestamp)(nil),           // 31: google.protobuf.Timestamp
+	(AdminActionConfirm)(0),                  // 0: controlplane.v1.AdminActionConfirm
+	(AdminActionReason)(0),                   // 1: controlplane.v1.AdminActionReason
+	(AdminActionUnavailableReason)(0),        // 2: controlplane.v1.AdminActionUnavailableReason
+	(AdminActionRunStatus)(0),                // 3: controlplane.v1.AdminActionRunStatus
+	(AdminActionDecisionKind)(0),             // 4: controlplane.v1.AdminActionDecisionKind
+	(*ListAdminActionsRequest)(nil),          // 5: controlplane.v1.ListAdminActionsRequest
+	(*ListAdminActionsResponse)(nil),         // 6: controlplane.v1.ListAdminActionsResponse
+	(*AdminAction)(nil),                      // 7: controlplane.v1.AdminAction
+	(*InvokeAdminActionRequest)(nil),         // 8: controlplane.v1.InvokeAdminActionRequest
+	(*InvokeAdminActionResponse)(nil),        // 9: controlplane.v1.InvokeAdminActionResponse
+	(*InvokeAdminActionBatchRequest)(nil),    // 10: controlplane.v1.InvokeAdminActionBatchRequest
+	(*AdminActionBatchItem)(nil),             // 11: controlplane.v1.AdminActionBatchItem
+	(*InvokeAdminActionBatchResponse)(nil),   // 12: controlplane.v1.InvokeAdminActionBatchResponse
+	(*MintOperatorTokenRequest)(nil),         // 13: controlplane.v1.MintOperatorTokenRequest
+	(*MintOperatorTokenResponse)(nil),        // 14: controlplane.v1.MintOperatorTokenResponse
+	(*ReportAdminActionResultRequest)(nil),   // 15: controlplane.v1.ReportAdminActionResultRequest
+	(*ReportAdminActionResultResponse)(nil),  // 16: controlplane.v1.ReportAdminActionResultResponse
+	(*GetAdminActionRunRequest)(nil),         // 17: controlplane.v1.GetAdminActionRunRequest
+	(*GetAdminActionRunResponse)(nil),        // 18: controlplane.v1.GetAdminActionRunResponse
+	(*ListAdminActionRunsRequest)(nil),       // 19: controlplane.v1.ListAdminActionRunsRequest
+	(*ListAdminActionRunsResponse)(nil),      // 20: controlplane.v1.ListAdminActionRunsResponse
+	(*AdminActionRun)(nil),                   // 21: controlplane.v1.AdminActionRun
+	(*AdminActionActor)(nil),                 // 22: controlplane.v1.AdminActionActor
+	(*AdminActionApproval)(nil),              // 23: controlplane.v1.AdminActionApproval
+	(*AdminActionDecision)(nil),              // 24: controlplane.v1.AdminActionDecision
+	(*DecideAdminActionRunRequest)(nil),      // 25: controlplane.v1.DecideAdminActionRunRequest
+	(*DecideAdminActionRunResponse)(nil),     // 26: controlplane.v1.DecideAdminActionRunResponse
+	(*ListAdminActionApprovalsRequest)(nil),  // 27: controlplane.v1.ListAdminActionApprovalsRequest
+	(*ListAdminActionApprovalsResponse)(nil), // 28: controlplane.v1.ListAdminActionApprovalsResponse
+	(*PendingAdminActionApproval)(nil),       // 29: controlplane.v1.PendingAdminActionApproval
+	(*CancelAdminActionRunRequest)(nil),      // 30: controlplane.v1.CancelAdminActionRunRequest
+	(*CancelAdminActionRunResponse)(nil),     // 31: controlplane.v1.CancelAdminActionRunResponse
+	nil,                                      // 32: controlplane.v1.AdminAction.FromRowEntry
+	nil,                                      // 33: controlplane.v1.MintOperatorTokenResponse.PodSelectorEntry
+	(*timestamppb.Timestamp)(nil),            // 34: google.protobuf.Timestamp
 }
 var file_services_admin_actions_v1_admin_actions_proto_depIdxs = []int32{
 	7,  // 0: controlplane.v1.ListAdminActionsResponse.actions:type_name -> controlplane.v1.AdminAction
 	2,  // 1: controlplane.v1.ListAdminActionsResponse.unavailable_reason:type_name -> controlplane.v1.AdminActionUnavailableReason
-	29, // 2: controlplane.v1.AdminAction.from_row:type_name -> controlplane.v1.AdminAction.FromRowEntry
+	32, // 2: controlplane.v1.AdminAction.from_row:type_name -> controlplane.v1.AdminAction.FromRowEntry
 	0,  // 3: controlplane.v1.AdminAction.confirm:type_name -> controlplane.v1.AdminActionConfirm
 	1,  // 4: controlplane.v1.AdminAction.reason:type_name -> controlplane.v1.AdminActionReason
 	2,  // 5: controlplane.v1.AdminAction.why_not:type_name -> controlplane.v1.AdminActionUnavailableReason
@@ -2643,8 +3030,8 @@ var file_services_admin_actions_v1_admin_actions_proto_depIdxs = []int32{
 	11, // 7: controlplane.v1.InvokeAdminActionBatchRequest.items:type_name -> controlplane.v1.AdminActionBatchItem
 	21, // 8: controlplane.v1.InvokeAdminActionBatchResponse.runs:type_name -> controlplane.v1.AdminActionRun
 	21, // 9: controlplane.v1.MintOperatorTokenResponse.run:type_name -> controlplane.v1.AdminActionRun
-	31, // 10: controlplane.v1.MintOperatorTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	30, // 11: controlplane.v1.MintOperatorTokenResponse.pod_selector:type_name -> controlplane.v1.MintOperatorTokenResponse.PodSelectorEntry
+	34, // 10: controlplane.v1.MintOperatorTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	33, // 11: controlplane.v1.MintOperatorTokenResponse.pod_selector:type_name -> controlplane.v1.MintOperatorTokenResponse.PodSelectorEntry
 	21, // 12: controlplane.v1.ReportAdminActionResultResponse.run:type_name -> controlplane.v1.AdminActionRun
 	21, // 13: controlplane.v1.GetAdminActionRunResponse.run:type_name -> controlplane.v1.AdminActionRun
 	3,  // 14: controlplane.v1.ListAdminActionRunsRequest.statuses:type_name -> controlplane.v1.AdminActionRunStatus
@@ -2652,39 +3039,45 @@ var file_services_admin_actions_v1_admin_actions_proto_depIdxs = []int32{
 	22, // 16: controlplane.v1.AdminActionRun.actor:type_name -> controlplane.v1.AdminActionActor
 	3,  // 17: controlplane.v1.AdminActionRun.status:type_name -> controlplane.v1.AdminActionRunStatus
 	23, // 18: controlplane.v1.AdminActionRun.approval:type_name -> controlplane.v1.AdminActionApproval
-	31, // 19: controlplane.v1.AdminActionRun.created_at:type_name -> google.protobuf.Timestamp
-	31, // 20: controlplane.v1.AdminActionRun.started_at:type_name -> google.protobuf.Timestamp
-	31, // 21: controlplane.v1.AdminActionRun.finished_at:type_name -> google.protobuf.Timestamp
-	31, // 22: controlplane.v1.AdminActionApproval.expires_at:type_name -> google.protobuf.Timestamp
+	34, // 19: controlplane.v1.AdminActionRun.created_at:type_name -> google.protobuf.Timestamp
+	34, // 20: controlplane.v1.AdminActionRun.started_at:type_name -> google.protobuf.Timestamp
+	34, // 21: controlplane.v1.AdminActionRun.finished_at:type_name -> google.protobuf.Timestamp
+	34, // 22: controlplane.v1.AdminActionApproval.expires_at:type_name -> google.protobuf.Timestamp
 	24, // 23: controlplane.v1.AdminActionApproval.decisions:type_name -> controlplane.v1.AdminActionDecision
 	4,  // 24: controlplane.v1.AdminActionDecision.decision:type_name -> controlplane.v1.AdminActionDecisionKind
-	31, // 25: controlplane.v1.AdminActionDecision.decided_at:type_name -> google.protobuf.Timestamp
+	34, // 25: controlplane.v1.AdminActionDecision.decided_at:type_name -> google.protobuf.Timestamp
 	4,  // 26: controlplane.v1.DecideAdminActionRunRequest.decision:type_name -> controlplane.v1.AdminActionDecisionKind
 	21, // 27: controlplane.v1.DecideAdminActionRunResponse.run:type_name -> controlplane.v1.AdminActionRun
-	21, // 28: controlplane.v1.CancelAdminActionRunResponse.run:type_name -> controlplane.v1.AdminActionRun
-	5,  // 29: controlplane.v1.AdminActionsService.ListAdminActions:input_type -> controlplane.v1.ListAdminActionsRequest
-	8,  // 30: controlplane.v1.AdminActionsService.InvokeAdminAction:input_type -> controlplane.v1.InvokeAdminActionRequest
-	10, // 31: controlplane.v1.AdminActionsService.InvokeAdminActionBatch:input_type -> controlplane.v1.InvokeAdminActionBatchRequest
-	13, // 32: controlplane.v1.AdminActionsService.MintOperatorToken:input_type -> controlplane.v1.MintOperatorTokenRequest
-	15, // 33: controlplane.v1.AdminActionsService.ReportAdminActionResult:input_type -> controlplane.v1.ReportAdminActionResultRequest
-	17, // 34: controlplane.v1.AdminActionsService.GetAdminActionRun:input_type -> controlplane.v1.GetAdminActionRunRequest
-	19, // 35: controlplane.v1.AdminActionsService.ListAdminActionRuns:input_type -> controlplane.v1.ListAdminActionRunsRequest
-	25, // 36: controlplane.v1.AdminActionsService.DecideAdminActionRun:input_type -> controlplane.v1.DecideAdminActionRunRequest
-	27, // 37: controlplane.v1.AdminActionsService.CancelAdminActionRun:input_type -> controlplane.v1.CancelAdminActionRunRequest
-	6,  // 38: controlplane.v1.AdminActionsService.ListAdminActions:output_type -> controlplane.v1.ListAdminActionsResponse
-	9,  // 39: controlplane.v1.AdminActionsService.InvokeAdminAction:output_type -> controlplane.v1.InvokeAdminActionResponse
-	12, // 40: controlplane.v1.AdminActionsService.InvokeAdminActionBatch:output_type -> controlplane.v1.InvokeAdminActionBatchResponse
-	14, // 41: controlplane.v1.AdminActionsService.MintOperatorToken:output_type -> controlplane.v1.MintOperatorTokenResponse
-	16, // 42: controlplane.v1.AdminActionsService.ReportAdminActionResult:output_type -> controlplane.v1.ReportAdminActionResultResponse
-	18, // 43: controlplane.v1.AdminActionsService.GetAdminActionRun:output_type -> controlplane.v1.GetAdminActionRunResponse
-	20, // 44: controlplane.v1.AdminActionsService.ListAdminActionRuns:output_type -> controlplane.v1.ListAdminActionRunsResponse
-	26, // 45: controlplane.v1.AdminActionsService.DecideAdminActionRun:output_type -> controlplane.v1.DecideAdminActionRunResponse
-	28, // 46: controlplane.v1.AdminActionsService.CancelAdminActionRun:output_type -> controlplane.v1.CancelAdminActionRunResponse
-	38, // [38:47] is the sub-list for method output_type
-	29, // [29:38] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	29, // 28: controlplane.v1.ListAdminActionApprovalsResponse.approvals:type_name -> controlplane.v1.PendingAdminActionApproval
+	22, // 29: controlplane.v1.PendingAdminActionApproval.requester:type_name -> controlplane.v1.AdminActionActor
+	34, // 30: controlplane.v1.PendingAdminActionApproval.created_at:type_name -> google.protobuf.Timestamp
+	34, // 31: controlplane.v1.PendingAdminActionApproval.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 32: controlplane.v1.CancelAdminActionRunResponse.run:type_name -> controlplane.v1.AdminActionRun
+	5,  // 33: controlplane.v1.AdminActionsService.ListAdminActions:input_type -> controlplane.v1.ListAdminActionsRequest
+	8,  // 34: controlplane.v1.AdminActionsService.InvokeAdminAction:input_type -> controlplane.v1.InvokeAdminActionRequest
+	10, // 35: controlplane.v1.AdminActionsService.InvokeAdminActionBatch:input_type -> controlplane.v1.InvokeAdminActionBatchRequest
+	13, // 36: controlplane.v1.AdminActionsService.MintOperatorToken:input_type -> controlplane.v1.MintOperatorTokenRequest
+	15, // 37: controlplane.v1.AdminActionsService.ReportAdminActionResult:input_type -> controlplane.v1.ReportAdminActionResultRequest
+	17, // 38: controlplane.v1.AdminActionsService.GetAdminActionRun:input_type -> controlplane.v1.GetAdminActionRunRequest
+	19, // 39: controlplane.v1.AdminActionsService.ListAdminActionRuns:input_type -> controlplane.v1.ListAdminActionRunsRequest
+	25, // 40: controlplane.v1.AdminActionsService.DecideAdminActionRun:input_type -> controlplane.v1.DecideAdminActionRunRequest
+	27, // 41: controlplane.v1.AdminActionsService.ListAdminActionApprovals:input_type -> controlplane.v1.ListAdminActionApprovalsRequest
+	30, // 42: controlplane.v1.AdminActionsService.CancelAdminActionRun:input_type -> controlplane.v1.CancelAdminActionRunRequest
+	6,  // 43: controlplane.v1.AdminActionsService.ListAdminActions:output_type -> controlplane.v1.ListAdminActionsResponse
+	9,  // 44: controlplane.v1.AdminActionsService.InvokeAdminAction:output_type -> controlplane.v1.InvokeAdminActionResponse
+	12, // 45: controlplane.v1.AdminActionsService.InvokeAdminActionBatch:output_type -> controlplane.v1.InvokeAdminActionBatchResponse
+	14, // 46: controlplane.v1.AdminActionsService.MintOperatorToken:output_type -> controlplane.v1.MintOperatorTokenResponse
+	16, // 47: controlplane.v1.AdminActionsService.ReportAdminActionResult:output_type -> controlplane.v1.ReportAdminActionResultResponse
+	18, // 48: controlplane.v1.AdminActionsService.GetAdminActionRun:output_type -> controlplane.v1.GetAdminActionRunResponse
+	20, // 49: controlplane.v1.AdminActionsService.ListAdminActionRuns:output_type -> controlplane.v1.ListAdminActionRunsResponse
+	26, // 50: controlplane.v1.AdminActionsService.DecideAdminActionRun:output_type -> controlplane.v1.DecideAdminActionRunResponse
+	28, // 51: controlplane.v1.AdminActionsService.ListAdminActionApprovals:output_type -> controlplane.v1.ListAdminActionApprovalsResponse
+	31, // 52: controlplane.v1.AdminActionsService.CancelAdminActionRun:output_type -> controlplane.v1.CancelAdminActionRunResponse
+	43, // [43:53] is the sub-list for method output_type
+	33, // [33:43] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_services_admin_actions_v1_admin_actions_proto_init() }
@@ -2699,7 +3092,7 @@ func file_services_admin_actions_v1_admin_actions_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_admin_actions_v1_admin_actions_proto_rawDesc), len(file_services_admin_actions_v1_admin_actions_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   26,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

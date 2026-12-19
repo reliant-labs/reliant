@@ -19,6 +19,7 @@ import {
   adminActionsServiceQueries,
   useCancelAdminActionRun,
   useDecideAdminActionRun,
+  useGetAdminActionRun,
   useInvokeAdminAction,
   useInvokeAdminActionBatch,
   useListAdminActionRuns,
@@ -32,6 +33,7 @@ import {
   invokeAdminActionRequest,
   listAdminActionRunsRequest,
   listAdminActionsRequest,
+  mapRun,
   toBatchResult,
   toCancelResult,
   toDecideResult,
@@ -173,4 +175,14 @@ export function useCancelAdminRun() {
     ...mutation,
     cancel: (runId: string, reason: string): Promise<AdminRunView | null> => mutation.mutateAsync(cancelAdminActionRunRequest(runId, reason)).then(toCancelResult),
   };
+}
+
+/**
+ * One run, read once (it does not change while a person looks at its
+ * approval: a decision invalidates every AdminActionsService read). The
+ * Inbox's item carries no reason or decisions; this fills them in. A failed
+ * read leaves the card as the item drew it.
+ */
+export function useAdminRun(runId: string) {
+  return useGetAdminActionRun({ runId }, { ...READ, select: (res) => (res.run ? mapRun(res.run) : null), enabled: !!runId });
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/observe"
 	accesstokenv1 "github.com/reliant-labs/reliant/gen/controlplane/services/access_token/v1"
 	accesstokenv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/access_token/v1/controlplanev1connect"
+	adminactionsv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/admin_actions/v1/controlplanev1connect"
 	daemonv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect"
 	deployv1connect "github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1/controlplanev1connect"
 	gitcredentialv1 "github.com/reliant-labs/reliant/gen/controlplane/services/git_credential/v1"
@@ -156,6 +157,7 @@ type client struct {
 	deploy         deployv1connect.DeployServiceClient
 	secretStore    secretstorev1connect.SecretStoreServiceClient
 	mlRemediations mlremediationv1connect.MlRemediationServiceClient
+	adminActions   adminactionsv1connect.AdminActionsServiceClient
 }
 
 // New returns the adapter for the control plane deps.ControlPlane names.
@@ -191,6 +193,7 @@ func New(deps Deps) Service {
 		deploy:         deployv1connect.NewDeployServiceClient(rpcClient, baseURL, rpcOpts...),
 		secretStore:    secretstorev1connect.NewSecretStoreServiceClient(rpcClient, baseURL, rpcOpts...),
 		mlRemediations: mlremediationv1connect.NewMlRemediationServiceClient(rpcClient, baseURL, rpcOpts...),
+		adminActions:   adminactionsv1connect.NewAdminActionsServiceClient(rpcClient, baseURL, rpcOpts...),
 	}
 }
 
