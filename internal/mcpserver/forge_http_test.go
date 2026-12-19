@@ -117,6 +117,7 @@ func TestForgeHandshakeListsOnlyGrantedTools(t *testing.T) {
 
 	sess := connectForge(t, url, "user-jwt")
 	assert.Equal(t, "reliant-forge", sess.InitializeResult().ServerInfo.Name)
+	assert.Equal(t, "Reliant Cloud", sess.InitializeResult().ServerInfo.Title)
 	assert.Contains(t, sess.InitializeResult().Instructions, "Reliant Cloud")
 
 	res, err := sess.ListTools(context.Background(), nil)
@@ -141,7 +142,7 @@ func TestForgeDiscoveryDocument(t *testing.T) {
 	var doc protectedResourceMetadata
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&doc))
 	assert.Equal(t, "https://api.example.com/forge/mcp", doc.Resource)
-	assert.Equal(t, "Reliant Forge", doc.ResourceName)
+	assert.Equal(t, "Reliant Cloud", doc.ResourceName)
 	assert.Equal(t, testOAuthConfig().AuthorizationServers, doc.AuthorizationServers)
 }
 
@@ -435,7 +436,7 @@ func TestForgeOpenSessionFollowsTheCurrentBinding(t *testing.T) {
 			res, err = call()
 			if err == nil {
 				require.True(t, res.IsError, "the open session kept acting through the grant its client is no longer bound to")
-				assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, "reconnect Reliant Forge")
+				assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, "reconnect Reliant Cloud")
 			}
 		})
 	}
