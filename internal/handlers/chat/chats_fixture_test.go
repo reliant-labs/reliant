@@ -300,7 +300,7 @@ func init() {
 }
 
 // A fixture that names no QuestionResolver resolves through its own repository
-// (a *db.Repo's ORM, as in production); one over a mock repository fails
+// (its *orm.Client, as in production); one over a mock repository fails
 // loudly instead.
 func init() {
 	fixtureQuestionResolver = func(repo Repository) QuestionResolver {

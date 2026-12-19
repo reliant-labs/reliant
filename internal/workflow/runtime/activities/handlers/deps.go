@@ -1,8 +1,10 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what each
 // activity, and each helper several activities share, needs from the
-// database; mock_gen.go mocks them. *db.Repo satisfies every one, and
-// activities.NewActivities hands it to each constructor.
+// database; mock_gen.go mocks them. Production's store is catalogpin.Repo
+// (rowreads.Repo with the catalog pins), which activities.RegisterAll hands
+// to each constructor; a role a generated store or a service satisfies
+// names it.
 //
 // A role lists the methods its code calls directly, then embeds the role of
 // every callee it hands the store to (threads.NewService, messageconv,

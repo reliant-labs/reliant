@@ -27,7 +27,7 @@ import (
 // NotFound (core.ErrChatNotFound), returned wrapped.
 var ErrNoWorkflow = svcerr.FailedPrecondition("chat has no workflow")
 
-// Repository is the subset of *db.Repo this service needs.
+// Repository is the subset of rowreads.Repo this service needs.
 type Repository interface {
 	UpdateChat(ctx context.Context, chat *db.Chat) error
 	UpdateWorkflowStatus(ctx context.Context, id string, status db.WorkflowStatus) error

@@ -12,7 +12,7 @@ import (
 const foreignMessageID = "msg-foreign"
 
 // foreignMessageRepo holds one message, foreignMessageID, in a chat another
-// user owns; any other id is unknown, as db.Repo reports it. The generated
+// user owns; any other id is unknown, as rowreads.Repo reports it. The generated
 // harness's stub answers (nil, nil) instead, which the handler reads as
 // found. Methods past the ownership check are unreachable from the rows that
 // use it: the embedded nil Repository makes calling one a panic, never a

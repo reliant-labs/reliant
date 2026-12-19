@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// RunTxInline runs fn once with ctx, as db.Repo.RunTx would on a first attempt
+// RunTxInline runs fn once with ctx, as orm.Client.RunTx would on a first attempt
 // that commits. It is the RunTxFunc for a generated mock of a role that lists
 // RunTx: `RunTxFunc: dbtest.RunTxInline`. There is no transaction, rollback or
 // retry behind it, so a test that asserts any of those stays DB-backed
@@ -21,8 +21,8 @@ func RunTxInline(ctx context.Context, _ orm.TxPolicy, fn func(context.Context) e
 	return fn(ctx)
 }
 
-// TxOpener is a role's transaction opener: *db.Repo, *orm.Client, or a
-// package's TxRunner over either.
+// TxOpener is a role's transaction opener: *orm.Client, or a package's
+// TxRunner over it.
 type TxOpener interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(context.Context) error) error
 }

@@ -60,7 +60,7 @@ type pinnedResult struct {
 }
 
 // workflowDraftsReader reads many of a user's drafts in one query
-// (db.Repo.GetWorkflowDraftsBySlugs).
+// (rowreads.Repo.GetWorkflowDraftsBySlugs).
 type workflowDraftsReader interface {
 	GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error)
 }

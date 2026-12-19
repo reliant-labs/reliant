@@ -50,7 +50,7 @@ func registrationAAD(id, field string) []byte { return []byte(id + field) }
 // RegistrationDB is what Registrations needs from the database: the ORM
 // context the oauth_client_registrations queries run on, and a transaction
 // opener whose transaction those queries join through the context.
-// *orm.Client (db.Repo.ORM()) is one.
+// *orm.Client is one.
 type RegistrationDB interface {
 	orm.Context
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error

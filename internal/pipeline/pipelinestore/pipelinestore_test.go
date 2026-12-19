@@ -25,7 +25,7 @@ var pipelineQueries = []string{
 
 // Every consumer that was handed a rowreads.Repo and is now handed a Repo
 // keeps every method it had with the same signature, and gains the
-// pipeline's queries; of *db.Repo's it keeps all but the pool's, which
+// pipeline's queries; of *db.TestDB's it keeps all but the pool's, which
 // rowreads.Repo does not carry either.
 func TestRepoKeepsTheFacadeAndAddsThePipelineQueries(t *testing.T) {
 	wrapped := reflect.TypeOf(Repo{})

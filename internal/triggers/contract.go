@@ -15,8 +15,9 @@ import (
 )
 
 // The interfaces below are declared HERE, at the consumer, and deliberately
-// narrow: *db.Repo, *launch.Launcher and the Temporal client satisfy them
-// structurally without knowing this package exists. That is also what lets the
+// narrow: the generated stores and row reads (joined in Stores),
+// *launch.Launcher and the Temporal client satisfy them structurally without
+// knowing this package exists. That is also what lets the
 // fire path be tested with in-memory fakes rather than a database.
 //
 // They are the collaborators the package's components (Syncer, Firer,
@@ -71,7 +72,7 @@ type IntakeRepo interface {
 }
 
 // Repo is the slice of the repository this package reads and writes. The
-// signatures match *db.Repo exactly.
+// signatures match Stores exactly.
 type Repo interface {
 	OwnerSource
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
@@ -97,7 +98,7 @@ type Repo interface {
 }
 
 // EventRepo is what the inbound path — intake, event fire and redriver —
-// reads and writes. *db.Repo satisfies it.
+// reads and writes. Stores satisfies it.
 type EventRepo interface {
 	OwnerSource
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
@@ -147,7 +148,7 @@ type WorkflowStarter interface {
 	ExecuteWorkflow(ctx context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error)
 }
 
-// PollRepo is what polling reads and writes. *db.Repo satisfies it.
+// PollRepo is what polling reads and writes. Stores satisfies it.
 type PollRepo interface {
 	EventRepo
 	GetTriggerRegistration(ctx context.Context, triggerID string) (*core.TriggerRegistration, error)

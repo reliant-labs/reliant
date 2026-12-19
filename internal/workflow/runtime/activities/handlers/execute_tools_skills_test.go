@@ -52,7 +52,7 @@ func TestSkillToolReadsSkillsThroughTheConfigProvider(t *testing.T) {
 	repo := h.Repo()
 	spy := &fullConfigRowReads{Repo: catalogpintest.Repo(t, repo)}
 	provider := cfgpkg.NewCachedStoredConfigProvider(configadapter.NewRepoConfigStore(spy), store.NewProjectConfigExtStore(repo.ORM()), cfgpkg.DefaultParsedConfigCacheBytes)
-	// The tools factory is composition and takes the concrete *db.Repo, so the
+	// The tools factory is composition and takes the concrete *orm.Client, so the
 	// spy watches the activity's and the provider's reads; no tool reads the
 	// config row itself (the skill tool asks the provider).
 	activity := NewExecuteToolsActivity(ExecuteToolsDeps{Store: spy, Rows: workspaceRowsOf(spy), ToolCalls: toolCallsOf(spy), ToolExecutor: serverToolExecutor(repo)}).WithConfigProvider(provider)

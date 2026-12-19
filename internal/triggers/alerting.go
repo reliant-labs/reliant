@@ -48,7 +48,7 @@ type AlertReceivers interface {
 	ListAutopilotReceivers(ctx context.Context) ([]controlplane.ListedAutopilotReceiver, error)
 }
 
-// AlertingStore is what provisioning reads and writes. *db.Repo satisfies it.
+// AlertingStore is what provisioning reads and writes. Stores satisfies it.
 type AlertingStore interface {
 	StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error)
 	PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error

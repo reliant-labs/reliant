@@ -8,8 +8,8 @@
 // with its subtree.
 //
 // forge:provided because its roles are the repository's transactions and
-// status cascades beside the generated stores: rowreads.WithRepo builds it
-// over a *db.Repo for every consumer that takes the repository.
+// status cascades beside the generated stores: rowreads.WorkflowsPublishing
+// builds it over an orm.Context for every consumer that takes rowreads.Repo.
 //
 //forge:provided
 package workflowwrite

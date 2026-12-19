@@ -106,13 +106,13 @@ type Chats interface {
 }
 
 // Pinner pins the project's workflow catalog as a run starting now would.
-// *db.Repo satisfies it.
+// catalogpin.Service satisfies it.
 type Pinner interface {
 	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
 }
 
 // Tx runs a function in a transaction every store call below joins.
-// *db.Repo satisfies it.
+// *orm.Client satisfies it.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
@@ -125,7 +125,7 @@ type ApprovalWriter interface {
 }
 
 // Cards marks the card's chat unread and announces the card on its feed.
-// *db.Repo satisfies it.
+// rowreads.Repo satisfies it.
 type Cards interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
@@ -148,7 +148,7 @@ type Deps struct {
 	Projects    ProjectStore
 	Runs        Runs
 	Chats       Chats
-	// Source is what a workflow resolves against: *db.Repo.
+	// Source is what a workflow resolves against: catalogpin.Repo.
 	Source workflowsource.Store
 	Pins   Pinner
 	Tx     Tx

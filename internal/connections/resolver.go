@@ -86,7 +86,7 @@ type runLoader interface {
 }
 
 // runOwners reads who a thread, chat or trigger belongs to. Satisfied by
-// *db.Repo.
+// Owners.
 type runOwners interface {
 	GetThread(ctx context.Context, id string) (*core.Thread, error)
 	GetChat(ctx context.Context, id string) (*core.Chat, error)

@@ -37,7 +37,7 @@ type Deps struct {
 	// Approvals holds the approval rows (store.ApprovalExtStore).
 	Approvals Approvals
 	// Activity announces a chat's activity after a card changes it
-	// (*db.Repo).
+	// (chatactivity.Service).
 	Activity Activity
 }
 

@@ -73,7 +73,7 @@ type AmbientMemory interface {
 	ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error)
 }
 
-// Repository defines the subset of *db.Repo needed by the threads service.
+// Repository defines the subset of rowreads.Repo needed by the threads service.
 // This allows for easier testing and decouples threads from the full repository.
 type Repository interface {
 	// Thread operations
@@ -116,7 +116,7 @@ type Repository interface {
 	DeleteMessage(ctx context.Context, messageID string) error
 	GetEffectiveMessageCount(ctx context.Context, chatID, threadID string) (int, error)
 	// AllocateMessageOrder takes a message's ordinal and seq from their
-	// counters (db.Repo.AllocateMessageOrder).
+	// counters (rowreads.Repo.AllocateMessageOrder).
 	AllocateMessageOrder(ctx context.Context, threadID, chatID string) (ordinal, seq int64, err error)
 	// AllocateContextWindowSequence takes the sequence of a thread's next
 	// context window from its counter.

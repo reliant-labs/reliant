@@ -1,6 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from the database; mock_gen.go mocks them. *db.Repo satisfies them.
+// needs from the database; mock_gen.go mocks them. NewORMRecordReader's
+// reader satisfies them.
 package configadapter
 
 import (

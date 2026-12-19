@@ -15,7 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
-// EventsStore is what the app-level receiver reads. *db.Repo satisfies it.
+// EventsStore is what the app-level receiver reads. Stores satisfies it.
 type EventsStore interface {
 	// ListIntegrationTriggers lists every enabled integration trigger for
 	// one integration whose connection is its own owner's.

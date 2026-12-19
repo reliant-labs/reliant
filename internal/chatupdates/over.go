@@ -13,7 +13,7 @@ import (
 type Handle = orm.Context
 
 // Repository is a Handle that also carries the publisher its committed
-// updates go out on (db.Repo.UpdatePublisher). It is what the tests build
+// updates go out on (db.TestDB.UpdatePublisher). It is what the tests build
 // services from; production passes the publisher itself (NewFromORM).
 type Repository interface {
 	Handle

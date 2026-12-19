@@ -59,8 +59,8 @@ func New(deps Deps) (Service, error) {
 
 // NewFromORM is the lock service over db, for a caller that builds its
 // collaborators from a database handle rather than the app graph (the
-// packages built from a *db.Repo, tests). A nil db yields a service whose
-// every lock fails.
+// packages built from an orm.Context, such as rowreads, and tests). A nil db
+// yields a service whose every lock fails.
 func NewFromORM(db orm.Context) Service {
 	return &service{deps: Deps{DB: db}}
 }

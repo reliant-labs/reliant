@@ -19,9 +19,9 @@ import "github.com/reliant-labs/forge/pkg/orm"
 // still commit: a deferred constraint failed at COMMIT (40002), a statement
 // ran after an earlier one failed and its error was swallowed (25P02), or a
 // COMMIT that postgres turned into a ROLLBACK for the same reason. It is the
-// set db.Repo's retry ladder retries beyond 40001 / 40P01, less 23505, and
-// every transaction opened through the repository names it, so the set
-// survives the move to orm.Client.RunTx.
+// set the deleted db.Repo's retry ladder retried beyond 40001 / 40P01, less
+// 23505, and every transaction that went through the repository names it, so
+// the set survived the move to orm.Client.RunTx.
 //
 //	repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), fn)
 func RetryTxAborted(err error) bool {

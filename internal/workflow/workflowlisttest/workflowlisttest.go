@@ -7,7 +7,7 @@
 // (research/forge-migration/05-p3a-handler-map.md). Only _test.go files
 // import it.
 //
-//forge:exclude-contract: a test double of the workflow-listing reads on *db.Repo, imported only by tests; nothing to fake behind it
+//forge:exclude-contract: a test double of the workflow-listing reads on rowreads.Repo, imported only by tests; nothing to fake behind it
 package workflowlisttest
 
 import (
@@ -169,7 +169,7 @@ func (d *Drafts) GetWorkflowDraftBySlug(_ context.Context, userID, slug string) 
 	return d.r.draftBySlug(userID, slug), nil
 }
 
-// GetUsableWorkflowBySlug mirrors db.Repo's: a complete, visible workflow, or
+// GetUsableWorkflowBySlug mirrors workflowdrafts.Service's: a complete, visible workflow, or
 // a not-runnable verdict for a visible draft.
 func (d *Drafts) GetUsableWorkflowBySlug(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	d.r.Count("GetUsableWorkflowBySlug")

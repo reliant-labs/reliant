@@ -107,7 +107,7 @@ func AmbientMemoryOver(db orm.Context) func(ctx context.Context, chatID, threadI
 }
 
 // noHandle reports whether db holds no database: a nil interface, a nil
-// pointer in one, or a *db.Repo with no client (a test's zero repository).
+// pointer in one, or a *db.TestDB with no client (a test's zero database).
 func noHandle(db orm.Context) bool {
 	if db == nil {
 		return true
