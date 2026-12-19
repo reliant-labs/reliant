@@ -382,6 +382,9 @@ type HTTPRoutesDeps struct {
 	Gate featuregate.Gate
 	// Temporal is what /health/workflows checks; nil answers 503.
 	Temporal *TemporalClient
+	// Schedules asks a polled trigger for an early poll: control-plane's
+	// platform-event doorbell rings through it.
+	Schedules *triggers.Syncer
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -420,7 +423,20 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
 		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), cp.InternalServiceSecret),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
+		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
 	})
+}
+
+// platformEventsNotifyHandler is control-plane's platform-event doorbell
+// (grpcserver.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
+// platform-event triggers now (reliantcloud.Doorbell). Not mounted without
+// the internal-service secret or the schedules it rings.
+func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
+	if secret == "" || d.Schedules == nil || d.DB == nil {
+		return nil
+	}
+	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB.ORM()), d.Schedules)
+	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when

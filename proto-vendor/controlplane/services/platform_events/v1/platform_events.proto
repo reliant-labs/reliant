@@ -244,6 +244,7 @@ message PlatformEvent {
     IssueTransitionEvent issue_regressed = 131 [(platform_event_type) = "issue.regressed"];
     IssueTransitionEvent issue_spiking = 132 [(platform_event_type) = "issue.spiking"];
     IssueTransitionEvent issue_resolved = 133 [(platform_event_type) = "issue.resolved"];
+    IssueTransitionEvent issue_assigned = 134 [(platform_event_type) = "issue.assigned"];
 
     TestRunRecordedEvent test_run_recorded = 140 [(platform_event_type) = "test_run.recorded"];
     FlakeDetectedEvent test_flake_detected = 141 [(platform_event_type) = "test.flake_detected"];
@@ -304,7 +305,7 @@ message ReleaseCutEvent {
   string git_tag = 1;
   // The branch or ref it was cut from.
   string git_ref = 2;
-  // The workloads the release carries.
+  // The artifacts the release carries, by name.
   repeated string workloads = 3;
   // The migrations the release carries, by name.
   repeated string migrations = 4;
@@ -319,7 +320,10 @@ message ReleaseCutEvent {
 
 // ReleasePromotionEvent: a release was promoted to, or rolled back in, the
 // envelope's environment (DeployService.Promote). release.promoted and
-// release.rolled_back share it; the type says which.
+// release.rolled_back share it; the type says which. A rollback is a
+// promotion of a release cut before the one the environment ran (there is
+// no rollback verb). Recorded in the promotion's transaction; a retry that
+// finds the promotion already current records none.
 message ReleasePromotionEvent {
   string promotion_id = 1;
   // The environment the release was promoted from, "" for a first deploy or
@@ -327,11 +331,15 @@ message ReleasePromotionEvent {
   string from_environment = 2;
   // The release the environment ran before.
   PlatformEventRelease previous_release = 3;
-  // The workloads whose artifacts differ from the previous release.
+  // The artifacts (by the release's artifact names) whose pins differ from
+  // the previous release's; every artifact on a first deploy.
   repeated string changed_workloads = 4;
-  // The migrations the promotion applies, by name.
+  // The migrations the promotion applies, by name: the release's that the
+  // previous release did not carry.
   repeated string migrations = 5;
-  // The gates the promotion was judged on.
+  // The gates the promotion was judged on: those it carried, then those the
+  // platform recorded on it (required_gates, approval_hook, health_gate,
+  // vuln_gate).
   repeated PlatformEventGate gates = 6;
   // Who approved it, when the environment requires an approval.
   string approved_by = 7;
@@ -357,6 +365,9 @@ message PlatformEventGate {
 
 // PromotionRefusedEvent: a promotion of the envelope's release to its
 // environment was refused (a failing gate, a rollback floor, a vuln_gate).
+// A refusal changes nothing, so there is no change transaction to join: it
+// is recorded in a transaction of its own once decided, best effort (a
+// failure to record it is logged; the caller is refused either way).
 message PromotionRefusedEvent {
   // The refusal's stable reason, e.g. "gate_failed", "below_rollback_floor",
   // "vuln_gate".
@@ -410,7 +421,9 @@ message GateRecordedEvent {
   string details_url = 5;
 }
 
-// DeployFailedEvent: a deploy attempt to the envelope's environment failed.
+// DeployFailedEvent: a deploy attempt to the envelope's environment failed
+// (recorded with the attempt's close). An attempt against an environment the
+// platform does not hold names the environment without an id.
 message DeployFailedEvent {
   string attempt_id = 1;
   // The phase that failed: "build", "plan", "promote" or "rollout".
@@ -420,7 +433,9 @@ message DeployFailedEvent {
 }
 
 // PreviewEvent: a preview environment (the envelope's) was created or
-// deleted. preview.created and preview.deleted share it.
+// deleted. preview.created and preview.deleted share it. A preview is
+// created when an environment first declares one (`forge env preview
+// create`, then the deploy that ensures it); deleted with the environment.
 message PreviewEvent {
   // The environment the preview was made from.
   string source_environment = 1;
@@ -442,6 +457,12 @@ message PreviewEvent {
 // AlertTransitionEvent: an alert started firing or resolved. alert.firing
 // and alert.resolved share it; the type says which. Recorded once per
 // transition, never per evaluation.
+//
+// BEST EFFORT. The alert evaluator's state store commits a transition in a
+// transaction of its own (forge pkg/alerting/pgstore), which the event cannot
+// join yet: it is recorded right after that commit, so a crash between the
+// two loses it. dedupe_key names the transition (rule, instance, transition
+// and its time), so a follower dedupes a repeat on it.
 message AlertTransitionEvent {
   string alert_id = 1;
   // The rule's name.
@@ -463,8 +484,12 @@ message AlertTransitionEvent {
   string console_url = 10;
 }
 
-// IssueTransitionEvent: an error group (an issue) is new, regressed, spiking
-// or resolved. The four types share it; the type says which.
+// IssueTransitionEvent: an error group (an issue) is new, regressed,
+// spiking, resolved or assigned. The five types share it; the type says
+// which. issue.new, issue.regressed, issue.resolved and issue.assigned are
+// recorded in the transaction of the change; issue.spiking is recorded when
+// the IssueSpike alert starts firing, best effort as alert.firing is. The
+// envelope's workload is the issue's service.
 message IssueTransitionEvent {
   string issue_id = 1;
   string fingerprint = 2;
@@ -480,7 +505,9 @@ message IssueTransitionEvent {
   string first_release = 7;
   // The release it came back in (issue.regressed).
   string regressed_in = 8;
-  // Occurrences in the last 24 hours.
+  // Occurrences in the last 24 hours, 0 when the recorder did not count
+  // them (the issue's transitions are recorded from Postgres, and its events
+  // are counted in the org's telemetry: read the issue).
   int64 count_24h = 9;
   // A key that groups the issue with an incident across signals.
   string incident_key = 10;
@@ -494,6 +521,14 @@ message IssueTransitionEvent {
   // ("" for now).
   string resolved_by = 15;
   string resolve_in = 16;
+  // When the issue's first event happened.
+  google.protobuf.Timestamp first_seen_at = 17;
+  // The issue's status after the change: "new", "unresolved", "resolved",
+  // "regressed" or "ignored".
+  string status = 18;
+  // issue.assigned: the user it is assigned to, and their display name.
+  string assignee_user_id = 19;
+  string assignee_name = 20;
 }
 
 // === Tests (tests:read) ===

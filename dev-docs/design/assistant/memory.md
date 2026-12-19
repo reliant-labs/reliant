@@ -102,10 +102,81 @@ agent writes only into namespaces its run reads (owner question O4). Rank also
 weighs namespaces: the first namespace in the read set counts fully, each later
 one is discounted by 0.15 down to a floor of 0.25 (`rank.go:23`).
 
-Today only `daily-brief` declares a namespace among the built-in workflows
-(`internal/workflow/builtin/daily-brief.yaml:29`). The design intends
-`pr-review` and `gtm` for the PR-review family and GTM, but those declarations
-have not been made; until they are, those workflows read and write `general`.
+Built-in declarations: `daily-brief` is `routine`; the PR-review family
+(`autopilot-pr-review`, `autopilot-review-responder`, `review-agent`,
+`pipeline-pr`, `pipeline-pr-fix`) is `pr-review`; every GTM template that runs a
+model is `gtm`. The rest stay on `general` because a namespace of their own
+would hold nothing: `pipeline-pr-sweep` and the model-free GTM templates
+(ads results, blog publisher, CRM sync, event calendar, follow-up sender, reply
+watcher, signal watch) run no model and keep no memory, and the rest of the
+Autopilot pack (on-call, runbook ingest and upkeep, security review, issue
+worker) learns into runbook pages and GitHub, never into memory, and its agents
+hold no memory tool. `TestBuiltinMemoryNamespaces` and
+`TestDefaultWorkflowTemplatesMemoryNamespace` pin the list.
+
+### Workflow state
+
+A workflow's deterministic steps (action nodes) keep the run's own state with
+two server actions in the `memory` group, on by default like consolidation's:
+
+- `reliant/memory.recall@1` finds facts by `query`, `kinds`, `tags`, or the one
+  fact kept under a `key`, in the run's read set (`namespaces` may narrow it,
+  never widen it). It answers `facts` (best first) and `fact` (the first).
+- `reliant/memory.remember@1` keeps one fact (`subject`, `body`, `kind`
+  default `note`, `scope`, `tags`, `expires_at`, `idempotency_key`) in the
+  run's write namespace. With a `key` it is keyed state: the one live fact the
+  owner keeps under that key in that namespace. A new value supersedes the old
+  one (history is kept); the same value only renews its expiry.
+
+Both act as the run's owner through `ScopeFor`, in the run's chat, exactly like
+the agent tools: no personal fact is read into, or written from, a chat someone
+else can see, and a key whose fact the chat may not read refuses the write
+rather than replacing it unseen. The namespaces are the run's resolved policy
+(preset, the workflow's `memory:`, the parent run, else `general`), passed to
+the action by the runtime; no param names an actor, a chat or a namespace
+outside the read set. Like consolidation, both refuse a run whose root trigger
+is not a person or a schedule (a webhook, an integration event; `trustedRun`).
+What a run no person is behind keeps (a schedule, any automation) is an
+unconfirmed, untrusted candidate with a 30-day default expiry, as the
+`remember` tool's is; it is still the run's to recall. A step can mark a fact
+untrusted itself (`untrusted: true`). Writes are idempotent per node execution,
+or across runs on `idempotency_key`.
+
+Keyed state needs no new table: the key is stored in `memory_items.legacy_ref`
+as `state:<namespace>:<key>`, whose partial unique index already allows one live
+fact per owner and ref, and the key is folded into the fact's content hash so it
+never dedupes into another fact (`PutKeyedMemoryItem`,
+`internal/store/memory_repo_ext.go`). A key is per owner and namespace, not per
+project: put the repository or project in the key when the state is per
+repository.
+
+A user's own workflow declares its namespace and calls the actions:
+
+```yaml
+name: release-notes-digest
+memory:
+  namespace: release-notes        # write release-notes; read [release-notes, general]
+triggers:
+  - name: daily
+    schedule: {cron: ["0 9 * * *"]}
+entry: [cursor]
+nodes:
+  - id: cursor
+    type: action
+    uses: reliant/memory.recall@1
+    with: {key: "last-release:acme/api"}
+  # ... read releases newer than nodes.cursor.data.?fact.?body.orValue('') ...
+  - id: save_cursor
+    type: action
+    uses: reliant/memory.remember@1
+    with:
+      key: "last-release:acme/api"
+      subject: Last release digested
+      body: "{{ nodes.fetch.data.latest_tag }}"
+```
+
+Tests: `internal/memory/workflow_state_test.go` (namespaces and scope, keyed
+supersede, untrusted runs, and the leak matrix rows 24 to 27).
 
 ### Layers
 
@@ -251,6 +322,7 @@ modified or deleted.
 | Core block injection | `call_llm.go:1986`, `memory_core.go:41`, `internal/app/providers_worker.go:2035` | shipped via #4781 (see note) |
 | `memory:` workflow and preset block | `workflow_v2.proto:2784`; `mempolicy.go:112`; `runtime/memory_policy.go:32` | shipped via #4781 (see note) |
 | Server actions `reliant/memory.prepare_consolidation@1`, `reliant/memory.apply_consolidation@1` | `internal/memory/actions.go:23`; `internal/serveraction/builtin.go:38` | shipped, #4682 |
+| Server actions `reliant/memory.recall@1`, `reliant/memory.remember@1` (workflow state) | `internal/memory/actions.go`; `internal/serveraction/builtin.go` | this change |
 | `ToolCapabilities.exclude_ambient_memory = 16` | `workflow_v2.proto:2297` | shipped, #4721 |
 | Memory page, plus `GetMemory`, `DeleteMemory`, `ForgetChatMemories`, `ListMemoryNamespaces`, `Get/UpdateMemorySettings`, `Get/UpdateOrgMemorySettings` | #4770 | **in review** |
 | File-memory importer: `ProjectConfigSnapshot.file_memories = 19`, `memory.ImportFiles` | #4761 | **in review** |
@@ -418,9 +490,9 @@ from the PR bodies and the code.
 - **No citation verifier.** The review has a stale-citation kind, but no code
   marks a citation stale yet (memory PR9), so that section is empty in practice.
   Embedding backfill (PR10) is likewise unbuilt; `Embedded` always reports 0.
-- **Namespace declarations are partial.** Only `daily-brief` declares one. The
-  `pr-review` and `gtm` declarations, and the GTM template version bumps, are
-  not done.
+- **Agents in the PR-review family and GTM templates hold no memory tool.** Their
+  namespaces shape the core block, and their steps can keep state with the
+  workflow-state actions, but nothing in them writes review or GTM lessons yet.
 - **Voice does not write memory yet.** `SourceVoice` exists as a source kind, but
   nothing writes it; see [voice](voice.md).
 - **Cost bookkeeping** is described under [Billing](#billing).
@@ -441,7 +513,7 @@ from the PR bodies and the code.
 | O4: namespace strictness | Advisory for recall, strict for writes | built in #4639 | `namespace.go`, `agentPath` |
 | O5: review defaults | Monday, unused 45 days, at most 7 items, pause capped at 30 days | built in #4639 | `review.go:22` |
 | Namespaces in YAML | `memory: {namespace, read, write}`, `Workflow.memory = 33`; default `general` | in the record | `workflow_v2.proto:2784` |
-| Built-in namespaces | daily-brief `routine`, PR-review family `pr-review`, GTM `gtm` | in the record (only `routine` declared so far) | `daily-brief.yaml:29` |
+| Built-in namespaces | daily-brief `routine`, PR-review family `pr-review`, GTM `gtm` | in the record | `daily-brief.yaml:29`, [Namespaces](#namespaces) |
 | Rollout | On for everyone; no beta gate | in the record | no flag in code |
 | Background work | None. Consolidation, weekly review and episodes run as steps inside the user's brief; users without it get read-time expiry only | in the record (O-MEMORY-ACTIONS, #4682) | `actions.go`, `daily-brief.yaml:836` |
 | Expiry | Agent-written and imported facts expire after 90 days unless reused; untrusted-input facts are marked untrusted | in the record | `service.go:60`; see the note on "reused" above |

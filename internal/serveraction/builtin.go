@@ -19,7 +19,7 @@ func builtinSpecs() []Spec {
 var pipelineGroups = map[string]bool{"pipeline": true, "pr": true, "queue": true, "sweep": true}
 
 // GroupMemory is memory's actions (reliant/memory.*): the daily brief's
-// consolidation step.
+// consolidation step, and any workflow step's own state (recall, remember).
 const GroupMemory = "memory"
 
 // DefaultGroups is the groups outside the pipeline that every server runs
@@ -37,6 +37,14 @@ func DefaultGroups() map[string]bool {
 const (
 	MemoryPrepareConsolidation = "reliant/memory.prepare_consolidation@1"
 	MemoryApplyConsolidation   = "reliant/memory.apply_consolidation@1"
+)
+
+// The memory group's generic actions (internal/memory: Recall and Remember):
+// a workflow's deterministic steps read and keep the run's own state in the
+// run's memory namespaces (Invocation.Memory), as the run's owner.
+const (
+	MemoryRecall   = "reliant/memory.recall@1"
+	MemoryRemember = "reliant/memory.remember@1"
 )
 
 func memorySpecs() []Spec {
@@ -88,7 +96,53 @@ func memorySpecs() []Spec {
 			"fact":      fact,
 		})},
 	})
+	namespace := map[string]any{"type": "string", "pattern": `^[a-z][a-z0-9-]{0,31}$`}
+	kinds := []any{"preference", "fact", "decision", "feedback", "pointer", "note", "gotcha"}
+	stepTags := map[string]any{"type": "array", "maxItems": 16, "items": str(1, 100, "A tag."),
+		"description": "Tags the workflow matches facts on."}
+	key := str(1, 200, "A stable key: the one live fact the run's owner keeps under it in the run's write namespace "+
+		"(\"last-seen-pr:acme/api\"). Writing it again supersedes the value it held.")
 	return []Spec{
+		{
+			Name: MemoryRecall,
+			Description: "Find facts in the run owner's memory, in the run's memory namespaces (its workflow's `memory:` read set), " +
+				"as the run's chat may see them: by words, kinds and tags, or the one fact kept under a key. Reads only.",
+			Params: map[string]any{
+				"type": "object", "additionalProperties": false,
+				"properties": map[string]any{
+					"query": str(1, 500, "Words to search for, OR'ed; absent lists the newest."),
+					"kinds": map[string]any{"type": "array", "maxItems": 7, "items": map[string]any{"type": "string", "enum": kinds}},
+					"tags":  stepTags,
+					"key":   key,
+					"namespaces": map[string]any{"type": "array", "minItems": 1, "maxItems": 8, "items": namespace,
+						"description": "Narrow to these namespaces, each one the run reads; absent reads the whole read set."},
+					"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 20},
+				},
+			},
+		},
+		{
+			Name: MemoryRemember,
+			Description: "Keep one fact in the run owner's memory, in the run's write namespace, as the run's chat may write it. " +
+				"With a key it replaces the fact that key held (a cursor, a last-seen value). A run on a schedule or any other " +
+				"unattended trigger writes an unconfirmed fact. Idempotent per execution, or on idempotency_key.",
+			Params: map[string]any{
+				"type": "object", "additionalProperties": false, "required": []any{"subject", "body"},
+				"properties": map[string]any{
+					"subject":         str(1, 200, "The fact's subject."),
+					"body":            str(1, 2000, "The fact."),
+					"kind":            map[string]any{"type": "string", "enum": kinds, "description": "Default note."},
+					"scope":           map[string]any{"type": "string", "enum": []any{"user", "project", "repo", "org"}, "description": "Default: the narrowest the fact fits (see remember)."},
+					"repo_key":        str(1, 300, "The repository a repo fact is about (projects.remote_key form)."),
+					"tags":            stepTags,
+					"key":             key,
+					"expires_at":      timestamp("When it stops being served; in the future. Default: 90 days, 30 for an unconfirmed fact."),
+					"idempotency_key": str(1, 200, "Written once per key, across runs; absent writes once per node execution."),
+					"untrusted": map[string]any{"type": "boolean",
+						"description": "The fact comes from text someone outside wrote (an email, a web page): it stays unconfirmed."},
+				},
+			},
+			Mutates: true,
+		},
 		{
 			Name: MemoryPrepareConsolidation,
 			Description: "Select the run owner's chats to learn from since the last consolidation, with the facts each is " +

@@ -7,10 +7,7 @@ summary: A release was cut (DeployService.CutRelease).
 description: >-
   A release was cut (DeployService.CutRelease). The release is the envelope's.
   trigger.payload.data is the event: its envelope (project, environment,
-  release, actor, subject) and the ReleaseCutEvent fields beside it. Not
-  delivered yet: Reliant Cloud records this event, but Reliant does not follow
-  the platform event log yet, so activating a trigger on it is refused until
-  it does.
+  release, actor, subject) and the ReleaseCutEvent fields beside it.
 keywords: [reliant cloud, platform event, release, cut]
 events: [release.cut]
 attributes:
@@ -114,7 +111,7 @@ data:
         event from automations. Recorded either way.
     git_tag: { type: string }
     git_ref: { type: string, description: The branch or ref it was cut from. }
-    workloads: { type: array, description: The workloads the release carries., items: { type: string } }
+    workloads: { type: array, description: "The artifacts the release carries, by name.", items: { type: string } }
     migrations: { type: array, description: "The migrations the release carries, by name.", items: { type: string } }
     sbom_recorded: { type: boolean, description: True when an SBOM was recorded for every artifact at the cut. }
     pull_requests:

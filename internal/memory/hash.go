@@ -4,6 +4,7 @@ package memory
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"strings"
 
@@ -17,6 +18,17 @@ import (
 // stored text keeps its case and spacing; only the hash folds them.
 func ContentHash(subject, body string) string {
 	sum := sha256.Sum256([]byte(normaliseForHash(subject) + "\n" + normaliseForHash(body)))
+	return hex.EncodeToString(sum[:])
+}
+
+// keyedContentHash encodes fields separately and preserves every byte of state.
+func keyedContentHash(ref, subject, body string) string {
+	encoded := []byte("keyed-state")
+	for _, field := range []string{ref, subject, body} {
+		encoded = binary.BigEndian.AppendUint64(encoded, uint64(len(field)))
+		encoded = append(encoded, field...)
+	}
+	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:])
 }
 

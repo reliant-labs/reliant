@@ -59,6 +59,9 @@ func (a *ActionActivity) executeServer(ctx context.Context, input ActivityInput,
 			Automation:     rtx.Automation,
 		},
 	}
+	if p := rtx.MemoryPolicy; p != nil {
+		call.Invocation.Memory = &serveraction.MemoryPolicy{Read: p.Read, Write: p.Write, From: p.From}
+	}
 	if f := rtx.ServerActionFrom; f != nil {
 		call.From = &serveraction.NodeRecord{NodeID: f.NodeID, Type: f.Type, Role: f.Role, Review: f.Review, Ran: f.Ran, Output: f.Output}
 	}

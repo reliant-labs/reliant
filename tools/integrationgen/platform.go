@@ -85,7 +85,8 @@ type platformAttr struct {
 
 // commonPlatformAttributes are the envelope's routing facts. The delivery
 // sets each one on every event, "" when the event has none (an org-wide event
-// has no project, an environment-wide one no workload).
+// has no project, an environment-wide one no workload); their names are
+// reliantcloud.PlatformCommonAttributes, in its order (TestPlatformAttributesAreTheDeliverys).
 var commonPlatformAttributes = []platformAttr{
 	{name: "project", typ: "project", description: "The forge project (its forge.yaml name); empty for an org-wide event.", example: "shop"},
 	{name: "environment", description: "The environment's name when the event was recorded; empty for an event of no environment.", example: "prod"},
@@ -97,16 +98,10 @@ var commonPlatformAttributes = []platformAttr{
 
 // platformRoutingAttributes are the payload fields, per payload message, that
 // are attributes too: low-cardinality strings a trigger routes on. Each must
-// be a singular string field of the message.
-var platformRoutingAttributes = map[string][]string{
-	"ReleaseHealthVerdictEvent": {"verdict"},
-	"GateRecordedEvent":         {"gate", "result"},
-	"PromotionRefusedEvent":     {"reason_code"},
-	"DeployFailedEvent":         {"phase"},
-	"AlertTransitionEvent":      {"rule", "severity"},
-	"IssueTransitionEvent":      {"platform", "service"},
-	"TestRunRecordedEvent":      {"lane", "branch"},
-}
+// be a singular string field of the message. The table is the delivery's
+// (reliantcloud.PlatformRoutingAttributes), so what the manifest declares is
+// what the poller sets.
+var platformRoutingAttributes = reliantcloud.PlatformRoutingAttributes()
 
 // generatePlatform generates reliant_cloud's platform-event triggers.
 func generatePlatform(root string) (*output, error) {

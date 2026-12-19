@@ -1499,6 +1499,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	// so every other action's input is unchanged.
 	if model.NodeType(node) == model.NodeTypeAction && serveraction.IsRef(model.CelStringRaw(node.GetAction().GetUses())) {
 		rtx.CatalogPin = catalogPinFrom(e.ctx)
+		// The run's memory namespaces, where the memory actions read and
+		// keep the run's state (memory_policy.go).
+		rtx.MemoryPolicy = MemoryPolicy(e.workflowInputs)
 	}
 
 	// What load_tool has granted on this thread so far. call_llm offers it,

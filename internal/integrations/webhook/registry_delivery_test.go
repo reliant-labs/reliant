@@ -36,14 +36,14 @@ func TestRegistryDeliveredEventsIsPartialOnlyWhenEveryReceiverSaysSo(t *testing.
 }
 
 // The deployment's registry says reliant_cloud delivers vulnerability.found
-// and none of the platform event types its manifest declares ahead of the
-// poller that will.
-func TestRegistryReliantCloudDeliversOnlyVulnerabilityFound(t *testing.T) {
+// and every platform event type of the vendored proto; a type it does not
+// know is still refused at activation.
+func TestRegistryReliantCloudDeliversEveryPlatformEventType(t *testing.T) {
 	r, err := RegistryFor(RegistryConfig{})
 	require.NoError(t, err)
 	got, partial := r.DeliveredEvents(reliantcloud.ID)
 	require.True(t, partial)
-	assert.Equal(t, []string{reliantcloud.EventVulnerabilityFound}, got)
-	assert.Equal(t, []string{"release.health_verdict", "alert.*"},
-		triggers.UndeliveredEvents([]string{"vulnerability.found", "release.health_verdict", "alert.*", "vulnerability.*"}, got))
+	assert.ElementsMatch(t, append([]string{reliantcloud.EventVulnerabilityFound}, reliantcloud.PlatformEventTypes()...), got)
+	assert.Equal(t, []string{"release.frobnicated", "github.*"},
+		triggers.UndeliveredEvents([]string{"vulnerability.found", "release.health_verdict", "alert.*", "vulnerability.*", "release.frobnicated", "github.*"}, got))
 }

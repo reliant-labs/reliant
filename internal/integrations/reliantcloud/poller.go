@@ -12,29 +12,36 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
 
 	cpcommon "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
+	"github.com/reliant-labs/reliant/gen/controlplane/services/platform_events/v1/controlplanev1connect"
 	vulnv1 "github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1"
-	"github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1/controlplanev1connect"
+	vulnconnect "github.com/reliant-labs/reliant/gen/controlplane/services/vulnerability/v1/controlplanev1connect"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
 
-// The vulnerability.found trigger, polled from ListVulnerabilityEvents.
+// The reliant_cloud triggers: vulnerability.found, polled from
+// ListVulnerabilityEvents, and every platform event type, polled from
+// ListPlatformEvents (platform.go). One trigger may follow both (`events:
+// [vulnerability.*]`); its stored cursor holds each feed's position.
 //
-//   - The feed is read per forge project (the rpc requires one), so the
-//     trigger's source must match project: a literal (`match: {project:
+// vulnerability.found:
+//
+//   - The feed is read per forge project (the rpc requires one), so a
+//     trigger following it must match project: a literal (`match: {project:
 //     shop}`) or a workflow input (`match: {project: {input: ...}}`). The
 //     projects are the union of the two, at most MaxProjects.
 //   - The cursor is this package's: a JSON object holding the control
-//     plane's opaque cursor per project. Baseline (empty cursor): each
-//     project's head_cursor and no items, so enabling a trigger never
-//     replays the feed. A project that joins the match later is baselined
-//     on the poll that first sees it, alone.
+//     plane's opaque cursor per project (and the platform log's, platform.go).
+//     Baseline (empty cursor): each project's head_cursor and no items, so
+//     enabling a trigger never replays the feed. A project that joins the
+//     match later is baselined on the poll that first sees it, alone.
 //   - Poll: per project, the events after its cursor, following has_more for
 //     at most maxPagesPerProject pages; the rest is read next poll.
 //   - A cursor the control plane refuses (InvalidArgument), or a stored
@@ -45,38 +52,39 @@ import (
 //     Its id is "<environment id>:<advisory id>", so a re-poll, or the same
 //     advisory reported again later for that environment, can never fire it
 //     twice (the trigger dedupes "<trigger id>:<item id>").
-//   - A 401 or 403 is the token's: revoked, expired, or without vuln:read.
-//     It is reported as needs-reauth, which pauses the trigger's polling
-//     until the connection is replaced.
+//   - A 401 or 403 is the token's: revoked, expired, or without the read
+//     scope. It is reported as needs-reauth, which pauses the trigger's
+//     polling until the connection is replaced.
 
 // ID is the integration id.
 const ID = "reliant_cloud"
 
-// EventVulnerabilityFound is the one event type the poller emits; it is the
-// manifest trigger's (reliant_cloud/vulnerability.found@1) only event.
+// EventVulnerabilityFound is the hand-written trigger's event type
+// (reliant_cloud/vulnerability.found@1), polled from the vulnerability feed.
 const EventVulnerabilityFound = "vulnerability.found"
 
-// deliveredEvents is every event type the poller delivers. The manifest
-// declares more: each control-plane platform event type is a trigger,
-// generated from the vendored platform_events.proto (tools/integrationgen),
-// and none of those is delivered until the poller follows
-// ListPlatformEvents. Activating a trigger on a type missing here is refused
-// (triggers.PartialDelivery), and the generated trigger's description says
-// it is not delivered yet.
-var deliveredEvents = []string{EventVulnerabilityFound}
+// deliveredEvents is every event type the poller delivers: vulnerability.found
+// and every platform event type the vendored proto declares, the same list
+// tools/integrationgen generates the manifest's triggers from. A trigger on a
+// type missing here would be refused at activation (triggers.PartialDelivery),
+// and its generated description would say it is not delivered yet.
+var deliveredEvents = sync.OnceValue(func() []string {
+	return append([]string{EventVulnerabilityFound}, platformTypes()...)
+})
 
 // DeliversEvent reports whether the poller delivers events of eventType.
-func DeliversEvent(eventType string) bool { return slices.Contains(deliveredEvents, eventType) }
+func DeliversEvent(eventType string) bool { return slices.Contains(deliveredEvents(), eventType) }
 
-func (p *poller) DeliveredEvents() []string { return slices.Clone(deliveredEvents) }
+func (p *poller) DeliveredEvents() []string { return slices.Clone(deliveredEvents()) }
 
 // MaxProjects bounds the forge projects one trigger follows.
 const MaxProjects = 20
 
 const (
-	// pageSize is ListVulnerabilityEvents' page_size (its maximum is 500).
+	// pageSize is the page_size of both feeds' reads (each maximum is 500).
 	pageSize = 200
-	// maxPagesPerProject bounds one poll's pages per project.
+	// maxPagesPerProject bounds one poll's pages per project, and the
+	// platform log's pages.
 	maxPagesPerProject = 10
 	// callTimeout bounds one call.
 	callTimeout = 30 * time.Second
@@ -84,8 +92,8 @@ const (
 	cursorVersion = 1
 )
 
-// sender is trigger.sender for every item: Reliant Cloud's rescan, attested by
-// the authenticated answer of the pinned origin.
+// sender is trigger.sender for every vulnerability.found item: Reliant
+// Cloud's rescan, attested by the authenticated answer of the pinned origin.
 var sender = core.TriggerSender{
 	Kind: core.TriggerSenderKindWebhook, ID: ID, DisplayName: "Reliant Cloud vulnerability rescan", Verified: true,
 }
@@ -112,8 +120,11 @@ func New(deps Deps) (Service, error) {
 // cursorState is the stored cursor.
 type cursorState struct {
 	V int `json:"v"`
-	// P is the control plane's cursor per forge project.
+	// P is the vulnerability feed's cursor per forge project.
 	P map[string]string `json:"p"`
+	// E is the platform event log's cursor; nil until the trigger follows
+	// a platform event type (a cursor written before it did has none).
+	E *string `json:"e,omitempty"`
 }
 
 func (s cursorState) encode() string {
@@ -125,11 +136,18 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 	if req.Credential == nil {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Message: "Reliant Cloud needs a connection"}
 	}
+	vulns := followsVulnerabilities(req.Config)
+	platform, followsPlatform := platformQueryFor(req.Config)
+	if !vulns && !followsPlatform {
+		return nil, fmt.Errorf("the trigger follows no event Reliant Cloud delivers (it delivers %s)", strings.Join(deliveredEvents(), ", "))
+	}
 	projects := Projects(req.Config)
-	if len(projects) == 0 {
+	if vulns && len(projects) == 0 {
 		return nil, errors.New("the trigger names no forge project: match project, e.g. match: {project: shop}")
 	}
-	client := p.client(req.Credential)
+	hc := p.httpClient(req.Credential)
+	vulnClient := vulnconnect.NewVulnerabilityServiceClient(hc, p.baseURL)
+	platformClient := controlplanev1connect.NewPlatformEventsServiceClient(hc, p.baseURL)
 
 	var (
 		state = cursorState{V: cursorVersion, P: map[string]string{}}
@@ -141,52 +159,83 @@ func (p *poller) Poll(ctx context.Context, req triggers.PollRequest) (*triggers.
 			gaps = append(gaps, "the stored cursor is not one this poller wrote")
 			req.Cursor = ""
 		} else {
-			state.P = stored.P
+			state = stored
 		}
 	}
 	if req.Cursor == "" {
-		// Baseline (or a re-baseline): every project's head, no items.
-		for _, project := range projects {
-			head, err := p.head(ctx, client, project)
+		// Baseline (or a re-baseline): every followed position's head, no
+		// items.
+		if vulns {
+			for _, project := range projects {
+				head, err := p.head(ctx, vulnClient, project)
+				if err != nil {
+					return nil, err
+				}
+				state.P[project] = head
+			}
+		}
+		if followsPlatform {
+			head, err := p.platformHead(ctx, platformClient, platform)
 			if err != nil {
 				return nil, err
 			}
-			state.P[project] = head
+			state.E = &head
 		}
 		return &triggers.PollResult{Cursor: state.encode(), Gap: strings.Join(gaps, "; ")}, nil
 	}
 
 	next := cursorState{V: cursorVersion, P: map[string]string{}}
-	var events []*vulnv1.VulnerabilityEvent
-	for _, project := range projects {
-		cursor, known := state.P[project]
-		if !known {
-			// A project the match gained since the last poll: its baseline.
-			head, err := p.head(ctx, client, project)
+	var items []triggers.PollItem
+	if vulns {
+		var events []*vulnv1.VulnerabilityEvent
+		for _, project := range projects {
+			cursor, known := state.P[project]
+			if !known {
+				// A project the match gained since the last poll: its baseline.
+				head, err := p.head(ctx, vulnClient, project)
+				if err != nil {
+					return nil, err
+				}
+				next.P[project] = head
+				continue
+			}
+			got, at, err := p.after(ctx, vulnClient, project, cursor)
+			var ce *connect.Error
+			if errors.As(err, &ce) && ce.Code() == connect.CodeInvalidArgument {
+				head, herr := p.head(ctx, vulnClient, project)
+				if herr != nil {
+					return nil, herr
+				}
+				next.P[project] = head
+				gaps = append(gaps, fmt.Sprintf("Reliant Cloud refused project %s's cursor (%s); its events until now were skipped", project, ce.Message()))
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
-			next.P[project] = head
-			continue
+			next.P[project] = at
+			events = append(events, got...)
 		}
-		got, at, err := p.after(ctx, client, project, cursor)
-		var ce *connect.Error
-		if errors.As(err, &ce) && ce.Code() == connect.CodeInvalidArgument {
-			head, herr := p.head(ctx, client, project)
-			if herr != nil {
-				return nil, herr
-			}
-			next.P[project] = head
-			gaps = append(gaps, fmt.Sprintf("Reliant Cloud refused project %s's cursor (%s); its events until now were skipped", project, ce.Message()))
-			continue
-		}
+		items = Items(events)
+	}
+	if followsPlatform {
+		got, at, gap, err := p.followPlatform(ctx, platformClient, platform, state.E)
 		if err != nil {
 			return nil, err
 		}
-		next.P[project] = at
-		events = append(events, got...)
+		next.E = &at
+		if gap != "" {
+			gaps = append(gaps, gap)
+		}
+		items = append(items, got...)
 	}
-	return &triggers.PollResult{Cursor: next.encode(), Items: Items(events), Gap: strings.Join(gaps, "; ")}, nil
+	return &triggers.PollResult{Cursor: next.encode(), Items: items, Gap: strings.Join(gaps, "; ")}, nil
+}
+
+// followsVulnerabilities reports whether a trigger's events select
+// vulnerability.found, the vulnerability feed's one type.
+func followsVulnerabilities(cfg core.IntegrationConfig) bool {
+	return slices.ContainsFunc(cfg.Events, func(p string) bool { return triggers.EventPatternMatches(p, EventVulnerabilityFound) })
 }
 
 // Projects is the forge projects a trigger's source follows: its literal
@@ -208,7 +257,7 @@ func Projects(cfg core.IntegrationConfig) []string {
 }
 
 // head is a project's newest position.
-func (p *poller) head(ctx context.Context, client controlplanev1connect.VulnerabilityServiceClient, project string) (string, error) {
+func (p *poller) head(ctx context.Context, client vulnconnect.VulnerabilityServiceClient, project string) (string, error) {
 	resp, err := p.list(ctx, client, &vulnv1.ListVulnerabilityEventsRequest{Project: project, PageSize: 1})
 	if err != nil {
 		return "", err
@@ -218,7 +267,7 @@ func (p *poller) head(ctx context.Context, client controlplanev1connect.Vulnerab
 
 // after reads a project's events after cursor, at most maxPagesPerProject
 // pages, and the cursor to resume from.
-func (p *poller) after(ctx context.Context, client controlplanev1connect.VulnerabilityServiceClient, project, cursor string) ([]*vulnv1.VulnerabilityEvent, string, error) {
+func (p *poller) after(ctx context.Context, client vulnconnect.VulnerabilityServiceClient, project, cursor string) ([]*vulnv1.VulnerabilityEvent, string, error) {
 	var out []*vulnv1.VulnerabilityEvent
 	for range maxPagesPerProject {
 		resp, err := p.list(ctx, client, &vulnv1.ListVulnerabilityEventsRequest{Project: project, Cursor: cursor, PageSize: pageSize})
@@ -236,7 +285,7 @@ func (p *poller) after(ctx context.Context, client controlplanev1connect.Vulnera
 	return out, cursor, nil
 }
 
-func (p *poller) list(ctx context.Context, client controlplanev1connect.VulnerabilityServiceClient, req *vulnv1.ListVulnerabilityEventsRequest) (*vulnv1.ListVulnerabilityEventsResponse, error) {
+func (p *poller) list(ctx context.Context, client vulnconnect.VulnerabilityServiceClient, req *vulnv1.ListVulnerabilityEventsRequest) (*vulnv1.ListVulnerabilityEventsResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	resp, err := client.ListVulnerabilityEvents(ctx, connect.NewRequest(req))
@@ -246,7 +295,8 @@ func (p *poller) list(ctx context.Context, client controlplanev1connect.Vulnerab
 	return resp.Msg, nil
 }
 
-// classify words a refused call. A refused token is the connection's to fix.
+// classify words a refused vulnerability feed call. A refused token is the
+// connection's to fix.
 func classify(project string, err error) error {
 	var ce *httpaction.CredentialError
 	if errors.As(err, &ce) {
@@ -265,19 +315,39 @@ func classify(project string, err error) error {
 	return fmt.Errorf("reading project %s's vulnerability events from Reliant Cloud: %w", project, err)
 }
 
-// client is the generated Connect client over the guarded runner's HTTP
-// client, every request carrying the connection's credential, and never
+// classifyPlatform words a refused platform log call. The log leaves out a
+// family the token may not read, so a refusal means the token reads none:
+// revoked, expired, or with no read scope at all.
+func classifyPlatform(err error) error {
+	var ce *httpaction.CredentialError
+	if errors.As(err, &ce) {
+		return ce
+	}
+	switch connect.CodeOf(err) {
+	case connect.CodeUnauthenticated, connect.CodePermissionDenied:
+		return &httpaction.CredentialError{
+			Code:    httpaction.CodeNeedsReauth,
+			Message: "Reliant Cloud refused the access token for its platform event log: reconnect Reliant Cloud with a current token carrying the read scope of the events the trigger follows (deploy:read, obs:read, tests:read or vuln:read)",
+			Err:     err,
+		}
+	case connect.CodeUnimplemented:
+		return fmt.Errorf("this Reliant Cloud does not serve the platform event log yet: %w", err)
+	}
+	return fmt.Errorf("reading the platform event log from Reliant Cloud: %w", err)
+}
+
+// httpClient is the guarded runner's HTTP client for the generated Connect
+// clients, every request carrying the connection's credential, and never
 // following a redirect (a credential on a redirected request is what the
 // host pin exists to prevent).
-func (p *poller) client(cred httpaction.Credential) controlplanev1connect.VulnerabilityServiceClient {
+func (p *poller) httpClient(cred httpaction.Credential) *http.Client {
 	base := p.runner.Client()
-	hc := &http.Client{
+	return &http.Client{
 		Transport:     credentialTransport{base: transportOf(base), cred: cred},
 		Timeout:       base.Timeout,
 		Jar:           base.Jar,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return controlplanev1connect.NewVulnerabilityServiceClient(hc, p.baseURL)
 }
 
 func transportOf(c *http.Client) http.RoundTripper {

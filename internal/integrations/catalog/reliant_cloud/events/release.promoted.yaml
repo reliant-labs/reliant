@@ -9,11 +9,12 @@ summary: >-
 description: >-
   A release was promoted to, or rolled back in, the envelope's environment
   (DeployService.Promote). release.promoted and release.rolled_back share it;
-  the type says which. trigger.payload.data is the event: its envelope
-  (project, environment, release, actor, subject) and the
-  ReleasePromotionEvent fields beside it. Not delivered yet: Reliant Cloud
-  records this event, but Reliant does not follow the platform event log yet,
-  so activating a trigger on it is refused until it does.
+  the type says which. A rollback is a promotion of a release cut before the
+  one the environment ran (there is no rollback verb). Recorded in the
+  promotion's transaction; a retry that finds the promotion already current
+  records none. trigger.payload.data is the event: its envelope (project,
+  environment, release, actor, subject) and the ReleasePromotionEvent fields
+  beside it.
 keywords: [reliant cloud, platform event, release, promoted]
 events: [release.promoted]
 attributes:
@@ -126,11 +127,24 @@ data:
         version: { type: string, description: "The release's version, e.g. \"v1.7.44\"." }
         commit: { type: string, description: The git commit it was cut from. }
       required: [id, version, commit]
-    changed_workloads: { type: array, description: The workloads whose artifacts differ from the previous release., items: { type: string } }
-    migrations: { type: array, description: "The migrations the promotion applies, by name.", items: { type: string } }
+    changed_workloads:
+      type: array
+      description: >-
+        The artifacts (by the release's artifact names) whose pins differ from
+        the previous release's; every artifact on a first deploy.
+      items: { type: string }
+    migrations:
+      type: array
+      description: >-
+        The migrations the promotion applies, by name: the release's that the
+        previous release did not carry.
+      items: { type: string }
     gates:
       type: array
-      description: The gates the promotion was judged on.
+      description: >-
+        The gates the promotion was judged on: those it carried, then those
+        the platform recorded on it (required_gates, approval_hook,
+        health_gate, vuln_gate).
       items:
         type: object
         description: "PlatformEventGate is one gate's result."

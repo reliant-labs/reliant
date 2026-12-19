@@ -488,6 +488,34 @@ func ListIntegrationTriggers(ctx context.Context, db orm.Context, integration st
 	return out, nil
 }
 
+// listOrgIntegrationTriggersSQL is one org's ENABLED triggers of one
+// integration whose connection is live and active (the routing join above),
+// for a control-plane doorbell that names the org.
+var listOrgIntegrationTriggersSQL = `SELECT ` + columnsOf[Trigger]("t") + `
+FROM triggers t
+JOIN connections c
+	ON c.id = t.connection_id
+	AND ((c.owner_kind = 'user' AND c.user_id = t.user_id)
+		OR (c.owner_kind = 'org' AND c.org_id = t.org_id))
+	AND c.deleted_at IS NULL
+	AND c.status = 'active'
+WHERE t.kind = 'integration'
+	AND t.enabled
+	AND t.config ->> 'integration' = ?0::text
+	AND t.org_id = ?1::text
+ORDER BY t.id`
+
+// ListOrgIntegrationTriggers lists the enabled triggers of one integration
+// in one org whose connection is live and active, with their source config:
+// what a doorbell for that org asks to poll now.
+func ListOrgIntegrationTriggers(ctx context.Context, db orm.Context, integration, orgID string) ([]*core.Trigger, error) {
+	var rows []*Trigger
+	if err := db.Bun().NewRaw(listOrgIntegrationTriggersSQL, integration, orgID).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list the org's integration triggers: %w", err)
+	}
+	return triggersToCore(rows)
+}
+
 // listAccessRoutedTriggersSQL is every enabled integration trigger of one
 // integration whose OWNER can see the event's (account, resource) per a
 // snapshot refreshed at or after ?3. A stale snapshot routes nothing: access

@@ -9,7 +9,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/client"
 
 	"github.com/stretchr/testify/require"
@@ -69,10 +68,11 @@ type failAfterUserUpdateRepo struct {
 
 var _ Repository = (*failAfterUserUpdateRepo)(nil)
 
-// ORM keeps the real database handle visible to the launcher's thread service
-// while CreateUserUpdate still goes through the failure-injecting wrapper.
-func (r *failAfterUserUpdateRepo) ORM() *orm.Client {
-	return r.Repository.(interface{ ORM() *orm.Client }).ORM()
+// ResolveThreadAmbientMemoryExclusion keeps the ambient-memory role visible
+// to the launcher's thread service while CreateUserUpdate still goes through
+// the failure-injecting wrapper.
+func (r *failAfterUserUpdateRepo) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
+	return r.Repository.(threads.AmbientMemory).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
 }
 
 func (r *failAfterUserUpdateRepo) CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error {
