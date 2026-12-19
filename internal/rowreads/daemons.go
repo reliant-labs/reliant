@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // The machine registry: the daemons rows and their attachment leases. Every
@@ -358,7 +359,7 @@ func (r Repo) SetDefaultDaemon(ctx context.Context, userID, daemonID string) err
 	}
 	// ReadCommitted: SetDefaultDaemon locks the user's rows first, and that
 	// lock is what makes the clear-then-set correct.
-	return r.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+	return r.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		owned, err := r.daemons.SetDefaultDaemon(txCtx, userID, daemonID)
 		if err != nil {
 			return fmt.Errorf("failed to set default daemon for user %s: %w", userID, err)

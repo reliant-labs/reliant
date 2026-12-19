@@ -499,7 +499,8 @@ Unattended runs are refused: they cannot grant themselves standing privileges.
 each time it fires, so a new cron, filter or input mapping applies on the next event. Renaming or
 removing a declaration, or changing its source kind or integration, leaves its activations BROKEN:
 they fire nothing, report why in `list_triggers`, and recover when the declaration is restored (or are
-enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals.
+enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals, except an
+`approval` or `ask_question` step that sets `when_unattended: wait` (below).
 
 **Who the run writes as.** Every new activation defaults to `acting_identity: app`, whatever its source: GitHub
 comments, reviews, labels and pull requests appear as the Reliant bot, `reliant-labs[bot]`. `owner` (writes appear
@@ -644,7 +645,23 @@ triggers:
 ### Asking a person from an automation: an async `ask_question`
 
 A run a trigger starts is unattended: a waiting `ask_question` (or `approval`) resolves at once with no answer.
-To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+To have the run WAIT for the automation's owner at a gate that must not pass without a person (open a fix PR, roll
+back), set `when_unattended: wait` and a `timeout` (required with wait, at most 168h):
+
+```yaml
+- id: approve
+  type: approval
+  args:
+    title: "Open the fix PR for {{ inputs.issue }}?"
+    timeout: 24h
+    when_unattended: wait   # default resolve: status unattended at once
+```
+
+It goes to the owner's Inbox and fires the run's `blocked` workflow event (Slack/SMS recipes), and the run holds its
+max_running slot while it waits. No decision by `timeout` is status `timeout` (a question: no answer), so gate on
+`status == 'approved'`. A scenario of the automation's path sets `inputs: {unattended: true}` and mocks the status.
+
+To ask a person without stopping the run, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
 the run goes on. A `key` names the question for the owner across runs, so a later run of the same automation reads the
 answer (or withdraws the question) instead of asking again:
 
@@ -938,7 +955,7 @@ condition: "nodes.check.exit_code == 0"
 | `autopilot-set-labels` | Adds and removes labels on an issue or pull request, one atomic request per label. Building block of the Autopilot pack; not meant to be started on its own. |
 | `build-workflow` | Build Workflow — create a custom Reliant workflow from a conversation. |
 | `conversation` | A general conversation without a project agent or work tools. |
-| `daily-brief` | Your morning brief, in one chat: what needs you today across your Reliant runs, your GitHub pull requests, your unread email and the next 24 hours of your calendar. Each source is read by a step with no model (the runs with list_runs, the rest with the GitHub, Gmail and Google Calendar actions on your own connections); a source you have not connected is one line in the brief, never a failure. |
+| `daily-brief` | Your morning brief, in one chat: what needs you today across your Reliant runs, your forge projects in Reliant Cloud (new and regressed errors, firing alerts, slow endpoints, releases and their health, coverage drops, user activity), your GitHub pull requests, your unread email and the next 24 hours of your calendar. Each source is read by a step with no model (the runs with list_runs, Reliant Cloud with its read actions as you, the rest with the GitHub, Gmail and Google Calendar actions on your own connections); a source you have not connected, or Reliant Cloud with no forge project, is one word in the brief, never a failure. The top errors get code facts read the same way: the failing line, the commits of its release that touched it, who owns it, and whether a test covers it. |
 | `fix-flaky-test` | Fixes one flaky Go test, the way the owner's policy says: make it deterministic, or delete it. It makes a worktree from the default branch, reads what `reliant forge test flakes` and the quarantine list know about the test (and the flake issue, when one is given), and lets an agent with a credential-free shell fix it. The fix is then verified by running the test 50 times under -race (`go test -run '^<Test>$' -count=50 -race`), plus `reliant forge test flakes gate --full` over every test the change touched. A red verify goes back to the agent with the failures, a bounded number of times, and is reported, never published. A green one removes the test's quarantine entry (`reliant forge test quarantine remove`) in the same change and opens a PR. If the agent concludes the test is worthless, deleting it waits for your approval; once approved, the deletion is published with a `flake:removed` issue carrying the test's body and failure signature. Started by you, never by itself. Needs the project to pin a forge that has `forge test`. |
 | `forge-migrate` | Migrate an existing codebase into a Forge project. Distinct from `migrate` (which imports Claude Code/Cursor/Codex config into Reliant) and from `forge-one-shot` (which builds a greenfield app from a conversation). |
 | `forge-one-shot` | Build a production Forge app from a conversation, in ONE get-it-right loop: SCOPE → SCAFFOLD → VERIFY GREEN → FAN OUT → SYNTHESIZE → VERIFY. |

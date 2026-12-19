@@ -4,8 +4,6 @@ package activities
 import (
 	"reflect"
 
-	"github.com/reliant-labs/reliant/internal/db"
-
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -13,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
@@ -168,8 +167,9 @@ func registerNodeTypeActivities() {
 	}
 }
 
-// pinnedRows is deps.Repo with its row reads and deps.CatalogPins; with no
-// Repo, a store whose every read fails, as rowreads.WithRepo(nil) is.
+// pinnedRows is deps.Repo with its row reads and deps.CatalogPins, its writes
+// publishing through deps.Publisher; with no Repo, a store whose every read
+// fails, as rowreads.Publishing(nil, nil) is.
 func pinnedRows(deps *Activities) catalogpin.Repo {
 	if deps.Repo == nil {
 		return catalogpin.Repo{}
@@ -177,7 +177,7 @@ func pinnedRows(deps *Activities) catalogpin.Repo {
 	if deps.CatalogPins == nil {
 		panic("activities: RegisterAll requires Activities.CatalogPins beside Activities.Repo")
 	}
-	return catalogpin.WithRepo(deps.Repo, deps.CatalogPins)
+	return catalogpin.Publishing(deps.Repo, deps.CatalogPins, deps.Publisher)
 }
 
 // RegisterAll registers all runtime workflow activities with the Temporal worker registry.
@@ -195,17 +195,17 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var asyncQuestionWriter handlers.AsyncQuestionWriter
 	var workspaceRows handlers.WorkspaceRows
 	// updates tells clients what the activities changed; it publishes through
-	// the repository's update publisher.
+	// deps.Publisher.
 	var updates chatupdates.Service
 	if deps.Repo != nil {
-		updates = chatupdates.Over(deps.Repo)
+		updates = chatupdates.NewFromORM(deps.Repo.ORM(), deps.Repo, deps.Publisher)
 		workspaceRows = handlers.NewWorkspaceRows(deps.Repo.ORM())
 		workflowRuns = handlers.NewWorkflowRuns(deps.Repo.ORM())
 		toolCalls = handlers.NewToolCalls(deps.Repo.ORM())
 		questionsByStep = store.NewQuestionExtStore(deps.Repo.ORM())
-		questionWriter = questions.NewFromRepo(deps.Repo)
+		questionWriter = questions.Publishing(deps.Repo, deps.Publisher)
 		asyncQuestions = store.NewQuestionExtStore(deps.Repo.ORM())
-		asyncQuestionWriter = questions.NewFromRepo(deps.Repo)
+		asyncQuestionWriter = questions.Publishing(deps.Repo, deps.Publisher)
 	}
 
 	// ========================================================================
@@ -240,7 +240,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 			queue:    ams,
 			resolver: ams,
 			preempt:  ams,
-			enqueue:  agentmailbox.New(agentmailbox.Deps{Store: ams, Announcer: chatupdates.Over(deps.Repo)}),
+			enqueue:  agentmailbox.New(agentmailbox.Deps{Store: ams, Announcer: updates}),
 		}
 	} else {
 		mailboxStore = &agentMessageStores{}
@@ -304,7 +304,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// them a store that would dereference it.
 	var chatAttachments chatattach.Store
 	if deps.Repo != nil {
-		chatAttachments = tools.WithChats(deps.Repo)
+		chatAttachments = tools.ChatsPublishing(deps.Repo, deps.Publisher)
 	}
 	v2.RegisterActivity(registry, handlers.NewActionActivity(deps.Connections).WithLedger(deps.WriteLedger).WithHostedExecutor(deps.HostedActions).WithSecretResolver(deps.SecretResolver).WithSecretRequests(deps.SecretRequests).WithServerActions(deps.ServerActions).WithAttachments(chatAttachments))
 
@@ -312,8 +312,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// CONTEXT MANAGEMENT ACTIVITIES
 	// ========================================================================
 
-	v2.RegisterActivity(registry, handlers.NewCompactActivity(handlers.CompactDeps{Store: tools.WithChats(deps.Repo), Triggers: attendanceTriggers, Threads: deps.Threads, ToolResults: toolCalls, DriverResolver: deps.DriverResolver}).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage))
-	v2.RegisterActivity(registry, handlers.NewGenerateTitleActivity(tools.WithChats(deps.Repo), attendanceTriggers, deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
+	v2.RegisterActivity(registry, handlers.NewCompactActivity(handlers.CompactDeps{Store: tools.ChatsPublishing(deps.Repo, deps.Publisher), Triggers: attendanceTriggers, Threads: deps.Threads, ToolResults: toolCalls, DriverResolver: deps.DriverResolver}).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage))
+	v2.RegisterActivity(registry, handlers.NewGenerateTitleActivity(tools.ChatsPublishing(deps.Repo, deps.Publisher), attendanceTriggers, deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
 	v2.RegisterActivity(registry, handlers.NewDraftAutomationActivity(deps.DriverResolver).WithAccountRouting(deps.AccountRouting).WithUsageRecorder(deps.LLMUsage).WithProviderPreferences(repoRows))
 
 	// ========================================================================
@@ -324,8 +324,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var approvalWrites handlers.ApprovalWriter
 	var runEvents runevents.Store
 	if deps.Repo != nil {
-		approvals = approvalclose.NewFromRepo(deps.Repo)
-		approvalWrites = approvalwrite.NewFromRepo(deps.Repo, db.ChatActivity(deps.Repo))
+		approvals = approvalclose.Publishing(deps.Repo, deps.Publisher)
+		approvalWrites = approvalwrite.NewFromRepo(deps.Repo, chatactivity.NewFromORM(deps.Repo.ORM(), deps.Repo, deps.Publisher))
 		runEvents = runevents.NewStore(deps.Repo.ORM())
 	}
 
@@ -363,7 +363,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// ========================================================================
 
 	v2.RegisterActivity(registry, handlers.NewCreateWorktreeActivity(repoRows, workspaceRows, deps.DaemonRouter).WithUpdates(userRefetcher(updates)))
-	v2.RegisterActivity(registry, handlers.NewGitPublishActivity(tools.WithChats(deps.Repo), workspaceRows, deps.DaemonRouter, deps.Connections).WithLedger(deps.WriteLedger))
+	v2.RegisterActivity(registry, handlers.NewGitPublishActivity(tools.ChatsPublishing(deps.Repo, deps.Publisher), workspaceRows, deps.DaemonRouter, deps.Connections).WithLedger(deps.WriteLedger))
 	v2.RegisterActivity(registry, handlers.NewDeleteWorktreeActivity(repoRows, workspaceRows, deps.DaemonRouter))
 
 	// ========================================================================
@@ -400,7 +400,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		toolBlocks = store.NewMessageContentBlockExtStore(deps.Repo.ORM())
 	}
-	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: tools.WithChats(deps.Repo), ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
+	v2.RegisterLifecycleActivity(registry, handlers.NewCleanupActivity(handlers.CleanupDeps{Store: tools.ChatsPublishing(deps.Repo, deps.Publisher), ToolBlocks: toolBlocks, Approvals: approvals, Workflows: workflowRuns}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewEmitStreamFinalizedActivity(updates))
 	v2.RegisterActivity(registry, handlers.NewCreateWorkflowWithThreadActivity(deps.Threads, repoRows, workflowRuns).WithChatProjects(chatProjects, repoRows))
 

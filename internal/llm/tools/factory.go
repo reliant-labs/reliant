@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // ToolsOptions contains all potential dependency injection parameters for tools
@@ -44,6 +45,10 @@ type ToolsOptions struct {
 	// tool reports that it is unavailable here (the daemon runtime, catalog
 	// listings).
 	Repo *db.Repo
+	// Publisher is where the updates the tools' writes over Repo commit go
+	// out (the app's update hubs). Nil publishes nothing: the daemon, which
+	// has no Repo, and the tests.
+	Publisher core.UpdatePublisher
 	// SpawnQuestions reads the pending questions spawn_status reports agents
 	// parked on. store.QuestionExtStore satisfies it. Optional: nil makes
 	// spawn_status report it is unavailable here, like every database tool.
@@ -417,7 +422,7 @@ func (f *ToolsFactory) store() toolStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 // spawnStatusStore is store() as spawn_status's role: nil when there is no
@@ -426,7 +431,7 @@ func (f *ToolsFactory) spawnStatusStore() spawnStatusStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 // spawnSendStore and spawnStopStore are store() as those tools' roles, nil when
@@ -435,14 +440,14 @@ func (f *ToolsFactory) spawnSendStore() spawnSendStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 func (f *ToolsFactory) spawnStopStore() spawnStopStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 // cloneOpts copies this factory's options so a With* helper can override one

@@ -5,7 +5,6 @@ package rowreads
 import (
 	"context"
 
-	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/locks"
@@ -23,17 +22,21 @@ type Drafts struct {
 	err error
 }
 
-// DraftsOf is the drafts reads over repo: the Repo is the drafts service's
-// transaction runner, org locker and user-update publisher. A nil repo yields
-// reads that all fail with ErrNoDatabase.
-func DraftsOf(repo *db.Repo) Drafts {
+// DraftsOf is the drafts reads over repo, publishing through the
+// repository's update publisher: the tests' form (production: Publishing).
+func DraftsOf(repo *db.Repo) Drafts { return draftsOf(repo, repoPublisher(repo)) }
+
+// draftsOf is the drafts reads over repo: the Repo is the drafts service's
+// transaction runner, locks supplies its org locker, and pub is its user-update
+// publisher. A nil repo yields reads that all fail with ErrNoDatabase.
+func draftsOf(repo *db.Repo, pub core.UpdatePublisher) Drafts {
 	if repo == nil || repo.ORM() == nil {
 		return Drafts{}
 	}
 	svc, err := workflowdrafts.NewInstrumented(workflowdrafts.Deps{
 		Tx:      repo,
 		Locks:   locks.NewFromORM(repo.ORM()),
-		Updates: chatupdates.Over(repo),
+		Updates: updatesOver(repo, pub),
 		Drafts:  store.NewWorkflowDraftExtStore(repo.ORM()),
 	})
 	return Drafts{svc: svc, err: err}

@@ -1202,6 +1202,17 @@ message ApprovalArgs {
     example: "30m"
     type_hint: "duration"
   }];
+  // WhenUnattended is what the approval does in an unattended
+  // (trigger-started) run: resolve (the default) completes at once with
+  // status unattended and asks nobody; wait creates the approval for the run
+  // owner (the automation's owner), in their Inbox, and waits for a decision
+  // up to timeout, which wait requires (at most 168h, 7 days). A wait that times
+  // out resolves with status timeout, never approved.
+  CelString when_unattended = 4 [(reliant) = {
+    description: "In a run an automation started: resolve (default) completes at once with status unattended, asking nobody; wait asks the automation's owner in their Inbox and waits for a decision up to timeout (required with wait, at most 168h). A wait that times out is status timeout, never approved"
+    enum_values: "resolve|wait"
+    default_value: "resolve"
+  }];
 }
 
 // AskQuestionArgs configures an ask_question node — pauses for user input.
@@ -1252,6 +1263,23 @@ message AskQuestionArgs {
   CelString withdraw_reason = 5 [(reliant) = {
     description: "With mode withdraw: why the question no longer needs an answer, shown on its card"
     example: "The head moved; a new question asks about the new head."
+  }];
+  // Timeout is how long a waiting question waits for an answer before it
+  // completes with no answer (has_feedback false). Empty: 24h.
+  CelString timeout = 6 [(reliant) = {
+    description: "How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h"
+    example: "4h"
+    type_hint: "duration"
+  }];
+  // WhenUnattended is what a waiting question does in an unattended
+  // (trigger-started) run: resolve (the default) completes at once with no
+  // answer; wait asks the run owner (the automation's owner) in their Inbox
+  // and waits up to timeout, which wait requires (at most 168h, 7 days). Not for
+  // async, which never waits.
+  CelString when_unattended = 7 [(reliant) = {
+    description: "In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits"
+    enum_values: "resolve|wait"
+    default_value: "resolve"
   }];
 }
 
