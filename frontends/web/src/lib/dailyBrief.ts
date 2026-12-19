@@ -4,9 +4,13 @@
  * The daily brief (`builtin://daily-brief`) as the person controls it: one
  * schedule trigger of their own that runs the workflow, with its time, time
  * zone, model and sources in the trigger's definition. No brief service and
- * no brief table: Settings › Daily brief and onboarding's brief step both
- * write a TriggerService trigger, and editing or forking the workflow is the
- * workflow editor's job.
+ * no brief table: Settings › Daily brief writes a TriggerService trigger, and
+ * editing or forking the workflow is the workflow editor's job. The default
+ * brief (onboarding's, and the one the server turns on once for people who
+ * onboarded before it was on by default) is the server's: ChooseDailyBrief,
+ * internal/handlers/trigger/daily_brief.go. Pausing or deleting the trigger
+ * records that the person turned the brief off, and the server never turns
+ * it back on.
  *
  * A personal trigger, not the workflow's declared `daily` activation, because
  * a declared trigger's schedule is the workflow's (weekdays 08:00 UTC): only
@@ -14,7 +18,7 @@
  * An activation made from Automations is still recognised and can be paused
  * here; its time is the workflow's.
  *
- * Kept pure so what the card and the onboarding step send is pinned by tests.
+ * Kept pure so what the card sends is pinned by tests.
  */
 
 import type { Connection } from "@/hooks/connection-queries";
@@ -22,7 +26,7 @@ import type { Trigger, TriggerDefinitionInput, TriggerSchedule } from "@/hooks/t
 
 export const BRIEF_WORKFLOW = "builtin://daily-brief";
 
-/** The name of the trigger Settings and onboarding create. */
+/** The name of the trigger Settings and the server create. */
 export const BRIEF_TRIGGER_NAME = "Daily brief";
 
 /** The declared trigger's prompt (daily-brief.yaml `triggers[0].prompt`). */
@@ -58,9 +62,6 @@ export const BRIEF_SECTIONS: readonly BriefSection[] = [
 /** The workflow's default sources (daily-brief.yaml `inputs.sections.default`). */
 export const DEFAULT_BRIEF_SECTIONS: readonly BriefSectionId[] = ["work", "prs", "email", "calendar"];
 
-/** What onboarding turns on: Reliant's own runs, nothing that reads an outside account. */
-export const ONBOARDING_BRIEF_SECTIONS: readonly BriefSectionId[] = ["work"];
-
 /**
  * Whether the person has a connection of their own to an integration that a
  * brief can read through: "reauth" when every one needs signing in again.
@@ -69,17 +70,6 @@ export function briefConnectionState(connections: readonly Connection[], integra
   const mine = connections.filter((c) => c.ownerKind === "user" && c.integrationId === integrationId && c.status !== "revoked");
   if (mine.some((c) => c.status !== "needs_reauth")) return "connected";
   return mine.length > 0 ? "reauth" : "none";
-}
-
-/**
- * The sources a brief turned on in onboarding reads: Reliant's own runs, and
- * each outside source only once the person connected it (in the offer or
- * before), so a new brief never opens with "not connected" lines.
- */
-export function onboardingBriefSections(connections: readonly Connection[]): BriefSectionId[] {
-  return BRIEF_SECTIONS.filter(
-    (s) => ONBOARDING_BRIEF_SECTIONS.includes(s.id) || (s.integration && s.id !== "prs" && briefConnectionState(connections, s.integration) === "connected"),
-  ).map((s) => s.id);
 }
 
 export type BriefDays = "weekdays" | "daily";

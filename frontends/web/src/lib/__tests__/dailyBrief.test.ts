@@ -2,7 +2,6 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { Connection } from "@/hooks/connection-queries";
 import type { Trigger } from "@/hooks/trigger-model";
 import {
   BRIEF_WORKFLOW,
@@ -11,7 +10,6 @@ import {
   briefSectionsOf,
   briefTimeOf,
   findBriefTrigger,
-  onboardingBriefSections,
   withBriefModel,
   withBriefTime,
   newBriefDefinition,
@@ -82,16 +80,5 @@ describe("params", () => {
   it("stores a chosen model and drops the param for the default tier", () => {
     expect(withBriefModel({ a: 1 }, { id: "m" })).toEqual({ a: 1, model: { id: "m" } });
     expect(withBriefModel({ model: { id: "m" } }, { tags: ["flagship"] })).toEqual({});
-  });
-});
-
-describe("onboardingBriefSections", () => {
-  const conn = (integrationId: string, status: Connection["status"] = "active", ownerKind: Connection["ownerKind"] = "user") =>
-    ({ integrationId, status, ownerKind }) as Connection;
-
-  it("is Reliant's runs only, plus email and calendar once connected by the person", () => {
-    expect(onboardingBriefSections([])).toEqual(["work"]);
-    expect(onboardingBriefSections([conn("github"), conn("gmail"), conn("google_calendar", "needs_reauth")])).toEqual(["work", "email"]);
-    expect(onboardingBriefSections([conn("google_calendar"), conn("gmail", "active", "org")])).toEqual(["work", "calendar"]);
   });
 });

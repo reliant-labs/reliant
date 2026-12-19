@@ -732,6 +732,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.TriggerServiceDraftAutomationProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetActivationCarryProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetLaunchEventProcedure:        fat.ScopeReliantAPI,
+	reliantv1connect.TriggerServiceChooseDailyBriefProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceGetTriggerProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListReplayEventsProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.TriggerServiceListTriggerEventsProcedure:     fat.ScopeReliantAPI,

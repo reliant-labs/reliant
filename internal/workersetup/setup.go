@@ -511,7 +511,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		// in their run log: the SDK's line about it must not page.
 		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
-			triggers.NewFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
+			triggers.NewFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).
+				// A daily brief its owner cannot pay for is skipped with a notice.
+				WithBriefPreflight(drivers.LookupAvailableDrivers, store.NewInboxNoticeExtStore(cfg.Database.ORM())).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
 		)
 		w.RegisterActivityWithOptions(

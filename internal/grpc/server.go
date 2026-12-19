@@ -306,6 +306,9 @@ var corsAllowedHeaders = []string{
 	// (ClientVersionPolicy). Missing here, a client that sends it fails CORS
 	// on every RPC.
 	"Reliant-Client",
+	// The browser's IANA time zone (frontends/web/src/api/transport.ts): the
+	// zone the daily brief is turned on at 08:00 in (internal/briefdefault).
+	"Reliant-Time-Zone",
 }
 
 // corsExposedHeaders are the response headers cross-origin JavaScript may

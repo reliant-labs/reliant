@@ -973,6 +973,15 @@ func (g *Graph) newUserChain() (*grpcserver.UserChain, error) {
 		AllowedEmailDomains: g.ApiServerConfig.GetAllowedEmailDomains(),
 		Logger:              g.Log,
 		ClientVersions:      g.ServerProcessConfig.GetClientVersions(),
+		BriefDefaults:       g.BriefDefaults(),
+	})
+}
+
+func (g *Graph) newBriefDefaults() (*BriefDefaults, error) {
+	return NewBriefDefaults(BriefDefaultsDeps{
+		Trigger:  g.Trigger(),
+		Accounts: g.ControlPlaneAccounts(),
+		Logger:   g.Log,
 	})
 }
 
@@ -1012,10 +1021,11 @@ func (g *Graph) newAPIListener() (*grpcserver.APIListener, error) {
 		Policies:       g.OrgPolicyResolver(),
 		ClientVersions: g.ServerProcessConfig.GetClientVersions(),
 		// Native sign-in (/auth/*), only with a configured identity.
-		SignIn:       g.SignInSessions(),
-		Accounts:     g.ControlPlaneAccounts(),
-		Auth:         g.UserAuth(),
-		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+		SignIn:        g.SignInSessions(),
+		Accounts:      g.ControlPlaneAccounts(),
+		BriefDefaults: g.BriefDefaults(),
+		Auth:          g.UserAuth(),
+		ControlPlane:  g.ServerProcessConfig.GetControlPlane(),
 	})
 }
 
@@ -1576,6 +1586,11 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 			Owners: connections.NewOwners(g.Database().ORM()), Runs: store.NewWorkflowExtStore(g.Database().ORM()),
 			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
 		}),
+		// The daily brief's choice, the project it turns on in, and the
+		// notice that says so (daily_brief.go).
+		BriefChoices:  store.NewSettingExtStore(g.Database().ORM()),
+		BriefProjects: store.NewProjectExtStore(g.Database().ORM()),
+		BriefNotices:  store.NewInboxNoticeExtStore(g.Database().ORM()),
 	})
 }
 
