@@ -4,6 +4,7 @@ package tools
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
@@ -11,7 +12,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -39,12 +39,14 @@ type ToolsOptions struct {
 	// is its own decision, independent of the daemon-wide egress setting that
 	// also covers local model endpoints (see FetchNetwork).
 	FetchNetwork *FetchNetwork
-	// Repo is the database the tools read and write. The factory is
-	// composition: it hands Repo to each tool as the role that tool declares
-	// (deps.go), through store(). Optional: nil means every database-backed
-	// tool reports that it is unavailable here (the daemon runtime, catalog
+	// Repo is the database the tools read and write: forge's client rather
+	// than an orm.Context, because the catalog reads behind the tools' roles
+	// cache by its pool (catalogreads.DB). The factory is composition: it
+	// hands Repo, joined with its row reads (RepoWithChats), to each tool as
+	// the role that tool declares (deps.go), through store(). Optional: nil
+	// means every database-backed tool reports that it is unavailable here (the daemon runtime, catalog
 	// listings).
-	Repo *db.Repo
+	Repo *orm.Client
 	// Publisher is where the updates the tools' writes over Repo commit go
 	// out (the app's update hubs). Nil publishes nothing: the daemon, which
 	// has no Repo, and the tests.
@@ -285,7 +287,7 @@ func (f *ToolsFactory) GetMCPToolSet(runtime MCPRuntime) MCPToolSet {
 
 // toolStore is every role the factory hands its database to. The factory
 // forwards Repo to each tool, so it needs exactly what they need; the compiler
-// checks *db.Repo against it in store(), and it against each tool's role at
+// checks RepoWithChats against it in store(), and it against each tool's role at
 // each constructor.
 type toolStore interface {
 	addDependencyStore
@@ -391,7 +393,7 @@ func (f *ToolsFactory) drafts() WorkflowDrafts {
 }
 
 // store is Repo as the tools' roles: a nil interface when the factory has no
-// database. A nil *db.Repo converted to an interface is NOT nil, so handing
+// database. A nil *orm.Client converted to an interface is NOT nil, so handing
 // opts.Repo through as is would defeat every tool's "requires a database
 // connection" check and turn an unavailable tool into a nil dereference.
 // placement is opts.Placement as report_bug's role: nil stays a nil

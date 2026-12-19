@@ -218,7 +218,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// through the same write path as the SaveMessage activity.
 	registry.SetMessageWriter(saveMessage)
 	// A node's observe: block is recorded by the same worker, after its
-	// save_message (a nil *db.Repo would be a non-nil interface that panics).
+	// save_message (a nil *orm.Client would be a non-nil interface that panics).
 	if deps.Repo != nil {
 		registry.SetObservationWriter(store.NewNodeObservationExtStore(deps.Repo))
 	}
@@ -246,7 +246,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		mailboxStore = &agentMessageStores{}
 	}
 	// The projects attached to a chat, which its tools can run in (a nil
-	// *db.Repo here would be a non-nil interface that panics).
+	// *orm.Client here would be a non-nil interface that panics).
 	// The trigger reads of the attendance rule, the machine wake and the run
 	// status write; nil without a database, which decides nothing (fail closed).
 	var attendanceTriggers handlers.AttendanceTriggers

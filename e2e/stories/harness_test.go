@@ -375,7 +375,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		LastActive: now,
 	}), "create story project's main worktree")
 
-	toolsOpts := &tools.ToolsOptions{Repo: s.Repo, Planning: planningtest.New(t, s.Repo)}
+	toolsOpts := &tools.ToolsOptions{Repo: s.Repo.ORM(), Planning: planningtest.New(t, s.Repo)}
 	for _, edit := range cfg.toolsOptions {
 		edit(toolsOpts)
 	}
@@ -417,7 +417,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		// Its own queue is isolated by TaskQueueSuffix below; handler starts
 		// and the injected trigger launcher use the story-routed client.
 		TemporalClient:  shared.Temporal,
-		Database:        s.Repo,
+		Database:        s.Repo.ORM(),
 		StreamingHub:    hub,
 		ToolsFactory:    toolsFactory,
 		ToolExecutor:    executor,

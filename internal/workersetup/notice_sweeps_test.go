@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -19,9 +19,9 @@ import (
 func TestNoticeSweepsRunOnlyOverTheStoresTheWorkerHas(t *testing.T) {
 	q := orgKeyNoticeQueue{starter: &pauseStarter{}, taskQueue: "q"}
 
-	assert.Empty(t, noticeSweeps(&Config{Database: &db.Repo{}, OrgAccounts: &MockOrgKeyNoticeStore{}}, orgKeyNoticeQueue{}),
+	assert.Empty(t, noticeSweeps(&Config{Database: new(orm.Client), OrgAccounts: &MockOrgKeyNoticeStore{}}, orgKeyNoticeQueue{}),
 		"no Temporal: nothing to start notices on")
-	assert.Len(t, noticeSweeps(&Config{Database: &db.Repo{}}, q), 1,
+	assert.Len(t, noticeSweeps(&Config{Database: new(orm.Client)}, q), 1,
 		"a database without the org accounts store runs only the pause-notice sweep")
 
 	claimed := 0
@@ -33,5 +33,5 @@ func TestNoticeSweepsRunOnlyOverTheStoresTheWorkerHas(t *testing.T) {
 	require.Len(t, sweeps, 1, "the org accounts store without a database runs only the key sweep")
 	sweeps[0](context.Background())
 	assert.Equal(t, 1, claimed)
-	assert.Len(t, noticeSweeps(&Config{Database: &db.Repo{}, OrgAccounts: keys}, q), 2)
+	assert.Len(t, noticeSweeps(&Config{Database: new(orm.Client), OrgAccounts: keys}, q), 2)
 }

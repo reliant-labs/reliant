@@ -775,7 +775,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		gtmService, gtmEmail = d.GTM.Service, d.GTM.Email
 	}
 	return &WorkerToolsFactory{tools.NewToolsFactory(&tools.ToolsOptions{
-		Repo:               repo,
+		Repo:               repo.ORM(),
 		Publisher:          d.Publisher,
 		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
 		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
@@ -793,13 +793,13 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// The worker is where spawn_send actually executes (inside the
 		// ExecuteTools activity), so this is the wiring that matters most for
 		// agent-to-agent delivery.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher))),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo.ORM(), d.Publisher))),
 		// spawn_status reads which sub-agents are parked on a usage limit.
 		ProviderBackoff: d.Backoff,
 		// spawn_stop executes here too, and the stop is NOT best-effort: with
 		// no stopper the tool reports that it cannot stop anything rather than
 		// claiming a cancellation that never left the process.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo.ORM(), d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
 		// generate_image executes here, inside the ExecuteTools activity, so
 		// this is the wiring that actually decides whether the tool works.
 		ImageGeneratorResolver: resolveImageGenerator,
@@ -1309,7 +1309,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		OrgAdmins:              orgAdminNotifier(d),
 		MemberNudges:           memberNudger(d),
 		TemporalClient:         d.Temporal.Client,
-		Database:               d.DB,
+		Database:               d.DB.ORM(),
 		TransitionMessages:     d.TransitionMessages,
 		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,

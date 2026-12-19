@@ -114,7 +114,7 @@ func (r *daemonRunningRouter) received(toolCallID string) (string, bool) {
 // tools go to the router, server tools run in-process on the worker's factory.
 func workerExecutor(router toolexec.DaemonRouter, repo *db.Repo) toolexec.ToolExecutor {
 	executor := toolexec.NewRemoteExecutor(router)
-	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo})))
+	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()})))
 	return executor
 }
 

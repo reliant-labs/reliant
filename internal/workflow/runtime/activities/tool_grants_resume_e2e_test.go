@@ -241,10 +241,10 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 	require.NoError(t, err)
 
 	deps := &Activities{
-		Repo:           repo,
+		Repo:           repo.ORM(),
 		CatalogPins:    catalogpintest.New(t, repo),
 		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
-		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo}),
+		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
 		ToolExecutor:   executor,
 		ConfigProvider: emptyConfigProvider{},
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
@@ -362,7 +362,7 @@ type grantsExecutor struct {
 
 func newGrantsExecutor(repo *db.Repo) *grantsExecutor {
 	server := toolexec.NewRemoteExecutor(nil)
-	server.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo})))
+	server.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()})))
 	return &grantsExecutor{server: server}
 }
 

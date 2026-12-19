@@ -13,13 +13,13 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -81,7 +81,9 @@ type StopNudgeSource interface {
 type Config struct {
 	// Required dependencies
 	TemporalClient client.Client
-	Database       *db.Repo
+	// Database is forge's client rather than an orm.Context: the catalog
+	// reads the worker builds over it cache by its pool (catalogreads.DB).
+	Database *orm.Client
 	// Publisher is where the updates the worker's writes over Database commit
 	// go out: the app's update hubs. Nil publishes nothing (tests).
 	Publisher core.UpdatePublisher
@@ -513,7 +515,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		w.RegisterActivityWithOptions(
 			triggers.NewFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).
 				// A daily brief its owner cannot pay for is skipped with a notice.
-				WithBriefPreflight(drivers.LookupAvailableDrivers, store.NewInboxNoticeExtStore(cfg.Database.ORM())).Fire,
+				WithBriefPreflight(drivers.LookupAvailableDrivers, store.NewInboxNoticeExtStore(cfg.Database)).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
 		)
 		w.RegisterActivityWithOptions(

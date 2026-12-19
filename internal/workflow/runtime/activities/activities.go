@@ -9,8 +9,8 @@
 package activities
 
 import (
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -30,7 +30,10 @@ import (
 // This is a SIMPLE struct that just holds shared dependencies
 // Unlike V1, it has NO methods - activities are separate structs
 type Activities struct {
-	Repo *db.Repo
+	// Repo is the database the activities read and write: forge's client
+	// rather than an orm.Context, because the catalog reads the run's stores
+	// resolve workflows through cache by its pool (catalogreads.DB).
+	Repo *orm.Client
 	// Publisher is where the updates the activities' writes over Repo commit
 	// go out (the app's update hubs). Nil publishes nothing.
 	Publisher core.UpdatePublisher
@@ -111,7 +114,7 @@ type Activities struct {
 
 // NewActivities creates a new Activities container
 func NewActivities(
-	repo *db.Repo,
+	repo *orm.Client,
 	hub streaming.StreamingHub,
 	threadsService *threads.Service,
 	toolsFactory *tools.ToolsFactory,
