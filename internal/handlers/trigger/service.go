@@ -54,6 +54,10 @@ type Deps struct {
 	// TriggerWrites inserts and replaces a trigger's definition (the
 	// generated TriggerWritesExtStore).
 	TriggerWrites TriggerWrites
+	// Carries reads and resets an activation's carry (Workflow.carry; the
+	// generated WorkflowCarryExtStore). Nil answers its rpcs Unavailable.
+	// forge:optional-dep
+	Carries ActivationCarries
 	// Projects reads a project the caller may write (owner and org decided
 	// together: projectaccess).
 	Projects projectaccess.Service
@@ -106,6 +110,15 @@ type Deps struct {
 	Catalog IntegrationCatalog
 	// forge:optional-dep
 	Intake EventIntake
+	// Matches and RecentEvents preview an integration trigger against its
+	// source's newest events (PreviewTriggerMatches): RecentEvents reads them
+	// as the caller, Matches judges them with the intake's own code. Without
+	// either the preview reads no events and says so; the filter is still
+	// type-checked.
+	// forge:optional-dep
+	Matches MatchPreviews
+	// forge:optional-dep
+	RecentEvents RecentEventsSource
 	// Access holds the access refresher of each integration whose events
 	// are access-gated, keyed by integration id. A trigger of one needs no
 	// saved connection (its token may be delegated), and writing or
@@ -173,6 +186,20 @@ type Deps struct {
 	// them to the run, which never falls back from an unusable one.
 	// forge:optional-dep
 	NamedConnections NamedConnections
+
+	// BriefChoices records what was decided about a person's daily brief
+	// (daily_brief.go): ChooseDailyBrief writes it, pausing or deleting the
+	// brief writes "off", and EnsureDefaultBrief turns the brief on only for
+	// a person with none. Nil records nothing and turns nothing on.
+	// forge:optional-dep
+	BriefChoices BriefChoices
+	// BriefProjects picks the project EnsureDefaultBrief turns the brief on
+	// in: the person's most recently active. Nil turns nothing on.
+	// forge:optional-dep
+	BriefProjects BriefProjects
+	// BriefNotices tells a person, once, that their brief was turned on.
+	// forge:optional-dep
+	BriefNotices BriefNotices
 }
 
 // OrgGitHubApps names an org's linked GitHub App installations.

@@ -42,10 +42,37 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/browser_
 // credential is accepted with the deploy scopes (deploy:write to mint or revoke,
 // deploy:read to list), which is what lets a CI pipeline run `forge env deploy`.
 //
-// ERRORS: InvalidArgument (a malformed frontend, origin or id), PermissionDenied
-// (not an admin / a credential without the scope), NotFound (no such environment
-// or key in the caller's org), FailedPrecondition (no ingest host is configured on
-// this control plane), Unavailable (not configured on this server).
+// APP KEYS. A mobile app (forge.ClientApp: iOS, Android, React Native) is not a
+// browser: it sends no Origin, so no allowlist can bind its key. EnsureKey with
+// `app` set mints an APP key instead, bound to the app's platform and app id
+// (bundle id / package name). The proxy then admits its traces, logs and metrics
+// with no Origin and no CORS (a web page cannot use the key: its OTLP content type
+// needs a preflight, which an app key refuses), never admits session replay, and
+// limits it per key and per source address like a browser key (the CLI's tighter
+// per-address limit would starve an audience behind carrier NAT). The gateway
+// stamps the app's identity AUTHORITATIVELY on everything sent with the key:
+// resource attributes forge.client_app (the name), forge.client_app.platform,
+// forge.client_app.id, and service.name = the name, overwriting whatever the app
+// sent. An environment that switched browser telemetry off drops app telemetry
+// too: the opt-out covers every client the platform does not run.
+//
+// THE APP KEY IS PUBLISHABLE TOO: it ships inside the app binary, like a Sentry
+// DSN or a Firebase config, and anyone can extract it. Holding it lets a sender
+// write telemetry into ONE environment under ONE service name (the app's) and
+// nothing more; it never reads, and it cannot write as a backend service, so an
+// extracted key cannot plant issues on the API. Abuse is bounded by the per-key
+// and per-address rate limits, the body cap, the server-stamped identity and
+// service.name, the absence of replay, and RevokeKey (Ensure then mints a
+// replacement, which reaches users with the next build). What is NOT promised is
+// the authenticity of the data: nothing proves a request came from a genuine
+// build of the app (App Attest / Play Integrity are the follow-up).
+//
+// ERRORS: InvalidArgument (a malformed frontend, origin, app or id; origins with
+// an app, or neither), PermissionDenied (not an admin / a credential without the
+// scope), NotFound (no such environment or key in the caller's org),
+// FailedPrecondition (no ingest host is configured on this control plane, or the
+// name already holds a live key of the other kind), Unavailable (not configured
+// on this server).
 service BrowserIngestService {
   option (forge.v1.service) = {
     name: "BrowserIngestService"
@@ -64,6 +91,13 @@ service BrowserIngestService {
   // frontend's declared domains plus the target's default domains (Firebase
   // <site>.web.app and <site>.firebaseapp.com). Anything but an origin (a path, a
   // wildcard, "null") is InvalidArgument.
+  //
+  // With `app` set the key is an APP key (see APP KEYS above): `frontend` is the
+  // ClientApp's name, origins must be empty, and the same (environment, name,
+  // platform, app_id) returns the same key unchanged. A changed platform or
+  // app_id keeps the key and rebinds it. A name that already holds a live key of
+  // the other kind (a browser key for an app, an app key for a browser) is
+  // FailedPrecondition: the kind of a key is never flipped in place.
   //
   // Requires the admin role (deploy:write for a machine credential).
   rpc EnsureKey(EnsureKeyRequest) returns (EnsureKeyResponse) {
@@ -133,19 +167,84 @@ message BrowserIngestKey {
   google.protobuf.Timestamp updated_at = 8;
   // Set once revoked.
   google.protobuf.Timestamp revoked_at = 9;
+  // Set for an APP key: the app the key is bound to. `frontend` is then the
+  // ClientApp's name and allowed_origins is empty. Unset for a browser key.
+  ClientApp app = 10;
+}
+
+// ClientApp is the mobile app an APP key is bound to (forge.ClientApp).
+message ClientApp {
+  // ios, android or react-native.
+  string platform = 1 [(buf.validate.field).string = {
+    in: [
+      "ios",
+      "android",
+      "react-native"
+    ]
+  }];
+  // The app's store identity: the iOS bundle id or the Android package name
+  // (com.example.app).
+  string app_id = 2 [(buf.validate.field).string.pattern = "^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$"];
+  // attestation is the app's optional attestation (forge.ClientApp
+  // attestation; internal/clientattest): unset or mode off verifies nothing.
+  // EnsureKey holds the key at it on every call, and the answer echoes the
+  // normalized declaration, so a control plane that predates the field (and
+  // drops it) is told apart by its missing echo.
+  ClientAppAttestation attestation = 3;
+}
+
+// ClientAppAttestation is how an app key's ingest treats attestation, and the
+// facts each platform's proof is checked against. Validated by the handler
+// (clientattest.Policy.Normalize), which names the field that is wrong.
+message ClientAppAttestation {
+  // off (the default), audit (admit everything, label each batch attested or
+  // not) or enforce (admit only batches with a valid attestation session).
+  string mode = 1;
+  // App Attest: an ios app's, or a react-native app's that attests on iOS.
+  ClientAppAttestationIOS ios = 2;
+  // Play Integrity: an android app's, or a react-native app's on Android.
+  ClientAppAttestationAndroid android = 3;
+}
+
+message ClientAppAttestationIOS {
+  // The 10-character Apple Developer Team ID.
+  string team_id = 1;
+  // Defaults to the app's app_id.
+  string bundle_id = 2;
+  // production (App Store, TestFlight; the default) or development.
+  string environment = 3;
+}
+
+message ClientAppAttestationAndroid {
+  // Defaults to the app's app_id.
+  string package_name = 1;
+  // The Google Cloud project number linked to the app in Play Console.
+  string cloud_project_number = 2;
+  // The env's managed secret holding a service account key of that project,
+  // which the platform decodes integrity tokens with.
+  string credential_secret = 3;
+  // The app signing certificates' SHA-256 digests (base64url, as Play
+  // reports them); empty accepts any certificate Play recognizes.
+  repeated string certificate_sha256 = 4;
+  // The weakest device verdict admitted: none, basic, device (the default)
+  // or strong.
+  string device_integrity = 5;
 }
 
 message EnsureKeyRequest {
   string environment_id = 1 [(buf.validate.field).string.min_len = 1];
+  // The forge frontend, or with `app` the ClientApp's name. Either way it is
+  // the key's name within the environment: one live key per name.
   string frontend = 2 [(buf.validate.field).string.min_len = 1];
-  repeated string origins = 3 [(buf.validate.field).repeated = {
-    min_items: 1
-    max_items: 32
-  }];
+  // Required (at least one) for a browser key; must be empty with `app`. The
+  // handler enforces both: the field allows zero items so an app key can omit it.
+  repeated string origins = 3 [(buf.validate.field).repeated = {max_items: 32}];
   // The org this request acts in (docs/orgs.md). Unset: the caller's default
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 4;
+  // Set to mint an APP key for a mobile app instead of a browser key.
+  optional ClientApp app = 5;
 }
 
 message EnsureKeyResponse {

@@ -54,6 +54,12 @@ func TestPostDeployRecipe_BranchesOnExitCode(t *testing.T) {
 	if !strings.Contains(actions[2], "low_traffic") || !strings.Contains(actions[2], "do not poll") {
 		t.Errorf("exit 2 must say low traffic lands there and is final: %q", actions[2])
 	}
+	// A quiet release is answered at once with a serving check: the
+	// recipe reads it, so an agent reports a verified live release rather
+	// than waiting out or re-running the check.
+	if !strings.Contains(actions[2], "serving.state") || !strings.Contains(actions[1], "not_serving") {
+		t.Errorf("exits 1 and 2 must read serving.state: %q / %q", actions[1], actions[2])
+	}
 	if !strings.Contains(actions[8], "--wait") || strings.Contains(strings.ToLower(actions[8]), "not enough data") {
 		t.Errorf("exit 8 is the --wait timeout, not low traffic: %q", actions[8])
 	}

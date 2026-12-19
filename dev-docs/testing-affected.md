@@ -177,6 +177,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | `frontends/web/e2e/**` | nothing (Playwright is separate) |
 | `electron/**` | the electron lane |
 | `docs/**`, `**/*.md`, `.github/**`, `research/**`, lint config | nothing, unless a test names the file |
+| `ci/quarantine/**` (the flake quarantine) | nothing, unless a test names the file: an entry only adds to the `-skip` every gate's go test applies (`scripts/quarantine.sh`) |
 | `go.mod`, `go.sum`, `tools/tools.go` | **Go: full** (`go.mod`/`go.sum` also run forge-generate and docs-generate when a generator can see the change, above), unless the diff is a forge pin move alone (next row) |
 | a forge pin move alone: `go.mod`'s forge require, forge's `go.sum` lines, `forge.yaml`'s `forge_version`, and nothing else in those three files | Go: the packages that contain (or, under `-reach direct`, import) a forge package whose build changed between the two forge versions, and what names the files; forge-generate and docs-generate: full (below) |
 | `package.json`, lockfiles at the root | **web and electron: full** |
@@ -320,7 +321,7 @@ release, the two gates run (`dev-docs/merge-and-release-gates.md`):
 
 | Gate | Go | Everything else |
 |---|---|---|
-| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package it reaches (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint --graph --closed-sets --proto-format` on every diff, the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
+| **merge** (`task ci:merge`) | this selector with `-reach direct -go-reach-cap 20`, `-short`, cached, no `-race`: the changed packages and their direct importers, and the whole closure when it adds at most 20 | the web and electron lanes this selector picks (a FULL web lane: the reached files), `go build ./...`, a compile of every test package it reaches (`scripts/test-build.sh`), `forge lint --scope <changed dirs>` (the merge queue too), `forge lint`'s fast whole-project lanes on every diff (`--graph --closed-sets --proto-format --secrets --runbooks --test-waits ...`: merge-gate.sh's `projectlint_lanes`), golangci-lint over the changed packages and again under their build tags (`scripts/golangci-changed.sh`), the renderer's release build on a web dependency or build-config change, and the forge-generate / docs-generate / migration checks when their inputs changed |
 | **release** (`task release:gate`) | `task test`: every package, `-race -count=1`, no `-short`, so every slow test runs; then `task test:integration` and `task test:e2e` | unscoped `forge lint` (golangci-lint, buf, the frontends), `go vet`, `task generate:check`, `task generate:docs:check` |
 
 Nothing the merge gate skips is deleted; it runs in the release gate, and a

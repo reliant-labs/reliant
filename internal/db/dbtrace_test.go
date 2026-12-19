@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/reliant-labs/forge/pkg/observe/dbtrace"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A request's trace must reach its SQL: every pool this package opens goes
@@ -41,7 +42,7 @@ func TestQueriesUnderASpanAreTraced(t *testing.T) {
 
 	chatID := createTestChat(t, repo)
 	ctx, parent := tp.Tracer("test").Start(context.Background(), "ListMessages request")
-	if _, err := repo.ListMessages(ctx, chatID, MessageListOptions{}); err != nil {
+	if _, err := store.ListMessages(ctx, repo.ORM(), chatID, MessageListOptions{}); err != nil {
 		t.Fatalf("ListMessages: %v", err)
 	}
 	parent.End()

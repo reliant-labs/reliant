@@ -39,12 +39,10 @@ type Deps struct {
 // is correct because the trigger's row lock (and the new owner's org lock)
 // serialize the writers, not snapshot isolation: under SERIALIZABLE the
 // loser of a lock wait would fail with 40001 instead of re-reading the row
-// the winner changed. WithRetryOn keeps the codes the facade's retry ladder
-// also retried (40002, 25P02 and a COMMIT that rolled back); 23505 is
+// the winner changed. store.RetryTxAborted keeps the codes the facade's retry
+// ladder also retried (40002, 25P02 and a COMMIT that rolled back); 23505 is
 // deliberately not retried, a name conflict is the caller's answer.
-var txPolicy = orm.ReadCommitted.WithRetryOn(func(err error) bool {
-	return orm.RetryOnSQLState("40002", "25P02")(err) || orm.RetryOnCommitRollback(err)
-})
+var txPolicy = orm.ReadCommitted.WithRetryOn(store.RetryTxAborted)
 
 // The package is the one writer of a trigger's owner after it is created:
 // the takeover of a departed member's automations (control-plane

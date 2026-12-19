@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 
@@ -96,7 +97,7 @@ func (s *Service) saveIncomingMessages(
 	clientID := canonicalClientMessageID(req.Msg.GetClientMessageId())
 	hasMessage := hasUserContent || len(req.Msg.Attachments) > 0
 	var savedMessageID string
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		savedMessageID = ""
 		if sender, ok := auth.GetUserIDFromContext(ctx); ok && hasMessage {
 			if err := s.recordPersonTurn(txCtx, sender, chat); err != nil {
@@ -193,7 +194,7 @@ func (s *Service) queueIncomingMessage(
 	msg.DisplayStyle = db.QueuedDisplayStyle(ctx)
 
 	var queued *db.AgentMessage
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		queued = nil
 		if err := s.recordPersonTurn(txCtx, userID, chat); err != nil {
 			return err
@@ -257,7 +258,7 @@ func (s *Service) saveOrQueueBehindMailbox(
 	userContent string,
 	hasUserContent bool,
 ) (messageID string, queued bool, err error) {
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		messageID, queued = "", false
 		behind, err := s.sendQueuesBehindMailbox(txCtx, prior, thread)
 		if err != nil {
@@ -518,7 +519,7 @@ func (s *Service) SendMessage(
 	if workflowID := chat.MainThreadID(); workflowID != "" {
 		var existingWorkflow *db.Workflow
 
-		err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+		err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 			wf, err := s.deps.Workflows.LoadWorkflow(txCtx, workflowID)
 			if err != nil {
 				return err
@@ -625,7 +626,7 @@ func (s *Service) SendMessage(
 				// never-signalled workflow is not.
 				var savedMessageID string
 				var queued bool
-				err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+				err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 					var saveErr error
 					savedMessageID, queued, saveErr = s.saveOrQueueBehindMailbox(txCtx, req, chat, prior, userID, clientID, targetThread, workflowID, systemMessages, userContent, hasUserContent)
 					return saveErr
@@ -1150,6 +1151,13 @@ func (s *Service) SendMessage(
 	if jwt, ok := auth.GetUserJWT(userID); ok {
 		execContext.UserJWT = jwt
 	}
+	// A fresh run at graph entry, not a resume, is a person replying after
+	// the chat's previous run closed (completed or cancelled, or a run that
+	// ended before a queued message could wake it): workflow.continuation.
+	// It carries the original launch's trigger and inputs, so without this
+	// nothing in CEL tells it apart from the chat's first run. A message to
+	// a live run never gets here, and a resume re-enters at its checkpoint.
+	execContext.Continuation = resumeInput == nil
 
 	// Save messages BEFORE starting workflow for consistency: system messages,
 	// then the new user message. Anything still queued in this thread's

@@ -503,11 +503,13 @@ func (s *Service) gitReadOnDisk(ctx context.Context, userID string, worktree *db
 	go func() { verdict <- s.probeWorktreeDir(probeCtx, userID, worktree) }()
 	err := read()
 	if err == nil {
-		cancel()
-		<-verdict
+		cancel() // the read answered: stop the probe, then wait for it below
+	}
+	v := <-verdict
+	if err == nil {
 		return nil
 	}
-	if v := <-verdict; v != nil {
+	if v != nil {
 		return v
 	}
 	return err

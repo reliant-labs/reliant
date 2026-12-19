@@ -642,5 +642,15 @@ func initMetrics() {
 		TemporalActivityDuration,
 		// Pipeline server actions
 		PipelineGitHubWrites,
+		// Waits (wait_for)
+		WaitsOpen,
+		WaitsRegistered,
+		WaitsResolved,
+		WaitDetectLatency,
+		WaitDeliverLatency,
+		WaitPolls,
+		WaitDeliveryRetries,
+		WaitNudges,
+		WaitRateLimited,
 	)
 }

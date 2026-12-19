@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the daemon gateway
-// reads and writes; mock_gen.go mocks it. *db.Repo satisfies it, and the
+// reads and writes; mock_gen.go mocks it. rowreads.Repo satisfies it, and the
 // composition root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -15,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
@@ -42,6 +43,7 @@ type Repository interface {
 	ProjectReconcileRepo
 	CheckoutRestoreRepo
 	daemonHostnameLookup
+	daemonFingerprintLookup
 	projectfacts.ForgeNameWriter
 }
 
@@ -207,4 +209,11 @@ type ProjectDaemons interface {
 // user_updates refetch). chatupdates.Service satisfies it.
 type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// FileMemoryImporter imports the memory files agents wrote on a machine
+// (.claude/memory), as its config snapshot carries them, into the memory
+// store. memory.Service satisfies it.
+type FileMemoryImporter interface {
+	ImportFiles(ctx context.Context, req memory.ImportRequest) (*memory.ImportResult, error)
 }

@@ -124,7 +124,26 @@ message DaemonMessage {
     // serve. Sent after registration, whenever detection changes, and on
     // request (LocalModelRefresh). Replaces the daemon's previous inventory.
     LocalModelInventory local_model_inventory = 15;
+
+    // Spans the daemon recorded while executing work the gateway dispatched
+    // to it, relayed to the gateway's collector. See DaemonTraceSpans.
+    DaemonTraceSpans trace_spans = 16;
   }
+}
+
+// DaemonTraceSpans carries one batch of spans a daemon recorded, for the
+// gateway to forward to the collector it exports to: the daemon holds no
+// collector credential, so its spans ride the stream it is already
+// authenticated on. They carry names, ids, outcomes and timing only. The
+// gateway forwards only spans of traces it dispatched to this connection, and
+// overwrites their resource's identity (service.name, reliant.daemon.id, ...)
+// with what it knows of the connection; it may drop any batch. A daemon whose
+// owner turned the relay off (DaemonConfig no_trace_relay, OTEL_SDK_DISABLED,
+// OTEL_TRACES_EXPORTER=none) sends none.
+message DaemonTraceSpans {
+  // otlp_traces is an OTLP ExportTraceServiceRequest
+  // (opentelemetry.proto.collector.trace.v1), protobuf-encoded.
+  bytes otlp_traces = 1;
 }
 
 // ============================================
@@ -282,6 +301,18 @@ message DaemonRegister {
   // drains before it does. A gateway sends RestartRequested only to a daemon
   // that set it; false from a daemon that predates the drain protocol.
   bool drains_on_restart_request = 18;
+  // machine_fingerprint identifies the physical machine and OS user a
+  // self-hosted daemon runs as: lowercase hex of a salted HMAC-SHA256 of the
+  // OS machine id (IOPlatformUUID, /etc/machine-id, MachineGuid) and the OS
+  // user id. The raw machine id never leaves the machine. A gateway that is
+  // sent no daemon_id matches it to the owner's one offline machine with the
+  // same fingerprint before falling back to the hostname, so a daemon that
+  // lost its saved id (or started from another directory) does not become a
+  // new machine when the hostname also changed. Empty from a managed or
+  // containerized daemon, one that cannot read a machine id, and one that
+  // predates the field; a server that predates it ignores it. Nothing here
+  // is trusted for authorisation.
+  string machine_fingerprint = 19;
 }
 
 // ToolResponse contains the result of tool execution. The daemon keeps it until
@@ -961,6 +992,11 @@ message RegistrationAck {
   // connected banner, so a machine signed in as the wrong person is obvious.
   // Empty when the authority names none.
   string account_email = 5;
+  // accepts_trace_spans: this gateway forwards the spans a daemon relays
+  // (DaemonTraceSpans) to a collector. A daemon relays spans only on a
+  // stream whose gateway said so, so a gateway that predates the field, or
+  // exports no traces, is sent none.
+  bool accepts_trace_spans = 6;
 }
 
 message LoadProjectConfigsRequest {
@@ -1036,6 +1072,33 @@ message ProjectConfigSnapshot {
   // a daemon that scanned for them; unset from a daemon older than the field,
   // whose forge apps the server then asks for (repo.discover) instead.
   SyncedForgeApps forge_apps = 18;
+
+  // The agent-written memory files on the machine: every *.md under
+  // {project_path}/.claude/memory and ~/.claude/memory except the MEMORY.md
+  // index, which only lists them. They are not rules: the server imports
+  // each into the memory store as a fact (memory.ImportFiles) and never
+  // injects them as written. Empty from a daemon older than the field, or
+  // with no such files, and then nothing is imported.
+  repeated FileMemory file_memories = 19;
+}
+
+// FileMemory is one memory file an agent wrote (.claude/memory/<name>.md):
+// YAML frontmatter naming its type (user, feedback, project or reference),
+// then the fact.
+message FileMemory {
+  // path is the file's absolute path on the machine.
+  string path = 1;
+  bytes content = 2;
+  FileMemoryOrigin origin = 3;
+}
+
+// FileMemoryOrigin is which memory directory a file was read from.
+enum FileMemoryOrigin {
+  FILE_MEMORY_ORIGIN_UNSPECIFIED = 0;
+  // {project_path}/.claude/memory: facts learned in the project.
+  FILE_MEMORY_ORIGIN_PROJECT = 1;
+  // ~/.claude/memory: the machine user's own, of no one project.
+  FILE_MEMORY_ORIGIN_HOME = 2;
 }
 
 // SyncedForgeApps is a daemon's forge-app scan of one checkout, per repo.
@@ -1173,6 +1236,10 @@ message IndexedSkill {
   // the project root scope; otherwise it's the repo's relative path
   // (e.g. "api", "web"). Used to disambiguate same-named skills across repos.
   string source = 16;
+  // keywords are the frontmatter `keywords:` search phrases (forge's, and a
+  // reliant skill's own): the skill tool's search scores them like path
+  // words. Empty from a daemon older than the field.
+  repeated string keywords = 17;
 }
 
 // ProjectDiscovery reports projects discovered by the daemon.
@@ -1313,9 +1380,10 @@ message DaemonCommandResponse {
   bytes payload = 4; // JSON-encoded response
   string error_message = 5;
   // handler_elapsed_ms is how long the daemon spent running the command, from
-  // receipt to the response being built. The daemon exports no spans, so this
-  // is the gateway span's only view of the daemon side: the rest of the round
-  // trip is the stream in both directions and the daemon's send backlog.
+  // receipt to the response being built. It is the gateway span's own view
+  // of the daemon side (a daemon whose span relay is off sends no spans): the
+  // rest of the round trip is the stream in both directions and the daemon's
+  // send backlog.
   // 0 when the daemon refused the command before running it.
   int64 handler_elapsed_ms = 7;
   // The traceparent of the DaemonCommandRequest this answers, echoed by the

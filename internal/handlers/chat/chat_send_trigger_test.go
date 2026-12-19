@@ -6,6 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -27,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
@@ -65,7 +70,7 @@ func TestSendMessage_RestartOfCompletedChatCarriesLaunchTrigger(t *testing.T) {
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: scheduledAt, UpdatedAt: scheduledAt,
 	}))
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: "evt-restart", TriggerID: &triggerID, UserID: "test-user",
 		Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-restart", OccurredAt: scheduledAt,
 		Payload: map[string]any{"scheduled_for": "2026-01-02T09:00:00Z", "trigger_name": "nightly"},
@@ -79,16 +84,16 @@ func TestSendMessage_RestartOfCompletedChatCarriesLaunchTrigger(t *testing.T) {
 	}
 	service := &Service{
 		deps: Deps{
-			Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+			Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo),
 			Workflows:   store.NewWorkflowExtStore(repo.ORM()),
 			Worktrees:   store.NewWorktreeExtStore(repo.ORM()),
 			ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()),
 			Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+			Mailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}),
 			AgentMessages: store.NewAgentMessageExtStore(repo.ORM()),
 			Temporal:      temporal,
 		},
-		runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
+		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
 	}
 
 	_, err = service.SendMessage(ctx, sendMessageRequest(t, fx.chatID, "one more thing"))
@@ -108,7 +113,7 @@ func TestSendMessage_RestartOfCompletedChatCarriesLaunchTrigger(t *testing.T) {
 	assert.NotContains(t, temporal.inputs[0].Inputs, v2.InputKeyUnattended)
 }
 
-func mustChatProject(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) string {
+func mustChatProject(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) string {
 	t.Helper()
 	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
@@ -122,7 +127,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	service := &Service{deps: Deps{Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	service := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 
 	ctx, quiet := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 	projectID := mustChatProject(t, ctx, repo, quiet.chatID)
@@ -132,11 +137,11 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 	addChat := func(id string) {
 		now := time.Now().UTC()
 		root := id
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: "test-user", Title: id, ProjectID: projectID, State: db.ChatStateIdle,
 			WorkflowID: &root, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: id, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: id, ChatID: id, Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now})
 		require.NoError(t, err)
 	}
 	addChat("wire-interactive")
@@ -150,7 +155,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: scheduledAt, UpdatedAt: scheduledAt,
 	}))
 	record := func(chatID string, kind core.TriggerEventKind, trigger *string) {
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: "evt-" + chatID, TriggerID: trigger, UserID: "test-user", Kind: kind,
 			DedupeKey: "dedupe-" + chatID, OccurredAt: scheduledAt, Payload: map[string]any{},
 			Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: scheduledAt,
@@ -162,7 +167,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 	record(quiet.chatID, core.TriggerEventKindSchedule, &triggerID)
 	record("wire-interactive", core.TriggerEventKindChatStart, nil)
 	record("wire-needs-approval", core.TriggerEventKindSchedule, &triggerID)
-	require.NoError(t, repo.CreateApproval(ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, &db.Approval{
 		ID: "wire-approval", ChatID: "wire-needs-approval", ApprovalType: 1, Status: 1, CreatedAt: time.Now().UTC(),
 	}))
 
@@ -187,7 +192,7 @@ func TestListChatsAndGetChatCarryLaunchOriginAndExcludeAutomations(t *testing.T)
 
 // seedScheduledChat adds a schedule launch event to the fixture chat, the way a
 // fired automation leaves one.
-func seedScheduledChat(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) {
+func seedScheduledChat(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) {
 	t.Helper()
 	at := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
 	triggerID := "trg-adopt-" + chatID
@@ -196,7 +201,7 @@ func seedScheduledChat(t *testing.T, ctx context.Context, repo *db.Repo, chatID 
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",
 		Config: []byte(`{"interval":"1h"}`), CreatedAt: at, UpdatedAt: at,
 	}))
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: "evt-" + chatID, TriggerID: &triggerID, UserID: "test-user",
 		Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID, OccurredAt: at,
 		Payload: map[string]any{"trigger_name": "nightly"}, Outcome: core.TriggerEventLaunched,
@@ -222,7 +227,7 @@ func TestSendMessage_AdoptedScheduleChatStartsAttendedRootRun(t *testing.T) {
 			temporal := &inputCapturingTemporalClient{
 				absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_COMPLETED},
 			}
-			service := &Service{deps: Deps{Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil})}
+			service := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil})}
 
 			if adopt {
 				_, err := service.AdoptChat(ctx, connect.NewRequest(&reliantv1.AdoptChatRequest{ChatId: fx.chatID}))
@@ -245,7 +250,7 @@ func TestAdoptChat_OwnerScopedIdempotentAndExposedOnTheWire(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 	seedScheduledChat(t, ctx, repo, fx.chatID)
-	service := &Service{deps: Deps{Writer: repo, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	service := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 
 	otherCtx := context.WithValue(context.Background(), auth.UserIDContextKey, "someone-else")
 	_, err := service.AdoptChat(otherCtx, connect.NewRequest(&reliantv1.AdoptChatRequest{ChatId: fx.chatID}))

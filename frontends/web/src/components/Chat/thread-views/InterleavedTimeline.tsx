@@ -56,6 +56,7 @@ import {
   type WorkItem,
 } from "./simplifiedTurns";
 import { createSurfacedPredicate } from "./surfacedExecutions";
+import { isWaitForTool } from "../../../lib/waits";
 import { TurnWorkFold } from "../TurnWorkFold";
 import { LiveTurnFoldContext } from "./liveTurnContext";
 import {
@@ -435,7 +436,7 @@ export function isToolOnlyAssistantMessage(message: Message): boolean {
 
   for (const block of blocks) {
     if (block.type === ContentBlockType.TOOL_CALL) {
-      if (block.toolName === "ask_user") return false;
+      if (block.toolName === "ask_user" || isWaitForTool(block.toolName)) return false;
       if (block.toolName || block.toolCallId || block.input) {
         hasToolCall = true;
       }

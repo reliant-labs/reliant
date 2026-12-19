@@ -45,6 +45,7 @@
  *       /tests/coverage                     coverage tree and a file's lines (`path`, `commit`, `lane`, `base`)
  *       /tests/runs[/$run]                  recorded runs (`branch`, `commit`, `release`, `lane`, `source`, `status`), and one run
  *       /tests/flaky[/$test]                flaky tests (`state`), and one test (its id as base64url)
+ *       /tests/cost                         where CI time goes: lanes and tests by cost (`window`, `event`)
  *       /observability, /monitoring, /settings → retired, redirected (paths.ts)
  *
  * The path builders and the redirect mapping live in
@@ -88,6 +89,7 @@ import {
   forgeConsoleEnvironmentsSearchSchema,
   forgeConsoleSbomsSearchSchema,
   forgeConsoleSecretsSearchSchema,
+  forgeConsoleTestsCostSearchSchema,
   forgeConsoleTestsCoverageSearchSchema,
   forgeConsoleTestsFlakySearchSchema,
   forgeConsoleTestsRunsSearchSchema,
@@ -181,6 +183,8 @@ export interface ForgeConsoleComponents {
   testsFlaky: RouteComponent
   /** One test's flake record. */
   testsFlakyTest: RouteComponent
+  /** Tests › Cost: where CI time goes. */
+  testsCost: RouteComponent
   /** The pathless `_forgeOrg` layout: the org console's chrome (components/Forge/Org). */
   orgLayout: RouteComponent
   /** /forge/observability and /forge/observability/$view: org-wide Observability. */
@@ -637,6 +641,13 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
     staticData: { envScope: false },
     component: components.testsFlakyTest,
   })
+  const testsCostRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'tests/cost',
+    validateSearch: forgeConsoleTestsCostSearchSchema,
+    staticData: { envScope: false },
+    component: components.testsCost,
+  })
   // The retired "Project settings": it held only the organization's usage,
   // which the app's Settings › Billing shows.
   const settingsRoute = createRoute({
@@ -703,6 +714,7 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       testsRunRoute,
       testsFlakyRoute,
       testsFlakyTestRoute,
+      testsCostRoute,
     ]),
   ])
 }

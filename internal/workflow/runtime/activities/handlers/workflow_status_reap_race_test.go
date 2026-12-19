@@ -8,6 +8,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
@@ -31,8 +33,7 @@ import (
 // context.Background() — never the activity's transaction, exactly as the
 // reconciler would — and keeps whatever that pass reaped.
 type reapingRepo struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 	t      *testing.T
 	reaped []db.ReapedThread
 }
@@ -70,7 +71,7 @@ func (w reapingWorkflows) CascadeTerminalStatusToDescendants(ctx context.Context
 // deps is the WorkflowStatusActivity's deps with the passes in place.
 func (r *reapingRepo) deps() WorkflowStatusDeps {
 	d := workflowStatusDeps(r)
-	d.Workflows = reapingWorkflows{WorkflowRuns: NewWorkflowRuns(r.ORM()), repo: r}
+	d.Workflows = reapingWorkflows{WorkflowRuns: NewWorkflowRuns(r), repo: r}
 	return d
 }
 
@@ -126,7 +127,7 @@ func TestWorkflowStatus_StartedNeverExposesARevivedThreadUnderATerminalWorkflow(
 	}
 
 	// Turn 1 runs and completes; both halves end terminal.
-	plain := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+	plain := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 	var output WorkflowStatusOutput
 	require.NoError(t, h.ExecuteActivity(plain.Execute, turn("started"), &output))
 	require.NoError(t, h.ExecuteActivity(plain.Execute, turn("completed"), &output))
@@ -135,7 +136,7 @@ func TestWorkflowStatus_StartedNeverExposesARevivedThreadUnderATerminalWorkflow(
 	require.Equal(t, db.ThreadStatusCompleted, thread.Status, "precondition: turn 1 closed the thread")
 
 	// Turn 2 starts with a reconciler pass between every write.
-	repo := &reapingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo()), t: t}
+	repo := &reapingRepo{Repo: catalogpintest.Repo(t, h.Repo()), t: t}
 	interleaved := NewWorkflowStatusActivity(repo.deps())
 	require.NoError(t, h.ExecuteActivity(interleaved.Execute, turn("started"), &output))
 
@@ -183,7 +184,7 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 				ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://chat",
 				Status: "started", Thread: chatID,
 			}
-			plain := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+			plain := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 			var output WorkflowStatusOutput
 			require.NoError(t, h.ExecuteActivity(plain.Execute, input, &output))
 
@@ -191,18 +192,18 @@ func TestWorkflowStatus_TerminalArmsCascadeInTheStatusCommit(t *testing.T) {
 			// own thread must end with the run, in the same commit.
 			childWorkflowID := uuid.New().String()
 			parentID := chatID
-			require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+			require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 				ID: childWorkflowID, ParentID: &parentID, ChatID: chatID,
 				WorkflowName: "builtin://agent", Thread: childWorkflowID,
 				Status: db.Active(), CreatedAt: time.Now(),
 			}))
-			_, err := h.Repo().CreateThread(ctx, &db.Thread{
+			_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{
 				ID: childWorkflowID, ChatID: chatID, WorkflowID: &childWorkflowID,
 				ParentThreadID: &parentID, CreatedAt: time.Now(), Status: db.ThreadStatusRunning,
 			})
 			require.NoError(t, err)
 
-			repo := &reapingRepo{Repo: h.Repo(), Reads: rowreads.Of(h.Repo()), t: t}
+			repo := &reapingRepo{Repo: catalogpintest.Repo(t, h.Repo()), t: t}
 			interleaved := NewWorkflowStatusActivity(repo.deps())
 			input.Status = tc.status
 			require.NoError(t, h.ExecuteActivity(interleaved.Execute, input, &output))

@@ -1025,7 +1025,7 @@ func (m *MockNotices) ListTriggersForUserCalls() []MockNoticesListTriggersForUse
 var _ Notices = (*MockNotices)(nil)
 
 // forge:section MockStorage
-// forge:hash=5b85b935103c2367710ddf9dc20bc79631f735f9cc64859a6b4727574d945d28
+// forge:hash=46c96b62968b40f2625c4acf656258b9019b2758461f4c4998d7df13d977edf0
 
 // MockStorage is a test mock for the Storage interface.
 //
@@ -1046,7 +1046,6 @@ type MockStorage struct {
 	ListReposByProjectFunc                  func(context.Context, string) ([]*core.Repo, error)
 	ListWorktreesForReclaimFunc             func(context.Context) ([]*core.ReclaimCandidate, error)
 	MergeWorktreeCleanupMetadataFunc        func(context.Context, string, func(m *core.CleanupMetadata, archived bool) bool) error
-	TryAdvisoryLockFunc                     func(context.Context, int64) (func(), bool, error)
 	UpdateWorktreeCleanupMetadataFunc       func(context.Context, string, *core.CleanupMetadata) error
 }
 
@@ -1138,15 +1137,6 @@ func (m *MockStorage) MergeWorktreeCleanupMetadata(ctx context.Context, id strin
 		return m.MergeWorktreeCleanupMetadataFunc(ctx, id, fn)
 	}
 	return contractkit.MockNotSet("MockStorage", "MergeWorktreeCleanupMetadata")
-}
-
-// TryAdvisoryLock records the call and delegates to TryAdvisoryLockFunc when set.
-func (m *MockStorage) TryAdvisoryLock(ctx context.Context, key int64) (func(), bool, error) {
-	m.Recorder.Record("TryAdvisoryLock", ctx, key)
-	if m.TryAdvisoryLockFunc != nil {
-		return m.TryAdvisoryLockFunc(ctx, key)
-	}
-	return nil, false, contractkit.MockNotSet("MockStorage", "TryAdvisoryLock")
 }
 
 // UpdateWorktreeCleanupMetadata records the call and delegates to UpdateWorktreeCleanupMetadataFunc when set.
@@ -1364,26 +1354,6 @@ func (m *MockStorage) MergeWorktreeCleanupMetadataCalls() []MockStorageMergeWork
 	return out
 }
 
-// MockStorageTryAdvisoryLockCall is one recorded call of MockStorage.TryAdvisoryLock, one
-// field per parameter.
-type MockStorageTryAdvisoryLockCall struct {
-	Ctx context.Context
-	Key int64
-}
-
-// TryAdvisoryLockCalls returns every recorded TryAdvisoryLock call, oldest first, with
-// its arguments typed. It reads the same log as Calls("TryAdvisoryLock").
-func (m *MockStorage) TryAdvisoryLockCalls() []MockStorageTryAdvisoryLockCall {
-	var out []MockStorageTryAdvisoryLockCall
-	for _, c := range m.Recorder.Calls("TryAdvisoryLock") {
-		var r MockStorageTryAdvisoryLockCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Key, _ = c.Args[1].(int64)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockStorageUpdateWorktreeCleanupMetadataCall is one recorded call of MockStorage.UpdateWorktreeCleanupMetadata, one
 // field per parameter.
 type MockStorageUpdateWorktreeCleanupMetadataCall struct {
@@ -1504,7 +1474,7 @@ func (m *MockDaemonReader) GetDaemonCalls() []MockDaemonReaderGetDaemonCall {
 var _ DaemonReader = (*MockDaemonReader)(nil)
 
 // forge:section MockRepository
-// forge:hash=503f885eb78baa5a66232193993444423a46a5bbcda0d213eb89a779f879b216
+// forge:hash=35b5875d2c0faf7e7d28c9c0bc2352fc3a4bc4d731173aab49d1a1ab6368878a
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1524,6 +1494,7 @@ type MockRepository struct {
 	GetProjectMachineWorkflowsJSONFunc func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc   func(context.Context, string, string) (*string, bool, error)
 	WorkflowSourceDiagnosticFunc       func(context.Context, string, string, string) (string, error)
+	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	AssignUnassignedOrgFunc            func(context.Context, string, string) error
 	ListDaemonsByUserIDFunc            func(context.Context, string) ([]*db.Daemon, error)
 }
@@ -1607,6 +1578,15 @@ func (m *MockRepository) WorkflowSourceDiagnostic(ctx context.Context, projectID
 		return m.WorkflowSourceDiagnosticFunc(ctx, projectID, daemonID, ref)
 	}
 	return "", contractkit.MockNotSet("MockRepository", "WorkflowSourceDiagnostic")
+}
+
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockRepository) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockRepository", "GetPinnedProjectCatalog")
 }
 
 // AssignUnassignedOrg records the call and delegates to AssignUnassignedOrgFunc when set.
@@ -1820,6 +1800,26 @@ func (m *MockRepository) WorkflowSourceDiagnosticCalls() []MockRepositoryWorkflo
 		r.ProjectID, _ = c.Args[1].(string)
 		r.DaemonID, _ = c.Args[2].(string)
 		r.Ref, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetPinnedProjectCatalogCall is one recorded call of MockRepository.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockRepositoryGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockRepository) GetPinnedProjectCatalogCalls() []MockRepositoryGetPinnedProjectCatalogCall {
+	var out []MockRepositoryGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockRepositoryGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

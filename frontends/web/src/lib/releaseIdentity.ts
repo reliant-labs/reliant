@@ -76,3 +76,25 @@ export function formatVersion(
   if (isKnown(commit) && SHA.test(commit.trim())) return shortSha(commit.trim());
   return null;
 }
+
+/**
+ * Display text for the release a hosted bundle shipped in, as the pair a
+ * person reads it as: `v1.59.1-rc.1 · reliant v1.60.0`.
+ *
+ * Prod carries two version lines (owner, 2026-12-18): the forge release that
+ * shipped the bundle (`BuildInfo.release`, control-plane's train version for
+ * the hosted web) and reliant's own release, the bundle's `version` stamp. A
+ * dev stamp is shown as formatVersion prints it, never dressed up as a
+ * release. Null when there is no forge release; the release alone when the
+ * bundle names no version, or names the same one.
+ */
+export function formatReleasePair(
+  release: string | null | undefined,
+  version: string | null | undefined,
+): string | null {
+  const r = release?.trim();
+  if (!r) return null;
+  const reliant = formatVersion(version);
+  if (!reliant || reliant === formatVersion(r)) return r;
+  return `${r} · reliant ${reliant}`;
+}

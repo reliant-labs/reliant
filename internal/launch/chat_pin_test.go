@@ -5,7 +5,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
@@ -23,7 +26,7 @@ import (
 // stubPinner stands in for daemonplacement.Pinner: it targets one machine and
 // writes through the repo, like the real one.
 type stubPinner struct {
-	repo   *db.Repo
+	repo   *db.TestDB
 	target string
 	pinned []string
 }
@@ -34,7 +37,7 @@ func (p *stubPinner) Pin(ctx context.Context, chat *db.Chat) {
 	if chat.ActiveDaemonID != nil && *chat.ActiveDaemonID != "" {
 		return
 	}
-	stored, err := p.repo.PinChatDaemonIfUnset(ctx, chat.ID, p.target)
+	stored, err := rowreads.WithRepo(p.repo).PinChatDaemonIfUnset(ctx, chat.ID, p.target)
 	if err != nil || stored == "" {
 		return
 	}
@@ -49,7 +52,7 @@ func TestLaunchPinsANewChatThatNamesNoMachine(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
 	pinner := &stubPinner{repo: repo, target: "vm"}
-	launcher := New(Deps{Store: rowreads.WithRepo(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: repo, chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "q", Pinner: pinner})
+	launcher := New(Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: rowreads.WithRepo(repo), chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "q", Pinner: pinner})
 
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -72,7 +75,7 @@ func TestLaunchPinnerNeverOverridesAChoiceOrNoMachine(t *testing.T) {
 
 	t.Run("a chosen daemon", func(t *testing.T) {
 		starter := &fakeStarter{}
-		launcher := New(Deps{Store: rowreads.WithRepo(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: repo, chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "q", Pinner: &stubPinner{repo: repo, target: "vm"}})
+		launcher := New(Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: rowreads.WithRepo(repo), chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "q", Pinner: &stubPinner{repo: repo, target: "vm"}})
 		result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 			OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
 			Params: mockModelParams(t), Messages: userSeed("hi"), DaemonID: "chosen",
@@ -86,7 +89,7 @@ func TestLaunchPinnerNeverOverridesAChoiceOrNoMachine(t *testing.T) {
 	t.Run("no machine", func(t *testing.T) {
 		starter := &fakeStarter{}
 		pinner := &stubPinner{repo: repo, target: "vm"}
-		launcher := New(Deps{Store: rowreads.WithRepo(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: repo, chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "q", Pinner: pinner})
+		launcher := New(Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: rowreads.WithRepo(repo), chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "q", Pinner: pinner})
 		result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 			OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
 			Params: mockModelParams(t), Messages: userSeed("hi"), NoMachine: true,
@@ -105,7 +108,7 @@ func TestLaunchPinnerNeverOverridesAChoiceOrNoMachine(t *testing.T) {
 func TestLaunchWithoutAPinnerLeavesTheChatUnpinned(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	result, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
 		Params: mockModelParams(t), Messages: userSeed("hi"),

@@ -21,6 +21,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 type receiptStarts struct{ ids map[string]int }
@@ -31,7 +33,7 @@ func (s *receiptStarts) ExecuteWorkflow(_ context.Context, opts client.StartWork
 }
 
 type receiptCatalog struct {
-	rowreads.Repo
+	catalogpin.Repo
 	reads  int
 	before func(context.Context) error
 }
@@ -60,8 +62,8 @@ func newReceiptFixture(t *testing.T) *receiptFixture {
 	t.Helper()
 	f := &receiptFixture{Env: storetest.New(t), now: time.Now().UTC().Truncate(time.Millisecond),
 		starts: &receiptStarts{ids: map[string]int{}}, mux: http.NewServeMux()}
-	f.catalog = &receiptCatalog{Repo: rowreads.WithRepo(f.Repo)}
-	f.intake = triggers.NewIntake(triggers.NewStores(f.Repo), f.starts, "test-queue").WithWorkflows(triggers.LaunchWorkflows{Repo: f.catalog})
+	f.catalog = &receiptCatalog{Repo: catalogpintest.Repo(t, f.Repo)}
+	f.intake = triggers.NewIntake(triggers.NewStores(f.Repo), f.starts, "test-queue").WithWorkflows(triggers.LaunchWorkflows{Repo: f.catalog, Pinner: f.catalog})
 	f.relay = NewRelay(NewStores(f.Repo), f.intake, db.TestConnections(t, f.Repo), nil)
 	f.relay.now = func() time.Time { return f.now }
 	registry := NewRegistry()
@@ -72,7 +74,7 @@ func newReceiptFixture(t *testing.T) *receiptFixture {
 	hooks := NewHooksReceiver(HooksOptions{Store: NewStores(f.Repo), Inbox: NewStores(f.Repo), Intake: f.intake})
 	hooks.now = f.relay.now
 	hooks.Register(f.mux.Handle)
-	require.NoError(t, f.Repo.CreateProject(t.Context(), &db.Project{ID: "receipt-project", UserID: "alice", Name: "Receipt project", Path: t.TempDir(), CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now}))
+	require.NoError(t, rowreads.Of(f.Repo).CreateProject(t.Context(), &db.Project{ID: "receipt-project", UserID: "alice", Name: "Receipt project", Path: t.TempDir(), CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now}))
 	return f
 }
 
@@ -249,7 +251,7 @@ func TestDeliveryInboxIgnoresProxyRequestIDsForDedupe(t *testing.T) {
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 4)
 	f.drain(t, 2)
 	for _, id := range []string{a, b} {
-		event, err := f.Repo.GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:receipt:"+id)
+		event, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:receipt:"+id)
 		require.NoError(t, err)
 		assert.Equal(t, 1, f.starts.ids[triggers.EventFireWorkflowID(event.ID)])
 	}
@@ -260,7 +262,7 @@ func TestDeliveryInboxIgnoresProxyRequestIDsForDedupe(t *testing.T) {
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 5)
 	f.drain(t, 1)
 	f.count(t, "SELECT count(*) FROM trigger_events", 4)
-	event, err := f.Repo.GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:key:event-key")
+	event, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:key:event-key")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"body": "first"}, event.Payload["body"], "the retry cannot replace the original payload")
 	assert.Equal(t, 1, f.starts.ids[triggers.EventFireWorkflowID(event.ID)])

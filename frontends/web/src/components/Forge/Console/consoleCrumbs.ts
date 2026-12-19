@@ -8,7 +8,7 @@
  *  - consoleCrumbs: the console's own trail, after the app's name.
  *  - groupedCrumbs: the led console's rework of it (ledConsole.tsx), naming
  *    the group of the shell's nav a page sits in (Layout/sidebar/navConfig/
- *    items.tsx): "Performance & issues › Errors", "Deployments › Releases".
+ *    items.tsx): "Observability › Errors", "Services › Releases".
  */
 
 import { shortVersion } from "../Releases/releaseModel";
@@ -26,6 +26,7 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   alerts: "Rules that tell you when something crosses a line",
   traces: "Step-by-step timeline of one request",
   ai: "Your AI features' conversations and users: turns, tokens, cost and failures",
+  review: "The AI traces and conversations queued for you to score",
   rpc: "Every API call, how often it runs and how fast",
   sessions: "Watch what a visitor did, with their errors marked",
   releases: "Every version you shipped, and where it runs now",
@@ -44,6 +45,18 @@ export const PAGE_SUBTITLES: Readonly<Record<string, string>> = {
   experiments: "Turn things on for some people, and compare versions",
   runbooks: "What your team knows about each alert, service and dependency",
 };
+
+/**
+ * The trail's root on a page across several projects, in the app's place:
+ * the scope's one name, the one the sidebar and the page's facts use. The
+ * group's or the tag's name ("Storefront") when the shell shows one; "All
+ * projects" only for all of them; a count only for a choice of several that
+ * has no name.
+ */
+export function scopeRootLabel({ mode, count, lensName }: { mode: "many" | "all"; count: number; lensName?: string | null }): string {
+  if (mode === "all") return "All projects";
+  return lensName || `${count} projects`;
+}
 
 /** The breadcrumb trail for `page`, after the project. The last crumb is the page itself. */
 export function consoleCrumbs(project: string, page: ConsolePage, env: string, dashboardTitle?: string): Crumb[] {
@@ -97,7 +110,7 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
     case "speed-insights":
       return consoleCrumbs(project, { kind: "site-insights" }, env, dashboardTitle);
     case "site-insights":
-      return [{ label: "Observability" }, { label: "Site insights", href: href({ kind: "site-insights" }) }, { label: SITE_INSIGHTS_VIEW_LABELS[page.view ?? "speed"] }];
+      return [{ label: "Insights" }, { label: "Site insights", href: href({ kind: "site-insights" }) }, { label: SITE_INSIGHTS_VIEW_LABELS[page.view ?? "speed"] }];
     case "extension":
       return [{ label: consoleNavEntries().find((entry) => entry.id === page.id)?.label ?? page.segment }];
     case "tests":
@@ -112,6 +125,8 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
       return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Flaky tests" }];
     case "tests-flaky-test":
       return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Flaky tests", href: href({ kind: "tests-flaky" }) }, { label: testIdParts(page.test).name }];
+    case "tests-cost":
+      return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Cost" }];
     case "auth":
       return [{ label: "Auth", href: href({ kind: "auth" }) }, { label: AUTH_TAB_LABELS[page.tab ?? "users"] }];
     case "experiments":
@@ -135,17 +150,18 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
   }
 }
 
-/** The group each view sits in, for the breadcrumb: the shell's (Layout/sidebar/navConfig/items.tsx). */
+/** The group each view sits in, for the breadcrumb: the shell's (Layout/sidebar/navConfig/items.tsx; U17). */
 const GROUP_OF: Partial<Record<ObsNavView, string>> = {
-  errors: "Performance & issues",
-  alerts: "Performance & issues",
-  traces: "Performance & issues",
+  errors: "Observability",
+  alerts: "Observability",
+  traces: "Observability",
   rpc: "Observability",
   logs: "Observability",
   metrics: "Observability",
   profiles: "Observability",
   graph: "Observability",
-  sessions: "Performance & issues",
+  // Session replay's row is in Insights, its URL still Observability's.
+  sessions: "Insights",
 };
 
 const isHubPage = (page: ConsolePage, hub: ProductAnalyticsHub | undefined) => !!hub && page.kind === "dashboard" && hub.keys.includes(page.key);
@@ -163,17 +179,9 @@ export function groupedCrumbs(page: ConsolePage, own: Crumb[], productAnalytics?
   if (isHubPage(page, productAnalytics)) return [{ label: "Analytics" }, ...own.slice(-1)];
   // Events & metrics is a tab of Analytics, as in the shell's nav.
   if (page.kind === "events") return [{ label: "Analytics" }, { label: "Events & metrics" }];
-  // Services, Releases and Environments sit in the shell nav's Deployments ▾ (U6e).
-  if (
-    page.kind === "services" ||
-    page.kind === "service" ||
-    page.kind === "workload" ||
-    page.kind === "releases" ||
-    page.kind === "release" ||
-    page.kind === "environments" ||
-    page.kind === "environment"
-  ) {
-    return own[0]?.label === "Deployments" ? own : [{ label: "Deployments" }, ...own];
+  // Releases and Environments sit under the shell nav's Services ▾ (U17), whose own page is the Services list.
+  if (page.kind === "releases" || page.kind === "release" || page.kind === "environments" || page.kind === "environment") {
+    return own[0]?.label === "Services" ? own : [{ label: "Services" }, ...own];
   }
   if (page.kind === "dashboard") {
     const rest = own.filter((crumb) => crumb.label !== "Observability");

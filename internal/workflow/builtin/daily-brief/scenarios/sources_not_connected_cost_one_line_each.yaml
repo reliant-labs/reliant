@@ -1,0 +1,43 @@
+name: sources_not_connected_cost_one_line_each
+description: >-
+  Gmail is not connected, GitHub answers with an error and the calendar is turned off. Each is one word on the
+  Sources line; nothing fails, no mail or pull request detail is read, and the runs still make a brief. With
+  synthesis off there is no model call and the brief is the plain list.
+inputs:
+  sections: [work, prs, email]
+  synthesis: false
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-wait, title: "Migrate billing to v2", workflow: "builtin://agent", project_id: p1, state: running, waiting: "needs input", last_active_at: "2026-12-15T13:00:00Z"}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: true, status_code: 502, content: "GitHub returned 502"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: true, error_code: failed_precondition, content: "No Gmail connection: connect Gmail in Settings."}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [sources, facts, save_facts, save_brief, notify]
+  skipped: [calendar, synth_input, synth]
+  not_reached: [qa, act]
+  node_outputs:
+    sources:
+      status: {work: ok, github: error, gmail: not_connected, calendar: "off"}
+    order: {synthesized: false, keys: ["run:r-wait"], top_n: 1}
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "1 need you"
+        - "1. ⏳ Migrate billing to v2 · waiting on you"
+        - "Sources: Runs ok · GitHub unavailable · Gmail not connected · Calendar off · Reliant Cloud off"
+      content_not_contains: ["plain list", "**Email**", "**Pull requests**"]

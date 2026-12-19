@@ -73,6 +73,10 @@ func (s *daemonServer) ConnectGateway(
 	// gateway. A drain notice is not acted on: the gateway dials this daemon,
 	// so it is the gateway's side that moves.
 	sess := newGatewaySession()
+	// Nor an ack to say whether this gateway forwards relayed spans: one that
+	// dials a daemon in is the platform's own, and it predates the relay only
+	// briefly during a rollout, when it logs and drops what it does not know.
+	sess.acceptsTraceSpans.Store(true)
 	go sess.runSender(stream)
 	d.activateSession(sess)
 	defer func() {

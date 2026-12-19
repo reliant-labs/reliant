@@ -999,6 +999,291 @@ func (x *RotateServiceAccountKeyResponse) GetSecret() string {
 	return ""
 }
 
+// ServiceAccountGitHubRepo is one GitHub repository a service account may
+// write to as its org's GitHub App.
+type ServiceAccountGitHubRepo struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// installation_id is the org's linked GitHub App installation that covers
+	// the repository.
+	InstallationId int64 `protobuf:"varint,1,opt,name=installation_id,json=installationId,proto3" json:"installation_id,omitempty"`
+	// repository is "owner/name", lowercased.
+	Repository string `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
+	// created_by_user_id is the person who listed it (output only); empty once
+	// their account is deleted.
+	CreatedByUserId string `protobuf:"bytes,3,opt,name=created_by_user_id,json=createdByUserId,proto3" json:"created_by_user_id,omitempty"`
+	// created_at is when it was listed (output only).
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceAccountGitHubRepo) Reset() {
+	*x = ServiceAccountGitHubRepo{}
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceAccountGitHubRepo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceAccountGitHubRepo) ProtoMessage() {}
+
+func (x *ServiceAccountGitHubRepo) ProtoReflect() protoreflect.Message {
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceAccountGitHubRepo.ProtoReflect.Descriptor instead.
+func (*ServiceAccountGitHubRepo) Descriptor() ([]byte, []int) {
+	return file_services_service_account_v1_service_account_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ServiceAccountGitHubRepo) GetInstallationId() int64 {
+	if x != nil {
+		return x.InstallationId
+	}
+	return 0
+}
+
+func (x *ServiceAccountGitHubRepo) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *ServiceAccountGitHubRepo) GetCreatedByUserId() string {
+	if x != nil {
+		return x.CreatedByUserId
+	}
+	return ""
+}
+
+func (x *ServiceAccountGitHubRepo) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+type SetServiceAccountGitHubReposRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ServiceAccountId string                 `protobuf:"bytes,1,opt,name=service_account_id,json=serviceAccountId,proto3" json:"service_account_id,omitempty"`
+	// repos replaces the account's list; empty removes every entry. Only
+	// installation_id and repository are read.
+	Repos []*ServiceAccountGitHubRepo `protobuf:"bytes,2,rep,name=repos,proto3" json:"repos,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,3,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetServiceAccountGitHubReposRequest) Reset() {
+	*x = SetServiceAccountGitHubReposRequest{}
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetServiceAccountGitHubReposRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetServiceAccountGitHubReposRequest) ProtoMessage() {}
+
+func (x *SetServiceAccountGitHubReposRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetServiceAccountGitHubReposRequest.ProtoReflect.Descriptor instead.
+func (*SetServiceAccountGitHubReposRequest) Descriptor() ([]byte, []int) {
+	return file_services_service_account_v1_service_account_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SetServiceAccountGitHubReposRequest) GetServiceAccountId() string {
+	if x != nil {
+		return x.ServiceAccountId
+	}
+	return ""
+}
+
+func (x *SetServiceAccountGitHubReposRequest) GetRepos() []*ServiceAccountGitHubRepo {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+func (x *SetServiceAccountGitHubReposRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type SetServiceAccountGitHubReposResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// repos is the account's new list, by repository.
+	Repos         []*ServiceAccountGitHubRepo `protobuf:"bytes,1,rep,name=repos,proto3" json:"repos,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetServiceAccountGitHubReposResponse) Reset() {
+	*x = SetServiceAccountGitHubReposResponse{}
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetServiceAccountGitHubReposResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetServiceAccountGitHubReposResponse) ProtoMessage() {}
+
+func (x *SetServiceAccountGitHubReposResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetServiceAccountGitHubReposResponse.ProtoReflect.Descriptor instead.
+func (*SetServiceAccountGitHubReposResponse) Descriptor() ([]byte, []int) {
+	return file_services_service_account_v1_service_account_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SetServiceAccountGitHubReposResponse) GetRepos() []*ServiceAccountGitHubRepo {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
+type ListServiceAccountGitHubReposRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	ServiceAccountId string                 `protobuf:"bytes,1,opt,name=service_account_id,json=serviceAccountId,proto3" json:"service_account_id,omitempty"`
+	// The org this request acts in (docs/orgs.md). Unset: the caller's default
+	// org. A person must be a member of it; a machine credential may name only
+	// its own org.
+	OrgId         *string `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceAccountGitHubReposRequest) Reset() {
+	*x = ListServiceAccountGitHubReposRequest{}
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceAccountGitHubReposRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceAccountGitHubReposRequest) ProtoMessage() {}
+
+func (x *ListServiceAccountGitHubReposRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceAccountGitHubReposRequest.ProtoReflect.Descriptor instead.
+func (*ListServiceAccountGitHubReposRequest) Descriptor() ([]byte, []int) {
+	return file_services_service_account_v1_service_account_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListServiceAccountGitHubReposRequest) GetServiceAccountId() string {
+	if x != nil {
+		return x.ServiceAccountId
+	}
+	return ""
+}
+
+func (x *ListServiceAccountGitHubReposRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+type ListServiceAccountGitHubReposResponse struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Repos         []*ServiceAccountGitHubRepo `protobuf:"bytes,1,rep,name=repos,proto3" json:"repos,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListServiceAccountGitHubReposResponse) Reset() {
+	*x = ListServiceAccountGitHubReposResponse{}
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListServiceAccountGitHubReposResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListServiceAccountGitHubReposResponse) ProtoMessage() {}
+
+func (x *ListServiceAccountGitHubReposResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_service_account_v1_service_account_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListServiceAccountGitHubReposResponse.ProtoReflect.Descriptor instead.
+func (*ListServiceAccountGitHubReposResponse) Descriptor() ([]byte, []int) {
+	return file_services_service_account_v1_service_account_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListServiceAccountGitHubReposResponse) GetRepos() []*ServiceAccountGitHubRepo {
+	if x != nil {
+		return x.Repos
+	}
+	return nil
+}
+
 var File_services_service_account_v1_service_account_proto protoreflect.FileDescriptor
 
 const file_services_service_account_v1_service_account_proto_rawDesc = "" +
@@ -1080,7 +1365,28 @@ const file_services_service_account_v1_service_account_proto_rawDesc = "" +
 	"\a_org_id\"t\n" +
 	"\x1fRotateServiceAccountKeyResponse\x124\n" +
 	"\x03key\x18\x01 \x01(\v2\".controlplane.v1.ServiceAccountKeyR\x03key\x12\x1b\n" +
-	"\x06secret\x18\x02 \x01(\tB\x03\x80\x01\x01R\x06secret2\xf2\x06\n" +
+	"\x06secret\x18\x02 \x01(\tB\x03\x80\x01\x01R\x06secret\"\xcb\x01\n" +
+	"\x18ServiceAccountGitHubRepo\x12'\n" +
+	"\x0finstallation_id\x18\x01 \x01(\x03R\x0einstallationId\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x02 \x01(\tR\n" +
+	"repository\x12+\n" +
+	"\x12created_by_user_id\x18\x03 \x01(\tR\x0fcreatedByUserId\x129\n" +
+	"\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xbb\x01\n" +
+	"#SetServiceAccountGitHubReposRequest\x12,\n" +
+	"\x12service_account_id\x18\x01 \x01(\tR\x10serviceAccountId\x12?\n" +
+	"\x05repos\x18\x02 \x03(\v2).controlplane.v1.ServiceAccountGitHubRepoR\x05repos\x12\x1a\n" +
+	"\x06org_id\x18\x03 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"g\n" +
+	"$SetServiceAccountGitHubReposResponse\x12?\n" +
+	"\x05repos\x18\x01 \x03(\v2).controlplane.v1.ServiceAccountGitHubRepoR\x05repos\"{\n" +
+	"$ListServiceAccountGitHubReposRequest\x12,\n" +
+	"\x12service_account_id\x18\x01 \x01(\tR\x10serviceAccountId\x12\x1a\n" +
+	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
+	"\a_org_id\"h\n" +
+	"%ListServiceAccountGitHubReposResponse\x12?\n" +
+	"\x05repos\x18\x01 \x03(\v2).controlplane.v1.ServiceAccountGitHubRepoR\x05repos2\x96\t\n" +
 	"\x15ServiceAccountService\x12s\n" +
 	"\x14CreateServiceAccount\x12,.controlplane.v1.CreateServiceAccountRequest\x1a-.controlplane.v1.CreateServiceAccountResponse\x12u\n" +
 	"\x13ListServiceAccounts\x12+.controlplane.v1.ListServiceAccountsRequest\x1a,.controlplane.v1.ListServiceAccountsResponse\"\x03\x90\x02\x01\x12s\n" +
@@ -1088,7 +1394,9 @@ const file_services_service_account_v1_service_account_proto_rawDesc = "" +
 	"\x17CreateServiceAccountKey\x12/.controlplane.v1.CreateServiceAccountKeyRequest\x1a0.controlplane.v1.CreateServiceAccountKeyResponse\x12~\n" +
 	"\x16ListServiceAccountKeys\x12..controlplane.v1.ListServiceAccountKeysRequest\x1a/.controlplane.v1.ListServiceAccountKeysResponse\"\x03\x90\x02\x01\x12|\n" +
 	"\x17RevokeServiceAccountKey\x12/.controlplane.v1.RevokeServiceAccountKeyRequest\x1a0.controlplane.v1.RevokeServiceAccountKeyResponse\x12|\n" +
-	"\x17RotateServiceAccountKey\x12/.controlplane.v1.RotateServiceAccountKeyRequest\x1a0.controlplane.v1.RotateServiceAccountKeyResponseB\xe4\x01\n" +
+	"\x17RotateServiceAccountKey\x12/.controlplane.v1.RotateServiceAccountKeyRequest\x1a0.controlplane.v1.RotateServiceAccountKeyResponse\x12\x8b\x01\n" +
+	"\x1cSetServiceAccountGitHubRepos\x124.controlplane.v1.SetServiceAccountGitHubReposRequest\x1a5.controlplane.v1.SetServiceAccountGitHubReposResponse\x12\x93\x01\n" +
+	"\x1dListServiceAccountGitHubRepos\x125.controlplane.v1.ListServiceAccountGitHubReposRequest\x1a6.controlplane.v1.ListServiceAccountGitHubReposResponse\"\x03\x90\x02\x01B\xe4\x01\n" +
 	"\x13com.controlplane.v1B\x13ServiceAccountProtoP\x01Z[github.com/reliant-labs/reliant/gen/controlplane/services/service_account/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -1103,58 +1411,71 @@ func file_services_service_account_v1_service_account_proto_rawDescGZIP() []byte
 	return file_services_service_account_v1_service_account_proto_rawDescData
 }
 
-var file_services_service_account_v1_service_account_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_services_service_account_v1_service_account_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_services_service_account_v1_service_account_proto_goTypes = []any{
-	(*ServiceAccount)(nil),                  // 0: controlplane.v1.ServiceAccount
-	(*ServiceAccountKey)(nil),               // 1: controlplane.v1.ServiceAccountKey
-	(*CreateServiceAccountRequest)(nil),     // 2: controlplane.v1.CreateServiceAccountRequest
-	(*CreateServiceAccountResponse)(nil),    // 3: controlplane.v1.CreateServiceAccountResponse
-	(*ListServiceAccountsRequest)(nil),      // 4: controlplane.v1.ListServiceAccountsRequest
-	(*ListServiceAccountsResponse)(nil),     // 5: controlplane.v1.ListServiceAccountsResponse
-	(*DeleteServiceAccountRequest)(nil),     // 6: controlplane.v1.DeleteServiceAccountRequest
-	(*DeleteServiceAccountResponse)(nil),    // 7: controlplane.v1.DeleteServiceAccountResponse
-	(*CreateServiceAccountKeyRequest)(nil),  // 8: controlplane.v1.CreateServiceAccountKeyRequest
-	(*CreateServiceAccountKeyResponse)(nil), // 9: controlplane.v1.CreateServiceAccountKeyResponse
-	(*ListServiceAccountKeysRequest)(nil),   // 10: controlplane.v1.ListServiceAccountKeysRequest
-	(*ListServiceAccountKeysResponse)(nil),  // 11: controlplane.v1.ListServiceAccountKeysResponse
-	(*RevokeServiceAccountKeyRequest)(nil),  // 12: controlplane.v1.RevokeServiceAccountKeyRequest
-	(*RevokeServiceAccountKeyResponse)(nil), // 13: controlplane.v1.RevokeServiceAccountKeyResponse
-	(*RotateServiceAccountKeyRequest)(nil),  // 14: controlplane.v1.RotateServiceAccountKeyRequest
-	(*RotateServiceAccountKeyResponse)(nil), // 15: controlplane.v1.RotateServiceAccountKeyResponse
-	(*timestamppb.Timestamp)(nil),           // 16: google.protobuf.Timestamp
+	(*ServiceAccount)(nil),                        // 0: controlplane.v1.ServiceAccount
+	(*ServiceAccountKey)(nil),                     // 1: controlplane.v1.ServiceAccountKey
+	(*CreateServiceAccountRequest)(nil),           // 2: controlplane.v1.CreateServiceAccountRequest
+	(*CreateServiceAccountResponse)(nil),          // 3: controlplane.v1.CreateServiceAccountResponse
+	(*ListServiceAccountsRequest)(nil),            // 4: controlplane.v1.ListServiceAccountsRequest
+	(*ListServiceAccountsResponse)(nil),           // 5: controlplane.v1.ListServiceAccountsResponse
+	(*DeleteServiceAccountRequest)(nil),           // 6: controlplane.v1.DeleteServiceAccountRequest
+	(*DeleteServiceAccountResponse)(nil),          // 7: controlplane.v1.DeleteServiceAccountResponse
+	(*CreateServiceAccountKeyRequest)(nil),        // 8: controlplane.v1.CreateServiceAccountKeyRequest
+	(*CreateServiceAccountKeyResponse)(nil),       // 9: controlplane.v1.CreateServiceAccountKeyResponse
+	(*ListServiceAccountKeysRequest)(nil),         // 10: controlplane.v1.ListServiceAccountKeysRequest
+	(*ListServiceAccountKeysResponse)(nil),        // 11: controlplane.v1.ListServiceAccountKeysResponse
+	(*RevokeServiceAccountKeyRequest)(nil),        // 12: controlplane.v1.RevokeServiceAccountKeyRequest
+	(*RevokeServiceAccountKeyResponse)(nil),       // 13: controlplane.v1.RevokeServiceAccountKeyResponse
+	(*RotateServiceAccountKeyRequest)(nil),        // 14: controlplane.v1.RotateServiceAccountKeyRequest
+	(*RotateServiceAccountKeyResponse)(nil),       // 15: controlplane.v1.RotateServiceAccountKeyResponse
+	(*ServiceAccountGitHubRepo)(nil),              // 16: controlplane.v1.ServiceAccountGitHubRepo
+	(*SetServiceAccountGitHubReposRequest)(nil),   // 17: controlplane.v1.SetServiceAccountGitHubReposRequest
+	(*SetServiceAccountGitHubReposResponse)(nil),  // 18: controlplane.v1.SetServiceAccountGitHubReposResponse
+	(*ListServiceAccountGitHubReposRequest)(nil),  // 19: controlplane.v1.ListServiceAccountGitHubReposRequest
+	(*ListServiceAccountGitHubReposResponse)(nil), // 20: controlplane.v1.ListServiceAccountGitHubReposResponse
+	(*timestamppb.Timestamp)(nil),                 // 21: google.protobuf.Timestamp
 }
 var file_services_service_account_v1_service_account_proto_depIdxs = []int32{
-	16, // 0: controlplane.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
-	16, // 1: controlplane.v1.ServiceAccount.deleted_at:type_name -> google.protobuf.Timestamp
-	16, // 2: controlplane.v1.ServiceAccountKey.created_at:type_name -> google.protobuf.Timestamp
-	16, // 3: controlplane.v1.ServiceAccountKey.expires_at:type_name -> google.protobuf.Timestamp
-	16, // 4: controlplane.v1.ServiceAccountKey.last_used_at:type_name -> google.protobuf.Timestamp
-	16, // 5: controlplane.v1.ServiceAccountKey.revoked_at:type_name -> google.protobuf.Timestamp
+	21, // 0: controlplane.v1.ServiceAccount.created_at:type_name -> google.protobuf.Timestamp
+	21, // 1: controlplane.v1.ServiceAccount.deleted_at:type_name -> google.protobuf.Timestamp
+	21, // 2: controlplane.v1.ServiceAccountKey.created_at:type_name -> google.protobuf.Timestamp
+	21, // 3: controlplane.v1.ServiceAccountKey.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 4: controlplane.v1.ServiceAccountKey.last_used_at:type_name -> google.protobuf.Timestamp
+	21, // 5: controlplane.v1.ServiceAccountKey.revoked_at:type_name -> google.protobuf.Timestamp
 	0,  // 6: controlplane.v1.CreateServiceAccountResponse.service_account:type_name -> controlplane.v1.ServiceAccount
 	0,  // 7: controlplane.v1.ListServiceAccountsResponse.service_accounts:type_name -> controlplane.v1.ServiceAccount
-	16, // 8: controlplane.v1.CreateServiceAccountKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
+	21, // 8: controlplane.v1.CreateServiceAccountKeyRequest.expires_at:type_name -> google.protobuf.Timestamp
 	1,  // 9: controlplane.v1.CreateServiceAccountKeyResponse.key:type_name -> controlplane.v1.ServiceAccountKey
 	1,  // 10: controlplane.v1.ListServiceAccountKeysResponse.keys:type_name -> controlplane.v1.ServiceAccountKey
 	1,  // 11: controlplane.v1.RotateServiceAccountKeyResponse.key:type_name -> controlplane.v1.ServiceAccountKey
-	2,  // 12: controlplane.v1.ServiceAccountService.CreateServiceAccount:input_type -> controlplane.v1.CreateServiceAccountRequest
-	4,  // 13: controlplane.v1.ServiceAccountService.ListServiceAccounts:input_type -> controlplane.v1.ListServiceAccountsRequest
-	6,  // 14: controlplane.v1.ServiceAccountService.DeleteServiceAccount:input_type -> controlplane.v1.DeleteServiceAccountRequest
-	8,  // 15: controlplane.v1.ServiceAccountService.CreateServiceAccountKey:input_type -> controlplane.v1.CreateServiceAccountKeyRequest
-	10, // 16: controlplane.v1.ServiceAccountService.ListServiceAccountKeys:input_type -> controlplane.v1.ListServiceAccountKeysRequest
-	12, // 17: controlplane.v1.ServiceAccountService.RevokeServiceAccountKey:input_type -> controlplane.v1.RevokeServiceAccountKeyRequest
-	14, // 18: controlplane.v1.ServiceAccountService.RotateServiceAccountKey:input_type -> controlplane.v1.RotateServiceAccountKeyRequest
-	3,  // 19: controlplane.v1.ServiceAccountService.CreateServiceAccount:output_type -> controlplane.v1.CreateServiceAccountResponse
-	5,  // 20: controlplane.v1.ServiceAccountService.ListServiceAccounts:output_type -> controlplane.v1.ListServiceAccountsResponse
-	7,  // 21: controlplane.v1.ServiceAccountService.DeleteServiceAccount:output_type -> controlplane.v1.DeleteServiceAccountResponse
-	9,  // 22: controlplane.v1.ServiceAccountService.CreateServiceAccountKey:output_type -> controlplane.v1.CreateServiceAccountKeyResponse
-	11, // 23: controlplane.v1.ServiceAccountService.ListServiceAccountKeys:output_type -> controlplane.v1.ListServiceAccountKeysResponse
-	13, // 24: controlplane.v1.ServiceAccountService.RevokeServiceAccountKey:output_type -> controlplane.v1.RevokeServiceAccountKeyResponse
-	15, // 25: controlplane.v1.ServiceAccountService.RotateServiceAccountKey:output_type -> controlplane.v1.RotateServiceAccountKeyResponse
-	19, // [19:26] is the sub-list for method output_type
-	12, // [12:19] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	21, // 12: controlplane.v1.ServiceAccountGitHubRepo.created_at:type_name -> google.protobuf.Timestamp
+	16, // 13: controlplane.v1.SetServiceAccountGitHubReposRequest.repos:type_name -> controlplane.v1.ServiceAccountGitHubRepo
+	16, // 14: controlplane.v1.SetServiceAccountGitHubReposResponse.repos:type_name -> controlplane.v1.ServiceAccountGitHubRepo
+	16, // 15: controlplane.v1.ListServiceAccountGitHubReposResponse.repos:type_name -> controlplane.v1.ServiceAccountGitHubRepo
+	2,  // 16: controlplane.v1.ServiceAccountService.CreateServiceAccount:input_type -> controlplane.v1.CreateServiceAccountRequest
+	4,  // 17: controlplane.v1.ServiceAccountService.ListServiceAccounts:input_type -> controlplane.v1.ListServiceAccountsRequest
+	6,  // 18: controlplane.v1.ServiceAccountService.DeleteServiceAccount:input_type -> controlplane.v1.DeleteServiceAccountRequest
+	8,  // 19: controlplane.v1.ServiceAccountService.CreateServiceAccountKey:input_type -> controlplane.v1.CreateServiceAccountKeyRequest
+	10, // 20: controlplane.v1.ServiceAccountService.ListServiceAccountKeys:input_type -> controlplane.v1.ListServiceAccountKeysRequest
+	12, // 21: controlplane.v1.ServiceAccountService.RevokeServiceAccountKey:input_type -> controlplane.v1.RevokeServiceAccountKeyRequest
+	14, // 22: controlplane.v1.ServiceAccountService.RotateServiceAccountKey:input_type -> controlplane.v1.RotateServiceAccountKeyRequest
+	17, // 23: controlplane.v1.ServiceAccountService.SetServiceAccountGitHubRepos:input_type -> controlplane.v1.SetServiceAccountGitHubReposRequest
+	19, // 24: controlplane.v1.ServiceAccountService.ListServiceAccountGitHubRepos:input_type -> controlplane.v1.ListServiceAccountGitHubReposRequest
+	3,  // 25: controlplane.v1.ServiceAccountService.CreateServiceAccount:output_type -> controlplane.v1.CreateServiceAccountResponse
+	5,  // 26: controlplane.v1.ServiceAccountService.ListServiceAccounts:output_type -> controlplane.v1.ListServiceAccountsResponse
+	7,  // 27: controlplane.v1.ServiceAccountService.DeleteServiceAccount:output_type -> controlplane.v1.DeleteServiceAccountResponse
+	9,  // 28: controlplane.v1.ServiceAccountService.CreateServiceAccountKey:output_type -> controlplane.v1.CreateServiceAccountKeyResponse
+	11, // 29: controlplane.v1.ServiceAccountService.ListServiceAccountKeys:output_type -> controlplane.v1.ListServiceAccountKeysResponse
+	13, // 30: controlplane.v1.ServiceAccountService.RevokeServiceAccountKey:output_type -> controlplane.v1.RevokeServiceAccountKeyResponse
+	15, // 31: controlplane.v1.ServiceAccountService.RotateServiceAccountKey:output_type -> controlplane.v1.RotateServiceAccountKeyResponse
+	18, // 32: controlplane.v1.ServiceAccountService.SetServiceAccountGitHubRepos:output_type -> controlplane.v1.SetServiceAccountGitHubReposResponse
+	20, // 33: controlplane.v1.ServiceAccountService.ListServiceAccountGitHubRepos:output_type -> controlplane.v1.ListServiceAccountGitHubReposResponse
+	25, // [25:34] is the sub-list for method output_type
+	16, // [16:25] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_services_service_account_v1_service_account_proto_init() }
@@ -1169,13 +1490,15 @@ func file_services_service_account_v1_service_account_proto_init() {
 	file_services_service_account_v1_service_account_proto_msgTypes[10].OneofWrappers = []any{}
 	file_services_service_account_v1_service_account_proto_msgTypes[12].OneofWrappers = []any{}
 	file_services_service_account_v1_service_account_proto_msgTypes[14].OneofWrappers = []any{}
+	file_services_service_account_v1_service_account_proto_msgTypes[17].OneofWrappers = []any{}
+	file_services_service_account_v1_service_account_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_service_account_v1_service_account_proto_rawDesc), len(file_services_service_account_v1_service_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

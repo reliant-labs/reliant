@@ -7,6 +7,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 
 import { identityOf } from "@/lib/auth/identity";
+import { loadPrivacySettings } from "@/hooks/privacy-queries";
+import { fetchProjects } from "@/hooks/project-queries";
 
 let forge = true;
 vi.mock("@/lib/auth/forge-api", async (importOriginal) => ({
@@ -62,6 +64,21 @@ const signedIn = {
 describe("AuthInitializer under forge sign-in", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.removeItem("reliant-api-key");
+    getSession.mockResolvedValue({ data: { session: null } });
+  });
+
+  it("runs API-key startup without a Supabase session", async () => {
+    forge = false;
+    localStorage.setItem("reliant-api-key", "test-key");
+    authState = { ...signedIn, user: { id: "apikey-user" }, identity: identityOf({ id: "apikey-user" } as never) };
+    render(<AuthInitializer><div /></AuthInitializer>);
+
+    await waitFor(() => expect(settingsInitialize).toHaveBeenCalledTimes(1));
+    expect(loadPrivacySettings).toHaveBeenCalledTimes(1);
+    expect(fetchProjects).toHaveBeenCalledTimes(1);
+    expect(getSession).not.toHaveBeenCalled();
+    localStorage.removeItem("reliant-api-key");
   });
 
   it("runs the authenticated startup without waiting for a supabase token", async () => {

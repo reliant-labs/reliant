@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -69,15 +70,15 @@ func TestAccountRouting_RealWiring_RejectedAPIKeyLeavesRotation(t *testing.T) {
 	}
 	t.Cleanup(func() { accountDriverFor = prevFor })
 
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), nil)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), repo, nil)
 	projectID, chatID := "project-"+uuid.NewString(), "chat-"+uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir()}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: projectID, UserID: user}))
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: chatID + ":" + chatID + ":0", ThreadID: chatID})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: chatID + ":" + chatID + ":0", ThreadID: chatID})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
 	require.NoError(t, err)
 
 	applied, err := db.TestAccounts(t, repo).SetThreadAssignment(ctx, core.Assignment{ThreadID: chatID, Provider: "anthropic", AccountID: revoked.ID, AssignedAt: time.Now(), Reason: "initial"}, "")
@@ -86,7 +87,7 @@ func TestAccountRouting_RealWiring_RejectedAPIKeyLeavesRotation(t *testing.T) {
 
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
-	activity := handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(routing)
+	activity := handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(routing)
 	env.RegisterActivity(activity.Execute)
 	input := types.ActivityInput{
 		Runtime: types.RuntimeContext{ChatID: chatID, Thread: chatID},

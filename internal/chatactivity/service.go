@@ -73,15 +73,6 @@ func chatDeletedUnder(err error) bool {
 	return err != nil && orm.ConstraintName(err) == store.UserUpdateConstraintChatIDFkey
 }
 
-// chatGoneError carries a chatDeletedUnder failure out of a transaction as a
-// db.TxOutcome, so RunTx does not log it as "Transaction failed"; errors.As
-// and orm.ConstraintName still see the driver error.
-type chatGoneError struct{ err error }
-
-func (e chatGoneError) Error() string { return e.err.Error() }
-func (e chatGoneError) Unwrap() error { return e.err }
-func (chatGoneError) TxOutcome()      {}
-
 // announce writes one chat_activity_changed event for chatID in a
 // transaction of its own, reporting fixed when set and otherwise the state the
 // chats_with_activity view reports.
@@ -104,7 +95,7 @@ func (chatGoneError) TxOutcome()      {}
 // left to announce.
 func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatActivityState) error {
 	var written *core.UserUpdate
-	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		written = nil
 		chat, err := s.deps.Chats.GetChat(txCtx, chatID)
 		if svcerr.IsNotFound(err) {
@@ -115,7 +106,7 @@ func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatA
 			return fmt.Errorf("failed to get chat for activity event: %w", err)
 		}
 		update, err := s.deps.Updates.AppendUserUpdateBuiltUnderLock(txCtx, chat.UserID, func(lockedCtx context.Context) (*core.UserUpdate, error) {
-			state := core.ChatActivityState{}
+			var state core.ChatActivityState
 			if fixed != nil {
 				state = *fixed
 			} else {
@@ -145,9 +136,9 @@ func (s *service) announce(ctx context.Context, chatID string, fixed *core.ChatA
 			}, nil
 		})
 		if chatDeletedUnder(err) {
-			// The insert aborted the transaction: roll it back as an
-			// outcome, below, rather than commit it.
-			return chatGoneError{err}
+			// The insert aborted the transaction: roll it back, and say
+			// so below at DEBUG rather than as a failure.
+			return err
 		}
 		if err != nil {
 			return fmt.Errorf("failed to create activity event: %w", err)

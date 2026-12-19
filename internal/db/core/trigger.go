@@ -393,6 +393,10 @@ type WebhookConfig struct {
 	// Source names the sender Reliant wires itself (WebhookSourceAlerting),
 	// or "" for one the user configures.
 	Source string `json:"source,omitempty"`
+	// Severities are the alert severities a WebhookSourceAlerting webhook
+	// receives: lowercase, sorted, unique. Empty is the default, critical
+	// and error; ["*"] is every severity.
+	Severities []string `json:"severities,omitempty"`
 }
 
 // WebhookSourceAlerting is a webhook the control plane's alerting delivers
@@ -503,10 +507,16 @@ const (
 
 // TriggerWebhookCredentials are a webhook trigger's secrets, read only by the
 // receiver. TokenHash is SHA-256 of the token; SecretSealed is the vault-
-// sealed HMAC secret (nil when HMAC is not configured).
+// sealed HMAC secret (nil when HMAC is not configured). PendingTokenHash is
+// the hash of a token handed to its sender and not yet promoted to TokenHash
+// (nil when none is in flight); the receiver accepts either.
+// PendingTokenSealed is that token, vault-sealed, for the retry that hands
+// the same one over again.
 type TriggerWebhookCredentials struct {
-	TokenHash    []byte
-	SecretSealed []byte
+	TokenHash          []byte
+	PendingTokenHash   []byte
+	PendingTokenSealed []byte
+	SecretSealed       []byte
 }
 
 // IntegrationTriggerRoute is an enabled integration trigger together with its
@@ -677,7 +687,7 @@ type TriggerEventDefinition struct {
 	// Error is why this definition cannot run (it does not parse, or does not
 	// validate, or does not resolve); empty when it can.
 	Error string `json:"error,omitempty"`
-	// CatalogPin is the catalog snapshot (db.Repo.PinProjectCatalog) the
+	// CatalogPin is the catalog snapshot (catalogpin.Service.PinProjectCatalog) the
 	// firing read this definition in and launched its run on: the run loads
 	// exactly this version, whatever was synced after. Empty when the firing
 	// read the live catalog.

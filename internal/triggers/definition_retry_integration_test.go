@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -19,8 +20,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	runtime "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
@@ -44,10 +47,10 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 		t.Run(map[bool]string{false: "schedule", true: "inbound"}[inbound], func(t *testing.T) {
 			p := newProvenanceProject(t)
 			now := time.Now().UTC()
-			require.NoError(t, p.repo.CreateWorktree(p.ctx, &db.Worktree{ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main", ProjectID: p.projectID, Status: int32(pb.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+			require.NoError(t, rowreads.Of(p.repo).CreateWorktree(p.ctx, &db.Worktree{ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main", ProjectID: p.projectID, Status: int32(pb.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 			starter := &pinRecordingStarter{}
 			starter.setDown(true)
-			launcher := launch.New(launch.Deps{Store: rowreads.WithRepo(p.repo), Chats: store.NewChatsWithActivityExtStore(p.repo.ORM()), Workflows: store.NewWorkflowExtStore(p.repo.ORM()), Worktrees: store.NewWorktreeExtStore(p.repo.ORM()), Installs: daemonplacement.NewRecords(p.repo.ORM()), ProjectRows: store.NewProjectExtStore(p.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(p.repo.ORM()), Projects: projectaccess.NewFromORM(p.repo.ORM()), Selections: store.NewChatSelectionExtStore(p.repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(p.repo), Messages: store.NewMessageExtStore(p.repo.ORM()), Senders: store.NewThreadExtStore(p.repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-q"})
+			launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, p.repo), Locks: locks.NewFromORM(p.repo.ORM()), Messages: messagewrite.Over(p.repo), Chats: store.NewChatsWithActivityExtStore(p.repo.ORM()), Workflows: store.NewWorkflowExtStore(p.repo.ORM()), Worktrees: store.NewWorktreeExtStore(p.repo.ORM()), Installs: daemonplacement.NewRecords(p.repo.ORM()), ProjectRows: store.NewProjectExtStore(p.repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(p.repo.ORM()), Projects: projectaccess.NewFromORM(p.repo.ORM()), Selections: store.NewChatSelectionExtStore(p.repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(p.repo), Messages: store.NewMessageExtStore(p.repo.ORM()), Senders: store.NewThreadExtStore(p.repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-q"})
 			key := "retry-pin-" + uuid.NewString()
 			kind := core.TriggerEventKindSchedule
 			fire := func() (*FireOutput, error) {
@@ -55,7 +58,7 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 			}
 			if inbound {
 				kind = core.TriggerEventKindWebhook
-				created, err := p.repo.CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
+				created, err := rowreads.Of(p.repo).CreateTriggerEvent(p.ctx, &core.TriggerEvent{ID: uuid.NewString(), UserID: p.userID, TriggerID: &p.webhook.ID, Kind: kind, DedupeKey: key, OccurredAt: now, CreatedAt: now, Payload: map[string]any{}, Outcome: core.TriggerEventPending})
 				require.NoError(t, err)
 				require.True(t, created)
 				fire = func() (*FireOutput, error) {
@@ -64,7 +67,7 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 			}
 			_, err := fire()
 			require.Error(t, err)
-			recorded, err := p.repo.GetTriggerEventByDedupe(p.ctx, kind, key)
+			recorded, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, kind, key)
 			require.NoError(t, err)
 			require.Equal(t, core.TriggerEventLaunched, recorded.Outcome)
 			require.NotEmpty(t, recorded.Definition.CatalogPin)
@@ -76,7 +79,7 @@ func TestRecordedFireRetryKeepsAdmittedCatalogAfterBrokenPush(t *testing.T) {
 			require.Equal(t, string(core.TriggerEventLaunched), out.Outcome)
 			require.GreaterOrEqual(t, len(starter.inputs), 2)
 			require.Equal(t, original, starter.inputs[len(starter.inputs)-1].ExecContext.CatalogPin)
-			after, err := p.repo.GetTriggerEventByDedupe(p.ctx, kind, key)
+			after, err := rowreads.Of(p.repo).GetTriggerEventByDedupe(p.ctx, kind, key)
 			require.NoError(t, err)
 			require.Equal(t, recorded.Definition, after.Definition)
 		})

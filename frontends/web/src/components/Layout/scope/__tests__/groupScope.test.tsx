@@ -4,7 +4,7 @@
  * A GROUP IS A SCOPE (project groups, owner 2026-11-29):
  *
  *   - `?group=<id>` shows the group's projects as several, so every page
- *     across several (useSeveralApps: the aggregate Overview, Services, …)
+ *     across several (useShellSeveralApps: the aggregate Overview, Services, …)
  *     shows the group; `?tag=` shows the projects carrying it;
  *   - `?projects=<id>` beside it is one project zoomed into, the group kept;
  *   - who may edit: Edit group shows only for a group the viewer may edit
@@ -81,7 +81,7 @@ vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
 }));
 
 const { useShellProject, usePublishShellScope } = await import("../../sidebar/shellProject");
-const { useSeveralApps } = await import("../../../Forge/Console/severalProjects");
+const { useShellSeveralApps } = await import("../../../Forge/Console/severalProjects");
 const { resetShellScopeForTests, useShellChatScope } = await import("@/lib/urlState/shellScopeStore");
 const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
 const { useScopeActions } = await import("../scopeActions");
@@ -101,7 +101,7 @@ const platform = group({ id: "g-platform", name: "Platform", memberIds: ["forge"
 function useShellAndPage(search: Record<string, unknown>) {
   const shell = useShellProject("/forge/p/forge", search);
   usePublishShellScope(shell, search);
-  return { shell, several: useSeveralApps() };
+  return { shell, several: useShellSeveralApps() };
 }
 
 beforeEach(() => {

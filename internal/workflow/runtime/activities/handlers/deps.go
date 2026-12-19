@@ -1,8 +1,10 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what each
 // activity, and each helper several activities share, needs from the
-// database; mock_gen.go mocks them. *db.Repo satisfies every one, and
-// activities.NewActivities hands it to each constructor.
+// database; mock_gen.go mocks them. Production's store is catalogpin.Repo
+// (rowreads.Repo with the catalog pins), which activities.RegisterAll hands
+// to each constructor; a role a generated store or a service satisfies
+// names it.
 //
 // A role lists the methods its code calls directly, then embeds the role of
 // every callee it hands the store to (threads.NewService, messageconv,
@@ -202,11 +204,10 @@ type ChatTransitioner interface {
 // Per-activity stores
 // ============================================================================
 
-// ApprovalCreateStore is what ApprovalCreateActivity reads and writes; the
-// blocked run event goes through runevents.EmitBlocked.
+// ApprovalCreateStore is what ApprovalCreateActivity writes beside the
+// approval row; the blocked run event goes through runevents.EmitBlocked.
 type ApprovalCreateStore interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
-	CreateApproval(ctx context.Context, approval *db.Approval) error
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
@@ -217,10 +218,18 @@ type ApprovalLookup interface {
 	GetApprovalByEntityID(ctx context.Context, entityID string) (*core.Approval, error)
 }
 
+// ApprovalWriter records an approval row and announces the chat activity it
+// changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
+	CreateApproval(ctx context.Context, approval *db.Approval) error
+}
+
 // ApprovalCreateDeps is what NewApprovalCreateActivity takes.
 type ApprovalCreateDeps struct {
-	Repo      ApprovalCreateStore
-	Approvals ApprovalLookup
+	Repo ApprovalCreateStore
+	// ApprovalWrites records the approval (approvalwrite.Service).
+	ApprovalWrites ApprovalWriter
+	Approvals      ApprovalLookup
 	// RunEvents records the blocked run event (runevents.NewStore).
 	RunEvents runevents.Store
 }
@@ -462,14 +471,22 @@ type LoadPresetParamsStore interface {
 	workflowsource.PinnedStore
 }
 
-// RunSourceRecorder records where a run's definitions came from (db.Repo).
-// LoadWorkflowActivity records through it when its store has it; a store
-// without it (a scenario's, a test's) records nothing.
-type RunSourceRecorder interface {
-	RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (changed bool, err error)
-	// MarkRunShadowedChildren records, set-only, that a definition the run
-	// loaded after its root shadowed a same-named one.
-	MarkRunShadowedChildren(ctx context.Context, workflowID string) error
+// RunSourceStore records and reads where a run's definitions came from: the
+// db.RunWorkflowSource JSON on the run's workflows row (its Encode and
+// db.DecodeRunWorkflowSource). store.WorkflowExtStore satisfies it.
+type RunSourceStore interface {
+	RecordWorkflowSource(ctx context.Context, id, sourceJSON string) (changed bool, err error)
+	GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error)
+	// MarkWorkflowShadowedChildren records, set-only, that a definition the
+	// run loaded after its root shadowed a same-named one.
+	MarkWorkflowShadowedChildren(ctx context.Context, id string) error
+}
+
+// ChatRowReader reads a chat's own row (core.ChatRow), which carries what the
+// chats_with_activity view does not, such as its Engine app.
+// store.ChatExtStore satisfies it.
+type ChatRowReader interface {
+	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
 }
 
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
@@ -480,7 +497,8 @@ type LoadWorkflowStore interface {
 	workflowsource.Store
 	workflowsource.MachineStore
 	workflowsource.PinnedStore
-	// PinProjectCatalog stores the catalog a run starts with (db.Repo).
+	// PinProjectCatalog stores the catalog a run starts with
+	// (catalogpin.Service).
 	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
 }
 
@@ -655,6 +673,11 @@ type WorkflowStatusDeps struct {
 	// Pauser pauses a trigger whose unattended run an org policy ended. Nil
 	// pauses nothing: the next refused run records the failure only.
 	Pauser TriggerPauser
+	// Sources records the run's workflow source on "started". Nil (a
+	// scenario's, a test's) records nothing.
+	//
+	// forge:optional-dep
+	Sources RunSourceStore
 }
 
 type runRecords struct {
@@ -783,6 +806,16 @@ type DrainAgentMessagesDeps struct {
 	Mailbox MailboxQueue
 	// Threads saves the envelope message.
 	Threads MessageSaver
+	// Waits reads the wait a WAIT_RESULT row reports on, for its envelope
+	// attribution; nil attributes it without the wait's id and outcome.
+	Waits WaitResults
+}
+
+// WaitResults reads the wait a chat's wait_for call registered: what a
+// WAIT_RESULT mailbox row names (its tool_call_id). store.WaitExtStore
+// satisfies it.
+type WaitResults interface {
+	GetWaitByToolCall(ctx context.Context, chatID, toolCallID string) (*core.Wait, error)
 }
 
 // MailboxReader peeks at whether a thread has queued mail.

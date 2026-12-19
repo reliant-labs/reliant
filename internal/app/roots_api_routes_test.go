@@ -47,6 +47,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
+	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
@@ -75,6 +76,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/tool_call"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
+	"github.com/reliant-labs/reliant/internal/handlers/wait"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -110,6 +112,8 @@ var userServices = []string{
 	reliantv1connect.SecretExecServiceName,
 	enginev1connect.EngineWorkflowServiceName, enginev1connect.EngineWebhookEndpointServiceName,
 	enginev1connect.EngineUsageServiceName,
+	reliantv1connect.WaitServiceName,
+	reliantv1connect.MemoryServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -145,6 +149,8 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		EngineWorkflow:        &engine_workflow.Service{},
 		EngineWebhookEndpoint: &engine_webhook_endpoint.Service{},
 		EngineUsage:           &engine_usage.Service{},
+		Wait:                  &wait.Service{},
+		Memories:              &memories.Service{},
 	})
 	require.NoError(t, err)
 	return routes

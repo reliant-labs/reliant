@@ -59,7 +59,7 @@ type withAppsFixture struct {
 	Apps []controlplane.HostedApp
 }
 
-func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.Repo) {
+func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.TestDB) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -77,7 +77,7 @@ func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.Repo) {
 	}
 	project := func(id, user, org, name string, lastActive time.Time, forgeName *string) {
 		t.Helper()
-		must(repo.CreateProject(ctx, &db.Project{
+		must(rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID: id, UserID: user, OrgID: &org, Name: name, Path: "/home/" + user + "/" + id,
 			ForgeProjectName: forgeName, IsForge: forgeName != nil,
 			CreatedAt: now, UpdatedAt: now, LastActive: lastActive,
@@ -96,7 +96,7 @@ func newWithAppsFixture(t *testing.T) (*withAppsFixture, *db.Repo) {
 		core.RepoForgeApp{Subpath: "", Name: "shop"},       // deployed from here: SOURCE
 		core.RepoForgeApp{Subpath: "web", Name: "site"},    // deployed from elsewhere: NAME
 		core.RepoForgeApp{Subpath: "tools", Name: "draft"}) // never deployed: NOT_HOSTED
-	must(repo.UpsertProjectDaemon(ctx, f.ProjectID, "owner-laptop", "/home/owner/shared", nil))
+	must(rowreads.Of(repo).UpsertProjectDaemon(ctx, f.ProjectID, "owner-laptop", "/home/owner/shared", nil))
 
 	project(f.SecretID, f.OwnerID, viewertest.OrgID, "Secret project", now.Add(-time.Hour), nil)
 	repoWithApps(f.SecretID, "git@github.com:acme/secret-repo.git", core.RepoForgeApp{Subpath: "", Name: "secret-app"})
@@ -404,7 +404,7 @@ func TestListProjectsWithApps_OwnedApps(t *testing.T) {
 	now := time.Now().UTC()
 	org := viewertest.OrgID
 	trashID := "trash-" + f.ForkID
-	if err := repo.CreateProject(ctx, &db.Project{ID: trashID, UserID: f.ViewerID, OrgID: &org, Name: "Trash",
+	if err := rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: trashID, UserID: f.ViewerID, OrgID: &org, Name: "Trash",
 		Path: "/home/" + f.ViewerID + "/trash", CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,55 @@
+name: urgent_items_outlive_the_limit
+description: The model fills max_items with reviews and omits all four needs-input runs. Tier A overflows the limit instead of disappearing.
+inputs:
+  sections: [work, prs]
+  max_items: 3
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: a1, title: First approval, waiting: needs input}
+          - {run_id: a2, title: Second approval, waiting: needs input}
+          - {run_id: a3, title: Third approval, waiting: needs input}
+          - {run_id: a4, title: Fourth approval, waiting: needs input}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_review
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        items:
+          - {number: 1, title: Review one, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+          - {number: 2, title: Review two, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+          - {number: 3, title: Review three, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+  - node: synth.write
+    output:
+      response_data:
+        headline: Reviews to read
+        top: ["pr:acme/app#1", "pr:acme/app#2", "pr:acme/app#3"]
+        sections:
+          - id: prs
+            items:
+              - {item_key: "pr:acme/app#1", title: Review one}
+              - {item_key: "pr:acme/app#2", title: Review two}
+              - {item_key: "pr:acme/app#3", title: Review three}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    order:
+      keys: ["run:a1", "run:a2", "run:a3", "run:a4"]
+    doc: {more: 3}
+  messages:
+    save_brief:
+      content_contains: ["1. ⏳ First approval", "2. ⏳ Second approval", "3. ⏳ Third approval", "4. ⏳ Fourth approval"]
+      content_not_contains: ["👀"]

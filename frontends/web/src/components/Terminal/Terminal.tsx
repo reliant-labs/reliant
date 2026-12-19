@@ -12,6 +12,7 @@ import { MONACO_FONT_FAMILY } from "../../lib/monacoTheme";
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { useDaemonWait } from "../../hooks/useDaemonWait";
 import { DaemonWaitState } from "../DaemonWaitState";
+import { MoveChatToMachineButton } from "../Chat/MoveChatToMachineButton";
 import { NoMachineState } from "../NoMachineState";
 import { useTerminalStore } from "../../store/terminalStore";
 import { useSidebarStore } from "../../store/sidebarStore";
@@ -1258,9 +1259,11 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
   // so a booting machine reads the same here as in the file tree and chat.
   // Retry is left to the existing DAEMON_OFFLINE_RETRY_DELAY timer and the
   // daemon-status subscription; passing no onRetry avoids a second reconnect
-  // loop racing the first.
+  // loop racing the first. The words are about the machine the server sent
+  // this terminal to, once it has said which.
   const daemonWait = useDaemonWait({
     waiting: connectionState === "waiting_for_daemon",
+    daemonId: reachedMachineId,
   });
 
   return (
@@ -1371,6 +1374,21 @@ export function Terminal({ sessionId, workingDir, worktreeId, projectId, chatId,
               variant="overlay"
               secondary
               onRetry={handleReconnectClick}
+              extraAction={
+                // The machine the server sent this terminal to will not come
+                // back while the user's other machine with the project is up
+                // (a laptop that registered again as a new machine): offer
+                // moving the chat there, then reconnect.
+                chatId && projectId && reachedMachineId ? (
+                  <MoveChatToMachineButton
+                    chatId={chatId}
+                    projectId={projectId}
+                    worktreeId={worktreeId}
+                    fromDaemonId={reachedMachineId}
+                    onMoved={handleReconnectClick}
+                  />
+                ) : undefined
+              }
               className="pointer-events-auto"
             />
           )}

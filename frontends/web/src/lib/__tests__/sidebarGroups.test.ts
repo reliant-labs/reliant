@@ -12,6 +12,7 @@ import {
   isRecentlyActive,
   listProjectGroups,
   needsYouCounts,
+  scopeListsGroupChat,
   splitGroupChats,
   type GroupableChat,
   type GroupScopedChat,
@@ -254,6 +255,21 @@ describe("splitGroupChats: a group chat lives under its group", () => {
     expect(chatGroupOf(gone, groups)).toBeNull();
     expect(chatGroupOf(g1OnA, undefined)).toBeNull();
     expect(splitGroupChats(all, undefined, { mode: "all" }, options).rest).toEqual(all);
+  });
+
+  it("scopeListsGroupChat is the split's rule for one chat, a chat of no seen group always listed", () => {
+    const scopes = [
+      { mode: "all" as const },
+      { mode: "one" as const },
+      { mode: "many" as const, projectIds: ["a", "c"], lensGroupId: "g1" },
+      { mode: "many" as const, projectIds: ["a"] },
+    ];
+    for (const scope of scopes) {
+      const split = splitGroupChats(all, groups, scope, options);
+      const listed = new Set([...split.sections.flatMap((section) => section.chats), ...split.rest].map((c) => c.id));
+      for (const c of all) expect(scopeListsGroupChat(c, groups, scope), `${c.id} in ${JSON.stringify(scope)}`).toBe(listed.has(c.id));
+    }
+    expect(scopeListsGroupChat(g1OnA, undefined, { mode: "one" })).toBe(true);
   });
 });
 

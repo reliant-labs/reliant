@@ -23,7 +23,7 @@ func holdOrgLock(t *testing.T, env *storetest.Env, user string) (release func())
 	done := make(chan error, 1)
 	go func() {
 		done <- env.Repo.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-			if err := env.Repo.LockUserOrgs(ctx, user); err != nil {
+			if err := store.LockUserOrgs(ctx, env.Repo.ORM(), user); err != nil {
 				return err
 			}
 			close(locked)
@@ -87,7 +87,7 @@ func TestAssignUnassignedOrg_TakesTheOrgLockOnlyWhenARowNeedsAnOrg(t *testing.T)
 		{ID: "p-stuck", Name: "stuck", Path: "/srv/app"},
 	} {
 		p.UserID, p.CreatedAt, p.UpdatedAt, p.LastActive = user, at, at, at
-		if err := env.Repo.CreateProject(ctx, p); err != nil {
+		if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 			t.Fatalf("CreateProject(%s): %v", p.ID, err)
 		}
 	}
@@ -115,7 +115,7 @@ func TestAssignUnassignedOrg_TakesTheOrgLockOnlyWhenARowNeedsAnOrg(t *testing.T)
 	// it taken the lock, it would wait out the deadline.
 	quick, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := env.Repo.AssignUnassignedOrg(quick, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(quick, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg with nothing to stamp: %v (it took the org lock)", err)
 	}
 	if org := orgOf("projects", "p-stuck"); org != nil {
@@ -127,7 +127,7 @@ func TestAssignUnassignedOrg_TakesTheOrgLockOnlyWhenARowNeedsAnOrg(t *testing.T)
 	insertChat("c-new", "p-home", nil)
 	done := make(chan error, 2)
 	for _, def := range []string{"home", "other"} {
-		go func() { done <- env.Repo.AssignUnassignedOrg(ctx, user, def) }()
+		go func() { done <- store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, def) }()
 	}
 	testkit.Eventually(t, "both passes to queue on the org lock", func() bool {
 		select {
@@ -172,7 +172,7 @@ func TestAssignUnassignedOrg_TakesTheOrgLockOnlyWhenARowNeedsAnOrg(t *testing.T)
 	if _, err := env.SQL.Exec(`UPDATE workflows SET org_id = NULL WHERE id = 'w-legacy'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg: %v", err)
 	}
 	if org := orgOf("workflows", "w-legacy"); org == nil || *org != "home" {

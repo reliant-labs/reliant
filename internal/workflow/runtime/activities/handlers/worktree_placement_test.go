@@ -87,7 +87,7 @@ func (r *placementRecordingRouter) daemonsFor(commandType string) []string {
 }
 
 type activityPlacementFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	router    *placementRecordingRouter
 	projectID string
 	userID    string
@@ -116,7 +116,7 @@ func newUnregisteredActivityPlacementFixture(t *testing.T) *activityPlacementFix
 	}
 	now := time.Now().UTC()
 	ctx := context.Background()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{
 		ID: f.projectID, Name: "P", Path: "/home/u/projects/p", UserID: f.userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -135,9 +135,9 @@ func (f *activityPlacementFixture) installOn(t *testing.T, daemonID, path string
 	t.Helper()
 	ctx := context.Background()
 	if d, err := store.GetDaemon(ctx, f.repo.ORM(), daemonID); err != nil || d == nil {
-		require.NoError(t, f.repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	}
-	require.NoError(t, f.repo.UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, f.projectID, daemonID, path, nil))
 }
 
 func (f *activityPlacementFixture) worktree(t *testing.T, name, ownerDaemonID string) string {
@@ -151,7 +151,7 @@ func (f *activityPlacementFixture) worktree(t *testing.T, name, ownerDaemonID st
 	if ownerDaemonID != "" {
 		wt.DaemonID = &ownerDaemonID
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt.ID
 }
 
@@ -165,7 +165,7 @@ func (f *activityPlacementFixture) chat(t *testing.T, worktreeID string) string 
 	if worktreeID != "" {
 		c.WorktreeID = &worktreeID
 	}
-	require.NoError(t, f.repo.CreateChat(context.Background(), c))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), c))
 	return c.ID
 }
 

@@ -132,6 +132,7 @@ type ServiceService interface {
 	ListContacts(ctx context.Context, actor gtm.Actor, in gtm.ListContactsInput) (gtm.ListContactsResult, error)
 	UpsertContact(ctx context.Context, actor gtm.Actor, in gtm.UpsertContactInput) (gtm.UpsertContactResult, error)
 	DeleteContact(ctx context.Context, actor gtm.Actor, in gtm.DeleteContactInput) (gtm.DeleteContactResult, error)
+	ResetWorkAttempt(ctx context.Context, actor gtm.Actor, in gtm.ResetWorkAttemptInput) error
 	AddContactsToCampaign(ctx context.Context, actor gtm.Actor, in gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error)
 	SetCampaignContactStatus(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
 	ImportContactsCSV(ctx context.Context, actor gtm.Actor, in gtm.ImportContactsCSVInput) (gtm.ImportContactsCSVResult, error)
@@ -144,6 +145,12 @@ type ServiceService interface {
 	SetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetCampaignDefaultAngle(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBrief(ctx context.Context, actor gtm.Actor, in gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+	ListAds(ctx context.Context, actor gtm.Actor, in gtm.ListAdsInput) (gtm.ListAdsResult, error)
+	SaveAdDraft(ctx context.Context, actor gtm.Actor, in gtm.SaveAdDraftInput) (gtm.Ad, error)
+	CreateAdPaused(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error)
+	ActivateAd(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error)
+	PauseAd(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error)
+	SetAdCaps(ctx context.Context, actor gtm.Actor, in gtm.SetAdCapsInput) (gtm.AdCaps, error)
 }
 
 // SharePageRoutes mounts the public share-link page (internal/gtm/sharepage)

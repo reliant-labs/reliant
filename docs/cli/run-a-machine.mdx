@@ -82,6 +82,8 @@ MemoryMin=2G
 
 `Delegate` gives the daemon its unit's cgroup. It then runs each command in a cgroup of its own: it can kill a command's whole process tree, cap its threads, and keep all commands together below the machine's memory. Past that cap, commands slow down instead of the whole machine. `MemoryMin` lets the daemon keep 2 GiB out of reach of the kernel's reclaim. Without it, a machine whose agents run out of memory freezes the daemon along with everything else, and every chat on it reads the machine as gone until it recovers. The daemon's log says at startup which of these it could apply (`commands_memory_high` and `daemon_memory_min` in the daemon config change the sizes).
 
+To give some kinds of work the CPU first on such a machine (release work and merge gates over pull-request checks, those over agents' chats), group its commands into [CPU tiers](/guides/machines/share-cpu-with-tiers).
+
 A short network outage needs no restart. The daemon reconnects by itself.
 
 ## 4. Check that it is healthy

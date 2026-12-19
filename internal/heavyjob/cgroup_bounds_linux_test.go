@@ -354,8 +354,14 @@ func TestLowerBounds_OnARealCommandCgroup(t *testing.T) {
 	// A bound far above what this test uses, so lowering it slows nothing.
 	c := lowerBounds(bounds{weight: 1, memoryHigh: 1 << 40})
 	t.Cleanup(c.release)
-	if got := readTrim(t, filepath.Join(dir, "cpu.weight")); got != "1" && strings.TrimSpace(string(weight)) != "1" {
-		t.Errorf("cpu.weight %q, want 1", got)
+	// A weight the daemon raised for this run (placement.cpu_weight) is left
+	// alone (raisedWeight); one at or below the kernel's default is lowered.
+	wantWeight := "1"
+	if n, ok := cgroupValue(strings.TrimSpace(string(weight))); ok && (n <= 1 || n > kernelCPUWeight) {
+		wantWeight = strings.TrimSpace(string(weight))
+	}
+	if got := readTrim(t, filepath.Join(dir, "cpu.weight")); got != wantWeight {
+		t.Errorf("cpu.weight %q, want %s", got, wantWeight)
 	}
 	if highErr == nil {
 		want := "1099511627776"

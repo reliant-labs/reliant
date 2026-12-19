@@ -104,7 +104,7 @@ func FromPayload(payload map[string]any) (Lineage, error) {
 }
 
 // LaunchEventReader finds the event that launched a chat. Satisfied by
-// *db.Repo.
+// store.TriggerEventExtStore.
 type LaunchEventReader interface {
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }

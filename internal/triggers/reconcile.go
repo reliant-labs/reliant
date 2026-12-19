@@ -26,7 +26,7 @@ import (
 // does, because every fire re-reads the declaration.
 const ReconcileInterval = time.Minute
 
-// ProjectionStore is what the reconciler reads and writes. *db.Repo
+// ProjectionStore is what the reconciler reads and writes. Stores
 // satisfies it.
 type ProjectionStore interface {
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
@@ -159,10 +159,12 @@ func (r *Reconciler) Run(ctx context.Context) {
 			rep, err := r.alerting.Sweep(ctx)
 			if err != nil {
 				logging.WarnContext(ctx, "alert receiver sweep had failures; the next pass retries",
-					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "error", err)
-			} else if rep.Removed+rep.Provisioned > 0 {
+					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "refiltered", rep.Refiltered,
+					"unpromoted", rep.Unpromoted, "error", err)
+			} else if rep.Removed+rep.Provisioned+rep.Refiltered+rep.Unpromoted > 0 {
 				logging.InfoContext(ctx, "alert receivers reconciled",
-					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned)
+					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "refiltered", rep.Refiltered,
+					"unpromoted", rep.Unpromoted)
 			}
 		}
 		select {

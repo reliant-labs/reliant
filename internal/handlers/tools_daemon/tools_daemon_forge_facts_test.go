@@ -22,7 +22,7 @@ import (
 // "api" repo registered, whose daemon commands are answered by a stub that
 // records them.
 type forgeFactsFixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	svc     *Service
 	conn    *daemonConnection
 	project *db.Project
@@ -44,12 +44,12 @@ func newForgeFactsFixture(t *testing.T) *forgeFactsFixture {
 	f := &forgeFactsFixture{repo: repo, svc: svc}
 	userID := "forge-facts-" + uuid.NewString()
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	f.project = &db.Project{
 		ID: uuid.NewString(), UserID: userID, Name: "shop", Path: "/tmp/forge-facts-" + uuid.NewString(),
 		IsGitRepo: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateProject(ctx, f.project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, f.project))
 	db.HoldProjectOnMachineForTest(t, repo, f.project.ID, daemonID)
 	for _, rel := range []string{"", "api"} {
 		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: f.project.ID,

@@ -87,8 +87,9 @@ Migration `20261030222234_machine_pools`:
   member_size, max_runs_per_member, scale_up CHECK IN ('never'), …)`,
   `UNIQUE (user_id, name)`
 - `chats.machine_pool_id` → pool (`ON DELETE SET NULL`), indexed with
-  `active_daemon_id`. Together they record which member ran what, and they are
-  how a member's live runs are counted.
+  `active_daemon_id`. Together they record which member the pool placed
+  what on (a member's pool-placed runs). A member's load counts more: every
+  live run on the machine however it got there (see "Placement").
 - `triggers.machine_pool_id` → pool (`ON DELETE RESTRICT`) plus
   `CHECK (machine_pool_id IS NULL OR (daemon_id IS NULL AND NOT no_machine))`.
   A trigger runs on one machine, on none, or on a pool.
@@ -126,8 +127,29 @@ below.
 `internal/machinepool`: `DecideTurn(pool, members, turn)` is the whole policy,
 as a pure function (`Decide` is it for a run outside the queue). `Placer`
 reads its inputs (`store.ListMachinePoolMembers`: phase, install, synced
-catalog, live runs, all in one query; the pool's queue, below) and owns the
-in-transaction slot guard.
+catalog, live runs, reported CPUs, all in one query; the pool's queue,
+below) and owns the in-transaction slot guard.
+
+A member's **live runs** are every live run on the machine, however it got
+there: chats on it (`active_daemon_id`) whose newest root run is live,
+whether a trigger pinned them to the machine by id, this pool or another
+placed them, or they were opened there, plus live run placements on it (any
+pool's, or a labels placement's), counted once per chat
+(`store.machineLiveRunsSQL`). Counting only the pool's own runs made a
+machine busy with pinned runs look idle: on 2026-12-16 cicd, added to the PR
+`pipeline` pool while it ran pinned release and main gates, took 7 PR runs at
+once and went from load 30 to 192 on 48 CPUs. The read starts from the live
+root workflows (`idx_workflows_state`, literal states) and probes `chats` by
+key, so it costs the runs live now, not the chats the machine ever ran. The
+pool's own count (`MachinePoolMember.live_runs`, `pool_live_runs`) is still
+shown, and breaks ties.
+
+A member's **cap** is the uniform `max_runs_per_member` bound on this
+pool's own placements, with the existing priority reservations. Pinned runs,
+other pools and labels-only placements do not consume it. Its **load** for
+ranking is machine-wide live runs divided by CPU share relative to the
+largest member. Unknown CPU size uses a share of one. Ranking does not
+change capacity enforcement.
 
 Rules, in order:
 
@@ -135,10 +157,13 @@ Rules, in order:
    been removed, and its catalog digest equals the pool's **expected catalog**.
    Each member passed over is reported with its reason.
 2. Among eligible **connected** members with a slot free for the run's
-   priority (`live_runs < cap(p)`, or no limit; see "Priority and reserved
-   slots"), pick the one with the fewest live runs, unless the runs ahead of
-   it in the pool's queue are owed every slot it could use: then it waits its
-   turn. Ties break on name, then id, so placement is deterministic.
+   priority (`pool_live_runs < cap(p)`, uniform per member; or no limit; see
+   "Priority and reserved slots"), pick the least loaded, unless the runs
+   ahead of it in the pool's queue are owed every slot it could use: then it
+   waits its turn. Equal loads go to the member with fewer pool-placed runs,
+   then to the one ranked first by a hash of the run's queue key and the
+   member's id (rendezvous hashing): spread across runs, the same answer for
+   the same run, and never by name (name order sent every tie to cicd).
 3. Otherwise a **starting** member, in the same order. The run's preflight
    waits for it.
 4. Otherwise a **suspended** member: the run is pinned to it, and the run's
@@ -352,7 +377,7 @@ Two limits apply, and they do different jobs:
 | Limit | Scope | Role |
 |---|---|---|
 | `concurrency.per_member` (workflow) | one workflow, across the pool | how many reviews the pipeline runs at once |
-| `max_runs_per_member` (pool) | every pool-placed run on one member | protects one machine from all workflows together |
+| `max_runs_per_member` (pool) | every live run on one member, however placed, scaled by its CPUs | protects one machine from all workflows together |
 
 ### Recommended values for a 2xl member (30 vCPU / 64 GiB)
 

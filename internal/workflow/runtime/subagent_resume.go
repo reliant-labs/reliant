@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -45,7 +46,7 @@ import (
 // itself), and every one a fresh restart of a dead run forgot. So:
 //
 //   - A doorbell for a thread this execution has no record of asks the
-//     database (LookupStoppedSubAgent → db.Repo.GetStoppedSpawnAgent): the
+//     database (LookupStoppedSubAgent → store.GetStoppedSpawnAgent): the
 //     agent's thread and its latest spawn run both recorded failed. If so it
 //     is resumed exactly as a remembered one is.
 //   - A run that is ending does not start an agent nobody would wait on. A
@@ -285,6 +286,13 @@ func stoppedAgentsAwaitingResume(ctx workflow.Context, chatID, rootThread string
 // grants and the per-thread params cross as a continue-as-new carries them.
 func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, tracker *ChildWorkflowTracker, rootWoken bool) WorkflowInput {
 	successor := lateWakeSuccessorInput(input)
+	// It continues the same logical run, so the activation carry it read
+	// crosses (a fresh late-wake run drops it).
+	for _, k := range []string{wfcel.PreviousInputKey, CarryReadInputKey} {
+		if v, ok := input.Inputs[k]; ok {
+			successor.Inputs[k] = v
+		}
+	}
 	resuming := make(map[string]bool, len(awaiting))
 	for _, h := range awaiting {
 		resuming[h.ChildThread] = true
@@ -559,6 +567,7 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 	prep := prepareSpawnRelaunch(config, h, deps.chatID, deps.projectPath, deps.workflowInputs, deps.makeThreadPauseCtrl)
 	prep.childExecContext.Telemetry = spawnRunTelemetry(ctx, config.childWorkflowID, h.ParentWorkflowID, prep.targetWorkflow, config.presetName)
 	prep.childExecContext.CPUWeight = runCPUWeightFrom(ctx)
+	prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 	// Live from this moment, so a second doorbell finds it running, and its
 	// parent's loop waits for its outcome.
 	tracker.registerDetachedSpawn(&detachedSpawnRecord{

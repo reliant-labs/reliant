@@ -691,7 +691,7 @@ func (c *ReliantClient) StreamResponse(ctx context.Context, prompts []string, me
 			}
 		}
 
-		err := openaiStream.Err()
+		err := openaidriver.WithAPIErrorDetail(openaiStream.Err())
 		if err == nil || errors.Is(err, io.EOF) {
 			var finishReason message.FinishReason
 
@@ -1208,7 +1208,7 @@ func (c *ReliantClient) ValidateKey(ctx context.Context) error {
 	// without needing to know which models are available.
 	_, err := c.Client.Models.List(ctx)
 	if err != nil {
-		return fmt.Errorf("authentication failed: %w", err)
+		return fmt.Errorf("authentication failed: %w", openaidriver.WithAPIErrorDetail(err))
 	}
 	return nil
 }

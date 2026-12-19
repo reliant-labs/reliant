@@ -21,7 +21,7 @@ import (
 // same repository checked out at its own path, and the remote forms each
 // reports of it.
 type remoteJoinFixture struct {
-	repo          *db.Repo
+	repo          *db.TestDB
 	svc           *Service
 	ctx           context.Context
 	userID        string
@@ -44,7 +44,7 @@ func newRemoteJoinFixture(t *testing.T) *remoteJoinFixture {
 		cloudPath:  "/home/workspace/projects/props",
 	}
 	for _, id := range []string{f.laptop, f.cloud} {
-		require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
 	}
 	f.svc = newTestService(rowreads.WithRepo(repo))
 	return f
@@ -62,7 +62,7 @@ func (f *remoteJoinFixture) discover(t *testing.T, userID, machine, path, remote
 
 func (f *remoteJoinFixture) projects(t *testing.T, userID string) []*db.Project {
 	t.Helper()
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: userID})
 	require.NoError(t, err)
 	return projects
 }
@@ -70,7 +70,7 @@ func (f *remoteJoinFixture) projects(t *testing.T, userID string) []*db.Project 
 // checkouts is "<machine>=<path>" of every checkout of the project, sorted.
 func (f *remoteJoinFixture) checkouts(t *testing.T, projectID string) []string {
 	t.Helper()
-	rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, projectID)
+	rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, projectID)
 	require.NoError(t, err)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -176,7 +176,7 @@ func TestDiscovery_AnotherUsersRepositoryIsNeverJoined(t *testing.T) {
 
 	otherUser := "other-user-" + uuid.NewString()
 	otherMachine := "their-machine-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: otherMachine, UserID: otherUser}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: otherMachine, UserID: otherUser}))
 	mine := f.discover(t, otherUser, otherMachine, f.cloudPath, "https://github.com/acme/props")
 	assert.NotEqual(t, theirs.ID, mine.ID)
 	assert.Equal(t, otherUser, mine.UserID)

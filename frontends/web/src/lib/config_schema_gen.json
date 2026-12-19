@@ -137,6 +137,16 @@
       "source": "config"
     },
     {
+      "name": "FORGE_RELEASE",
+      "type": "string",
+      "source": "runtime"
+    },
+    {
+      "name": "FORGE_RELEASE_SEQ",
+      "type": "string",
+      "source": "runtime"
+    },
+    {
       "name": "GATEWAY_URL",
       "type": "string",
       "source": "config"
@@ -198,6 +208,26 @@
     },
     {
       "name": "RUNBOOKS_UI",
+      "type": "string",
+      "source": "config"
+    },
+    {
+      "name": "SKEW_CHUNK_RELOAD",
+      "type": "string",
+      "source": "runtime"
+    },
+    {
+      "name": "SKEW_HANDSHAKE",
+      "type": "string",
+      "source": "runtime"
+    },
+    {
+      "name": "SKEW_RELOAD",
+      "type": "string",
+      "source": "runtime"
+    },
+    {
+      "name": "STATUS_PAGE_URL",
       "type": "string",
       "source": "config"
     },

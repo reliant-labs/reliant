@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -51,7 +52,7 @@ nodes:
 func (e *triggerTestEnv) seedReplayEvent(t *testing.T, triggerID string, at time.Time, kind core.TriggerEventKind, payload map[string]any) string {
 	t.Helper()
 	id := uuid.NewString()
-	created, err := e.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := rowreads.Of(e.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: id, TriggerID: &triggerID, UserID: e.userID, Kind: kind,
 		DedupeKey: uuid.NewString(), OccurredAt: at, Payload: payload,
 		Outcome: core.TriggerEventSkipped, OutcomeDetail: "filtered out", CreatedAt: at,
@@ -156,7 +157,7 @@ func TestListReplayEvents_ListsTheCallersActivationsEventsNewestFirst(t *testing
 		Workflow: "triage", WorkflowTrigger: strPtr("nightly"), Enabled: true, ActingIdentity: core.ActingIdentityOwner,
 		Config: []byte(`{"cron":["0 9 * * *"]}`),
 	}))
-	_, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	_, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &foreign, UserID: otherUser, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: uuid.NewString(), OccurredAt: base.Add(3 * time.Hour), Payload: map[string]any{}, Outcome: core.TriggerEventSkipped,
 	})

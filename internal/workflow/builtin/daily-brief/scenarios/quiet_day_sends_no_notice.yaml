@@ -1,0 +1,30 @@
+name: quiet_day_sends_no_notice
+description: >-
+  Nothing failed, nothing waits on the person, no pull request needs them and the inbox is empty. The brief is
+  one line in the chat, no model is called, and no Inbox notice is sent.
+events:
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+expect:
+  outcome: completed
+  completed: [render, save_facts, save_brief]
+  skipped: [synth_input, synth, notify]
+  node_outputs:
+    render: {quiet: true}
+  messages:
+    save_brief:
+      count: 1
+      content_contains: ["Nothing needs you today", "Sources: Runs ok · GitHub ok · Gmail ok · Calendar ok · Reliant Cloud no projects", "Ask me anything about today."]
+      content_not_contains: ["**Top**", "Reply with"]

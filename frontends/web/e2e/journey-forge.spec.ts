@@ -127,7 +127,7 @@ test.describe('the forge journey in Reliant, signed in', () => {
       ['What is Forge?', /\/forge\/p\/sample_shop$/, null],
       ["A Forge app's console", /\/forge\/p\/sample_shop$/, "[data-tour='forge-console-nav']"],
       ['Monitoring from the start', /\/forge\/p\/sample_shop$/, null],
-      ['Releases, built once', /\/releases$/, "[data-tour='nav-deployments']"],
+      ['Releases, built once', /\/releases$/, "[data-tour='nav-services']"],
       ['One request, end to end', /\/observability\/traces$/, `[data-testid='obs-trace-row'][data-trace-id='${TRACE}'], [data-testid='lead-trace-row'][data-trace-id='${TRACE}']`],
       ['Across services', /\/observability\/traces$/, `[data-testid='trace-span-row'][data-span-id='sample_e1']`],
       ['What that request logged', /\/observability\/traces$/, "[data-testid='trace-logs']"],
@@ -138,8 +138,8 @@ test.describe('the forge journey in Reliant, signed in', () => {
       ["The app's database", /\/data$/, "[data-tour='nav-data']"],
       ["The app's tests", /\/tests$/, "[data-tour='nav-tests']"],
       ['What each release ships', /\/security\/vulnerabilities$/, "[data-tour='nav-security']"],
-      ['Secrets, domains and activity', /\/secrets$/, "[data-tour='nav-configure']"],
-      ['Try it on your app', /\/secrets$/, null],
+      ['Domains and usage', /\/domains$/, "[data-tour='nav-configure']"],
+      ['Try it on your app', /\/domains$/, null],
     ];
     for (const [i, [title, path, target]] of steps.entries()) {
       await atStep(page, i + 1, title);

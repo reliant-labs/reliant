@@ -33,7 +33,7 @@ func newNestedFixture(t *testing.T) *nestedFixture {
 	now := nestedFixtureTime
 	remote := "git@github.com:acme/forge.git"
 	p := &core.Project{ID: uuid.NewString(), Name: "acme", Path: "/src/acme-" + uuid.NewString(), UserID: "u-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	if err := env.Repo.CreateProject(ctx, p); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 		t.Fatal(err)
 	}
 	repo := func(name, rel string) *core.Repo {
@@ -44,7 +44,7 @@ func newNestedFixture(t *testing.T) *nestedFixture {
 		return r
 	}
 	f := &nestedFixture{env: env, ctx: ctx, project: p, forge: repo("forge", "forge"), plugin: repo("plugin", "forge/plugin"), web: repo("web", "web")}
-	if err := env.Repo.UpsertQueuedProjectDaemon(ctx, p.ID, "d1", "/srv/acme", nil, "clone:"+p.ID, []string{f.forge.ID, f.plugin.ID, f.web.ID}); err != nil {
+	if err := store.UpsertQueuedProjectDaemon(ctx, env.Repo.ORM(), p.ID, "d1", "/srv/acme", nil, "clone:"+p.ID, []string{f.forge.ID, f.plugin.ID, f.web.ID}); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -141,7 +141,7 @@ func TestNestedRepoClones(t *testing.T) {
 	}
 
 	// Set up again with only forge: the other rows go, forge is pending again.
-	if err := f.env.Repo.UpsertQueuedProjectDaemon(f.ctx, f.project.ID, "d1", "/srv/acme", nil, "clone:"+f.project.ID, []string{f.forge.ID}); err != nil {
+	if err := store.UpsertQueuedProjectDaemon(f.ctx, f.env.Repo.ORM(), f.project.ID, "d1", "/srv/acme", nil, "clone:"+f.project.ID, []string{f.forge.ID}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = store.ListProjectDaemonReposForProjects(f.ctx, f.env.ORM, []string{f.project.ID})
@@ -150,7 +150,7 @@ func TestNestedRepoClones(t *testing.T) {
 	}
 
 	// The checkout's row going (a detach) takes them with it.
-	if err := f.env.Repo.DeleteProjectDaemon(f.ctx, f.project.ID, "d1"); err != nil {
+	if err := store.RemoveProjectDaemon(f.ctx, f.env.Repo.ORM(), f.project.ID, "d1"); err != nil {
 		t.Fatal(err)
 	}
 	if rows, _ := store.ListProjectDaemonReposForPair(f.ctx, f.env.ORM, f.project.ID, "d1"); len(rows) != 0 {
@@ -220,7 +220,7 @@ func (f *nestedFixture) replan(t *testing.T) {
 // none, what CreateProjectFromRepo plans when it cannot list the repos).
 func (f *nestedFixture) replanWith(t *testing.T, repoIDs []string) {
 	t.Helper()
-	if err := f.env.Repo.UpsertQueuedProjectDaemon(f.ctx, f.project.ID, "d1", "/srv/acme", nil, "clone:"+f.project.ID, repoIDs); err != nil {
+	if err := store.UpsertQueuedProjectDaemon(f.ctx, f.env.Repo.ORM(), f.project.ID, "d1", "/srv/acme", nil, "clone:"+f.project.ID, repoIDs); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -487,7 +487,7 @@ func TestSettleProjectDaemonFromNestedRepos(t *testing.T) {
 	}
 
 	// Planned again: the old plan's failure fails nothing.
-	if err := f.env.Repo.UpsertQueuedProjectDaemon(f.ctx, f.project.ID, "d1", "/srv/acme", nil, "clone:"+f.project.ID, []string{f.forge.ID, f.plugin.ID, f.web.ID}); err != nil {
+	if err := store.UpsertQueuedProjectDaemon(f.ctx, f.env.Repo.ORM(), f.project.ID, "d1", "/srv/acme", nil, "clone:"+f.project.ID, []string{f.forge.ID, f.plugin.ID, f.web.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if failed, _ := store.FailProjectDaemonFromNestedRepos(f.ctx, f.env.ORM, f.project.ID, "d1", "stale"); failed {
@@ -512,12 +512,12 @@ func TestGetProjectBySameRemoteAndUserInScope(t *testing.T) {
 	user := "u-" + uuid.NewString()
 	ssh := "git@github.com:Acme/shop.git"
 	p := &core.Project{ID: uuid.NewString(), Name: "shop", Path: "/src/shop", UserID: user, RemoteURL: &ssh, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	if err := env.Repo.CreateProject(ctx, p); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 		t.Fatal(err)
 	}
 	other := "https://github.com/acme/shop-api"
 	q := &core.Project{ID: uuid.NewString(), Name: "shop-api", Path: "/src/shop-api", UserID: user, RemoteURL: &other, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	if err := env.Repo.CreateProject(ctx, q); err != nil {
+	if err := store.InsertProject(ctx, env.Repo.ORM(), q); err != nil {
 		t.Fatal(err)
 	}
 	for _, spelling := range []string{

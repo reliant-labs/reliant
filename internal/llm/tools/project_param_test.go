@@ -161,3 +161,107 @@ func TestWithGroupProjectParam_RequiredWhereACallNeedsOneProject(t *testing.T) {
 	assert.True(t, WorksInOneProject(ToolProveTest))
 	assert.False(t, WorksInOneProject(ShellToolName))
 }
+
+// A group chat that works on branches names the project of every edit, and
+// only of an edit; the worktree tool takes `project` in any group chat, always
+// optional.
+func TestWithGroupProjectParam_EditsNameTheirProjectOnBranches(t *testing.T) {
+	f := NewToolsFactory(&ToolsOptions{})
+	edit := f.GetToolByName(ToolEdit, nil)
+	view := f.GetToolByName(ToolView, nil)
+	require.NotNil(t, edit)
+	require.NotNil(t, view)
+	accepted := []string{"app", "api"}
+	project := func(tool Tool) (string, []any) {
+		schema := schemaJSON(t, tool)
+		prop := schema["properties"].(map[string]any)[ProjectParam].(map[string]any)
+		required, _ := schema["required"].([]any)
+		return prop["description"].(string), required
+	}
+
+	branches := GroupProjectParam{Accepted: accepted, Omitted: "the chat's group folder", Branches: true}
+	desc, required := project(WithGroupProjectParam(edit, branches))
+	assert.Contains(t, required, ProjectParam)
+	assert.Contains(t, desc, "this chat works on branches")
+	_, required = project(WithGroupProjectParam(view, branches))
+	assert.NotContains(t, required, ProjectParam, "a read starts in the folder")
+	_, required = project(WithGroupProjectParam(edit, GroupProjectParam{Accepted: accepted, Omitted: "the chat's group folder"}))
+	assert.NotContains(t, required, ProjectParam, "not on branches: an edit may start in the folder")
+
+	worktree := NewWorktreeTool(nil, nil, nil, nil, nil, nil)
+	desc, required = project(WithGroupProjectParam(worktree, branches))
+	assert.NotContains(t, required, ProjectParam)
+	assert.Contains(t, desc, "THIS CHAT's branch workspace")
+	assert.Same(t, worktree, WithGroupProjectParam(worktree, GroupProjectParam{Accepted: []string{"app"}}), "one project: nothing to choose")
+
+	assert.True(t, EditsFiles(ToolFindReplace))
+	assert.False(t, EditsFiles(ShellToolName), "a command cannot be read for what it changes")
+	assert.True(t, WorktreeTakesProject(ToolWorktree))
+}
+
+// An agent working in a workspace of a project other than the primary (one
+// spawned into an attached project's worktree) is told that project's name.
+func TestWithGroupProjectParam_EveryCallNamesTheHomeProject(t *testing.T) {
+	view := NewToolsFactory(&ToolsOptions{}).GetToolByName(ToolView, nil)
+	require.NotNil(t, view)
+	schema := schemaJSON(t, WithGroupProjectParam(view, GroupProjectParam{Accepted: []string{"app", "api"}, EveryCall: true, Home: "api"}))
+	desc := schema["properties"].(map[string]any)[ProjectParam].(map[string]any)["description"].(string)
+	assert.Contains(t, desc, "you work in a workspace of the project api")
+	assert.NotContains(t, desc, "primary project, app")
+}
+
+// In a chat of attachments the worktree tool is offered `project` too, always
+// optional: create makes the worktree in that project, never binds it to the
+// chat, and an omitted one means the project the turn is at home in.
+func TestWithProjectParam_WorktreeToolInAChatOfAttachments(t *testing.T) {
+	worktree := NewWorktreeTool(nil, nil, nil, nil, nil, nil)
+	accepted := []string{"app", "api"}
+	schema := schemaJSON(t, WithProjectParam(worktree, accepted, "app"))
+	prop := schema["properties"].(map[string]any)[ProjectParam].(map[string]any)
+	assert.Equal(t, []any{"app", "api"}, prop["enum"])
+	required, _ := schema["required"].([]any)
+	assert.NotContains(t, required, ProjectParam)
+	desc := prop["description"].(string)
+	assert.Contains(t, desc, "create makes the worktree in that project")
+	assert.Contains(t, desc, "Omit it for the primary project, app")
+	assert.Contains(t, desc, "spawn(worktree=<name>, project=<project>)")
+	assert.NotContains(t, desc, "branch workspace", "a chat of attachments never binds a branch workspace")
+
+	homed := schemaJSON(t, WithProjectParam(worktree, accepted, "api"))
+	desc = homed["properties"].(map[string]any)[ProjectParam].(map[string]any)["description"].(string)
+	assert.Contains(t, desc, "Omit it for api, the project of the workspace you work in (the primary is app)")
+
+	assert.Same(t, worktree, WithProjectParam(worktree, []string{"app"}, "app"), "one project: nothing to choose")
+	assert.Contains(t, worktree.Description(), "A repository outside this chat's projects", "the model is told how to reach a sibling repository")
+}
+
+// The spawn of a chat with several projects is offered `project` beside
+// `worktree`, keeping its raw schema map (drivers read it directly); anything
+// else is unchanged.
+func TestWithSpawnProjectParam(t *testing.T) {
+	spawn := NewSchemaOnlyTool(ToolSpawn, "spawn", map[string]interface{}{
+		"type":       "object",
+		"properties": map[string]interface{}{"prompt": map[string]interface{}{"type": "string"}, "worktree": map[string]interface{}{"type": "string"}},
+		"required":   []string{"prompt"},
+	})
+	got := WithSpawnProjectParam(spawn, []string{"app", "api"}, true)
+	raw := got.(*SchemaOnlyTool).ParamSchemaMap()
+	props := raw["properties"].(map[string]any)
+	project := props[ProjectParam].(map[string]any)
+	assert.Equal(t, []string{"app", "api"}, project["enum"])
+	assert.Contains(t, project["description"], "`worktree` as `project/name` picks one too")
+	assert.Contains(t, props, "worktree")
+	assert.Equal(t, []string{"prompt"}, raw["required"], "optional")
+	_, had := spawn.(*SchemaOnlyTool).ParamSchemaMap()["properties"].(map[string]any)[ProjectParam]
+	assert.False(t, had, "the spawn tool's own schema is not changed")
+
+	assert.Contains(t, project["description"], "looked up in every one of this chat's projects")
+
+	attachments := WithSpawnProjectParam(spawn, []string{"app", "api"}, false).(*SchemaOnlyTool).ParamSchemaMap()
+	desc := attachments["properties"].(map[string]any)[ProjectParam].(map[string]any)["description"]
+	assert.Contains(t, desc, "the primary's worktree of that name is used when it has one")
+
+	assert.Same(t, spawn, WithSpawnProjectParam(spawn, []string{"app"}, false), "one project: nothing to choose")
+	other := NewSchemaOnlyTool("ask_user", "ask", map[string]interface{}{"type": "object", "properties": map[string]interface{}{}})
+	assert.Same(t, other, WithSpawnProjectParam(other, []string{"app", "api"}, true))
+}

@@ -209,6 +209,7 @@ import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/g
 import { APP_USER } from "../../user";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
+import { gtmAdHandlers } from "./gtmAds";
 import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
 
 /** The org's link settings before any is saved: off, forum and community skipped, emails by step. */
@@ -257,6 +258,8 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/DeleteAutoRule",
   "reliant.v1.GtmService/AddSuppression",
   "reliant.v1.GtmService/RemoveSuppression",
+  // The work ledger (gtm_prospects.proto): the sample world has none, so a reset finds no row.
+  "reliant.v1.GtmService/ResetWorkAttempt",
   // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
   "reliant.v1.GtmService/LinkCampaignWorkflow",
   "reliant.v1.GtmService/UnlinkCampaignWorkflow",
@@ -308,6 +311,12 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/RemoveEventContact",
   "reliant.v1.GtmService/UpsertEventSource",
   "reliant.v1.GtmService/DeleteEventSource",
+  // Ads (gtm_ads.proto, ./gtmAds.ts).
+  "reliant.v1.GtmService/SaveAdDraft",
+  "reliant.v1.GtmService/CreateAdPaused",
+  "reliant.v1.GtmService/ActivateAd",
+  "reliant.v1.GtmService/PauseAd",
+  "reliant.v1.GtmService/SetAdCaps",
 ] as const;
 
 /** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
@@ -1095,6 +1104,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   };
 
   return serve(GtmService, {
+    ...gtmAdHandlers({ org, nowTs }),
     getGtmAccess: gtmAccess(false),
     // The org switch: like the default deployment, the preview does not offer it
     // (self_serve false), so Settings › Features is not listed.
@@ -1152,6 +1162,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
       approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
       return {};
+    },
+    resetWorkAttempt: (req) => {
+      org(req.orgId);
+      throw notFound("work attempt");
     },
     listAutoActions: (req) => {
       org(req.orgId);

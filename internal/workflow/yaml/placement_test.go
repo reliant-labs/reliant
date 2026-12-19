@@ -118,3 +118,37 @@ func TestWorkflowPlacementCPUWeight(t *testing.T) {
 		})
 	}
 }
+
+// placement.tier is a CPU tier's name, alone or beside the other fields, and
+// round-trips as written.
+func TestWorkflowPlacementTier(t *testing.T) {
+	for _, tc := range []struct {
+		placement string
+		tier      string
+		weight    int32
+		emitted   string
+	}{
+		{"{tier: gate}", "gate", 0, "tier: gate\n"},
+		{"{cpu_weight: 2500, tier: gate}", "gate", 2500, "cpu_weight: 2500\n    tier: gate\n"},
+		{"{priority: 10, tier: nightly-bench}", "nightly-bench", 0, "priority: 10\n    tier: nightly-bench\n"},
+	} {
+		t.Run(tc.placement, func(t *testing.T) {
+			wf, err := ParseWorkflow(placedWorkflow(tc.placement))
+			require.NoError(t, err)
+			require.Equal(t, tc.tier, wf.GetPlacement().GetTier())
+			require.Equal(t, tc.weight, wf.GetPlacement().GetCpuWeight())
+			encoded, err := MarshalWorkflow(wf)
+			require.NoError(t, err)
+			require.Contains(t, string(encoded), "placement:\n    "+tc.emitted)
+			again, err := ParseWorkflow(encoded)
+			require.NoError(t, err)
+			require.Equal(t, wf, again)
+		})
+	}
+	for _, bad := range []string{"{tier: ''}", "{tier: Gate}", "{tier: 5}", "{tier: [gate]}", "{tier: cmd-1-2}", "{tier: ../gate}"} {
+		t.Run(bad, func(t *testing.T) {
+			_, err := ParseWorkflow(placedWorkflow(bad))
+			require.ErrorContains(t, err, "tier")
+		})
+	}
+}

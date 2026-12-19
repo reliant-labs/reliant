@@ -75,6 +75,9 @@ type Turn struct {
 	Effective int
 	// Ahead is the counted waiters ordered ahead of it, in order.
 	Ahead []Waiter
+	// Key is the run's key in the queue (Ask.Key; "" outside it): what
+	// equally loaded members are ranked by for it (leastLoaded).
+	Key string
 }
 
 // EffectivePriority is priority aged by how long the waiter has waited at
@@ -112,7 +115,7 @@ func Ordered(waiters []Waiter, now time.Time) []Waiter {
 // waiters at now: the counted waiters ordered ahead of it. A run not in the
 // queue (key "" or not enrolled yet) is behind every counted waiter.
 func TurnOf(waiters []Waiter, key string, priority int, now time.Time) Turn {
-	turn := Turn{Priority: priority, Effective: priority}
+	turn := Turn{Priority: priority, Effective: priority, Key: key}
 	var self *Waiter
 	var others []Waiter
 	for i := range waiters {
@@ -168,8 +171,8 @@ func freeOn(pool Pool, members []Member) freeSlots {
 		return f
 	}
 	for _, m := range runnable(members) {
-		all := max(0, pool.MaxRunsPerMember-m.LiveRuns)
-		open := max(0, pool.MaxRunsPerMember-pool.ReservedSlots-m.LiveRuns)
+		all := max(0, pool.MaxRunsPerMember-m.PoolRuns)
+		open := max(0, pool.MaxRunsPerMember-pool.ReservedSlots-m.PoolRuns)
 		if pool.ReservedSlots <= 0 {
 			open = all
 		}

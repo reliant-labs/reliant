@@ -45,6 +45,7 @@ export const forgeConsolePages: ForgeConsoleComponents = {
   testsRun: lazyRoute(() => import('./components/Forge/Tests/TestsRunPage'), 'TestsRunPage'),
   testsFlaky: lazyRoute(() => import('./components/Forge/Tests/TestsFlakyPage'), 'TestsFlakyPage'),
   testsFlakyTest: lazyRoute(() => import('./components/Forge/Tests/TestsFlakyTestPage'), 'TestsFlakyTestPage'),
+  testsCost: lazyRoute(() => import('./components/Forge/Tests/TestsCostPage'), 'TestsCostPage'),
   orgLayout: lazyRoute(() => import('./components/Forge/Org'), 'OrgConsoleLayout'),
   orgObservability: lazyRoute(() => import('./components/Forge/Console/ForgeEntryRoutes'), 'OrgObservabilityRoute'),
   orgMl: lazyRoute(() => import('./components/Forge/Ml/MlRoute'), 'MlRoute'),

@@ -4,6 +4,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,13 +12,15 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
 
 // TestMachinePoolQueries runs the pool reads placement depends on against
 // Postgres: membership by durable label, phase, install, the synced catalog,
-// and live runs counted from pool-placed chats only.
+// the reported CPUs, and live runs: the pool's own (pool-placed chats) and
+// the machine's whole load (every live chat on it, however placed).
 func TestMachinePoolQueries(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -26,7 +29,7 @@ func TestMachinePoolQueries(t *testing.T) {
 
 	for _, id := range []string{"mp-a", "mp-b", "mp-other"} {
 		host := id
-		if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", id, err)
 		}
 	}
@@ -40,7 +43,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	}
 	// Labels survive a re-registration (the upsert names its columns).
 	host := "mp-a-renamed"
-	if err := env.Repo.UpsertDaemon(ctx, &db.Daemon{ID: "mp-a", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &db.Daemon{ID: "mp-a", UserID: storetest.SeedUserID, Hostname: &host}); err != nil {
 		t.Fatal(err)
 	}
 	if d, err := store.GetDaemon(ctx, env.Repo.ORM(), "mp-a"); err != nil || d.Labels["pool"] != "cicd" {
@@ -56,12 +59,13 @@ func TestMachinePoolQueries(t *testing.T) {
 		t.Fatalf("re-put = %+v, %v; want the same id, updated", again, err)
 	}
 
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
+	if err := store.AttachProjectDaemon(ctx, env.Repo.ORM(), storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
 		t.Fatal(err)
 	}
 
 	// Two live pool-placed chats on a, one finished; one live chat on a the
-	// pool did not place (it must not count).
+	// pool did not place (pinned to the machine: the machine's load, not
+	// the pool's runs).
 	poolID := pool.ID
 	mkChat := func(id string, placed bool, status core.WorkflowStatus) {
 		daemon := "mp-a"
@@ -70,10 +74,10 @@ func TestMachinePoolQueries(t *testing.T) {
 		if placed {
 			chat.MachinePoolID = &poolID
 		}
-		if err := env.Repo.CreateChat(ctx, chat); err != nil {
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, chat); err != nil {
 			t.Fatalf("CreateChat %s: %v", id, err)
 		}
-		if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "pr-review", Thread: id, Status: status, CreatedAt: now}); err != nil {
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: id, WorkflowName: "pr-review", Thread: id, Status: status, CreatedAt: now}); err != nil {
 			t.Fatalf("CreateWorkflow %s: %v", id, err)
 		}
 	}
@@ -82,9 +86,27 @@ func TestMachinePoolQueries(t *testing.T) {
 	mkChat("mp-done", true, core.Completed())
 	mkChat("mp-unpooled", false, core.Active())
 
-	n, err := store.CountMachinePoolMemberLiveRuns(ctx, env.ORM, pool.ID, "mp-a")
-	if err != nil || n != 2 {
-		t.Fatalf("live runs on a = %d, %v; want 2", n, err)
+	// A chat pinned to b whose newest root run finished after an older one
+	// that never left pending: only the newest root counts.
+	daemonB := "mp-b"
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: "mp-b-rerun", Title: "rerun", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
+		ActiveDaemonID: &daemonB, State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
+		t.Fatal(err)
+	}
+	for i, st := range []core.WorkflowStatus{core.Pending(), core.Completed()} {
+		id := fmt.Sprintf("mp-b-rerun-%d", i)
+		if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: id, ChatID: "mp-b-rerun", WorkflowName: "release", Thread: id, Status: st, CreatedAt: now.Add(time.Duration(i) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, c := range []struct {
+		daemon string
+		want   int
+	}{{"mp-a", 3}, {"mp-b", 0}, {"mp-other", 0}} {
+		if n, err := store.CountMachineLiveRuns(ctx, env.ORM, c.daemon); err != nil || n != c.want {
+			t.Fatalf("live runs on %s = %d, %v; want %d", c.daemon, n, err, c.want)
+		}
 	}
 
 	// Held capacity: one admitted, launched, unreleased pr-review slot on a
@@ -126,10 +148,10 @@ func TestMachinePoolQueries(t *testing.T) {
 	for _, m := range members {
 		byID[m.DaemonID] = m
 	}
-	if a := byID["mp-a"]; !a.Installed || a.LiveRuns != 2 || a.Phase != "disconnected" {
-		t.Fatalf("a = %+v, want installed, 2 live runs, disconnected (no lease)", a)
+	if a := byID["mp-a"]; !a.Installed || a.LiveRuns != 2 || a.MachineLiveRuns != 3 || a.Phase != "disconnected" || a.CPUs != 0 {
+		t.Fatalf("a = %+v, want installed, 2 of the pool's live runs of 3, disconnected (no lease, so no CPUs)", a)
 	}
-	if b := byID["mp-b"]; b.Installed || b.LiveRuns != 0 {
+	if b := byID["mp-b"]; b.Installed || b.LiveRuns != 0 || b.MachineLiveRuns != 0 {
 		t.Fatalf("b = %+v, want not installed, no runs", b)
 	}
 
@@ -154,8 +176,21 @@ func TestMachinePoolQueries(t *testing.T) {
 		Source: core.DaemonAttachmentSourceInbound, AttachedAt: now.Add(-time.Hour), LastStreamActivity: time.Now()}); err != nil {
 		t.Fatalf("attach a: %v", err)
 	}
-	if a := memberA(); a.Phase != "connected" || !a.Verified {
-		t.Fatalf("a = %+v, want connected and verified", a)
+	if a := memberA(); a.Phase != "connected" || !a.Verified || a.CPUs != 0 {
+		t.Fatalf("a = %+v, want connected and verified, no CPUs reported yet", a)
+	}
+	// The CPUs its heartbeat reported; a value that does not decode reads as
+	// unknown rather than failing the read.
+	for _, c := range []struct {
+		stats string
+		want  float64
+	}{{`{"machine":{"cpus":48,"load1":30}}`, 48}, {`not json`, 0}} {
+		if _, err := env.ORM.Bun().NewRaw(`UPDATE daemon_attachment SET resource_stats = ?0 WHERE daemon_id = 'mp-a'`, c.stats).Exec(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if a := memberA(); a.CPUs != c.want {
+			t.Fatalf("a's CPUs from %q = %v, want %v", c.stats, a.CPUs, c.want)
+		}
 	}
 	if _, err := env.ORM.Bun().NewRaw(`UPDATE daemon_attachment SET attached_at = NOW() WHERE daemon_id = 'mp-a'`).Exec(ctx); err != nil {
 		t.Fatal(err)
@@ -163,7 +198,7 @@ func TestMachinePoolQueries(t *testing.T) {
 	if a := memberA(); a.Phase != "connected" || !a.Installed || a.Verified {
 		t.Fatalf("a after a new connection = %+v, want installed but not verified", a)
 	}
-	if err := env.Repo.UpsertProjectDaemon(ctx, storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
+	if err := store.AttachProjectDaemon(ctx, env.Repo.ORM(), storetest.SeedProjectID, "mp-a", "/srv/a", nil); err != nil {
 		t.Fatal(err)
 	}
 	if a := memberA(); !a.Verified {
@@ -205,7 +240,7 @@ func TestMergeDeclaredDaemonLabels(t *testing.T) {
 		{ID: "dl-box", UserID: storetest.SeedUserID},
 		{ID: "dl-pod", UserID: storetest.SeedUserID, RequiresBoundToken: true},
 	} {
-		if err := env.Repo.UpsertDaemon(ctx, d); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, d); err != nil {
 			t.Fatalf("UpsertDaemon %s: %v", d.ID, err)
 		}
 	}

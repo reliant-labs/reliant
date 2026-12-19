@@ -181,7 +181,7 @@ func TestAgentActivationAtomicDependencyMutation(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("activation never reached write barrier")
 	}
-	draft, err := e.repo.GetWorkflowDraftBySlug(e.ctx, e.userID, "secure-child")
+	draft, err := workflowdraftstest.New(t, e.repo).GetWorkflowDraftBySlug(e.ctx, e.userID, "secure-child")
 	require.NoError(t, err)
 	editCtx, cancel := context.WithTimeout(e.ctx, 50*time.Millisecond)
 	defer cancel()

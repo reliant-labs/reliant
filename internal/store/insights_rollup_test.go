@@ -60,6 +60,28 @@ func (f *insightsFixture) count(query string, args ...any) int {
 	return n
 }
 
+// column reads a query's one text column, in the query's order.
+func (f *insightsFixture) column(query string, args ...any) []string {
+	f.t.Helper()
+	rows, err := f.env.SQL.Query(query, args...)
+	if err != nil {
+		f.t.Fatalf("%s: %v", query, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			f.t.Fatalf("%s: %v", query, err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		f.t.Fatalf("%s: %v", query, err)
+	}
+	return out
+}
+
 func (f *insightsFixture) model(rec store.LLMCallUsageRecord) {
 	f.t.Helper()
 	if _, err := f.ledger.RecordLLMCallUsage(f.ctx, rec); err != nil {
@@ -497,20 +519,8 @@ func TestInsightsTeamTablesHaveNoUserID(t *testing.T) {
 	t.Parallel()
 	f := newInsightsFixture(t)
 	for _, table := range insightsTables {
-		var cols []string
-		rows, err := f.env.SQL.Query(`SELECT column_name FROM information_schema.columns
+		cols := f.column(`SELECT column_name FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = $1`, table.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var c string
-			if err := rows.Scan(&c); err != nil {
-				t.Fatal(err)
-			}
-			cols = append(cols, c)
-		}
-		rows.Close()
 		if len(cols) == 0 {
 			t.Fatalf("%s: no such table", table.name)
 		}
@@ -766,19 +776,7 @@ func TestSweepTakesInsightsMemberRowsOfAGoneProject(t *testing.T) {
 		t.Errorf("merged latency histogram %q, want each bucket summed (2)", got)
 	}
 	for _, table := range insightsMemberTableNames {
-		var left []string
-		rows, err := f.env.SQL.Query(`SELECT project_id FROM ` + table + ` ORDER BY project_id`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rows.Next() {
-			var p string
-			if err := rows.Scan(&p); err != nil {
-				t.Fatal(err)
-			}
-			left = append(left, p)
-		}
-		rows.Close()
+		left := f.column(`SELECT project_id FROM ` + table + ` ORDER BY project_id`)
 		if !slices.Equal(left, []string{"", "proj-live"}) {
 			t.Errorf("%s after the sweep: %q, want the live project's row and the row with no project", table, left)
 		}

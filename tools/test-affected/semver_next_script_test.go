@@ -51,3 +51,17 @@ func TestReleaseHotfixScript(t *testing.T) {
 		t.Fatalf("scripts/test-release-hotfix.sh: %v\n%s", err, out)
 	}
 }
+
+// TestReleaseGateStepsScript runs scripts/test-release-gate-steps.sh, the hermetic test
+// that the release gate's steps run every independent check after a failure: both forge
+// lints, every frontend install (a step needing a failed one is UNJUDGED, naming it, also
+// when the step is recorded and re-enters the script), and Taskfile.yml's build:web:verify
+// building after a failed lint and verifying only a build that succeeded.
+func TestReleaseGateStepsScript(t *testing.T) {
+	testkit.Slow(t, "runs scripts/test-release-gate-steps.sh (git, jq, node and task subprocesses over a throwaway repository)",
+		testkit.Inputs("scripts/release-gate.sh", "scripts/test-capture.sh", "Taskfile.yml", "scripts/test-release-gate-steps.sh"))
+	cmd := exec.Command("bash", filepath.Join(repoRoot, "scripts", "test-release-gate-steps.sh"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("scripts/test-release-gate-steps.sh: %v\n%s", err, out)
+	}
+}

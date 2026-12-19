@@ -20,6 +20,6 @@ func TestScenarioServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestScenario(t, WithScenarioDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())}))
+	svc := NewTestScenario(t, WithScenarioDeps(Deps{Repo: rowreads.WithRepo(repo), Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())}))
 	viewertest.RunService(t, f, svc, "reliant.v1.ScenarioService", nil)
 }

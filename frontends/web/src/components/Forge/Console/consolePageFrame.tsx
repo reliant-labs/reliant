@@ -27,14 +27,29 @@ import { ENV_ALL, envsInScope } from "./envScope";
 import { ConsolePageHeader } from "./severalSectionContext";
 
 /**
- * A console page's header: one compact row (forge-ui PageHeader, "compact").
- * It never repeats the environment scope: the top bar's scope control is the
- * one place that says it, and a second line saying "All environments" under
- * every title was empty space above every page.
+ * A console page's header: the console page header (ConsolePageHeader,
+ * compact), the title row with its facts and status, then the subtitle under
+ * it. It never repeats the environment scope: the top bar's scope control is
+ * the one place that says it, and a second line saying "All environments"
+ * under every title was empty space above every page.
  */
-export function Header({ title, subtitle, meta, actions }: { title: string; subtitle?: ReactNode; meta?: ReactNode; actions?: PageHeaderAction[] }) {
+export function Header({
+  title,
+  subtitle,
+  meta,
+  attention,
+  actions,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  /** The facts; a fragment's children are each one fact. */
+  meta?: ReactNode;
+  /** How many things need attention: the header's status fact. */
+  attention?: number;
+  actions?: PageHeaderAction[];
+}) {
   // One project's section of a page across several (severalProjectSections.tsx) keeps only its facts and actions.
-  return <ConsolePageHeader density="compact" title={title} subtitle={subtitle} meta={meta} actions={actions} className="mb-0" />;
+  return <ConsolePageHeader density="compact" title={title} subtitle={subtitle} meta={meta} attention={attention} actions={actions} />;
 }
 
 export function Page({ testId, children }: { testId: string; children: ReactNode }) {

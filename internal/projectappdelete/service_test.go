@@ -114,7 +114,7 @@ func (f *fakeCP) callsSince(n int) []string {
 }
 
 type fixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	ctx     context.Context
 	org     string
 	project string
@@ -223,7 +223,7 @@ func TestAppHeldByAnotherLiveProjectIsKept(t *testing.T) {
 	other := func(org string, deleted bool, forgeName *string, apps ...string) {
 		t.Helper()
 		id := uuid.NewString()
-		require.NoError(t, f.repo.CreateProject(f.ctx, &db.Project{ID: id, UserID: "someone", OrgID: &org, Name: "other",
+		require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, &db.Project{ID: id, UserID: "someone", OrgID: &org, Name: "other",
 			Path: "/p/" + id, ForgeProjectName: forgeName, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 		require.NoError(t, rowreads.Of(f.repo).CreateRepo(f.ctx, &core.Repo{ID: "repo-" + id, ProjectID: id, Name: "r", CreatedAt: now, UpdatedAt: now}))
 		var fa []core.RepoForgeApp

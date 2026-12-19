@@ -251,9 +251,6 @@ func TestToolCallResults_AcrossLayers(t *testing.T) {
 	if err != nil || len(grants) != 1 || grants[0].ThreadID != f.main || fmt.Sprint(grants[0].Tools) != "[shell view]" {
 		t.Fatalf("ListToolGrants = %+v, %v", grants, err)
 	}
-	if twin, err := f.env.Repo.ListToolGrants(ctx, f.chat); err != nil || len(twin) != 1 || fmt.Sprint(twin[0].Tools) != "[shell view]" {
-		t.Fatalf("Repo.ListToolGrants = %+v, %v", twin, err)
-	}
 }
 
 // spawnTree: the fixture's main thread is the root workflow; it spawned
@@ -264,7 +261,7 @@ func spawnTree(t *testing.T, f *msgFixture) {
 	ctx := context.Background()
 	wf := func(id string, parent *string, state db.WorkflowState, stop db.WorkflowStopReason, at int) {
 		t.Helper()
-		if err := f.env.Repo.CreateWorkflow(ctx, &db.Workflow{
+		if err := rowreads.WorkflowsOf(f.env.Repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: id, ParentID: parent, ChatID: f.chat, WorkflowName: "builtin://agent", Thread: id,
 			Status: db.WorkflowStatus{State: state, StopReason: stop}, CreatedAt: t0.Add(time.Duration(at) * time.Second),
 		}); err != nil {
@@ -273,7 +270,7 @@ func spawnTree(t *testing.T, f *msgFixture) {
 	}
 	thread := func(id string, origin core.ThreadOrigin, status core.ThreadStatus) {
 		t.Helper()
-		if _, err := f.env.Repo.CreateThread(ctx, &db.Thread{ID: id, ChatID: f.chat, Origin: origin, Status: status, CreatedAt: t0, Title: sp("title " + id)}); err != nil {
+		if _, err := store.InsertThread(ctx, f.env.ORM, &db.Thread{ID: id, ChatID: f.chat, Origin: origin, Status: status, CreatedAt: t0, Title: sp("title " + id)}); err != nil {
 			t.Fatalf("thread %s: %v", id, err)
 		}
 	}

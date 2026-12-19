@@ -73,7 +73,7 @@ func (p *Placer) PlaceAs(ctx context.Context, userID, poolID, projectID string, 
 // Placer with no queue, has no queue: nobody is ahead.
 func (p *Placer) turn(ctx context.Context, pool Pool, ask Ask) (Turn, error) {
 	if p.queue == nil || pool.MaxRunsPerMember <= 0 {
-		return Turn{Priority: ask.Priority, Effective: ask.Priority}, nil
+		return Turn{Priority: ask.Priority, Effective: ask.Priority, Key: ask.Key}, nil
 	}
 	waiters, err := p.queue.ListMachinePoolWaiters(ctx, pool.ID)
 	if err != nil {

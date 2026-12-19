@@ -14,14 +14,24 @@
 # What it lints: every directory holding a changed .go file that is still a
 # package of THIS module. Deleted directories, the root (its one file is
 # generated), testdata, directories the go tool ignores (_x, .x) and the
-# nested sdk/go module are dropped; a directory
-# whose files are all behind build tags is dropped by `go list` (golangci-lint
-# loads no tags, as the release gate's plain pass does not). No such package:
-# it says so and exits 0 without loading anything.
+# nested sdk/go module are dropped; the untagged run skips a directory
+# whose files are all behind build tags (`go list` drops it; .golangci.yml
+# loads no tags).
+#
+# Build-tagged code: then each pass scripts/golangci-tag-passes.sh lists
+# (golangci-lint --build-tags=e2e, integration, replayfixtures, ...: one per
+# group of tags that share a //go:build line) runs over the changed
+# directories it names, the same way (--new-from-rev --whole-files), so a
+# change to an e2e or integration test, or to the package beside one, is
+# linted before it merges. The release gate's `forge lint` lints every tag
+# over the whole module on main (forge's golangci lane runs a pass per tag).
+# No package and no tagged pass: it says so and exits 0 without loading
+# anything. On --plan, a directory of a tagged pass prints as
+# `  DIR (--build-tags=TAGS)`.
 #
 # What it does not: packages the diff did not touch, findings in files it did
-# not change, and the build-tagged pass.
-# The release gate's unscoped `forge lint` still runs all of it on main.
+# not change. The release gate's unscoped `forge lint` still runs all of it
+# on main.
 #
 # GOFLAGS=-trimpath: golangci-lint loads its packages through `go list
 # -export`, whose compiles then share action IDs with the -trimpath compiles
@@ -120,12 +130,33 @@ if [ "${#dirs[@]}" -gt 0 ]; then
     printf '%s\n' "$listed" | sed "s|^$(pwd -P)/|./|" | sort -u)
 fi
 
-if [ "${#pkgs[@]}" -eq 0 ]; then
+# The build-tagged passes (scripts/golangci-tag-passes.sh: tags, then
+# directories), narrowed to the changed directories. A directory whose every
+# file a tag excludes, dropped above, is linted here under its tag.
+tagged=()
+if [ "${#dirs[@]}" -gt 0 ]; then
+  passes="$(scripts/golangci-tag-passes.sh)" ||
+    { echo "golangci-changed: scripts/golangci-tag-passes.sh failed; cannot tell what build-tagged code to lint" >&2; exit 2; }
+  while read -ra p; do
+    [ "${#p[@]}" -gt 0 ] || continue
+    keep=()
+    for d in "${p[@]:1}"; do
+      case " ${dirs[*]} " in *" $d "*) keep+=("$d") ;; esac
+    done
+    [ "${#keep[@]}" -eq 0 ] || tagged+=("${p[0]} ${keep[*]}")
+  done <<<"$passes"
+fi
+
+if [ "$(( ${#pkgs[@]} + ${#tagged[@]} ))" -eq 0 ]; then
   echo "golangci-changed: no Go package of this module changed since ${base}; nothing to lint"
   exit 0
 fi
-echo "golangci-changed: ${#pkgs[@]} changed package(s) since ${base}:"
-printf '  %s\n' "${pkgs[@]}"
+echo "golangci-changed: ${#pkgs[@]} changed package(s) since ${base}, and ${#tagged[@]} build-tagged pass(es):"
+[ "${#pkgs[@]}" -eq 0 ] || printf '  %s\n' "${pkgs[@]}"
+for t in ${tagged[@]+"${tagged[@]}"}; do
+  read -ra p <<<"$t"
+  for d in "${p[@]:1}"; do echo "  $d (--build-tags=${p[0]})"; done
+done
 [ "$plan" -eq 0 ] || exit 0
 
 # As the setup action's "Read the golangci-lint pin" step reads it
@@ -162,7 +193,19 @@ case "$factor" in ''|*[!0-9]*) factor=1 ;; esac
 timeout="--timeout=$(( base_min * factor ))m"
 echo "golangci-changed: ${timeout#--} (run.timeout ${base_min}m x${factor}, load per CPU)"
 rc=0
-GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" "$timeout" --new-from-rev="$base" --whole-files "${pkgs[@]}" || rc=$?
+if [ "${#pkgs[@]}" -gt 0 ]; then
+  GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" "$timeout" --new-from-rev="$base" --whole-files "${pkgs[@]}" || rc=$?
+fi
+# Then each build-tagged pass over its changed directories, the same way. A
+# pass runs even after a failure, so one run names every finding; a pass that
+# could not run (exit > 1) outranks a finding (exit 1) in the status.
+for t in ${tagged[@]+"${tagged[@]}"}; do
+  read -ra p <<<"$t"
+  echo "golangci-changed: --build-tags=${p[0]}: ${p[*]:1}"
+  prc=0
+  GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" "$timeout" --build-tags="${p[0]}" --new-from-rev="$base" --whole-files "${p[@]:1}" || prc=$?
+  [ "$prc" -eq 0 ] || [ "$rc" -gt 1 ] || rc=$prc
+done
 
 # ── deprecations: staticcheck's SA1019 where the diff deprecates ────────────
 # A declaration this diff marks `Deprecated:` (by hand, or in the code a proto

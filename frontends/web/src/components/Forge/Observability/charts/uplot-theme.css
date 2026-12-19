@@ -8,7 +8,8 @@
  * loud as both. The ladder a chart follows now (UPlotChart.tsx, chartType):
  *
  *   panel title   text-sm font-medium text-ink          (the card header)
- *   legend        text-xs: series names ink, values ink, start-aligned
+ *   legend        text-xs text-ink-muted: a static key, a swatch and a name
+ *                 per series, start-aligned; never values (the tooltip has them)
  *   axis labels   text-meta text-ink-muted, the app's font (drawn on the canvas)
  *
  * Scoped to `.obs-uplot` (UPlotChart's figure): this is uPlot's generated DOM,
@@ -21,22 +22,11 @@
   font-size: 0.8125rem;
   line-height: 1.3rem;
   text-align: start;
-  color: var(--color-ink);
+  color: var(--color-ink-muted);
 }
 
 .obs-uplot .u-legend th {
-  font-weight: 500;
-}
-
-.obs-uplot .u-legend .u-value {
-  font-variant-numeric: tabular-nums;
-}
-
-/* The time column reads the cursor's bucket: a caption, not a series. */
-.obs-uplot .u-legend .u-series:first-child th,
-.obs-uplot .u-legend .u-series:first-child .u-value {
   font-weight: 400;
-  color: var(--color-ink-muted);
 }
 
 .obs-uplot .u-legend .u-marker {

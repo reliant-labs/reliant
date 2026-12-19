@@ -1,7 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // ReconcilerStore is this package's own declaration of what the Reconciler
-// reads and writes; mock_gen.go mocks it. *db.Repo satisfies it, and the
-// composition root hands it to NewReconciler.
+// reads and writes; mock_gen.go mocks it. catalogpin.Repo satisfies it, and
+// the composition root hands it to New (Deps.Store).
 //
 // It lists the methods the reconciler calls directly, then embeds the role of
 // every callee it hands the store to (the activities/handlers completion
@@ -117,9 +117,10 @@ type RunTerminator interface {
 }
 
 // StallRecorder writes the stall watchdog's durable record of a stalled
-// run, one row per run, streak and outcome. *db.Repo satisfies it.
+// run, one row per run, streak and outcome. store.NodeObservationExtStore
+// satisfies it.
 type StallRecorder interface {
-	RecordNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
+	InsertNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
 }
 
 // ToolCallLists lists the tool-call rows the stranded-spawn and

@@ -92,12 +92,12 @@ func (r *blockingWorktreeDaemonRouter) SendDaemonCommand(ctx context.Context, us
 }
 
 // seedWorktreeProject creates the project + one nested repo CreateWorktree needs.
-func seedWorktreeProject(t *testing.T, repo *db.Repo, userID string) string {
+func seedWorktreeProject(t *testing.T, repo *db.TestDB, userID string) string {
 	t.Helper()
 	projectID := uuid.New().String()
 	now := time.Now().UTC()
 	projectPath := t.TempDir()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -300,7 +300,7 @@ func TestCreateWorktreeRefusesAnInvalidBranchNameUpFront(t *testing.T) {
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 	assert.Contains(t, err.Error(), "feat..x")
 
-	rows, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, Limit: 10})
+	rows, err := rowreads.Of(repo).ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, Limit: 10})
 	require.NoError(t, err)
 	assert.Empty(t, rows, "nothing is recorded for a create that cannot work")
 	router.mu.Lock()
@@ -344,7 +344,7 @@ func TestCreateWorktreeIdempotencyKeyPreventsDuplicates(t *testing.T) {
 	assert.Equal(t, first.Msg.Worktree.Id, second.Msg.Worktree.Id,
 		"the same key must resolve to the same worktree")
 
-	worktrees, err := repo.ListWorktrees(ctx, core.WorktreeFilters{ProjectID: &projectID})
+	worktrees, err := rowreads.Of(repo).ListWorktrees(ctx, core.WorktreeFilters{ProjectID: &projectID})
 	require.NoError(t, err)
 	assert.Len(t, worktrees, 1, "a retry must not create a second workspace")
 }
@@ -373,7 +373,7 @@ func TestCreateWorktreeWithoutIdempotencyKeyStillCreates(t *testing.T) {
 		awaitWorktreeStatus(t, rowreads.WithRepo(repo), resp.Msg.Worktree.Id, reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE)
 	}
 
-	worktrees, err := repo.ListWorktrees(ctx, core.WorktreeFilters{ProjectID: &projectID})
+	worktrees, err := rowreads.Of(repo).ListWorktrees(ctx, core.WorktreeFilters{ProjectID: &projectID})
 	require.NoError(t, err)
 	assert.Len(t, worktrees, 2, "keyless creates are independent")
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -55,7 +56,7 @@ func seedRuns(t *testing.T, env *storetest.Env, seeds []runSeed) {
 		if s.daemon != "" {
 			chat.ActiveDaemonID = ptr(s.daemon)
 		}
-		if err := env.Repo.CreateChat(ctx, chat); err != nil {
+		if err := rowreads.Of(env.Repo).CreateChat(ctx, chat); err != nil {
 			t.Fatalf("seed chat %s: %v", s.id, err)
 		}
 		if !s.noRoot {
@@ -78,7 +79,7 @@ func seedRuns(t *testing.T, env *storetest.Env, seeds []runSeed) {
 			if s.parent != "" {
 				payload["parent_chat_id"] = s.parent
 			}
-			if _, err := env.Repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+			if _, err := store.InsertTriggerEventIfAbsent(ctx, env.Repo.ORM(), &core.TriggerEvent{
 				ID: "evt-" + s.id, UserID: s.user, Kind: s.launch, DedupeKey: "dedupe-" + s.id,
 				OccurredAt: at, Payload: payload, Outcome: core.TriggerEventLaunched, ChatID: ptr(s.id), CreatedAt: at,
 			}); err != nil {

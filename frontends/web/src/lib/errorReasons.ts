@@ -78,6 +78,8 @@ export const ERROR_REASONS = [
   "machine_needs_update_for_uploads",
   /** ListMachineDirectory on a machine whose daemon predates it; updating Reliant there fixes it (handlers/file_system). FailedPrecondition. */
   "machine_browse_unsupported",
+  /** ListFilePaths on a machine whose daemon predates it; the quick file open falls back to GetFileTree (handlers/file_system). FailedPrecondition. */
+  "file_list_unsupported",
   /** ListMachineDirectory on a path that is a file; open it instead (handlers/file_system). FailedPrecondition. */
   "not_a_directory",
   /** Archiving a workspace a sub-agent is still running in; the message names it, SUB_AGENT_CHAT_HEADER its chat (handlers/worktree subagent_guard.go). FailedPrecondition. */
@@ -277,6 +279,19 @@ export const ERROR_REASONS = [
   "runbook_secret",
   /** A write's document does not parse or validate as a page (InvalidArgument); the message names every problem. */
   "runbook_invalid_page",
+  // ── control-plane: annotation queues (ScoresService; handlers/scores/annotation.go) ──
+  /** PermissionDenied: the caller is not among the queue's reviewers (NextAnnotationItem, DecideAnnotationItem). */
+  "not_a_reviewer",
+  /** PermissionDenied: a machine credential took or decided an item; reviewing is a person's. */
+  "reviewer_only",
+  /** FailedPrecondition: the queue is archived and takes no reviews or items. */
+  "queue_archived",
+  /** FailedPrecondition: another reviewer holds the item. */
+  "item_held",
+  /** FailedPrecondition: another reviewer scored the item. */
+  "item_decided",
+  /** FailedPrecondition: the caller scored the item; scoring again revises, skipping is refused. */
+  "item_scored_by_you",
   // ── control-plane: free static hosting (OrganizationService.MoveFreeHostingDesignation) ──
   /** PermissionDenied: the caller is not a member of the target org. */
   "not_org_member",

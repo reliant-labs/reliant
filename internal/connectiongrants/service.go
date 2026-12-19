@@ -29,6 +29,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
@@ -105,21 +106,27 @@ type Chats interface {
 }
 
 // Pinner pins the project's workflow catalog as a run starting now would.
-// *db.Repo satisfies it.
+// catalogpin.Service satisfies it.
 type Pinner interface {
 	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
 }
 
 // Tx runs a function in a transaction every store call below joins.
-// *db.Repo satisfies it.
+// *orm.Client satisfies it.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
-// Cards writes and closes the access request's card. *db.Repo satisfies it.
-type Cards interface {
+// ApprovalWriter raises and resolves the card, announcing the chat activity
+// it changes. approvalwrite.Service satisfies it.
+type ApprovalWriter interface {
 	CreateApproval(ctx context.Context, approval *core.Approval) error
 	UpdateApprovalStatus(ctx context.Context, id string, status int32, denialReason *string, actionTaken *string, metadata *string) error
+}
+
+// Cards marks the card's chat unread and announces the card on its feed.
+// rowreads.Repo satisfies it.
+type Cards interface {
 	UpdateChatUnread(ctx context.Context, chatID string, unread bool, reason string) error
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
@@ -130,8 +137,9 @@ type ApprovalLookup interface {
 	GetApprovalByEntityID(ctx context.Context, entityID string) (*core.Approval, error)
 }
 
-// Deps are the collaborators. Cards and Approvals are optional: without them
-// no card is raised or closed (the request itself is unaffected).
+// Deps are the collaborators. Cards, ApprovalWrites and Approvals are
+// optional: without them no card is raised or closed (the request itself is
+// unaffected).
 type Deps struct {
 	Connections ConnectionStore
 	Grants      GrantStore
@@ -140,12 +148,14 @@ type Deps struct {
 	Projects    ProjectStore
 	Runs        Runs
 	Chats       Chats
-	// Source is what a workflow resolves against: *db.Repo.
+	// Source is what a workflow resolves against: catalogpin.Repo.
 	Source workflowsource.Store
 	Pins   Pinner
 	Tx     Tx
 	// forge:optional-dep
 	Cards Cards
+	// forge:optional-dep
+	ApprovalWrites ApprovalWriter
 	// forge:optional-dep
 	Approvals ApprovalLookup
 	// forge:optional-dep
@@ -317,5 +327,7 @@ func deref(s *string) string {
 
 // txOptions is how this package's transactions run: one attempt at READ
 // COMMITTED, as the store's own writes (their consistency comes from row
-// locks and an advisory lock, not from snapshot isolation).
-var txOptions = orm.ReadCommitted
+// locks and an advisory lock, not from snapshot isolation). It names
+// store.RetryTxAborted as every repository transaction does; with one
+// attempt nothing is re-run.
+var txOptions = orm.ReadCommitted.WithRetryOn(store.RetryTxAborted)

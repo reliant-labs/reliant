@@ -17,7 +17,9 @@ package pipelinestore
 import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -39,19 +41,30 @@ func New(db orm.Context) Stores {
 	}
 }
 
-// Repo is the repository facade (with rowreads' by-id reads) and the
-// pipeline's queries over its database handle. The facade no longer carries
-// those queries, so the embedded Stores are the only source of them.
+// Repo is one database handle with rowreads' by-id reads and the pipeline's
+// queries over it.
 type Repo struct {
 	rowreads.Repo
 	Stores
 }
 
-// WithRepo returns repo with the pipeline's queries over its handle. A nil
-// repo yields the zero Repo.
-func WithRepo(repo *db.Repo) Repo {
+// WithRepo returns repo with the pipeline's queries over its handle, whose
+// writes publish through the test database's publisher (db.TestDB.Pub): the tests' form.
+// Production passes the app's publisher (Publishing). A nil repo yields the
+// zero Repo.
+func WithRepo(repo *db.TestDB) Repo {
 	if repo == nil {
 		return Repo{}
 	}
-	return Repo{Repo: rowreads.WithRepo(repo), Stores: New(repo.ORM())}
+	return Publishing(repo, repo.UpdatePublisher())
+}
+
+// Publishing returns the row reads and the pipeline's queries over db, whose
+// writes publish what they commit through pub. A nil db yields the zero Repo.
+func Publishing(db catalogreads.DB, pub core.UpdatePublisher) Repo {
+	rows := rowreads.Publishing(db, pub)
+	if rows.Context == nil {
+		return Repo{}
+	}
+	return Repo{Repo: rows, Stores: New(db)}
 }

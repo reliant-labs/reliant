@@ -15,7 +15,7 @@ import (
 
 // setupPresetTestDB creates a database with migrations for preset testing.
 // Returns a Repo and a cleanup function.
-func setupPresetTestRepo(t *testing.T) (*Repo, func()) {
+func setupPresetTestRepo(t *testing.T) (*TestDB, func()) {
 	t.Helper()
 	return SetupTestDB(t)
 }
@@ -336,7 +336,7 @@ func TestPresetProjectScope(t *testing.T) {
 
 	// Create a project for project-scoped tests
 	now := time.Now().UTC()
-	err := repo.CreateProject(ctx, &Project{
+	err := store.InsertProject(ctx, repo.ORM(), &Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -405,7 +405,7 @@ func TestPresetProjectScope(t *testing.T) {
 
 	t.Run("ListUserPresetsByProject", func(t *testing.T) {
 		// List presets for specific project
-		presets, err := repo.ListUserPresetsByProject(ctx, userID, projectID)
+		presets, err := store.ListUserPresetsByProject(ctx, repo.ORM(), userID, projectID)
 		if err != nil {
 			t.Fatalf("ListUserPresetsByProject failed: %v", err)
 		}

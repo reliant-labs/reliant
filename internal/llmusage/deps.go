@@ -56,7 +56,8 @@ type ToolLedger interface {
 	FoldToolCallUsageIntoInsights(ctx context.Context, batch int) (int64, error)
 }
 
-// TxRunner opens the transaction a ledger write runs in. *db.Repo satisfies it.
+// TxRunner opens the transaction a ledger write runs in. *orm.Client
+// satisfies it.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

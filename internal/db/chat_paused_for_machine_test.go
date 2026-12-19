@@ -12,7 +12,7 @@ import (
 )
 
 // newPausedChat is a chat of userID whose root run (id = chat id) has status.
-func newPausedChat(t *testing.T, repo *Repo, raw *sql.DB, chatID, userID string, status WorkflowStatus) {
+func newPausedChat(t *testing.T, repo *TestDB, raw *sql.DB, chatID, userID string, status WorkflowStatus) {
 	t.Helper()
 	createActivityTestChat(t, repo, chatID)
 	insertTestWorkflow(t, repo, chatID, chatID, "builtin://agent", status)
@@ -20,7 +20,7 @@ func newPausedChat(t *testing.T, repo *Repo, raw *sql.DB, chatID, userID string,
 	require.NoError(t, err)
 }
 
-func pausedIDs(t *testing.T, repo *Repo, userID string) []string {
+func pausedIDs(t *testing.T, repo *TestDB, userID string) []string {
 	t.Helper()
 	chats, err := store.ListChatsPausedForMachine(context.Background(), repo.ORM(), userID, 100)
 	require.NoError(t, err)

@@ -11,12 +11,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // roles is org -> user -> role. A user absent from an org is no member of it.
@@ -50,7 +54,7 @@ const (
 // whose admin is ada and member is mel, and another organization.
 type fixture struct {
 	t    *testing.T
-	repo *db.Repo
+	repo *db.TestDB
 	svc  *connectiongrants.Service
 	m    roles
 }
@@ -63,7 +67,7 @@ func newFixture(t *testing.T) *fixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: repo, Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm),
+		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(orm),
 		Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)
@@ -112,7 +116,7 @@ func (f *fixture) draft(owner, org, slug, yaml string, shared bool) *core.Workfl
 	if org != "" {
 		d.OrgID = &org
 	}
-	require.NoError(f.t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(f.t, workflowdraftstest.New(f.t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	if shared {
 		_, err := f.repo.ORM().Bun().ExecContext(context.Background(),
 			`UPDATE workflow_drafts SET visibility = 'org', shared_at = now() WHERE id = ?`, d.ID)
@@ -168,11 +172,11 @@ func (f *fixture) run(user string) (chatID, runID string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: "/tmp/" + projectID,
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: "/tmp/" + projectID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID, runID = uuid.NewString(), uuid.NewString()
-	require.NoError(f.t, f.repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "chat", ProjectID: projectID, UserID: user, CreatedAt: now, UpdatedAt: now}))
-	require.NoError(f.t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "w", Thread: runID, Status: db.Active(), CreatedAt: now, OwnerUserID: &user}))
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "chat", ProjectID: projectID, UserID: user, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(f.t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "w", Thread: runID, Status: db.Active(), CreatedAt: now, OwnerUserID: &user}))
 	return chatID, runID
 }
 
@@ -185,6 +189,6 @@ func (f *fixture) project(owner, org string) string {
 	if org != "" {
 		pr.OrgID = &org
 	}
-	require.NoError(f.t, f.repo.CreateProject(context.Background(), pr))
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(context.Background(), pr))
 	return pr.ID
 }

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file forge/v1/forge.proto.
  */
 export const file_forge_v1_forge: GenFile = /*@__PURE__*/
-  fileDesc("ChRmb3JnZS92MS9mb3JnZS5wcm90bxIIZm9yZ2UudjEigwIKDU1ldGhvZE9wdGlvbnMSGgoNYXV0aF9yZXF1aXJlZBgBIAEoCEgAiAEBEhIKCmlkZW1wb3RlbnQYAyABKAgSKgoHdGltZW91dBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAgSDgoGZXJyb3JzGAYgAygJEisKCGFjdGl2aXR5GAcgASgLMhkuZm9yZ2UudjEuQWN0aXZpdHlPcHRpb25zEhAKA21jcBgIIAEoCEgBiAEBEhQKDG1jcF9tdXRhdGluZxgJIAEoCEIQCg5fYXV0aF9yZXF1aXJlZEIGCgRfbWNwIq0BCg9BY3Rpdml0eU9wdGlvbnMSDAoEdmVyYhgBIAEoCRIoCgZ0YXJnZXQYAiABKAsyGC5mb3JnZS52MS5BY3Rpdml0eVRhcmdldBILCgNlbnYYAyABKAkSDQoFc2NvcGUYBCABKAkSDgoGZGV0YWlsGAUgAygJEigKBndyaXRlchgGIAEoDjIYLmZvcmdlLnYxLkFjdGl2aXR5V3JpdGVyEgwKBG5vbmUYByABKAkiOQoOQWN0aXZpdHlUYXJnZXQSDAoEa2luZBgBIAEoCRIKCgJpZBgCIAEoCRINCgVsYWJlbBgDIAEoCSpvCg5BY3Rpdml0eVdyaXRlchIfChtBQ1RJVklUWV9XUklURVJfVU5TUEVDSUZJRUQQABIfChtBQ1RJVklUWV9XUklURVJfSU5URVJDRVBUT1IQARIbChdBQ1RJVklUWV9XUklURVJfSEFORExFUhACOlEKBm1ldGhvZBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGLSHAyABKAsyFy5mb3JnZS52MS5NZXRob2RPcHRpb25zUgZtZXRob2RCM1oxZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvZm9yZ2UvcGtnL2ZvcmdlcGI7Zm9yZ2VwYmIGcHJvdG8z", [file_google_protobuf_descriptor, file_google_protobuf_duration]);
+  fileDesc("ChRmb3JnZS92MS9mb3JnZS5wcm90bxIIZm9yZ2UudjEiqQIKDU1ldGhvZE9wdGlvbnMSGgoNYXV0aF9yZXF1aXJlZBgBIAEoCEgAiAEBEhIKCmlkZW1wb3RlbnQYAyABKAgSKgoHdGltZW91dBgEIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIXCg9pZGVtcG90ZW5jeV9rZXkYBSABKAgSDgoGZXJyb3JzGAYgAygJEisKCGFjdGl2aXR5GAcgASgLMhkuZm9yZ2UudjEuQWN0aXZpdHlPcHRpb25zEhAKA21jcBgIIAEoCEgBiAEBEhQKDG1jcF9tdXRhdGluZxgJIAEoCBIkCgVhZG1pbhgKIAEoCzIVLmZvcmdlLnYxLkFkbWluQWN0aW9uQhAKDl9hdXRoX3JlcXVpcmVkQgYKBF9tY3AihwIKC0FkbWluQWN0aW9uEg0KBWxhYmVsGAEgASgJEg0KBXJvbGVzGAIgAygJEg8KB3N1YmplY3QYAyABKAkSJwoHY29uZmlybRgEIAEoDjIWLmZvcmdlLnYxLkFkbWluQ29uZmlybRIlCgZyZWFzb24YBSABKA4yFS5mb3JnZS52MS5BZG1pblJlYXNvbhISCgppZGVtcG90ZW50GAYgASgIEhMKC2ltcGVyc29uYXRlGAcgASgIEhEKCWRhbmdlcm91cxgIIAEoCBIVCg11c2VyX2NhbGxhYmxlGAkgASgIEg8KB2RyeV9ydW4YCiABKAgSFQoNYnVsa19tYXhfcm93cxgLIAEoBSKtAQoPQWN0aXZpdHlPcHRpb25zEgwKBHZlcmIYASABKAkSKAoGdGFyZ2V0GAIgASgLMhguZm9yZ2UudjEuQWN0aXZpdHlUYXJnZXQSCwoDZW52GAMgASgJEg0KBXNjb3BlGAQgASgJEg4KBmRldGFpbBgFIAMoCRIoCgZ3cml0ZXIYBiABKA4yGC5mb3JnZS52MS5BY3Rpdml0eVdyaXRlchIMCgRub25lGAcgASgJIjkKDkFjdGl2aXR5VGFyZ2V0EgwKBGtpbmQYASABKAkSCgoCaWQYAiABKAkSDQoFbGFiZWwYAyABKAkqXwoMQWRtaW5Db25maXJtEh0KGUFETUlOX0NPTkZJUk1fVU5TUEVDSUZJRUQQABIXChNBRE1JTl9DT05GSVJNX0NMSUNLEAESFwoTQURNSU5fQ09ORklSTV9UWVBFRBACKmEKC0FkbWluUmVhc29uEhwKGEFETUlOX1JFQVNPTl9VTlNQRUNJRklFRBAAEhkKFUFETUlOX1JFQVNPTl9SRVFVSVJFRBABEhkKFUFETUlOX1JFQVNPTl9PUFRJT05BTBACKm8KDkFjdGl2aXR5V3JpdGVyEh8KG0FDVElWSVRZX1dSSVRFUl9VTlNQRUNJRklFRBAAEh8KG0FDVElWSVRZX1dSSVRFUl9JTlRFUkNFUFRPUhABEhsKF0FDVElWSVRZX1dSSVRFUl9IQU5ETEVSEAI6UQoGbWV0aG9kEh4uZ29vZ2xlLnByb3RvYnVmLk1ldGhvZE9wdGlvbnMYtIcDIAEoCzIXLmZvcmdlLnYxLk1ldGhvZE9wdGlvbnNSBm1ldGhvZEIzWjFnaXRodWIuY29tL3JlbGlhbnQtbGFicy9mb3JnZS9wa2cvZm9yZ2VwYjtmb3JnZXBiYgZwcm90bzM", [file_google_protobuf_descriptor, file_google_protobuf_duration]);
 
 /**
  * MethodOptions defines per-method behavior annotations for Connect RPC methods.
@@ -108,6 +108,18 @@ export type MethodOptions = Message<"forge.v1.MethodOptions"> & {
    * @generated from field: bool mcp_mutating = 9;
    */
   mcpMutating: boolean;
+
+  /**
+   * Offer this rpc as an admin action: an operation an operator runs
+   * against a deployed env from the Forge console, the CLI or a workflow.
+   * Unset: not an action (the default). There is no service-wide default:
+   * each action is its own decision. `forge generate` records every action
+   * under gen/forge_admin_actions/ and refuses one on a streaming rpc. See
+   * AdminAction.
+   *
+   * @generated from field: forge.v1.AdminAction admin = 10;
+   */
+  admin?: AdminAction | undefined;
 };
 
 /**
@@ -116,6 +128,123 @@ export type MethodOptions = Message<"forge.v1.MethodOptions"> & {
  */
 export const MethodOptionsSchema: GenMessage<MethodOptions> = /*@__PURE__*/
   messageDesc(file_forge_v1_forge, 0);
+
+/**
+ * AdminAction declares an rpc an operator may run against a deployed env.
+ * The control plane calls it with a short-lived operator token on the app's
+ * internal admin listener. The rpc's leading comment is the action's help
+ * text, each request field's leading comment its form help, and its
+ * buf.validate rules become form validation (the app re-checks them).
+ *
+ *   // Refunds an order in full and emails the customer a receipt.
+ *   rpc RefundOrder(RefundOrderRequest) returns (RefundOrderResponse) {
+ *     option (forge.v1.method) = {
+ *       admin: { roles: ["billing"], subject: "orders", confirm: ADMIN_CONFIRM_TYPED }
+ *     };
+ *   }
+ *
+ * @generated from message forge.v1.AdminAction
+ */
+export type AdminAction = Message<"forge.v1.AdminAction"> & {
+  /**
+   * The action's name in the console ("Refund order"). Empty: the rpc's
+   * name, spaced ("Refund order" for RefundOrder).
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * The operator roles that may run it, lower_snake ("support",
+   * "billing"). At least one. Who holds a role is declared per env.
+   *
+   * @generated from field: repeated string roles = 2;
+   */
+  roles: string[];
+
+  /**
+   * A table name, as db/migrations creates it, whose rows offer this
+   * action in the console's data browser. Request fields name the row's
+   * columns they take with (forge.v1.admin_field).from_row.
+   *
+   * @generated from field: string subject = 3;
+   */
+  subject: string;
+
+  /**
+   * How the operator confirms a run. Unspecified is CLICK.
+   *
+   * @generated from field: forge.v1.AdminConfirm confirm = 4;
+   */
+  confirm: AdminConfirm;
+
+  /**
+   * Whether the operator must give a reason. Unspecified is REQUIRED;
+   * OPTIONAL is for an rpc that does not mutate (named with a read verb, or
+   * declaring idempotency_level = NO_SIDE_EFFECTS).
+   *
+   * @generated from field: forge.v1.AdminReason reason = 5;
+   */
+  reason: AdminReason;
+
+  /**
+   * The console sends an Idempotency-Key header with each run, so the
+   * handler may deduplicate a retried run.
+   *
+   * @generated from field: bool idempotent = 6;
+   */
+  idempotent: boolean;
+
+  /**
+   * The action may run "as user X": the handler sees that user as the
+   * caller and the operator as the actor. The env must allow
+   * impersonation too.
+   *
+   * @generated from field: bool impersonate = 7;
+   */
+  impersonate: boolean;
+
+  /**
+   * A destructive action: the console shows it in red, forces the typed
+   * confirmation, never runs it in bulk and never offers it to an agent.
+   *
+   * @generated from field: bool dangerous = 8;
+   */
+  dangerous: boolean;
+
+  /**
+   * Also serve the rpc to the app's own users on its public listener.
+   * Unset (the default): the rpc is admin-only, and the public listener
+   * answers 404 for it. Until forge ships the admin listener, every rpc is
+   * still served on the public listener, behind its usual authentication.
+   *
+   * @generated from field: bool user_callable = 9;
+   */
+  userCallable: boolean;
+
+  /**
+   * The handler honours a dry run (it computes and reports without
+   * changing anything), which enables dry-running a bulk run first.
+   *
+   * @generated from field: bool dry_run = 10;
+   */
+  dryRun: boolean;
+
+  /**
+   * The most rows one bulk run may cover; 0 (the default) is not
+   * bulk-runnable. Capped by the env and by a hard ceiling of 1000.
+   *
+   * @generated from field: int32 bulk_max_rows = 11;
+   */
+  bulkMaxRows: number;
+};
+
+/**
+ * Describes the message forge.v1.AdminAction.
+ * Use `create(AdminActionSchema)` to create a new message.
+ */
+export const AdminActionSchema: GenMessage<AdminAction> = /*@__PURE__*/
+  messageDesc(file_forge_v1_forge, 1);
 
 /**
  * ActivityOptions declares the activity event an rpc records, or that it
@@ -209,7 +338,7 @@ export type ActivityOptions = Message<"forge.v1.ActivityOptions"> & {
  * Use `create(ActivityOptionsSchema)` to create a new message.
  */
 export const ActivityOptionsSchema: GenMessage<ActivityOptions> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 1);
+  messageDesc(file_forge_v1_forge, 2);
 
 /**
  * ActivityTarget names the object an activity event is about.
@@ -245,7 +374,76 @@ export type ActivityTarget = Message<"forge.v1.ActivityTarget"> & {
  * Use `create(ActivityTargetSchema)` to create a new message.
  */
 export const ActivityTargetSchema: GenMessage<ActivityTarget> = /*@__PURE__*/
-  messageDesc(file_forge_v1_forge, 2);
+  messageDesc(file_forge_v1_forge, 3);
+
+/**
+ * AdminConfirm selects how an operator confirms an admin action.
+ *
+ * @generated from enum forge.v1.AdminConfirm
+ */
+export enum AdminConfirm {
+  /**
+   * ADMIN_CONFIRM_UNSPECIFIED is CLICK.
+   *
+   * @generated from enum value: ADMIN_CONFIRM_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * ADMIN_CONFIRM_CLICK: one confirming click.
+   *
+   * @generated from enum value: ADMIN_CONFIRM_CLICK = 1;
+   */
+  CLICK = 1,
+
+  /**
+   * ADMIN_CONFIRM_TYPED: the operator types the env's name.
+   *
+   * @generated from enum value: ADMIN_CONFIRM_TYPED = 2;
+   */
+  TYPED = 2,
+}
+
+/**
+ * Describes the enum forge.v1.AdminConfirm.
+ */
+export const AdminConfirmSchema: GenEnum<AdminConfirm> = /*@__PURE__*/
+  enumDesc(file_forge_v1_forge, 0);
+
+/**
+ * AdminReason selects whether an operator gives a reason for a run.
+ *
+ * @generated from enum forge.v1.AdminReason
+ */
+export enum AdminReason {
+  /**
+   * ADMIN_REASON_UNSPECIFIED is REQUIRED.
+   *
+   * @generated from enum value: ADMIN_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * ADMIN_REASON_REQUIRED: every run records the operator's reason.
+   *
+   * @generated from enum value: ADMIN_REASON_REQUIRED = 1;
+   */
+  REQUIRED = 1,
+
+  /**
+   * ADMIN_REASON_OPTIONAL: a reason may be given. Only for an rpc that
+   * does not mutate.
+   *
+   * @generated from enum value: ADMIN_REASON_OPTIONAL = 2;
+   */
+  OPTIONAL = 2,
+}
+
+/**
+ * Describes the enum forge.v1.AdminReason.
+ */
+export const AdminReasonSchema: GenEnum<AdminReason> = /*@__PURE__*/
+  enumDesc(file_forge_v1_forge, 1);
 
 /**
  * ActivityWriter selects who writes a declared activity event.
@@ -283,7 +481,7 @@ export enum ActivityWriter {
  * Describes the enum forge.v1.ActivityWriter.
  */
 export const ActivityWriterSchema: GenEnum<ActivityWriter> = /*@__PURE__*/
-  enumDesc(file_forge_v1_forge, 0);
+  enumDesc(file_forge_v1_forge, 2);
 
 /**
  * @generated from extension: forge.v1.MethodOptions method = 50100;

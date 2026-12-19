@@ -153,7 +153,7 @@ func TestDecideTurn_Gate(t *testing.T) {
 	if r := d.Reason("cicd"); r != want {
 		t.Fatalf("reason = %q, want %q", r, want)
 	}
-	ms[1].LiveRuns = 6
+	ms[1].LiveRuns, ms[1].PoolRuns = 6, 6
 	if d := DecideTurn(pool(8), ms, Turn{Ahead: ahead}); d.Kind != Run || d.Member.Name != "b" {
 		t.Fatalf("3 free slots, 1 run ahead: got %v on %q, want run on b", d.Kind, d.Member.Name)
 	}

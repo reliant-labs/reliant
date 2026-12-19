@@ -363,7 +363,7 @@ func TestGetItemThread_RefreshReadsTheSendsConnection(t *testing.T) {
 	assert.Equal(t, "conn-1", f.store.items[sent.ID].GmailConnectionID, "recorded with SENT")
 
 	// The channel is re-pointed at another mailbox after the send.
-	ch, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: ch.ID, ExpectedRevision: ch.Revision, ConnectionID: ptr("conn-2")})
+	_, err = f.svc.UpdateChannel(ctx(), person, UpdateChannelInput{ID: ch.ID, ExpectedRevision: ch.Revision, ConnectionID: ptr("conn-2")})
 	require.NoError(t, err)
 
 	var conns []string

@@ -59,6 +59,9 @@ func (a *ActionActivity) executeServer(ctx context.Context, input ActivityInput,
 			Automation:     rtx.Automation,
 		},
 	}
+	if p := rtx.MemoryPolicy; p != nil {
+		call.Invocation.Memory = &serveraction.MemoryPolicy{Read: p.Read, Write: p.Write, From: p.From}
+	}
 	if f := rtx.ServerActionFrom; f != nil {
 		call.From = &serveraction.NodeRecord{NodeID: f.NodeID, Type: f.Type, Role: f.Role, Review: f.Review, Ran: f.Ran, Output: f.Output}
 	}
@@ -125,7 +128,7 @@ type serverActionRuns struct {
 }
 
 // NewServerActionResolver is the serveraction.Resolver over the run's
-// records: store is the run's chat and pinned workflow catalog (*db.Repo),
+// records: store is the run's chat and pinned workflow catalog (catalogpin.Repo),
 // runs its workflows row. Both must be set.
 func NewServerActionResolver(store LoadWorkflowStore, runs WorkflowLoader) serveraction.Resolver {
 	return &serverActionRuns{store: store, runs: runs}

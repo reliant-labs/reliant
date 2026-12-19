@@ -14,12 +14,12 @@ import (
 )
 
 // seedChatForRun creates the chat a run hangs off, and returns its id.
-func seedChatForRun(t *testing.T, repo *Repo, ctx context.Context, userID string) string {
+func seedChatForRun(t *testing.T, repo *TestDB, ctx context.Context, userID string) string {
 	t.Helper()
 	now := time.Now().UTC()
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID: chatID, Title: "run owner", ProjectID: "test-project", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -48,7 +48,7 @@ func TestWorkflowOwnerUserID_RoundTrips(t *testing.T) {
 	chatID := seedChatForRun(t, repo, ctx, owner)
 
 	runID := uuid.New().String()
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID:           runID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",
@@ -81,7 +81,7 @@ func TestWorkflowOwnerUserID_NilIsAllowed(t *testing.T) {
 	chatID := seedChatForRun(t, repo, ctx, "user-"+uuid.New().String())
 
 	runID := uuid.New().String()
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{
 		ID:           runID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",

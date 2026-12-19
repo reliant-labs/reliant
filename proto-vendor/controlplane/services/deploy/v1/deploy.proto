@@ -681,6 +681,30 @@ service DeployService {
     option (forge.v1.method) = {auth_required: true};
   }
 
+  // GetTelemetryExportStatus reports the health of each hosted telemetry
+  // export the environment's current deploy shape declares (forge
+  // Observability.exports): what the export tier delivered and dropped in
+  // the last 24 hours, when it last succeeded or failed and in which class,
+  // whether its credential is readable where the environment's export reader
+  // role reads it, and whether the export path is live at all. A ledger read
+  // of that environment. `forge env status` shows it. Advertised as
+  // reports-telemetry-export-status (with CheckTelemetryExportCredentials).
+  // forge:custom
+  rpc GetTelemetryExportStatus(GetTelemetryExportStatusRequest) returns (GetTelemetryExportStatusResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // CheckTelemetryExportCredentials judges credential NAMES exactly as the
+  // environment's export reader role would read them: whether each holds a
+  // live current version at the environment's own store path. Never a value.
+  // forge asks it before a deploy that declares exports writes anything, and
+  // refuses the deploy for a missing or deleted credential. A ledger read of
+  // that environment.
+  rpc CheckTelemetryExportCredentials(CheckTelemetryExportCredentialsRequest) returns (CheckTelemetryExportCredentialsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+
   // There is no Rollback RPC. A rollback claims to undo a release it cannot
   // undo — the release already ran its migrations and wrote data — so
   // recovery is ROLL FORWARD: cut a release with the fix and Promote it.
@@ -1447,6 +1471,12 @@ message GetDeployCapabilitiesResponse {
   //   "refuses-cover-variant": Promote refuses a release's coverage-
   //   instrumented ("cover") digest on a persistent environment, so forge's
   //   own refusal is not the only one.
+  //   "lane-resources": RecordTestRun accepts resources, host and no_tests,
+  //   TestRunSummary returns them, and a no_tests run with no case is judged
+  //   by its exit code; forge uploads them, and its no-tests lanes, only
+  //   where this is advertised.
+  //   "test-cost": GetTestCost serves each lane's and test's cost over a
+  //   window.
   // A forge that sees none of them keeps its local test record.
   repeated string test_features = 8;
 }
@@ -2748,6 +2778,107 @@ message ListRollbackFloorsResponse {
   repeated controlplane.v1.DeployRollbackFloor floors = 1;
 }
 
+// === Hosted telemetry exports ===
+
+// TelemetryExportCredentialState is whether an export's credential can be
+// read where the environment's export reader role reads it:
+// tenants/<org>/<environment>/<NAME> in the environment's secret store.
+enum TelemetryExportCredentialState {
+  // No credential is declared (an otlp export that sends no headers).
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_UNSPECIFIED = 0;
+  // A live current version is there.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_READABLE = 1;
+  // Nothing is there, or every version was destroyed: set it with
+  // `forge env secret set --env <env> <NAME>`.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_MISSING = 2;
+  // The current version is soft-deleted, so the reader reads nothing: set it
+  // again, or undelete it.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_DELETED = 3;
+  // The store could not be asked; detail says why.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_UNKNOWN = 4;
+}
+
+message GetTelemetryExportStatusRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  optional string org_id = 2;
+}
+
+// TelemetryExportDrop is items an export did not deliver for one reason.
+message TelemetryExportDrop {
+  // queue_full, failed, unavailable, shutdown, or delta_baseline (datadog's
+  // delta conversion held a stream's first point back as its baseline: not
+  // a loss).
+  string reason = 1;
+  int64 items = 2;
+}
+
+// TelemetryExportStatus is one declared export's health.
+message TelemetryExportStatus {
+  string name = 1;
+  // otlp, sentry or datadog.
+  string kind = 2;
+  repeated string signals = 3;
+  // The NAME of the secret-store value holding the credential; never a value.
+  string credential = 4;
+  TelemetryExportCredentialState credential_state = 5;
+  string credential_detail = 6;
+  // Delivered since GetTelemetryExportStatusResponse.window_start.
+  int64 sent_items = 7;
+  int64 sent_bytes = 8;
+  repeated TelemetryExportDrop dropped = 9;
+  google.protobuf.Timestamp last_success_at = 10;
+  google.protobuf.Timestamp last_failure_at = 11;
+  // auth, rate_limited, rejected, server, timeout, dns, connection,
+  // egress_refused, tls, credential, config or other. Never an error text.
+  string last_failure_class = 12;
+  // When an export-tier pod last reported on this export.
+  google.protobuf.Timestamp last_reported_at = 13;
+  // not_forwarding, credential_missing, credential_deleted, failing,
+  // healthy or idle. See GetTelemetryExportStatusResponse.
+  string state = 14;
+}
+
+// GetTelemetryExportStatusResponse: state is, in order of precedence,
+// not_forwarding (the export path is not live, so nothing is forwarded),
+// credential_missing, credential_deleted, failing (the newest failure in the
+// window is newer than any success), healthy (a success in the window, newer
+// than any failure) or idle (nothing sent or failed in the window).
+message GetTelemetryExportStatusResponse {
+  // Whether the export path is live now (what forwards-telemetry-exports
+  // advertises).
+  bool forwarding = 1;
+  // Counts cover [window_start, now]: the last 24 hours, hour-aligned.
+  google.protobuf.Timestamp window_start = 2;
+  // The current deploy shape's exports, by name.
+  repeated TelemetryExportStatus exports = 3;
+  // Why exports is empty although the shape declares some (an invalid export
+  // leaves the environment's exports out whole).
+  string detail = 4;
+}
+
+message CheckTelemetryExportCredentialsRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  repeated string credentials = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 16
+    items: {
+      string: {pattern: "^[A-Za-z_][A-Za-z0-9_]*$"}
+    }
+  }];
+  optional string org_id = 3;
+}
+
+message TelemetryExportCredentialCheck {
+  string name = 1;
+  TelemetryExportCredentialState state = 2;
+  string detail = 3;
+}
+
+message CheckTelemetryExportCredentialsResponse {
+  // One per requested name, in request order.
+  repeated TelemetryExportCredentialCheck credentials = 1;
+}
+
 // === Scale and status ===
 
 message RestartWorkloadRequest {
@@ -3009,6 +3140,18 @@ message CutReleaseRequest {
   // Recorded only for a caller with deploy:write (a person: that grant, or
   // admin where grants are not configured); otherwise silently not recorded.
   controlplane.v1.DeployCodeSource code_source = 14;
+
+  // The versions of the separately versioned products this release ships
+  // (DeployRelease.component_versions), name -> version, e.g.
+  // {"reliant": "v1.60.0"} on a control-plane release. Allowed beside
+  // snapshot_release, which forge sends without it, as with migrations.
+  // Evidence, not identity: a retry with different versions is still a
+  // retry. A retry that carries them for a release recorded without them
+  // fills them; it never replaces recorded ones. A name is
+  // ^[a-z0-9][a-z0-9._-]{0,62}$; a version is non-empty, at most 128 bytes,
+  // with no whitespace or control characters; at most 16 entries. Anything
+  // else is InvalidArgument.
+  map<string, string> component_versions = 15;
 }
 
 // RecordReleaseMigrationsRequest records the migration manifest of a release

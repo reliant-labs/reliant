@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -26,10 +27,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/threads"
 
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
@@ -143,7 +146,7 @@ type noopRunRecorder struct{}
 func (noopRunRecorder) RecordRun(context.Context, string, string, string) {}
 
 type fireFixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	starter *flakyStarter
 	firer   *Firer
 	trigger *core.Trigger
@@ -161,17 +164,17 @@ func newFireFixture(t *testing.T, mutate func(*core.Trigger, *core.ScheduleConfi
 	userID := "fire-user-" + uuid.NewString()
 	projectID := "fire-project-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Fire Project", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: uuid.NewString(), Name: "main", Path: t.TempDir(), Branch: "main", BaseBranch: "main",
 		ProjectID: projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE),
 		IsMain: true, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	trigger := testTrigger(t, func(tr *core.Trigger, cfg *core.ScheduleConfig) {
 		tr.UserID = userID
@@ -188,7 +191,7 @@ func newFireFixture(t *testing.T, mutate func(*core.Trigger, *core.ScheduleConfi
 	require.NoError(t, triggertest.Create(ctx, repo, trigger))
 
 	starter := &flakyStarter{}
-	launcher := launch.New(launch.Deps{Store: rowreads.WithRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
+	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
 	return &fireFixture{repo: repo, starter: starter, firer: NewFirer(NewStores(repo), launcher), trigger: trigger}
 }
 
@@ -210,7 +213,7 @@ func (f *fireFixture) rootStatus(t *testing.T, chatID string) core.WorkflowStatu
 // root is the chat's root workflow row, failed-start stamp included.
 func (f *fireFixture) root(t *testing.T, chatID string) *core.Workflow {
 	t.Helper()
-	roots, err := f.repo.ListRootWorkflows(context.Background(), chatID)
+	roots, err := rowreads.WorkflowsOf(f.repo).ListRootWorkflows(context.Background(), chatID)
 	require.NoError(t, err)
 	require.NotEmpty(t, roots, "chat %s has no root workflow", chatID)
 	return roots[0]
@@ -219,7 +222,7 @@ func (f *fireFixture) root(t *testing.T, chatID string) *core.Workflow {
 // chatOfFire is the chat a fire's event row launched.
 func (f *fireFixture) chatOfFire(t *testing.T, req FireRequest) string {
 	t.Helper()
-	ev, err := f.repo.GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, req.FireWorkflowID)
+	ev, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(context.Background(), core.TriggerEventKindSchedule, req.FireWorkflowID)
 	require.NoError(t, err)
 	require.NotNil(t, ev.ChatID)
 	return *ev.ChatID
@@ -252,7 +255,7 @@ func TestFireRetryResumesAHalfLaunchedFireInsteadOfWedgingTheTrigger(t *testing.
 	assert.Equal(t, core.Active(), f.rootStatus(t, out.ChatID), "the resumed fire must have started its run")
 	assert.Equal(t, 1, f.starter.startCount())
 
-	stored, err := f.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, first.FireWorkflowID)
+	stored, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, first.FireWorkflowID)
 	require.NoError(t, err)
 	assert.Equal(t, core.TriggerEventLaunched, stored.Outcome)
 	events, _, err := store.ListTriggerEventsPage(ctx, f.repo.ORM(), core.TriggerEventFilters{UserID: f.trigger.UserID, TriggerID: f.trigger.ID, Limit: 10})
@@ -490,7 +493,7 @@ func TestFireRetryKeepsTheFirstFiredAt(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, string(core.TriggerEventLaunched), out.Outcome)
 
-	ev, err := f.repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, req.FireWorkflowID)
+	ev, err := rowreads.Of(f.repo).GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, req.FireWorkflowID)
 	require.NoError(t, err)
 	assert.Equal(t, "2026-01-02T09:04:00Z", ev.Payload["fired_at"])
 	start, _ := ev.Payload["start"].(map[string]any)

@@ -171,6 +171,10 @@ type daemonConnection struct {
 	build   db.DaemonBuild
 	podIP   *string
 	podPort *int
+	// dispatched is the traces this gateway sent the daemon work under
+	// recently: the only traces whose relayed spans it forwards
+	// (tools_daemon_trace_relay.go).
+	dispatched dispatchedTraces
 	// network is where an INBOUND daemon dialed from (its client address and
 	// any load-balancer geo), stamped on this connection's spans. Outbound
 	// connections leave it zero: their address is podIP. See daemonNetworkOf.
@@ -567,7 +571,7 @@ func leaseTime(t time.Time) time.Time {
 
 // releaseLease deletes this session's reachability lease as its stream ends:
 // the row for the daemon whose attached_at is this session's or older
-// (db.Repo.ReleaseDaemonAttachment), never a newer session's.
+// (store.DaemonAttachmentExtStore.ReleaseDaemonAttachment), never a newer session's.
 //
 // A daemon id is held by one stream at a time, but not by one PROCESS. A
 // daemon that loses this gateway reconnects to another replica, while this

@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -57,7 +58,7 @@ func (e *groupEnv) project(t *testing.T, owner, name string, tags ...string) str
 	org := viewertest.OrgID
 	now := time.Now().UTC()
 	ctx := context.Background()
-	require.NoError(t, e.f.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(e.f.Repo).CreateProject(ctx, &db.Project{
 		ID: id, UserID: owner, OrgID: &org, Name: name, Path: "/home/" + owner + "/" + name,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

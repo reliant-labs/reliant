@@ -68,18 +68,23 @@ type admissionScope struct {
 	// paths are canonical. Empty means unknown, which conflicts with every
 	// lease.
 	paths []string
-	// cwd says paths are the directories the work RUNS in, not paths it names.
-	// Only work running inside a leased path conflicts: a shell started in an
-	// ancestor ($HOME, /) or a sibling is elsewhere on the machine and must not
-	// hold the worktree (owner decision, 2026-11-08). Whatever it does under
-	// the worktree before a lease check (a cd, an open file) is seen by process
-	// inspection there; what bounds what it does after one is the retirement
-	// itself (see managedRecoveryUse), not that check.
-	cwd bool
+	// inside says only work at or inside a leased path conflicts, not work
+	// on one of its ancestors. It is set for work that RUNS in its paths
+	// (a command, a tool call, terminal input), and for work that reads, or
+	// writes the single entry at, the path it names (insideOnlyCommand).
+	//
+	// A shell started in an ancestor ($HOME, /) or a sibling is elsewhere on
+	// the machine and must not hold the worktree (owner decision,
+	// 2026-11-08). Whatever it does under the worktree before a lease check
+	// (a cd, an open file) is seen by process inspection there; what bounds
+	// what it does after one is the retirement itself (see
+	// managedRecoveryUse), not that check. A read cannot lose a worktree's
+	// data, and a write to one entry cannot reach a worktree below it.
+	inside bool
 }
 
 func (s admissionScope) conflicts(leased []string) bool {
-	if !s.cwd {
+	if !s.inside {
 		return admissionConflict(s.paths, leased)
 	}
 	if len(s.paths) == 0 || len(leased) == 0 {
@@ -110,7 +115,25 @@ func cwdScope(dir string) (admissionScope, error) {
 	if err != nil {
 		return admissionScope{}, err
 	}
-	return admissionScope{paths: []string{p}, cwd: true}, nil
+	return admissionScope{paths: []string{p}, inside: true}, nil
+}
+
+// cwdsScope is the scope of work running in every one of dirs (terminal
+// input reaches each process of the terminal's session). An error, or no
+// dirs, means where it runs cannot be established.
+func cwdsScope(dirs []string) (admissionScope, error) {
+	if len(dirs) == 0 {
+		return admissionScope{}, errors.New("no working directories")
+	}
+	paths := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		p, err := canonicalAdmissionPath(dir)
+		if err != nil {
+			return admissionScope{}, err
+		}
+		paths = append(paths, p)
+	}
+	return admissionScope{paths: paths, inside: true}, nil
 }
 
 type WorktreeRecoveryLease struct {
@@ -120,8 +143,9 @@ type WorktreeRecoveryLease struct {
 	deadline time.Time
 	// staleBefore, when set, is the cutoff before which admitted and
 	// managed work no longer holds the leased paths (AcquireIdleRecovery).
-	staleBefore time.Time
-	released    bool // gate.mu
+	staleBefore   time.Time
+	released      bool // gate.mu
+	expiredLogged bool // gate.mu
 }
 
 // AcquireWorktreeRecovery excludes overlapping new work for a short final
@@ -231,8 +255,9 @@ func (g *recoveryAdmission) begin(paths []string) (func(), error) {
 }
 
 // beginID is begin that also returns the admission's capability, which a
-// lease taken by that live admitted work can exempt (acquireFor).
-func (g *recoveryAdmission) beginID(paths []string) (*admissionOwner, func(), error) {
+// lease taken by that live admitted work can exempt (acquireFor). inside is
+// admissionScope.inside.
+func (g *recoveryAdmission) beginID(paths []string, inside bool) (*admissionOwner, func(), error) {
 	canonical := make([]string, 0, len(paths))
 	for _, path := range paths {
 		p, err := canonicalAdmissionPath(path)
@@ -241,7 +266,9 @@ func (g *recoveryAdmission) beginID(paths []string) (*admissionOwner, func(), er
 		}
 		canonical = append(canonical, p)
 	}
-	return g.admit(admissionScope{paths: canonical})
+	// No paths is unknown scope, which conflicts with every lease whatever
+	// inside says (admissionScope.conflicts).
+	return g.admit(admissionScope{paths: canonical, inside: inside && len(canonical) > 0})
 }
 
 // beginIn admits work that runs in dir: a command, a tool call, a background
@@ -261,11 +288,44 @@ type admissionOwner struct {
 	id   uint64
 }
 
+// beginInDirs admits work that runs in every one of dirs (terminal input). A
+// set of directories that cannot be established is admitted as unknown.
+func (g *recoveryAdmission) beginInDirs(dirs []string) (func(), error) {
+	scope, err := cwdsScope(dirs)
+	if err != nil {
+		scope = admissionScope{}
+	}
+	_, release, err := g.admit(scope)
+	return release, err
+}
+
+// expiredLeaseGrace is how long past its deadline a lease that was never
+// released still refuses new work. Its holder can no longer pass a Check
+// (which fails after the deadline), and every destructive step runs right
+// after one, so past the grace the lease protects nothing: what holds it is a
+// stuck holder, and refusing work for it would refuse it until the daemon
+// restarts.
+const expiredLeaseGrace = time.Minute
+
+// refuses reports whether the lease still refuses new work. Called with
+// g.mu held.
+func (g *recoveryAdmission) refuses(lease *WorktreeRecoveryLease) bool {
+	if time.Now().Before(lease.deadline.Add(expiredLeaseGrace)) {
+		return true
+	}
+	if !lease.expiredLogged {
+		lease.expiredLogged = true
+		logging.Warn("[recovery] A recovery lease outlived its deadline unreleased; it no longer refuses new work",
+			"deadline", lease.deadline, "leased", lease.paths)
+	}
+	return false
+}
+
 func (g *recoveryAdmission) admit(scope admissionScope) (*admissionOwner, func(), error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, lease := range g.leases {
-		if scope.conflicts(lease.paths) {
+		if g.refuses(lease) && scope.conflicts(lease.paths) {
 			return nil, nil, errRecoveryAdmission
 		}
 	}
@@ -293,7 +353,7 @@ func (g *recoveryAdmission) logStale(id uint64, work admissionScope, leased []st
 	g.staleLogged[id] = true
 	logging.Warn("[recovery] Daemon work admitted long ago no longer holds an idle path",
 		"admitted", work.started, "age", g.clock().Sub(work.started).Round(time.Minute),
-		"work_paths", work.paths, "runs_in", work.cwd, "leased", leased)
+		"work_paths", work.paths, "inside", work.inside, "leased", leased)
 }
 func (g *recoveryAdmission) acquire(paths []string) (*WorktreeRecoveryLease, error) {
 	return g.acquireSince(paths, time.Time{})
@@ -552,6 +612,35 @@ func settlesOwnWorkspaceCommand(name string) bool {
 	}
 }
 
+// insideOnlyCommand names the commands that read what is at or under the
+// path they name, or write the single entry at it, and so conflict only with
+// a lease at or above that path, not with a lease on a worktree inside it
+// (admissionScope.inside). A read loses no data: at worst a walk lists a
+// directory mid-removal, and an open descriptor it holds at a Check makes
+// the finalization keep the worktree. A write to one file or one directory
+// entry cannot reach a worktree below it. Scoped by overlap like a deletion,
+// listing or downloading $HOME or a project folder was refused for as long as
+// the reclaim sweep finalized any worktree under it, which on a machine short
+// of disk is nearly all the time (2026-12-17, report 77e49968).
+//
+// Not here, so still refused while a worktree inside their path finalizes:
+// fs.delete and fs.copy (whole trees), fs.find_replace (unknown scope: matched
+// symlinks can write outside its base), and the upload commands (a session's
+// commit writes somewhere under its root).
+func insideOnlyCommand(name string) bool {
+	switch name {
+	case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.stat", "fs.list_dir",
+		"fs.preview_info", "fs.get_tree", "fs.search", "fs.glob", fsListFilesCommand, fsListMachineDirCommand,
+		daemon.ReadRangeCommand, daemon.ArchivePrepareCommand, daemon.ArchiveStatusCommand, daemon.ArchiveReadCommand,
+		daemon.ArchiveReleaseCommand,
+		"fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.mkdir",
+		"skills.read_file", "skills.read_skill_assets":
+		return true
+	default:
+		return false
+	}
+}
+
 // ownAdmissionKey is the context key of the admission a
 // settlesOwnWorkspaceCommand runs under (a capability for a live admission).
 type ownAdmissionKey struct{}
@@ -567,7 +656,7 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) {
 		return ctx, func() {}, nil
 	}
-	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload))
+	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload), insideOnlyCommand(name))
 	if err != nil {
 		return ctx, nil, err
 	}
@@ -660,10 +749,31 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 		if json.Unmarshal(payload, &req) == nil {
 			switch name {
-			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
-				daemon.UploadBeginCommand, daemon.ReadRangeCommand, daemon.ArchivePrepareCommand:
+			case "fs.read_file", "fs.read_binary_file", "fs.pdf_page_count", "fs.read_pdf_pages", "fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.stat", "fs.list_dir", fsListFilesCommand, fsListMachineDirCommand, "fs.mkdir", "fs.delete", "fs.get_tree",
+				"fs.preview_info", daemon.UploadBeginCommand, daemon.ReadRangeCommand, daemon.ArchivePrepareCommand:
 				if req.Path != "" {
 					paths = []string{req.Path}
+				}
+			case "fs.copy":
+				// It reads Source and writes Destination, both whole trees.
+				if req.Source != "" && req.Destination != "" {
+					paths = []string{req.Source, req.Destination}
+				}
+			case "fs.find_replace":
+				// Matched file symlinks are followed when writing, so the
+				// base directory does not bound its targets. Stay unknown.
+			case "fs.search", "fs.glob":
+				// They walk opts.base_dir. Without one they walk the
+				// daemon's working directory, or a confined caller's
+				// grant, which admission cannot tell: unknown. A relative
+				// base is resolved by the handler, so it is unknown too.
+				var opts struct {
+					Opts struct {
+						BaseDir string `json:"base_dir"`
+					} `json:"opts"`
+				}
+				if json.Unmarshal(payload, &opts) == nil && filepath.IsAbs(opts.Opts.BaseDir) {
+					paths = []string{opts.Opts.BaseDir}
 				}
 			case daemon.UploadChunkCommand, daemon.UploadCommitCommand, daemon.UploadAbortCommand, daemon.UploadStatusCommand,
 				daemon.ArchiveStatusCommand, daemon.ArchiveReadCommand, daemon.ArchiveReleaseCommand,
@@ -683,6 +793,21 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 		}
 	}
 	switch name {
+	case "skills.read_file", "skills.read_skill_assets":
+		// They read one skill file, or one skill's directory.
+		var req struct {
+			Path     string `json:"path"`
+			SkillDir string `json:"skill_dir"`
+		}
+		if json.Unmarshal(payload, &req) == nil {
+			p := req.Path
+			if name == "skills.read_skill_assets" {
+				p = req.SkillDir
+			}
+			if filepath.IsAbs(p) {
+				paths = []string{p}
+			}
+		}
 	case "repo.discover", "project.check_git", "project.check_init_status", "project.init_files":
 		// These read (repo.discover, check_git, check_init_status) or write
 		// (init_files: reliant.md and .reliant/) under their path only. An
@@ -861,9 +986,31 @@ func gitCheckoutScope(worktree string) []string {
 // is inside.
 func beginRecoveryWorkIn(dir string) (func(), error) { return recoveryAdmissions.beginIn(dir) }
 
-// beginRecoveryWorkAnywhere admits work whose reach cannot be bounded (terminal
-// input): it conflicts with every finalization while it is held.
-func beginRecoveryWorkAnywhere() (func(), error) { return recoveryAdmissions.begin(nil) }
+// beginTerminalInput admits input written to the terminal whose session sid
+// leads (0: unknown). Input reaches whatever the processes reading it do: the
+// shell may have cd'd since it started, and the input itself may cd. It is
+// first admitted with an unknown scope, which costs nothing and holds every
+// finalization off for the instant of the write. Only when a finalization
+// refuses that is it admitted where the session's processes run, like a
+// shell tool call (beginRecoveryWorkIn): input to a shell in $HOME is not
+// refused while a worktree elsewhere is being retired. Admitted machine-wide
+// always, every keystroke was refused for as long as the reclaim sweep
+// finalized any worktree on the machine (2026-12-17, report 77e49968).
+func beginTerminalInput(sid int) (func(), error) {
+	return recoveryAdmissions.beginTerminalInput(sid, sessionCwds)
+}
+
+func (g *recoveryAdmission) beginTerminalInput(sid int, cwds func(int) ([]string, bool)) (func(), error) {
+	release, err := g.begin(nil)
+	if !errors.Is(err, errRecoveryAdmission) || sid <= 0 {
+		return release, err
+	}
+	dirs, ok := cwds(sid)
+	if !ok {
+		return nil, err
+	}
+	return g.beginInDirs(dirs)
+}
 
 // Shared daemon observer, lazily constructed from the daemon's private data
 // directory. The caller owns Start and cancellation for each workspace.

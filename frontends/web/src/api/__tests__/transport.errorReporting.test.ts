@@ -4,7 +4,7 @@
  * that was reported as a crash but was not a defect in the request that failed.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import type { Interceptor } from "@connectrpc/connect";
 import * as wire from "@bufbuild/protobuf/wire";
@@ -41,6 +41,15 @@ async function chainFailingWith(failure: (req: Req) => unknown) {
       message: {},
     } as unknown as Req);
 }
+
+// The file's first import of transport.ts is cold: it transforms and
+// evaluates the whole interceptor graph, ~7.5s on a fresh checkout and over
+// 10s on a loaded runner, where it timed out whichever test came first
+// (reliant#4538's check). Paid here, under a hook budget of its own, every
+// test's import after vi.resetModules is warm and no verdict depends on load.
+beforeAll(async () => {
+  await import("../transport");
+}, 60_000);
 
 beforeEach(() => {
   vi.resetModules();

@@ -71,11 +71,12 @@ func (s *fakePoolStore) CountMachinePoolMemberLiveRuns(_ context.Context, _, dae
 	defer s.mu.Unlock()
 	for _, m := range s.members {
 		if m.DaemonID == daemonID {
+			n := max(m.MachineLiveRuns, m.LiveRuns)
 			if s.stealSlotOnce == daemonID {
 				s.stealSlotOnce = ""
-				return m.LiveRuns + 1, nil
+				return n + 1, nil
 			}
-			return m.LiveRuns, nil
+			return n, nil
 		}
 	}
 	return 0, nil

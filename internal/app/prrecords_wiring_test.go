@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -53,7 +54,7 @@ func TestTriggerDeliveryRelayPRRecordsFromEnvironment(t *testing.T) {
 
 			env := storetest.New(t)
 			relay, err := NewTriggerDeliveryRelay(TriggerDeliveryRelayDeps{
-				DB: env.Repo, Temporal: &TemporalClient{}, Integrations: &settings,
+				DB: env.Repo, CatalogPins: catalogpintest.New(t, env.Repo), Temporal: &TemporalClient{}, Integrations: &settings,
 			})
 			require.NoError(t, err)
 			// A normalized, authenticated integration inbox receipt, as stored
@@ -106,7 +107,7 @@ func TestTriggerDeliveryRelayProjectsEnrolledRepositoriesWhenPipelineEnabled(t *
 			_, err = store.SetPipelineRepoMode(t.Context(), env.ORM, repo.ID, repo.Version, core.PipelineRepoModeShadow)
 			require.NoError(t, err)
 			relay, err := NewTriggerDeliveryRelay(TriggerDeliveryRelayDeps{
-				DB: env.Repo, Temporal: &TemporalClient{}, Integrations: &IntegrationSettings{},
+				DB: env.Repo, CatalogPins: catalogpintest.New(t, env.Repo), Temporal: &TemporalClient{}, Integrations: &IntegrationSettings{},
 				Pipeline: &configv1.PipelineConfig{Enabled: enabled},
 			})
 			require.NoError(t, err)

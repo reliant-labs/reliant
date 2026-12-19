@@ -302,6 +302,9 @@ func boundOrg(ctx context.Context) (string, bool) {
 	return b.org, true
 }
 
+// CredentialOrg reports the organization confinement of this credential.
+func CredentialOrg(ctx context.Context) (string, bool) { return boundOrg(ctx) }
+
 // CredentialRefusal reports whether a decision on ctx refused its credential
 // a resource of another org: the org the credential is bound to and the org
 // it was refused. The call site answers such a refusal as it answers any

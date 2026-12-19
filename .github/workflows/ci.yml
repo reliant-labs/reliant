@@ -541,12 +541,15 @@ jobs:
           path: ${{ env.records }}
           retention-days: 7
           if-no-files-found: ignore
-      # The part's recorded test lanes (forge's test record, which
+      # The part's recorded lanes (forge's test record, which
       # scripts/release-gate.sh writes in the private checkout), pass or
-      # fail, for test-upload. Main only: a pull request's runs are never
-      # uploaded.
+      # fail, for test-upload. Every part: the test parts record test lanes,
+      # and lint, generate, webbuild and compile record their steps as lanes
+      # with no test results (record_step), so each part's runs are kept
+      # (TestReleaseGateKeepsEveryPartsTestRuns). Main only: a pull
+      # request's runs are never uploaded.
       - name: Keep the recorded test runs (main only)
-        if: ${{ !cancelled() && (matrix.part == 'go' || matrix.part == 'web') && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v4
         with:
           name: test-runs-${{ env.artifact }}

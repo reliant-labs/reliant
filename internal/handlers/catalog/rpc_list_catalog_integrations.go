@@ -33,6 +33,7 @@ func (s *Service) ListCatalogIntegrations(ctx context.Context, req *connect.Requ
 		}
 		q.Kinds = append(q.Kinds, kind)
 	}
+	q.Entitled = s.entitledFeature(ctx)
 	res, err := s.deps.Search.ListIntegrations(ctx, userID, q)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("catalog search failed"))

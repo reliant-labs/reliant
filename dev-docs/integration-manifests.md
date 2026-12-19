@@ -237,6 +237,96 @@ projection keeps that moved.
 `TestRepositoryGeneratedFilesAreCurrent` (and `go run ./tools/integrationgen -check`) fail
 when a generated file differs from what the specs produce.
 
+## MCP-backed integrations
+
+A curated manifest may back its actions with a vendor's hosted MCP server: an `mcp:`
+block whose checked-in snapshot (`snapshot: {$ref: mcp_tools.yaml}`, written by
+`task integrations:mcp-snapshot`) becomes one agent-only action per included tool.
+The design is `dev-docs/design/integration-mcp-backend.md`; two rules are worth
+knowing when you write one.
+
+**A per-connection endpoint.** `mcp.url` may name declared connection params in its
+path, never its host, query or fragment, so the host check against `base_url` and
+`allowed_hosts` still holds:
+
+```yaml
+connection:
+  base_url: https://app.cogny.com
+  connection_params:
+    - { name: workspace, display_name: Workspace id, pattern: "[A-Za-z0-9_-]{1,128}" }
+mcp:
+  url: "https://app.cogny.com/mcp/w/{{ connection.params.workspace }}"
+```
+
+Each connection's url is rendered with its own params (`manifest.McpURL`), for tool
+calls, the MCP probe, OAuth discovery and the RFC 8707 resource alike. A templated
+url has no endpoint of its own, so a snapshot refresh passes one connection's
+endpoint with `-url`, or a saved `tools/list` answer with `-from-file`; `-source`
+names the endpoint the file's header records (keep a tenant's id out of it). An MCP
+probe sees `connection.params` beside `response`, so a server whose url names the
+account may identify it by the param (`external_id: connection.params.workspace`).
+
+**A generic call-tool.** Some vendors expose one tool that calls any other by name
+(Cogny's `call_integration_tool`). Name the argument that carries the target with
+`dispatch_param`:
+
+```yaml
+mcp:
+  tools:
+    call_integration_tool: { dispatch_param: tool }
+    call_integration_write_tool: { dispatch_param: tool, confirm: always, mutates: true }
+```
+
+The action stays a write at load (a dispatcher on `read_tools`, or with
+`mutates: false`, is refused), so its policy is `mcp.confirm`'s for a write. Per call,
+it skips the confirmation card only when the argument names a snapshot tool this
+backend classifies as a read (`manifest.McpCallReads`); an unknown tool, a write, a
+missing or non-string argument, another dispatcher, or an override with
+`confirm: always` keeps the card, and the card's title names the target. The argument
+must be a string property of the tool's input schema. A dispatch target counts as a
+read only when it is in the snapshot, so keep every tool `read_tools` names in it
+even when it is not included.
+
+## Reliant Cloud platform events: generated from control-plane's proto
+
+`reliant_cloud`'s triggers beyond the hand-written `vulnerability.found` are
+**generated** from control-plane's own catalog of event types: the vendored
+`proto-vendor/controlplane/services/platform_events/v1/platform_events.proto`.
+Each arm of `PlatformEvent.payload` names its type in the
+`(controlplane.v1.platform_event_type)` option (extension 51801), and
+`go run ./tools/integrationgen` (`tools/integrationgen/platform.go`, the same
+`integrations` generate hook) writes, per arm:
+
+| Output | What it holds |
+|---|---|
+| `catalog/reliant_cloud/events/<type>.yaml` | the trigger: prose from the proto comments; attributes (the envelope's project, environment, environment_id, environment_kind, workload, release_version, plus the payload fields in `platformRoutingAttributes`); `data` = the envelope's fields and the payload's, flattened, closed, typed as the delivery renders them (int64 a number, Timestamp RFC 3339, a field marked UNTRUSTED `x-untrusted: true`) |
+| the `# BEGIN/END Generated` block of `catalog/reliant_cloud/manifest.yaml`'s `triggers:` | one `$ref` per arm, in the proto's order; the rest of the manifest is hand-written |
+
+A new event type is a control-plane proto change: merge it there, re-vendor
+(`task contract:controlplane:sync`), `task generate:forge`. The poller
+(`internal/integrations/reliantcloud/platform.go`) delivers every type of the
+same vendored proto (`reliantcloud.PlatformEventTypes`, read from the compiled
+descriptor), so a re-vendor makes a new type both a trigger and delivered; a type
+`reliantcloud.DeliversEvent` does not list would be refused at activation
+(`triggers.PartialDelivery`) and its generated description would say so. The
+routing attributes are one table, `reliantcloud.PlatformRoutingAttributes`,
+read by the generator and the delivery alike.
+
+Delivery. One cursor per trigger over the org's log (`ListPlatformEvents`,
+stored beside the vulnerability feed's per-project cursors in the trigger's
+registration cursor as `"e"`), with the trigger's event types and its
+`match` on project, environment and workload sent as server-side filters (a
+superset: the poll still routes every item). Item id
+`<type>:<dedupe_key or event id>`. Control-plane's doorbell,
+`POST /internal/triggers/platform-events/notify` `{"org_id": ...}`
+(internal-service JWT, `internal/grpc/platform_events_notify.go`), asks each
+of that org's platform-event triggers' poll schedules for one poll now
+(`reliantcloud.Doorbell`, coalesced per org, `triggers.Syncer.PollNow`); the
+poll stays the source of truth, so a lost ring costs latency only. The generator refuses an arm without a
+type, two arms of one type, a payload field that shadows an envelope field, and a
+routing attribute that is not a singular string. Golden test:
+`tools/integrationgen/testdata/platform` (`go test ./tools/integrationgen -run TestPlatform -update`).
+
 ## Checking a change
 
 ```

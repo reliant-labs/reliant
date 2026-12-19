@@ -108,7 +108,7 @@ func TestUpgradeMetadataTenantIsolation(t *testing.T) {
 	check := func() {
 		t.Helper()
 		for i, user := range users {
-			fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, user, time.Minute)
+			fresh, err := rowreads.Of(repo).ListFreshDaemonAttachmentsForUser(ctx, user, time.Minute)
 			require.NoError(t, err)
 			require.Len(t, fresh, 1)
 			assert.Equal(t, daemons[i], fresh[0].DaemonID)

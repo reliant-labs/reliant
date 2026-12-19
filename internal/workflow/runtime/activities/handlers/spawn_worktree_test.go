@@ -111,16 +111,16 @@ func TestSpawnWorktree_Refusals(t *testing.T) {
 		w, err := store.GetWorktree(ctx, f.repo.ORM(), id)
 		require.NoError(t, err)
 		w.Status = int32(st)
-		require.NoError(t, f.repo.UpdateWorktree(ctx, w))
+		require.NoError(t, rowreads.Of(f.repo).UpdateWorktree(ctx, w))
 	}
-	require.NoError(t, f.repo.ArchiveWorktree(ctx, archived))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(ctx, archived))
 
 	// A worktree of another project.
 	otherProject := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: otherProject, Name: "O", Path: "/o", UserID: f.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: otherProject, Name: "O", Path: "/o", UserID: f.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	foreign := &core.Worktree{ID: uuid.NewString(), Name: "foreign", Path: "/o/wt", Branch: "foreign", ProjectID: otherProject, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateWorktree(ctx, foreign))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(ctx, foreign))
 
 	cases := map[string]string{
 		"nope":     "does not exist",
@@ -236,7 +236,7 @@ func TestLoadWorktreeInfo_ThreadBoundRoutesToWorktreeOwner(t *testing.T) {
 
 	// A bound thread whose workspace was archived fails loudly instead of
 	// running in the project checkout.
-	require.NoError(t, f.repo.ArchiveWorktree(ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(ctx, wtID))
 	_, _, err = a.loadWorktreeInfo(ctx, chat, project, spawned.ThreadID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "archived")
@@ -269,7 +269,7 @@ func TestEnsureBatchWorkspace_ResumedSubAgentGetsItsHandArchivedWorktreeBack(t *
 	wtID := f.worktree(t, "feature-x", "daemon-b")
 	spawned := f.spawn(t, "feature-x", "")
 	require.Empty(t, spawned.Refusal)
-	require.NoError(t, f.repo.ArchiveWorktree(ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(ctx, wtID))
 	archived := mustWorktree(t, f, wtID)
 	require.NotNil(t, archived.DeletedAt)
 
@@ -299,8 +299,8 @@ func TestEnsureBatchWorkspace_ResumedSubAgentGetsItsHandArchivedWorktreeBack(t *
 	assert.Empty(t, errMsg)
 
 	// Saved work is never revived from the branch: refused, naming the way out.
-	require.NoError(t, f.repo.ArchiveWorktree(ctx, wtID))
-	require.NoError(t, f.repo.MergeWorktreeCleanupMetadata(ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).MergeWorktreeCleanupMetadata(ctx, wtID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.SnapshotRefs = []string{"refs/reliant/wip/" + wtID + "/root/1"}
 		return true
 	}))
@@ -434,7 +434,7 @@ func TestSpawnWorktree_ResolvesTheLiveRowOfAReusedName(t *testing.T) {
 	ctx := context.Background()
 
 	oldID := f.worktree(t, "feat", "daemon-b")
-	require.NoError(t, f.repo.ArchiveWorktree(ctx, oldID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(ctx, oldID))
 	liveID := f.worktree(t, "feat", "daemon-b")
 
 	out := f.spawn(t, "feat", "")
@@ -444,7 +444,7 @@ func TestSpawnWorktree_ResolvesTheLiveRowOfAReusedName(t *testing.T) {
 	require.NotNil(t, th.WorktreeID)
 	assert.Equal(t, liveID, *th.WorktreeID)
 
-	require.NoError(t, f.repo.ArchiveWorktree(ctx, liveID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(ctx, liveID))
 	out = f.spawn(t, "feat", "")
 	assert.Contains(t, out.Refusal, "is archived")
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -119,7 +120,7 @@ func TestEmitToolCallStatus_LiveEventCarriesChildWorkflowID(t *testing.T) {
 	}, &out))
 	require.True(t, out.Success)
 
-	updates, err := h.Repo().GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(h.Repo()).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	var payloads []db.ToolCallUpdate

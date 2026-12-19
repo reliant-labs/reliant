@@ -23,7 +23,7 @@ import (
 var rawComparisonAllowed = map[string]string{
 	"internal/triggers/origin.go:fromWrite":                                            "matches two rows' owners (an integration write and its trigger), no caller",
 	"internal/triggers/workflowevent/dispatch.go:candidate":                            "matches a run event to the triggers of the same user, no caller",
-	"internal/db/repository_impl.go:UpsertDaemon":                                      "re-registration consistency: the same user re-registering the same daemon",
+	"internal/rowreads/daemons.go:UpsertDaemon":                                        "re-registration consistency: the same user re-registering the same daemon",
 	"internal/workflow/runtime/activities/handlers/personal_funding.go:fundingPlanFor": "binds a stored funding answer to the (user, org) of the run it was given for; no caller",
 	"internal/handlers/chat/rpc_update_chat_provider_policy.go:personPickContext":      "consent, not access: only the owner's own pick may spend their own account; the write was already authorized",
 	"internal/launch/launcher.go:recordStartSelection":                                 "consent, not access: only the owner's own start picks the model that may spend their own account; the launch was already authorized",
@@ -272,6 +272,7 @@ var shareGuard = struct {
 	},
 	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/"},
 	viewerReadSites: map[string]string{
+		"internal/store/memory_repo_ext.go":                            "source chats are authorized separately; inaccessible provenance and provenance on non-personal surfaces is redacted; matrix: internal/memory TestSharedFactRedactsPrivateSource",
 		"internal/handlers/chat/rpc_get_chat.go":                       "GetChat (chatproto.ForViewer)",
 		"internal/handlers/chat/rpc_list_chat_plans.go":                "ListChatPlans",
 		"internal/handlers/chat/rpc_list_messages.go":                  "ListMessages (messageproto.ElideForViewer)",
@@ -294,6 +295,8 @@ var shareGuard = struct {
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
 		"internal/handlers/streaming/rpc_stream_chat_updates.go":       "StreamChatUpdates (messageproto.ViewerChatUpdate; re-reads the row every tick)",
+		"internal/memory/scope.go":                                     "memory.ScopeFor: a viewer of a shared chat or project reads its team memory (person-written, promoted or org-shared learned facts) and never another person's personal facts or any transcript; each chat and project decided once; matrix: internal/memory TestLeakAndIsolationMatrix",
+		"internal/memory/service.go":                                   "Recall's episodes (thread digests, never a transcript) each decided once through their chat (ReadChatAccess), and promotion of a project fact (ReadProjectAccess); matrix: internal/memory TestLeakAndIsolationMatrix rows 7 and 15",
 		"internal/connectiongrants/readgate.go":                        "workflow/project reads gate the reviewed closure, never chat content; private definitions require their owner's request on this connection; matrix: TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested, TestAWorkflowOfAnotherOrganizationIsNotFound, TestASharedParentDoesNotShowAPrivateChild",
 		"internal/connectiongrants/requests.go":                        "RequestAccess reads only the requested workflow's principal and digest; no definition or transcript is returned; matrix: TestRequestAccessIsForMembersOfTheConnectionsOrg",
 		"internal/connectiongrants/preview.go":                         "preview returns only the gated workflow closure; preset YAML is withheld without catalog read access or owner consent; matrix: TestAnAdminReadsASharedWorkflowWithoutARequest, TestPreviewWithholdsPresetYAMLFromAnAdminWhoCannotReadTheProject",

@@ -39,7 +39,7 @@ type WorkflowErrorInput struct {
 	// wrapper keys every attempt of one activity under
 	// activity-error-<workflowID>-<activityID> (see runtime.activityErrorEventID),
 	// and both the frontend's dedup-by-id and the server's
-	// GetLatestNonMessageUpdatesPerEntity collapse per entity id — so a fresh
+	// store.SnapshotUpdateHeads collapse per entity id — so a fresh
 	// uuid here could not dedup against the series it duplicates, and the final
 	// attempt rendered TWICE: once from the wrapper, once from the exhaustion
 	// handler, 19ms apart, describing one failure.

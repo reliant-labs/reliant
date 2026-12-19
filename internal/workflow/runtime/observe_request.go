@@ -89,9 +89,10 @@ func (e *StepExecutor) observeInputs(exprs []string, exprErr error) map[string]i
 		}
 	}
 	for ns, key := range map[wfcel.CELNamespace]string{
-		wfcel.CELTrigger: wfcel.TriggerInputKey,
-		wfcel.CELFailure: wfcel.FailureInputKey,
-		wfcel.CELRun:     wfcel.RunInputKey,
+		wfcel.CELTrigger:  wfcel.TriggerInputKey,
+		wfcel.CELFailure:  wfcel.FailureInputKey,
+		wfcel.CELRun:      wfcel.RunInputKey,
+		wfcel.CELPrevious: wfcel.PreviousInputKey,
 	} {
 		v, ok := e.workflowInputs[key]
 		if !ok {

@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -39,7 +40,7 @@ func TestAgentActivationValidationAuditAndMachineBinding(t *testing.T) {
 	// Explicit machine re-point is validated and survives the ordinary app RPC.
 	other := uuid.NewString()
 	hostname := "cicd"
-	require.NoError(t, env.repo.UpsertDaemon(env.ctx, &db.Daemon{ID: other, UserID: env.userID, Name: "cicd", Hostname: &hostname}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: other, UserID: env.userID, Name: "cicd", Hostname: &hostname}))
 	repoint := tools.ActivationParams{TriggerID: created.ID, MachineID: &other}
 	move, err := env.svc.PrepareActivation(env.ctx, env.userID, tools.ToolUpdateTriggerActivation, repoint)
 	require.NoError(t, err)

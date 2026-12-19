@@ -220,7 +220,7 @@ func NewerJWT(owner, held, offered string) string {
 
 // WithUser returns ctx carrying the authenticated caller under the keys the
 // Get*FromContext readers use. The API auth interceptor installs every
-// verified caller through it, and pkg/middleware.ContextWithClaims (the seam
+// verified caller through it, and internal/middleware.ContextWithClaims (the seam
 // forge's generated handler tests authenticate through) does the same, so a
 // handler test sees exactly the context a real request does.
 func WithUser(ctx context.Context, userID, role, email string) context.Context {

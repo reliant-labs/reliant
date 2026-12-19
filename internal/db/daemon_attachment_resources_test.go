@@ -45,7 +45,7 @@ func TestDaemonAttachmentResourceStats(t *testing.T) {
 
 	attach := func(daemon, user string) {
 		t.Helper()
-		if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{
+		if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{
 			DaemonID: daemon, UserID: user, Source: DaemonAttachmentSourceInbound,
 		}); err != nil {
 			t.Fatalf("UpsertDaemonAttachment(%s): %v", daemon, err)
@@ -56,7 +56,7 @@ func TestDaemonAttachmentResourceStats(t *testing.T) {
 
 	fresh := func(user string) map[string]*DaemonAttachment {
 		t.Helper()
-		atts, err := repo.ListFreshDaemonAttachmentsForUser(ctx, user, time.Minute)
+		atts, err := listFreshDaemonAttachmentsForUser(ctx, repo, user, time.Minute)
 		if err != nil {
 			t.Fatalf("ListFreshDaemonAttachmentsForUser(%s): %v", user, err)
 		}
@@ -68,7 +68,7 @@ func TestDaemonAttachmentResourceStats(t *testing.T) {
 	}
 	all := func() map[string]*DaemonAttachment {
 		t.Helper()
-		atts, err := repo.ListAllDaemonAttachments(ctx)
+		atts, err := listAllDaemonAttachments(ctx, repo)
 		if err != nil {
 			t.Fatalf("ListAllDaemonAttachments: %v", err)
 		}

@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/forgetest
+test: TestPRReviewProductionRender
+issue: https://github.com/reliant-labs/reliant/issues/4815
+reason: failed, then passed on the same tree
+signature: d9a7afdf96c0d550
+quarantined_at: 2026-12-18T21:45:33Z
+expires_at: 2026-12-20T21:45:33Z
+commit: 7a952440ed951460ab3b26f125d6ee88330c4631
+run: https://github.com/reliant-labs/reliant/actions/runs/50375084414/attempts/1

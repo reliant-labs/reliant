@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A FRESHLY CLONED FORGE PROJECT MUST KNOW ITS OWN FORGE NAME.
@@ -82,7 +83,7 @@ func (f *fakeForgeNameDaemon) calls() (daemons, commands, paths []string) {
 
 // seedProjectForForgeName creates a project with no forge name recorded —
 // exactly the state a clone leaves behind.
-func seedProjectForForgeName(t *testing.T, repo *db.Repo, userID string) *db.Project {
+func seedProjectForForgeName(t *testing.T, repo *db.TestDB, userID string) *db.Project {
 	t.Helper()
 	project := &db.Project{
 		ID:        uuid.NewString(),
@@ -91,7 +92,7 @@ func seedProjectForForgeName(t *testing.T, repo *db.Repo, userID string) *db.Pro
 		UserID:    userID,
 		IsGitRepo: true,
 	}
-	require.NoError(t, repo.CreateProject(context.Background(), project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), project))
 
 	stored, err := projectaccesstest.For(repo).GetProjectWithUserCheck(context.Background(), project.ID, userID)
 	require.NoError(t, err)
@@ -109,7 +110,7 @@ func TestLearnForgeProjectName_PersistsTheNameFromForgeYAML(t *testing.T) {
 	daemonID := uuid.NewString()
 	daemon := &fakeForgeNameDaemon{nameByPath: map[string]string{project.Path: "barksocial"}}
 
-	got := LearnForgeName(context.Background(), daemon, repo,
+	got := LearnForgeName(context.Background(), daemon, rowreads.WithRepo(repo),
 		userID, daemonID, project.ID, project.Path)
 	assert.Equal(t, "barksocial", got)
 
@@ -132,7 +133,7 @@ func TestLearnForgeProjectName_AsksTheDaemonHoldingTheCheckout(t *testing.T) {
 	clonedOnto := uuid.NewString()
 	daemon := &fakeForgeNameDaemon{nameByPath: map[string]string{project.Path: "barksocial"}}
 
-	LearnForgeName(context.Background(), daemon, repo,
+	LearnForgeName(context.Background(), daemon, rowreads.WithRepo(repo),
 		userID, clonedOnto, project.ID, project.Path)
 
 	daemons, commands, paths := daemon.calls()
@@ -152,7 +153,7 @@ func TestLearnForgeProjectName_LeavesANonForgeRepoUnmarked(t *testing.T) {
 	project := seedProjectForForgeName(t, repo, userID)
 	daemon := &fakeForgeNameDaemon{nameByPath: map[string]string{}} // no forge.yaml
 
-	assert.Empty(t, LearnForgeName(context.Background(), daemon, repo,
+	assert.Empty(t, LearnForgeName(context.Background(), daemon, rowreads.WithRepo(repo),
 		userID, uuid.NewString(), project.ID, project.Path))
 
 	stored, err := projectaccesstest.For(repo).GetProjectWithUserCheck(context.Background(), project.ID, userID)
@@ -172,7 +173,7 @@ func TestLearnForgeProjectName_ADroppedDaemonDefersRatherThanCorrupts(t *testing
 	project := seedProjectForForgeName(t, repo, userID)
 	daemon := &fakeForgeNameDaemon{err: fmt.Errorf("daemon disconnected")}
 
-	assert.Empty(t, LearnForgeName(context.Background(), daemon, repo,
+	assert.Empty(t, LearnForgeName(context.Background(), daemon, rowreads.WithRepo(repo),
 		userID, uuid.NewString(), project.ID, project.Path))
 
 	stored, err := projectaccesstest.For(repo).GetProjectWithUserCheck(context.Background(), project.ID, userID)

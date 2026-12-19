@@ -11,7 +11,11 @@
  *
  * ACCORDIONS. Open or closed is local, but the group holding the page on
  * screen opens on every navigation, and clicking an open group closes it —
- * the current one too (owner bug 3).
+ * the current one too (owner bug 3). A group with a page of its own (NavGroup
+ * `href`: Services, Observability; U17) is two targets in one row: its label
+ * is a link to the page (lit there), its chevron a button with
+ * `aria-expanded` that folds it. An area may sit inside a group (ML › in
+ * Insights): its row drills in from there.
  *
  * FLAT (a phone's drawer; owner, 2026-11-24). In a drawer a drill-in is a new
  * screen, not a nesting, so `flat` draws every row like a top-level one: the
@@ -30,7 +34,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import { externalMark } from "./navConfig/items";
-import { activeArea, backHref, childrenOf, disabledReason, hrefOf, isCurrent, visibleItems } from "./navConfig/model";
+import { activeArea, backHref, childrenOf, disabledReason, hrefOf, isCurrent, isGroupPage, visibleItems } from "./navConfig/model";
 import type { NavArea, NavBadge, NavConfig, NavCtx, NavGroup, NavItem, NavRow, NavSlotId } from "./navConfig/types";
 import { SidebarFooter, SidebarRow, SidebarSubLabel, SidebarSubRow } from "./primitives";
 
@@ -217,6 +221,8 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
             onClick={href ? () => onNavigate(link(href)) : undefined}
             current={current}
             trail={trail}
+            ariaLabel={item.hint}
+            title={item.hint}
             testId={testId}
           />
         );
@@ -227,22 +233,48 @@ export function NavRenderer({ config, ctx, slots, onNavigate, flat = false, onBa
         const children = childrenOf(item, ctx);
         const badge = item.badge?.(ctx);
         const groupSlot = slot(item.trail, { place: "row", depth: rowDepth(depth) });
+        const trail =
+          groupSlot || badge ? (
+            <>
+              {groupSlot}
+              {badge && <Badge badge={badge} />}
+            </>
+          ) : undefined;
+        // A group with a page of its own (NavGroup `href`): its label opens the page, its chevron folds it.
+        const href = hrefOf(item, ctx);
+        if (href && children.length === 0) {
+          return (
+            <div key={item.id} data-testid={`${testId}-group`} data-tour={item.tour}>
+              <SidebarSubRow
+                label={item.label}
+                depth={rowDepth(depth)}
+                icon={rowIcon(item, depth)}
+                href={link(href)}
+                onClick={() => onNavigate(link(href))}
+                current={isGroupPage(item, ctx)}
+                trail={trail}
+                testId={testId}
+              />
+            </div>
+          );
+        }
         return (
           <div key={item.id} data-testid={`${testId}-group`} data-tour={item.tour}>
             <SidebarSubRow
               label={item.label}
               depth={rowDepth(depth)}
               icon={rowIcon(item, depth)}
-              onClick={() => toggle(item.id, open)}
+              {...(href
+                ? {
+                    href: link(href),
+                    onClick: () => onNavigate(link(href)),
+                    current: isGroupPage(item, ctx),
+                    onToggle: () => toggle(item.id, open),
+                    toggleTestId: `${testId}-toggle`,
+                  }
+                : { onClick: () => toggle(item.id, open) })}
               expanded={open}
-              trail={
-                groupSlot || badge ? (
-                  <>
-                    {groupSlot}
-                    {badge && <Badge badge={badge} />}
-                  </>
-                ) : undefined
-              }
+              trail={trail}
               testId={testId}
             />
             {open && (

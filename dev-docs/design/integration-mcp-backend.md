@@ -380,7 +380,7 @@ The code lives in `internal/integrations/manifest/mcp.go` (new).
 | `tool` | `{expose: true, name: tools[name].tool_name, tags}` → `<id>__<action id>` |
 | `placement`, `executor` | `server`, `go:mcp` |
 | `mcp_tool` | `name`, verbatim |
-| `mutates` | the override, else `!(read_only_hint == true)` |
+| `mutates` | `manifest.McpToolMutates`: the override, else a match in `mcp.read_tools` (names or `path.Match` globs) is a read, else — when `mcp.trust_annotations` is unset or true — `read_only_hint` without `destructive_hint` is a read, else a write |
 | `confirm` | `tools[name].confirm`, else `mcp.confirm` resolved: `mutating` → `always` iff `mutates`; `never`/`""` → `never` |
 | `params` | snapshot `input_schema` + optional `connection` string param (`credential.go:195`) |
 | `param_order` | the snapshot schema's property order |
@@ -397,7 +397,13 @@ The code lives in `internal/integrations/manifest/mcp.go` (new).
    - `transport`, `elicitation` and the `confirm` values must be valid enum values.
    - Timeouts and sizes must be within their bounds.
 3. **Tool names exist.** `include` is non-empty, and every name in include, exclude or tools exists
-   in the snapshot.
+   in the snapshot. Each `read_tools` entry is a valid glob other than `"*"` that matches a snapshot
+   tool, and matches no tool with `destructive_hint` unless that tool's `mutates` override decides it.
+
+**Feature-gated manifests.** `IntegrationManifest.feature` (curated only; today `gtm`) hides the
+integration from every caller not entitled to the feature: its tools are feature-gated like the GTM
+tools (`tools.FeatureGate`), the catalog's search, browse and entry reads leave it out
+(`catalogindex` `Entitled`), and `ConnectionService.ListIntegrations` does not list it.
 4. **Ids and names.**
    - A normalised id must not collide with another action id.
    - A tool name must be at most 64 characters.
@@ -761,9 +767,11 @@ derived or hand-written. The logic lives in `integrationTool.Run`.
 
 **No Reliant resume.** The tool returns `InputRequired` with:
 - Source reliant and Key `confirm`;
-- title `"<Display name>: <action display name>"`;
+- title `"<Display name>: <action display name>"`, plus `" (destructive)"` when the tool's
+  snapshot has `destructive_hint` (whatever `trust_annotations` says: it only adds a warning);
 - body: a markdown summary of the arguments, as a fenced JSON block of at most 2 KiB, with bound
-  params included;
+  params included. When that cuts them, `Arguments` holds them in full (at most 64 KiB), stored
+  in the approval's metadata (`arguments`) and shown on the card as `Approval.call_arguments`;
 - options `ALLOW_ONCE` ("Allow once") and `DENY_ONCE` ("Don't allow");
 - `RequestState = toolinput.ArgsHash(tool, args)`.
 
@@ -1227,11 +1235,12 @@ implementation. It settles §11, changes manifests only, and does not block the 
 - binary content as attachments;
 - more Google products via `use: google`;
 - more `mcp_oauth` vendors;
-- migrating gmail, sheets and calendar;
+- migrating gmail, sheets and calendar (since shipped: §9.1, §9.2);
 - user-added remote MCP;
 - a Google Picker.
 
-Gmail and "binary content as attachments" since shipped; see §9.1.
+Gmail and "binary content as attachments" since shipped; see §9.1. Sheets and Calendar followed; see
+§9.2. More Google products via `use: google` since shipped too; see §9.3.
 
 ### 9.1 Gmail on Google's Gmail MCP server, and attachments by reference
 
@@ -1274,8 +1283,14 @@ under semver v1.
     chat's owner, under read_attachment's access rule.
   - go:mcp then writes the encoded bytes and fills the filename and MIME siblings when they are
     empty.
-- There is a 25 MiB budget per call.
-- The replay hash covers the agent's ids, not the bytes.
+- An optional `path_param` adds a second agent property beside `attachment_id` that names a file on
+  the chat's machine (Gmail: `attachments[].path`). The agent passes one of the two, so the vendor
+  property leaves `required`. go:mcp reads the file through `httpaction.CallSite.Files`, which the
+  agent tool binds to the chat's daemon (the servers never see the user's disk), under the daemon's
+  per-chat path policy. A call with no daemon (a machineless workflow) refuses a path and points at
+  `attachment_id`.
+- There is a 25 MiB budget per call, shared by attachments and files.
+- The replay hash covers the agent's ids and paths, not the bytes; a replay reads a path again.
 - Rejected alternatives:
   - Gmail-specific code in mcpaction would not generalise to the next vendor that takes bytes.
   - A Reliant-side wrapper action per send tool would duplicate the vendor schemas and drift from
@@ -1284,7 +1299,66 @@ under semver v1.
 
 **Reading attachments.** No Gmail MCP tool downloads bytes. The REST action `gmail/attachment.get`
 (`messages.attachments.get`) stores the file as a chat attachment and returns its `attachment_id`.
-That id can then go to read_attachment, save_attachment, or the send tools above.
+That id can then go to read_attachment, save_attachment, or the send tools above. Its optional
+`save_to` also writes the file through `CallSite.Files.Create`, the chat's daemon's exclusive create
+(never replacing a file), as generate_image's `save_to` does. The action does not mutate, but
+`tool.file_write_params: [save_to]` makes a call that sets it ask for approval, since it writes the
+user's disk.
+
+### 9.2 Sheets and Calendar on Google's MCP servers
+
+Google Sheets and Google Calendar moved the way Gmail did (§9.1), with no new manifest feature.
+
+- Each manifest gained an `mcp:` block (`sheetsmcp.googleapis.com/mcp/v1`,
+  `calendarmcp.googleapis.com/mcp/v1`, `elicitation: form`, every snapshot tool) on its existing
+  oauth2 connection, and the MCP host joined `allowed_hosts`. `use: google` was rejected for the
+  same reason as Gmail's: it would orphan every saved connection.
+- No scope was added. Google's MCP reference lists, per tool, the scopes any one of which
+  authorises it: `spreadsheets` covers all nine Sheets tools, and `calendar.events` plus
+  `calendar.calendarlist.readonly` cover every Calendar tool, `suggest_time` included (the REST
+  `freeBusy.query` does not accept `calendar.events`). Not yet checked against an authenticated
+  account.
+- **Calendar's discoverable MCP tools are read-only.** Its four write tools (`create_event`,
+  `update_event`, `delete_event`, `respond_to_event`) remain deprecated, exact-name-only
+  compatibility tools. Their manifest-set `notificationLevel` default is `NONE`, resolved before
+  the Reliant confirmation card and execution, instead of Google's email-every-guest default
+  `ALL`. Explicit notification choices are preserved. New agents write with the REST actions,
+  whose `send_updates` defaults to `none` and is always sent.
+- Every REST action stays for workflow nodes. Their tools are deprecated where an MCP tool
+  covers them, each naming its replacement: the three Calendar read tools, and seven of the eight
+  Sheets tools (`sheet.add` points at `update_spreadsheet`'s `addSheet`). `spreadsheet.create`
+  and Calendar's `event.create`, `event.update` and `event.delete` stay undeprecated.
+- `update_spreadsheet`'s ~20,700-character vendor description is curated under the 4,096 cap, the
+  way `update_doc`'s is.
+- The owner enables the "Google Sheets MCP API" and "Google Calendar MCP API" in the GCP project
+  of the shared Google OAuth client. Until then only the agent tools fail.
+
+### 9.3 More Google products through `use: google`
+
+Three more products connect through the shared `google` grant exactly as Drive and Docs do: a
+manifest with `connection.use: {integration: google, scopes: [...]}`, an `mcp:` block with
+`elicitation: form` and `include: ["*"]`, and a checked-in snapshot. No new machinery, client ids
+or KCL: the shared client already backs them.
+
+| id | Server | Scopes requested | Tools |
+|---|---|---|---|
+| `google_slides` | slidesmcp | `presentations` | all 4; `update_presentation`'s ~29k-char description curated like `update_doc` |
+| `google_tasks` | tasksmcp | `tasks` | all 12 |
+| `google_chat` | chatmcp | `chat.spaces.readonly`, `chat.spaces.create`, `chat.messages.readonly`, `chat.messages.create`, `chat.messages.reactions.create`, `chat.memberships`, `chat.users.readstate`, `chat.users.spacesettings` | all 14 |
+
+- **Chat** takes the least scope set that covers every tool, never `chat.spaces` or `chat.messages`
+  (edit and delete). The one input that would need `chat.spaces`, `create_conversation`'s
+  `historyOn`, is ruled out by a curated description. Google documents that Chat's write tools
+  need a Chat app configured in the client's GCP project; reads do not.
+- **Workspace search** (`workspacemcp`, `search_corpus`) is not an integration yet: Google offers
+  it as a Workspace Developer Preview, which fails unless the client's GCP project is enrolled in
+  the Developer Preview Program.
+- Keep (`keepmcp`) and Meet (`meetmcp`) list no tools, and Forms, People and Contacts have no MCP
+  server, so none of them is an integration yet.
+
+Unverified (§11):
+- whether Slides needs a drive scope beside `presentations` (as item 8 for Docs);
+- which Chat tools fail without a configured Chat app.
 
 ## 10. Recovery (roll forward)
 

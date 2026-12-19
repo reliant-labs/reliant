@@ -7,11 +7,11 @@ import (
 )
 
 // ledgerOf is the write ledger over repo's database.
-func ledgerOf(repo *db.Repo) *writeledger.Ledger {
+func ledgerOf(repo *db.TestDB) *writeledger.Ledger {
 	return writeledger.NewLedger(store.NewIntegrationWriteExtStore(repo.ORM()))
 }
 
 // workflowsOf is the run reader over repo's database.
-func workflowsOf(repo *db.Repo) store.WorkflowExtStore {
+func workflowsOf(repo *db.TestDB) store.WorkflowExtStore {
 	return store.NewWorkflowExtStore(repo.ORM())
 }

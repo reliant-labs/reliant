@@ -12,7 +12,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
@@ -23,7 +25,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/hosteduse"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -43,8 +44,8 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -106,8 +107,8 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 	})
 	require.NoError(t, err)
 
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
-	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 
 	// startRun is a run's root load and its "started" status, as the runtime
 	// sends them, on a chat of the given origin. The Temporal test activity
@@ -116,7 +117,7 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 	startRun := func(origin core.ChatOrigin) {
 		t.Helper()
 		chatID := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 			State: db.ChatStateIdle, ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
@@ -203,8 +204,8 @@ func TestSecretsResolveForAProjectWorkflowWithNoAccountTwin(t *testing.T) {
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -220,12 +221,12 @@ func TestSecretsResolveForAProjectWorkflowWithNoAccountTwin(t *testing.T) {
 	require.NoError(t, err)
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 		State: db.ChatStateIdle, ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	dbtest.SetChatOrigin(t, repo, chatID, core.ChatOriginAutomation)
-	out, err := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "trader-bot", Root: true})
+	out, err := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM())).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "trader-bot", Root: true})
 	require.NoError(t, err)
 	require.NotNil(t, out.WorkflowSource)
 	require.NotNil(t, out.WorkflowSource.Root.Shadowed, "a root load always says whether it shadowed something")

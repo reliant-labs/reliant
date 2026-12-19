@@ -22,6 +22,9 @@ describe("IntegrationLogo", () => {
     "google_docs",
     "google_drive",
     "google_sheets",
+    "google_slides",
+    "google_tasks",
+    "google_chat",
     "attio",
     "twilio",
   ])("draws the %s brand mark", (icon) => {
@@ -51,6 +54,12 @@ describe("IntegrationLogo", () => {
       expect(logo(container)).toHaveAttribute("data-integration-logo", "fallback");
       unmount();
     }
+  });
+
+  it("resolves the hyphenated Google product names to their marks", () => {
+    expect(integrationLogoKey("google-slides")).toBe("google_slides");
+    expect(integrationLogoKey("google-tasks")).toBe("google_tasks");
+    expect(integrationLogoKey("google-chat")).toBe("google_chat");
   });
 
   it("matches the name case-insensitively", () => {

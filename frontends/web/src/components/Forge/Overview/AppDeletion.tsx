@@ -23,7 +23,7 @@
  * back to delete needs no second code for the app.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Loader2, Lock, Mail, Trash2 } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -400,9 +400,15 @@ export function CodeStep({
   const busy = isBusy(state);
   const verb = action === "schedule" ? "Delete app" : "Cancel deletion";
 
-  // A new code clears the field: the old one no longer works.
+  // A new code clears the field: the old one no longer works. Cleared in the
+  // render that sees it, not in an effect after the field is on screen, which
+  // could wipe a code typed in between (StepUpDialog's StepUpPanel).
   const sentAt = current?.sentAt ?? null;
-  useEffect(() => setCode(""), [sentAt]);
+  const [codeFor, setCodeFor] = useState(sentAt);
+  if (codeFor !== sentAt) {
+    setCodeFor(sentAt);
+    setCode("");
+  }
 
   if (state.phase === "closed" && flow.refusal) {
     return <Refusal flow={flow} refusal={flow.refusal} action={action} project={project} secretsHref={secretsHref} onClose={onClose} />;

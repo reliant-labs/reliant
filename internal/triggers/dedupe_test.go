@@ -79,7 +79,7 @@ func newDedupeIntake(t *testing.T, trig *core.Trigger, now time.Time) (*Intake, 
 func TestDedupeKey_RepeatDeliveriesOfOneAlertGroupAreOneRun(t *testing.T) {
 	trig := alertActivation("alertmanager")
 	now := time.Date(2026, 10, 14, 10, 5, 0, 0, time.UTC)
-	intake, starter, _ := newDedupeIntake(t, trig, now)
+	intake, starter, repo := newDedupeIntake(t, trig, now)
 	ctx := context.Background()
 	const group = `{}:{alertname="HighLatency"}`
 
@@ -89,16 +89,30 @@ func TestDedupeKey_RepeatDeliveriesOfOneAlertGroupAreOneRun(t *testing.T) {
 	require.Equal(t, core.TriggerEventPending, first.Outcome, first.Detail)
 
 	// Re-sent with a different body and a different default key: same group,
-	// same status, inside the window.
+	// same status, inside the window. Each repeat is recorded, skipped with
+	// the event it repeats, and launches nothing.
 	for i, extra := range []string{"v2", "v3"} {
 		now = now.Add(4 * time.Minute)
 		intake.now = func() time.Time { return now }
 		again, err := intake.Accept(ctx, trig, alertDelivery(trig, 4*(i+1), "firing", group, extra), AcceptOptions{})
 		require.NoError(t, err)
-		assert.True(t, again.Duplicate, "delivery %q is the same event", extra)
-		assert.Equal(t, first.EventID, again.EventID, "recorded against the first event")
+		assert.True(t, again.Duplicate, "the public webhook response preserves declared-key idempotency")
+		assert.Equal(t, first.EventID, again.EventID)
+		assert.Equal(t, first.Outcome, again.Outcome)
+		assert.Equal(t, first.Detail, again.Detail)
+		history := repo.eventsFor(trig.ID)
+		require.Len(t, history, i+2)
+		assert.Equal(t, core.TriggerEventSkipped, history[len(history)-1].Outcome)
+		assert.Equal(t, core.DeduplicatedDetail(first.EventID), history[len(history)-1].OutcomeDetail)
 	}
 	assert.Equal(t, 1, distinctFires(starter), "one run for three deliveries")
+	assert.Len(t, repo.eventsFor(trig.ID), 3, "every delivery is in the history")
+
+	// A redelivery of a recorded repeat (the same default key) is that row.
+	redelivered, err := intake.Accept(ctx, trig, alertDelivery(trig, 8, "firing", group, "v3"), AcceptOptions{})
+	require.NoError(t, err)
+	assert.True(t, redelivered.Duplicate)
+	assert.Len(t, repo.eventsFor(trig.ID), 3)
 
 	// The resolution of the group is a different event.
 	resolved, err := intake.Accept(ctx, trig, alertDelivery(trig, 14, "resolved", group, "v4"), AcceptOptions{})
@@ -126,12 +140,13 @@ func TestDedupeKey_TheWindowIsExplicitAndEndsAtItsBoundary(t *testing.T) {
 	intake.now = func() time.Time { return at(10, 29) }
 	dup, err := intake.Accept(ctx, trig, alertDelivery(trig, 28, "firing", group, "b"), AcceptOptions{})
 	require.NoError(t, err)
-	assert.True(t, dup.Duplicate, "10:29 is in the 10:00-10:30 window")
+	assert.Equal(t, core.TriggerEventPending, dup.Outcome, "10:29 returns the original event in the 10:00-10:30 window")
+	assert.True(t, dup.Duplicate)
 
 	intake.now = func() time.Time { return at(10, 31) }
 	next, err := intake.Accept(ctx, trig, alertDelivery(trig, 30, "firing", group, "c"), AcceptOptions{})
 	require.NoError(t, err)
-	assert.False(t, next.Duplicate, "10:31 is the next window: the alert is still firing, so it is reported again")
+	assert.Equal(t, core.TriggerEventPending, next.Outcome, "10:31 is the next window: the alert is still firing, so it is reported again")
 	assert.Equal(t, 2, distinctFires(starter))
 }
 
@@ -170,17 +185,18 @@ func TestDedupeKey_OnlyADeclaredWebhookKeyChangesTheKey(t *testing.T) {
 	assert.False(t, b.Duplicate)
 	assert.Equal(t, 2, distinctFires(starter))
 
-	// An integration event is never rekeyed, whatever the declaration says.
+	// A workflow event is never rekeyed, whatever the declaration says: it
+	// is keyed by the run that fired it.
 	trig := alertActivation("alertmanager")
 	intake, _, repo := newDedupeIntake(t, trig, now)
 	ev := alertDelivery(trig, 0, "firing", "g", "a")
-	ev.Kind = core.TriggerEventKindIntegration
-	ev.DedupeKey = trig.ID + ":delivery-1"
+	ev.Kind = core.TriggerEventKindWorkflowEvent
+	ev.DedupeKey = trig.ID + ":run-1"
 	_, err = intake.Accept(ctx, trig, ev, AcceptOptions{})
 	require.NoError(t, err)
 	rows := repo.eventsFor(trig.ID)
 	require.Len(t, rows, 1)
-	assert.Equal(t, trig.ID+":delivery-1", rows[0].DedupeKey)
+	assert.Equal(t, trig.ID+":run-1", rows[0].DedupeKey)
 }
 
 func TestDedupeKey_AnAdHocWebhookTriggerIsUntouched(t *testing.T) {

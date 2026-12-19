@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/reliant-labs/forge/pkg/crypto"
 	"github.com/reliant-labs/forge/pkg/observe/dbtrace"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/pgtest"
 	forgedb "github.com/reliant-labs/reliant/db"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -75,16 +76,68 @@ const testSeedSQL = `INSERT INTO projects (id, user_id, name, path, created_at, 
 	VALUES ('test-project', 'test-user', 'Test Project', '/tmp/reliant-test-seed-project', NOW(), NOW(), NOW())
 	ON CONFLICT (id) DO NOTHING`
 
-// NewTestRepo returns a Repo over a fresh database of this test's own,
+// TestDB is what the test harness hands out: forge's client over a fresh
+// database of the test's own (see "Test databases" above), with what a test
+// builds its services over beside it. It is an orm.Context, and its ORM() is
+// the client itself, so a test passes it wherever production passes the
+// app's orm handle.
+//
+// It lives in package db, not dbtest: dbtest imports db, and the in-package
+// db tests use the harness too.
+type TestDB struct {
+	*orm.Client
+
+	// Pub is where the update streams a test builds over this database
+	// publish what they commit (chatupdates.Over, messagewrite.Over,
+	// ChatActivity, rowreads.WithRepo: the tests' forms). It is read when an
+	// update commits, so a service built before the test set it still
+	// publishes through it. Nil publishes nothing. Production hands each
+	// service the app's update hubs instead (app.NewUpdatePublisher).
+	Pub core.UpdatePublisher
+
+	// Vault is a credential vault over this database with a throwaway key
+	// (EnableTestCredentialSealing), so the credential packages a test builds
+	// over it seal and open.
+	Vault vault.Service
+}
+
+// ORM is the forge client the TestDB embeds. A nil TestDB, or one with no
+// client, has none.
+func (d *TestDB) ORM() *orm.Client {
+	if d == nil {
+		return nil
+	}
+	return d.Client
+}
+
+// UpdatePublisher publishes through Pub, read at publish time.
+func (d *TestDB) UpdatePublisher() core.UpdatePublisher { return testDBPublisher{d} }
+
+// testDBPublisher is core.UpdatePublisher over a TestDB's Pub.
+type testDBPublisher struct{ d *TestDB }
+
+func (p testDBPublisher) PublishChat(chatID string, seq int64, update core.ChatUpdate) {
+	if p.d.Pub != nil {
+		p.d.Pub.PublishChat(chatID, seq, update)
+	}
+}
+
+func (p testDBPublisher) PublishUser(update *core.UserUpdate) {
+	if p.d.Pub != nil {
+		p.d.Pub.PublishUser(update)
+	}
+}
+
+// NewTestRepo returns a TestDB over a fresh database of this test's own,
 // dropped when the test ends. See "Test databases" above.
-func NewTestRepo(t *testing.T) *Repo {
+func NewTestRepo(t *testing.T) *TestDB {
 	t.Helper()
 	repo, cleanup := SetupTestDB(t)
 	t.Cleanup(cleanup)
 	return repo
 }
 
-// SetupTestDB returns a Repo over a fresh database of its own — migrated, plus
+// SetupTestDB returns a TestDB over a fresh database of its own — migrated, plus
 // the seeded "test-project" — and the cleanup that drops it. The caller owns
 // the cleanup, so a database can outlive the test that made it (a stack shared
 // by a whole test binary).
@@ -93,7 +146,7 @@ func NewTestRepo(t *testing.T) *Repo {
 // database, to test release 1's readers on release 2's schema. Release 2's
 // migrations drop them for every database now, so it changes nothing; it is
 // kept so the tests that call it read the same on both releases.
-func RelaxProjectKeysForTest(t *testing.T, repo *Repo) {
+func RelaxProjectKeysForTest(t *testing.T, repo *TestDB) {
 	t.Helper()
 	for _, stmt := range []string{
 		`ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_user_id_path_key`,
@@ -110,7 +163,7 @@ func RelaxProjectKeysForTest(t *testing.T, repo *Repo) {
 // record of it already or the user detached it: a machine's config snapshot
 // of a project is stored only while it does (SyncProjectConfigSnapshot). It
 // never overwrites a record a test wrote.
-func HoldProjectOnMachineForTest(tb testing.TB, repo *Repo, projectID, daemonID string) {
+func HoldProjectOnMachineForTest(tb testing.TB, repo *TestDB, projectID, daemonID string) {
 	tb.Helper()
 	if _, err := repo.ORM().Bun().ExecContext(context.Background(), `
 INSERT INTO project_daemons (project_id, daemon_id, path, install_state)
@@ -122,53 +175,22 @@ ON CONFLICT (project_id, daemon_id) DO NOTHING`, projectID, daemonID); err != ni
 }
 
 // Exported for use by other packages that need to test against a real database.
-func SetupTestDB(t *testing.T) (*Repo, func()) {
+func SetupTestDB(t *testing.T) (*TestDB, func()) {
 	t.Helper()
 	repo, _, cleanup := setupTestRepo(t)
 	return repo, cleanup
 }
 
-// RetryBackoffs is the record RecordRetryBackoffs keeps: one entry per backoff
-// RunTx would have slept before a retry.
-type RetryBackoffs struct {
-	mu       sync.Mutex
-	backoffs []time.Duration
-}
-
-// Len is how many retries RunTx has started since recording began.
-func (b *RetryBackoffs) Len() int {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.backoffs)
-}
-
-// RecordRetryBackoffs makes repo record RunTx's backoffs instead of sleeping
-// them, so a test can pin how many retries a call ran (none, for an error that
-// must not be retried) by counting rather than by timing it against a wall
-// clock a loaded machine can stretch past any bound. Set it before the calls it
-// observes.
-//
-// Exported for use by other packages' tests; call it only on a test's own Repo.
-func RecordRetryBackoffs(repo *Repo) *RetryBackoffs {
-	rec := &RetryBackoffs{}
-	repo.retrySleep = func(d time.Duration) {
-		rec.mu.Lock()
-		defer rec.mu.Unlock()
-		rec.backoffs = append(rec.backoffs, d)
-	}
-	return rec
-}
-
 // SetupTestDBWithRawDB is like SetupTestDB but also returns the underlying *sql.DB
 // for tests that need to run raw SQL queries (e.g., verifying side effects).
-func SetupTestDBWithRawDB(t *testing.T) (*Repo, *sql.DB, func()) {
+func SetupTestDBWithRawDB(t *testing.T) (*TestDB, *sql.DB, func()) {
 	t.Helper()
 	return setupTestRepo(t)
 }
 
 // NewTestDatabase returns a fresh database of this test's own — migrated, plus
 // the seeded "test-project" — as an open pool and its DSN, dropped when tb
-// ends. It is the database SetupTestDB builds its Repo over, for a harness that
+// ends. It is the database SetupTestDB builds its TestDB over, for a harness that
 // assembles its own (internal/store/storetest).
 func NewTestDatabase(tb testing.TB) (raw *sql.DB, dsn string) {
 	tb.Helper()
@@ -397,7 +419,7 @@ func (s *testDBSupply) stopNow() {
 
 // NewTestVault returns a credential vault over repo's database with a throwaway key,
 // for a test of a credential package: the sealed columns exist only sealed.
-func NewTestVault(tb testing.TB, repo *Repo) vault.Service {
+func NewTestVault(tb testing.TB, repo *TestDB) vault.Service {
 	tb.Helper()
 	keyBytes := make([]byte, 32)
 	if _, err := rand.Read(keyBytes); err != nil {
@@ -411,16 +433,16 @@ func NewTestVault(tb testing.TB, repo *Repo) vault.Service {
 }
 
 // EnableTestCredentialSealing gives repo a vault with a throwaway key: provider
-// keys and sign-in tokens exist only sealed, so a test Repo cannot write them
+// keys and sign-in tokens exist only sealed, so a test cannot write them
 // without one.
-func EnableTestCredentialSealing(tb testing.TB, repo *Repo) {
+func EnableTestCredentialSealing(tb testing.TB, repo *TestDB) {
 	tb.Helper()
-	repo.testVault = NewTestVault(tb, repo)
+	repo.Vault = NewTestVault(tb, repo)
 }
 
-// setupTestRepo is the shared implementation: a Repo, with credential sealing,
-// over a fresh copy of the migrated template.
-func setupTestRepo(t *testing.T) (*Repo, *sql.DB, func()) {
+// setupTestRepo is the shared implementation: a TestDB, with credential
+// sealing, over a fresh copy of the migrated template.
+func setupTestRepo(t *testing.T) (*TestDB, *sql.DB, func()) {
 	t.Helper()
 	raw, _, cleanup := newTestDatabase(t)
 	return repoOverTestDB(t, raw, cleanup)
@@ -428,23 +450,47 @@ func setupTestRepo(t *testing.T) (*Repo, *sql.DB, func()) {
 
 // setupTestRepoWithDSN is setupTestRepo plus the DSN of the database, for a
 // test that opens a pool of its own on it.
-func setupTestRepoWithDSN(t *testing.T) (*Repo, *sql.DB, string, func()) {
+func setupTestRepoWithDSN(t *testing.T) (*TestDB, *sql.DB, string, func()) {
 	t.Helper()
 	raw, dsn, cleanup := newTestDatabase(t)
 	repo, raw, cleanup := repoOverTestDB(t, raw, cleanup)
 	return repo, raw, dsn, cleanup
 }
 
-// repoOverTestDB builds a sealing Repo over raw, a database cleanup drops.
-func repoOverTestDB(t *testing.T, raw *sql.DB, cleanup func()) (*Repo, *sql.DB, func()) {
+// repoOverTestDB builds a sealing TestDB over raw, a database cleanup drops.
+func repoOverTestDB(t *testing.T, raw *sql.DB, cleanup func()) (*TestDB, *sql.DB, func()) {
 	t.Helper()
-	repo, err := NewRepoWithDriver(raw, DriverPostgres)
+	repo, err := newTestDBOver(t, raw)
 	if err != nil {
 		cleanup()
-		t.Fatalf("failed to build repo: %v", err)
+		t.Fatal(err)
 	}
-	EnableTestCredentialSealing(t, repo)
 	return repo, raw, cleanup
+}
+
+// TestDBOver is a TestDB, with credential sealing, over pool: a pool on a
+// test database that a harness opened itself (internal/store/storetest's Env
+// and TxProbe). The caller owns pool.
+func TestDBOver(tb testing.TB, pool *sql.DB) *TestDB {
+	tb.Helper()
+	repo, err := newTestDBOver(tb, pool)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return repo
+}
+
+// newTestDBOver builds forge's client over pool (orm.NewClientWithDB pings
+// it) and gives it a throwaway vault.
+func newTestDBOver(tb testing.TB, pool *sql.DB) (*TestDB, error) {
+	tb.Helper()
+	client, err := orm.NewClientWithDB(pool, "postgres")
+	if err != nil {
+		return nil, fmt.Errorf("orm client over the test database: %w", err)
+	}
+	repo := &TestDB{Client: client}
+	EnableTestCredentialSealing(tb, repo)
+	return repo, nil
 }
 
 // newTestDatabase copies the migrated, seeded template into a fresh database
@@ -681,7 +727,7 @@ func testTemplateKey(prefix string, fsys fs.FS, dir, extra string) (string, erro
 // would: managed for "reliant", a device token for "copilot", an OAuth session (with refresh
 // token) for the other subscription providers, an API key for the rest. For tests that need a
 // connected provider and care about nothing else.
-func SeedProviderAccount(t *testing.T, repo *Repo, userID, provider, secret string) core.ProviderAccount {
+func SeedProviderAccount(t *testing.T, repo *TestDB, userID, provider, secret string) core.ProviderAccount {
 	t.Helper()
 	u := core.AccountUpsert{UserID: userID, Provider: provider, Secrets: core.AccountSecrets{Secret: secret}}
 	switch provider {
@@ -697,7 +743,7 @@ func SeedProviderAccount(t *testing.T, repo *Repo, userID, provider, secret stri
 		u.AuthKind, u.IdentityKey = core.AuthKindAPIKey, core.APIKeyIdentityKey(userID, provider, secret)
 		u.KeyHint = core.KeyHint(secret)
 	}
-	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: repo.testVault})
+	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: repo.Vault})
 	if err != nil {
 		t.Fatalf("seed %s account: %v", provider, err)
 	}
@@ -710,9 +756,9 @@ func SeedProviderAccount(t *testing.T, repo *Repo, userID, provider, secret stri
 
 // TestAccounts is the provider-account store over repo's database and a throwaway vault: what a
 // test uses to seed or read accounts now that the facade does not.
-func TestAccounts(tb testing.TB, repo *Repo) provideraccounts.Service {
+func TestAccounts(tb testing.TB, repo *TestDB) provideraccounts.Service {
 	tb.Helper()
-	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: repo.testVault})
+	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: repo.Vault})
 	if err != nil {
 		tb.Fatalf("provider accounts: %v", err)
 	}
@@ -721,9 +767,9 @@ func TestAccounts(tb testing.TB, repo *Repo) provideraccounts.Service {
 
 // TestOrgAccounts is the org-credential store over repo's database and a throwaway vault: what a
 // test uses to administer an org's accounts, grants and seats now that the facade does not.
-func TestOrgAccounts(tb testing.TB, repo *Repo) orgaccounts.Service {
+func TestOrgAccounts(tb testing.TB, repo *TestDB) orgaccounts.Service {
 	tb.Helper()
-	org, err := orgaccounts.NewInstrumented(orgaccounts.Deps{DB: repo.ORM(), Sealer: repo.testVault})
+	org, err := orgaccounts.NewInstrumented(orgaccounts.Deps{DB: repo.ORM(), Sealer: repo.Vault})
 	if err != nil {
 		tb.Fatalf("org accounts: %v", err)
 	}
@@ -732,7 +778,7 @@ func TestOrgAccounts(tb testing.TB, repo *Repo) orgaccounts.Service {
 
 // TestConnections is the connection store over repo's database: what a test uses to read and
 // write connections now that the facade does not.
-func TestConnections(tb testing.TB, repo *Repo) connectionvault.Service {
+func TestConnections(tb testing.TB, repo *TestDB) connectionvault.Service {
 	tb.Helper()
 	conns, err := connectionvault.NewInstrumented(connectionvault.Deps{DB: repo.ORM()})
 	if err != nil {

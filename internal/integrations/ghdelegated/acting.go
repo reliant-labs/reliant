@@ -238,7 +238,8 @@ func readPermissionsFor(actionID string) (map[string]string, error) {
 }
 
 // actionPermissions is the least a bot token needs per action: the area it
-// changes, at write, and nothing else. A review changes pull requests;
+// changes, at write (or, for a read, the area it reads, at read), and nothing
+// else. A review changes pull requests;
 // pr.create needs contents too, because opening a pull request from a branch
 // reads it. An action outside the table gets control-plane's default (issues,
 // pull_requests and contents at write), which is the cap either way.
@@ -272,6 +273,11 @@ var actionPermissions = map[string]map[string]string{
 	"content.put": {"contents": "write"},
 	// git_publish's push (writeledger.GitPushAction): a branch is contents.
 	"git.push": {"contents": "write"},
+	// Reads. An automation acting as the bot reads as its owner, so only a
+	// step that names an org's installation (OrgActingCredential) mints a
+	// token for one: read alone, never control-plane's write default.
+	"pr.get":        {"pull_requests": "read"},
+	"pr.list_files": {"pull_requests": "read"},
 }
 
 // issueOrPull is the least for a write to an issue that may be a pull request.

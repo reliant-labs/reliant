@@ -114,7 +114,6 @@ func TestTaskTenantIsolation(t *testing.T) {
 		}},
 		{"DeleteTask", func() proto.Message { return &pb.DeleteTaskRequest{} }, func() proto.Message { return &pb.DeleteTaskRequest{Id: "absent"} }},
 	} {
-		rpc := rpc
 		for _, who := range []viewertest.Who{viewertest.AsOwner, viewertest.AsOtherTenant} {
 			cases = append(cases,
 				viewertest.IsolationCase{Name: rpc.name + "/absent/" + string(who), Rpc: rpc.name, As: who, Want: viewertest.Code(connect.CodeNotFound),

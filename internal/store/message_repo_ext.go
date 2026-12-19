@@ -35,6 +35,22 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
+// SaveMessageAtomic performs the whole message write: the durable rows in one
+// round trip (saveMessageAtomicSQL), then the chat_update ledger row through
+// the generated CreateChatUpdate. The ledger insert is a second statement only
+// because its payload embeds the ordinal and seq the first one allocates; it
+// is a plain INSERT with no reads, so it takes no predicate locks and cannot
+// raise a serialization conflict.
+//
+// It runs in a READ COMMITTED transaction (see saveMessageAtomicSQL for why
+// that is safe), or joins the one ctx carries. The block contents of w are
+// made valid UTF-8 in place. Publishing the chat_update is the caller's, after
+// the commit: a notification from inside would announce a sequence number a
+// reader could not yet SELECT.
+func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
+	return saveMessageAtomic(ctx, db, w)
+}
+
 // InsertMessage writes msg as a new row. The caller allocates ordinal and
 // seq; a collision on either is a unique violation the caller's transaction
 // retries.
@@ -515,6 +531,32 @@ func CountMessagesInChat(ctx context.Context, db orm.Context, chatID string) (in
 		return total, nil
 	}
 	n, err := CountMessage(ctx, db, orm.WhereEq(MessageFieldChatID, chatID))
+	if err != nil {
+		return 0, fmt.Errorf("failed to count messages: %w", err)
+	}
+	return int(n), nil
+}
+
+// CountMessagesInThread is how many messages threadID holds, counted.
+func CountMessagesInThread(ctx context.Context, db orm.Context, threadID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldThreadID, threadID))
+}
+
+// CountMessagesInContextWindow is how many messages one context window holds,
+// counted: the window-chain totals add these up without fetching rows.
+func CountMessagesInContextWindow(ctx context.Context, db orm.Context, contextWindowID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID))
+}
+
+// CountMessagesInContextWindowUpToSeq is how many messages of one context
+// window have seq <= maxSeq: the count-only mirror of the fork filter that
+// resolves inherited messages.
+func CountMessagesInContextWindowUpToSeq(ctx context.Context, db orm.Context, contextWindowID string, maxSeq int64) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID), orm.WhereLte(MessageFieldSeq, maxSeq))
+}
+
+func countMessages(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (int, error) {
+	n, err := CountMessage(ctx, db, opts...)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count messages: %w", err)
 	}

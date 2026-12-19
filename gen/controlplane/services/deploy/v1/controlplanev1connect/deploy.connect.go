@@ -142,6 +142,12 @@ const (
 	// DeployServiceListRollbackFloorsProcedure is the fully-qualified name of the DeployService's
 	// ListRollbackFloors RPC.
 	DeployServiceListRollbackFloorsProcedure = "/controlplane.v1.DeployService/ListRollbackFloors"
+	// DeployServiceGetTelemetryExportStatusProcedure is the fully-qualified name of the DeployService's
+	// GetTelemetryExportStatus RPC.
+	DeployServiceGetTelemetryExportStatusProcedure = "/controlplane.v1.DeployService/GetTelemetryExportStatus"
+	// DeployServiceCheckTelemetryExportCredentialsProcedure is the fully-qualified name of the
+	// DeployService's CheckTelemetryExportCredentials RPC.
+	DeployServiceCheckTelemetryExportCredentialsProcedure = "/controlplane.v1.DeployService/CheckTelemetryExportCredentials"
 	// DeployServiceScaleProcedure is the fully-qualified name of the DeployService's Scale RPC.
 	DeployServiceScaleProcedure = "/controlplane.v1.DeployService/Scale"
 	// DeployServiceSetEnvironmentRunStateProcedure is the fully-qualified name of the DeployService's
@@ -431,6 +437,23 @@ type DeployServiceClient interface {
 	// ListRollbackFloors returns an environment's floors, oldest first: the
 	// active ones, or every one with include_lifted.
 	ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error)
+	// GetTelemetryExportStatus reports the health of each hosted telemetry
+	// export the environment's current deploy shape declares (forge
+	// Observability.exports): what the export tier delivered and dropped in
+	// the last 24 hours, when it last succeeded or failed and in which class,
+	// whether its credential is readable where the environment's export reader
+	// role reads it, and whether the export path is live at all. A ledger read
+	// of that environment. `forge env status` shows it. Advertised as
+	// reports-telemetry-export-status (with CheckTelemetryExportCredentials).
+	// forge:custom
+	GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error)
+	// CheckTelemetryExportCredentials judges credential NAMES exactly as the
+	// environment's export reader role would read them: whether each holds a
+	// live current version at the environment's own store path. Never a value.
+	// forge asks it before a deploy that declares exports writes anything, and
+	// refuses the deploy for a missing or deleted credential. A ledger read of
+	// that environment.
+	CheckTelemetryExportCredentials(context.Context, *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error)
 	// Scale changes the RUN STATE (running / suspended) and nothing else.
 	// Narrow on purpose: this is the button on a detail page, and a request
 	// shape that could also change reserved capacity would let a mis-wired
@@ -1055,6 +1078,20 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getTelemetryExportStatus: connect.NewClient[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse](
+			httpClient,
+			baseURL+DeployServiceGetTelemetryExportStatusProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("GetTelemetryExportStatus")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		checkTelemetryExportCredentials: connect.NewClient[v1.CheckTelemetryExportCredentialsRequest, v1.CheckTelemetryExportCredentialsResponse](
+			httpClient,
+			baseURL+DeployServiceCheckTelemetryExportCredentialsProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CheckTelemetryExportCredentials")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		scale: connect.NewClient[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse](
 			httpClient,
 			baseURL+DeployServiceScaleProcedure,
@@ -1297,78 +1334,80 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // deployServiceClient implements DeployServiceClient.
 type deployServiceClient struct {
-	resolveHostedProject         *connect.Client[v1.ResolveHostedProjectRequest, v1.ResolveHostedProjectResponse]
-	getCapabilities              *connect.Client[v1.GetDeployCapabilitiesRequest, v1.GetDeployCapabilitiesResponse]
-	getTenant                    *connect.Client[v1.GetDeployTenantRequest, v1.GetDeployTenantResponse]
-	createTenant                 *connect.Client[v1.CreateDeployTenantRequest, v1.CreateDeployTenantResponse]
-	createEnvironment            *connect.Client[v1.CreateDeployEnvironmentRequest, v1.CreateDeployEnvironmentResponse]
-	getEnvironment               *connect.Client[v1.GetDeployEnvironmentRequest, v1.GetDeployEnvironmentResponse]
-	listEnvironments             *connect.Client[v1.ListDeployEnvironmentsRequest, v1.ListDeployEnvironmentsResponse]
-	listApps                     *connect.Client[v1.ListDeployAppsRequest, v1.ListDeployAppsResponse]
-	updateEnvironment            *connect.Client[v1.UpdateDeployEnvironmentRequest, v1.UpdateDeployEnvironmentResponse]
-	deleteEnvironment            *connect.Client[v1.DeleteDeployEnvironmentRequest, v1.DeleteDeployEnvironmentResponse]
-	listRetainedDatabases        *connect.Client[v1.ListRetainedDatabasesRequest, v1.ListRetainedDatabasesResponse]
-	deleteRetainedDatabase       *connect.Client[v1.DeleteRetainedDatabaseRequest, v1.DeleteRetainedDatabaseResponse]
-	setRetainedDatabaseRetention *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
-	getManagedDatabase           *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
-	getManagedKeyValueStore      *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
-	restoreManagedDatabase       *connect.Client[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse]
-	listDatabaseRestores         *connect.Client[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse]
-	discardRestoredDatabase      *connect.Client[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse]
-	extendRestoredDatabase       *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
-	beginAppStepUp               *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
-	completeAppStepUp            *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
-	beginAppsStepUp              *connect.Client[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse]
-	completeAppsStepUp           *connect.Client[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse]
-	scheduleAppDeletion          *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
-	cancelAppDeletion            *connect.Client[v1.CancelAppDeletionRequest, v1.CancelAppDeletionResponse]
-	getAppDeletion               *connect.Client[v1.GetAppDeletionRequest, v1.GetAppDeletionResponse]
-	ensureEnvironment            *connect.Client[v1.EnsureDeployEnvironmentRequest, v1.EnsureDeployEnvironmentResponse]
-	createDeployment             *connect.Client[v1.CreateDeploymentRequest, v1.CreateDeploymentResponse]
-	getDeployment                *connect.Client[v1.GetDeploymentRequest, v1.GetDeploymentResponse]
-	listDeployments              *connect.Client[v1.ListDeploymentsRequest, v1.ListDeploymentsResponse]
-	updateDeployment             *connect.Client[v1.UpdateDeploymentRequest, v1.UpdateDeploymentResponse]
-	deleteDeployment             *connect.Client[v1.DeleteDeploymentRequest, v1.DeleteDeploymentResponse]
-	promote                      *connect.Client[v1.PromoteReleaseRequest, v1.PromoteReleaseResponse]
-	setRollbackFloor             *connect.Client[v1.SetRollbackFloorRequest, v1.SetRollbackFloorResponse]
-	liftRollbackFloor            *connect.Client[v1.LiftRollbackFloorRequest, v1.LiftRollbackFloorResponse]
-	listRollbackFloors           *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
-	scale                        *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
-	setEnvironmentRunState       *connect.Client[v1.SetEnvironmentRunStateRequest, v1.SetEnvironmentRunStateResponse]
-	wakeEnvironment              *connect.Client[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse]
-	restartWorkload              *connect.Client[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse]
-	getStatus                    *connect.Client[v1.GetDeploymentStatusRequest, v1.GetDeploymentStatusResponse]
-	streamLogs                   *connect.Client[v1.StreamDeploymentLogsRequest, v1.StreamDeploymentLogsResponse]
-	cutRelease                   *connect.Client[v1.CutReleaseRequest, v1.CutReleaseResponse]
-	recordReleaseMigrations      *connect.Client[v1.RecordReleaseMigrationsRequest, v1.RecordReleaseMigrationsResponse]
-	listReleases                 *connect.Client[v1.ListDeployReleasesRequest, v1.ListDeployReleasesResponse]
-	getRelease                   *connect.Client[v1.GetDeployReleaseRequest, v1.GetDeployReleaseResponse]
-	listPromotions               *connect.Client[v1.ListDeployPromotionsRequest, v1.ListDeployPromotionsResponse]
-	compareReleases              *connect.Client[v1.CompareDeployReleasesRequest, v1.CompareDeployReleasesResponse]
-	getRollout                   *connect.Client[v1.GetDeployRolloutRequest, v1.GetDeployRolloutResponse]
-	recordGate                   *connect.Client[v1.RecordDeployGateRequest, v1.RecordDeployGateResponse]
-	listGates                    *connect.Client[v1.ListDeployGatesRequest, v1.ListDeployGatesResponse]
-	getRun                       *connect.Client[v1.GetDeployRunRequest, v1.GetDeployRunResponse]
-	listUsage                    *connect.Client[v1.ListDeployUsageRequest, v1.ListDeployUsageResponse]
-	recordBundle                 *connect.Client[v1.RecordDeployBundleRequest, v1.RecordDeployBundleResponse]
-	getBundle                    *connect.Client[v1.GetDeployBundleRequest, v1.GetDeployBundleResponse]
-	listBundles                  *connect.Client[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse]
-	getWorkloadConfig            *connect.Client[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse]
-	listConvergences             *connect.Client[v1.ListDeployConvergencesRequest, v1.ListDeployConvergencesResponse]
-	openDeployAttempt            *connect.Client[v1.OpenDeployAttemptRequest, v1.OpenDeployAttemptResponse]
-	reportDeployAttempt          *connect.Client[v1.ReportDeployAttemptRequest, v1.ReportDeployAttemptResponse]
-	closeDeployAttempt           *connect.Client[v1.CloseDeployAttemptRequest, v1.CloseDeployAttemptResponse]
-	listDeployAttempts           *connect.Client[v1.ListDeployAttemptsRequest, v1.ListDeployAttemptsResponse]
-	getDeployAttempt             *connect.Client[v1.GetDeployAttemptRequest, v1.GetDeployAttemptResponse]
-	getLiveView                  *connect.Client[v1.GetDeployLiveViewRequest, v1.GetDeployLiveViewResponse]
-	getEnvironmentShape          *connect.Client[v1.GetDeployEnvironmentShapeRequest, v1.GetDeployEnvironmentShapeResponse]
-	getProjectTopology           *connect.Client[v1.GetDeployProjectTopologyRequest, v1.GetDeployProjectTopologyResponse]
-	planDeploy                   *connect.Client[v1.PlanDeployRequest, v1.PlanDeployResponse]
-	checkDeployCapacity          *connect.Client[v1.CheckDeployCapacityRequest, v1.CheckDeployCapacityResponse]
-	reportLocalSession           *connect.Client[v1.ReportLocalSessionRequest, v1.ReportLocalSessionResponse]
-	mintLocalTelemetryToken      *connect.Client[v1.MintLocalTelemetryTokenRequest, v1.MintLocalTelemetryTokenResponse]
-	importLedger                 *connect.Client[v1.ImportLedgerRequest, v1.ImportLedgerResponse]
-	getDrift                     *connect.Client[v1.GetDeployDriftRequest, v1.GetDeployDriftResponse]
+	resolveHostedProject            *connect.Client[v1.ResolveHostedProjectRequest, v1.ResolveHostedProjectResponse]
+	getCapabilities                 *connect.Client[v1.GetDeployCapabilitiesRequest, v1.GetDeployCapabilitiesResponse]
+	getTenant                       *connect.Client[v1.GetDeployTenantRequest, v1.GetDeployTenantResponse]
+	createTenant                    *connect.Client[v1.CreateDeployTenantRequest, v1.CreateDeployTenantResponse]
+	createEnvironment               *connect.Client[v1.CreateDeployEnvironmentRequest, v1.CreateDeployEnvironmentResponse]
+	getEnvironment                  *connect.Client[v1.GetDeployEnvironmentRequest, v1.GetDeployEnvironmentResponse]
+	listEnvironments                *connect.Client[v1.ListDeployEnvironmentsRequest, v1.ListDeployEnvironmentsResponse]
+	listApps                        *connect.Client[v1.ListDeployAppsRequest, v1.ListDeployAppsResponse]
+	updateEnvironment               *connect.Client[v1.UpdateDeployEnvironmentRequest, v1.UpdateDeployEnvironmentResponse]
+	deleteEnvironment               *connect.Client[v1.DeleteDeployEnvironmentRequest, v1.DeleteDeployEnvironmentResponse]
+	listRetainedDatabases           *connect.Client[v1.ListRetainedDatabasesRequest, v1.ListRetainedDatabasesResponse]
+	deleteRetainedDatabase          *connect.Client[v1.DeleteRetainedDatabaseRequest, v1.DeleteRetainedDatabaseResponse]
+	setRetainedDatabaseRetention    *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
+	getManagedDatabase              *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
+	getManagedKeyValueStore         *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
+	restoreManagedDatabase          *connect.Client[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse]
+	listDatabaseRestores            *connect.Client[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse]
+	discardRestoredDatabase         *connect.Client[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse]
+	extendRestoredDatabase          *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
+	beginAppStepUp                  *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
+	completeAppStepUp               *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
+	beginAppsStepUp                 *connect.Client[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse]
+	completeAppsStepUp              *connect.Client[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse]
+	scheduleAppDeletion             *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
+	cancelAppDeletion               *connect.Client[v1.CancelAppDeletionRequest, v1.CancelAppDeletionResponse]
+	getAppDeletion                  *connect.Client[v1.GetAppDeletionRequest, v1.GetAppDeletionResponse]
+	ensureEnvironment               *connect.Client[v1.EnsureDeployEnvironmentRequest, v1.EnsureDeployEnvironmentResponse]
+	createDeployment                *connect.Client[v1.CreateDeploymentRequest, v1.CreateDeploymentResponse]
+	getDeployment                   *connect.Client[v1.GetDeploymentRequest, v1.GetDeploymentResponse]
+	listDeployments                 *connect.Client[v1.ListDeploymentsRequest, v1.ListDeploymentsResponse]
+	updateDeployment                *connect.Client[v1.UpdateDeploymentRequest, v1.UpdateDeploymentResponse]
+	deleteDeployment                *connect.Client[v1.DeleteDeploymentRequest, v1.DeleteDeploymentResponse]
+	promote                         *connect.Client[v1.PromoteReleaseRequest, v1.PromoteReleaseResponse]
+	setRollbackFloor                *connect.Client[v1.SetRollbackFloorRequest, v1.SetRollbackFloorResponse]
+	liftRollbackFloor               *connect.Client[v1.LiftRollbackFloorRequest, v1.LiftRollbackFloorResponse]
+	listRollbackFloors              *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
+	getTelemetryExportStatus        *connect.Client[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse]
+	checkTelemetryExportCredentials *connect.Client[v1.CheckTelemetryExportCredentialsRequest, v1.CheckTelemetryExportCredentialsResponse]
+	scale                           *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
+	setEnvironmentRunState          *connect.Client[v1.SetEnvironmentRunStateRequest, v1.SetEnvironmentRunStateResponse]
+	wakeEnvironment                 *connect.Client[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse]
+	restartWorkload                 *connect.Client[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse]
+	getStatus                       *connect.Client[v1.GetDeploymentStatusRequest, v1.GetDeploymentStatusResponse]
+	streamLogs                      *connect.Client[v1.StreamDeploymentLogsRequest, v1.StreamDeploymentLogsResponse]
+	cutRelease                      *connect.Client[v1.CutReleaseRequest, v1.CutReleaseResponse]
+	recordReleaseMigrations         *connect.Client[v1.RecordReleaseMigrationsRequest, v1.RecordReleaseMigrationsResponse]
+	listReleases                    *connect.Client[v1.ListDeployReleasesRequest, v1.ListDeployReleasesResponse]
+	getRelease                      *connect.Client[v1.GetDeployReleaseRequest, v1.GetDeployReleaseResponse]
+	listPromotions                  *connect.Client[v1.ListDeployPromotionsRequest, v1.ListDeployPromotionsResponse]
+	compareReleases                 *connect.Client[v1.CompareDeployReleasesRequest, v1.CompareDeployReleasesResponse]
+	getRollout                      *connect.Client[v1.GetDeployRolloutRequest, v1.GetDeployRolloutResponse]
+	recordGate                      *connect.Client[v1.RecordDeployGateRequest, v1.RecordDeployGateResponse]
+	listGates                       *connect.Client[v1.ListDeployGatesRequest, v1.ListDeployGatesResponse]
+	getRun                          *connect.Client[v1.GetDeployRunRequest, v1.GetDeployRunResponse]
+	listUsage                       *connect.Client[v1.ListDeployUsageRequest, v1.ListDeployUsageResponse]
+	recordBundle                    *connect.Client[v1.RecordDeployBundleRequest, v1.RecordDeployBundleResponse]
+	getBundle                       *connect.Client[v1.GetDeployBundleRequest, v1.GetDeployBundleResponse]
+	listBundles                     *connect.Client[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse]
+	getWorkloadConfig               *connect.Client[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse]
+	listConvergences                *connect.Client[v1.ListDeployConvergencesRequest, v1.ListDeployConvergencesResponse]
+	openDeployAttempt               *connect.Client[v1.OpenDeployAttemptRequest, v1.OpenDeployAttemptResponse]
+	reportDeployAttempt             *connect.Client[v1.ReportDeployAttemptRequest, v1.ReportDeployAttemptResponse]
+	closeDeployAttempt              *connect.Client[v1.CloseDeployAttemptRequest, v1.CloseDeployAttemptResponse]
+	listDeployAttempts              *connect.Client[v1.ListDeployAttemptsRequest, v1.ListDeployAttemptsResponse]
+	getDeployAttempt                *connect.Client[v1.GetDeployAttemptRequest, v1.GetDeployAttemptResponse]
+	getLiveView                     *connect.Client[v1.GetDeployLiveViewRequest, v1.GetDeployLiveViewResponse]
+	getEnvironmentShape             *connect.Client[v1.GetDeployEnvironmentShapeRequest, v1.GetDeployEnvironmentShapeResponse]
+	getProjectTopology              *connect.Client[v1.GetDeployProjectTopologyRequest, v1.GetDeployProjectTopologyResponse]
+	planDeploy                      *connect.Client[v1.PlanDeployRequest, v1.PlanDeployResponse]
+	checkDeployCapacity             *connect.Client[v1.CheckDeployCapacityRequest, v1.CheckDeployCapacityResponse]
+	reportLocalSession              *connect.Client[v1.ReportLocalSessionRequest, v1.ReportLocalSessionResponse]
+	mintLocalTelemetryToken         *connect.Client[v1.MintLocalTelemetryTokenRequest, v1.MintLocalTelemetryTokenResponse]
+	importLedger                    *connect.Client[v1.ImportLedgerRequest, v1.ImportLedgerResponse]
+	getDrift                        *connect.Client[v1.GetDeployDriftRequest, v1.GetDeployDriftResponse]
 }
 
 // ResolveHostedProject calls controlplane.v1.DeployService.ResolveHostedProject.
@@ -1549,6 +1588,17 @@ func (c *deployServiceClient) LiftRollbackFloor(ctx context.Context, req *connec
 // ListRollbackFloors calls controlplane.v1.DeployService.ListRollbackFloors.
 func (c *deployServiceClient) ListRollbackFloors(ctx context.Context, req *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error) {
 	return c.listRollbackFloors.CallUnary(ctx, req)
+}
+
+// GetTelemetryExportStatus calls controlplane.v1.DeployService.GetTelemetryExportStatus.
+func (c *deployServiceClient) GetTelemetryExportStatus(ctx context.Context, req *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error) {
+	return c.getTelemetryExportStatus.CallUnary(ctx, req)
+}
+
+// CheckTelemetryExportCredentials calls
+// controlplane.v1.DeployService.CheckTelemetryExportCredentials.
+func (c *deployServiceClient) CheckTelemetryExportCredentials(ctx context.Context, req *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error) {
+	return c.checkTelemetryExportCredentials.CallUnary(ctx, req)
 }
 
 // Scale calls controlplane.v1.DeployService.Scale.
@@ -1917,6 +1967,23 @@ type DeployServiceHandler interface {
 	// ListRollbackFloors returns an environment's floors, oldest first: the
 	// active ones, or every one with include_lifted.
 	ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error)
+	// GetTelemetryExportStatus reports the health of each hosted telemetry
+	// export the environment's current deploy shape declares (forge
+	// Observability.exports): what the export tier delivered and dropped in
+	// the last 24 hours, when it last succeeded or failed and in which class,
+	// whether its credential is readable where the environment's export reader
+	// role reads it, and whether the export path is live at all. A ledger read
+	// of that environment. `forge env status` shows it. Advertised as
+	// reports-telemetry-export-status (with CheckTelemetryExportCredentials).
+	// forge:custom
+	GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error)
+	// CheckTelemetryExportCredentials judges credential NAMES exactly as the
+	// environment's export reader role would read them: whether each holds a
+	// live current version at the environment's own store path. Never a value.
+	// forge asks it before a deploy that declares exports writes anything, and
+	// refuses the deploy for a missing or deleted credential. A ledger read of
+	// that environment.
+	CheckTelemetryExportCredentials(context.Context, *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error)
 	// Scale changes the RUN STATE (running / suspended) and nothing else.
 	// Narrow on purpose: this is the button on a detail page, and a request
 	// shape that could also change reserved capacity would let a mis-wired
@@ -2537,6 +2604,20 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceGetTelemetryExportStatusHandler := connect.NewUnaryHandler(
+		DeployServiceGetTelemetryExportStatusProcedure,
+		svc.GetTelemetryExportStatus,
+		connect.WithSchema(deployServiceMethods.ByName("GetTelemetryExportStatus")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCheckTelemetryExportCredentialsHandler := connect.NewUnaryHandler(
+		DeployServiceCheckTelemetryExportCredentialsProcedure,
+		svc.CheckTelemetryExportCredentials,
+		connect.WithSchema(deployServiceMethods.ByName("CheckTelemetryExportCredentials")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceScaleHandler := connect.NewUnaryHandler(
 		DeployServiceScaleProcedure,
 		svc.Scale,
@@ -2848,6 +2929,10 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceLiftRollbackFloorHandler.ServeHTTP(w, r)
 		case DeployServiceListRollbackFloorsProcedure:
 			deployServiceListRollbackFloorsHandler.ServeHTTP(w, r)
+		case DeployServiceGetTelemetryExportStatusProcedure:
+			deployServiceGetTelemetryExportStatusHandler.ServeHTTP(w, r)
+		case DeployServiceCheckTelemetryExportCredentialsProcedure:
+			deployServiceCheckTelemetryExportCredentialsHandler.ServeHTTP(w, r)
 		case DeployServiceScaleProcedure:
 			deployServiceScaleHandler.ServeHTTP(w, r)
 		case DeployServiceSetEnvironmentRunStateProcedure:
@@ -3071,6 +3156,14 @@ func (UnimplementedDeployServiceHandler) LiftRollbackFloor(context.Context, *con
 
 func (UnimplementedDeployServiceHandler) ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListRollbackFloors is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetTelemetryExportStatus is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CheckTelemetryExportCredentials(context.Context, *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CheckTelemetryExportCredentials is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) Scale(context.Context, *connect.Request[v1.ScaleDeploymentRequest]) (*connect.Response[v1.ScaleDeploymentResponse], error) {

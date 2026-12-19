@@ -1,7 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // PauseStore is this package's own declaration of what PauseService writes;
-// mock_gen.go mocks it. *db.Repo satisfies it, and the composition root hands
-// it to NewPauseService. Workflow rows are read through WorkflowLoader.
+// mock_gen.go mocks it. rowreads.Repo satisfies it, and the composition root
+// hands it to NewPauseService. Workflow rows are read through WorkflowLoader.
 package workflow
 
 import (

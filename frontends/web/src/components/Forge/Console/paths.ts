@@ -62,6 +62,7 @@
  *   /forge/p/:project/tests/runs[/:run]       Tests › Runs, and one run (a ULID: URL-safe as it is)
  *   /forge/p/:project/tests/flaky[/:test]     Tests › Flaky tests, and one test (its id as base64url:
  *                                             encodeTestIdSegment)
+ *   /forge/p/:project/tests/cost              Tests › Cost: where CI time goes (`window`, `event`)
  *
  * Retired, and redirected by the route tree: `/observability` (its home was
  * the Overview twice over) → the Overview; `/monitoring` (a placeholder) →
@@ -125,7 +126,7 @@ export function orgUsagePath(): string {
  * redirect): Dashboards, the page that answers "how is it doing". The service
  * graph is the least-visited view, so it is last.
  */
-export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "ai", "metrics", "profiles", "alerts", "graph"] as const;
+export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "ai", "review", "metrics", "profiles", "alerts", "graph"] as const;
 export type ObsNavView = (typeof OBS_NAV_VIEWS)[number];
 
 export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
@@ -136,6 +137,7 @@ export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
   logs: "Logs",
   traces: "Traces",
   ai: "AI sessions",
+  review: "Review queues",
   metrics: "Metrics",
   profiles: "Profiles",
   dashboards: "Dashboards",
@@ -282,6 +284,8 @@ export type ConsolePage =
   | { kind: "tests-flaky" }
   /** One test's flake record (its TestKey id). */
   | { kind: "tests-flaky-test"; test: string }
+  /** Tests › Cost: where CI time goes, lanes and tests by their share of it (`window`, `event`). */
+  | { kind: "tests-cost" }
   /** A page another module registered in the nav (consoleNavRegistry.ts): `/<segment>` under the app. */
   | { kind: "extension"; id: string; segment: string }
   /** Forge Changes: remote config, gradual rollouts and A/B tests (Experiments/ExperimentsPage.tsx). */
@@ -356,23 +360,25 @@ export function isSiteInsightsView(value: string | undefined): value is SiteInsi
  * would need segments consolePageOf does not split.
  */
 export const TESTS_SEGMENT = "tests";
-export const TESTS_PAGES = { coverage: "coverage", runs: "runs", flaky: "flaky" } as const;
+export const TESTS_PAGES = { coverage: "coverage", runs: "runs", flaky: "flaky", cost: "cost" } as const;
 /** The Tests pages, in nav order, and the page kinds each lights (a run is under Runs, a test under Flaky tests). */
-export const TESTS_VIEWS = ["overview", "coverage", "runs", "flaky"] as const;
+export const TESTS_VIEWS = ["overview", "coverage", "runs", "flaky", "cost"] as const;
 export type TestsView = (typeof TESTS_VIEWS)[number];
 export const TESTS_VIEW_KINDS: Record<TestsView, readonly ConsolePage["kind"][]> = {
   overview: ["tests"],
   coverage: ["tests-coverage"],
   runs: ["tests-runs", "tests-run"],
   flaky: ["tests-flaky", "tests-flaky-test"],
+  cost: ["tests-cost"],
 };
-export const TESTS_VIEW_LABELS: Record<TestsView, string> = { overview: "Overview", coverage: "Coverage", runs: "Runs", flaky: "Flaky tests" };
+export const TESTS_VIEW_LABELS: Record<TestsView, string> = { overview: "Overview", coverage: "Coverage", runs: "Runs", flaky: "Flaky tests", cost: "Cost" };
 /** The page each Tests view is. */
 export const TESTS_VIEW_PAGE: Record<TestsView, ConsolePage> = {
   overview: { kind: "tests" },
   coverage: { kind: "tests-coverage" },
   runs: { kind: "tests-runs" },
   flaky: { kind: "tests-flaky" },
+  cost: { kind: "tests-cost" },
 };
 
 /** Whether `page` is one of the Tests pages. */
@@ -489,6 +495,8 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}`;
     case "tests-flaky-test":
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}/${encodeTestIdSegment(page.test)}`;
+    case "tests-cost":
+      return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.cost}`;
     case "runbooks":
       return `${base}/observability/${RUNBOOKS_SEGMENT}`;
     case "runbook":
@@ -665,6 +673,7 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
         if (sub === TESTS_PAGES.coverage) return dashKind ? null : { kind: "tests-coverage" };
         if (sub === TESTS_PAGES.runs) return dashKind ? { kind: "tests-run", run: safeDecode(dashKind) } : { kind: "tests-runs" };
         if (sub === TESTS_PAGES.flaky) return dashKind ? { kind: "tests-flaky-test", test: decodeTestIdSegment(safeDecode(dashKind)) } : { kind: "tests-flaky" };
+        if (sub === TESTS_PAGES.cost) return dashKind ? null : { kind: "tests-cost" };
         return null;
       default: {
         // A page registered in the nav, while it is registered.

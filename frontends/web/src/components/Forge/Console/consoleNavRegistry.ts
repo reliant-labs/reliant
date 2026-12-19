@@ -22,10 +22,9 @@
  *
  * With `group`, the row renders INSIDE that group, so the group opens by
  * itself while the page is current. Two groups take rows: Product analytics
- * (Analytics ▾ in the shell's nav; every app's nav draws it), and Security,
- * which the shell's nav declares but draws only once a row has joined it, so
- * it never shows an empty group or links to a page that is not mounted.
- * Without `group`, the shell's nav lists it in Analytics (navConfig/items.tsx
+ * (Insights ▾ in the shell's nav, after Experiments; every app's nav draws
+ * it), and Security, first, before Secrets and Activity (U17).
+ * Without `group`, the shell's nav lists it in Insights (navConfig/items.tsx
  * registeredRows). `after` placed a row in the console's own nav, which the
  * shell's replaced (demo DI P3.4); the shell's nav does not read it.
  *

@@ -22,7 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/ratelimit"
 )
 
-func upsert(t *testing.T, repo *db.Repo, user, provider, name string) core.ProviderAccount {
+func upsert(t *testing.T, repo *db.TestDB, user, provider, name string) core.ProviderAccount {
 	t.Helper()
 	identity := core.ClaudeIdentityKey(name, "org")
 	if provider == "codex" {

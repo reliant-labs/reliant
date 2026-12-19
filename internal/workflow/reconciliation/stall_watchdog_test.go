@@ -55,7 +55,7 @@ type fakeStallRecorder struct {
 	seen map[string]bool
 }
 
-func (f *fakeStallRecorder) RecordNodeObservation(_ context.Context, obs *db.NodeObservation, _ int) (db.NodeObservationWrite, error) {
+func (f *fakeStallRecorder) InsertNodeObservation(_ context.Context, obs *db.NodeObservation, _ int) (db.NodeObservationWrite, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := obs.WorkflowID + "|" + obs.StepID + "|" + obs.NodePath + "|" + obs.Source
@@ -592,7 +592,7 @@ func TestStallWatchdog_RecordSharesItsRunsObservationCap(t *testing.T) {
 		require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM node_observations WHERE `+where, args...).Scan(&n))
 		return n
 	}
-	h := newStallHarnessRecordingTo(t, StallWatchdogReport, env.Repo)
+	h := newStallHarnessRecordingTo(t, StallWatchdogReport, store.NewNodeObservationExtStore(env.Repo.ORM()))
 
 	// A restart from a checkpoint of run-root: the record joins run-root's
 	// own observations.

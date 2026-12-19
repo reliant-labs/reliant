@@ -94,6 +94,9 @@ const (
 	// daemon predates it. FailedPrecondition; updating Reliant on that
 	// machine fixes it, and the Files tab says so instead of the machine view.
 	MachineBrowseUnsupported = "machine_browse_unsupported"
+	// FileListUnsupported: ListFilePaths on a machine whose daemon predates
+	// it. FailedPrecondition; the quick file open falls back to GetFileTree.
+	FileListUnsupported = "file_list_unsupported"
 	// NotADirectory: ListMachineDirectory on a path that is a file.
 	// FailedPrecondition; the client opens the path as a file instead.
 	NotADirectory = "not_a_directory"

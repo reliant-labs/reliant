@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 
 import { BlendedOverviewPage } from "../Workloads/blend/BlendedOverview";
 import { OneAppLinks } from "./blend/oneApp";
-import { useSeveralApps } from "./severalProjects";
+import { useShellSeveralApps } from "./severalProjects";
 
 const OVERVIEW_PAGE = { kind: "overview" } as const;
 
@@ -23,7 +23,8 @@ interface OverviewHeaderProps {
 
 /** The Overview of the projects the shell shows, outside the console (the Projects page's Home). */
 export function ProjectsOverview(header: OverviewHeaderProps) {
-  const several = useSeveralApps();
+  // The scope as it is: outside the console a group of one deployed app is still the group.
+  const several = useShellSeveralApps();
   if (!several) return null;
   // Its rows open their app alone, as in the console (aggregate/AggregateHost.tsx).
   return (

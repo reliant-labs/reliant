@@ -24,12 +24,16 @@ import (
 //
 // Its calls that would run in the primary's main checkout start there
 // instead (toolexec.ToolRequest.GroupFolder; rctx.ToolContext.CallDir), and
-// the prompt states the folder as the working directory. Everything else is
-// as it was: a call with `project` runs in that project's checkout, `repo`
-// names a repo of the project, and a branch worktree, a thread's own
-// workspace or a run's path is the primary's alone. A call that needs exactly
-// one project — `repo`, code_context, prove_test, any call in such a branch
-// workspace — must name it (chat_project_routing.go, groupCallNeedsProject).
+// the prompt states the folder as the working directory. So do the calls of a
+// chat that works on branches, in its primary's branch workspace: the folder
+// then links each project's branch workspace in place of its main checkout
+// (chat_project_branches.go). Everything else is as it was: a call with
+// `project` runs in that project's workspace, `repo` names a repo of the
+// project, and a thread's own workspace or a run's path is the primary's
+// alone. A call that needs exactly one project — `repo`, code_context,
+// prove_test, an edit in a chat that works on branches, any call in such a
+// thread's or run's workspace — must name it (chat_project_routing.go,
+// groupCallNeedsProject).
 //
 // Only the daemon can make the folder, and its path is the daemon's to say
 // (its home), so each turn asks it (call_llm, for the prompt) and so does each
@@ -59,12 +63,13 @@ func isGroupChat(chat *db.Chat) bool {
 }
 
 // chatProjectCheckouts is each of projects' main checkout on the machine
-// selector reaches, in the chat's order; the primary's is primary, already
-// resolved by the caller.
+// selector reaches, in the chat's order; the home project's (homedAt: the
+// primary, unless the turn's thread is at home in another) is primary,
+// already resolved by the caller.
 func chatProjectCheckouts(ctx context.Context, r projectcheckout.Reader, router toolexec.DaemonRouter, projects []chatProject, primary callCheckout, selector *toolexec.DaemonSelector) []callCheckout {
 	out := make([]callCheckout, len(projects))
 	for i, p := range projects {
-		if p.primary {
+		if p.home {
 			out[i] = primary
 			continue
 		}
@@ -83,7 +88,7 @@ func ensureGroupFolder(ctx context.Context, router toolexec.DaemonRouter, chat *
 	}
 	members := make([]groupworkspace.Member, len(projects))
 	for i, p := range projects {
-		members[i] = groupworkspace.Member{ProjectID: p.project.ID, Name: p.project.Name, Checkout: checkouts[i].main.Path}
+		members[i] = groupworkspace.Member{ProjectID: p.project.ID, Name: p.project.Name, Checkout: folderTarget(p, checkouts[i])}
 	}
 	names := groupworkspace.Names(members)
 	req := groupworkspace.EnsureRequest{ChatID: chat.ID, Links: groupworkspace.Links(members)}
@@ -121,7 +126,8 @@ func sendGroupFolderEnsure(ctx context.Context, router toolexec.DaemonRouter, us
 }
 
 // ensureChatGroupFolder is ensureGroupFolder for a batch whose calls run in
-// the primary's main checkout, mainPath, on the machine selector names.
+// the chat's workspace of its primary (its branch workspace, or its main
+// checkout, mainPath) on the machine selector names.
 func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *db.Chat, project *db.Project, selector *toolexec.DaemonSelector, mainPath string) *groupFolder {
 	if !isGroupChat(chat) || a.machines == nil {
 		return nil
@@ -130,7 +136,11 @@ func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *
 	if len(projects) < 2 {
 		return nil
 	}
-	primary := callCheckout{main: projectcheckout.Target{Path: mainPath}}
+	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.machines, project.UserID, selector)
+	if err != nil {
+		return nil
+	}
+	primary := callCheckout{main: projectcheckout.Target{Path: mainPath}, daemonID: daemonID}
 	checkouts := chatProjectCheckouts(ctx, a.repo, a.machines, projects, primary, selector)
 	return ensureGroupFolder(ctx, a.machines, chat, project.UserID, selector, projects, checkouts)
 }
@@ -152,13 +162,27 @@ func batchGroupFolderFrom(ctx context.Context) string {
 }
 
 // callGroupFolder is where a routed call starts: the batch's group folder
-// when the call runs in the primary's main checkout, "" anywhere else (a
-// branch worktree, a thread's own workspace, a run path inside the checkout,
-// another project).
+// when the call runs in the chat's own workspace of its primary (its branch
+// workspace, else its main checkout), "" anywhere else (a thread's own
+// workspace, a run path, another project).
 func callGroupFolder(ctx context.Context, tec *toolExecutionContext) string {
 	folder := batchGroupFolderFrom(ctx)
-	if folder == "" || tec.worktree == nil || tec.checkout.main.Path == "" || runsInBranchWorkspace(tec) {
+	if folder == "" || tec.worktree == nil || !runsInChatWorkspace(tec) {
 		return ""
 	}
 	return folder
+}
+
+// runsInChatWorkspace reports whether a call routed to the primary runs in
+// the chat's own workspace of it — the chat's branch worktree, else the main
+// checkout — rather than a thread's own workspace or a run path elsewhere.
+func runsInChatWorkspace(tec *toolExecutionContext) bool {
+	if tec.worktreeThreadBound {
+		return false
+	}
+	root := tec.worktree.Path
+	if root == "" {
+		root = tec.checkout.main.Path
+	}
+	return root != "" && samePath(tec.checkout.path(tec.projectPathOverride, tec.worktree.Path), root)
 }

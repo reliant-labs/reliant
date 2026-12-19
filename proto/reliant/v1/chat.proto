@@ -106,6 +106,11 @@ enum AgentMessageKind {
   // to AGENT_MESSAGE_KIND_MESSAGE, which is between a parent and its own
   // sub-agent. The sender thread is that run's main thread, in another chat.
   AGENT_MESSAGE_KIND_RUN_MESSAGE = 6;
+  // The result of a wait the thread's agent registered (wait_for): its
+  // condition held, or it timed out. The server writes it; the sender is the
+  // thread itself, and the transcript shows it as a notice, never as the
+  // human's.
+  AGENT_MESSAGE_KIND_WAIT_RESULT = 7;
 }
 
 // ContentBlockType identifies the kind of content in a message block
@@ -1357,8 +1362,8 @@ message DeleteChatResponse {
 // (USER-origin chats and adopted runs). Runs are searched in Runs
 // (RunService.ListRuns query).
 message SearchChatsRequest {
-  // The project to search. Empty searches every project the caller owns; each
-  // result carries its project_id.
+  // The project to search. Empty (and no project_ids) searches every project
+  // the caller owns; each result carries its project_id.
   string project_id = 1;
   string query = 2; // Search query
   optional int32 limit = 3;
@@ -1367,6 +1372,25 @@ message SearchChatsRequest {
   // are searched with the caller's default org. Unset searches every chat
   // the caller owns, in any org, as before this field existed.
   optional string org_id = 4;
+  // Search several projects at once, as ListChatsRequest.project_ids lists
+  // them: the projects searched are the union of project_id and project_ids,
+  // and with both empty every project is searched, as before this field
+  // existed. Still only the caller's chats. At most 200 ids, none of them
+  // empty (INVALID_ARGUMENT otherwise).
+  repeated string project_ids = 5 [(buf.validate.field).repeated = {
+    max_items: 200
+    items: {
+      string: {min_len: 1}
+    }
+  }];
+  // Search only the chats started on this project group
+  // (Chat.project_group_id), with ListChatsRequest.project_group_id's
+  // semantics: by the group the chat records, whatever its primary project
+  // (Chat.project_id); still only the caller's chats, still narrowed by
+  // org_id; a group id the caller cannot see finds nothing of anyone
+  // else's. It cannot be combined with project_id or project_ids
+  // (INVALID_ARGUMENT). An empty id is the same as unset.
+  optional string project_group_id = 6;
 }
 
 // SearchChatsResponse returns matching chats

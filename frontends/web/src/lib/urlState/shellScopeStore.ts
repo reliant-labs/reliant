@@ -17,9 +17,11 @@
  * published, read through `seededScope()`.
  */
 
+import { useMemo } from "react";
 import { create } from "zustand";
 
 import { chatListScope, EMPTY_CHAT_SCOPE } from "@/lib/chatProjectFilter";
+import type { GroupSectionScope } from "@/lib/sidebarGroups";
 import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 
 import {
@@ -99,6 +101,27 @@ export function oneProjectOf(scope: ShellScope): string | null {
 export function chatScopeOf(scope: ShellScope): string | null {
   if (scope.mode === "many" && scope.projectIds.length === 0) return EMPTY_CHAT_SCOPE;
   return chatListScope(idsOfScope(scope));
+}
+
+/** Re-renders with the scope the nav shows, else the chat list's filter (shellScopeNow). */
+export function useShellScope(): ShellScope {
+  const published = useShellScopeStore((state) => state.published?.scope ?? null);
+  const filter = useWorkspaceStateStore((state) => state.projectFilterId);
+  return useMemo(() => published ?? filterScope(filter), [published, filter]);
+}
+
+/**
+ * The group whose chats `scope` lists in their own section: a group's lens
+ * showing its projects, not one project zoomed into from it. Else null.
+ */
+export function lensGroupOf(scope: ShellScope, lens: ScopeLens | null | undefined): string | null {
+  return scope.mode === "many" && lens?.kind === "group" ? lens.groupId : null;
+}
+
+/** Which group sections `scope` lists (lib/sidebarGroups splitGroupChats), as the nav decides it. */
+export function groupSectionScopeOf(scope: ShellScope, lens: ScopeLens | null | undefined): GroupSectionScope {
+  if (scope.mode === "many") return { mode: "many", projectIds: scope.projectIds, lensGroupId: lensGroupOf(scope, lens) };
+  return scope.mode === "all" ? { mode: "all" } : { mode: "one" };
 }
 
 /** The one project the shell shows now, else null. */

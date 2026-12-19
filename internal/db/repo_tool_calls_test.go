@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -25,7 +26,7 @@ type toolCallFixture struct {
 	messageID string
 }
 
-func setupToolCallFixture(t *testing.T, repo *Repo) toolCallFixture {
+func setupToolCallFixture(t *testing.T, repo *TestDB) toolCallFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -35,7 +36,7 @@ func setupToolCallFixture(t *testing.T, repo *Repo) toolCallFixture {
 	cwID := uuid.New().String()
 	messageID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "tool call chat",
 		ProjectID:  "test-project",
@@ -45,14 +46,14 @@ func setupToolCallFixture(t *testing.T, repo *Repo) toolCallFixture {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -60,7 +61,7 @@ func setupToolCallFixture(t *testing.T, repo *Repo) toolCallFixture {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,

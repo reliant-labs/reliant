@@ -145,8 +145,24 @@ const daemonLastSeenInterceptor: Interceptor = (next) => async (req) => {
 // same-file const).
 export const RELIANT_CLIENT_HEADER = "Reliant-Client";
 
+// Reliant-Time-Zone is the browser's IANA zone: what the server turns the
+// daily brief on at 08:00 in, once, for a person who never decided about it
+// (internal/briefdefault). Only reliant api-server transports, like
+// Reliant-Client, whose CORS allow-list names it.
+export const TIME_ZONE_HEADER = "Reliant-Time-Zone";
+
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
 const clientVersionInterceptor: Interceptor = (next) => async (req) => {
   req.header.set(RELIANT_CLIENT_HEADER, clientHeaderValue());
+  const timeZone = browserTimeZone();
+  if (timeZone) req.header.set(TIME_ZONE_HEADER, timeZone);
   return await next(req);
 };
 
@@ -328,6 +344,10 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // folder). The server allows 20s (file_system.FileSystemRPCDeadlines); this
   // is that plus 5s, so the server's classified answer arrives first.
   "reliant.v1.FileSystemService/ListMachineDirectory": 25_000,
+  // The quick file open's candidates (api/fileSystem.ts listFilePaths): a walk
+  // of the whole workspace, up to 100k paths back. The server allows 65s
+  // (file_system.FileSystemRPCDeadlines); this is that plus 5s.
+  "reliant.v1.FileSystemService/ListFilePaths": 70_000,
 };
 
 /**

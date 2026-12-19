@@ -72,6 +72,14 @@ var sealedTableSQL = regexp.MustCompile(
 var storeCallAllowlist = map[string][]string{
 	// Pure state/stop-reason mapping; performs no store reads or writes.
 	"internal/handlers/engine_run": {"EngineRunStatusOf"},
+	// Pure retry classifiers a transaction's policy names (tx_retry.go):
+	// they read an error and touch no data.
+	"internal/handlers/approval":    {"RetryTxAborted"},
+	"internal/handlers/chat":        {"RetryTxAborted", "RetryRacedInsert"},
+	"internal/handlers/secret_exec": {"RetryTxAborted"},
+	"internal/handlers/trigger":     {"RetryTxAborted"},
+	"internal/handlers/workflow":    {"RetryTxAborted"},
+	"internal/llm/tools":            {"RetryTxAborted"},
 }
 
 // storeIdents classifies the exported identifiers of internal/store.
@@ -333,7 +341,6 @@ func TestStoreScopeGuardSelfCheck(t *testing.T) {
 		{"constant is free", "var _ = store.LLMPurposeChat", nil, ""},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fset := token.NewFileSet()

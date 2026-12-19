@@ -23,7 +23,7 @@ import type { RangePreset } from "@/services/controlPlane/observability/window";
  * › Dashboards). Usage is not one: the organization's allowance is the app's
  * Settings › Billing.
  */
-export const OBS_VIEWS = ["overview", "graph", "rpc", "alerts", "errors", "sessions", "logs", "traces", "ai", "profiles"] as const;
+export const OBS_VIEWS = ["overview", "graph", "rpc", "alerts", "errors", "sessions", "logs", "traces", "ai", "review", "profiles"] as const;
 export type ObsView = (typeof OBS_VIEWS)[number];
 
 export const OBS_VIEW_LABELS: Record<ObsView, string> = {
@@ -36,6 +36,7 @@ export const OBS_VIEW_LABELS: Record<ObsView, string> = {
   logs: "Logs",
   traces: "Traces",
   ai: "AI sessions",
+  review: "Review queues",
   profiles: "Profiles",
 };
 
@@ -161,6 +162,8 @@ export interface ObsSearch {
   cursor?: string[];
   /** AI sessions: one row per user (`users`). Absent: one row per conversation. */
   aiBy?: AIGrouping;
+  /** Review queues: the annotation queue open for review (its id). Absent: the inbox. */
+  queue?: string;
 }
 
 export const AI_GROUPINGS = ["users"] as const;
@@ -215,6 +218,7 @@ export const OBS_SEARCH_KEYS = [
   "build",
   "cursor",
   "aiBy",
+  "queue",
 ] as const satisfies readonly (keyof ObsSearch)[];
 
 /**

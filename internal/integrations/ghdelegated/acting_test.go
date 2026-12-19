@@ -150,6 +150,14 @@ func TestReleaseWritesAskForContentsAlone(t *testing.T) {
 	}
 }
 
+// A read through an org's installation (the Engine dogfood's pr.get and
+// pr.list_files) mints a read token, never control-plane's write default.
+func TestOrgInstallationReadsAskForReadAlone(t *testing.T) {
+	for _, read := range []string{"pr.get", "pr.list_files"} {
+		assert.Equal(t, map[string]string{"pull_requests": "read"}, permissionsFor(read), read)
+	}
+}
+
 // A mint that cannot be done must FAIL the write. It never falls through to the
 // owner's token: the activation said the bot makes this write.
 func TestActingAsApp_RefusalsNeverFallBackToTheOwner(t *testing.T) {

@@ -29,7 +29,7 @@ import (
 
 // ChatUpdateWriter is where the typed emitters write (each takes one rather
 // than being a repository method, so a caller's role names only the append).
-// *Repo satisfies it.
+// chatupdates.Service and rowreads.Updates satisfy it.
 type ChatUpdateWriter interface {
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }

@@ -36,7 +36,7 @@ var deleteClock = time.Date(2026, time.January, 5, 12, 0, 0, 0, time.UTC)
 const lockRaceBudget = 2 * time.Minute
 
 type deleteFixture struct {
-	repo                       *Repo
+	repo                       *TestDB
 	purges                     projectpurge.Service
 	ctx                        context.Context
 	owner, project, chat       string
@@ -56,9 +56,9 @@ func newDeleteFixture(t *testing.T) *deleteFixture {
 		enabledTrigger: "trig-on-" + suffix, userPaused: "trig-off-" + suffix,
 	}
 	now := deleteClock
-	require.NoError(t, repo.CreateProject(f.ctx, &Project{ID: f.project, UserID: f.owner, Name: "doomed", Path: "/home/me/doomed-" + suffix,
+	require.NoError(t, store.InsertProject(f.ctx, repo.ORM(), &Project{ID: f.project, UserID: f.owner, Name: "doomed", Path: "/home/me/doomed-" + suffix,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.CreateChat(f.ctx, &Chat{ID: f.chat, UserID: f.owner, ProjectID: f.project, Title: "a chat",
+	require.NoError(t, store.InsertChat(f.ctx, repo.ORM(), &Chat{ID: f.chat, UserID: f.owner, ProjectID: f.project, Title: "a chat",
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	for _, tr := range []struct {
 		id      string
@@ -86,7 +86,7 @@ func (f *deleteFixture) trigger(t *testing.T, id string) *core.Trigger {
 
 func (f *deleteFixture) listed(t *testing.T) (projects, chats bool) {
 	t.Helper()
-	ps, err := f.repo.ListProjects(f.ctx, ProjectFilters{UserID: f.owner})
+	ps, err := store.ListProjects(f.ctx, f.repo.ORM(), ProjectFilters{UserID: f.owner})
 	require.NoError(t, err)
 	cs, err := store.ListChats(f.ctx, f.repo.ORM(), ChatFilters{UserID: f.owner, Limit: 100})
 	require.NoError(t, err)
@@ -563,31 +563,31 @@ func TestTriggerWritesSerializeWithScheduling(t *testing.T) {
 func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 	f := newDeleteFixture(t)
 	other := "proj-other-" + uuid.NewString()[:8]
-	require.NoError(t, f.repo.CreateProject(f.ctx, &Project{ID: other, UserID: f.owner, Name: "other", Path: "/home/me/" + other,
+	require.NoError(t, store.InsertProject(f.ctx, f.repo.ORM(), &Project{ID: other, UserID: f.owner, Name: "other", Path: "/home/me/" + other,
 		CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock}))
 	elsewhere := "chat-elsewhere-" + uuid.NewString()[:8]
-	require.NoError(t, f.repo.CreateChat(f.ctx, &Chat{ID: elsewhere, UserID: f.owner, ProjectID: other, Title: "elsewhere",
+	require.NoError(t, store.InsertChat(f.ctx, f.repo.ORM(), &Chat{ID: elsewhere, UserID: f.owner, ProjectID: other, Title: "elsewhere",
 		CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock}))
 	existingRun := &Workflow{ID: "run-" + uuid.NewString()[:8], ChatID: f.chat, WorkflowName: "agent", Thread: "main", CreatedAt: deleteClock}
-	require.NoError(t, f.repo.CreateWorkflow(f.ctx, existingRun))
+	require.NoError(t, workflowWrites(f.repo).CreateWorkflow(f.ctx, existingRun))
 
 	_, err := f.purges.ScheduleProjectDeletion(f.ctx, f.project, f.owner, deleteClock.Add(core.ProjectDeleteWindow), f.decided())
 	require.NoError(t, err)
 
 	writes := map[string]func() error{
 		"a new chat": func() error {
-			return f.repo.CreateChat(f.ctx, &Chat{ID: "chat-new-" + uuid.NewString()[:8], UserID: f.owner, ProjectID: f.project, Title: "new",
+			return store.InsertChat(f.ctx, f.repo.ORM(), &Chat{ID: "chat-new-" + uuid.NewString()[:8], UserID: f.owner, ProjectID: f.project, Title: "new",
 				CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new workspace": func() error {
-			return f.repo.CreateWorktree(f.ctx, &Worktree{ID: "wt-" + uuid.NewString()[:8], Name: "wt-" + uuid.NewString()[:8], Path: "/w",
+			return store.InsertWorktree(f.ctx, f.repo.ORM(), &Worktree{ID: "wt-" + uuid.NewString()[:8], Name: "wt-" + uuid.NewString()[:8], Path: "/w",
 				Branch: "b", ProjectID: f.project, CreatedAt: deleteClock, UpdatedAt: deleteClock, LastActive: deleteClock})
 		},
 		"a new run": func() error {
-			return f.repo.CreateWorkflow(f.ctx, &Workflow{ID: "run-" + uuid.NewString()[:8], ChatID: f.chat, WorkflowName: "agent", Thread: "t2", CreatedAt: deleteClock})
+			return workflowWrites(f.repo).CreateWorkflow(f.ctx, &Workflow{ID: "run-" + uuid.NewString()[:8], ChatID: f.chat, WorkflowName: "agent", Thread: "t2", CreatedAt: deleteClock})
 		},
 		"a chat moved into it": func() error {
-			_, err := f.repo.MoveChatToProject(f.ctx, ChatMove{UserID: f.owner, ChatID: elsewhere, FromProjectID: other, ToProjectID: f.project})
+			_, err := chatWrites(f.repo).MoveChatToProject(f.ctx, ChatMove{UserID: f.owner, ChatID: elsewhere, FromProjectID: other, ToProjectID: f.project})
 			return err
 		},
 		"a new trigger": func() error {
@@ -597,7 +597,7 @@ func TestADeletedProjectAdmitsNothingNew(t *testing.T) {
 	for name, write := range writes {
 		assert.ErrorIs(t, write(), core.ErrProjectScheduledForDeletion, "%s is refused", name)
 	}
-	require.NoError(t, f.repo.CreateWorkflow(f.ctx, existingRun), "a retried insert of a run that exists stays a no-op")
+	require.NoError(t, workflowWrites(f.repo).CreateWorkflow(f.ctx, existingRun), "a retried insert of a run that exists stays a no-op")
 
 	_, err = f.purges.RestoreProject(f.ctx, f.project, f.decided())
 	require.NoError(t, err)

@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // inflightRepo is a MockRepository whose every read holds for `hold` and
@@ -401,7 +402,7 @@ func TestListInbox_HeavyAutomationUser(t *testing.T) {
 		}
 		for j := 0; j < n; j++ {
 			tid := id
-			_, err := f.repo.CreateTriggerEvent(f.ctx, &core.TriggerEvent{
+			_, err := rowreads.Of(f.repo).CreateTriggerEvent(f.ctx, &core.TriggerEvent{
 				ID: fmt.Sprintf("%s-ev-%03d", id, j), TriggerID: &tid, UserID: f.userID, Kind: core.TriggerEventKindSchedule,
 				DedupeKey: fmt.Sprintf("%s-dd-%d", id, j), OccurredAt: base.Add(time.Duration(j) * time.Minute).Truncate(time.Microsecond),
 				Payload: payload, Outcome: core.TriggerEventFailed, OutcomeDetail: "no machine",

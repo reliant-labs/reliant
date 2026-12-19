@@ -1,0 +1,756 @@
+syntax = "proto3";
+
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/platform_events/v1;platform_eventsv1";
+
+// === PlatformEventsService (controlplane.v1.PlatformEventsService) ===
+//
+// The org's platform event log: one typed event per state change an
+// automation may follow. A release cut or promoted, a health verdict, a gate,
+// an alert firing, a new or regressed issue, a test run, a vulnerability scan.
+// Reliant's reliant_cloud integration polls it to fire workflow triggers
+// (`integration: reliant_cloud, events: [release.promoted]`), and
+// `forge events` reads it. It generalises the vulnerability feed
+// (VulnerabilityService.ListVulnerabilityEvents), which is unchanged.
+//
+// WRITTEN WITH THE STATE CHANGE. An event is recorded in the transaction that
+// makes the change it describes (internal/platformevents.Record): a change
+// that rolls back records nothing, and one that commits always has its event.
+// An emitter that cannot join the change's transaction says so in its payload
+// message's comment ("best effort").
+//
+// THE CURSOR. Events are numbered per org in the order they committed, so a
+// follower that resumes from next_cursor never misses one that committed later
+// with a smaller number. A cursor is opaque. Empty: from the oldest event kept.
+// head_cursor is the newest position at the time of the read: a follower
+// starting fresh resumes from it, so it replays nothing (page_size 1 reads it
+// cheaply). Events are kept 30 days by default.
+//
+// TYPES. An event's type is "<family>.<event>" ("release.promoted"), named on
+// the payload arm that carries it (the platform_event_type option below): each
+// type has exactly one arm, so the payload says the type. Types and payload
+// fields are only ever added; a removed one reserves its number and name.
+//
+// AUTHORIZATION, PER FAMILY. The caller sees an event only when it could read
+// what the event describes another way, so the log never widens anyone's
+// reach. The family decides the scope:
+//
+//   - release, promotion, gate, deploy, preview, site_audit: deploy:read
+//   - alert, issue: obs:read (every member of the org holds it)
+//   - test_run, test: tests:read (a person: deploy:read, as TestsService)
+//   - vulnerability, sbom: vuln:read
+//   - admin_action: db:query, until forge's scope vocabulary carries
+//     admin:read (AdminActionsService's read scope), which replaces it
+//
+// A person must be a member of the org; a machine credential belongs to it
+// (the request's org_id may name only its own org). A grant or token bound to
+// some environments shows those environments' events of the family only, and
+// no event without an environment. A family the caller holds no scope for is
+// left out, never refused, and so is a family this server does not know. A
+// caller that may read no family at all is PermissionDenied. Each family's
+// read scope keeps working as it does today; an events:read umbrella scope
+// for the non-sensitive families (deploy, obs, tests) is added beside it once
+// forge's scope vocabulary carries it.
+service PlatformEventsService {
+  option (forge.v1.service) = {
+    name: "PlatformEventsService"
+    version: "1.0.0"
+    description: "The org's typed platform event log, which automations follow by cursor"
+  };
+
+  // ListPlatformEvents reads the org's events after a cursor, oldest first,
+  // narrowed to the request's filters and to what the caller may read. The
+  // filters are AND-combined across fields and OR-combined within one; an
+  // empty field does not filter. Cursors number only what the caller may
+  // read and the filters select, so next_cursor and head_cursor never point
+  // past an event the caller could be shown by these filters.
+  //
+  // A cursor this service did not return is InvalidArgument: start again
+  // from head_cursor.
+  //
+  // forge:custom — a log the platform appends to, not the CRUD of a table.
+  rpc ListPlatformEvents(ListPlatformEventsRequest) returns (ListPlatformEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // GetPlatformEvent reads one event by id, authorized like
+  // ListPlatformEvents: an event of another org, of a family the caller may
+  // not read, or of an environment it may not read is NotFound, the same as
+  // one that does not exist or has been pruned.
+  //
+  // forge:custom — one entry of the log, not the CRUD of a table.
+  rpc GetPlatformEvent(GetPlatformEventRequest) returns (GetPlatformEventResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+}
+
+// platform_event_type names the event type a PlatformEvent payload arm
+// carries ("release.promoted"). Every arm of PlatformEvent.payload declares
+// one, and no two declare the same: it is the catalog of event types, read by
+// internal/platformevents and by Reliant's trigger manifest generator.
+extend google.protobuf.FieldOptions {
+  string platform_event_type = 51801;
+}
+
+message ListPlatformEventsRequest {
+  // next_cursor (or head_cursor) of an earlier read: the events after it.
+  // Empty: from the oldest event kept.
+  string cursor = 1 [(buf.validate.field).string.max_len = 64];
+  // Events per page. Default 100, max 500.
+  int32 page_size = 2 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 500
+  ];
+  // Event types: an exact type ("release.promoted") or a family
+  // ("release.*").
+  repeated string types = 3 [(buf.validate.field).repeated = {
+    max_items: 64
+    items: {
+      string: {pattern: "^[a-z][a-z_]*\\.([a-z][a-z_]*|\\*)$"}
+    }
+  }];
+  // Forge project names.
+  repeated string projects = 4 [(buf.validate.field).repeated = {
+    max_items: 64
+    items: {
+      string: {
+        min_len: 1
+        max_len: 256
+      }
+    }
+  }];
+  // Environments, each an id or a name. A name matches the environment's
+  // name when the event was recorded.
+  repeated string environments = 5 [(buf.validate.field).repeated = {
+    max_items: 64
+    items: {
+      string: {
+        min_len: 1
+        max_len: 256
+      }
+    }
+  }];
+  // Workloads: a service, worker, frontend or database name.
+  repeated string workloads = 6 [(buf.validate.field).repeated = {
+    max_items: 64
+    items: {
+      string: {
+        min_len: 1
+        max_len: 256
+      }
+    }
+  }];
+  // Also the events the environment's forge.AgentEvents declaration keeps
+  // from automations (agent_eligible false). For an event explorer; a
+  // trigger leaves it unset.
+  bool include_ineligible = 7;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it; a machine credential may name only
+  // its own org.
+  optional string org_id = 8;
+}
+
+message ListPlatformEventsResponse {
+  // Oldest first.
+  repeated PlatformEvent events = 1;
+  // Where the next read resumes: the last event's cursor, or the request's
+  // cursor when there was nothing after it.
+  string next_cursor = 2;
+  // True when events after next_cursor were already there: read again at
+  // once.
+  bool has_more = 3;
+  // The newest position at the time of the read, whatever the page. A
+  // follower that has not read the log before starts from here.
+  string head_cursor = 4;
+}
+
+message GetPlatformEventRequest {
+  // The event's id (PlatformEvent.id).
+  string id = 1 [(buf.validate.field).string.uuid = true];
+  // The org this request acts in, as ListPlatformEventsRequest.org_id.
+  optional string org_id = 2;
+}
+
+message GetPlatformEventResponse {
+  PlatformEvent event = 1;
+}
+
+// PlatformEvent is one state change: the envelope every type shares, and the
+// typed payload of its type.
+//
+// UNTRUSTED TEXT. Fields marked so can be written by people outside the org's
+// control (an error message, a test name, an alert annotation, a PR title):
+// filter on them freely, and fence them when quoting them to an agent.
+message PlatformEvent {
+  // Unique across every org. A follower dedupes deliveries on it.
+  string id = 1;
+  // The event's position: a cursor that resumes after it.
+  string cursor = 2;
+  // "<family>.<event>", e.g. "release.promoted". The payload arm says it too.
+  string type = 3;
+  // When the change happened.
+  google.protobuf.Timestamp occurred_at = 4;
+  // When the event was recorded (the change's transaction).
+  google.protobuf.Timestamp recorded_at = 5;
+  string org_id = 6;
+  // The forge project, "" for an org-wide event.
+  string project = 7;
+  // The environment, unset for an event of no environment.
+  PlatformEventEnvironment environment = 8;
+  // The workload (service, worker, frontend or database name) the event is
+  // about, "" when it is about the whole environment.
+  string workload = 9;
+  // The release the event is about, or the one the environment ran.
+  PlatformEventRelease release = 10;
+  // Who caused the change.
+  PlatformEventActor actor = 11;
+  // The object the event is about: the issue, the alert, the gate.
+  PlatformEventSubject subject = 12;
+  // The change's own identity: two events with the same dedupe_key describe
+  // the same change (an emitter that may record one twice, such as a best
+  // effort source, sets it). A follower dedupes on it. "" means id.
+  string dedupe_key = 13;
+  // False when the environment's forge.AgentEvents declaration keeps this
+  // event from automations. Recorded either way.
+  bool agent_eligible = 14;
+
+  // The typed payload. Exactly one arm is set, the one of the event's type.
+  oneof payload {
+    ReleaseCutEvent release_cut = 100 [(platform_event_type) = "release.cut"];
+    ReleasePromotionEvent release_promoted = 101 [(platform_event_type) = "release.promoted"];
+    ReleasePromotionEvent release_rolled_back = 102 [(platform_event_type) = "release.rolled_back"];
+    PromotionRefusedEvent promotion_refused = 103 [(platform_event_type) = "promotion.refused"];
+    ReleaseHealthVerdictEvent release_health_verdict = 104 [(platform_event_type) = "release.health_verdict"];
+    GateRecordedEvent gate_recorded = 105 [(platform_event_type) = "gate.recorded"];
+    DeployFailedEvent deploy_failed = 106 [(platform_event_type) = "deploy.failed"];
+    PreviewEvent preview_created = 107 [(platform_event_type) = "preview.created"];
+    PreviewEvent preview_deleted = 108 [(platform_event_type) = "preview.deleted"];
+
+    AlertTransitionEvent alert_firing = 120 [(platform_event_type) = "alert.firing"];
+    AlertTransitionEvent alert_resolved = 121 [(platform_event_type) = "alert.resolved"];
+    IssueTransitionEvent issue_new = 130 [(platform_event_type) = "issue.new"];
+    IssueTransitionEvent issue_regressed = 131 [(platform_event_type) = "issue.regressed"];
+    IssueTransitionEvent issue_spiking = 132 [(platform_event_type) = "issue.spiking"];
+    IssueTransitionEvent issue_resolved = 133 [(platform_event_type) = "issue.resolved"];
+    IssueTransitionEvent issue_assigned = 134 [(platform_event_type) = "issue.assigned"];
+
+    TestRunRecordedEvent test_run_recorded = 140 [(platform_event_type) = "test_run.recorded"];
+    FlakeDetectedEvent test_flake_detected = 141 [(platform_event_type) = "test.flake_detected"];
+
+    VulnerabilityScanCompletedEvent vulnerability_scan_completed = 150 [(platform_event_type) = "vulnerability.scan_completed"];
+    SBOMRecordedEvent sbom_recorded = 151 [(platform_event_type) = "sbom.recorded"];
+
+    AdminActionRunEvent admin_action_invoked = 160 [(platform_event_type) = "admin_action.invoked"];
+    AdminActionRunEvent admin_action_completed = 161 [(platform_event_type) = "admin_action.completed"];
+    AdminActionRunEvent admin_action_failed = 162 [(platform_event_type) = "admin_action.failed"];
+    AdminActionApprovalEvent admin_action_approval_requested = 163 [(platform_event_type) = "admin_action.approval_requested"];
+    AdminActionApprovalEvent admin_action_decided = 164 [(platform_event_type) = "admin_action.decided"];
+
+    SiteAuditCompletedEvent site_audit_completed = 170 [(platform_event_type) = "site_audit.completed"];
+  }
+}
+
+// PlatformEventEnvironment is the environment an event happened in, as it
+// was when the event was recorded.
+message PlatformEventEnvironment {
+  string id = 1;
+  string name = 2;
+  // "persistent", "preview" or "self_managed".
+  string kind = 3;
+}
+
+// PlatformEventRelease names a release.
+message PlatformEventRelease {
+  string id = 1;
+  // The release's version, e.g. "v1.7.44".
+  string version = 2;
+  // The git commit it was cut from.
+  string commit = 3;
+}
+
+// PlatformEventActor is who caused a change.
+message PlatformEventActor {
+  // "user" (a person), "machine" (a token or service account) or "system"
+  // (the platform itself: a worker, the alert evaluator).
+  string kind = 1;
+  // The user, token or worker id.
+  string id = 2;
+  // A display name: an email, a token name, a worker name.
+  string name = 3;
+  // How it reached the platform: "cli", "console", "ci", "api", or
+  // "automation:<trigger id>" for a Reliant automation's action.
+  string via = 4;
+}
+
+// PlatformEventSubject is the object an event is about.
+message PlatformEventSubject {
+  // "release", "promotion", "gate", "alert", "issue", "test_run", "test",
+  // "preview", "scan", "admin_action_run", "sbom", "site_audit".
+  string kind = 1;
+  string id = 2;
+  // A short human label: the gate's name, the issue's title. UNTRUSTED.
+  string label = 3;
+  // The console page that shows it.
+  string url = 4;
+}
+
+// === Releases and deploys (deploy:read) ===
+
+// ReleaseCutEvent: a release was cut (DeployService.CutRelease). The release
+// is the envelope's.
+message ReleaseCutEvent {
+  string git_tag = 1;
+  // The branch or ref it was cut from.
+  string git_ref = 2;
+  // The artifacts the release carries, by name.
+  repeated string workloads = 3;
+  // The migrations the release carries, by name.
+  repeated string migrations = 4;
+  // True when an SBOM was recorded for every artifact at the cut.
+  bool sbom_recorded = 5;
+  // The pull requests merged since the previous release, when the cut
+  // recorded its provenance.
+  repeated int32 pull_requests = 6;
+  // True when a Reliant agent authored a change in the release.
+  bool authored_by_agent = 7;
+}
+
+// ReleasePromotionEvent: a release was promoted to, or rolled back in, the
+// envelope's environment (DeployService.Promote). release.promoted and
+// release.rolled_back share it; the type says which. A rollback is a
+// promotion of a release cut before the one the environment ran (there is
+// no rollback verb). Recorded in the promotion's transaction; a retry that
+// finds the promotion already current records none.
+message ReleasePromotionEvent {
+  string promotion_id = 1;
+  // The environment the release was promoted from, "" for a first deploy or
+  // a rollback.
+  string from_environment = 2;
+  // The release the environment ran before.
+  PlatformEventRelease previous_release = 3;
+  // The artifacts (by the release's artifact names) whose pins differ from
+  // the previous release's; every artifact on a first deploy.
+  repeated string changed_workloads = 4;
+  // The migrations the promotion applies, by name: the release's that the
+  // previous release did not carry.
+  repeated string migrations = 5;
+  // The gates the promotion was judged on: those it carried, then those the
+  // platform recorded on it (required_gates, approval_hook, health_gate,
+  // vuln_gate).
+  repeated PlatformEventGate gates = 6;
+  // Who approved it, when the environment requires an approval.
+  string approved_by = 7;
+  // The CI or automation run that promoted it.
+  string run_url = 8;
+  // The commits between the previous release and this one.
+  int32 commit_count = 9;
+  // The pull requests between the previous release and this one, when
+  // recorded.
+  repeated int32 pull_requests = 10;
+  // True when a Reliant agent authored a change in the range.
+  bool authored_by_agent = 11;
+}
+
+// PlatformEventGate is one gate's result.
+message PlatformEventGate {
+  string name = 1;
+  // "pass" or "fail".
+  string result = 2;
+  // True when the environment requires it (required_gates).
+  bool required = 3;
+}
+
+// PromotionRefusedEvent: a promotion of the envelope's release to its
+// environment was refused (a failing gate, a rollback floor, a vuln_gate).
+// A refusal changes nothing, so there is no change transaction to join: it
+// is recorded in a transaction of its own once decided, best effort (a
+// failure to record it is logged; the caller is refused either way).
+message PromotionRefusedEvent {
+  // The refusal's stable reason, e.g. "gate_failed", "below_rollback_floor",
+  // "vuln_gate".
+  string reason_code = 1;
+  // The refusal as the caller was told it.
+  string reason = 2;
+  // The required gates that were missing or failed.
+  repeated string failing_gates = 3;
+  // The environment's rollback floor, when the floor refused it.
+  PlatformEventRelease rollback_floor = 4;
+}
+
+// ReleaseHealthVerdictEvent: a release's health verdict in the envelope's
+// environment was decided (`forge obs check`).
+message ReleaseHealthVerdictEvent {
+  // "pass", "fail", "inconclusive" or "expired".
+  string verdict = 1;
+  // How many checks failed.
+  int32 failing_count = 2;
+  // Why: one entry per failing or notable check.
+  repeated PlatformEventFinding findings = 3;
+  // The promotion judged.
+  string promotion_id = 4;
+  // The services the verdict covered.
+  repeated string services = 5;
+  // Why an inconclusive verdict could not decide, e.g. "low_traffic".
+  string reason_code = 6;
+}
+
+// PlatformEventFinding is one finding of a verdict.
+message PlatformEventFinding {
+  // What was checked, e.g. "error_rate", "latency_p95", "new_issue".
+  string check = 1;
+  // The service it concerns, "" for the environment.
+  string service = 2;
+  // A one-line summary. UNTRUSTED when it quotes an error.
+  string summary = 3;
+}
+
+// GateRecordedEvent: a gate result was recorded for the envelope's release
+// (`forge gate record`, a health gate, a promotion check).
+message GateRecordedEvent {
+  string gate = 1;
+  // "pass" or "fail".
+  string result = 2;
+  // True when an environment of the project requires it.
+  bool required = 3;
+  // A one-line summary. UNTRUSTED.
+  string summary = 4;
+  // Where the result's detail is, e.g. the CI run.
+  string details_url = 5;
+}
+
+// DeployFailedEvent: a deploy attempt to the envelope's environment failed
+// (recorded with the attempt's close). An attempt against an environment the
+// platform does not hold names the environment without an id.
+message DeployFailedEvent {
+  string attempt_id = 1;
+  // The phase that failed: "build", "plan", "promote" or "rollout".
+  string phase = 2;
+  // The failure as recorded. UNTRUSTED (it can quote build output).
+  string error = 3;
+}
+
+// PreviewEvent: a preview environment (the envelope's) was created or
+// deleted. preview.created and preview.deleted share it. A preview is
+// created when an environment first declares one (`forge env preview
+// create`, then the deploy that ensures it); deleted with the environment.
+message PreviewEvent {
+  // The environment the preview was made from.
+  string source_environment = 1;
+  // When the preview expires (created) or expired.
+  google.protobuf.Timestamp expires_at = 2;
+  // The branch it previews.
+  string branch = 3;
+  // The pull request it previews, 0 for none.
+  int32 pull_request = 4;
+  // Its URL.
+  string url = 5;
+  // Why it was deleted: "expired", "requested" or "pull_request_closed".
+  // "" for preview.created.
+  string reason = 6;
+}
+
+// === Alerts and issues (obs:read) ===
+
+// AlertTransitionEvent: an alert started firing or resolved. alert.firing
+// and alert.resolved share it; the type says which. Recorded once per
+// transition, never per evaluation.
+//
+// BEST EFFORT. The alert evaluator's state store commits a transition in a
+// transaction of its own (forge pkg/alerting/pgstore), which the event cannot
+// join yet: it is recorded right after that commit, so a crash between the
+// two loses it. dedupe_key names the transition (rule, instance, transition
+// and its time), so a follower dedupes a repeat on it.
+message AlertTransitionEvent {
+  string alert_id = 1;
+  // The rule's name.
+  string rule = 2;
+  // "critical", "warning" or "info".
+  string severity = 3;
+  // The alert's labels. UNTRUSTED values.
+  map<string, string> labels = 4;
+  // The alert's annotations. UNTRUSTED.
+  map<string, string> annotations = 5;
+  // A one-line summary. UNTRUSTED.
+  string summary = 6;
+  // True when a silence matched the alert when it was recorded. A silenced
+  // alert is still recorded; automations filter it out.
+  bool silenced = 7;
+  google.protobuf.Timestamp started_at = 8;
+  // Set on alert.resolved.
+  google.protobuf.Timestamp resolved_at = 9;
+  string console_url = 10;
+}
+
+// IssueTransitionEvent: an error group (an issue) is new, regressed,
+// spiking, resolved or assigned. The five types share it; the type says
+// which. issue.new, issue.regressed, issue.resolved and issue.assigned are
+// recorded in the transaction of the change; issue.spiking is recorded when
+// the IssueSpike alert starts firing, best effort as alert.firing is. The
+// envelope's workload is the issue's service.
+message IssueTransitionEvent {
+  string issue_id = 1;
+  string fingerprint = 2;
+  // The error's title. UNTRUSTED.
+  string title = 3;
+  // Where it was raised. UNTRUSTED.
+  string culprit = 4;
+  // The emitting platform, e.g. "go", "javascript", "database".
+  string platform = 5;
+  // The service it was seen in.
+  string service = 6;
+  // The release it was first seen in.
+  string first_release = 7;
+  // The release it came back in (issue.regressed).
+  string regressed_in = 8;
+  // Occurrences in the last 24 hours, 0 when the recorder did not count
+  // them (the issue's transitions are recorded from Postgres, and its events
+  // are counted in the org's telemetry: read the issue).
+  int64 count_24h = 9;
+  // A key that groups the issue with an incident across signals.
+  string incident_key = 10;
+  string console_url = 11;
+  // issue.spiking: the rate (events per minute), its baseline and their
+  // ratio.
+  double spike_rate = 12;
+  double spike_baseline = 13;
+  double spike_factor = 14;
+  // issue.resolved: who resolved it, and the release it is resolved in
+  // ("" for now).
+  string resolved_by = 15;
+  string resolve_in = 16;
+  // When the issue's first event happened.
+  google.protobuf.Timestamp first_seen_at = 17;
+  // The issue's status after the change: "new", "unresolved", "resolved",
+  // "regressed" or "ignored".
+  string status = 18;
+  // issue.assigned: the user it is assigned to, and their display name.
+  string assignee_user_id = 19;
+  string assignee_name = 20;
+}
+
+// === Tests (tests:read) ===
+
+// TestRunRecordedEvent: a test run was recorded (TestsService.RecordTestRun)
+// and its results were read. Recorded when the run's ingest completes, in
+// the transaction that stores its totals and coverage, so the counts are
+// final; a run whose ingest failed records none. The envelope's environment
+// is the run's, when it named one.
+message TestRunRecordedEvent {
+  string run_id = 1;
+  // The lane, e.g. "unit", "integration", "e2e".
+  string lane = 2;
+  string branch = 3;
+  string commit = 4;
+  // The pull request it ran for, 0 for none.
+  int32 pull_request = 5;
+  int32 passed = 6;
+  int32 failed = 7;
+  int32 skipped = 8;
+  // Line coverage, percent, when the run recorded it.
+  optional double coverage = 9;
+  // Coverage minus that of the coverage base run, in percentage points,
+  // when both are known. The base is the newest earlier run of the same
+  // project and lane that recorded coverage: at the run's base commit when
+  // it names one (a pull request's merge base), else on the same branch.
+  optional double coverage_delta = 10;
+  string console_url = 11;
+  // The coverage base run's id and commit, "" when there is none.
+  string coverage_base_run_id = 12;
+  string coverage_base_commit = 13;
+  // Tests that failed and then passed on a retry within the run.
+  int32 retry_passed = 14;
+}
+
+// FlakeDetectedEvent: a test was newly judged flaky: its flake state moved
+// into flaky (or straight into quarantined) from any state outside those
+// two. Recorded in the transaction that writes the state; a recompute that
+// leaves a flaky test flaky records none. The envelope's workload is the
+// test's package.
+message FlakeDetectedEvent {
+  // The test's stable key.
+  string test_key = 1;
+  // Its name. UNTRUSTED.
+  string test_name = 2;
+  // The share of recent runs that both passed and failed on one commit,
+  // 0 to 1.
+  double flake_rate = 3;
+  // The failure's normalised signature.
+  string signature = 4;
+  // The runs the rate was computed over.
+  int32 runs = 5;
+  // The state it moved into ("flaky" or "quarantined") and the one it
+  // left ("" for a test with no flake record before).
+  string state = 6;
+  string previous_state = 7;
+  // The test's package.
+  string package = 8;
+  // Commits in the last 30 days on which the flake was confirmed.
+  int32 confirmed_commits_30d = 9;
+}
+
+// === Vulnerabilities (vuln:read) ===
+
+// VulnerabilityScanCompletedEvent: a rescan pass of the envelope's
+// environment finished and changed what it is known to run: a finding is
+// new, reopened or resolved. The new findings themselves are
+// ListVulnerabilityEvents' (vulnerability.found). Recorded in the
+// observation's transaction. The pass runs hourly, so a pass that found
+// exactly what the last one did records none, and neither does an
+// environment's first observed pass (its baseline, which tells nobody).
+// The envelope's release is the one the environment runs.
+message VulnerabilityScanCompletedEvent {
+  // Findings new in this pass, by severity.
+  PlatformEventSeverityCounts new_by_severity = 1;
+  // New findings listed as known exploited (CISA KEV).
+  int32 new_kev = 2;
+  // New findings with a fixed version.
+  int32 new_fixable = 3;
+  // Every open finding of the environment after the pass.
+  int32 open_total = 4;
+  // Findings seen again after being resolved, and findings this pass no
+  // longer saw.
+  int32 reopened = 5;
+  int32 resolved = 6;
+}
+
+// PlatformEventSeverityCounts counts findings by severity.
+message PlatformEventSeverityCounts {
+  int32 critical = 1;
+  int32 high = 2;
+  int32 medium = 3;
+  int32 low = 4;
+  int32 unknown = 5;
+}
+
+// === Admin actions (db:query until admin:read exists) ===
+//
+// An operator ran one of an app's admin actions against the envelope's
+// environment (AdminActionsService). The envelope's actor is the operator,
+// its workload the one that serves the action, its release the one whose
+// manifest offered it, and its subject the run (kind "admin_action_run").
+// NEVER A BODY: no request or response body and no reason text is ever in an
+// event, only whether a reason was given.
+
+// AdminActionRunEvent: a run was audited and is about to call the app
+// (admin_action.invoked), or its call ended (admin_action.completed,
+// admin_action.failed). The three share it; the type says which.
+message AdminActionRunEvent {
+  string run_id = 1;
+  // The Connect procedure, "/pkg.Service/Method".
+  string procedure = 2;
+  // "console", "cli", "workflow" or "agent".
+  string via = 3;
+  // The batch the run belongs to, "" for none.
+  string batch_id = 4;
+  // admin_action.failed: the Connect code, lower snake ("not_found",
+  // "unavailable"). "" otherwise.
+  string connect_code = 5;
+  // True when the operator gave a reason. The text itself is never here.
+  bool reason_present = 6;
+  bool dry_run = 7;
+  // True when the run acts as an app user (impersonation).
+  bool impersonated = 8;
+  // The approval request it ran under, "" when none was needed.
+  string approval_request_id = 9;
+  // True when the outcome was reported by `forge admin call`, not observed
+  // by the control plane's own call.
+  bool reported_by_cli = 10;
+}
+
+// AdminActionApprovalEvent: a run (or a batch) needs approval
+// (admin_action.approval_requested), or an approver decided on it
+// (admin_action.decided). The two share it; the type says which.
+message AdminActionApprovalEvent {
+  string approval_request_id = 1;
+  // The run asked for; the batch's first run for a batch.
+  string run_id = 2;
+  string procedure = 3;
+  // The batch, "" for a single run.
+  string batch_id = 4;
+  // How many runs the request covers.
+  int32 run_count = 5;
+  // Approvals needed, and given so far (this decision included).
+  int32 required = 6;
+  int32 approvals = 7;
+  // admin_action.decided: "approve" or "decline". "" otherwise.
+  string decision = 8;
+  // admin_action.decided: the request's status after the decision:
+  // "pending", "approved" or "declined".
+  string status = 9;
+  google.protobuf.Timestamp expires_at = 10;
+}
+
+// SBOMRecordedEvent: an SBOM was recorded (VulnerabilityService
+// RecordReleaseSBOM or RecordSourceSBOM) and queued for its scan. Recorded
+// in the transaction that binds it; a retry that finds it already bound
+// records none.
+//
+//   - kind "release": the SBOM of one artifact of the envelope's release.
+//   - kind "source": the SBOM of a source tree, one ref at one commit
+//     (`forge security scan --upload`). No release or environment.
+message SBOMRecordedEvent {
+  // The document's sha256 ("sha256:...").
+  string digest = 1;
+  // "release" or "source".
+  string kind = 2;
+  // kind release: the artifact it describes, by the release's artifact name.
+  string artifact = 3;
+  // kind source: the ref and commit scanned, whether the ref is the
+  // project's default branch, and the CI run that scanned it.
+  string ref = 4;
+  string commit = 5;
+  bool default_branch = 6;
+  string run_url = 7;
+  // The document's component count.
+  int32 components = 8;
+  // The document's format, e.g. "cyclonedx-json@1.6".
+  string format = 9;
+}
+
+// === Site audits (deploy:read) ===
+
+// SiteAuditCompletedEvent: a site audit (the SEO and accessibility crawl of
+// a deployed frontend) finished. Recorded in the transaction that stores its
+// scores, pages and findings. The envelope's workload is the frontend, its
+// release the version the site served when crawled (version only).
+message SiteAuditCompletedEvent {
+  string audit_id = 1;
+  string frontend = 2;
+  // What queued it: "promotion", "manual" or "scheduled".
+  string trigger = 3;
+  // "done", or "failed" for an audit that judged no page (its findings
+  // are kept).
+  string status = 4;
+  // Site-wide scores, 0 to 100, when the audit scored them.
+  optional int32 seo_score = 5;
+  optional int32 a11y_score = 6;
+  int32 pages_fetched = 7;
+  int32 pages_rendered = 8;
+  // Every finding of the audit, and those of them (by category, code and
+  // route) the site's previous finished audit did not have. Every finding
+  // is new on a site's first audit.
+  int32 findings = 9;
+  int32 new_findings = 10;
+  // Findings by severity ("error", "warning", "info").
+  map<string, int32> findings_by_severity = 11;
+  // The score changes since the previous finished audit, when both scored.
+  optional int32 seo_score_delta = 12;
+  optional int32 a11y_score_delta = 13;
+  // What the audit did not see when it ran short. UNTRUSTED (it can quote
+  // the site).
+  string error = 14;
+}

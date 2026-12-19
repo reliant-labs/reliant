@@ -13,7 +13,7 @@ import (
 
 // ─── ContextWithClaims stays in tests ──────────────────────────────────────
 //
-// pkg/middleware.ContextWithClaims is the seam forge's generated handler test
+// internal/middleware.ContextWithClaims is the seam forge's generated handler test
 // harness authenticates through. It installs any principal it is handed as a
 // person signed in to the app (auth.CredentialSession), because that is what
 // the harness's default principal stands for. On a serving path it would
@@ -25,7 +25,7 @@ func TestContextWithClaimsIsTestOnly(t *testing.T) {
 	t.Parallel()
 
 	repo := root(t)
-	definition := filepath.Join(repo, "pkg", "middleware", "claims.go")
+	definition := filepath.Join(repo, "internal", "middleware", "claims.go")
 	skipDirs := map[string]bool{
 		".git": true, "node_modules": true, "vendor": true,
 		"tmp": true, "data": true, "dist": true, ".reliant": true, ".forge": true,

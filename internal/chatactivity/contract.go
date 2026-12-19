@@ -9,10 +9,9 @@
 // A chat's activity is derived (the view joins workflows, threads, approvals
 // and questions), so whatever changes one of those announces the chat's
 // activity after it commits, or clients show the old state until their next
-// snapshot. The repository's own writers announce through it
-// (internal/db's emitChatActivityIfChanged), and so do the packages that
-// change what the view reads from outside the repository (questions,
-// approvalclose, providerbackoff).
+// snapshot. The packages that change what the view reads announce through it
+// (questions, approvalclose, providerbackoff, the status and workflow
+// writers), built over a repository with db.ChatActivity.
 //
 //forge:provided
 package chatactivity
@@ -58,8 +57,9 @@ type Updates interface {
 	AppendUserUpdateBuiltUnderLock(ctx context.Context, userID string, build func(ctx context.Context) (*core.UserUpdate, error)) (*core.UserUpdate, error)
 }
 
-// Tx opens the transaction an announcement runs in. *db.Repo satisfies it,
-// and is what production hands over: its RunTx is the retry ladder.
+// Tx opens the transaction an announcement runs in. orm.Context satisfies
+// it, and is what production hands over: its RunTx is forge's
+// orm.Client.RunTx.
 type Tx interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

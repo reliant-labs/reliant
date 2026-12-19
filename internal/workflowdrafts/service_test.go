@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -61,7 +62,7 @@ func TestWrites_RunReadCommittedWithTheFacadesRetryBudget(t *testing.T) {
 		return &core.WorkflowDraft{ID: id, UserID: "u", Slug: "s", Version: 1}, nil
 	}
 	require.NoError(t, r.svc.CreateWorkflowDraft(context.Background(), &core.WorkflowDraft{ID: "d1", UserID: "u", Slug: "s"}))
-	require.Equal(t, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), r.policy)
+	dbtest.RequireTxPolicy(t, r.policy, orm.ReadCommitted, orm.DefaultTxMaxAttempts, false)
 }
 
 // The owner's org lock is taken before the draft's row lock, and the write is
@@ -150,9 +151,21 @@ func TestReads_AreScopedThroughAuthz(t *testing.T) {
 	r.drafts.ListUserWorkflowDraftsFunc = func(context.Context, string) ([]*core.WorkflowDraft, error) {
 		return []*core.WorkflowDraft{hidden, {ID: "d2", UserID: "u", Slug: "own"}}, nil
 	}
+	r.drafts.ListWorkflowDraftsBySlugsFunc = func(context.Context, string, []string) ([]*core.WorkflowDraft, error) {
+		return []*core.WorkflowDraft{hidden}, nil
+	}
 	ctx := authz.WithMembership(context.Background(), member{"home": true})
 
-	got, err := r.svc.GetWorkflowDraftBySlug(ctx, "u", "s")
+	batch, err := r.svc.GetWorkflowDraftsBySlugs(ctx, "u", []string{"s"})
+	require.NoError(t, err)
+	got, err := batch.Draft(ctx, "s")
+	require.NoError(t, err)
+	require.Nil(t, got)
+	got, err = batch.Usable(ctx, "s")
+	require.NoError(t, err)
+	require.Nil(t, got)
+
+	got, err = r.svc.GetWorkflowDraftBySlug(ctx, "u", "s")
 	require.NoError(t, err)
 	require.Nil(t, got)
 	got, err = r.svc.GetWorkflowDraftByName(ctx, "u", "S")

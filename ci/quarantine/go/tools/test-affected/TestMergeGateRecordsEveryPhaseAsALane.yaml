@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/tools/test-affected
+test: TestMergeGateRecordsEveryPhaseAsALane
+issue: https://github.com/reliant-labs/reliant/issues/4763
+reason: failed, then passed on the same tree
+signature: 47329c46d7b60d04
+quarantined_at: 2026-12-17T20:57:56Z
+expires_at: 2026-12-19T20:57:56Z
+commit: 1d84f33ee62138392914706cf4734b2ea8e7bf8e
+run: https://github.com/reliant-labs/reliant/actions/runs/50129562696/attempts/1

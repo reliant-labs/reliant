@@ -134,6 +134,13 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 			worktree = wt
 		}
 	}
+	if threadBound && worktree != nil {
+		// A group chat's thread at home in an attached project: its
+		// worktree is checked, and recreated, as that project's.
+		if home := threadHome(ctx, a.rows, chat, project, worktree.ID); home != nil {
+			project = home
+		}
+	}
 	// A chat that is working again in a worktree the sweep archived under it
 	// (its work had landed and it had gone quiet) gets it back: the row is
 	// made live before anything runs, and the repair below recreates the
@@ -195,8 +202,14 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	mainPath := checkout.main.Path
 
 	// The directory the calls would run in: buildToolRequest's own priority,
-	// where a thread-bound worktree beats the run's path.
-	path := checkout.path(rtx.ProjectPath, branchPath(worktree))
+	// where a thread-bound worktree beats the run's path. A group chat's run
+	// that began in its primary's main checkout runs in the branch workspace
+	// an edit made since (groupRunPath).
+	runPath := rtx.ProjectPath
+	if !threadBound {
+		runPath = groupRunPath(chat, runPath, checkout, branchPath(worktree))
+	}
+	path := checkout.path(runPath, branchPath(worktree))
 	switch {
 	case threadBound:
 		path = worktree.Path
@@ -276,6 +289,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		out.path = resp.Path
 	}
 	out.note = workspaceNoticeText(resp.Notice, mainPath)
+	if isGroupChat(chat) && inBranch && !threadBound && resp.Status == toolexec.WorkspaceFallback {
+		// A group chat's branch workspace of its primary that could not be
+		// recreated: its edits are refused rather than made in the main
+		// checkout the batch fell back to (chat_branch_repair.go).
+		batchBranchRepairsFrom(ctx).settle(worktree.ID, "", strings.TrimSpace(resp.Detail))
+	}
 	if revived && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) {
 		out.note = revivedWorkspaceNote(worktree, resp.Status == toolexec.WorkspaceRepaired)
 	}
@@ -283,16 +302,24 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		logging.InfoContext(ctx, "[ExecuteTools] Batch working directory was missing",
 			"chatID", rtx.ChatID, "status", resp.Status, "path", path, "runningIn", resp.Path, "detail", resp.Detail)
 	}
-	// A group chat whose calls run in its primary's main checkout starts
-	// them in its folder of every project's checkout, made (or put back,
-	// after a restart or a re-clone) here, before they run. Anywhere else —
-	// a branch worktree, a thread's own, a run path, a fallback — is the
+	// A group chat whose calls run in its own workspace of its primary (its
+	// main checkout, or its branch workspace when it works on branches)
+	// starts them in its folder of every project's workspace, made (or put
+	// back, after a restart or a re-clone) here, before they run. Anywhere
+	// else — a thread's own workspace, a run path, a fallback — is the
 	// primary's alone, as before.
 	runningIn := path
 	if resp.Path != "" {
 		runningIn = resp.Path
 	}
-	if !threadBound && !boundToMain && !inBranch && resp.Status == toolexec.WorkspacePresent && samePath(runningIn, mainPath) {
+	chatRoot := mainPath
+	if inBranch {
+		chatRoot = worktree.Path
+	}
+	if !threadBound && !boundToMain && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) && samePath(runningIn, chatRoot) {
+		// The folder links each attached project's branch workspace: put
+		// back any that went missing first, so the links lead somewhere.
+		out.note += a.ensureAttachedBranches(ctx, chat, project, selector, checkout.daemonID, req.Audience)
 		if folder := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); folder != nil {
 			out.groupFolder = folder.path
 		}

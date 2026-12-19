@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string, context.Context) {
+func setupTestScenarioService(t *testing.T) (*Service, *db.TestDB, string, string, context.Context) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
@@ -32,7 +32,7 @@ func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string,
 	now := time.Now().UTC()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Scenario Test Project",
@@ -42,7 +42,7 @@ func setupTestScenarioService(t *testing.T) (*Service, *db.Repo, string, string,
 		LastActive: now,
 	}))
 
-	return NewTestScenario(t, WithScenarioDeps(Deps{Repo: rowreads.WithRepo(repo), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())})), repo, userID, projectID, ctx
+	return NewTestScenario(t, WithScenarioDeps(Deps{Repo: rowreads.WithRepo(repo), Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), Drafts: workflowdraftstest.New(t, repo), Projects: projectaccesstest.For(repo), ProjectConfigs: store.NewProjectConfigExtStore(repo.ORM())})), repo, userID, projectID, ctx
 }
 
 func TestScenarioService_RunScenario_LoadsReferencedProjectWorkflowInternals(t *testing.T) {
@@ -78,7 +78,7 @@ outputs:
 edges: []
 `
 
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID:         uuid.NewString(),
 		UserID:     userID,
 		Name:       "Parent Flow",
@@ -172,7 +172,7 @@ nodes:
 func TestScenarioService_RunScenario_ExecutesOnTheRuntime(t *testing.T) {
 	service, repo, userID, _, ctx := setupTestScenarioService(t)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: "Denied Loop", Slug: "denied-loop",
 		Definition: runtimeOnlyWorkflow, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now,

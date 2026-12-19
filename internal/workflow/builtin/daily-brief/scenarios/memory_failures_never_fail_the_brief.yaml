@@ -1,0 +1,53 @@
+name: memory_failures_never_fail_the_brief
+description: >-
+  Every memory write fails after delivery: the note, marking the review shown and the batch are refused, and the
+  one chat's learning call fails (its iteration is recorded failed). The brief is already in the chat with its review section, and the run still
+  completes: memory never fails or delays the brief.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-14T08:00:00Z", fired_at: "2026-12-14T08:00:01Z", trigger_name: daily, manual: false}
+events:
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+  - node: memory_prepare
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data:
+        batch_id: "memcons:u1:2026-12-14:1765699200000000"
+        threads: [{thread_id: t1, chat_id: c1, input: "user: hello there, keep answers short", neighbours: []}]
+        review:
+          due: true
+          items: [{key: "memrev:conflict:fl1", kind: conflict, facts: [{id: a, subject: "Deploy on Fridays"}, {id: b, subject: "Never deploy on Fridays"}], detail: "", actions: [keep_a, keep_b]}]
+          totals: {conflict: 1}
+        routine: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: true, error_code: unavailable, content: "memory is unavailable"}
+  - node: memory_review_shown
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: true, error_code: unavailable, content: "memory is unavailable"}
+  - node: memory_extract
+    black_box: true
+    output: {_results: {}, _failed: 1, _iterations: 1}
+  - node: memory_apply
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: true, error_code: unavailable, content: "memory is unavailable"}
+expect:
+  outcome: completed
+  completed: [save_facts, save_brief, memory_note, memory_review_shown, memory_results, memory_apply]
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "**🧠 Memory review** (1): 1 conflict(s)"
+        - "- conflict: \"Deploy on Fridays\" vs \"Never deploy on Fridays\""

@@ -7,8 +7,8 @@
  * Every panel is built from existing pieces — LiveState,
  * LiveSecretsSection, DevStackPanel, RegisterEnvPanel —
  * re-grouped by the question they
- * answer. Sections are forge-ui Cards with a CardHeader, rather than three
- * hand-rolled copies of the same heading-and-rule.
+ * answer. The Overview's sections are ConsoleSection cards, the console
+ * Overview's own frame, so sibling pages read as one product.
  */
 
 import { isForgeShell } from "@/lib/shell";
@@ -17,7 +17,6 @@ import { useState, type ReactNode } from "react";
 import { Play, RefreshCw } from "lucide-react";
 
 import { CardHeader } from "@/components/forge-ui/card";
-import Link from "@/components/forge-ui/link";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Button from "@/components/forge-ui/button";
 import type { DomainsState } from "@/hooks/forge-domain-queries";
@@ -31,15 +30,15 @@ import { devStackRunsHere, type DaemonSide } from "@/services/forge/environments
 import type { ForgeEnvStatusReport } from "@/services/forge/status";
 import type { ForgeOutcome, ForgeTopologyEnv } from "@/services/forge/topology";
 
+import ConsoleSection from "../Console/parts/ConsoleSection";
 import { FrontendList, FrontendsEmpty, FrontendsLoading } from "../Frontends/FrontendList";
-import { INK_LINK } from "../Releases/releaseParts";
 import { formatTimestamp } from "../Overview/EnvironmentList";
 import { RegisterEnvPanel } from "../Preview/RegisterEnvPanel";
 import { environmentAsleep } from "../runStateVocabulary";
 import { DevStackPanel } from "../Status/DevStackPanel";
 import { CheckoutMissing } from "./CheckoutMissing";
 import { DaemonNeeded } from "./DaemonNeeded";
-import { EnvDomains } from "./EnvDomains";
+import { ENV_DOMAINS_ID, EnvDomains } from "./EnvDomains";
 import { LiveSecretsSection } from "./LiveSecretsSection";
 import { LiveState } from "./LiveState";
 
@@ -95,9 +94,9 @@ export interface OverviewTabProps {
   /** The org's domains; this tab shows the ones bound here. */
   domains: DomainsState | undefined;
   domainsLoading: boolean;
-  onOpenDomains: () => void;
+  /** Opens the Domains screen, where domains are added and managed. */
   onManageDomains: () => void;
-  /** The Overview scoped to this environment: where its services and jobs are. */
+  /** The Overview scoped to this environment; "Add a domain" lands there when there is no `domainsHref`. */
   workloadsHref: string;
   /** The control plane's GetStatus for this environment: where its frontends and their URLs come from. */
   cloudStatus?: CloudEnvStatus;
@@ -110,6 +109,8 @@ export interface OverviewTabProps {
   projectName?: string;
   /** The Promotions card (EnvPromotions), under State; omitted for an env with no ledger (local). */
   promotions?: ReactNode;
+  /** The Services card (EnvServices), under Promotions; omitted for a local env. */
+  services?: ReactNode;
 }
 
 export function OverviewTab(props: OverviewTabProps) {
@@ -127,12 +128,12 @@ export function OverviewTab(props: OverviewTabProps) {
   // knows, and offer the one action that fixes it.
   if (!live) {
     return (
-      <div className="space-y-10" data-testid="env-overview-unregistered">
-        <Panel
-          title="Not registered in Reliant"
-          description="Reliant has no record of this environment, so its releases and secrets aren't tracked here yet. Register it from your checkout — after that it shows here with your daemon offline."
-          testId="env-register-panel"
-        >
+      <div className="space-y-6" data-testid="env-overview-unregistered">
+        <ConsoleSection title="Not registered in Reliant" testId="env-register-panel" bodyClassName="space-y-3">
+          <p className="text-ui text-ink-muted">
+            Reliant has no record of this environment, so its releases and secrets aren&apos;t tracked here yet. Register it from your checkout — after that it shows
+            here with your daemon offline.
+          </p>
           {isForgeShell() ? (
             <RunFromTerminal
               title="Register it from your terminal"
@@ -162,21 +163,21 @@ export function OverviewTab(props: OverviewTabProps) {
               error={props.daemonError}
             />
           )}
-        </Panel>
+        </ConsoleSection>
         {props.forgeEnv && <ForgeLedgerFacts env={props.forgeEnv} />}
       </div>
     );
   }
 
   return (
-    <div className="space-y-10" data-testid="live-section" data-kind={live.kind}>
+    <div className="space-y-6" data-testid="live-section" data-kind={live.kind}>
       {registered && (
         <p data-testid="register-done" className="text-ui text-ink">
           Registered. <span className="font-medium">{envName}</span> is tracked in Reliant now — its secrets can be set
           from the Secrets tab, with your daemon offline.
         </p>
       )}
-      <Panel title="State" testId="env-state">
+      <ConsoleSection title="State" testId="env-state">
         {declaredNotBuilt(live) ? (
           <div className="space-y-2">
             <p data-testid="live-declared-not-built" className="text-ui text-ink-muted">
@@ -194,7 +195,7 @@ export function OverviewTab(props: OverviewTabProps) {
             records the first release.
           </p>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2">
             <LiveState env={live} asleep={environmentAsleep(props.cloudStatus?.workloads ?? [])} />
             {/* THE PROVENANCE LINE (§2.1): images from the release's source,
                 config from the render's. Descriptive, not approving. */}
@@ -205,21 +206,21 @@ export function OverviewTab(props: OverviewTabProps) {
             )}
           </div>
         )}
-      </Panel>
+      </ConsoleSection>
 
       {/* What was put here, and when: the ledger as a timeline. */}
       {props.promotions}
 
+      {/* What runs here: the Services page's table, scoped to this env. */}
+      {props.services}
+
       {/* Frontends: the sites people open. Each is live at its generated
           address already; a custom domain only adds a second one. Omitted for
-          an env the platform does not run — it has no generated addresses. */}
+          an env the platform does not run — it has no generated addresses. A
+          site's custom domains are the Domains section's, below: its row
+          counts them and links down there. */}
       {isPlacedKind(live.kind) && (
-        <Panel
-          title="Frontends"
-          description="Websites Reliant hosts for this environment, and the address each is live at."
-          testId="env-frontends"
-          flush
-        >
+        <ConsoleSection title="Frontends" testId="env-frontends" flush>
           <EnvFrontends
             env={live}
             status={props.cloudStatus}
@@ -227,43 +228,20 @@ export function OverviewTab(props: OverviewTabProps) {
             domains={props.domains}
             domainsHref={props.domainsHref ?? props.workloadsHref}
           />
-        </Panel>
+        </ConsoleSection>
       )}
 
-      {/* The workloads themselves — health, pods, releases, restarts — are the
-          Overview's (one place, every environment), not a second copy here. */}
-      <Panel title="Workloads" testId="section-workloads">
-        <p className="text-ui text-ink-muted">
-          {props.envName}&apos;s services and jobs, their health and their pods are on the{" "}
-          <Link href={props.workloadsHref} className={INK_LINK} data-testid="env-workloads-link">
-            Overview, scoped to {props.envName}
-          </Link>
-          .
-        </p>
-      </Panel>
-
-      {/* A summary of what serves this env; the Domains tab has the full
-          list. Omitted for an env the platform does not run — no domain can
-          bind there, and an always-empty panel is noise. */}
+      {/* Every custom domain bound here, once. Omitted for an env the platform
+          does not run — no domain can bind there, and an always-empty
+          section is noise. */}
       {isPlacedKind(live.kind) && (
-        <Panel
-          title="Domains"
-          actions={
-            <Button variant="ghost" size="sm" onClick={props.onOpenDomains} data-testid="open-domains">
-              All domains
-            </Button>
-          }
-          testId="env-overview-domains"
-        >
-          <EnvDomains
-            environmentId={live.id}
-            placed
-            state={props.domains}
-            isLoading={props.domainsLoading}
-            limit={3}
-            onManage={props.onManageDomains}
-          />
-        </Panel>
+        <EnvDomains
+          environmentId={live.id}
+          placed
+          state={props.domains}
+          isLoading={props.domainsLoading}
+          onManage={props.onManageDomains}
+        />
       )}
     </div>
   );
@@ -282,11 +260,14 @@ function EnvFrontends({
   domains: DomainsState | undefined;
   domainsHref: string;
 }) {
+  // The section is flush for the list; anything else keeps the card's padding.
   if (!status) {
     return loading ? (
-      <FrontendsLoading />
+      <div className="px-4 pb-1">
+        <FrontendsLoading />
+      </div>
     ) : (
-      <p className="pt-3 text-ui text-ink-muted" data-testid="env-frontends-unavailable">
+      <p className="px-4 pb-4 text-ui text-ink-muted" data-testid="env-frontends-unavailable">
         Reliant could not read this environment&apos;s deployments just now, so its frontends are not shown. They will appear when the next read succeeds.
       </p>
     );
@@ -298,20 +279,23 @@ function EnvFrontends({
   );
   if (frontends.length === 0) {
     return (
-      <FrontendsEmpty env={env.name} />
+      <div className="px-4 pb-4">
+        <FrontendsEmpty env={env.name} />
+      </div>
     );
   }
-  return <FrontendList frontends={frontends} domainsHref={domainsHref} />;
+  return (
+    <div className="border-t border-border-subtle">
+      <FrontendList frontends={frontends} domainsHref={domainsHref} domainsAt={ENV_DOMAINS_ID} />
+    </div>
+  );
 }
 
 /** What forge's own (file) ledger says, for an env Reliant has no record of. */
 function ForgeLedgerFacts({ env }: { env: ForgeTopologyEnv }) {
   return (
-    <Panel
-      title="In forge's ledger"
-      description="From your checkout's forge ledger, read through your daemon. Register to track it here."
-      testId="env-forge-ledger"
-    >
+    <ConsoleSection title="In forge's ledger" testId="env-forge-ledger" bodyClassName="space-y-3">
+      <p className="text-ui text-ink-muted">From your checkout&apos;s forge ledger, read through your daemon. Register to track it here.</p>
       {env.release ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
           <dt className="text-ink-muted">Release</dt>
@@ -335,7 +319,7 @@ function ForgeLedgerFacts({ env }: { env: ForgeTopologyEnv }) {
       ) : (
         <p className="text-sm text-ink-muted">Never promoted in forge&apos;s ledger.</p>
       )}
-    </Panel>
+    </ConsoleSection>
   );
 }
 

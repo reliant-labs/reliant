@@ -231,9 +231,9 @@ func rttProxy(tb testing.TB, target string, oneWay time.Duration) string {
 	return ln.Addr().String()
 }
 
-// perfRepo opens a Repo on dsn through an rttProxy, with production's pool
+// perfRepo opens a TestDB on dsn through an rttProxy, with production's pool
 // settings (internal/db/connect.go: 25 open, 20 idle).
-func perfRepo(tb testing.TB, dsn string, oneWay time.Duration) *db.Repo {
+func perfRepo(tb testing.TB, dsn string, oneWay time.Duration) *db.TestDB {
 	tb.Helper()
 	u, err := url.Parse(dsn)
 	require.NoError(tb, err)
@@ -243,9 +243,7 @@ func perfRepo(tb testing.TB, dsn string, oneWay time.Duration) *db.Repo {
 	pool.SetMaxOpenConns(25)
 	pool.SetMaxIdleConns(10)
 	tb.Cleanup(func() { _ = pool.Close() })
-	repo, err := db.NewRepo(pool)
-	require.NoError(tb, err)
-	return repo
+	return db.TestDBOver(tb, pool)
 }
 
 // timeToCaughtUp opens a chat stream at sinceSeq and returns how long the
@@ -378,15 +376,19 @@ func explainSnapshotReads(t *testing.T, raw *sql.DB, chatID string) {
 		"siblings": `SELECT id FROM messages WHERE chat_id = $1 AND thread_id <> $1 AND seq >= 6000
 			AND thread_id NOT IN (SELECT id FROM threads WHERE chat_id = $1 AND origin = 'spawn') ORDER BY seq DESC LIMIT 200`,
 	} {
-		rows, err := raw.Query(`EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) `+strings.ReplaceAll(q, "?0", "$1"), chatID)
-		require.NoError(t, err, name)
-		var plan []string
-		for rows.Next() {
-			var line string
-			require.NoError(t, rows.Scan(&line))
-			plan = append(plan, line)
-		}
-		require.NoError(t, rows.Close())
+		plan := func() []string {
+			rows, err := raw.Query(`EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) `+strings.ReplaceAll(q, "?0", "$1"), chatID)
+			require.NoError(t, err, name)
+			defer rows.Close()
+			var plan []string
+			for rows.Next() {
+				var line string
+				require.NoError(t, rows.Scan(&line))
+				plan = append(plan, line)
+			}
+			require.NoError(t, rows.Err(), name)
+			return plan
+		}()
 		t.Logf("EXPLAIN %s:\n%s", name, strings.Join(plan, "\n"))
 	}
 }

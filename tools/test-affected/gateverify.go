@@ -78,7 +78,7 @@ func verifyGate(planPath, dir string) []string {
 		// lanes judge files the diff did not touch (#3483's unreachable
 		// provider, #3397/#3480's buf format, #3382's closed set).
 		"testbuild":   "every gate compiles the test packages a change reaches",
-		"projectlint": "every gate runs forge lint's whole-project lanes (graph, closed-sets, proto-format)",
+		"projectlint": "every gate runs forge lint's fast whole-project lanes (graph, closed-sets, proto-format, secrets, runbooks, test-waits, ...)",
 	}
 	if pl.ForgeGen.Full {
 		obliged["generate"] = "the plan selected the forge-generate lane"

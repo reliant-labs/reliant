@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -235,6 +238,35 @@ func memberLiveRunsSQL(daemonExpr, poolExpr string) string {
 ) live)`
 }
 
+// liveRootWorkflowSQL is true for a root workflow (alias w) in a live state,
+// by the same states as liveRootSQL. The states are literals, not
+// parameters, so the planner estimates them from idx_workflows_state's
+// statistics (few live rows) even in a generic plan.
+const liveRootWorkflowSQL = `w.parent_id IS NULL AND (w.state IN (1, 2) OR (w.state = 3 AND w.stop_reason = 3))`
+
+// machineLiveRunsSQL counts every live run on the machine daemonExpr names,
+// however it got there, as distinct chats: a chat on the machine (its
+// active_daemon_id: pinned to it by id, placed by any pool, or opened there)
+// whose root run is live, and a live run placement there (any pool's, or a
+// labels placement's). This is the machine's load, which a pool's
+// max_runs_per_member bounds and placement balances: a pool that counted
+// only its own runs saw a member busy with pinned runs, or another pool's,
+// as idle.
+//
+// The chats are found from the live root workflows (idx_workflows_state, a
+// literal state) and probed by key, so the read is bounded by the runs live
+// now, not by every chat the machine has ever run.
+func machineLiveRunsSQL(daemonExpr string) string {
+	return `(SELECT count(DISTINCT live.chat_id) FROM (
+    SELECT ch.id AS chat_id FROM chats ch
+    WHERE ch.id IN (SELECT w.chat_id FROM workflows w WHERE ` + liveRootWorkflowSQL + `)
+      AND ch.active_daemon_id = ` + daemonExpr + ` AND ` + liveRootSQL + `
+    UNION ALL
+    SELECT p.chat_id FROM run_machine_placements p
+    WHERE p.daemon_id = ` + daemonExpr + ` AND ` + livePlacementSQL + `
+) live)`
+}
+
 // ListChatHeldPoolMembers is the members of poolID on which chatID already
 // holds a live run, by the same predicates memberLiveRunsSQL counts: the
 // member a pool-bound trigger placed the chat on while its root run is live,
@@ -256,13 +288,33 @@ SELECT DISTINCT held.daemon_id FROM (
 	return ids, nil
 }
 
-// CountMachinePoolMemberLiveRuns counts the live runs pool placed on daemonID
-// (memberLiveRunsSQL): its pool-placed chats and its run placements.
+// ListChatHeldMachines lists every machine holding this chat's live load,
+// including placements from other pools and labels-only placements.
+func ListChatHeldMachines(ctx context.Context, db orm.Context, chatID string) ([]string, error) {
+	var ids []string
+	err := db.Bun().NewRaw(`SELECT DISTINCT held.daemon_id FROM (
+    SELECT ch.active_daemon_id AS daemon_id FROM chats ch
+    WHERE ch.id = ?0 AND ch.active_daemon_id IS NOT NULL AND `+liveRootSQL+`
+    UNION ALL
+    SELECT p.daemon_id FROM run_machine_placements p
+    WHERE p.chat_id = ?0 AND `+livePlacementSQL+`
+) held ORDER BY held.daemon_id`, chatID).Scan(ctx, &ids)
+	return ids, err
+}
+
+// CountMachinePoolMemberLiveRuns counts this pool's live placements for capacity.
 func CountMachinePoolMemberLiveRuns(ctx context.Context, db orm.Context, poolID, daemonID string) (int, error) {
 	var n int
 	err := db.Bun().NewRaw(`SELECT `+memberLiveRunsSQL("?1", "?0"), poolID, daemonID).Scan(ctx, &n)
+	return n, err
+}
+
+// CountMachineLiveRuns counts every live run for machine-wide ranking.
+func CountMachineLiveRuns(ctx context.Context, db orm.Context, daemonID string) (int, error) {
+	var n int
+	err := db.Bun().NewRaw(`SELECT `+machineLiveRunsSQL("?0"), daemonID).Scan(ctx, &n)
 	if err != nil {
-		return 0, fmt.Errorf("count live runs of pool %s on %s: %w", poolID, daemonID, err)
+		return 0, fmt.Errorf("count live runs on %s: %w", daemonID, err)
 	}
 	return n, nil
 }
@@ -300,7 +352,7 @@ GROUP BY ch.active_daemon_id`, poolID, userID, projectID, workflowRef).Scan(ctx,
 //
 // Phase is derived exactly as a trigger's machine_state (namedTriggerSQL), so
 // a pool and a trigger never disagree about a machine. LiveRuns counts the
-// pool's runs on each member.
+// pool's runs on each member, MachineLiveRuns every live run there.
 func ListMachinePoolMembers(ctx context.Context, db orm.Context, pool *core.MachinePool, projectID string) ([]core.MachinePoolMemberRow, error) {
 	rows, err := ListLabelledMachines(ctx, db, pool.UserID, pool.Selector, projectID, pool.ID)
 	if err != nil {
@@ -317,7 +369,9 @@ func ListMachinePoolMembers(ctx context.Context, db orm.Context, pool *core.Mach
 // nothing (machinepool.Matches).
 //
 // poolID scopes LiveRuns to that pool's runs on each machine; "" counts every
-// live run placed on it, any pool's or a labels placement's.
+// live run placed on it, any pool's or a labels placement's. MachineLiveRuns
+// is every live run on the machine however it got there (machineLiveRunsSQL),
+// and CPUs the CPU count its daemon last reported (0 when unknown).
 func ListLabelledMachines(ctx context.Context, db orm.Context, userID string, labels map[string]string, projectID, poolID string) ([]core.MachinePoolMemberRow, error) {
 	if len(labels) == 0 {
 		return nil, nil
@@ -341,6 +395,8 @@ func ListLabelledMachines(ctx context.Context, db orm.Context, userID string, la
 		PresetsJSON     *string    `bun:"presets_json"`
 		CatalogPushedAt *time.Time `bun:"pushed_at"`
 		LiveRuns        int        `bun:"live_runs"`
+		MachineLiveRuns int        `bun:"machine_live_runs"`
+		ResourceStats   string     `bun:"resource_stats"`
 	}
 	err = db.Bun().NewRaw(`
 SELECT d.id AS daemon_id,
@@ -362,9 +418,12 @@ SELECT d.id AS daemon_id,
            WHERE pd.project_id = ?2 AND pd.daemon_id = d.id AND pd.install_state = 'installed'
            AND pd.verified_at >= a.attached_at) AS verified,
     c.workflows_json, c.presets_json, c.pushed_at,
-    `+liveRuns+` AS live_runs
+    `+liveRuns+` AS live_runs,
+    `+machineLiveRunsSQL("d.id")+` AS machine_live_runs,
+    COALESCE(att.resource_stats, '') AS resource_stats
 FROM daemons d
 LEFT JOIN project_machine_catalogs c ON c.project_id = ?2 AND c.daemon_id = d.id
+LEFT JOIN daemon_attachment att ON att.daemon_id = d.id AND att.user_id = d.user_id
 WHERE d.user_id = ?0 AND d.labels @> ?1::jsonb
 ORDER BY name, d.id`, userID, string(selector), projectID, poolID).Scan(ctx, &rows)
 	if err != nil {
@@ -372,9 +431,33 @@ ORDER BY name, d.id`, userID, string(selector), projectID, poolID).Scan(ctx, &ro
 	}
 	out := make([]core.MachinePoolMemberRow, len(rows))
 	for i, r := range rows {
-		out[i] = core.MachinePoolMemberRow(r)
+		out[i] = core.MachinePoolMemberRow{
+			DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: r.Phase,
+			Installed: r.Installed, Verified: r.Verified,
+			WorkflowsJSON: r.WorkflowsJSON, PresetsJSON: r.PresetsJSON, CatalogPushedAt: r.CatalogPushedAt,
+			LiveRuns: r.LiveRuns, MachineLiveRuns: r.MachineLiveRuns, CPUs: reportedCPUs(r.ResourceStats),
+		}
 	}
 	return out, nil
+}
+
+// reportedCPUs is the CPU count in a daemon attachment's resource_stats
+// (protojson of reliantv1.DaemonResourceStats: machine.cpus, the cgroup CPU
+// quota or nproc), or 0 when none was reported or it does not decode:
+// placement then treats the machine as full size rather than failing.
+func reportedCPUs(stored string) float64 {
+	if stored == "" {
+		return 0
+	}
+	stats := &reliantv1.DaemonResourceStats{}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(stored), stats); err != nil {
+		return 0
+	}
+	cpus := stats.GetMachine().GetCpus()
+	if math.IsNaN(cpus) || math.IsInf(cpus, 0) || cpus < 0 {
+		return 0
+	}
+	return cpus
 }
 
 // SetDaemonLabels replaces a machine's durable labels. False when userID has

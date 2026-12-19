@@ -8,6 +8,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
@@ -57,7 +58,6 @@ function renderTab(over: Partial<OverviewTabProps> = {}) {
     forgeProject: "shop",
     domains: { availability: "available", domains: FIXTURE_DOMAINS, detail: "" },
     domainsLoading: false,
-    onOpenDomains: () => {},
     onManageDomains: () => {},
     workloadsHref: "/forge/p/shop?env=prod",
     cloudStatus: STATUS,
@@ -88,11 +88,44 @@ describe("the environment page's Frontends panel", () => {
     expect(within(panel).queryByTestId("frontend-prod-admin-server")).toBeNull();
   });
 
-  it("links 'Add a domain' to the Domains screen", () => {
-    renderTab({ domains: { availability: "available", domains: [], detail: "" } });
-    const add = within(screen.getByTestId("frontend-prod-web")).getByTestId("frontend-add-domain");
-    expect(add).toHaveTextContent("Add a domain");
-    expect(add).toHaveAttribute("href", "/forge/p/shop/domains");
+  it("lists each custom domain once, in the Domains section, and a site's row links down to it", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderTab();
+    const frontends = screen.getByTestId("env-frontends");
+    const domains = screen.getByTestId("env-overview-domains");
+    // The Frontends section does not repeat the domains, or a second "Manage domains".
+    expect(within(frontends).queryByTestId("frontend-domains")).toBeNull();
+    expect(within(frontends).queryByText("Manage domains")).toBeNull();
+    for (const domain of FIXTURE_DOMAINS.filter((d) => d.binding?.environmentId === "env-prod")) {
+      expect(within(domains).getAllByTestId(`env-domain-${domain.hostname}`)).toHaveLength(1);
+    }
+    expect(screen.getAllByText("Manage domains")).toHaveLength(1);
+
+    const below = within(within(frontends).getByTestId("frontend-prod-web")).getByTestId("frontend-domains-below");
+    expect(below).toHaveTextContent(/^\d+ domains?$/);
+    await userEvent.click(below);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(document.getElementById("env-domains"));
+  });
+
+  it("shows a domain's state as a dot and a word, not a filled pill", () => {
+    renderTab();
+    const live = within(screen.getByTestId("env-domain-app.reliantlabs.io")).getByTestId("domain-state-live");
+    expect(live).toHaveTextContent("Live");
+    expect(live.querySelector(".bg-success")).not.toBeNull();
+    expect(live.className).not.toMatch(/surface|rounded-full/);
+  });
+
+  it("offers 'Add a domain' once, in the Domains section, when no domain points here", async () => {
+    const onManageDomains = vi.fn();
+    renderTab({ domains: { availability: "available", domains: [], detail: "" }, onManageDomains });
+    expect(within(screen.getByTestId("frontend-prod-web")).queryByTestId("frontend-add-domain")).toBeNull();
+    expect(within(screen.getByTestId("frontend-prod-web")).queryByTestId("frontend-domains-below")).toBeNull();
+    const add = within(screen.getByTestId("env-domains-empty")).getByRole("button", { name: /add a domain/i });
+    expect(screen.getAllByText("Add a domain")).toHaveLength(1);
+    await userEvent.click(add);
+    expect(onManageDomains).toHaveBeenCalledTimes(1);
   });
 
   it("shows a skeleton while the deployments load, and says so when they could not be read", () => {

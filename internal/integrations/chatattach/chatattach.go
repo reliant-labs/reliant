@@ -13,7 +13,7 @@
 // teammate approving a run, an automation), and never anything the model
 // sends.
 //
-//forge:exclude-contract: implements the httpaction.Attachments contract (ForChat returns it); Store is the consumer-declared role over db.Repo
+//forge:exclude-contract: implements the httpaction.Attachments contract (ForChat returns it); Store is the consumer-declared role over tools.RepoWithChats
 package chatattach
 
 import (
@@ -41,8 +41,8 @@ import (
 // limit, so this is their only bound.
 const MaxSaveBytes = 25 << 20
 
-// Store is what the attachments need of the database. *db.Repo is one
-// (tools.WithChats too).
+// Store is what the attachments need of the database. tools.RepoWithChats
+// (tools.ChatsPublishing) is one.
 type Store interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)

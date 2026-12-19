@@ -148,6 +148,224 @@ func (ScoreSource) EnumDescriptor() ([]byte, []int) {
 	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{1}
 }
 
+// AnnotationItemSource is how an item was added.
+type AnnotationItemSource int32
+
+const (
+	AnnotationItemSource_ANNOTATION_ITEM_SOURCE_UNSPECIFIED AnnotationItemSource = 0
+	// By hand (AddAnnotationItems).
+	AnnotationItemSource_ANNOTATION_ITEM_SOURCE_MANUAL AnnotationItemSource = 1
+	// From a span filter (FillAnnotationQueue).
+	AnnotationItemSource_ANNOTATION_ITEM_SOURCE_FILTER AnnotationItemSource = 2
+	// From a low score (FillAnnotationQueue).
+	AnnotationItemSource_ANNOTATION_ITEM_SOURCE_LOW_SCORE AnnotationItemSource = 3
+)
+
+// Enum value maps for AnnotationItemSource.
+var (
+	AnnotationItemSource_name = map[int32]string{
+		0: "ANNOTATION_ITEM_SOURCE_UNSPECIFIED",
+		1: "ANNOTATION_ITEM_SOURCE_MANUAL",
+		2: "ANNOTATION_ITEM_SOURCE_FILTER",
+		3: "ANNOTATION_ITEM_SOURCE_LOW_SCORE",
+	}
+	AnnotationItemSource_value = map[string]int32{
+		"ANNOTATION_ITEM_SOURCE_UNSPECIFIED": 0,
+		"ANNOTATION_ITEM_SOURCE_MANUAL":      1,
+		"ANNOTATION_ITEM_SOURCE_FILTER":      2,
+		"ANNOTATION_ITEM_SOURCE_LOW_SCORE":   3,
+	}
+)
+
+func (x AnnotationItemSource) Enum() *AnnotationItemSource {
+	p := new(AnnotationItemSource)
+	*p = x
+	return p
+}
+
+func (x AnnotationItemSource) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnnotationItemSource) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_scores_v1_scores_proto_enumTypes[2].Descriptor()
+}
+
+func (AnnotationItemSource) Type() protoreflect.EnumType {
+	return &file_services_scores_v1_scores_proto_enumTypes[2]
+}
+
+func (x AnnotationItemSource) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnnotationItemSource.Descriptor instead.
+func (AnnotationItemSource) EnumDescriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{2}
+}
+
+// AnnotationItemStatus is where an item stands.
+type AnnotationItemStatus int32
+
+const (
+	AnnotationItemStatus_ANNOTATION_ITEM_STATUS_UNSPECIFIED AnnotationItemStatus = 0
+	// No reviewer has scored it.
+	AnnotationItemStatus_ANNOTATION_ITEM_STATUS_PENDING AnnotationItemStatus = 1
+	// A reviewer scored it.
+	AnnotationItemStatus_ANNOTATION_ITEM_STATUS_DONE AnnotationItemStatus = 2
+)
+
+// Enum value maps for AnnotationItemStatus.
+var (
+	AnnotationItemStatus_name = map[int32]string{
+		0: "ANNOTATION_ITEM_STATUS_UNSPECIFIED",
+		1: "ANNOTATION_ITEM_STATUS_PENDING",
+		2: "ANNOTATION_ITEM_STATUS_DONE",
+	}
+	AnnotationItemStatus_value = map[string]int32{
+		"ANNOTATION_ITEM_STATUS_UNSPECIFIED": 0,
+		"ANNOTATION_ITEM_STATUS_PENDING":     1,
+		"ANNOTATION_ITEM_STATUS_DONE":        2,
+	}
+)
+
+func (x AnnotationItemStatus) Enum() *AnnotationItemStatus {
+	p := new(AnnotationItemStatus)
+	*p = x
+	return p
+}
+
+func (x AnnotationItemStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnnotationItemStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_scores_v1_scores_proto_enumTypes[3].Descriptor()
+}
+
+func (AnnotationItemStatus) Type() protoreflect.EnumType {
+	return &file_services_scores_v1_scores_proto_enumTypes[3]
+}
+
+func (x AnnotationItemStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnnotationItemStatus.Descriptor instead.
+func (AnnotationItemStatus) EnumDescriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{3}
+}
+
+// AnnotationOutcome is what a reviewer decided.
+type AnnotationOutcome int32
+
+const (
+	AnnotationOutcome_ANNOTATION_OUTCOME_UNSPECIFIED AnnotationOutcome = 0
+	// Scored: one human score per value.
+	AnnotationOutcome_ANNOTATION_OUTCOME_SCORED AnnotationOutcome = 1
+	// Skipped: no score; the item stays for the other reviewers.
+	AnnotationOutcome_ANNOTATION_OUTCOME_SKIPPED AnnotationOutcome = 2
+)
+
+// Enum value maps for AnnotationOutcome.
+var (
+	AnnotationOutcome_name = map[int32]string{
+		0: "ANNOTATION_OUTCOME_UNSPECIFIED",
+		1: "ANNOTATION_OUTCOME_SCORED",
+		2: "ANNOTATION_OUTCOME_SKIPPED",
+	}
+	AnnotationOutcome_value = map[string]int32{
+		"ANNOTATION_OUTCOME_UNSPECIFIED": 0,
+		"ANNOTATION_OUTCOME_SCORED":      1,
+		"ANNOTATION_OUTCOME_SKIPPED":     2,
+	}
+)
+
+func (x AnnotationOutcome) Enum() *AnnotationOutcome {
+	p := new(AnnotationOutcome)
+	*p = x
+	return p
+}
+
+func (x AnnotationOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnnotationOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_scores_v1_scores_proto_enumTypes[4].Descriptor()
+}
+
+func (AnnotationOutcome) Type() protoreflect.EnumType {
+	return &file_services_scores_v1_scores_proto_enumTypes[4]
+}
+
+func (x AnnotationOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnnotationOutcome.Descriptor instead.
+func (AnnotationOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{4}
+}
+
+// AnnotationTargetKind is what one matching span adds to a queue.
+type AnnotationTargetKind int32
+
+const (
+	// Its trace.
+	AnnotationTargetKind_ANNOTATION_TARGET_KIND_UNSPECIFIED AnnotationTargetKind = 0
+	// Its trace (trace_id alone).
+	AnnotationTargetKind_ANNOTATION_TARGET_KIND_TRACE AnnotationTargetKind = 1
+	// The span itself.
+	AnnotationTargetKind_ANNOTATION_TARGET_KIND_SPAN AnnotationTargetKind = 2
+	// Its conversation (gen_ai.conversation.id); a span without one adds
+	// nothing.
+	AnnotationTargetKind_ANNOTATION_TARGET_KIND_CONVERSATION AnnotationTargetKind = 3
+)
+
+// Enum value maps for AnnotationTargetKind.
+var (
+	AnnotationTargetKind_name = map[int32]string{
+		0: "ANNOTATION_TARGET_KIND_UNSPECIFIED",
+		1: "ANNOTATION_TARGET_KIND_TRACE",
+		2: "ANNOTATION_TARGET_KIND_SPAN",
+		3: "ANNOTATION_TARGET_KIND_CONVERSATION",
+	}
+	AnnotationTargetKind_value = map[string]int32{
+		"ANNOTATION_TARGET_KIND_UNSPECIFIED":  0,
+		"ANNOTATION_TARGET_KIND_TRACE":        1,
+		"ANNOTATION_TARGET_KIND_SPAN":         2,
+		"ANNOTATION_TARGET_KIND_CONVERSATION": 3,
+	}
+)
+
+func (x AnnotationTargetKind) Enum() *AnnotationTargetKind {
+	p := new(AnnotationTargetKind)
+	*p = x
+	return p
+}
+
+func (x AnnotationTargetKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AnnotationTargetKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_scores_v1_scores_proto_enumTypes[5].Descriptor()
+}
+
+func (AnnotationTargetKind) Type() protoreflect.EnumType {
+	return &file_services_scores_v1_scores_proto_enumTypes[5]
+}
+
+func (x AnnotationTargetKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AnnotationTargetKind.Descriptor instead.
+func (AnnotationTargetKind) EnumDescriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{5}
+}
+
 // Score is one judgment about one target.
 type Score struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1247,6 +1465,2092 @@ func (x *SetEvaluatorStateResponse) GetEvaluator() *Evaluator {
 	return nil
 }
 
+// AnnotationCriterion is one score a queue's reviewers give each item.
+type AnnotationCriterion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The score's name: [A-Za-z][A-Za-z0-9_.:-]{0,63}, unique in the queue.
+	ScoreName string `protobuf:"bytes,1,opt,name=score_name,json=scoreName,proto3" json:"score_name,omitempty"`
+	// Numeric, boolean, categorical or text.
+	Type ScoreType `protobuf:"varint,2,opt,name=type,proto3,enum=controlplane.v1.ScoreType" json:"type,omitempty"`
+	// A categorical criterion's labels: 1 to 20, unique, each 1 to 128
+	// characters. Empty for any other type.
+	Categories []string `protobuf:"bytes,3,rep,name=categories,proto3" json:"categories,omitempty"`
+	// A numeric criterion's inclusive bounds, when set.
+	Min *float64 `protobuf:"fixed64,4,opt,name=min,proto3,oneof" json:"min,omitempty"`
+	Max *float64 `protobuf:"fixed64,5,opt,name=max,proto3,oneof" json:"max,omitempty"`
+	// What a reviewer judges, at most 1024 characters.
+	Description   string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationCriterion) Reset() {
+	*x = AnnotationCriterion{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationCriterion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationCriterion) ProtoMessage() {}
+
+func (x *AnnotationCriterion) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationCriterion.ProtoReflect.Descriptor instead.
+func (*AnnotationCriterion) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *AnnotationCriterion) GetScoreName() string {
+	if x != nil {
+		return x.ScoreName
+	}
+	return ""
+}
+
+func (x *AnnotationCriterion) GetType() ScoreType {
+	if x != nil {
+		return x.Type
+	}
+	return ScoreType_SCORE_TYPE_UNSPECIFIED
+}
+
+func (x *AnnotationCriterion) GetCategories() []string {
+	if x != nil {
+		return x.Categories
+	}
+	return nil
+}
+
+func (x *AnnotationCriterion) GetMin() float64 {
+	if x != nil && x.Min != nil {
+		return *x.Min
+	}
+	return 0
+}
+
+func (x *AnnotationCriterion) GetMax() float64 {
+	if x != nil && x.Max != nil {
+		return *x.Max
+	}
+	return 0
+}
+
+func (x *AnnotationCriterion) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+// AnnotationQueueCounts is a queue's progress.
+type AnnotationQueueCounts struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Items no reviewer has scored, held or not.
+	Pending int64 `protobuf:"varint,1,opt,name=pending,proto3" json:"pending,omitempty"`
+	// Of pending, the items a reviewer holds now.
+	Assigned int64 `protobuf:"varint,2,opt,name=assigned,proto3" json:"assigned,omitempty"`
+	// Items a reviewer scored.
+	Done int64 `protobuf:"varint,3,opt,name=done,proto3" json:"done,omitempty"`
+	// pending + done.
+	Total         int64 `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationQueueCounts) Reset() {
+	*x = AnnotationQueueCounts{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationQueueCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationQueueCounts) ProtoMessage() {}
+
+func (x *AnnotationQueueCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationQueueCounts.ProtoReflect.Descriptor instead.
+func (*AnnotationQueueCounts) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *AnnotationQueueCounts) GetPending() int64 {
+	if x != nil {
+		return x.Pending
+	}
+	return 0
+}
+
+func (x *AnnotationQueueCounts) GetAssigned() int64 {
+	if x != nil {
+		return x.Assigned
+	}
+	return 0
+}
+
+func (x *AnnotationQueueCounts) GetDone() int64 {
+	if x != nil {
+		return x.Done
+	}
+	return 0
+}
+
+func (x *AnnotationQueueCounts) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+// AnnotationQueue is one queue.
+type AnnotationQueue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	OrgId string                 `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The environment its targets belong to, and its scores are written in.
+	EnvironmentId string `protobuf:"bytes,3,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	Name          string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Description   string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
+	// Guidance to reviewers, markdown.
+	Instructions string                 `protobuf:"bytes,6,opt,name=instructions,proto3" json:"instructions,omitempty"`
+	Criteria     []*AnnotationCriterion `protobuf:"bytes,7,rep,name=criteria,proto3" json:"criteria,omitempty"`
+	// The user ids of its reviewers.
+	ReviewerIds []string `protobuf:"bytes,8,rep,name=reviewer_ids,json=reviewerIds,proto3" json:"reviewer_ids,omitempty"`
+	Archived    bool     `protobuf:"varint,9,opt,name=archived,proto3" json:"archived,omitempty"`
+	// How long a reviewer holds an item they were handed.
+	LeaseSeconds  int32                  `protobuf:"varint,10,opt,name=lease_seconds,json=leaseSeconds,proto3" json:"lease_seconds,omitempty"`
+	CreatedBy     string                 `protobuf:"bytes,11,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedBy     string                 `protobuf:"bytes,13,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Counts        *AnnotationQueueCounts `protobuf:"bytes,15,opt,name=counts,proto3" json:"counts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationQueue) Reset() {
+	*x = AnnotationQueue{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationQueue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationQueue) ProtoMessage() {}
+
+func (x *AnnotationQueue) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationQueue.ProtoReflect.Descriptor instead.
+func (*AnnotationQueue) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AnnotationQueue) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetInstructions() string {
+	if x != nil {
+		return x.Instructions
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetCriteria() []*AnnotationCriterion {
+	if x != nil {
+		return x.Criteria
+	}
+	return nil
+}
+
+func (x *AnnotationQueue) GetReviewerIds() []string {
+	if x != nil {
+		return x.ReviewerIds
+	}
+	return nil
+}
+
+func (x *AnnotationQueue) GetArchived() bool {
+	if x != nil {
+		return x.Archived
+	}
+	return false
+}
+
+func (x *AnnotationQueue) GetLeaseSeconds() int32 {
+	if x != nil {
+		return x.LeaseSeconds
+	}
+	return 0
+}
+
+func (x *AnnotationQueue) GetCreatedBy() string {
+	if x != nil {
+		return x.CreatedBy
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *AnnotationQueue) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *AnnotationQueue) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *AnnotationQueue) GetCounts() *AnnotationQueueCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+// AnnotationTarget is what an item asks a reviewer to judge: a span (trace_id
+// and span_id), a trace (trace_id alone) or a conversation (conversation_id),
+// the ids a score carries.
+type AnnotationTarget struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 32 hex characters.
+	TraceId string `protobuf:"bytes,1,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	// 16 hex characters; only with trace_id.
+	SpanId string `protobuf:"bytes,2,opt,name=span_id,json=spanId,proto3" json:"span_id,omitempty"`
+	// gen_ai.conversation.id.
+	ConversationId string `protobuf:"bytes,3,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *AnnotationTarget) Reset() {
+	*x = AnnotationTarget{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationTarget) ProtoMessage() {}
+
+func (x *AnnotationTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationTarget.ProtoReflect.Descriptor instead.
+func (*AnnotationTarget) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *AnnotationTarget) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
+}
+
+func (x *AnnotationTarget) GetSpanId() string {
+	if x != nil {
+		return x.SpanId
+	}
+	return ""
+}
+
+func (x *AnnotationTarget) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+// AnnotationValue is a reviewer's value for one criterion: value for a
+// numeric or boolean (1 or 0) criterion, label for a categorical one, text for
+// a text one.
+type AnnotationValue struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ScoreName string                 `protobuf:"bytes,1,opt,name=score_name,json=scoreName,proto3" json:"score_name,omitempty"`
+	Value     *float64               `protobuf:"fixed64,2,opt,name=value,proto3,oneof" json:"value,omitempty"`
+	Label     string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	Text      string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
+	// The id of the score it wrote. Output only.
+	ScoreId       string `protobuf:"bytes,5,opt,name=score_id,json=scoreId,proto3" json:"score_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationValue) Reset() {
+	*x = AnnotationValue{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationValue) ProtoMessage() {}
+
+func (x *AnnotationValue) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationValue.ProtoReflect.Descriptor instead.
+func (*AnnotationValue) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *AnnotationValue) GetScoreName() string {
+	if x != nil {
+		return x.ScoreName
+	}
+	return ""
+}
+
+func (x *AnnotationValue) GetValue() float64 {
+	if x != nil && x.Value != nil {
+		return *x.Value
+	}
+	return 0
+}
+
+func (x *AnnotationValue) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *AnnotationValue) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *AnnotationValue) GetScoreId() string {
+	if x != nil {
+		return x.ScoreId
+	}
+	return ""
+}
+
+// AnnotationDecision is one reviewer's decision on one item.
+type AnnotationDecision struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ItemId        string                 `protobuf:"bytes,2,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ReviewerId    string                 `protobuf:"bytes,3,opt,name=reviewer_id,json=reviewerId,proto3" json:"reviewer_id,omitempty"`
+	Outcome       AnnotationOutcome      `protobuf:"varint,4,opt,name=outcome,proto3,enum=controlplane.v1.AnnotationOutcome" json:"outcome,omitempty"`
+	Values        []*AnnotationValue     `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty"`
+	Comment       string                 `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
+	DecidedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationDecision) Reset() {
+	*x = AnnotationDecision{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationDecision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationDecision) ProtoMessage() {}
+
+func (x *AnnotationDecision) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationDecision.ProtoReflect.Descriptor instead.
+func (*AnnotationDecision) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *AnnotationDecision) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AnnotationDecision) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *AnnotationDecision) GetReviewerId() string {
+	if x != nil {
+		return x.ReviewerId
+	}
+	return ""
+}
+
+func (x *AnnotationDecision) GetOutcome() AnnotationOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return AnnotationOutcome_ANNOTATION_OUTCOME_UNSPECIFIED
+}
+
+func (x *AnnotationDecision) GetValues() []*AnnotationValue {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *AnnotationDecision) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *AnnotationDecision) GetDecidedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecidedAt
+	}
+	return nil
+}
+
+// AnnotationItem is one target in a queue.
+type AnnotationItem struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Id      string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	QueueId string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	Target  *AnnotationTarget      `protobuf:"bytes,3,opt,name=target,proto3" json:"target,omitempty"`
+	Source  AnnotationItemSource   `protobuf:"varint,4,opt,name=source,proto3,enum=controlplane.v1.AnnotationItemSource" json:"source,omitempty"`
+	// Why it was added ("helpfulness=0.2"), or "".
+	SourceNote string               `protobuf:"bytes,5,opt,name=source_note,json=sourceNote,proto3" json:"source_note,omitempty"`
+	Status     AnnotationItemStatus `protobuf:"varint,6,opt,name=status,proto3,enum=controlplane.v1.AnnotationItemStatus" json:"status,omitempty"`
+	// The reviewer who holds it now, and until when; "" when nobody does.
+	AssignedTo     string                 `protobuf:"bytes,7,opt,name=assigned_to,json=assignedTo,proto3" json:"assigned_to,omitempty"`
+	LeaseExpiresAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=lease_expires_at,json=leaseExpiresAt,proto3" json:"lease_expires_at,omitempty"`
+	// The reviewer who scored it, and when.
+	DecidedBy   string                 `protobuf:"bytes,9,opt,name=decided_by,json=decidedBy,proto3" json:"decided_by,omitempty"`
+	CompletedAt *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	AddedBy     string                 `protobuf:"bytes,11,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"`
+	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Every reviewer's decision on it, oldest first.
+	Decisions     []*AnnotationDecision `protobuf:"bytes,13,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationItem) Reset() {
+	*x = AnnotationItem{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationItem) ProtoMessage() {}
+
+func (x *AnnotationItem) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationItem.ProtoReflect.Descriptor instead.
+func (*AnnotationItem) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *AnnotationItem) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AnnotationItem) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *AnnotationItem) GetTarget() *AnnotationTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *AnnotationItem) GetSource() AnnotationItemSource {
+	if x != nil {
+		return x.Source
+	}
+	return AnnotationItemSource_ANNOTATION_ITEM_SOURCE_UNSPECIFIED
+}
+
+func (x *AnnotationItem) GetSourceNote() string {
+	if x != nil {
+		return x.SourceNote
+	}
+	return ""
+}
+
+func (x *AnnotationItem) GetStatus() AnnotationItemStatus {
+	if x != nil {
+		return x.Status
+	}
+	return AnnotationItemStatus_ANNOTATION_ITEM_STATUS_UNSPECIFIED
+}
+
+func (x *AnnotationItem) GetAssignedTo() string {
+	if x != nil {
+		return x.AssignedTo
+	}
+	return ""
+}
+
+func (x *AnnotationItem) GetLeaseExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LeaseExpiresAt
+	}
+	return nil
+}
+
+func (x *AnnotationItem) GetDecidedBy() string {
+	if x != nil {
+		return x.DecidedBy
+	}
+	return ""
+}
+
+func (x *AnnotationItem) GetCompletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return nil
+}
+
+func (x *AnnotationItem) GetAddedBy() string {
+	if x != nil {
+		return x.AddedBy
+	}
+	return ""
+}
+
+func (x *AnnotationItem) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *AnnotationItem) GetDecisions() []*AnnotationDecision {
+	if x != nil {
+		return x.Decisions
+	}
+	return nil
+}
+
+type CreateAnnotationQueueRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The org the queue belongs to; the caller MUST be admitted to it.
+	OrgId string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// A live environment of org_id.
+	EnvironmentId string `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// Unique in the org, 1 to 128 characters.
+	Name         string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	Description  string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Instructions string `protobuf:"bytes,5,opt,name=instructions,proto3" json:"instructions,omitempty"`
+	// 1 to 10 criteria.
+	Criteria []*AnnotationCriterion `protobuf:"bytes,6,rep,name=criteria,proto3" json:"criteria,omitempty"`
+	// 1 to 50 user ids, each a member of org_id.
+	ReviewerIds []string `protobuf:"bytes,7,rep,name=reviewer_ids,json=reviewerIds,proto3" json:"reviewer_ids,omitempty"`
+	// How long a reviewer holds an item: 60 to 86400 seconds; 0 is 1800.
+	LeaseSeconds  int32 `protobuf:"varint,8,opt,name=lease_seconds,json=leaseSeconds,proto3" json:"lease_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAnnotationQueueRequest) Reset() {
+	*x = CreateAnnotationQueueRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAnnotationQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAnnotationQueueRequest) ProtoMessage() {}
+
+func (x *CreateAnnotationQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAnnotationQueueRequest.ProtoReflect.Descriptor instead.
+func (*CreateAnnotationQueueRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *CreateAnnotationQueueRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *CreateAnnotationQueueRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *CreateAnnotationQueueRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateAnnotationQueueRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *CreateAnnotationQueueRequest) GetInstructions() string {
+	if x != nil {
+		return x.Instructions
+	}
+	return ""
+}
+
+func (x *CreateAnnotationQueueRequest) GetCriteria() []*AnnotationCriterion {
+	if x != nil {
+		return x.Criteria
+	}
+	return nil
+}
+
+func (x *CreateAnnotationQueueRequest) GetReviewerIds() []string {
+	if x != nil {
+		return x.ReviewerIds
+	}
+	return nil
+}
+
+func (x *CreateAnnotationQueueRequest) GetLeaseSeconds() int32 {
+	if x != nil {
+		return x.LeaseSeconds
+	}
+	return 0
+}
+
+type CreateAnnotationQueueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Queue         *AnnotationQueue       `protobuf:"bytes,1,opt,name=queue,proto3" json:"queue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAnnotationQueueResponse) Reset() {
+	*x = CreateAnnotationQueueResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAnnotationQueueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAnnotationQueueResponse) ProtoMessage() {}
+
+func (x *CreateAnnotationQueueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAnnotationQueueResponse.ProtoReflect.Descriptor instead.
+func (*CreateAnnotationQueueResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *CreateAnnotationQueueResponse) GetQueue() *AnnotationQueue {
+	if x != nil {
+		return x.Queue
+	}
+	return nil
+}
+
+type UpdateAnnotationQueueRequest struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	OrgId        string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId      string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	Name         *string                `protobuf:"bytes,3,opt,name=name,proto3,oneof" json:"name,omitempty"`
+	Description  *string                `protobuf:"bytes,4,opt,name=description,proto3,oneof" json:"description,omitempty"`
+	Instructions *string                `protobuf:"bytes,5,opt,name=instructions,proto3,oneof" json:"instructions,omitempty"`
+	// Non-empty replaces the rubric. Decisions already made keep their values.
+	Criteria []*AnnotationCriterion `protobuf:"bytes,6,rep,name=criteria,proto3" json:"criteria,omitempty"`
+	// Non-empty replaces the reviewers. A reviewer removed loses what they hold.
+	ReviewerIds   []string `protobuf:"bytes,7,rep,name=reviewer_ids,json=reviewerIds,proto3" json:"reviewer_ids,omitempty"`
+	Archived      *bool    `protobuf:"varint,8,opt,name=archived,proto3,oneof" json:"archived,omitempty"`
+	LeaseSeconds  *int32   `protobuf:"varint,9,opt,name=lease_seconds,json=leaseSeconds,proto3,oneof" json:"lease_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAnnotationQueueRequest) Reset() {
+	*x = UpdateAnnotationQueueRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAnnotationQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAnnotationQueueRequest) ProtoMessage() {}
+
+func (x *UpdateAnnotationQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAnnotationQueueRequest.ProtoReflect.Descriptor instead.
+func (*UpdateAnnotationQueueRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *UpdateAnnotationQueueRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *UpdateAnnotationQueueRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *UpdateAnnotationQueueRequest) GetName() string {
+	if x != nil && x.Name != nil {
+		return *x.Name
+	}
+	return ""
+}
+
+func (x *UpdateAnnotationQueueRequest) GetDescription() string {
+	if x != nil && x.Description != nil {
+		return *x.Description
+	}
+	return ""
+}
+
+func (x *UpdateAnnotationQueueRequest) GetInstructions() string {
+	if x != nil && x.Instructions != nil {
+		return *x.Instructions
+	}
+	return ""
+}
+
+func (x *UpdateAnnotationQueueRequest) GetCriteria() []*AnnotationCriterion {
+	if x != nil {
+		return x.Criteria
+	}
+	return nil
+}
+
+func (x *UpdateAnnotationQueueRequest) GetReviewerIds() []string {
+	if x != nil {
+		return x.ReviewerIds
+	}
+	return nil
+}
+
+func (x *UpdateAnnotationQueueRequest) GetArchived() bool {
+	if x != nil && x.Archived != nil {
+		return *x.Archived
+	}
+	return false
+}
+
+func (x *UpdateAnnotationQueueRequest) GetLeaseSeconds() int32 {
+	if x != nil && x.LeaseSeconds != nil {
+		return *x.LeaseSeconds
+	}
+	return 0
+}
+
+type UpdateAnnotationQueueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Queue         *AnnotationQueue       `protobuf:"bytes,1,opt,name=queue,proto3" json:"queue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAnnotationQueueResponse) Reset() {
+	*x = UpdateAnnotationQueueResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAnnotationQueueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAnnotationQueueResponse) ProtoMessage() {}
+
+func (x *UpdateAnnotationQueueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAnnotationQueueResponse.ProtoReflect.Descriptor instead.
+func (*UpdateAnnotationQueueResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *UpdateAnnotationQueueResponse) GetQueue() *AnnotationQueue {
+	if x != nil {
+		return x.Queue
+	}
+	return nil
+}
+
+type ListAnnotationQueuesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// Only this environment's queues; "" for every environment.
+	EnvironmentId string `protobuf:"bytes,2,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// Only the queues the caller reviews.
+	Reviewing bool `protobuf:"varint,3,opt,name=reviewing,proto3" json:"reviewing,omitempty"`
+	// Archived queues too.
+	IncludeArchived bool `protobuf:"varint,4,opt,name=include_archived,json=includeArchived,proto3" json:"include_archived,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ListAnnotationQueuesRequest) Reset() {
+	*x = ListAnnotationQueuesRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnotationQueuesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnotationQueuesRequest) ProtoMessage() {}
+
+func (x *ListAnnotationQueuesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnotationQueuesRequest.ProtoReflect.Descriptor instead.
+func (*ListAnnotationQueuesRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListAnnotationQueuesRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListAnnotationQueuesRequest) GetEnvironmentId() string {
+	if x != nil {
+		return x.EnvironmentId
+	}
+	return ""
+}
+
+func (x *ListAnnotationQueuesRequest) GetReviewing() bool {
+	if x != nil {
+		return x.Reviewing
+	}
+	return false
+}
+
+func (x *ListAnnotationQueuesRequest) GetIncludeArchived() bool {
+	if x != nil {
+		return x.IncludeArchived
+	}
+	return false
+}
+
+type ListAnnotationQueuesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Queues        []*AnnotationQueue     `protobuf:"bytes,1,rep,name=queues,proto3" json:"queues,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnotationQueuesResponse) Reset() {
+	*x = ListAnnotationQueuesResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnotationQueuesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnotationQueuesResponse) ProtoMessage() {}
+
+func (x *ListAnnotationQueuesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnotationQueuesResponse.ProtoReflect.Descriptor instead.
+func (*ListAnnotationQueuesResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ListAnnotationQueuesResponse) GetQueues() []*AnnotationQueue {
+	if x != nil {
+		return x.Queues
+	}
+	return nil
+}
+
+type GetAnnotationQueueRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId       string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAnnotationQueueRequest) Reset() {
+	*x = GetAnnotationQueueRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAnnotationQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAnnotationQueueRequest) ProtoMessage() {}
+
+func (x *GetAnnotationQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAnnotationQueueRequest.ProtoReflect.Descriptor instead.
+func (*GetAnnotationQueueRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetAnnotationQueueRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GetAnnotationQueueRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+type GetAnnotationQueueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Queue         *AnnotationQueue       `protobuf:"bytes,1,opt,name=queue,proto3" json:"queue,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAnnotationQueueResponse) Reset() {
+	*x = GetAnnotationQueueResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAnnotationQueueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAnnotationQueueResponse) ProtoMessage() {}
+
+func (x *GetAnnotationQueueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAnnotationQueueResponse.ProtoReflect.Descriptor instead.
+func (*GetAnnotationQueueResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *GetAnnotationQueueResponse) GetQueue() *AnnotationQueue {
+	if x != nil {
+		return x.Queue
+	}
+	return nil
+}
+
+type AddAnnotationItemsRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	OrgId   string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	// 1 to 500 targets.
+	Targets       []*AnnotationTarget `protobuf:"bytes,3,rep,name=targets,proto3" json:"targets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddAnnotationItemsRequest) Reset() {
+	*x = AddAnnotationItemsRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddAnnotationItemsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddAnnotationItemsRequest) ProtoMessage() {}
+
+func (x *AddAnnotationItemsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddAnnotationItemsRequest.ProtoReflect.Descriptor instead.
+func (*AddAnnotationItemsRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *AddAnnotationItemsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *AddAnnotationItemsRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *AddAnnotationItemsRequest) GetTargets() []*AnnotationTarget {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
+type AddAnnotationItemsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Targets added, and targets the queue already held.
+	Added         int32 `protobuf:"varint,1,opt,name=added,proto3" json:"added,omitempty"`
+	Duplicates    int32 `protobuf:"varint,2,opt,name=duplicates,proto3" json:"duplicates,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AddAnnotationItemsResponse) Reset() {
+	*x = AddAnnotationItemsResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AddAnnotationItemsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AddAnnotationItemsResponse) ProtoMessage() {}
+
+func (x *AddAnnotationItemsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AddAnnotationItemsResponse.ProtoReflect.Descriptor instead.
+func (*AddAnnotationItemsResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *AddAnnotationItemsResponse) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *AddAnnotationItemsResponse) GetDuplicates() int32 {
+	if x != nil {
+		return x.Duplicates
+	}
+	return 0
+}
+
+// AnnotationSpanFilter matches the environment's GenAI spans (those carrying
+// gen_ai.operation.name), as an online evaluator's filter does: every
+// non-empty field must equal the span's attribute.
+type AnnotationSpanFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// gen_ai.operation.name.
+	Operation string `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"`
+	// forge.ai.workflow.name.
+	Workflow string `protobuf:"bytes,2,opt,name=workflow,proto3" json:"workflow,omitempty"`
+	// gen_ai.agent.name.
+	Agent string `protobuf:"bytes,3,opt,name=agent,proto3" json:"agent,omitempty"`
+	// gen_ai.request.model.
+	Model string `protobuf:"bytes,4,opt,name=model,proto3" json:"model,omitempty"`
+	// service.name.
+	Service string `protobuf:"bytes,5,opt,name=service,proto3" json:"service,omitempty"`
+	// Only spans with an error status.
+	ErrorsOnly    bool                 `protobuf:"varint,6,opt,name=errors_only,json=errorsOnly,proto3" json:"errors_only,omitempty"`
+	Target        AnnotationTargetKind `protobuf:"varint,7,opt,name=target,proto3,enum=controlplane.v1.AnnotationTargetKind" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationSpanFilter) Reset() {
+	*x = AnnotationSpanFilter{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationSpanFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationSpanFilter) ProtoMessage() {}
+
+func (x *AnnotationSpanFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationSpanFilter.ProtoReflect.Descriptor instead.
+func (*AnnotationSpanFilter) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *AnnotationSpanFilter) GetOperation() string {
+	if x != nil {
+		return x.Operation
+	}
+	return ""
+}
+
+func (x *AnnotationSpanFilter) GetWorkflow() string {
+	if x != nil {
+		return x.Workflow
+	}
+	return ""
+}
+
+func (x *AnnotationSpanFilter) GetAgent() string {
+	if x != nil {
+		return x.Agent
+	}
+	return ""
+}
+
+func (x *AnnotationSpanFilter) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *AnnotationSpanFilter) GetService() string {
+	if x != nil {
+		return x.Service
+	}
+	return ""
+}
+
+func (x *AnnotationSpanFilter) GetErrorsOnly() bool {
+	if x != nil {
+		return x.ErrorsOnly
+	}
+	return false
+}
+
+func (x *AnnotationSpanFilter) GetTarget() AnnotationTargetKind {
+	if x != nil {
+		return x.Target
+	}
+	return AnnotationTargetKind_ANNOTATION_TARGET_KIND_UNSPECIFIED
+}
+
+// AnnotationLowScoreSource matches the environment's scores of one name (the
+// newest row of each), and adds each one's target: a numeric or boolean score
+// below `below`, or a categorical one whose label is among `labels`. Set one
+// of below and labels.
+type AnnotationLowScoreSource struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ScoreName string                 `protobuf:"bytes,1,opt,name=score_name,json=scoreName,proto3" json:"score_name,omitempty"`
+	Below     *float64               `protobuf:"fixed64,2,opt,name=below,proto3,oneof" json:"below,omitempty"`
+	Labels    []string               `protobuf:"bytes,3,rep,name=labels,proto3" json:"labels,omitempty"`
+	// Only scores from these sources; empty for any.
+	Sources       []ScoreSource `protobuf:"varint,4,rep,packed,name=sources,proto3,enum=controlplane.v1.ScoreSource" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AnnotationLowScoreSource) Reset() {
+	*x = AnnotationLowScoreSource{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AnnotationLowScoreSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AnnotationLowScoreSource) ProtoMessage() {}
+
+func (x *AnnotationLowScoreSource) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AnnotationLowScoreSource.ProtoReflect.Descriptor instead.
+func (*AnnotationLowScoreSource) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *AnnotationLowScoreSource) GetScoreName() string {
+	if x != nil {
+		return x.ScoreName
+	}
+	return ""
+}
+
+func (x *AnnotationLowScoreSource) GetBelow() float64 {
+	if x != nil && x.Below != nil {
+		return *x.Below
+	}
+	return 0
+}
+
+func (x *AnnotationLowScoreSource) GetLabels() []string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+func (x *AnnotationLowScoreSource) GetSources() []ScoreSource {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+type FillAnnotationQueueRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	OrgId   string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	// When the spans or scores were recorded. Required; at most 7 days.
+	TimeRange *ScoresTimeRange `protobuf:"bytes,3,opt,name=time_range,json=timeRange,proto3" json:"time_range,omitempty"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*FillAnnotationQueueRequest_SpanFilter
+	//	*FillAnnotationQueueRequest_LowScore
+	Source isFillAnnotationQueueRequest_Source `protobuf_oneof:"source"`
+	// At most this many targets are added; 0 is 100, the maximum 500.
+	Limit         int32 `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FillAnnotationQueueRequest) Reset() {
+	*x = FillAnnotationQueueRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FillAnnotationQueueRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FillAnnotationQueueRequest) ProtoMessage() {}
+
+func (x *FillAnnotationQueueRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FillAnnotationQueueRequest.ProtoReflect.Descriptor instead.
+func (*FillAnnotationQueueRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *FillAnnotationQueueRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *FillAnnotationQueueRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *FillAnnotationQueueRequest) GetTimeRange() *ScoresTimeRange {
+	if x != nil {
+		return x.TimeRange
+	}
+	return nil
+}
+
+func (x *FillAnnotationQueueRequest) GetSource() isFillAnnotationQueueRequest_Source {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *FillAnnotationQueueRequest) GetSpanFilter() *AnnotationSpanFilter {
+	if x != nil {
+		if x, ok := x.Source.(*FillAnnotationQueueRequest_SpanFilter); ok {
+			return x.SpanFilter
+		}
+	}
+	return nil
+}
+
+func (x *FillAnnotationQueueRequest) GetLowScore() *AnnotationLowScoreSource {
+	if x != nil {
+		if x, ok := x.Source.(*FillAnnotationQueueRequest_LowScore); ok {
+			return x.LowScore
+		}
+	}
+	return nil
+}
+
+func (x *FillAnnotationQueueRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type isFillAnnotationQueueRequest_Source interface {
+	isFillAnnotationQueueRequest_Source()
+}
+
+type FillAnnotationQueueRequest_SpanFilter struct {
+	SpanFilter *AnnotationSpanFilter `protobuf:"bytes,4,opt,name=span_filter,json=spanFilter,proto3,oneof"`
+}
+
+type FillAnnotationQueueRequest_LowScore struct {
+	LowScore *AnnotationLowScoreSource `protobuf:"bytes,5,opt,name=low_score,json=lowScore,proto3,oneof"`
+}
+
+func (*FillAnnotationQueueRequest_SpanFilter) isFillAnnotationQueueRequest_Source() {}
+
+func (*FillAnnotationQueueRequest_LowScore) isFillAnnotationQueueRequest_Source() {}
+
+type FillAnnotationQueueResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Distinct targets matched (at most limit), added, and already held.
+	Matched    int32 `protobuf:"varint,1,opt,name=matched,proto3" json:"matched,omitempty"`
+	Added      int32 `protobuf:"varint,2,opt,name=added,proto3" json:"added,omitempty"`
+	Duplicates int32 `protobuf:"varint,3,opt,name=duplicates,proto3" json:"duplicates,omitempty"`
+	// More targets matched than limit allowed.
+	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FillAnnotationQueueResponse) Reset() {
+	*x = FillAnnotationQueueResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FillAnnotationQueueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FillAnnotationQueueResponse) ProtoMessage() {}
+
+func (x *FillAnnotationQueueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FillAnnotationQueueResponse.ProtoReflect.Descriptor instead.
+func (*FillAnnotationQueueResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *FillAnnotationQueueResponse) GetMatched() int32 {
+	if x != nil {
+		return x.Matched
+	}
+	return 0
+}
+
+func (x *FillAnnotationQueueResponse) GetAdded() int32 {
+	if x != nil {
+		return x.Added
+	}
+	return 0
+}
+
+func (x *FillAnnotationQueueResponse) GetDuplicates() int32 {
+	if x != nil {
+		return x.Duplicates
+	}
+	return 0
+}
+
+func (x *FillAnnotationQueueResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type ListAnnotationItemsRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	OrgId   string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	// Only items in this status; unspecified for every item.
+	Status AnnotationItemStatus `protobuf:"varint,3,opt,name=status,proto3,enum=controlplane.v1.AnnotationItemStatus" json:"status,omitempty"`
+	// 0 is 50, the maximum 200.
+	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// The previous page's next_page_token.
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnotationItemsRequest) Reset() {
+	*x = ListAnnotationItemsRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnotationItemsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnotationItemsRequest) ProtoMessage() {}
+
+func (x *ListAnnotationItemsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnotationItemsRequest.ProtoReflect.Descriptor instead.
+func (*ListAnnotationItemsRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListAnnotationItemsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *ListAnnotationItemsRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *ListAnnotationItemsRequest) GetStatus() AnnotationItemStatus {
+	if x != nil {
+		return x.Status
+	}
+	return AnnotationItemStatus_ANNOTATION_ITEM_STATUS_UNSPECIFIED
+}
+
+func (x *ListAnnotationItemsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListAnnotationItemsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+type ListAnnotationItemsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items []*AnnotationItem      `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	// "" on the last page.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnotationItemsResponse) Reset() {
+	*x = ListAnnotationItemsResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnotationItemsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnotationItemsResponse) ProtoMessage() {}
+
+func (x *ListAnnotationItemsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnotationItemsResponse.ProtoReflect.Descriptor instead.
+func (*ListAnnotationItemsResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *ListAnnotationItemsResponse) GetItems() []*AnnotationItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ListAnnotationItemsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+type NextAnnotationItemRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId       string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NextAnnotationItemRequest) Reset() {
+	*x = NextAnnotationItemRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NextAnnotationItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NextAnnotationItemRequest) ProtoMessage() {}
+
+func (x *NextAnnotationItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NextAnnotationItemRequest.ProtoReflect.Descriptor instead.
+func (*NextAnnotationItemRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *NextAnnotationItemRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *NextAnnotationItemRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+type NextAnnotationItemResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The item the caller now holds; unset when nothing is left for them.
+	Item          *AnnotationItem        `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
+	Counts        *AnnotationQueueCounts `protobuf:"bytes,2,opt,name=counts,proto3" json:"counts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NextAnnotationItemResponse) Reset() {
+	*x = NextAnnotationItemResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NextAnnotationItemResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NextAnnotationItemResponse) ProtoMessage() {}
+
+func (x *NextAnnotationItemResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NextAnnotationItemResponse.ProtoReflect.Descriptor instead.
+func (*NextAnnotationItemResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *NextAnnotationItemResponse) GetItem() *AnnotationItem {
+	if x != nil {
+		return x.Item
+	}
+	return nil
+}
+
+func (x *NextAnnotationItemResponse) GetCounts() *AnnotationQueueCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+type DecideAnnotationItemRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	OrgId   string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	QueueId string                 `protobuf:"bytes,2,opt,name=queue_id,json=queueId,proto3" json:"queue_id,omitempty"`
+	ItemId  string                 `protobuf:"bytes,3,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Outcome AnnotationOutcome      `protobuf:"varint,4,opt,name=outcome,proto3,enum=controlplane.v1.AnnotationOutcome" json:"outcome,omitempty"`
+	// Scored: 1 value per criterion valued, at least one, each naming a
+	// criterion of the queue. Skipped: none.
+	Values []*AnnotationValue `protobuf:"bytes,5,rep,name=values,proto3" json:"values,omitempty"`
+	// The reviewer's rationale, written on each score. Never prompt or
+	// completion content.
+	Comment       string `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideAnnotationItemRequest) Reset() {
+	*x = DecideAnnotationItemRequest{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideAnnotationItemRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideAnnotationItemRequest) ProtoMessage() {}
+
+func (x *DecideAnnotationItemRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideAnnotationItemRequest.ProtoReflect.Descriptor instead.
+func (*DecideAnnotationItemRequest) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *DecideAnnotationItemRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *DecideAnnotationItemRequest) GetQueueId() string {
+	if x != nil {
+		return x.QueueId
+	}
+	return ""
+}
+
+func (x *DecideAnnotationItemRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *DecideAnnotationItemRequest) GetOutcome() AnnotationOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return AnnotationOutcome_ANNOTATION_OUTCOME_UNSPECIFIED
+}
+
+func (x *DecideAnnotationItemRequest) GetValues() []*AnnotationValue {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *DecideAnnotationItemRequest) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+type DecideAnnotationItemResponse struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Decision *AnnotationDecision    `protobuf:"bytes,1,opt,name=decision,proto3" json:"decision,omitempty"`
+	// The human scores the decision recorded, as they are published.
+	Scores []*Score `protobuf:"bytes,2,rep,name=scores,proto3" json:"scores,omitempty"`
+	// True when some of the scores are not yet in the org's tenant: the
+	// decision is recorded and they are published in the background.
+	ScoresPending bool `protobuf:"varint,3,opt,name=scores_pending,json=scoresPending,proto3" json:"scores_pending,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideAnnotationItemResponse) Reset() {
+	*x = DecideAnnotationItemResponse{}
+	mi := &file_services_scores_v1_scores_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideAnnotationItemResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideAnnotationItemResponse) ProtoMessage() {}
+
+func (x *DecideAnnotationItemResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_scores_v1_scores_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideAnnotationItemResponse.ProtoReflect.Descriptor instead.
+func (*DecideAnnotationItemResponse) Descriptor() ([]byte, []int) {
+	return file_services_scores_v1_scores_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *DecideAnnotationItemResponse) GetDecision() *AnnotationDecision {
+	if x != nil {
+		return x.Decision
+	}
+	return nil
+}
+
+func (x *DecideAnnotationItemResponse) GetScores() []*Score {
+	if x != nil {
+		return x.Scores
+	}
+	return nil
+}
+
+func (x *DecideAnnotationItemResponse) GetScoresPending() bool {
+	if x != nil {
+		return x.ScoresPending
+	}
+	return false
+}
+
 var File_services_scores_v1_scores_proto protoreflect.FileDescriptor
 
 const file_services_scores_v1_scores_proto_rawDesc = "" +
@@ -1365,7 +3669,195 @@ const file_services_scores_v1_scores_proto_rawDesc = "" +
 	"\x12monthly_budget_usd\x18\x06 \x01(\x01R\x10monthlyBudgetUsdB\x0e\n" +
 	"\f_sample_rate\"U\n" +
 	"\x19SetEvaluatorStateResponse\x128\n" +
-	"\tevaluator\x18\x01 \x01(\v2\x1a.controlplane.v1.EvaluatorR\tevaluator*\x88\x01\n" +
+	"\tevaluator\x18\x01 \x01(\v2\x1a.controlplane.v1.EvaluatorR\tevaluator\"\xe4\x01\n" +
+	"\x13AnnotationCriterion\x12\x1d\n" +
+	"\n" +
+	"score_name\x18\x01 \x01(\tR\tscoreName\x12.\n" +
+	"\x04type\x18\x02 \x01(\x0e2\x1a.controlplane.v1.ScoreTypeR\x04type\x12\x1e\n" +
+	"\n" +
+	"categories\x18\x03 \x03(\tR\n" +
+	"categories\x12\x15\n" +
+	"\x03min\x18\x04 \x01(\x01H\x00R\x03min\x88\x01\x01\x12\x15\n" +
+	"\x03max\x18\x05 \x01(\x01H\x01R\x03max\x88\x01\x01\x12 \n" +
+	"\vdescription\x18\x06 \x01(\tR\vdescriptionB\x06\n" +
+	"\x04_minB\x06\n" +
+	"\x04_max\"w\n" +
+	"\x15AnnotationQueueCounts\x12\x18\n" +
+	"\apending\x18\x01 \x01(\x03R\apending\x12\x1a\n" +
+	"\bassigned\x18\x02 \x01(\x03R\bassigned\x12\x12\n" +
+	"\x04done\x18\x03 \x01(\x03R\x04done\x12\x14\n" +
+	"\x05total\x18\x04 \x01(\x03R\x05total\"\xd3\x04\n" +
+	"\x0fAnnotationQueue\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
+	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12%\n" +
+	"\x0eenvironment_id\x18\x03 \x01(\tR\renvironmentId\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x05 \x01(\tR\vdescription\x12\"\n" +
+	"\finstructions\x18\x06 \x01(\tR\finstructions\x12@\n" +
+	"\bcriteria\x18\a \x03(\v2$.controlplane.v1.AnnotationCriterionR\bcriteria\x12!\n" +
+	"\freviewer_ids\x18\b \x03(\tR\vreviewerIds\x12\x1a\n" +
+	"\barchived\x18\t \x01(\bR\barchived\x12#\n" +
+	"\rlease_seconds\x18\n" +
+	" \x01(\x05R\fleaseSeconds\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\v \x01(\tR\tcreatedBy\x129\n" +
+	"\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\r \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12>\n" +
+	"\x06counts\x18\x0f \x01(\v2&.controlplane.v1.AnnotationQueueCountsR\x06counts\"o\n" +
+	"\x10AnnotationTarget\x12\x19\n" +
+	"\btrace_id\x18\x01 \x01(\tR\atraceId\x12\x17\n" +
+	"\aspan_id\x18\x02 \x01(\tR\x06spanId\x12'\n" +
+	"\x0fconversation_id\x18\x03 \x01(\tR\x0econversationId\"\x9a\x01\n" +
+	"\x0fAnnotationValue\x12\x1d\n" +
+	"\n" +
+	"score_name\x18\x01 \x01(\tR\tscoreName\x12\x19\n" +
+	"\x05value\x18\x02 \x01(\x01H\x00R\x05value\x88\x01\x01\x12\x14\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\x12\x12\n" +
+	"\x04text\x18\x04 \x01(\tR\x04text\x12\x19\n" +
+	"\bscore_id\x18\x05 \x01(\tR\ascoreIdB\b\n" +
+	"\x06_value\"\xab\x02\n" +
+	"\x12AnnotationDecision\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x1f\n" +
+	"\vreviewer_id\x18\x03 \x01(\tR\n" +
+	"reviewerId\x12<\n" +
+	"\aoutcome\x18\x04 \x01(\x0e2\".controlplane.v1.AnnotationOutcomeR\aoutcome\x128\n" +
+	"\x06values\x18\x05 \x03(\v2 .controlplane.v1.AnnotationValueR\x06values\x12\x18\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\x129\n" +
+	"\n" +
+	"decided_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\"\xf3\x04\n" +
+	"\x0eAnnotationItem\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x129\n" +
+	"\x06target\x18\x03 \x01(\v2!.controlplane.v1.AnnotationTargetR\x06target\x12=\n" +
+	"\x06source\x18\x04 \x01(\x0e2%.controlplane.v1.AnnotationItemSourceR\x06source\x12\x1f\n" +
+	"\vsource_note\x18\x05 \x01(\tR\n" +
+	"sourceNote\x12=\n" +
+	"\x06status\x18\x06 \x01(\x0e2%.controlplane.v1.AnnotationItemStatusR\x06status\x12\x1f\n" +
+	"\vassigned_to\x18\a \x01(\tR\n" +
+	"assignedTo\x12D\n" +
+	"\x10lease_expires_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0eleaseExpiresAt\x12\x1d\n" +
+	"\n" +
+	"decided_by\x18\t \x01(\tR\tdecidedBy\x12=\n" +
+	"\fcompleted_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\vcompletedAt\x12\x19\n" +
+	"\badded_by\x18\v \x01(\tR\aaddedBy\x129\n" +
+	"\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12A\n" +
+	"\tdecisions\x18\r \x03(\v2#.controlplane.v1.AnnotationDecisionR\tdecisions\"\xc0\x02\n" +
+	"\x1cCreateAnnotationQueueRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\"\n" +
+	"\finstructions\x18\x05 \x01(\tR\finstructions\x12@\n" +
+	"\bcriteria\x18\x06 \x03(\v2$.controlplane.v1.AnnotationCriterionR\bcriteria\x12!\n" +
+	"\freviewer_ids\x18\a \x03(\tR\vreviewerIds\x12#\n" +
+	"\rlease_seconds\x18\b \x01(\x05R\fleaseSeconds\"W\n" +
+	"\x1dCreateAnnotationQueueResponse\x126\n" +
+	"\x05queue\x18\x01 \x01(\v2 .controlplane.v1.AnnotationQueueR\x05queue\"\xb2\x03\n" +
+	"\x1cUpdateAnnotationQueueRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x12\x17\n" +
+	"\x04name\x18\x03 \x01(\tH\x00R\x04name\x88\x01\x01\x12%\n" +
+	"\vdescription\x18\x04 \x01(\tH\x01R\vdescription\x88\x01\x01\x12'\n" +
+	"\finstructions\x18\x05 \x01(\tH\x02R\finstructions\x88\x01\x01\x12@\n" +
+	"\bcriteria\x18\x06 \x03(\v2$.controlplane.v1.AnnotationCriterionR\bcriteria\x12!\n" +
+	"\freviewer_ids\x18\a \x03(\tR\vreviewerIds\x12\x1f\n" +
+	"\barchived\x18\b \x01(\bH\x03R\barchived\x88\x01\x01\x12(\n" +
+	"\rlease_seconds\x18\t \x01(\x05H\x04R\fleaseSeconds\x88\x01\x01B\a\n" +
+	"\x05_nameB\x0e\n" +
+	"\f_descriptionB\x0f\n" +
+	"\r_instructionsB\v\n" +
+	"\t_archivedB\x10\n" +
+	"\x0e_lease_seconds\"W\n" +
+	"\x1dUpdateAnnotationQueueResponse\x126\n" +
+	"\x05queue\x18\x01 \x01(\v2 .controlplane.v1.AnnotationQueueR\x05queue\"\xa4\x01\n" +
+	"\x1bListAnnotationQueuesRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12%\n" +
+	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1c\n" +
+	"\treviewing\x18\x03 \x01(\bR\treviewing\x12)\n" +
+	"\x10include_archived\x18\x04 \x01(\bR\x0fincludeArchived\"X\n" +
+	"\x1cListAnnotationQueuesResponse\x128\n" +
+	"\x06queues\x18\x01 \x03(\v2 .controlplane.v1.AnnotationQueueR\x06queues\"M\n" +
+	"\x19GetAnnotationQueueRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\"T\n" +
+	"\x1aGetAnnotationQueueResponse\x126\n" +
+	"\x05queue\x18\x01 \x01(\v2 .controlplane.v1.AnnotationQueueR\x05queue\"\x8a\x01\n" +
+	"\x19AddAnnotationItemsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x12;\n" +
+	"\atargets\x18\x03 \x03(\v2!.controlplane.v1.AnnotationTargetR\atargets\"R\n" +
+	"\x1aAddAnnotationItemsResponse\x12\x14\n" +
+	"\x05added\x18\x01 \x01(\x05R\x05added\x12\x1e\n" +
+	"\n" +
+	"duplicates\x18\x02 \x01(\x05R\n" +
+	"duplicates\"\xf6\x01\n" +
+	"\x14AnnotationSpanFilter\x12\x1c\n" +
+	"\toperation\x18\x01 \x01(\tR\toperation\x12\x1a\n" +
+	"\bworkflow\x18\x02 \x01(\tR\bworkflow\x12\x14\n" +
+	"\x05agent\x18\x03 \x01(\tR\x05agent\x12\x14\n" +
+	"\x05model\x18\x04 \x01(\tR\x05model\x12\x18\n" +
+	"\aservice\x18\x05 \x01(\tR\aservice\x12\x1f\n" +
+	"\verrors_only\x18\x06 \x01(\bR\n" +
+	"errorsOnly\x12=\n" +
+	"\x06target\x18\a \x01(\x0e2%.controlplane.v1.AnnotationTargetKindR\x06target\"\xae\x01\n" +
+	"\x18AnnotationLowScoreSource\x12\x1d\n" +
+	"\n" +
+	"score_name\x18\x01 \x01(\tR\tscoreName\x12\x19\n" +
+	"\x05below\x18\x02 \x01(\x01H\x00R\x05below\x88\x01\x01\x12\x16\n" +
+	"\x06labels\x18\x03 \x03(\tR\x06labels\x126\n" +
+	"\asources\x18\x04 \x03(\x0e2\x1c.controlplane.v1.ScoreSourceR\asourcesB\b\n" +
+	"\x06_below\"\xc3\x02\n" +
+	"\x1aFillAnnotationQueueRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x12?\n" +
+	"\n" +
+	"time_range\x18\x03 \x01(\v2 .controlplane.v1.ScoresTimeRangeR\ttimeRange\x12H\n" +
+	"\vspan_filter\x18\x04 \x01(\v2%.controlplane.v1.AnnotationSpanFilterH\x00R\n" +
+	"spanFilter\x12H\n" +
+	"\tlow_score\x18\x05 \x01(\v2).controlplane.v1.AnnotationLowScoreSourceH\x00R\blowScore\x12\x14\n" +
+	"\x05limit\x18\x06 \x01(\x05R\x05limitB\b\n" +
+	"\x06source\"\x8b\x01\n" +
+	"\x1bFillAnnotationQueueResponse\x12\x18\n" +
+	"\amatched\x18\x01 \x01(\x05R\amatched\x12\x14\n" +
+	"\x05added\x18\x02 \x01(\x05R\x05added\x12\x1e\n" +
+	"\n" +
+	"duplicates\x18\x03 \x01(\x05R\n" +
+	"duplicates\x12\x1c\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"\xc9\x01\n" +
+	"\x1aListAnnotationItemsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x12=\n" +
+	"\x06status\x18\x03 \x01(\x0e2%.controlplane.v1.AnnotationItemStatusR\x06status\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\"|\n" +
+	"\x1bListAnnotationItemsResponse\x125\n" +
+	"\x05items\x18\x01 \x03(\v2\x1f.controlplane.v1.AnnotationItemR\x05items\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"M\n" +
+	"\x19NextAnnotationItemRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\"\x91\x01\n" +
+	"\x1aNextAnnotationItemResponse\x123\n" +
+	"\x04item\x18\x01 \x01(\v2\x1f.controlplane.v1.AnnotationItemR\x04item\x12>\n" +
+	"\x06counts\x18\x02 \x01(\v2&.controlplane.v1.AnnotationQueueCountsR\x06counts\"\xfa\x01\n" +
+	"\x1bDecideAnnotationItemRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
+	"\bqueue_id\x18\x02 \x01(\tR\aqueueId\x12\x17\n" +
+	"\aitem_id\x18\x03 \x01(\tR\x06itemId\x12<\n" +
+	"\aoutcome\x18\x04 \x01(\x0e2\".controlplane.v1.AnnotationOutcomeR\aoutcome\x128\n" +
+	"\x06values\x18\x05 \x03(\v2 .controlplane.v1.AnnotationValueR\x06values\x12\x18\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\"\xb6\x01\n" +
+	"\x1cDecideAnnotationItemResponse\x12?\n" +
+	"\bdecision\x18\x01 \x01(\v2#.controlplane.v1.AnnotationDecisionR\bdecision\x12.\n" +
+	"\x06scores\x18\x02 \x03(\v2\x16.controlplane.v1.ScoreR\x06scores\x12%\n" +
+	"\x0escores_pending\x18\x03 \x01(\bR\rscoresPending*\x88\x01\n" +
 	"\tScoreType\x12\x1a\n" +
 	"\x16SCORE_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SCORE_TYPE_NUMERIC\x10\x01\x12\x16\n" +
@@ -1378,13 +3870,40 @@ const file_services_scores_v1_scores_proto_rawDesc = "" +
 	"\x16SCORE_SOURCE_LLM_JUDGE\x10\x02\x12\x15\n" +
 	"\x11SCORE_SOURCE_CODE\x10\x03\x12\x16\n" +
 	"\x12SCORE_SOURCE_HUMAN\x10\x04\x12\x14\n" +
-	"\x10SCORE_SOURCE_API\x10\x052\x99\x03\n" +
+	"\x10SCORE_SOURCE_API\x10\x05*\xaa\x01\n" +
+	"\x14AnnotationItemSource\x12&\n" +
+	"\"ANNOTATION_ITEM_SOURCE_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dANNOTATION_ITEM_SOURCE_MANUAL\x10\x01\x12!\n" +
+	"\x1dANNOTATION_ITEM_SOURCE_FILTER\x10\x02\x12$\n" +
+	" ANNOTATION_ITEM_SOURCE_LOW_SCORE\x10\x03*\x83\x01\n" +
+	"\x14AnnotationItemStatus\x12&\n" +
+	"\"ANNOTATION_ITEM_STATUS_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eANNOTATION_ITEM_STATUS_PENDING\x10\x01\x12\x1f\n" +
+	"\x1bANNOTATION_ITEM_STATUS_DONE\x10\x02*v\n" +
+	"\x11AnnotationOutcome\x12\"\n" +
+	"\x1eANNOTATION_OUTCOME_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19ANNOTATION_OUTCOME_SCORED\x10\x01\x12\x1e\n" +
+	"\x1aANNOTATION_OUTCOME_SKIPPED\x10\x02*\xaa\x01\n" +
+	"\x14AnnotationTargetKind\x12&\n" +
+	"\"ANNOTATION_TARGET_KIND_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cANNOTATION_TARGET_KIND_TRACE\x10\x01\x12\x1f\n" +
+	"\x1bANNOTATION_TARGET_KIND_SPAN\x10\x02\x12'\n" +
+	"#ANNOTATION_TARGET_KIND_CONVERSATION\x10\x032\xb3\v\n" +
 	"\rScoresService\x12X\n" +
 	"\vCreateScore\x12#.controlplane.v1.CreateScoreRequest\x1a$.controlplane.v1.CreateScoreResponse\x12Z\n" +
 	"\n" +
 	"ListScores\x12\".controlplane.v1.ListScoresRequest\x1a#.controlplane.v1.ListScoresResponse\"\x03\x90\x02\x01\x12f\n" +
 	"\x0eListEvaluators\x12&.controlplane.v1.ListEvaluatorsRequest\x1a'.controlplane.v1.ListEvaluatorsResponse\"\x03\x90\x02\x01\x12j\n" +
-	"\x11SetEvaluatorState\x12).controlplane.v1.SetEvaluatorStateRequest\x1a*.controlplane.v1.SetEvaluatorStateResponseB\xd3\x01\n" +
+	"\x11SetEvaluatorState\x12).controlplane.v1.SetEvaluatorStateRequest\x1a*.controlplane.v1.SetEvaluatorStateResponse\x12v\n" +
+	"\x15CreateAnnotationQueue\x12-.controlplane.v1.CreateAnnotationQueueRequest\x1a..controlplane.v1.CreateAnnotationQueueResponse\x12v\n" +
+	"\x15UpdateAnnotationQueue\x12-.controlplane.v1.UpdateAnnotationQueueRequest\x1a..controlplane.v1.UpdateAnnotationQueueResponse\x12x\n" +
+	"\x14ListAnnotationQueues\x12,.controlplane.v1.ListAnnotationQueuesRequest\x1a-.controlplane.v1.ListAnnotationQueuesResponse\"\x03\x90\x02\x01\x12r\n" +
+	"\x12GetAnnotationQueue\x12*.controlplane.v1.GetAnnotationQueueRequest\x1a+.controlplane.v1.GetAnnotationQueueResponse\"\x03\x90\x02\x01\x12m\n" +
+	"\x12AddAnnotationItems\x12*.controlplane.v1.AddAnnotationItemsRequest\x1a+.controlplane.v1.AddAnnotationItemsResponse\x12p\n" +
+	"\x13FillAnnotationQueue\x12+.controlplane.v1.FillAnnotationQueueRequest\x1a,.controlplane.v1.FillAnnotationQueueResponse\x12u\n" +
+	"\x13ListAnnotationItems\x12+.controlplane.v1.ListAnnotationItemsRequest\x1a,.controlplane.v1.ListAnnotationItemsResponse\"\x03\x90\x02\x01\x12m\n" +
+	"\x12NextAnnotationItem\x12*.controlplane.v1.NextAnnotationItemRequest\x1a+.controlplane.v1.NextAnnotationItemResponse\x12s\n" +
+	"\x14DecideAnnotationItem\x12,.controlplane.v1.DecideAnnotationItemRequest\x1a-.controlplane.v1.DecideAnnotationItemResponseB\xd3\x01\n" +
 	"\x13com.controlplane.v1B\vScoresProtoP\x01ZRgithub.com/reliant-labs/reliant/gen/controlplane/services/scores/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -1399,58 +3918,142 @@ func file_services_scores_v1_scores_proto_rawDescGZIP() []byte {
 	return file_services_scores_v1_scores_proto_rawDescData
 }
 
-var file_services_scores_v1_scores_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_services_scores_v1_scores_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_services_scores_v1_scores_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_services_scores_v1_scores_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_services_scores_v1_scores_proto_goTypes = []any{
-	(ScoreType)(0),                    // 0: controlplane.v1.ScoreType
-	(ScoreSource)(0),                  // 1: controlplane.v1.ScoreSource
-	(*Score)(nil),                     // 2: controlplane.v1.Score
-	(*CreateScoreRequest)(nil),        // 3: controlplane.v1.CreateScoreRequest
-	(*CreateScoreResponse)(nil),       // 4: controlplane.v1.CreateScoreResponse
-	(*ScoresTimeRange)(nil),           // 5: controlplane.v1.ScoresTimeRange
-	(*ScoresScope)(nil),               // 6: controlplane.v1.ScoresScope
-	(*ListScoresRequest)(nil),         // 7: controlplane.v1.ListScoresRequest
-	(*ListScoresResponse)(nil),        // 8: controlplane.v1.ListScoresResponse
-	(*ListEvaluatorsRequest)(nil),     // 9: controlplane.v1.ListEvaluatorsRequest
-	(*ListEvaluatorsResponse)(nil),    // 10: controlplane.v1.ListEvaluatorsResponse
-	(*Evaluator)(nil),                 // 11: controlplane.v1.Evaluator
-	(*EvaluatorState)(nil),            // 12: controlplane.v1.EvaluatorState
-	(*SetEvaluatorStateRequest)(nil),  // 13: controlplane.v1.SetEvaluatorStateRequest
-	(*SetEvaluatorStateResponse)(nil), // 14: controlplane.v1.SetEvaluatorStateResponse
-	nil,                               // 15: controlplane.v1.Score.AttributesEntry
-	(*timestamppb.Timestamp)(nil),     // 16: google.protobuf.Timestamp
-	(*v1.RelativeWindow)(nil),         // 17: controlplane.v1.RelativeWindow
+	(ScoreType)(0),                        // 0: controlplane.v1.ScoreType
+	(ScoreSource)(0),                      // 1: controlplane.v1.ScoreSource
+	(AnnotationItemSource)(0),             // 2: controlplane.v1.AnnotationItemSource
+	(AnnotationItemStatus)(0),             // 3: controlplane.v1.AnnotationItemStatus
+	(AnnotationOutcome)(0),                // 4: controlplane.v1.AnnotationOutcome
+	(AnnotationTargetKind)(0),             // 5: controlplane.v1.AnnotationTargetKind
+	(*Score)(nil),                         // 6: controlplane.v1.Score
+	(*CreateScoreRequest)(nil),            // 7: controlplane.v1.CreateScoreRequest
+	(*CreateScoreResponse)(nil),           // 8: controlplane.v1.CreateScoreResponse
+	(*ScoresTimeRange)(nil),               // 9: controlplane.v1.ScoresTimeRange
+	(*ScoresScope)(nil),                   // 10: controlplane.v1.ScoresScope
+	(*ListScoresRequest)(nil),             // 11: controlplane.v1.ListScoresRequest
+	(*ListScoresResponse)(nil),            // 12: controlplane.v1.ListScoresResponse
+	(*ListEvaluatorsRequest)(nil),         // 13: controlplane.v1.ListEvaluatorsRequest
+	(*ListEvaluatorsResponse)(nil),        // 14: controlplane.v1.ListEvaluatorsResponse
+	(*Evaluator)(nil),                     // 15: controlplane.v1.Evaluator
+	(*EvaluatorState)(nil),                // 16: controlplane.v1.EvaluatorState
+	(*SetEvaluatorStateRequest)(nil),      // 17: controlplane.v1.SetEvaluatorStateRequest
+	(*SetEvaluatorStateResponse)(nil),     // 18: controlplane.v1.SetEvaluatorStateResponse
+	(*AnnotationCriterion)(nil),           // 19: controlplane.v1.AnnotationCriterion
+	(*AnnotationQueueCounts)(nil),         // 20: controlplane.v1.AnnotationQueueCounts
+	(*AnnotationQueue)(nil),               // 21: controlplane.v1.AnnotationQueue
+	(*AnnotationTarget)(nil),              // 22: controlplane.v1.AnnotationTarget
+	(*AnnotationValue)(nil),               // 23: controlplane.v1.AnnotationValue
+	(*AnnotationDecision)(nil),            // 24: controlplane.v1.AnnotationDecision
+	(*AnnotationItem)(nil),                // 25: controlplane.v1.AnnotationItem
+	(*CreateAnnotationQueueRequest)(nil),  // 26: controlplane.v1.CreateAnnotationQueueRequest
+	(*CreateAnnotationQueueResponse)(nil), // 27: controlplane.v1.CreateAnnotationQueueResponse
+	(*UpdateAnnotationQueueRequest)(nil),  // 28: controlplane.v1.UpdateAnnotationQueueRequest
+	(*UpdateAnnotationQueueResponse)(nil), // 29: controlplane.v1.UpdateAnnotationQueueResponse
+	(*ListAnnotationQueuesRequest)(nil),   // 30: controlplane.v1.ListAnnotationQueuesRequest
+	(*ListAnnotationQueuesResponse)(nil),  // 31: controlplane.v1.ListAnnotationQueuesResponse
+	(*GetAnnotationQueueRequest)(nil),     // 32: controlplane.v1.GetAnnotationQueueRequest
+	(*GetAnnotationQueueResponse)(nil),    // 33: controlplane.v1.GetAnnotationQueueResponse
+	(*AddAnnotationItemsRequest)(nil),     // 34: controlplane.v1.AddAnnotationItemsRequest
+	(*AddAnnotationItemsResponse)(nil),    // 35: controlplane.v1.AddAnnotationItemsResponse
+	(*AnnotationSpanFilter)(nil),          // 36: controlplane.v1.AnnotationSpanFilter
+	(*AnnotationLowScoreSource)(nil),      // 37: controlplane.v1.AnnotationLowScoreSource
+	(*FillAnnotationQueueRequest)(nil),    // 38: controlplane.v1.FillAnnotationQueueRequest
+	(*FillAnnotationQueueResponse)(nil),   // 39: controlplane.v1.FillAnnotationQueueResponse
+	(*ListAnnotationItemsRequest)(nil),    // 40: controlplane.v1.ListAnnotationItemsRequest
+	(*ListAnnotationItemsResponse)(nil),   // 41: controlplane.v1.ListAnnotationItemsResponse
+	(*NextAnnotationItemRequest)(nil),     // 42: controlplane.v1.NextAnnotationItemRequest
+	(*NextAnnotationItemResponse)(nil),    // 43: controlplane.v1.NextAnnotationItemResponse
+	(*DecideAnnotationItemRequest)(nil),   // 44: controlplane.v1.DecideAnnotationItemRequest
+	(*DecideAnnotationItemResponse)(nil),  // 45: controlplane.v1.DecideAnnotationItemResponse
+	nil,                                   // 46: controlplane.v1.Score.AttributesEntry
+	(*timestamppb.Timestamp)(nil),         // 47: google.protobuf.Timestamp
+	(*v1.RelativeWindow)(nil),             // 48: controlplane.v1.RelativeWindow
 }
 var file_services_scores_v1_scores_proto_depIdxs = []int32{
 	0,  // 0: controlplane.v1.Score.type:type_name -> controlplane.v1.ScoreType
 	1,  // 1: controlplane.v1.Score.source:type_name -> controlplane.v1.ScoreSource
-	16, // 2: controlplane.v1.Score.timestamp:type_name -> google.protobuf.Timestamp
-	15, // 3: controlplane.v1.Score.attributes:type_name -> controlplane.v1.Score.AttributesEntry
-	2,  // 4: controlplane.v1.CreateScoreRequest.score:type_name -> controlplane.v1.Score
-	2,  // 5: controlplane.v1.CreateScoreResponse.score:type_name -> controlplane.v1.Score
-	16, // 6: controlplane.v1.ScoresTimeRange.start:type_name -> google.protobuf.Timestamp
-	16, // 7: controlplane.v1.ScoresTimeRange.end:type_name -> google.protobuf.Timestamp
-	17, // 8: controlplane.v1.ScoresTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
-	5,  // 9: controlplane.v1.ScoresScope.time_range:type_name -> controlplane.v1.ScoresTimeRange
-	6,  // 10: controlplane.v1.ListScoresRequest.scope:type_name -> controlplane.v1.ScoresScope
-	2,  // 11: controlplane.v1.ListScoresResponse.scores:type_name -> controlplane.v1.Score
-	11, // 12: controlplane.v1.ListEvaluatorsResponse.evaluators:type_name -> controlplane.v1.Evaluator
-	12, // 13: controlplane.v1.Evaluator.state:type_name -> controlplane.v1.EvaluatorState
-	16, // 14: controlplane.v1.EvaluatorState.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 15: controlplane.v1.SetEvaluatorStateResponse.evaluator:type_name -> controlplane.v1.Evaluator
-	3,  // 16: controlplane.v1.ScoresService.CreateScore:input_type -> controlplane.v1.CreateScoreRequest
-	7,  // 17: controlplane.v1.ScoresService.ListScores:input_type -> controlplane.v1.ListScoresRequest
-	9,  // 18: controlplane.v1.ScoresService.ListEvaluators:input_type -> controlplane.v1.ListEvaluatorsRequest
-	13, // 19: controlplane.v1.ScoresService.SetEvaluatorState:input_type -> controlplane.v1.SetEvaluatorStateRequest
-	4,  // 20: controlplane.v1.ScoresService.CreateScore:output_type -> controlplane.v1.CreateScoreResponse
-	8,  // 21: controlplane.v1.ScoresService.ListScores:output_type -> controlplane.v1.ListScoresResponse
-	10, // 22: controlplane.v1.ScoresService.ListEvaluators:output_type -> controlplane.v1.ListEvaluatorsResponse
-	14, // 23: controlplane.v1.ScoresService.SetEvaluatorState:output_type -> controlplane.v1.SetEvaluatorStateResponse
-	20, // [20:24] is the sub-list for method output_type
-	16, // [16:20] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	47, // 2: controlplane.v1.Score.timestamp:type_name -> google.protobuf.Timestamp
+	46, // 3: controlplane.v1.Score.attributes:type_name -> controlplane.v1.Score.AttributesEntry
+	6,  // 4: controlplane.v1.CreateScoreRequest.score:type_name -> controlplane.v1.Score
+	6,  // 5: controlplane.v1.CreateScoreResponse.score:type_name -> controlplane.v1.Score
+	47, // 6: controlplane.v1.ScoresTimeRange.start:type_name -> google.protobuf.Timestamp
+	47, // 7: controlplane.v1.ScoresTimeRange.end:type_name -> google.protobuf.Timestamp
+	48, // 8: controlplane.v1.ScoresTimeRange.relative:type_name -> controlplane.v1.RelativeWindow
+	9,  // 9: controlplane.v1.ScoresScope.time_range:type_name -> controlplane.v1.ScoresTimeRange
+	10, // 10: controlplane.v1.ListScoresRequest.scope:type_name -> controlplane.v1.ScoresScope
+	6,  // 11: controlplane.v1.ListScoresResponse.scores:type_name -> controlplane.v1.Score
+	15, // 12: controlplane.v1.ListEvaluatorsResponse.evaluators:type_name -> controlplane.v1.Evaluator
+	16, // 13: controlplane.v1.Evaluator.state:type_name -> controlplane.v1.EvaluatorState
+	47, // 14: controlplane.v1.EvaluatorState.updated_at:type_name -> google.protobuf.Timestamp
+	15, // 15: controlplane.v1.SetEvaluatorStateResponse.evaluator:type_name -> controlplane.v1.Evaluator
+	0,  // 16: controlplane.v1.AnnotationCriterion.type:type_name -> controlplane.v1.ScoreType
+	19, // 17: controlplane.v1.AnnotationQueue.criteria:type_name -> controlplane.v1.AnnotationCriterion
+	47, // 18: controlplane.v1.AnnotationQueue.created_at:type_name -> google.protobuf.Timestamp
+	47, // 19: controlplane.v1.AnnotationQueue.updated_at:type_name -> google.protobuf.Timestamp
+	20, // 20: controlplane.v1.AnnotationQueue.counts:type_name -> controlplane.v1.AnnotationQueueCounts
+	4,  // 21: controlplane.v1.AnnotationDecision.outcome:type_name -> controlplane.v1.AnnotationOutcome
+	23, // 22: controlplane.v1.AnnotationDecision.values:type_name -> controlplane.v1.AnnotationValue
+	47, // 23: controlplane.v1.AnnotationDecision.decided_at:type_name -> google.protobuf.Timestamp
+	22, // 24: controlplane.v1.AnnotationItem.target:type_name -> controlplane.v1.AnnotationTarget
+	2,  // 25: controlplane.v1.AnnotationItem.source:type_name -> controlplane.v1.AnnotationItemSource
+	3,  // 26: controlplane.v1.AnnotationItem.status:type_name -> controlplane.v1.AnnotationItemStatus
+	47, // 27: controlplane.v1.AnnotationItem.lease_expires_at:type_name -> google.protobuf.Timestamp
+	47, // 28: controlplane.v1.AnnotationItem.completed_at:type_name -> google.protobuf.Timestamp
+	47, // 29: controlplane.v1.AnnotationItem.created_at:type_name -> google.protobuf.Timestamp
+	24, // 30: controlplane.v1.AnnotationItem.decisions:type_name -> controlplane.v1.AnnotationDecision
+	19, // 31: controlplane.v1.CreateAnnotationQueueRequest.criteria:type_name -> controlplane.v1.AnnotationCriterion
+	21, // 32: controlplane.v1.CreateAnnotationQueueResponse.queue:type_name -> controlplane.v1.AnnotationQueue
+	19, // 33: controlplane.v1.UpdateAnnotationQueueRequest.criteria:type_name -> controlplane.v1.AnnotationCriterion
+	21, // 34: controlplane.v1.UpdateAnnotationQueueResponse.queue:type_name -> controlplane.v1.AnnotationQueue
+	21, // 35: controlplane.v1.ListAnnotationQueuesResponse.queues:type_name -> controlplane.v1.AnnotationQueue
+	21, // 36: controlplane.v1.GetAnnotationQueueResponse.queue:type_name -> controlplane.v1.AnnotationQueue
+	22, // 37: controlplane.v1.AddAnnotationItemsRequest.targets:type_name -> controlplane.v1.AnnotationTarget
+	5,  // 38: controlplane.v1.AnnotationSpanFilter.target:type_name -> controlplane.v1.AnnotationTargetKind
+	1,  // 39: controlplane.v1.AnnotationLowScoreSource.sources:type_name -> controlplane.v1.ScoreSource
+	9,  // 40: controlplane.v1.FillAnnotationQueueRequest.time_range:type_name -> controlplane.v1.ScoresTimeRange
+	36, // 41: controlplane.v1.FillAnnotationQueueRequest.span_filter:type_name -> controlplane.v1.AnnotationSpanFilter
+	37, // 42: controlplane.v1.FillAnnotationQueueRequest.low_score:type_name -> controlplane.v1.AnnotationLowScoreSource
+	3,  // 43: controlplane.v1.ListAnnotationItemsRequest.status:type_name -> controlplane.v1.AnnotationItemStatus
+	25, // 44: controlplane.v1.ListAnnotationItemsResponse.items:type_name -> controlplane.v1.AnnotationItem
+	25, // 45: controlplane.v1.NextAnnotationItemResponse.item:type_name -> controlplane.v1.AnnotationItem
+	20, // 46: controlplane.v1.NextAnnotationItemResponse.counts:type_name -> controlplane.v1.AnnotationQueueCounts
+	4,  // 47: controlplane.v1.DecideAnnotationItemRequest.outcome:type_name -> controlplane.v1.AnnotationOutcome
+	23, // 48: controlplane.v1.DecideAnnotationItemRequest.values:type_name -> controlplane.v1.AnnotationValue
+	24, // 49: controlplane.v1.DecideAnnotationItemResponse.decision:type_name -> controlplane.v1.AnnotationDecision
+	6,  // 50: controlplane.v1.DecideAnnotationItemResponse.scores:type_name -> controlplane.v1.Score
+	7,  // 51: controlplane.v1.ScoresService.CreateScore:input_type -> controlplane.v1.CreateScoreRequest
+	11, // 52: controlplane.v1.ScoresService.ListScores:input_type -> controlplane.v1.ListScoresRequest
+	13, // 53: controlplane.v1.ScoresService.ListEvaluators:input_type -> controlplane.v1.ListEvaluatorsRequest
+	17, // 54: controlplane.v1.ScoresService.SetEvaluatorState:input_type -> controlplane.v1.SetEvaluatorStateRequest
+	26, // 55: controlplane.v1.ScoresService.CreateAnnotationQueue:input_type -> controlplane.v1.CreateAnnotationQueueRequest
+	28, // 56: controlplane.v1.ScoresService.UpdateAnnotationQueue:input_type -> controlplane.v1.UpdateAnnotationQueueRequest
+	30, // 57: controlplane.v1.ScoresService.ListAnnotationQueues:input_type -> controlplane.v1.ListAnnotationQueuesRequest
+	32, // 58: controlplane.v1.ScoresService.GetAnnotationQueue:input_type -> controlplane.v1.GetAnnotationQueueRequest
+	34, // 59: controlplane.v1.ScoresService.AddAnnotationItems:input_type -> controlplane.v1.AddAnnotationItemsRequest
+	38, // 60: controlplane.v1.ScoresService.FillAnnotationQueue:input_type -> controlplane.v1.FillAnnotationQueueRequest
+	40, // 61: controlplane.v1.ScoresService.ListAnnotationItems:input_type -> controlplane.v1.ListAnnotationItemsRequest
+	42, // 62: controlplane.v1.ScoresService.NextAnnotationItem:input_type -> controlplane.v1.NextAnnotationItemRequest
+	44, // 63: controlplane.v1.ScoresService.DecideAnnotationItem:input_type -> controlplane.v1.DecideAnnotationItemRequest
+	8,  // 64: controlplane.v1.ScoresService.CreateScore:output_type -> controlplane.v1.CreateScoreResponse
+	12, // 65: controlplane.v1.ScoresService.ListScores:output_type -> controlplane.v1.ListScoresResponse
+	14, // 66: controlplane.v1.ScoresService.ListEvaluators:output_type -> controlplane.v1.ListEvaluatorsResponse
+	18, // 67: controlplane.v1.ScoresService.SetEvaluatorState:output_type -> controlplane.v1.SetEvaluatorStateResponse
+	27, // 68: controlplane.v1.ScoresService.CreateAnnotationQueue:output_type -> controlplane.v1.CreateAnnotationQueueResponse
+	29, // 69: controlplane.v1.ScoresService.UpdateAnnotationQueue:output_type -> controlplane.v1.UpdateAnnotationQueueResponse
+	31, // 70: controlplane.v1.ScoresService.ListAnnotationQueues:output_type -> controlplane.v1.ListAnnotationQueuesResponse
+	33, // 71: controlplane.v1.ScoresService.GetAnnotationQueue:output_type -> controlplane.v1.GetAnnotationQueueResponse
+	35, // 72: controlplane.v1.ScoresService.AddAnnotationItems:output_type -> controlplane.v1.AddAnnotationItemsResponse
+	39, // 73: controlplane.v1.ScoresService.FillAnnotationQueue:output_type -> controlplane.v1.FillAnnotationQueueResponse
+	41, // 74: controlplane.v1.ScoresService.ListAnnotationItems:output_type -> controlplane.v1.ListAnnotationItemsResponse
+	43, // 75: controlplane.v1.ScoresService.NextAnnotationItem:output_type -> controlplane.v1.NextAnnotationItemResponse
+	45, // 76: controlplane.v1.ScoresService.DecideAnnotationItem:output_type -> controlplane.v1.DecideAnnotationItemResponse
+	64, // [64:77] is the sub-list for method output_type
+	51, // [51:64] is the sub-list for method input_type
+	51, // [51:51] is the sub-list for extension type_name
+	51, // [51:51] is the sub-list for extension extendee
+	0,  // [0:51] is the sub-list for field type_name
 }
 
 func init() { file_services_scores_v1_scores_proto_init() }
@@ -1463,13 +4066,21 @@ func file_services_scores_v1_scores_proto_init() {
 	file_services_scores_v1_scores_proto_msgTypes[5].OneofWrappers = []any{}
 	file_services_scores_v1_scores_proto_msgTypes[10].OneofWrappers = []any{}
 	file_services_scores_v1_scores_proto_msgTypes[11].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[13].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[17].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[22].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[31].OneofWrappers = []any{}
+	file_services_scores_v1_scores_proto_msgTypes[32].OneofWrappers = []any{
+		(*FillAnnotationQueueRequest_SpanFilter)(nil),
+		(*FillAnnotationQueueRequest_LowScore)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_scores_v1_scores_proto_rawDesc), len(file_services_scores_v1_scores_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   14,
+			NumEnums:      6,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

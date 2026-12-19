@@ -92,7 +92,7 @@ func otherOf(user, a, b string) string {
 	return a
 }
 
-func mustBuild(t *testing.T, repo *db.Repo, scope Scope) models.AvailableDrivers {
+func mustBuild(t *testing.T, repo *db.TestDB, scope Scope) models.AvailableDrivers {
 	t.Helper()
 	avail, err := buildAvailableDrivers(context.Background(), db.TestAccounts(t, repo), scope, noReportClients)
 	require.NoError(t, err)

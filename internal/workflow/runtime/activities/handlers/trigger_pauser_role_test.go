@@ -23,9 +23,9 @@ func (p *recordingPauser) SystemPauseTrigger(_ context.Context, id, reason strin
 // writes store is the pauser.
 func TestWorkflowStatusPausesThroughItsPauserRole(t *testing.T) {
 	var _ TriggerPauser = store.TriggerWritesExtStore(nil)
-	var facade any = (*db.Repo)(nil)
+	var facade any = (*db.TestDB)(nil)
 	_, facadePauses := facade.(TriggerPauser)
-	assert.False(t, facadePauses, "*db.Repo must not satisfy TriggerPauser")
+	assert.False(t, facadePauses, "*db.TestDB must not satisfy TriggerPauser")
 
 	pauser := &recordingPauser{}
 	a := NewWorkflowStatusActivity(WorkflowStatusDeps{Pauser: pauser})

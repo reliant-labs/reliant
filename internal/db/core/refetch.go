@@ -20,6 +20,10 @@ const (
 	// and triggers moved to another org (MoveProjectOrg), so every list that
 	// follows the active org is stale.
 	RefetchProjectOrgMoved RefetchType = "project_org_moved"
+	// RefetchWaits is chat-scoped: one of the chat's waits was registered,
+	// checked, resolved, delivered or cancelled, so its waiting card and
+	// composer band should re-read them.
+	RefetchWaits RefetchType = "waits"
 )
 
 // RefetchData is the JSON payload of a refetch update, on either stream.

@@ -26,6 +26,7 @@ import (
 
 func listWorktreeDeps(repo worktree.Repository) worktree.Deps {
 	return worktree.WithReadRoles(worktree.Deps{
+		Locks:  &worktree.MockRunControlLocks{},
 		Logger: slog.Default(), Config: &config.Config{}, Repo: repo,
 		Refetch: &worktree.MockUserRefetch{}, Chats: nil, Rows: nil,
 		Projects: nil, ProjectRows: nil, Repos: nil, Daemons: nil,
@@ -133,15 +134,15 @@ type legacyListRepository struct {
 }
 
 func (r legacyListRepository) GetDaemon(ctx context.Context, id string) (*db.Daemon, error) {
-	return store.NewDaemonExtStore(r.ORM()).GetDaemon(ctx, id)
+	return store.NewDaemonExtStore(r).GetDaemon(ctx, id)
 }
 
 func (r legacyListRepository) GetWorktree(ctx context.Context, id string) (*db.Worktree, error) {
-	return store.NewWorktreeExtStore(r.ORM()).GetWorktree(ctx, id)
+	return store.NewWorktreeExtStore(r).GetWorktree(ctx, id)
 }
 
 func (r legacyListRepository) ListReposByProject(ctx context.Context, id string) ([]*core.Repo, error) {
-	return store.NewRepoExtStore(r.ORM()).ListReposByProject(ctx, id)
+	return store.NewRepoExtStore(r).ListReposByProject(ctx, id)
 }
 
 // Insert after the harness has applied migrations, as an old writer would.
@@ -151,7 +152,7 @@ func TestListWorktrees_RepairsLegacyProjectAfterMigrations(t *testing.T) {
 	userID, projectID := uuid.NewString(), uuid.NewString()
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "legacy", Path: "/work/legacy",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

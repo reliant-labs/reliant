@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
-// Store is everything both receivers read. *db.Repo satisfies it.
+// Store is everything both receivers read. Stores satisfies it.
 type Store interface {
 	HooksStore
 	EventsStore

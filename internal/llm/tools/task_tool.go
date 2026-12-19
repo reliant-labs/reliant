@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ListTasksTool allows agents to list tasks for the current plan
@@ -390,7 +391,7 @@ func (u *UpdateTaskTool) Execute(rctx *rctx.ToolContext, params UpdateTaskParams
 	threadID := rctx.Thread
 	var task *db.Task
 	var early *ToolResponse
-	if err := u.repo.RunTx(rctx.Context, orm.Serializable, func(ctx context.Context) error {
+	if err := u.repo.RunTx(rctx.Context, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		var err error
 		task, early, err = u.apply(ctx, threadID, params)
 		return err

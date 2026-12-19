@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	run "github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -234,7 +235,7 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 	ctx := authz.WithMembership(run.AuthedContext(t), resolver)
 	user := "test-user"
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: "p-last", UserID: user, Name: "proj", Path: t.TempDir(), CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
 	for _, c := range []struct {
@@ -245,18 +246,18 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 		{"c-globex-newer", "globex", at.Add(time.Hour)},
 	} {
 		workflow, workflowID, org := "wf", c.id, c.org
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: c.id, Title: c.id, ProjectID: "p-last", UserID: user, OrgID: &org,
 			WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 			CreatedAt: c.at, UpdatedAt: c.at, LastActive: c.at,
 		}))
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: c.id, ChatID: c.id, CreatedAt: c.at})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: c.id, ChatID: c.id, CreatedAt: c.at})
 		require.NoError(t, err)
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: c.id, ChatID: c.id, WorkflowName: workflow, Thread: c.id, Status: db.Completed(), CreatedAt: c.at,
 		}))
 	}
-	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: repo, RunLists: store.NewRunListExtStore(repo.ORM()), Orgs: resolver}))
+	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: rowreads.WithRepo(repo), RunLists: store.NewRunListExtStore(repo.ORM()), Orgs: resolver}))
 
 	got, err := svc.LastRunPerWorkflow(ctx, connect.NewRequest(&pb.LastRunPerWorkflowRequest{}))
 	require.NoError(t, err)

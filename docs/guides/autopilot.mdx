@@ -201,7 +201,7 @@ Only comments by the connection's own account count, so a lease header pasted by
 
 On-call takes two kinds of page, through one pipeline:
 
-- **Alerts**: the rules your environments declare, and the platform's own (a failed deploy, an exhausted quota), that are `critical` or `error`.
+- **Alerts**: the rules your environments declare, and the platform's own (a failed deploy, an exhausted quota), that are `critical` or `error`. A workflow of your own that should take `warning` alerts too declares its trigger `webhook: {source: alerting, severities: [critical, error, warning]}` ([Webhooks](/automations/webhooks#your-organizations-alerts)).
 - **Errors**: the platform groups the errors your services and frontends report into **issues**, and raises an alert when one is **new** (`NewIssue`), when a resolved one comes back in a later release (`IssueRegressed`), and when an open one's error rate spikes to five times its previous day (`IssueSpike`). These pass whatever their severity.
 
 Both reach Autopilot the way they reach Slack, PagerDuty and the console: through your organization's Alertmanager. So a [silence](/hosting/observability/dashboards-and-alerts#alerts) mutes Autopilot too, and an error that pages Slack is one that Autopilot investigates.

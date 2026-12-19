@@ -45,7 +45,7 @@ import {
   MINUTE,
 } from "../shopStory";
 import { DEMO_PROJECT } from "../handlers/scope";
-import { shopActivity } from "./activity";
+import { activityMatches, shopActivity } from "./activity";
 import { demoWriteRefused, type IssueKeys } from "./shopApi";
 
 const userOf = (handle: string): IssueUser => ({ id: demoPerson(handle)!.id, name: handle });
@@ -457,9 +457,7 @@ export function shopIssues(now: number, app: string = DEMO_PROJECT): Pick<Observ
     getCurrentIssueUser: async () => ({ id: reader.id, name: reader.handle }),
     getReleaseHealth: async (req) => shopReleaseHealth(now, req.envIds[0] ?? "", req.promotionId ?? "", req.windowMs ?? 15 * MINUTE),
     listActivity: async (req) => {
-      const events = shopActivity(now, app).filter(
-        (e) => (!req.targetKind || e.target.kind === req.targetKind) && (!req.targetId || e.target.id === req.targetId) && (!req.verb || e.verb === req.verb) && (!req.envIds.length || (e.env && req.envIds.includes(e.env.id))),
-      );
+      const events = shopActivity(now, app).filter((e) => activityMatches(e, req, now));
       return { events, nextPageToken: "" };
     },
     updateIssueStatus: demoWriteRefused,

@@ -33,9 +33,9 @@ function ctxAt(href: string, over: Partial<NavCtx> = {}): NavCtx {
 const row = (id: string, ctx: NavCtx) => childrenOf(testsGroup, ctx).find((item) => item.id === id)!;
 
 describe("the Tests nav group", () => {
-  it("is Overview, Coverage, Runs, Flaky tests", () => {
+  it("is Overview, Coverage, Runs, Flaky tests, Cost", () => {
     const ctx = ctxAt(inboxPath());
-    expect(flattenIds([testsGroup], ctx)).toEqual(["tests", "tests-overview", "tests-coverage", "tests-runs", "tests-flaky"]);
+    expect(flattenIds([testsGroup], ctx)).toEqual(["tests", "tests-overview", "tests-coverage", "tests-runs", "tests-flaky", "tests-cost"]);
   });
 
   it("points each row at its page, keeping the env scope", () => {
@@ -44,6 +44,7 @@ describe("the Tests nav group", () => {
     expect(hrefOf(row("tests-coverage", ctx), ctx)).toBe("/forge/p/shopfront/tests/coverage?env=prod");
     expect(hrefOf(row("tests-runs", ctx), ctx)).toBe("/forge/p/shopfront/tests/runs?env=prod");
     expect(hrefOf(row("tests-flaky", ctx), ctx)).toBe("/forge/p/shopfront/tests/flaky?env=prod");
+    expect(hrefOf(row("tests-cost", ctx), ctx)).toBe("/forge/p/shopfront/tests/cost?env=prod");
   });
 
   it("lights Runs on a run's page and Flaky tests on a test's", () => {

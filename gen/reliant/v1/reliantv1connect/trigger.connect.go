@@ -50,6 +50,9 @@ const (
 	// TriggerServiceDeleteTriggerProcedure is the fully-qualified name of the TriggerService's
 	// DeleteTrigger RPC.
 	TriggerServiceDeleteTriggerProcedure = "/reliant.v1.TriggerService/DeleteTrigger"
+	// TriggerServiceChooseDailyBriefProcedure is the fully-qualified name of the TriggerService's
+	// ChooseDailyBrief RPC.
+	TriggerServiceChooseDailyBriefProcedure = "/reliant.v1.TriggerService/ChooseDailyBrief"
 	// TriggerServiceSetTriggerEnabledProcedure is the fully-qualified name of the TriggerService's
 	// SetTriggerEnabled RPC.
 	TriggerServiceSetTriggerEnabledProcedure = "/reliant.v1.TriggerService/SetTriggerEnabled"
@@ -59,6 +62,12 @@ const (
 	// TriggerServiceListTriggerEventsProcedure is the fully-qualified name of the TriggerService's
 	// ListTriggerEvents RPC.
 	TriggerServiceListTriggerEventsProcedure = "/reliant.v1.TriggerService/ListTriggerEvents"
+	// TriggerServiceGetActivationCarryProcedure is the fully-qualified name of the TriggerService's
+	// GetActivationCarry RPC.
+	TriggerServiceGetActivationCarryProcedure = "/reliant.v1.TriggerService/GetActivationCarry"
+	// TriggerServiceResetActivationCarryProcedure is the fully-qualified name of the TriggerService's
+	// ResetActivationCarry RPC.
+	TriggerServiceResetActivationCarryProcedure = "/reliant.v1.TriggerService/ResetActivationCarry"
 	// TriggerServiceGetLaunchEventProcedure is the fully-qualified name of the TriggerService's
 	// GetLaunchEvent RPC.
 	TriggerServiceGetLaunchEventProcedure = "/reliant.v1.TriggerService/GetLaunchEvent"
@@ -80,6 +89,9 @@ const (
 	// TriggerServicePreviewReplayProcedure is the fully-qualified name of the TriggerService's
 	// PreviewReplay RPC.
 	TriggerServicePreviewReplayProcedure = "/reliant.v1.TriggerService/PreviewReplay"
+	// TriggerServicePreviewTriggerMatchesProcedure is the fully-qualified name of the TriggerService's
+	// PreviewTriggerMatches RPC.
+	TriggerServicePreviewTriggerMatchesProcedure = "/reliant.v1.TriggerService/PreviewTriggerMatches"
 	// TriggerServiceDraftAutomationProcedure is the fully-qualified name of the TriggerService's
 	// DraftAutomation RPC.
 	TriggerServiceDraftAutomationProcedure = "/reliant.v1.TriggerService/DraftAutomation"
@@ -106,6 +118,16 @@ type TriggerServiceClient interface {
 	// survives, with trigger_id cleared — the runs it started still exist.
 	// forge:custom — also removes the schedule and releases the trigger's automation credential
 	DeleteTrigger(context.Context, *connect.Request[v1.DeleteTriggerRequest]) (*connect.Response[v1.DeleteTriggerResponse], error)
+	// ChooseDailyBrief records the caller's answer to the daily brief
+	// (builtin://daily-brief). On creates their own brief trigger, the default
+	// one (weekdays 08:00 in timezone, no machine, Reliant's runs plus the Gmail
+	// and Calendar they have connected) in project_id, unless they already have
+	// a brief trigger. Off records that they turned it off, so the brief is
+	// never turned on for them later without their asking. Onboarding's brief
+	// step sends it once onboarding completes; the server turns the same
+	// default on once for an existing person who never chose.
+	// forge:custom — creates the caller's default brief trigger, or records that they turned the brief off
+	ChooseDailyBrief(context.Context, *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error)
 	// SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
 	// schedule rather than deleting it, so re-enabling needs no re-derivation.
 	SetTriggerEnabled(context.Context, *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error)
@@ -117,6 +139,16 @@ type TriggerServiceClient interface {
 	// keyset cursor. Each launched firing carries the state of the run it started.
 	// forge:custom — pages one owned trigger's firings by a keyset cursor, with each run's state
 	ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error)
+	// GetActivationCarry returns what an owned trigger's runs carry from one
+	// run to the next (Workflow.carry): the values its last run saved. A
+	// person's read: an agent is refused.
+	// forge:custom — person-only, owner-scoped read of the activation's carry row
+	GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error)
+	// ResetActivationCarry empties an owned trigger's carry at the revision
+	// read, so its next run starts with no `previous`. A person's act: an
+	// agent is refused. Recorded in the trigger's configuration history.
+	// forge:custom — person-only, compare-and-set on the carry's revision, audited in trigger_changes
+	ResetActivationCarry(context.Context, *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error)
 	// GetLaunchEvent returns the event that launched a chat: its kind, the
 	// scheduled slot and manual flag for a schedule, the parent chat for an
 	// agent start, and the start (workflow, presets, params) for all of them.
@@ -177,6 +209,27 @@ type TriggerServiceClient interface {
 	// It only reads (nothing is fired or recorded), and says so with
 	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
 	PreviewReplay(context.Context, *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error)
+	// PreviewTriggerMatches judges an integration trigger against the newest
+	// events its source keeps ("matches 12 of the last 50 events"), with the
+	// caller's own connection: for each event, whether it would start a run,
+	// and if not which step stopped it and why. The judgement is the live
+	// intake's own code — routing on the trigger's events, match and input
+	// scope, then the definition, setup, origin guards and CEL filter — so a
+	// preview and a delivery cannot disagree. Whether an event repeats one
+	// already recorded, the rate limit and concurrency caps are not judged.
+	//
+	// For a stored trigger each event also carries what the trigger actually
+	// did with it, when it received it: the trigger's events view.
+	//
+	// Only sources that keep a readable history can be previewed: Reliant
+	// Cloud's platform events. Another source answers with
+	// PreviewTriggerMatchesResponse.unavailable set, and the filter still
+	// type-checked against the events' declared payload.
+	//
+	// It only reads (nothing is fired or recorded), and says so with
+	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
+	// forge:custom — reads the source's recent events as the caller and judges them with the intake's own code
+	PreviewTriggerMatches(context.Context, *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error)
 	// DraftAutomation turns a person's description ("every weekday at 9,
 	// summarise yesterday's failed CI runs") into a proposed automation for
 	// them to review in the automation dialog. It stores nothing and creates
@@ -230,6 +283,12 @@ func NewTriggerServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(triggerServiceMethods.ByName("DeleteTrigger")),
 			connect.WithClientOptions(opts...),
 		),
+		chooseDailyBrief: connect.NewClient[v1.ChooseDailyBriefRequest, v1.ChooseDailyBriefResponse](
+			httpClient,
+			baseURL+TriggerServiceChooseDailyBriefProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("ChooseDailyBrief")),
+			connect.WithClientOptions(opts...),
+		),
 		setTriggerEnabled: connect.NewClient[v1.SetTriggerEnabledRequest, v1.SetTriggerEnabledResponse](
 			httpClient,
 			baseURL+TriggerServiceSetTriggerEnabledProcedure,
@@ -247,6 +306,19 @@ func NewTriggerServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			baseURL+TriggerServiceListTriggerEventsProcedure,
 			connect.WithSchema(triggerServiceMethods.ByName("ListTriggerEvents")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getActivationCarry: connect.NewClient[v1.GetActivationCarryRequest, v1.GetActivationCarryResponse](
+			httpClient,
+			baseURL+TriggerServiceGetActivationCarryProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("GetActivationCarry")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		resetActivationCarry: connect.NewClient[v1.ResetActivationCarryRequest, v1.ResetActivationCarryResponse](
+			httpClient,
+			baseURL+TriggerServiceResetActivationCarryProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("ResetActivationCarry")),
 			connect.WithClientOptions(opts...),
 		),
 		getLaunchEvent: connect.NewClient[v1.GetLaunchEventRequest, v1.GetLaunchEventResponse](
@@ -295,6 +367,13 @@ func NewTriggerServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		previewTriggerMatches: connect.NewClient[v1.PreviewTriggerMatchesRequest, v1.PreviewTriggerMatchesResponse](
+			httpClient,
+			baseURL+TriggerServicePreviewTriggerMatchesProcedure,
+			connect.WithSchema(triggerServiceMethods.ByName("PreviewTriggerMatches")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		draftAutomation: connect.NewClient[v1.DraftAutomationRequest, v1.DraftAutomationResponse](
 			httpClient,
 			baseURL+TriggerServiceDraftAutomationProcedure,
@@ -311,9 +390,12 @@ type triggerServiceClient struct {
 	listTriggers          *connect.Client[v1.ListTriggersRequest, v1.ListTriggersResponse]
 	updateTrigger         *connect.Client[v1.UpdateTriggerRequest, v1.UpdateTriggerResponse]
 	deleteTrigger         *connect.Client[v1.DeleteTriggerRequest, v1.DeleteTriggerResponse]
+	chooseDailyBrief      *connect.Client[v1.ChooseDailyBriefRequest, v1.ChooseDailyBriefResponse]
 	setTriggerEnabled     *connect.Client[v1.SetTriggerEnabledRequest, v1.SetTriggerEnabledResponse]
 	fireTrigger           *connect.Client[v1.FireTriggerRequest, v1.FireTriggerResponse]
 	listTriggerEvents     *connect.Client[v1.ListTriggerEventsRequest, v1.ListTriggerEventsResponse]
+	getActivationCarry    *connect.Client[v1.GetActivationCarryRequest, v1.GetActivationCarryResponse]
+	resetActivationCarry  *connect.Client[v1.ResetActivationCarryRequest, v1.ResetActivationCarryResponse]
 	getLaunchEvent        *connect.Client[v1.GetLaunchEventRequest, v1.GetLaunchEventResponse]
 	rotateWebhookToken    *connect.Client[v1.RotateWebhookTokenRequest, v1.RotateWebhookTokenResponse]
 	enableWorkflow        *connect.Client[v1.EnableWorkflowRequest, v1.EnableWorkflowResponse]
@@ -321,6 +403,7 @@ type triggerServiceClient struct {
 	resolveTriggerSenders *connect.Client[v1.ResolveTriggerSendersRequest, v1.ResolveTriggerSendersResponse]
 	listReplayEvents      *connect.Client[v1.ListReplayEventsRequest, v1.ListReplayEventsResponse]
 	previewReplay         *connect.Client[v1.PreviewReplayRequest, v1.PreviewReplayResponse]
+	previewTriggerMatches *connect.Client[v1.PreviewTriggerMatchesRequest, v1.PreviewTriggerMatchesResponse]
 	draftAutomation       *connect.Client[v1.DraftAutomationRequest, v1.DraftAutomationResponse]
 }
 
@@ -349,6 +432,11 @@ func (c *triggerServiceClient) DeleteTrigger(ctx context.Context, req *connect.R
 	return c.deleteTrigger.CallUnary(ctx, req)
 }
 
+// ChooseDailyBrief calls reliant.v1.TriggerService.ChooseDailyBrief.
+func (c *triggerServiceClient) ChooseDailyBrief(ctx context.Context, req *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error) {
+	return c.chooseDailyBrief.CallUnary(ctx, req)
+}
+
 // SetTriggerEnabled calls reliant.v1.TriggerService.SetTriggerEnabled.
 func (c *triggerServiceClient) SetTriggerEnabled(ctx context.Context, req *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error) {
 	return c.setTriggerEnabled.CallUnary(ctx, req)
@@ -362,6 +450,16 @@ func (c *triggerServiceClient) FireTrigger(ctx context.Context, req *connect.Req
 // ListTriggerEvents calls reliant.v1.TriggerService.ListTriggerEvents.
 func (c *triggerServiceClient) ListTriggerEvents(ctx context.Context, req *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error) {
 	return c.listTriggerEvents.CallUnary(ctx, req)
+}
+
+// GetActivationCarry calls reliant.v1.TriggerService.GetActivationCarry.
+func (c *triggerServiceClient) GetActivationCarry(ctx context.Context, req *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error) {
+	return c.getActivationCarry.CallUnary(ctx, req)
+}
+
+// ResetActivationCarry calls reliant.v1.TriggerService.ResetActivationCarry.
+func (c *triggerServiceClient) ResetActivationCarry(ctx context.Context, req *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error) {
+	return c.resetActivationCarry.CallUnary(ctx, req)
 }
 
 // GetLaunchEvent calls reliant.v1.TriggerService.GetLaunchEvent.
@@ -399,6 +497,11 @@ func (c *triggerServiceClient) PreviewReplay(ctx context.Context, req *connect.R
 	return c.previewReplay.CallUnary(ctx, req)
 }
 
+// PreviewTriggerMatches calls reliant.v1.TriggerService.PreviewTriggerMatches.
+func (c *triggerServiceClient) PreviewTriggerMatches(ctx context.Context, req *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error) {
+	return c.previewTriggerMatches.CallUnary(ctx, req)
+}
+
 // DraftAutomation calls reliant.v1.TriggerService.DraftAutomation.
 func (c *triggerServiceClient) DraftAutomation(ctx context.Context, req *connect.Request[v1.DraftAutomationRequest]) (*connect.Response[v1.DraftAutomationResponse], error) {
 	return c.draftAutomation.CallUnary(ctx, req)
@@ -425,6 +528,16 @@ type TriggerServiceHandler interface {
 	// survives, with trigger_id cleared — the runs it started still exist.
 	// forge:custom — also removes the schedule and releases the trigger's automation credential
 	DeleteTrigger(context.Context, *connect.Request[v1.DeleteTriggerRequest]) (*connect.Response[v1.DeleteTriggerResponse], error)
+	// ChooseDailyBrief records the caller's answer to the daily brief
+	// (builtin://daily-brief). On creates their own brief trigger, the default
+	// one (weekdays 08:00 in timezone, no machine, Reliant's runs plus the Gmail
+	// and Calendar they have connected) in project_id, unless they already have
+	// a brief trigger. Off records that they turned it off, so the brief is
+	// never turned on for them later without their asking. Onboarding's brief
+	// step sends it once onboarding completes; the server turns the same
+	// default on once for an existing person who never chose.
+	// forge:custom — creates the caller's default brief trigger, or records that they turned the brief off
+	ChooseDailyBrief(context.Context, *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error)
 	// SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
 	// schedule rather than deleting it, so re-enabling needs no re-derivation.
 	SetTriggerEnabled(context.Context, *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error)
@@ -436,6 +549,16 @@ type TriggerServiceHandler interface {
 	// keyset cursor. Each launched firing carries the state of the run it started.
 	// forge:custom — pages one owned trigger's firings by a keyset cursor, with each run's state
 	ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error)
+	// GetActivationCarry returns what an owned trigger's runs carry from one
+	// run to the next (Workflow.carry): the values its last run saved. A
+	// person's read: an agent is refused.
+	// forge:custom — person-only, owner-scoped read of the activation's carry row
+	GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error)
+	// ResetActivationCarry empties an owned trigger's carry at the revision
+	// read, so its next run starts with no `previous`. A person's act: an
+	// agent is refused. Recorded in the trigger's configuration history.
+	// forge:custom — person-only, compare-and-set on the carry's revision, audited in trigger_changes
+	ResetActivationCarry(context.Context, *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error)
 	// GetLaunchEvent returns the event that launched a chat: its kind, the
 	// scheduled slot and manual flag for a schedule, the parent chat for an
 	// agent start, and the start (workflow, presets, params) for all of them.
@@ -496,6 +619,27 @@ type TriggerServiceHandler interface {
 	// It only reads (nothing is fired or recorded), and says so with
 	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
 	PreviewReplay(context.Context, *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error)
+	// PreviewTriggerMatches judges an integration trigger against the newest
+	// events its source keeps ("matches 12 of the last 50 events"), with the
+	// caller's own connection: for each event, whether it would start a run,
+	// and if not which step stopped it and why. The judgement is the live
+	// intake's own code — routing on the trigger's events, match and input
+	// scope, then the definition, setup, origin guards and CEL filter — so a
+	// preview and a delivery cannot disagree. Whether an event repeats one
+	// already recorded, the rate limit and concurrency caps are not judged.
+	//
+	// For a stored trigger each event also carries what the trigger actually
+	// did with it, when it received it: the trigger's events view.
+	//
+	// Only sources that keep a readable history can be previewed: Reliant
+	// Cloud's platform events. Another source answers with
+	// PreviewTriggerMatchesResponse.unavailable set, and the filter still
+	// type-checked against the events' declared payload.
+	//
+	// It only reads (nothing is fired or recorded), and says so with
+	// NO_SIDE_EFFECTS, for the same reason as ResolveTriggerSenders.
+	// forge:custom — reads the source's recent events as the caller and judges them with the intake's own code
+	PreviewTriggerMatches(context.Context, *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error)
 	// DraftAutomation turns a person's description ("every weekday at 9,
 	// summarise yesterday's failed CI runs") into a proposed automation for
 	// them to review in the automation dialog. It stores nothing and creates
@@ -545,6 +689,12 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 		connect.WithSchema(triggerServiceMethods.ByName("DeleteTrigger")),
 		connect.WithHandlerOptions(opts...),
 	)
+	triggerServiceChooseDailyBriefHandler := connect.NewUnaryHandler(
+		TriggerServiceChooseDailyBriefProcedure,
+		svc.ChooseDailyBrief,
+		connect.WithSchema(triggerServiceMethods.ByName("ChooseDailyBrief")),
+		connect.WithHandlerOptions(opts...),
+	)
 	triggerServiceSetTriggerEnabledHandler := connect.NewUnaryHandler(
 		TriggerServiceSetTriggerEnabledProcedure,
 		svc.SetTriggerEnabled,
@@ -562,6 +712,19 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 		svc.ListTriggerEvents,
 		connect.WithSchema(triggerServiceMethods.ByName("ListTriggerEvents")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	triggerServiceGetActivationCarryHandler := connect.NewUnaryHandler(
+		TriggerServiceGetActivationCarryProcedure,
+		svc.GetActivationCarry,
+		connect.WithSchema(triggerServiceMethods.ByName("GetActivationCarry")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	triggerServiceResetActivationCarryHandler := connect.NewUnaryHandler(
+		TriggerServiceResetActivationCarryProcedure,
+		svc.ResetActivationCarry,
+		connect.WithSchema(triggerServiceMethods.ByName("ResetActivationCarry")),
 		connect.WithHandlerOptions(opts...),
 	)
 	triggerServiceGetLaunchEventHandler := connect.NewUnaryHandler(
@@ -610,6 +773,13 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	triggerServicePreviewTriggerMatchesHandler := connect.NewUnaryHandler(
+		TriggerServicePreviewTriggerMatchesProcedure,
+		svc.PreviewTriggerMatches,
+		connect.WithSchema(triggerServiceMethods.ByName("PreviewTriggerMatches")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	triggerServiceDraftAutomationHandler := connect.NewUnaryHandler(
 		TriggerServiceDraftAutomationProcedure,
 		svc.DraftAutomation,
@@ -628,12 +798,18 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 			triggerServiceUpdateTriggerHandler.ServeHTTP(w, r)
 		case TriggerServiceDeleteTriggerProcedure:
 			triggerServiceDeleteTriggerHandler.ServeHTTP(w, r)
+		case TriggerServiceChooseDailyBriefProcedure:
+			triggerServiceChooseDailyBriefHandler.ServeHTTP(w, r)
 		case TriggerServiceSetTriggerEnabledProcedure:
 			triggerServiceSetTriggerEnabledHandler.ServeHTTP(w, r)
 		case TriggerServiceFireTriggerProcedure:
 			triggerServiceFireTriggerHandler.ServeHTTP(w, r)
 		case TriggerServiceListTriggerEventsProcedure:
 			triggerServiceListTriggerEventsHandler.ServeHTTP(w, r)
+		case TriggerServiceGetActivationCarryProcedure:
+			triggerServiceGetActivationCarryHandler.ServeHTTP(w, r)
+		case TriggerServiceResetActivationCarryProcedure:
+			triggerServiceResetActivationCarryHandler.ServeHTTP(w, r)
 		case TriggerServiceGetLaunchEventProcedure:
 			triggerServiceGetLaunchEventHandler.ServeHTTP(w, r)
 		case TriggerServiceRotateWebhookTokenProcedure:
@@ -648,6 +824,8 @@ func NewTriggerServiceHandler(svc TriggerServiceHandler, opts ...connect.Handler
 			triggerServiceListReplayEventsHandler.ServeHTTP(w, r)
 		case TriggerServicePreviewReplayProcedure:
 			triggerServicePreviewReplayHandler.ServeHTTP(w, r)
+		case TriggerServicePreviewTriggerMatchesProcedure:
+			triggerServicePreviewTriggerMatchesHandler.ServeHTTP(w, r)
 		case TriggerServiceDraftAutomationProcedure:
 			triggerServiceDraftAutomationHandler.ServeHTTP(w, r)
 		default:
@@ -679,6 +857,10 @@ func (UnimplementedTriggerServiceHandler) DeleteTrigger(context.Context, *connec
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.DeleteTrigger is not implemented"))
 }
 
+func (UnimplementedTriggerServiceHandler) ChooseDailyBrief(context.Context, *connect.Request[v1.ChooseDailyBriefRequest]) (*connect.Response[v1.ChooseDailyBriefResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.ChooseDailyBrief is not implemented"))
+}
+
 func (UnimplementedTriggerServiceHandler) SetTriggerEnabled(context.Context, *connect.Request[v1.SetTriggerEnabledRequest]) (*connect.Response[v1.SetTriggerEnabledResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.SetTriggerEnabled is not implemented"))
 }
@@ -689,6 +871,14 @@ func (UnimplementedTriggerServiceHandler) FireTrigger(context.Context, *connect.
 
 func (UnimplementedTriggerServiceHandler) ListTriggerEvents(context.Context, *connect.Request[v1.ListTriggerEventsRequest]) (*connect.Response[v1.ListTriggerEventsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.ListTriggerEvents is not implemented"))
+}
+
+func (UnimplementedTriggerServiceHandler) GetActivationCarry(context.Context, *connect.Request[v1.GetActivationCarryRequest]) (*connect.Response[v1.GetActivationCarryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.GetActivationCarry is not implemented"))
+}
+
+func (UnimplementedTriggerServiceHandler) ResetActivationCarry(context.Context, *connect.Request[v1.ResetActivationCarryRequest]) (*connect.Response[v1.ResetActivationCarryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.ResetActivationCarry is not implemented"))
 }
 
 func (UnimplementedTriggerServiceHandler) GetLaunchEvent(context.Context, *connect.Request[v1.GetLaunchEventRequest]) (*connect.Response[v1.GetLaunchEventResponse], error) {
@@ -717,6 +907,10 @@ func (UnimplementedTriggerServiceHandler) ListReplayEvents(context.Context, *con
 
 func (UnimplementedTriggerServiceHandler) PreviewReplay(context.Context, *connect.Request[v1.PreviewReplayRequest]) (*connect.Response[v1.PreviewReplayResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.PreviewReplay is not implemented"))
+}
+
+func (UnimplementedTriggerServiceHandler) PreviewTriggerMatches(context.Context, *connect.Request[v1.PreviewTriggerMatchesRequest]) (*connect.Response[v1.PreviewTriggerMatchesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.TriggerService.PreviewTriggerMatches is not implemented"))
 }
 
 func (UnimplementedTriggerServiceHandler) DraftAutomation(context.Context, *connect.Request[v1.DraftAutomationRequest]) (*connect.Response[v1.DraftAutomationResponse], error) {

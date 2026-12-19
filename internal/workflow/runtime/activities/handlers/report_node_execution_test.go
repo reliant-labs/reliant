@@ -75,9 +75,9 @@ func (f engineSwitchFunc) EngineEnabled(ctx context.Context, orgID string) (bool
 	return f(ctx, orgID)
 }
 
-// The root load asks the Engine switch once, for the run's org, and fails
-// closed: an error, no org, no switch, or a load that is not the root's
-// leaves the run unmetered.
+// The root load asks the Engine switch once, for the run's org. An unavailable
+// switch fails the load so it can retry rather than permanently disabling billing.
+// No org, no switch, or a non-root load leaves the run unmetered.
 func TestLoadWorkflowActivity_DecidesEngineMeteringOnTheRootLoad(t *testing.T) {
 	t.Parallel()
 	scoped := telemetry.WithRunScope(context.Background(), telemetry.RunScope{ChatID: "chat-1", OrgID: "org-1"})
@@ -103,8 +103,8 @@ func TestLoadWorkflowActivity_DecidesEngineMeteringOnTheRootLoad(t *testing.T) {
 
 	broken := engineSwitchFunc(func(context.Context, string) (bool, error) { return true, errors.New("switch store down") })
 	out, err = NewLoadWorkflowActivity(nil, nil).WithEngineSwitch(broken).Execute(scoped, LoadWorkflowInput{WorkflowName: "builtin://agent", Root: true})
-	require.NoError(t, err, "a switch that cannot answer never fails the load")
-	assert.False(t, out.EngineMetered, "fails closed")
+	require.EqualError(t, err, "read Engine entitlement: switch store down", "an unavailable switch must retry the load")
+	require.Nil(t, out, "never record an unmetered root load after a switch failure")
 
 	out, err = NewLoadWorkflowActivity(nil, nil).WithEngineSwitch(DenyAllEngineSwitch()).Execute(scoped, LoadWorkflowInput{WorkflowName: "builtin://agent", Root: true})
 	require.NoError(t, err)

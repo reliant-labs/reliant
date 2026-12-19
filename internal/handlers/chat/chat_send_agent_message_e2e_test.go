@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
 
@@ -37,13 +39,13 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	t.Cleanup(cleanup)
 
 	ctx, fx := setupSendAgentMessageFixture(t, repo, "test-user")
-	service := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	service := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 
 	// A queued message must carry attachments exactly like an ordinary
 	// SendMessage turn -- this is the screenshot the user tried to queue
 	// and was refused.
 	attachmentID := uuid.New().String()
-	require.NoError(t, repo.CreateAttachment(ctx, &db.Attachment{
+	require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
 		ID:             attachmentID,
 		Filename:       "screenshot.png",
 		Size:           42,
@@ -62,7 +64,7 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	require.True(t, resp.Msg.Success)
 
 	// Nothing delivered yet -- it is queued, not synchronous.
-	msgsBefore, err := repo.ListMessages(context.Background(), fx.chatID, db.MessageListOptions{})
+	msgsBefore, err := rowreads.Of(repo).ListMessages(context.Background(), fx.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	for _, m := range msgsBefore {
 		assert.NotEqual(t, fx.childThreadID, m.ThreadID, "message must not be delivered before the drain runs")
@@ -90,7 +92,7 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	// sender's text as its own visible message. The framing is kept out of
 	// the body so the transcript renders the message the user actually wrote,
 	// rather than the envelope markup around it.
-	msgsAfter, err := repo.ListMessages(context.Background(), fx.chatID, db.MessageListOptions{})
+	msgsAfter, err := rowreads.Of(repo).ListMessages(context.Background(), fx.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var childMsgs []*db.Message
 	for _, m := range msgsAfter {
@@ -101,7 +103,7 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	require.Len(t, childMsgs, 2, "expected a hidden envelope followed by the delivered body")
 
 	contentOf := func(m *db.Message) string {
-		blocks, err := repo.ListContentBlocks(context.Background(), m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(context.Background(), m.ID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		require.NotNil(t, blocks[0].Content)
@@ -120,7 +122,7 @@ func TestSendAgentMessage_EndToEndDelivery(t *testing.T) {
 	// referencing the attachment ID. This is what makes the screenshot the
 	// user tried to queue actually reach the LLM instead of being silently
 	// dropped.
-	deliveredBlocks, err := repo.ListContentBlocks(context.Background(), delivered.ID)
+	deliveredBlocks, err := rowreads.Of(repo).ListContentBlocks(context.Background(), delivered.ID)
 	require.NoError(t, err)
 	require.Len(t, deliveredBlocks, 2, "expected a text block plus an image block for the attachment")
 	require.NotNil(t, deliveredBlocks[0].Content)

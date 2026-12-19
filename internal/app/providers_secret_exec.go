@@ -3,16 +3,16 @@ package app
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // SecretExecResolverDeps are what NewSecretExecResolver reads.
 type SecretExecResolverDeps struct {
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 	Worker       *configv1.WorkerConfig
 	Logger       *slog.Logger
@@ -42,7 +42,7 @@ func NewSecretExecResolver(d SecretExecResolverDeps) secretexec.Resolver {
 		return nil
 	}
 	client, err := secretexec.New(secretexec.Deps{
-		Store:  store.NewSecretExecTicketExtStore(d.DB.ORM()),
+		Store:  store.NewSecretExecTicketExtStore(d.DB),
 		Worker: d.Worker,
 		Sign:   func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})

@@ -11,13 +11,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // launchedBy records the event that launched run's chat, fired by trigger
 // (nil for an ad hoc launch), with payload.
 func (e *env) launchedBy(run string, trigger *string, kind core.TriggerEventKind, payload map[string]any) {
 	e.t.Helper()
-	created, err := e.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	created, err := rowreads.WithRepo(e.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: trigger, UserID: "alice", Kind: kind,
 		DedupeKey: run, OccurredAt: time.Now().UTC(), Payload: payload,
 		Outcome: core.TriggerEventLaunched, ChatID: &run,

@@ -174,7 +174,7 @@ function ProjectSection({ project, page, children }: { project: SeveralApp; page
     <section className="space-y-3" aria-labelledby={`several-section-${project.key}`} data-testid={`several-section-${project.app}`}>
       <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-2">
         <h2 id={`several-section-${project.key}`} className="flex min-w-0 items-center gap-2 text-section text-ink">
-          <ProjectMark name={project.name} />
+          <ProjectMark name={project.name} id={project.key} />
           <span className="min-w-0 truncate">{project.name}</span>
           {project.app !== project.name && <span className="min-w-0 truncate text-meta font-normal text-ink-muted">{project.app}</span>}
         </h2>

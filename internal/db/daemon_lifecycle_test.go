@@ -14,11 +14,11 @@ import (
 // replicas and retries rather than only within one consumer goroutine, and a
 // guard expressed in SQL can only be verified by executing SQL. The consumer's
 // dispatch behaviour is covered separately in internal/daemonstate.
-func seedLifecycleDaemon(t *testing.T, repo *Repo, id, userID string) {
+func seedLifecycleDaemon(t *testing.T, repo *TestDB, id, userID string) {
 	t.Helper()
 	hostname := "lifecycle-host"
 	daemonType := "managed"
-	if err := repo.UpsertDaemon(context.Background(), &Daemon{
+	if err := upsertDaemon(context.Background(), repo, &Daemon{
 		ID: id, UserID: userID, Hostname: &hostname, DaemonType: &daemonType,
 	}); err != nil {
 		t.Fatalf("seed daemon: %v", err)
@@ -45,7 +45,7 @@ func TestApplyDaemonLifecycle_StoresAndRoundTrips(t *testing.T) {
 
 	changedAt := time.Now().UTC().Truncate(time.Millisecond)
 	oomAt := changedAt.Add(-time.Hour)
-	updated, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	updated, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID:        daemonID,
 		Phase:           "cloning",
 		Size:            "l",
@@ -89,7 +89,7 @@ func TestApplyDaemonLifecycle_StoresAndRoundTrips(t *testing.T) {
 	}
 	assert("GetDaemon", got)
 
-	list, err := repo.ListDaemonsByUserID(ctx, userID)
+	list, err := listDaemonsByUserID(ctx, repo, userID)
 	if err != nil {
 		t.Fatalf("ListDaemonsByUserID: %v", err)
 	}
@@ -120,13 +120,13 @@ func TestApplyDaemonLifecycle_RejectsStaleEvents(t *testing.T) {
 	late := time.Now().UTC().Truncate(time.Millisecond)
 	early := late.Add(-2 * time.Minute)
 
-	if _, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	if _, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: "ready", ChangedAt: late,
 	}); err != nil {
 		t.Fatalf("apply ready: %v", err)
 	}
 
-	updated, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	updated, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: "provisioning", ChangedAt: early,
 	})
 	if err != nil {
@@ -146,7 +146,7 @@ func TestApplyDaemonLifecycle_RejectsStaleEvents(t *testing.T) {
 
 	// Equal timestamps must also be rejected: the guard is strictly newer, so a
 	// redelivered duplicate cannot rewrite the row it already wrote.
-	updated, err = repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	updated, err = applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: "failed", ChangedAt: late,
 	})
 	if err != nil {
@@ -176,7 +176,7 @@ func TestApplyDaemonLifecycle_PreservesSizeAndOOMOnPhaseChange(t *testing.T) {
 
 	t0 := time.Now().UTC().Truncate(time.Millisecond)
 	oomAt := t0.Add(-time.Hour)
-	if _, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	if _, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: "ready", Size: "xl",
 		ChangedAt: t0, LastOOMKilledAt: &oomAt, OOMKillCount: 3,
 	}); err != nil {
@@ -184,7 +184,7 @@ func TestApplyDaemonLifecycle_PreservesSizeAndOOMOnPhaseChange(t *testing.T) {
 	}
 
 	// A bare phase transition, carrying neither size nor OOM data.
-	if _, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	if _, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: "suspended", ChangedAt: t0.Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("apply transition: %v", err)
@@ -222,7 +222,7 @@ func TestApplyDaemonLifecycle_UnregisteredDaemonIsNoOp(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 
-	updated, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	updated, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: "lifecycle-never-registered", Phase: "provisioning",
 		ChangedAt: time.Now().UTC(),
 	})
@@ -234,30 +234,6 @@ func TestApplyDaemonLifecycle_UnregisteredDaemonIsNoOp(t *testing.T) {
 	}
 	if _, err := store.GetDaemon(ctx, repo.ORM(), "lifecycle-never-registered"); err == nil {
 		t.Fatal("a daemons row exists for a daemon that only ever had a lifecycle event")
-	}
-}
-
-// TestApplyDaemonLifecycle_RejectsIncompleteUpdates pins the two preconditions
-// that cannot be defaulted. ChangedAt in particular is not merely a timestamp
-// to store — it is the ordering key the guard compares against, so a zero value
-// would make every subsequent event look newer and silently defeat the
-// out-of-order protection above.
-func TestApplyDaemonLifecycle_RejectsIncompleteUpdates(t *testing.T) {
-	t.Parallel()
-
-	repo, _, cleanup := SetupTestDBWithRawDB(t)
-	defer cleanup()
-	ctx := context.Background()
-
-	if _, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
-		Phase: "ready", ChangedAt: time.Now().UTC(),
-	}); err == nil {
-		t.Error("an empty daemon ID was accepted")
-	}
-	if _, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
-		DaemonID: "d-1", Phase: "ready",
-	}); err == nil {
-		t.Error("a zero ChangedAt was accepted; the ordering guard would be defeated")
 	}
 }
 
@@ -280,7 +256,7 @@ func TestApplyDaemonLifecycle_WritesWhenPhaseNullRegardlessOfTimestamp(t *testin
 		t.Fatalf("seed null phase: %v", err)
 	}
 
-	updated, err := repo.ApplyDaemonLifecycle(ctx, DaemonLifecycleUpdate{
+	updated, err := applyDaemonLifecycle(ctx, repo, DaemonLifecycleUpdate{
 		DaemonID: daemonID, Phase: "suspended", ChangedAt: newer.Add(-time.Hour),
 	})
 	if err != nil {

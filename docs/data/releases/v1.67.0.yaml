@@ -1,0 +1,19 @@
+version: "v1.67.0"
+date: "2026-12-19"
+title: "2 new features and 3 other changes"
+summary: "Every pull request merged since v1.66.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "brief: the daily brief is on by default, existing users included"
+        description: "[#4828](https://github.com/reliant-labs/reliant/pull/4828)"
+      - title: "triggers: every control-plane platform event type is a typed reliant_cloud trigger"
+        description: "[#4711](https://github.com/reliant-labs/reliant/pull/4711)"
+  - title: "Changed"
+    items:
+      - title: "db: transactions run on forge's retry loop"
+        description: "[#4832](https://github.com/reliant-labs/reliant/pull/4832)"
+      - title: "handlers: take forge's orm handle instead of *db.Repo"
+        description: "[#4835](https://github.com/reliant-labs/reliant/pull/4835)"
+      - title: "runtime: take forge's orm handle instead of *db.Repo"
+        description: "[#4836](https://github.com/reliant-labs/reliant/pull/4836)"

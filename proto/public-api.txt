@@ -111,6 +111,8 @@ withhold TokenService             # token minting: a token never mints a token
 withhold ToolCallService          # not part of the first public surface
 withhold ToolsDaemonService       # daemon-facing wiring
 withhold UsageService             # not part of the first public surface
+withhold WaitService              # waits are created by agents; an SDK client comes with a CreateWait
+withhold MemoryService            # the Memory page's and voice's (a person's memory); agents use their tools
 withhold WorkflowService          # authoring; read-only workflow verbs come later
 withhold WorktreeService          # not part of the first public surface
 withhold WorktreeReclaimService   # manages the caller's own machine (like CleanupStorage)

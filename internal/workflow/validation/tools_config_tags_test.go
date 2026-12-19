@@ -116,7 +116,7 @@ func TestToolsConfigFilterSkipsExpressionList(t *testing.T) {
 func TestToolsConfigFilterChecksLoadableTools(t *testing.T) {
 	node := callLLMNodeWithFilter("call", "tag:coding:default")
 	node.GetCallLlm().GetToolsConfig().LoadableTools = &reliantv1.CelStringList{
-		Value: &reliantv1.CelStringList_Literal{Literal: &reliantv1.StringList{Values: []string{"tag:defualt"}}},
+		Value: &reliantv1.CelStringList_Literal{Literal: &reliantv1.StringList{Values: []string{"tag:defualt"}}}, //nolint:misspell // the deliberate typo under test
 	}
 	wf := workflowWithFilter(node)
 
@@ -124,7 +124,7 @@ func TestToolsConfigFilterChecksLoadableTools(t *testing.T) {
 	if len(warnings) != 1 {
 		t.Fatalf("expected exactly 1 tag warning on loadable_tools, got %d: %+v", len(warnings), warnings)
 	}
-	if !strings.Contains(warnings[0].Message, `tag "defualt"`) {
+	if !strings.Contains(warnings[0].Message, `tag "defualt"`) { //nolint:misspell // the deliberate typo under test
 		t.Errorf("warning should name the misspelled tag, got: %s", warnings[0].Message)
 	}
 }

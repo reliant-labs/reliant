@@ -77,6 +77,7 @@ import { envHeadline } from "./envHeadline";
 import { IdentityTab } from "./IdentityTab";
 import { QueuedDeployBanner } from "./QueuedDeployBanner";
 import { EnvPromotions } from "./EnvPromotions";
+import { EnvServices } from "./EnvServices";
 import { OverviewTab, RunningTab } from "./EnvTabPanels";
 import { MACHINE_FORGE_TOO_OLD_TITLE } from "../DaemonCommandFailure";
 import { daemonCommandFailure } from "@/lib/daemonFailure";
@@ -393,7 +394,6 @@ function EnvPageContent() {
             forgeProject={projectName.name}
             domains={domains.data}
             domainsLoading={domains.isLoading}
-            onOpenDomains={openDomainsScreen}
             onManageDomains={openDomainsScreen}
             workloadsHref={href({ kind: "overview" }, { env: envName })}
             cloudStatus={cloudStatus.data}
@@ -407,6 +407,11 @@ function EnvPageContent() {
                   releaseHref={(version) => href({ kind: "release", version }, { env: envName })}
                   releasesHref={href({ kind: "releases" }, { env: envName })}
                 />
+              ) : undefined
+            }
+            services={
+              liveEnv && projectName.name && lifecycle !== "local" ? (
+                <EnvServices project={projectName.name} envName={envName} href={href} />
               ) : undefined
             }
           />

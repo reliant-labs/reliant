@@ -155,8 +155,9 @@ type Service interface {
 	// UpsertAutopilotReceiver creates or replaces the control plane's alert
 	// receiver for one Autopilot automation (a webhook trigger declared
 	// `source: alerting`), in its owner's primary organization: every alert of
-	// the scoped environments that passes the receiver's default filter is
-	// delivered to r.URL with r.Token as the bearer. Signed with this
+	// the scoped environments that passes the receiver's filter (r.Severities,
+	// else the control plane's default) is delivered to r.URL with r.Token as
+	// the bearer. Signed with this
 	// process's internal-service identity (Deps.Sign).
 	//
 	// Errors: ErrAutopilotUnsupported when the control plane has no such
@@ -168,10 +169,10 @@ type Service interface {
 	// one that does not exist succeeds.
 	DeleteAutopilotReceiver(ctx context.Context, activationID string) error
 
-	// ListAutopilotReceivers returns the activation id of every autopilot
-	// receiver the control plane holds, across every organization, for the
-	// reconcile sweep.
-	ListAutopilotReceivers(ctx context.Context) ([]string, error)
+	// ListAutopilotReceivers returns every autopilot receiver the control
+	// plane holds, across every organization, with the severities it
+	// delivers, for the reconcile sweep.
+	ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error)
 
 	// PrepareProjectOrgMove, AbortProjectOrgMove and RecordProjectOrgMove
 	// are control-plane's steps of moving a project to another org

@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the chat handlers read
-// and write; mock_gen.go mocks it. *db.Repo satisfies it, and the composition
+// and write; mock_gen.go mocks it. catalogpin.Repo satisfies it, and the composition
 // root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -142,6 +142,14 @@ type Plans interface {
 	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
 }
 
+// Locks are the named database locks the chat's runs and launches take:
+// a chat's run-control lock (runs.Service.LockRunControl) and the owner's
+// org lock a launch holds. locks.Service satisfies it.
+type Locks interface {
+	runs.RunControlLocks
+	launch.OrgLocks
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
 	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
@@ -247,6 +255,27 @@ type AgentMessages interface {
 	DeleteUndeliveredAgentMessage(ctx context.Context, id, chatID string) (deleted bool, err error)
 	CountQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) (int64, error)
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
+}
+
+// WaitDeliveries reads the waits whose results DeliverWaitResult brings into
+// their chats, and records each delivery. store.WaitExtStore satisfies it.
+type WaitDeliveries interface {
+	GetWait(ctx context.Context, id string) (*core.Wait, error)
+	// GetWaitByToolCall reads the wait a chat's wait_for call registered:
+	// what a WAIT_RESULT mailbox row names (its tool_call_id).
+	GetWaitByToolCall(ctx context.Context, chatID, toolCallID string) (*core.Wait, error)
+	// MarkWaitDelivered is the resolved → delivered compare-and-set.
+	MarkWaitDelivered(ctx context.Context, id, messageID string) (bool, error)
+	// CancelChatWaits cancels every open or resolved wait of an archived chat.
+	CancelChatWaits(ctx context.Context, chatID, by, reason string) (int64, error)
+}
+
+// PersonTurns reads when a person last took a turn in a chat: a wait's
+// result resumes the run that registered it as that run was, unless a person
+// has spoken in the chat since (waitResumeIdentity). store.ChatExtStore
+// satisfies it.
+type PersonTurns interface {
+	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
 }
 
 // ChatRows reads a chat's own row from the chats table alone: its ownership

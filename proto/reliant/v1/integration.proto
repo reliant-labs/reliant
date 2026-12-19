@@ -42,6 +42,12 @@ message IntegrationManifest {
   // selected tool of its snapshot expands into an agent-only action run by
   // the server MCP client. Curated manifests only.
   McpBackend mcp = 12;
+  // Feature names the gated feature the integration exists for, when it is
+  // one: "" (every org) or "gtm". To a caller whose organization is not
+  // entitled to the feature the integration does not exist: it is not
+  // listed by the catalog or in Settings, and its tools are neither offered
+  // nor callable. Curated manifests only.
+  string feature = 13;
 }
 
 // McpBackend is a vendor's hosted MCP server and the tools taken from it. The
@@ -49,8 +55,11 @@ message IntegrationManifest {
 // runtime.
 message McpBackend {
   // Url is the https streamable-HTTP endpoint. Its host must be covered by
-  // connection.base_url or allowed_hosts. For mcp_oauth it is also the RFC
-  // 8707 resource.
+  // connection.base_url or allowed_hosts. Path segments may interpolate
+  // declared connection params, {{ connection.params.<name> }} (a
+  // per-connection workspace), rendered with each connection's params; the
+  // host stays literal. For mcp_oauth the rendered url is also the RFC 8707
+  // resource.
   string url = 1;
   // Transport is "streamable_http" (the default and only value).
   string transport = 2;
@@ -74,6 +83,19 @@ message McpBackend {
   // actions: "never" (the default), "mutating" (confirm every action that
   // mutates) or "always".
   string confirm = 10;
+  // ReadTools lists the snapshot tools that only read, as names or globs
+  // (path.Match: `get_*`, `list_*`): each derived action whose tool matches
+  // does not mutate, unless tools[name].mutates says otherwise. A tool the
+  // vendor marks destructive may match only with that override set. A tool
+  // whose class nothing decides (no override, no match, annotations not
+  // trusted or not saying read-only) mutates.
+  repeated string read_tools = 11;
+  // TrustAnnotations says whether the vendor's tool annotations classify a
+  // tool no override or read_tools entry decides: a readOnlyHint tool (not
+  // also destructiveHint) is then a read. Unset means true; set false for a
+  // vendor whose annotations are unverified, so only read_tools and the
+  // overrides make a read.
+  optional bool trust_annotations = 12;
 }
 
 // McpToolOverride adjusts how one MCP tool becomes an action. Every field is
@@ -84,7 +106,8 @@ message McpToolOverride {
   string id = 1;
   // ToolName overrides the agent tool name.
   string tool_name = 2;
-  // Mutates defaults to !annotations.read_only_hint.
+  // Mutates decides whether the tool's action mutates, over read_tools and
+  // the annotations (see McpBackend.read_tools and trust_annotations).
   optional bool mutates = 3;
   string display_name = 4;
   string summary = 5;
@@ -101,6 +124,19 @@ message McpToolOverride {
   // schema, and the go:mcp executor turns what the agent sent back into what
   // the vendor takes before calling it.
   map<string, McpParamOverride> params = 10;
+  // DispatchParam names the argument carrying the full vendor name of
+  // another snapshot tool the call dispatches to (a vendor's generic
+  // call-tool). Per call, such an action is a read only when that argument
+  // names a snapshot tool that this backend classifies as a read; any other
+  // value (an unknown tool, a write, a missing or non-string argument)
+  // leaves it a write. Its load-time class stays a write (fail closed). The
+  // argument must be a string property of the tool's input schema.
+  string dispatch_param = 11;
+  // Deprecated tools remain available by exact name only.
+  string deprecated = 12;
+  // ParamDefaults supplies explicit top-level argument defaults, applied to
+  // the action schema and resolved before confirmation and execution.
+  google.protobuf.Struct param_defaults = 13;
 }
 
 // McpParamOverride rewrites one property of an MCP tool's input. Exactly one
@@ -137,6 +173,15 @@ message McpAttachmentParam {
   // MaxBytes caps one attachment's size before encoding: 1..26214400
   // (25 MiB), default 26214400.
   int64 max_bytes = 5;
+  // PathParam, when set, is a second agent-facing property beside `param`
+  // that names a file on the chat's machine instead of a chat attachment:
+  // an absolute path, or one relative to the chat's workspace. The agent
+  // passes exactly one of the two, so neither is required on its own (the
+  // vendor property's place in `required` is dropped). The executor reads
+  // the file through the chat's daemon, under the same cap and encoding,
+  // fills `filename` and `mime_type` from its name, and drops `path_param`.
+  // Empty: only attachment ids are taken.
+  string path_param = 6;
 }
 
 // McpToolSnapshot is one tool as the vendor's tools/list described it.
@@ -439,6 +484,11 @@ message ReliantTokenMint {
   // the least the integration needs. The control plane clips them to what the
   // person holds and refuses a token left with none.
   repeated string scopes = 1;
+  // OptionalScopes are scopes the token also carries when the person holds
+  // them ("deploy:read" for the release events of reliant_cloud): asked for
+  // at the mint and clipped like scopes, but a person without one still
+  // connects, and what needs it is left out. Never one of scopes.
+  repeated string optional_scopes = 2;
 }
 
 // BasicAuth is HTTP Basic: a username (often an account id) and a secret.
@@ -457,6 +507,13 @@ message BasicAuth {
 // deployment that registered none lists the method as unavailable.
 message DelegatedAuth {
   string broker = 1;
+  // Scopes are the access scopes the authority grants ("obs:read"). Empty:
+  // it stands in for a connection to the whole integration, triggers and
+  // pickers included (GitHub's). Set: it serves ONLY the actions whose
+  // required_scopes it covers, and is not a way to connect: the
+  // integration's connect methods, its triggers and every other action
+  // resolve and show exactly as though it were not declared.
+  repeated string scopes = 2;
 }
 
 // ConnectionParam is one non-secret per-connection setting.
@@ -507,7 +564,9 @@ message IdentityProbe {
   string sender_id = 9;
   // McpTool, for mcp_oauth only, names a no-argument tool of the MCP server
   // whose result identifies the account; ok, external_id and label are then
-  // CEL over that result instead of an HTTP response.
+  // CEL over that result instead of an HTTP response, with
+  // `connection.params` the connection's params (an mcp.url that names the
+  // account, as a workspace segment, may be identified by its param).
   string mcp_tool = 10;
 }
 
@@ -557,6 +616,11 @@ message ActionSpec {
   // set it; the loader sets it on derived actions from mcp.confirm and
   // tools[name].confirm.
   string confirm = 16;
+  // RequiredScopes are the access scopes the action needs ("obs:read"). A
+  // delegated method that declares scopes serves the action only when they
+  // cover every one; an action that names none is never served by such a
+  // method.
+  repeated string required_scopes = 17;
 }
 
 // ToolSpec controls exposing an action to agents as a tool.
@@ -574,6 +638,12 @@ message ToolSpec {
   // action itself is unaffected: a workflow action node still runs it. The
   // text says what replaces the tool, e.g. "Use gmail__send_message.".
   string deprecated = 4;
+  // FileWriteParams names the action's top-level string params that, when a
+  // call sets one, write a file on the chat's machine (gmail's attachment.get
+  // `save_to`). Such a call asks for approval as a mutating one does, even
+  // when the action does not mutate: writing to the user's disk is what the
+  // permission layer guards, as it does for save_attachment.
+  repeated string file_write_params = 5;
 }
 
 // HttpRequestSpec is the declarative request template. String values may embed

@@ -63,7 +63,9 @@ const triggerSourceOneof protoreflect.Name = "source"
 // output reads the node outputs of a run that has ended. `attention` is
 // evaluated once by the root unattended launch runtime over finalized inputs,
 // never the generic resolver. `placement` is a CEL expression over `trigger`,
-// evaluated by the placement layer once per firing or run.
+// evaluated by the placement layer once per firing or run. `carry` is
+// evaluated once when the run ends, over its node outputs, `run` and
+// `previous` (internal/workflow/runtime/activation_carry.go).
 var runtimeEvaluatedTopLevelKeys = map[string]bool{
 	"outputs":     true,
 	"triggers":    true,
@@ -73,6 +75,7 @@ var runtimeEvaluatedTopLevelKeys = map[string]bool{
 	"attention":   true,
 	"check":       true,
 	"placement":   true,
+	"carry":       true,
 }
 
 // IsRuntimeEvaluatedTopLevelKey reports whether a top-level workflow key's

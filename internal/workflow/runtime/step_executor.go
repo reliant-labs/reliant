@@ -1189,6 +1189,10 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 	if w := runCPUWeightFrom(e.ctx); w != 0 {
 		runInputs["cpu_weight"] = w
 	}
+	// And its CPU tier, for the cgroup that one goes under.
+	if tier := runCPUTierFrom(e.ctx); tier != "" {
+		runInputs["cpu_tier"] = tier
+	}
 	runInputs["node_type"] = model.NodeTypeRun
 	// A node a run recorded before llm_gateway's removal declared it on:
 	// ExecuteRunStep refuses its command (removed_definition_keys.go).
@@ -1469,6 +1473,7 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	// The run's CPU weight, for the cgroups of the commands its tools start
 	// (run_cpu_weight.go).
 	rtx.CPUWeight = runCPUWeightFrom(e.ctx)
+	rtx.CPUTier = runCPUTierFrom(e.ctx)
 	// Who the node's charges belong to: the root run's (node_metering.go).
 	rtx.Attribution = runAttributionFrom(e.ctx)
 	// A call's opt-out also caps any descendants it subsequently spawns on
@@ -1494,6 +1499,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	// so every other action's input is unchanged.
 	if model.NodeType(node) == model.NodeTypeAction && serveraction.IsRef(model.CelStringRaw(node.GetAction().GetUses())) {
 		rtx.CatalogPin = catalogPinFrom(e.ctx)
+		// The run's memory namespaces, where the memory actions read and
+		// keep the run's state (memory_policy.go).
+		rtx.MemoryPolicy = MemoryPolicy(e.workflowInputs)
 	}
 
 	// What load_tool has granted on this thread so far. call_llm offers it,
@@ -1509,6 +1517,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 		// The provider the user chose for the run: what a tier selector with
 		// no provider of its own resolves on (propagateProviderPreference).
 		rtx.ProviderPreference = ProviderPreference(e.workflowInputs)
+		// The run's memory namespaces, for the core memory block and the
+		// thread's recorded policy (memory_policy.go).
+		rtx.MemoryPolicy = MemoryPolicy(e.workflowInputs)
 		if driver := e.childTracker.chatProvider; driver != "" {
 			rtx.ChatProvider = driver
 			rtx.Descendant = rtx.Thread != e.childTracker.rootThread

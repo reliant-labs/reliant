@@ -151,6 +151,13 @@ message Approval {
   // (an MCP tool's elicitation message, a confirmation's call summary).
   optional string body_markdown = 26;
 
+  // CallArguments is the exact arguments (JSON) of the tool call a
+  // confirmation card asks about, set when body_markdown cannot show them
+  // whole (its summary is cut at 2 KiB), so the card can show them in full
+  // when expanded. It holds at most 64 KiB, and says so when cut. The
+  // approval binds the call by a hash of its arguments, not by this text.
+  optional string call_arguments = 32;
+
   // Set when an agent's run_with_secrets call raised this approval: it asks
   // the person to run one exact command, on one machine, with stored secrets
   // in its environment. Approving it allows that one run (Run once), never
@@ -184,6 +191,13 @@ message Approval {
   // approval without a grant still resumes the run, but the agent's call is
   // refused until the person approves it with an emailed code.
   optional ChangeApprovalCard change_approval = 30;
+
+  // DecidedBy is the user id of the person who approved or denied it, when
+  // that was recorded. Unset while pending, when the system resolved it (it
+  // expired, its run ended), for a Reliant Engine end user's decision, and on
+  // an approval decided before this was recorded, which its chat's owner
+  // decided.
+  optional string decided_by = 31;
 
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.

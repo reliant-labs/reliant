@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 
@@ -27,15 +30,15 @@ import (
 // workflow.path must be the cloud machine's path, never the laptop's.
 func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 	repo, ctx, chat := greenfieldFixture(t)
-	launcher := New(Deps{Store: rowreads.WithRepo(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: nil, Runs: nil, TaskQueue: ""})
+	launcher := New(Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: nil, Runs: nil, TaskQueue: ""})
 	project, err := store.GetProject(ctx, repo.ORM(), chat.ProjectID)
 	require.NoError(t, err)
 
 	const cloud, cloudPath = "cloud-box", "/home/workspace/projects/greenfield"
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "laptop", UserID: chat.UserID}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, "laptop", project.Path, nil))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: chat.UserID}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, project.ID, cloud, cloudPath, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "laptop", UserID: chat.UserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, project.ID, "laptop", project.Path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cloud, UserID: chat.UserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, project.ID, cloud, cloudPath, nil))
 	pinned := cloud
 	chat.ActiveDaemonID = &pinned
 
@@ -49,7 +52,7 @@ func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateWorktree(ctx, mainRow))
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, mainRow))
 	chat.WorktreeID = &mainRow.ID
 	assert.Equal(t, Checkout{Path: cloudPath}, launcher.GetEffectiveCheckout(ctx, chat))
 }
@@ -58,8 +61,8 @@ func TestGetEffectiveCheckout_IsTheChatMachinesOwnCheckout(t *testing.T) {
 // the run starts and its first machine call is refused with the way out.
 func TestGetEffectiveCheckout_NoCheckoutOnTheChatsMachineIsEmptyNotTheCreationPath(t *testing.T) {
 	repo, ctx, chat := greenfieldFixture(t)
-	launcher := New(Deps{Store: rowreads.WithRepo(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: nil, Runs: nil, TaskQueue: ""})
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "bare-box", UserID: chat.UserID}))
+	launcher := New(Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: nil, Runs: nil, TaskQueue: ""})
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "bare-box", UserID: chat.UserID}))
 	pinned := "bare-box"
 	chat.ActiveDaemonID = &pinned
 

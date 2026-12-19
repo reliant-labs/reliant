@@ -66,6 +66,9 @@ type spawnToolInput struct {
 	agentID  string
 	title    string
 	worktree string
+	// worktreeProject is `project`, offered in a chat with several projects:
+	// which of them worktree is in. Empty looks in every one.
+	worktreeProject string
 	// providers is the spawn call's own provider policy (`providers`), which
 	// beats its preset's and what the child would inherit. Nil when absent.
 	providers *preset.ProviderRouting
@@ -112,6 +115,10 @@ func parseSpawnToolInput(input string) (spawnToolInput, error) {
 	parsed.title, _ = toolInput["title"].(string)
 	worktree, _ := toolInput["worktree"].(string)
 	parsed.worktree = strings.TrimSpace(worktree)
+	// A multi-project chat's spawn is offered `project` beside `worktree`
+	// (tools.WithSpawnProjectParam): which project the worktree is in.
+	worktreeProject, _ := toolInput["project"].(string)
+	parsed.worktreeProject = strings.TrimSpace(worktreeProject)
 
 	providers := toolInput["providers"]
 	if s, ok := providers.(string); ok {

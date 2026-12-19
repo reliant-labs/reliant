@@ -29,7 +29,8 @@ import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { ObservabilityBillingService } from "@/gen/controlplane/services/observability_billing/v1/observability_billing_pb";
 import { SecretStoreService } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 import { installShellTransport, setTransport, transport } from "@/lib/connect";
-import { listActivity } from "@/services/controlPlane/observability/activityApi";
+import { ActivityService } from "@/gen/controlplane/services/activity/v1/activity_pb";
+import { activityFacetsRequest, listActivity, toActivityFacets } from "@/services/controlPlane/observability/activityApi";
 import { getEnvironmentStatus, listEnvironmentPromotions, listProjectEnvironments } from "@/services/forge/cloudEnvs";
 import { listDomains } from "@/services/forge/domains";
 import { getEnvironmentShape, getLiveView } from "@/services/forge/live";
@@ -243,6 +244,25 @@ describe("the console's sample data, on the demo's transport", () => {
     const { events } = await listActivity({ orgId: "org-acme", projectId: DEMO_PROJECT, envIds: [] });
     expect(events.map((e) => e.verb)).toEqual(["query_database", "promote", "cut", "assign", "issue_opened", "promote", "promote", "cut", "rotate", "rotate", "resolve"]);
     expect(events.every((e, i) => i === 0 || events[i - 1].atMs >= e.atMs)).toBe(true);
+  });
+
+  it("Activity: searches, matches any of several verbs, and counts the pickers as control-plane does", async () => {
+    const scope = { orgId: "org-acme", projectId: DEMO_PROJECT, envIds: [] };
+    // Free text: a case-insensitive substring of the actor, verb, object or detail.
+    const maya = await listActivity({ ...scope, query: "MAYA" });
+    expect(maya.events.length).toBeGreaterThan(0);
+    expect(maya.events.every((e) => e.actor.name === "maya" || JSON.stringify(e).toLowerCase().includes("maya"))).toBe(true);
+    expect((await listActivity({ ...scope, query: "no such thing" })).events).toEqual([]);
+    const two = await listActivity({ ...scope, verbs: ["promote", "rotate"] });
+    expect(new Set(two.events.map((e) => e.verb))).toEqual(new Set(["promote", "rotate"]));
+    const facets = toActivityFacets(await createClient(ActivityService, transport).listActivityFacets(activityFacetsRequest(scope)));
+    const all = (await listActivity(scope)).events;
+    expect(facets.verbs.find((v) => v.value === "promote")?.count).toBe(all.filter((e) => e.verb === "promote").length);
+    expect(facets.verbs.map((v) => v.count)).toEqual([...facets.verbs.map((v) => v.count)].sort((a, b) => b - a));
+    expect(facets.actors.reduce((n, a) => n + a.count, 0)).toBe(all.length);
+    expect(facets.truncated).toBe(false);
+    // Another project's facets are empty, as its feed is.
+    expect(toActivityFacets(await createClient(ActivityService, transport).listActivityFacets(activityFacetsRequest({ ...scope, projectId: "other" }))).verbs).toEqual([]);
   });
 
   it("refuses a write before any handler sees it", async () => {

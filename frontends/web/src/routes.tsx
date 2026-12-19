@@ -57,6 +57,7 @@ import { AnonSignInNudge } from './components/AnonSignInNudge'
 import { Toaster } from './lib/toast'
 import { NewBuildPrompt } from './components/NewBuildPrompt'
 import { ClientMinimumWatch } from './components/ClientMinimumWatch'
+import { SystemStatusWatch } from './components/SystemStatusWatch'
 import { GlobalUpdateHandler } from './components/Settings/GlobalUpdateHandler'
 import { ContextualTipsLayer, OnboardingWizard } from './components/Onboarding'
 import { GitHubSyncStatus } from './components/Layout/GitHubSyncBanner'
@@ -98,7 +99,7 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 //     homeTarget; the desktop home's rule is the same on both brands);
 //   - page_visited carries `brand_journey` and `brand_entry` (PageVisitTracker;
 //     the service is `reliant-web` for both brands), and the brand mark is
-//     ForgeBrand (the nav, AuthLayout).
+//     Reliant Cloud's (ForgeShell/ReliantCloudBrand: the nav, AuthLayout).
 //
 // Brand is fixed for the page load, so it is read once, here.
 const forgeBrand = isForgeShell()
@@ -421,6 +422,9 @@ function RootShell() {
       {/* The forced upgrade when this build is below the reliant API's
           published minimum (lib/clientMinimum.ts). */}
       <ClientMinimumWatch />
+      {/* The notice while the managed service is degraded or down, from the
+          control plane's public status summary (lib/systemStatus.ts). */}
+      <SystemStatusWatch />
       {/* The desktop app's update dialog: the sidebar button, Settings and
           the app menu's "Check for Updates…" open it from any route. */}
       <GlobalUpdateHandler />

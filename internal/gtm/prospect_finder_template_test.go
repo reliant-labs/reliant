@@ -17,7 +17,7 @@ import (
 // max_enrichments; the rows saved are the workflow's, bound into the save.
 func TestProspectFinderTemplate(t *testing.T) {
 	seed, nodes := seedNodes(t, "prospect-finder")
-	assert.Equal(t, int32(2), seed.Version)
+	assert.Equal(t, int32(4), seed.Version)
 	assert.False(t, seed.NeedsMCP)
 	assert.False(t, seed.NeedsMachine)
 	assert.NotContains(t, seed.Definition, "mcp__")
@@ -202,6 +202,6 @@ func TestProspectFinderRows(t *testing.T) {
 	ctx.Nodes["select"] = map[string]any{"mode": "web", "shortlist": web}
 	rows = evalOut(t, nodes["rows"], "rows", ctx).([]any)
 	require.Len(t, rows, 1)
-	assert.Equal(t, map[string]any{"kind": "web", "ref": "", "url": "https://acme.example/team"}, rows[0].(map[string]any)["source"],
+	assert.Equal(t, map[string]any{"kind": "web", "ref": "web:acme.example ann", "url": "https://acme.example/team"}, rows[0].(map[string]any)["source"],
 		"a web row never carries an Apollo id")
 }

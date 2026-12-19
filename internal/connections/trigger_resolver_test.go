@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +31,7 @@ func (e *env) newTrigger(userID, integration string, connID *string) string {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "proj-" + uuid.NewString()
-	require.NoError(e.t, e.repo.CreateProject(ctx, &db.Project{
+	require.NoError(e.t, rowreads.Of(e.repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: e.t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

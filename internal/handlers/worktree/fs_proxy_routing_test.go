@@ -291,14 +291,14 @@ func TestFileSystemProxy_ChatFromAnotherProject_IsIgnored(t *testing.T) {
 	f := newFSRoutingFixture(t)
 	now := time.Now().UTC()
 	otherProject := uuid.NewString()
-	require.NoError(t, f.repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(context.Background(), &db.Project{
 		ID: otherProject, UserID: f.userID, Name: "Other", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	wt := f.worktree(t, "daemon-b")
 	pinned := "daemon-b"
 	chatID := uuid.NewString()
-	require.NoError(t, f.repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, UserID: f.userID, Title: "Other project chat", ProjectID: otherProject,
 		ActiveDaemonID: &pinned, WorktreeID: &wt.ID,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,

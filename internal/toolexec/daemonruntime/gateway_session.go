@@ -58,6 +58,10 @@ type gatewaySession struct {
 
 	// draining is set when the gateway sent GatewayDrain on this stream.
 	draining atomic.Bool
+	// acceptsTraceSpans is set when the gateway said it forwards relayed
+	// spans (RegistrationAck.accepts_trace_spans; trace_relay.go). The span
+	// relay sends none on a stream without it.
+	acceptsTraceSpans atomic.Bool
 	// inFlight counts requests that arrived on this stream and are not done
 	// with it: a daemon command until its response is queued, a tool call
 	// until a gateway acknowledges its result. A draining session is retired
@@ -99,6 +103,25 @@ func (s *gatewaySession) send(msg *reliantv1.DaemonMessage) error {
 		return nil
 	case <-s.done:
 		return errSessionEnded
+	}
+}
+
+// errSessionFull is trySend's refusal when the writer's queue has no room.
+var errSessionFull = errors.New("daemon session send queue is full")
+
+// trySend is send for a message that may be dropped: it never waits for room
+// in the queue, failing with errSessionFull instead. It is for what the daemon
+// volunteers best-effort (relayed spans), which must never hold up the
+// goroutine producing it.
+func (s *gatewaySession) trySend(msg *reliantv1.DaemonMessage) error {
+	if !s.open() {
+		return errSessionEnded
+	}
+	select {
+	case s.sendCh <- msg:
+		return nil
+	default:
+		return errSessionFull
 	}
 }
 

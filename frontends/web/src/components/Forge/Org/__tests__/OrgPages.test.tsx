@@ -65,7 +65,7 @@ vi.mock("../../Observability/ObservabilityPanel", () => ({
 // The shell's several (a group lens resolves to `many`: Layout/sidebar/shellProject.ts), as the org page reads it.
 vi.mock("../../Console/severalProjects", async (orig) => ({
   ...(await orig<typeof import("../../Console/severalProjects")>()),
-  useSeveralApps: () => state.several,
+  useShellSeveralApps: () => state.several,
 }));
 vi.mock("../OrgDashboards", () => ({ OrgDashboards: () => <div data-testid="org-dashboards-stub" />, orgDashboardHref: () => "" }));
 vi.mock("../../Observability/Metrics/MetricsExplorerPage", () => ({

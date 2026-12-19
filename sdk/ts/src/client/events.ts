@@ -32,6 +32,8 @@ export interface ToolApprovalUpdate {
   title: string;
   description?: string;
   body_markdown?: string;
+  /** The call's full arguments, when body_markdown cuts them short (ApprovalCreate only). */
+  call_arguments?: string;
   options?: { value: string; label: string; denies?: boolean }[];
   /**
    * A Forge Change approval (Approval.changeApproval): the widening action the
@@ -57,6 +59,14 @@ export interface ToolApprovalUpdate {
   /** When it was resolved; what every server write sends. */
   resolved_at?: string;
   action_taken?: string;
+  /**
+   * Who decided it, on a resolution: kind "user" with user_id for a person
+   * (Approval.decidedBy), kind "end_user" with end_user_id and
+   * via_app_user_id for a Reliant Engine end user through an app. Absent
+   * when the system resolved it, and on a resolution from a server that
+   * predates it.
+   */
+  decided_by?: { kind: string; user_id?: string; end_user_id?: string; via_app_user_id?: string };
 }
 
 // RouterDecisionInfo carries routing decision metadata from a router node.

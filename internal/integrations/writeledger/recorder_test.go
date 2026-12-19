@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // fakeRunner stands in for the HTTP call. onCall runs while the "request" is in
@@ -49,7 +50,7 @@ func action(id string, mutates bool) *reliantv1.ActionSpec {
 
 // seedRun creates a chat, its root workflow and the trigger event that launched
 // it, so a call made "in" that run is attributed to a workflow and trigger.
-func seedRun(t *testing.T, repo *db.Repo, workflowName string) (chatID, triggerID string) {
+func seedRun(t *testing.T, repo *db.TestDB, workflowName string) (chatID, triggerID string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -57,7 +58,7 @@ func seedRun(t *testing.T, repo *db.Repo, workflowName string) (chatID, triggerI
 	triggerID = "trig-" + t.Name()
 	wfID := "wf-" + t.Name()
 	owner := "test-user"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: owner, WorkflowName: &workflowName,
 		WorkflowID: &wfID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -191,7 +192,7 @@ func TestFailedWriteLeavesAnIntentMarkedFailed(t *testing.T) {
 			var status string
 			var ambiguous bool
 			var errText string
-			require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT status, ambiguous, error FROM integration_writes`).Scan(&status, &ambiguous, &errText))
+			require.NoError(t, repo.DB().QueryRow(`SELECT status, ambiguous, error FROM integration_writes`).Scan(&status, &ambiguous, &errText))
 			assert.Equal(t, "failed", status)
 			assert.Equal(t, tc.ambiguous, ambiguous)
 			assert.NotEmpty(t, errText)
@@ -219,7 +220,7 @@ func TestReadOnlyCallsAreNotRecorded(t *testing.T) {
 	assert.Equal(t, 1, runner.calls)
 
 	var n int
-	require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT count(*) FROM integration_writes`).Scan(&n))
+	require.NoError(t, repo.DB().QueryRow(`SELECT count(*) FROM integration_writes`).Scan(&n))
 	assert.Zero(t, n)
 }
 
@@ -255,7 +256,7 @@ func TestWritesAreAttributedToTheRunsWorkflowAndTrigger(t *testing.T) {
 	require.NoError(t, err)
 
 	var user, chat, workflow string
-	require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT user_id, chat_id, workflow FROM integration_writes`).Scan(&user, &chat, &workflow))
+	require.NoError(t, repo.DB().QueryRow(`SELECT user_id, chat_id, workflow FROM integration_writes`).Scan(&user, &chat, &workflow))
 	assert.Equal(t, "test-user", user)
 	assert.Equal(t, chatID, chat)
 	assert.Equal(t, "pr-review", workflow)

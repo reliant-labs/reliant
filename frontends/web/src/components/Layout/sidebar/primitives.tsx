@@ -18,7 +18,7 @@ import { ChevronDown, ChevronRight, ChevronsUpDown, GitBranch, Loader2 } from "l
 
 import { isForgeShell } from "../../../lib/shell";
 import { cn } from "../../../lib/utils";
-import { ForgeMark } from "../../ForgeShell/ForgeBrand";
+import { ReliantCloudMark } from "../../ForgeShell/ReliantCloudBrand";
 import { BrandMark } from "../../icons/BrandMark";
 import { ProjectMark } from "../ProjectMark";
 import { CHAT_ROW_DOT_CLASS, type ChatRowChip } from "../chatRowStatus";
@@ -45,11 +45,11 @@ export const SIDEBAR_ORG_TRIGGER =
   "flex h-[var(--row-h)] min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-ui text-foreground transition-colors hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * The brand's mark at the nav's top: Forge's on the forge host (and the demo),
+ * The brand's mark at the nav's top: Reliant Cloud's in the forge shell (and the demo),
  * Reliant's everywhere else. One shell, two brands (U6): only the mark moves.
  */
 export function ShellBrandMark() {
-  return isForgeShell() ? <ForgeMark className="size-5" /> : <BrandMark className="size-5 shrink-0" />;
+  return isForgeShell() ? <ReliantCloudMark className="size-5" /> : <BrandMark className="size-5 shrink-0" />;
 }
 
 /** What the org row shows: the mark, the name, and the switcher's chevron when there is a menu. */
@@ -322,7 +322,19 @@ export interface SidebarSubRowProps {
   trail?: ReactNode;
   /** The accessible name, when the trail is only a hint (a shortcut); defaults to the content. */
   ariaLabel?: string;
+  /** A tooltip: the row's full name when its label is the short one (Activity (audit log)). */
+  title?: string;
   testId?: string;
+  /**
+   * A group with a page of its own (Services, Observability): with `href` and
+   * `expanded`, the label is a link to the page and the chevron a separate
+   * button that runs this, carrying `aria-expanded` (the link does not).
+   */
+  onToggle?: () => void;
+  /** The toggle's accessible name; defaults to "<label> pages". */
+  toggleLabel?: string;
+  /** The toggle's test id. */
+  toggleTestId?: string;
   /**
    * Why the row does nothing here: it is drawn grayed out and inert, with
    * this as its tooltip (`href`, `onClick` and `current` are ignored).
@@ -341,11 +353,15 @@ export function SidebarSubRow({
   expanded,
   trail,
   ariaLabel,
+  title,
   testId,
+  onToggle,
+  toggleLabel,
+  toggleTestId,
   disabled,
 }: SidebarSubRowProps) {
   const current = currentProp && !disabled;
-  const content = (
+  const lead = (
     <>
       {icon && (
         <span
@@ -357,12 +373,15 @@ export function SidebarSubRow({
       )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {trail && <span className="ml-auto flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">{trail}</span>}
-      {expanded !== undefined && (
-        <ChevronRight
-          className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")}
-          aria-hidden="true"
-        />
-      )}
+    </>
+  );
+  const chevron = expanded !== undefined && (
+    <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-90")} aria-hidden="true" />
+  );
+  const content = (
+    <>
+      {lead}
+      {chevron}
     </>
   );
   if (disabled) {
@@ -381,12 +400,47 @@ export function SidebarSubRow({
       </span>
     );
   }
+  const ink = current ? "font-medium text-foreground" : depth === 0 ? "text-foreground" : "text-foreground/75";
   const target = cn(
     "flex h-[var(--row-h)] w-full min-w-0 items-center gap-2 rounded-md pr-2 text-left text-ui transition-colors hover:bg-foreground/5 hover:text-foreground",
     SUB_INDENT[depth],
-    current ? "bg-foreground/[0.08] font-medium text-foreground" : depth === 0 ? "text-foreground" : "text-foreground/75",
+    current && "bg-foreground/[0.08]",
+    ink,
     FOCUS_INSET,
   );
+  if (href && onToggle && expanded !== undefined) {
+    // Two targets in one row: the label (a link, lit on the group's own page) and the chevron (the fold).
+    return (
+      <div
+        className={cn(
+          "flex h-[var(--row-h)] w-full min-w-0 items-center rounded-md transition-colors hover:bg-foreground/5",
+          current && "bg-foreground/[0.08]",
+        )}
+      >
+        <a
+          href={href}
+          onClick={routedClick(onClick)}
+          aria-current={current ? "page" : undefined}
+          aria-label={ariaLabel}
+          title={title}
+          data-testid={testId}
+          className={cn("no-color flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pr-1 text-left text-ui transition-colors hover:text-foreground", SUB_INDENT[depth], ink, FOCUS_INSET)}
+        >
+          {lead}
+        </a>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-label={toggleLabel ?? `${label} pages`}
+          data-testid={toggleTestId}
+          className={cn("mr-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground", FOCUS_INSET)}
+        >
+          {chevron}
+        </button>
+      </div>
+    );
+  }
   return href ? (
     <a
       href={href}
@@ -394,13 +448,14 @@ export function SidebarSubRow({
       aria-current={current ? "page" : undefined}
       aria-expanded={expanded}
       aria-label={ariaLabel}
+      title={title}
       data-testid={testId}
       className={cn(target, "no-color")}
     >
       {content}
     </a>
   ) : (
-    <button type="button" onClick={onClick} aria-expanded={expanded} aria-label={ariaLabel} data-testid={testId} className={target}>
+    <button type="button" onClick={onClick} aria-expanded={expanded} aria-label={ariaLabel} title={title} data-testid={testId} className={target}>
       {content}
     </button>
   );

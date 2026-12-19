@@ -24,7 +24,7 @@ import (
 // detachedFixture is a user's project created at its path on "cloud", whose
 // checkout on "laptop" is at another path and was then detached.
 type detachedFixture struct {
-	repo          *db.Repo
+	repo          *db.TestDB
 	ctx           context.Context
 	userID        string
 	cloud, laptop string
@@ -45,13 +45,13 @@ func newDetachedFixture(t *testing.T) *detachedFixture {
 		localPath: "/Users/me/props-" + uuid.NewString(),
 	}
 	for _, id := range []string{f.cloud, f.laptop} {
-		require.NoError(t, repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID}))
 	}
 	now := time.Now().UTC()
 	f.project = &db.Project{ID: uuid.NewString(), UserID: f.userID, Name: "props",
 		Path: "/home/workspace/props-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(f.ctx, f.project))
-	require.NoError(t, repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.cloud, f.project.Path, nil))
+	require.NoError(t, rowreads.Of(repo).CreateProject(f.ctx, f.project))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(f.ctx, f.project.ID, f.cloud, f.project.Path, nil))
 	return f
 }
 
@@ -59,14 +59,14 @@ func newDetachedFixture(t *testing.T) *detachedFixture {
 // project's creation path is that project's, not a new one.
 func TestEnsureOwnedProjectForPath_ResolvesTheMachinesOwnCheckoutPath(t *testing.T) {
 	f := newDetachedFixture(t)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
 	require.NoError(t, err)
 	assert.Equal(t, f.project.ID, got.ID)
 
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
 	require.NoError(t, err)
 	assert.Len(t, projects, 1, "no duplicate project is created for the machine's checkout path")
 }
@@ -81,8 +81,8 @@ func TestEnsureOwnedProjectForPath_AnotherUsersCheckoutRowIsNeverResolved(t *tes
 	now := time.Now().UTC()
 	foreign := &db.Project{ID: uuid.NewString(), UserID: otherUser, Name: "theirs",
 		Path: "/home/them/theirs-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateProject(f.ctx, foreign))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, foreign.ID, f.laptop, f.localPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, foreign))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, foreign.ID, f.laptop, f.localPath, nil))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
@@ -90,7 +90,7 @@ func TestEnsureOwnedProjectForPath_AnotherUsersCheckoutRowIsNeverResolved(t *tes
 	assert.NotEqual(t, foreign.ID, got.ID, "the machine's row for another user's project was resolved for this user")
 	assert.Equal(t, f.userID, got.UserID)
 
-	theirs, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: otherUser})
+	theirs, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: otherUser})
 	require.NoError(t, err)
 	require.Len(t, theirs, 1)
 	assert.Equal(t, foreign.Path, theirs[0].Path, "the other user's project is untouched")
@@ -101,7 +101,7 @@ func TestEnsureOwnedProjectForPath_AnotherUsersCheckoutRowIsNeverResolved(t *tes
 // connect reconcile does not record the folder again.
 func TestDetachedProject_StaysOffTheMachine(t *testing.T) {
 	f := newDetachedFixture(t)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.project.Path, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.project.Path, nil))
 	require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.project.ID, f.laptop, f.project.Path, nil))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 	conn := newTestConn(f.userID, f.laptop, nil)
@@ -118,7 +118,7 @@ func TestDetachedProject_StaysOffTheMachine(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, added)
 	assert.Empty(t, missing, "a detached project is not missing either: nothing restores it")
-	rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, f.project.ID)
+	rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, f.project.ID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, f.cloud, rows[0].DaemonID)
@@ -133,13 +133,13 @@ func TestDetachedProject_StaysOffTheMachine(t *testing.T) {
 // by creation path alone, it would have become a new project.
 func TestDetachedProject_ItsOtherPathIsNotANewProject(t *testing.T) {
 	f := newDetachedFixture(t)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
 	require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.project.ID, f.laptop, f.localPath, nil))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	_, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
 	assert.True(t, errors.Is(err, errProjectDetached), "got %v", err)
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
 	require.NoError(t, err)
 	assert.Len(t, projects, 1)
 }
@@ -149,14 +149,14 @@ func TestDetachedProject_ItsOtherPathIsNotANewProject(t *testing.T) {
 // detachment, and B's snapshot from the machine is synced.
 func TestDetachedProject_AnotherProjectAttachedAtItsPathSyncs(t *testing.T) {
 	f := newDetachedFixture(t)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
 	require.NoError(t, store.DetachProjectFromDaemon(f.ctx, f.repo.ORM(), f.project.ID, f.laptop, f.localPath, nil))
 
 	now := time.Unix(1_800_000_000, 0).UTC()
 	other := &db.Project{ID: uuid.NewString(), UserID: f.userID, Name: "other",
 		Path: "/home/workspace/other-" + uuid.NewString(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateProject(f.ctx, other))
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, other.ID, f.laptop, f.localPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(f.ctx, other))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, other.ID, f.laptop, f.localPath, nil))
 	svc := newTestService(rowreads.WithRepo(f.repo))
 
 	got, err := svc.ensureOwnedProjectForPath(f.ctx, newTestConn(f.userID, f.laptop, nil), f.localPath, nil)
@@ -199,7 +199,7 @@ func (r *detachDuringIntakeRepo) ListProjectDaemonDetachmentsForDaemon(ctx conte
 // back as a duplicate project.
 func TestEnsureOwnedProjectForPath_DetachBetweenItsReadsCreatesNoProject(t *testing.T) {
 	f := newDetachedFixture(t)
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project.ID, f.laptop, f.localPath, nil))
 
 	detachDone := make(chan error, 1)
 	repo := &detachDuringIntakeRepo{MachineCheckouts: store.NewProjectDaemonDetachmentExtStore(f.repo.ORM())}
@@ -234,7 +234,7 @@ func TestEnsureOwnedProjectForPath_DetachBetweenItsReadsCreatesNoProject(t *test
 	assert.Equal(t, f.project.ID, got.ID, "the intake resolved the checkout the detach had not yet removed")
 	require.NoError(t, <-detachDone)
 
-	projects, err := f.repo.ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
+	projects, err := rowreads.Of(f.repo).ListProjects(f.ctx, db.ProjectFilters{UserID: f.userID})
 	require.NoError(t, err)
 	assert.Len(t, projects, 1, "no project is created for the detached folder")
 
@@ -261,7 +261,7 @@ func TestReconcile_DetachDuringTheProbeStaysDetached(t *testing.T) {
 	// The laptop has neither a row nor a detachment when the pass reads them;
 	// the user attaches and then detaches it while the pass probes.
 	detachDuringProbe := func(ctx context.Context, path string) (projectPathState, error) {
-		require.NoError(t, f.repo.UpsertProjectDaemon(ctx, f.project.ID, f.laptop, path, nil))
+		require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(ctx, f.project.ID, f.laptop, path, nil))
 		require.NoError(t, store.DetachProjectFromDaemon(ctx, f.repo.ORM(), f.project.ID, f.laptop, path, nil))
 		return projectPathState{Exists: true}, nil
 	}
@@ -269,7 +269,7 @@ func TestReconcile_DetachDuringTheProbeStaysDetached(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, added)
 
-	rows, err := f.repo.ListProjectDaemonsForProject(f.ctx, f.project.ID)
+	rows, err := rowreads.Of(f.repo).ListProjectDaemonsForProject(f.ctx, f.project.ID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, f.cloud, rows[0].DaemonID, "the laptop's checkout was not recorded again")

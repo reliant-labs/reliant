@@ -1202,6 +1202,17 @@ message ApprovalArgs {
     example: "30m"
     type_hint: "duration"
   }];
+  // WhenUnattended is what the approval does in an unattended
+  // (trigger-started) run: resolve (the default) completes at once with
+  // status unattended and asks nobody; wait creates the approval for the run
+  // owner (the automation's owner), in their Inbox, and waits for a decision
+  // up to timeout, which wait requires (at most 168h, 7 days). A wait that times
+  // out resolves with status timeout, never approved.
+  CelString when_unattended = 4 [(reliant) = {
+    description: "In a run an automation started: resolve (default) completes at once with status unattended, asking nobody; wait asks the automation's owner in their Inbox and waits for a decision up to timeout (required with wait, at most 168h). A wait that times out is status timeout, never approved"
+    enum_values: "resolve|wait"
+    default_value: "resolve"
+  }];
 }
 
 // AskQuestionArgs configures an ask_question node — pauses for user input.
@@ -1252,6 +1263,23 @@ message AskQuestionArgs {
   CelString withdraw_reason = 5 [(reliant) = {
     description: "With mode withdraw: why the question no longer needs an answer, shown on its card"
     example: "The head moved; a new question asks about the new head."
+  }];
+  // Timeout is how long a waiting question waits for an answer before it
+  // completes with no answer (has_feedback false). Empty: 24h.
+  CelString timeout = 6 [(reliant) = {
+    description: "How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h"
+    example: "4h"
+    type_hint: "duration"
+  }];
+  // WhenUnattended is what a waiting question does in an unattended
+  // (trigger-started) run: resolve (the default) completes at once with no
+  // answer; wait asks the run owner (the automation's owner) in their Inbox
+  // and waits up to timeout, which wait requires (at most 168h, 7 days). Not for
+  // async, which never waits.
+  CelString when_unattended = 7 [(reliant) = {
+    description: "In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits"
+    enum_values: "resolve|wait"
+    default_value: "resolve"
   }];
 }
 
@@ -2289,6 +2317,12 @@ message ToolCapabilities {
   // that predates the field offers such a tool, which then says it is
   // unavailable.
   bool no_control_plane = 15;
+  // ExcludeAmbientMemory: the thread excludes ambient memory (its latched
+  // threads.exclude_ambient_memory), so the memory tools (recall, remember,
+  // revise_memory) are neither offered nor loadable, and a call to one is
+  // refused. Absent is false; a call_llm that set it also left them out of
+  // offered, so an execute_tools that predates the field still refuses one.
+  bool exclude_ambient_memory = 16;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -2746,6 +2780,49 @@ message Workflow {
   // the workflows it runs); a workflow run by ref inside another run is
   // governed by that run's root instead. Absent keeps today's rules.
   WorkflowApprovalPolicy approval = 30;
+  // Carry is what a run of this workflow remembers for the next run of the
+  // same activation (dev-docs/design/activation-carry.md): a map of declared
+  // keys to CEL templates, evaluated once when the run ends however it ends
+  // (completed, failed or cancelled), in the scope a finally handler sees
+  // (`run.status`, `failure.*`, `inputs`, `nodes` guarded with `.?`, and
+  // `previous`). The next run of the activation reads the stored values as
+  // `previous.carry.<key>`, and also `previous.run_id`, `previous.status`,
+  // `previous.finished_at` and `previous.revision`; `previous` is absent on
+  // an activation's first run, after a person's Reset, after a carry_version
+  // change and in a run nobody's activation started (a chat), so every read
+  // is guarded (`previous.?carry.?key.orValue(...)`). Only these templates
+  // write it: no agent tool does. The write is a compare-and-set on the
+  // revision the run read: when another run of the activation saved first,
+  // this run's carry is not saved and the run says so; its outcome is
+  // unchanged. A template that fails keeps the stored carry. At most 50 keys
+  // and 64 KiB of JSON: carry holds ids, cursors, counters and decisions,
+  // never personal data or prose. "Run now" on an activation shares its
+  // carry. Read without `concurrency: {max_running: 1}`, overlapping runs
+  // can lose a write (validation warns).
+  map<string, string> carry = 31;
+  // CarryVersion names the carry's shape. When the stored carry was saved
+  // under another version, the next run sees no `previous` (a reset), and
+  // the carry it saves replaces it. Empty is the default version.
+  string carry_version = 32;
+  // Memory is which namespaces of the person's memory this workflow's runs
+  // draw on and file into (MEMORY_DESIGN.md §3.6). Absent is general, as
+  // before. A preset's `memory:` beats it; a workflow run by ref or spawned
+  // inside another run that declares nothing inherits that run's. An inline
+  // body runs under its workflow's memory, so `memory:` there is an error.
+  WorkflowMemory memory = 33;
+}
+
+// WorkflowMemory is a workflow's memory policy: `memory: {namespace, read,
+// write}`, every key optional. Namespaces are relevance, never security: what
+// a run may see is still decided by the fact's scope.
+message WorkflowMemory {
+  // Namespace is the shorthand: write it, and read it then general.
+  string namespace = 1;
+  // Read is the namespaces the core memory block and recall draw on, in
+  // priority order. It must contain write.
+  repeated string read = 2;
+  // Write is where remember and consolidation file new facts.
+  string write = 3;
 }
 
 // WorkflowApprovalPolicy is who may decide a run's approvals.
@@ -2793,6 +2870,19 @@ message WorkflowPlacement {
   // own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
   // ignored.
   int32 cpu_weight = 2;
+  // Tier is the CPU tier every command this workflow's runs start on a
+  // machine runs in: release, gate, pr, automation, chat, or another name
+  // of lowercase letters, digits, '-' and '_' (internal/cputier). A machine
+  // that configures CPU tiers (daemon setting cpu_tiers) runs each tier's
+  // commands under one cgroup with the machine's weight for the tier, so a
+  // tier's share of a busy machine does not grow with how many commands it
+  // runs; cpu_weight then divides the tier's share among the run's
+  // commands and the tier's other commands. It is the root workflow's, like
+  // cpu_weight. Unset: "chat" for an interactive agent chat, "automation"
+  // for any other run. A tier the machine does not configure runs in its
+  // "default" tier; a machine without tiers, or a daemon older than the
+  // field, ignores it.
+  string tier = 3;
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted

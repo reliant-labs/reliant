@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // RunPools is what placing a workflow's run reads of pools beside Store.
@@ -23,6 +24,7 @@ type RunPools interface {
 	// already holds a live run (a trigger placed the chat there, or a live
 	// placement of one of its runs is there): each holds the chat's one slot.
 	ListChatHeldPoolMembers(ctx context.Context, poolID, chatID string) ([]string, error)
+	ListChatHeldMachines(ctx context.Context, chatID string) ([]string, error)
 }
 
 // RunPlacements reads and records where a run was placed.
@@ -41,7 +43,7 @@ type RunPlacements interface {
 }
 
 // TxRunner runs fn in one transaction; the stores above join it through ctx.
-// *db.Repo implements it.
+// *orm.Client implements it.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }
@@ -203,8 +205,16 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 		if err != nil {
 			return PlaceRunOutput{}, err
 		}
-		members = withoutOwnSlot(members, held)
-		if m, ok := preferHeld(pool, members, held); ok {
+		machines, err := p.pools.ListChatHeldMachines(ctx, req.ChatID)
+		if err != nil {
+			return PlaceRunOutput{}, err
+		}
+		machineHeld := make(map[string]bool, len(machines))
+		for _, id := range machines {
+			machineHeld[id] = true
+		}
+		members = withoutOwnSlot(members, held, machineHeld)
+		if m, ok := preferHeld(pool, members, held, req.ask().Key); ok {
 			out, err := p.record(ctx, req, pool, m, p.chatSlotGuard(pool, m, req), from)
 			if errors.Is(err, errMemberBusy) {
 				continue
@@ -255,14 +265,19 @@ func (p *RunPlacer) heldMembers(ctx context.Context, req RunRequest, pool Pool) 
 	return held, nil
 }
 
-// withoutOwnSlot is members with the chat's own slot taken off each member
-// it holds: placing the chat there again takes no extra slot, so Decide must
-// not see that member as full of the chat itself.
-func withoutOwnSlot(members []Member, held map[string]bool) []Member {
+// withoutOwnSlot is members with the chat's own run taken off each member it
+// is counted on: those it holds in the pool, and the machine its chat runs on
+// (chatDaemonID, counted among that machine's live runs however it got
+// there). Placing the chat there again adds no run, so Decide must not see
+// that member as full of the chat itself.
+func withoutOwnSlot(members []Member, held, machineHeld map[string]bool) []Member {
 	out := make([]Member, len(members))
 	for i, m := range members {
-		if held[m.DaemonID] && m.LiveRuns > 0 {
+		if machineHeld[m.DaemonID] && m.LiveRuns > 0 {
 			m.LiveRuns--
+		}
+		if held[m.DaemonID] && m.PoolRuns > 0 {
+			m.PoolRuns--
 		}
 		out[i] = m
 	}
@@ -272,7 +287,7 @@ func withoutOwnSlot(members []Member, held map[string]bool) []Member {
 // preferHeld is a member the chat already holds that could take the run now
 // (Decide's Run rules: eligible, connected, verified, a slot free once the
 // chat's own is not counted twice), least loaded first.
-func preferHeld(pool Pool, members []Member, held map[string]bool) (Member, bool) {
+func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (Member, bool) {
 	if len(held) == 0 {
 		return Member{}, false
 	}
@@ -282,7 +297,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool) (Member, bool
 		if !held[m.DaemonID] || ineligible(m, expected) != "" || m.Phase != PhaseConnected || !m.Verified {
 			continue
 		}
-		if pool.MaxRunsPerMember > 0 && m.LiveRuns >= pool.MaxRunsPerMember {
+		if limit := pool.MaxRunsPerMember; limit > 0 && m.PoolRuns >= limit {
 			continue
 		}
 		runnable = append(runnable, m)
@@ -290,13 +305,14 @@ func preferHeld(pool Pool, members []Member, held map[string]bool) (Member, bool
 	if len(runnable) == 0 {
 		return Member{}, false
 	}
-	return leastLoaded(runnable), true
+	return leastLoaded(pool, runnable, key), true
 }
 
 // chatSlotGuard is SlotGuard for a placement of req's chat: under the pool's
-// row lock it counts member's live runs, unless the chat already holds a live
-// run there (heldMembers, read again under the lock): a chat counts once, and
-// keeps that slot.
+// row lock it counts member's live runs, unless the chat is already counted
+// there (it holds a live run there, heldMembers read again under the lock, or
+// the member is the machine its chat runs on): a chat counts once, and keeps
+// that slot.
 func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if err := p.pools.LockMachinePool(ctx, pool.ID); err != nil {
@@ -309,6 +325,11 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if err != nil {
 			return "", err
 		}
+		// Re-read machine-wide holdings in the transaction as well. They affect
+		// load only: a placement in another pool does not hold this pool's slot.
+		if _, err := p.pools.ListChatHeldMachines(ctx, req.ChatID); err != nil {
+			return "", err
+		}
 		if held[member.DaemonID] {
 			return "", p.Dequeue(ctx, pool.ID, req.ask())
 		}
@@ -316,7 +337,7 @@ func (p *RunPlacer) chatSlotGuard(pool Pool, member Member, req RunRequest) func
 		if err != nil {
 			return "", err
 		}
-		if n >= pool.Cap(req.Priority) {
+		if n >= pool.MemberCap(member, req.Priority) {
 			return MemberBusy, nil
 		}
 		return p.takeTurn(ctx, pool, req.ProjectID, req.ask())
@@ -356,7 +377,7 @@ func (e gatedError) Error() string { return e.reason }
 // for the same (workflow, scope): that one is the answer.
 func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Member, guard func(context.Context) (string, error), from string) (PlaceRunOutput, error) {
 	var stored *core.RunMachinePlacement
-	err := p.tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+	err := p.tx.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		if guard != nil {
 			reason, err := guard(ctx)
 			switch {

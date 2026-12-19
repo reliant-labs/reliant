@@ -68,3 +68,40 @@ func TestWorkflowPlacementCPUWeightForProtoCallers(t *testing.T) {
 		})
 	}
 }
+
+// tier is checked as a CPU tier name, is enough on its own to make placement
+// valid, and one that is not well known is a warning: a machine runs it in
+// its default tier unless its cpu_tiers lists it.
+func TestWorkflowPlacementTierForProtoCallers(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		tier     string
+		errField string
+		warns    bool
+	}{
+		{"well-known tier alone", "gate", "", false},
+		{"custom tier", "nightly-bench", "", true},
+		{"invalid name", "Gate!", "placement.tier", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := StaticAnalysis(&reliantv1.Workflow{Name: "placed", Placement: &reliantv1.WorkflowPlacement{Tier: tc.tier}}, nil)
+			var errs, warns []string
+			for _, issue := range result.Errors() {
+				if strings.HasPrefix(issue.Field, "placement") {
+					errs = append(errs, issue.Field)
+				}
+			}
+			for _, issue := range result.Warnings() {
+				if issue.Field == "placement.tier" {
+					warns = append(warns, issue.Message)
+				}
+			}
+			if tc.errField == "" {
+				require.Empty(t, errs)
+			} else {
+				require.Equal(t, []string{tc.errField}, errs)
+			}
+			require.Equal(t, tc.warns, len(warns) > 0, "warnings: %v", warns)
+		})
+	}
+}

@@ -29,7 +29,7 @@ func connectorResource(grantID string) fat.Resource {
 // to it. The grant must exist first (the credential names it); if minting
 // fails, the grant is revoked so no credential-less grant looks usable.
 //
-// A forge grant gets no credential: the Reliant Forge connector acts only as
+// A forge grant gets no credential: the Reliant Cloud connector acts only as
 // its signed-in person (OAuth), which a connector credential cannot do.
 func (s *Service) createGrantWithCredential(ctx context.Context, grant *connectorgrant.Grant) (string, error) {
 	if err := s.deps.Grants.CreateGrant(ctx, grant); err != nil {
@@ -159,7 +159,7 @@ func grantFromRequest(userID string, msg *reliantv1.CreateConnectorRequest) (*co
 	return grant, nil
 }
 
-// forgeGrantFromRequest builds a Reliant Forge grant: one organization,
+// forgeGrantFromRequest builds a Reliant Cloud grant: one organization,
 // optionally some of its projects, and which forge tools.
 //
 // The org is not checked for membership here: the grant only ever NARROWS
@@ -170,7 +170,7 @@ func forgeGrantFromRequest(userID string, msg *reliantv1.CreateConnectorRequest)
 		len(msg.GetExecAllowlist()) > 0 ||
 		(msg.GetExecMode() != reliantv1.ConnectorExecMode_CONNECTOR_EXEC_MODE_UNSPECIFIED &&
 			msg.GetExecMode() != reliantv1.ConnectorExecMode_CONNECTOR_EXEC_MODE_DENY) {
-		return nil, errors.New("a Reliant Forge connector reaches an organization, not a workspace: it takes no workspace, directory or shell access")
+		return nil, errors.New("a Reliant Cloud connector reaches an organization, not a workspace: it takes no workspace, directory or shell access")
 	}
 	orgID := strings.TrimSpace(msg.GetOrgId())
 	if orgID == "" {
@@ -186,7 +186,7 @@ func forgeGrantFromRequest(userID string, msg *reliantv1.CreateConnectorRequest)
 	}
 	name := strings.TrimSpace(msg.GetName())
 	if name == "" {
-		name = "Reliant Forge"
+		name = "Reliant Cloud"
 	}
 	grant := &connectorgrant.Grant{
 		ID: uuid.New().String(), UserID: userID, Name: name, Kind: connectorgrant.KindForge,
@@ -236,7 +236,7 @@ func validateProjectNames(names []string) ([]string, error) {
 	return out, nil
 }
 
-// validateForgeTools rejects names outside the Reliant Forge catalog.
+// validateForgeTools rejects names outside the Reliant Cloud catalog.
 func validateForgeTools(requested []string) ([]string, error) {
 	tools := make([]string, 0, len(requested))
 	seen := map[string]bool{}
@@ -246,7 +246,7 @@ func validateForgeTools(requested []string) ([]string, error) {
 			continue
 		}
 		if _, ok := mcpserver.ForgeToolByName(name); !ok {
-			return nil, fmt.Errorf("unknown Reliant Forge tool %q", name)
+			return nil, fmt.Errorf("unknown Reliant Cloud tool %q", name)
 		}
 		seen[name] = true
 		tools = append(tools, name)

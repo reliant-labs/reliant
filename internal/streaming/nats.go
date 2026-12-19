@@ -337,7 +337,6 @@ func (h *NATSHub) consumeLoop(ctx context.Context, sub *NATSSubscription) {
 				if !h.deliver(ctx, sub, *pending) {
 					return
 				}
-				pending = nil
 			}
 			d := delta
 			pending = &d

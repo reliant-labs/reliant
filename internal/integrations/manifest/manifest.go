@@ -52,6 +52,30 @@ const (
 	RedirectsReturn = "return"
 )
 
+// FeatureGTM is the gated feature a manifest's feature field may name
+// (featuregate.GTM, which this package cannot import).
+const FeatureGTM = "gtm"
+
+// Features are the values a manifest's feature field may take besides ""
+// (no gate).
+var Features = []string{FeatureGTM}
+
+// validateFeature holds a manifest's feature to a known gated feature, on a
+// curated manifest: hiding an integration is the catalog's decision.
+func validateFeature(m *reliantv1.IntegrationManifest, trust Trust) error {
+	f := m.GetFeature()
+	if f == "" {
+		return nil
+	}
+	if trust != TrustCurated {
+		return fmt.Errorf("feature may only be declared by curated integrations")
+	}
+	if !slices.Contains(Features, f) {
+		return fmt.Errorf("feature %q must be one of %s", f, strings.Join(Features, ", "))
+	}
+	return nil
+}
+
 // The values each templatable enum-like request field may take, the first
 // being the default an empty value means.
 var (
@@ -308,6 +332,9 @@ func Validate(m *reliantv1.IntegrationManifest, trust Trust) error {
 	if err := validateKeywords("", m.GetKeywords()); err != nil {
 		return err
 	}
+	if err := validateFeature(m, trust); err != nil {
+		return err
+	}
 	conn := m.GetConnection()
 	allowed, _, err := validateConnection(conn, trust)
 	if err != nil {
@@ -368,6 +395,34 @@ func parseHTTPS(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// validateFileWriteParams holds tool.file_write_params to its rules: the
+// tool is exposed (only an agent's call asks for approval), and each entry
+// names a distinct top-level string param of the action.
+func validateFileWriteParams(a *reliantv1.ActionSpec) error {
+	names := a.GetTool().GetFileWriteParams()
+	if len(names) == 0 {
+		return nil
+	}
+	if !a.GetTool().GetExpose() {
+		return fmt.Errorf("tool.file_write_params needs tool.expose: it asks an agent's call for approval")
+	}
+	props, _ := a.GetParams().AsMap()["properties"].(map[string]any)
+	seen := map[string]bool{}
+	for _, n := range names {
+		prop, _ := props[n].(map[string]any)
+		switch {
+		case seen[n]:
+			return fmt.Errorf("tool.file_write_params names %q twice", n)
+		case prop == nil:
+			return fmt.Errorf("tool.file_write_params: %q is not a top-level param", n)
+		case prop["type"] != "string":
+			return fmt.Errorf("tool.file_write_params: %q must be a string param (a path)", n)
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
 func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, conn *reliantv1.ConnectionSpec, allowed map[string]bool, trust Trust) error {
 	if !ActionIDPattern.MatchString(a.GetId()) {
 		return fmt.Errorf("id must match %s", ActionIDPattern)
@@ -410,6 +465,9 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 	if err := validateActionMcp(m, a); err != nil {
 		return err
 	}
+	if err := validateFileWriteParams(a); err != nil {
+		return err
+	}
 	if a.GetParams() != nil {
 		if t, _ := a.GetParams().AsMap()["type"].(string); t != "object" {
 			return fmt.Errorf("params must be a JSON Schema with type: object")
@@ -424,6 +482,9 @@ func validateAction(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, c
 		if err := validateSchema("output.schema", s.AsMap()); err != nil {
 			return err
 		}
+	}
+	if err := validateAccessScopes("required_scopes", a.GetRequiredScopes()); err != nil {
+		return err
 	}
 	if a.GetExecutor() != "" {
 		if _, ok := ExecutorName(a); !ok {

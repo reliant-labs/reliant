@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.34.1-0.20261215224421-33c6e37d4c33
+forge_version: v1.41.1-0.20261219155617-e86382c2d30d
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
@@ -87,6 +87,13 @@ lint:
         # blocks (`forge test flakes gate`, which scripts/test-flake.sh runs;
         # forge ci gate's flake-check step). For customers the step warns.
         flake-check: error
+        # forge v1.36.0 gates quarantine-overdue, so one entry in ci/quarantine/
+        # past its expires_at would turn every `forge lint` red, an unrelated
+        # PR's included. The deadline is enforced instead by control-plane's pr
+        # sweep, which opens the PR deleting an overdue test and its entry;
+        # until it lands every gate keeps skipping the test
+        # (scripts/quarantine.sh). forge's own forge.yaml dials it the same.
+        quarantine-overdue: warn
         # forge v1.12.0 ends these rules' v1.11.0 warn-first grace. At that
         # pin they report 35 findings (3 tables whose handlers scope rows by
         # hand, 24 reads with no idempotency_level, 8 reads returning a
@@ -216,7 +223,9 @@ generate:
             - internal/integrations/manifest/schema/event.schema.json
             - internal/integrations/manifest/schema/manifest.schema.json
         # Webhook event typing: parser projections + catalog event fragments,
-        # from the projection specs and the pinned upstream schema.
+        # from the projection specs and the pinned upstream schema; and the
+        # reliant_cloud platform-event triggers, from the vendored
+        # control-plane platform_events.proto.
         - name: integrations
           command: [go, run, ./tools/integrationgen]
           writes:
@@ -224,6 +233,8 @@ generate:
             - internal/integrations/catalog/github/events
             - internal/integrations/catalog/github/schemas
             - internal/integrations/catalog/github/manifest.yaml
+            - internal/integrations/catalog/reliant_cloud/events
+            - internal/integrations/catalog/reliant_cloud/manifest.yaml
 upgrade:
     # What `forge project upgrade` does beyond forge's own codemods. The proto
     # vendored from control-plane (proto-vendor/controlplane/) is what a forge

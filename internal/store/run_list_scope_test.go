@@ -29,7 +29,7 @@ func TestRunListsScopeByOrgAndProjectSet(t *testing.T) {
 		{ID: "p-home", OrgID: orgp("home")},
 	} {
 		p.UserID, p.Name, p.Path, p.CreatedAt, p.UpdatedAt, p.LastActive = user, p.ID, "/srv/"+p.ID, at, at, at
-		if err := env.Repo.CreateProject(ctx, p); err != nil {
+		if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -1,8 +1,8 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * ChatService, ApprovalService, QuestionService, AttachmentService and
- * SharingService: the sidebar's chats (workspace.ts) and their transcripts
+ * ChatService, ApprovalService, QuestionService, AttachmentService,
+ * SharingService and WaitService: the sidebar's chats (workspace.ts) and their transcripts
  * (data/transcripts/). The approval and the questions are also the Inbox's
  * (inbox.ts).
  *
@@ -36,6 +36,7 @@ import { AttachmentService, GetAttachmentResponseSchema } from "@/gen/reliant/v1
 import { ChatService, ListMessagesResponseSchema, WorkflowState, WorkflowStopReason, type Message, type WorkflowExecutionSchema } from "@/gen/reliant/v1/chat_pb";
 import { QuestionService } from "@/gen/reliant/v1/question_pb";
 import { SharingService } from "@/gen/reliant/v1/sharing_pb";
+import { WaitService } from "@/gen/reliant/v1/wait_pb";
 import { ChatUpdateDataSchema, ChatUpdateType, type ChatUpdateData } from "@/gen/reliant/v1/streaming_pb";
 
 import checkoutTotalJson from "../../data/attachments/checkout-total.json?raw";
@@ -219,6 +220,8 @@ export function chatHandlers() {
       // Nothing is queued for an agent: every message Alex sent has been delivered.
       listQueuedAgentMessages: () => ({ messages: [] }),
     }),
+    // No chat waits on a condition (the chat-waits overlay has one that does).
+    ...serve(WaitService, { listWaits: () => ({ waits: [] }) }),
     // Nobody has shared a chat with the org yet.
     ...serve(SharingService, { listSharedChats: () => ({ chats: [] }) }),
     ...serve(ApprovalService, {

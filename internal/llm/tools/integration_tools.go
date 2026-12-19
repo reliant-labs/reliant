@@ -264,7 +264,6 @@ func integrationToolDefinitions() []ToolDefinition {
 			if !a.GetTool().GetExpose() {
 				continue
 			}
-			m, a := m, a
 			defs = append(defs, ToolDefinition{
 				Name: manifest.ToolName(m, a),
 				Factory: func(f *ToolsFactory) Tool {
@@ -323,12 +322,12 @@ func newIntegrationTool(m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpe
 
 // integrationAttachments is the store integration tools move chat
 // attachments through, or nil without a database (no attachments, rather
-// than a nil *db.Repo that would pass for a store).
+// than a nil *orm.Client that would pass for a store).
 func (f *ToolsFactory) integrationAttachments() chatattach.Store {
 	if f == nil || f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 func (f *ToolsFactory) integrationLedger() writeledger.Service {
@@ -376,9 +375,38 @@ func (t *integrationTool) ParamSchema() *jsonschema.Schema {
 // RequiresPermission asks for approval exactly when the manifest says the
 // action changes external state, unless the confirm policy applies: its
 // approval card is that action's permission prompt, so the user is not asked
-// twice (integration_confirm.go).
-func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, _ ToolCall) (bool, error) {
-	return t.action.GetMutates() && !confirmsEveryCall(t.action), nil
+// twice (integration_confirm.go). A call that sets one of the tool's
+// file_write_params writes to the user's disk, so it is asked too, whatever
+// the action does elsewhere (save_attachment's rule).
+func (t *integrationTool) RequiresPermission(_ *rctx.ToolContext, call ToolCall) (bool, error) {
+	if t.action.GetMutates() && !confirmsEveryCall(t.action) {
+		return true, nil
+	}
+	return t.writesFile(call.Input), nil
+}
+
+// writesFile reports whether input sets one of the tool's file_write_params
+// to a non-blank string, after the same repair Run applies (including aliases).
+// If repair fails, ask for approval rather than assume the call cannot write.
+func (t *integrationTool) writesFile(input string) bool {
+	names := t.action.GetTool().GetFileWriteParams()
+	if len(names) == 0 || strings.TrimSpace(input) == "" {
+		return false
+	}
+	input, err := t.repairModelInput(input)
+	if err != nil {
+		return true
+	}
+	var params map[string]any
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return true
+	}
+	for _, n := range names {
+		if s, ok := params[n].(string); ok && strings.TrimSpace(s) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // repairModelInput gives integration tools the same input repair every
@@ -435,6 +463,16 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	if ctx == nil {
 		return NewTextErrorResponse("no execution context"), nil
 	}
+	// MCP defaults must be explicit on the approval card as well as on the
+	// wire. Do not replace a caller's explicit notification choice.
+	for key, value := range t.manifest.GetMcp().GetTools()[t.action.GetMcpTool()].GetParamDefaults().GetFields() {
+		if params == nil {
+			params = map[string]any{}
+		}
+		if _, set := params[key]; !set {
+			params[key] = value.AsInterface()
+		}
+	}
 	params = stampOwningChat(t.manifest.GetId(), t.action.GetId(), params, rc.ChatID)
 	// The confirm policy runs before the ledger: a call that pauses or is
 	// declined was never made, so there is nothing to record.
@@ -449,6 +487,8 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		// The chat's owner's attachments, never the request identity's:
 		// ForChat reads the owner from the chat at call time.
 		Attachments: chatattach.ForChat(t.attachments, rc.ChatID),
+		// The chat's machine, for a param that names a file by path.
+		Files: integrationFiles(rc),
 	}
 	var runner writeledger.Runner = sharedIntegrationRunner()
 	if t.ledger != nil {

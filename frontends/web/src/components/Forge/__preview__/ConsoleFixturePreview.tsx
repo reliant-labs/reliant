@@ -56,6 +56,7 @@ import { VulnerabilityPage } from "../Security/VulnerabilityPage";
 import { TestsOverviewPage } from "../Tests/TestsOverviewPage";
 import { TestsFlakyPage } from "../Tests/TestsFlakyPage";
 import { TestsFlakyTestPage } from "../Tests/TestsFlakyTestPage";
+import { TestsCostPage } from "../Tests/TestsCostPage";
 import { TestsCoveragePage } from "../Tests/TestsPlaceholderPages";
 import { TestsRunPage } from "../Tests/TestsRunPage";
 import { TestsRunsPage } from "../Tests/TestsRunsPage";
@@ -115,6 +116,7 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     testsRun: TestsRunPage,
     testsFlaky: TestsFlakyPage,
     testsFlakyTest: TestsFlakyTestPage,
+    testsCost: TestsCostPage,
     environments: EnvironmentsPage,
     environment: ForgeEnvPage,
     secrets: SecretsPage,

@@ -36,6 +36,8 @@
 //     must carry it).
 //   - CreateChange, UpdateChangeDraft, SetChangePreview, StopChange,
 //     RequestChangeApproval: changes:write (org-wide or bound to the env).
+//     That includes setting autopilot_may_stop, which lets Reliant
+//     Autopilot call StopChange for the change on its own.
 //   - LaunchChange, RampChange, RollOutChange, EndChangeRun: changes:launch
 //     (which implies changes:write).
 //   - GrantChangeApproval: changes:launch, and only from a person's browser
@@ -371,9 +373,16 @@ type Change struct {
 	ApprovalRequired bool `protobuf:"varint,22,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
 	// The forge project (forge.yaml name) of the change's environment; "" for a
 	// project-less environment.
-	Project       string `protobuf:"bytes,23,opt,name=project,proto3" json:"project,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Project string `protobuf:"bytes,23,opt,name=project,proto3" json:"project,omitempty"`
+	// Whether Reliant Autopilot may stop this change on its own when an AI
+	// alert attributes a regression to one of its arms (forge
+	// docs/proposals/llm-agent-observability.md, decision 14: opt-in per
+	// change). Off by default; set with UpdateChangeDraft (changes:write).
+	// Stopping is all it allows: the stop is a StopChange (changes:write),
+	// recorded like any other, with the automation's reason in its event.
+	AutopilotMayStop bool `protobuf:"varint,24,opt,name=autopilot_may_stop,json=autopilotMayStop,proto3" json:"autopilot_may_stop,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Change) Reset() {
@@ -565,6 +574,13 @@ func (x *Change) GetProject() string {
 		return x.Project
 	}
 	return ""
+}
+
+func (x *Change) GetAutopilotMayStop() bool {
+	if x != nil {
+		return x.AutopilotMayStop
+	}
+	return false
 }
 
 // ChangeAudience: who is eligible. The context attribute must be one of in.
@@ -1871,8 +1887,14 @@ type UpdateChangeDraftRequest struct {
 	Split         *ChangeSplit  `protobuf:"bytes,7,opt,name=split,proto3" json:"split,omitempty"`
 	Metric        *ChangeMetric `protobuf:"bytes,8,opt,name=metric,proto3" json:"metric,omitempty"`
 	ClearMetric   bool          `protobuf:"varint,9,opt,name=clear_metric,json=clearMetric,proto3" json:"clear_metric,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Change.autopilot_may_stop. Not a draft field: it applies at once, in
+	// any mode, because it decides who may hit the kill switch, not what is
+	// delivered. Audited like every edit (revision+1, one event diffing
+	// autopilot_may_stop); never needs approval, since it widens nobody's
+	// exposure.
+	AutopilotMayStop *bool `protobuf:"varint,10,opt,name=autopilot_may_stop,json=autopilotMayStop,proto3,oneof" json:"autopilot_may_stop,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateChangeDraftRequest) Reset() {
@@ -1964,6 +1986,13 @@ func (x *UpdateChangeDraftRequest) GetMetric() *ChangeMetric {
 func (x *UpdateChangeDraftRequest) GetClearMetric() bool {
 	if x != nil {
 		return x.ClearMetric
+	}
+	return false
+}
+
+func (x *UpdateChangeDraftRequest) GetAutopilotMayStop() bool {
+	if x != nil && x.AutopilotMayStop != nil {
+		return *x.AutopilotMayStop
 	}
 	return false
 }
@@ -2726,8 +2755,12 @@ type StopChangeRequest struct {
 	ChangeId string                 `protobuf:"bytes,1,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
 	// Unset stops whatever revision is current.
 	ExpectedRevision *int64 `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3,oneof" json:"expected_revision,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Why the change was stopped (an automation names the alert that fired),
+	// recorded in the stop's audit event: ChangeEvent.diff_json "reason".
+	// Free text, shown as data and never interpreted; blank records none.
+	Reason        *string `protobuf:"bytes,3,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StopChangeRequest) Reset() {
@@ -2772,6 +2805,13 @@ func (x *StopChangeRequest) GetExpectedRevision() int64 {
 		return *x.ExpectedRevision
 	}
 	return 0
+}
+
+func (x *StopChangeRequest) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
+	}
+	return ""
 }
 
 type StopChangeResponse struct {
@@ -4074,7 +4114,7 @@ var File_services_changes_v1_changes_proto protoreflect.FileDescriptor
 
 const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\n" +
-	"!services/changes/v1/changes.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\a\n" +
+	"!services/changes/v1/changes.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x91\b\n" +
 	"\x06Change\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12%\n" +
@@ -4105,7 +4145,8 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"updated_by\x18\x14 \x01(\tR\tupdatedBy\x12D\n" +
 	"\vdeclaration\x18\x15 \x01(\v2\".controlplane.v1.ChangeDeclarationR\vdeclaration\x12+\n" +
 	"\x11approval_required\x18\x16 \x01(\bR\x10approvalRequired\x12\x18\n" +
-	"\aproject\x18\x17 \x01(\tR\aproject\">\n" +
+	"\aproject\x18\x17 \x01(\tR\aproject\x12,\n" +
+	"\x12autopilot_may_stop\x18\x18 \x01(\bR\x10autopilotMayStop\">\n" +
 	"\x0eChangeAudience\x12\x1c\n" +
 	"\tattribute\x18\x01 \x01(\tR\tattribute\x12\x0e\n" +
 	"\x02in\x18\x02 \x03(\tR\x02in\"G\n" +
@@ -4209,7 +4250,7 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\vdescription\x18\x03 \x01(\tR\vdescription\x12/\n" +
 	"\x04unit\x18\x04 \x01(\x0e2\x1b.controlplane.v1.ChangeUnitR\x04unit\"G\n" +
 	"\x14CreateChangeResponse\x12/\n" +
-	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"\xcc\x03\n" +
+	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"\x96\x04\n" +
 	"\x18UpdateChangeDraftRequest\x12\x1b\n" +
 	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\x12%\n" +
@@ -4219,9 +4260,12 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\x0eclear_audience\x18\x06 \x01(\bR\rclearAudience\x122\n" +
 	"\x05split\x18\a \x01(\v2\x1c.controlplane.v1.ChangeSplitR\x05split\x125\n" +
 	"\x06metric\x18\b \x01(\v2\x1d.controlplane.v1.ChangeMetricR\x06metric\x12!\n" +
-	"\fclear_metric\x18\t \x01(\bR\vclearMetricB\x0e\n" +
+	"\fclear_metric\x18\t \x01(\bR\vclearMetric\x121\n" +
+	"\x12autopilot_may_stop\x18\n" +
+	" \x01(\bH\x02R\x10autopilotMayStop\x88\x01\x01B\x0e\n" +
 	"\f_descriptionB\a\n" +
-	"\x05_unit\"L\n" +
+	"\x05_unitB\x15\n" +
+	"\x13_autopilot_may_stop\"L\n" +
 	"\x19UpdateChangeDraftResponse\x12/\n" +
 	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"\xbe\x01\n" +
 	"\x17SetChangePreviewRequest\x12\x1b\n" +
@@ -4277,11 +4321,13 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\fstep_up_code\x18\x06 \x01(\tR\n" +
 	"stepUpCode\"H\n" +
 	"\x15RollOutChangeResponse\x12/\n" +
-	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"x\n" +
+	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"\xa0\x01\n" +
 	"\x11StopChangeRequest\x12\x1b\n" +
 	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x120\n" +
-	"\x11expected_revision\x18\x02 \x01(\x03H\x00R\x10expectedRevision\x88\x01\x01B\x14\n" +
-	"\x12_expected_revision\"E\n" +
+	"\x11expected_revision\x18\x02 \x01(\x03H\x00R\x10expectedRevision\x88\x01\x01\x12\x1b\n" +
+	"\x06reason\x18\x03 \x01(\tH\x01R\x06reason\x88\x01\x01B\x14\n" +
+	"\x12_expected_revisionB\t\n" +
+	"\a_reason\"E\n" +
 	"\x12StopChangeResponse\x12/\n" +
 	"\x06change\x18\x01 \x01(\v2\x17.controlplane.v1.ChangeR\x06change\"_\n" +
 	"\x13EndChangeRunRequest\x12\x1b\n" +

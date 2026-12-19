@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/diskguard"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
@@ -152,8 +153,15 @@ func daemonGuards(cfg *config.DaemonConfig) daemonruntime.Guards {
 	if err != nil {
 		logging.Warn("The daemon keeps the default memory floor", "setting", "daemon_memory_min (RELIANT_DAEMON_MEMORY_MIN)", "error", err)
 	}
+	// CPU tiers it cannot read are logged and left off: commands share the
+	// CPU as they do without the setting.
+	tiers, err := cputier.Parse(cfg.GetCpuTiers())
+	if err != nil {
+		logging.Warn("Commands run without CPU tiers", "setting", "cpu_tiers (RELIANT_CPU_TIERS)", "error", err)
+	}
 	return daemonruntime.Guards{
 		Memory:             proctree.MemoryBounds{CommandsHigh: commandsHigh, DaemonMin: daemonMin},
+		CPUTiers:           tiers,
 		Disk:               disk,
 		HeavyCommands:      commands,
 		HeavyShare:         int(cfg.GetHeavyShare()),

@@ -68,10 +68,11 @@ vars:
   # drops the race detector for one run; leave it set otherwise.
   GOTESTRACE: '-race'
   # TEST_LANE names `task test`'s Go lane in the forge test record (default
-  # unit). Lane names are unique within a run, so a gate that runs `task test`
-  # more than once into one run names each extra invocation: the release
-  # gate's per-package budgets and its one rerun of a timed-out package
-  # (scripts/release-gate.sh test-go).
+  # unit). Lanes are stable: a run holds one capture per lane, so a gate that
+  # runs `task test` more than once records each extra invocation as the same
+  # lane in a run of its own beside its run ($FORGE_TEST_RUN-<attempt>), never
+  # as a lane of its own: the release gate's per-package budgets and its one
+  # rerun of a timed-out package (scripts/release-gate.sh go_test_run).
   TEST_LANE: 'unit'
   # GO_TEST_VET is every Go test lane's vet switch, empty by default: go test
   # runs its built-in vet subset (atomic, bool, buildtags, directive,
@@ -741,11 +742,23 @@ tasks:
     # two together). `npm run build` is `tsc -b && vite build`, so a type
     # error fails it. NODE_ENV=production is on the build command only: npm
     # reads it too, and on an install it would skip devDependencies.
+    # The lint and the build each run even when the other fails, so one run
+    # (the release gate's webbuild step, ci.yml's web-bundle job) names every
+    # cause: three task cmds stopped at the first, and an ESLint finding hid
+    # every type error until the next round. verify-bundle reads the build's
+    # dist/, so after a failed build it is skipped, saying so.
     desc: Lint, then build the renderer exactly as a release does (production, no config) and verify the bundle
     cmds:
-      - cd frontends/web && npm run lint
-      - cd frontends/web && NODE_ENV=production npm run build
-      - node .github/scripts/verify-bundle.mjs --dist frontends/web/dist
+      - |
+        rc=0
+        (cd frontends/web && npm run lint) || rc=1
+        if (cd frontends/web && NODE_ENV=production npm run build); then
+          node .github/scripts/verify-bundle.mjs --dist frontends/web/dist || rc=1
+        else
+          rc=1
+          echo "build:web:verify: skipped: verify-bundle because the build failed"
+        fi
+        exit $rc
 
   test:web:e2e:
     desc: Run desktop Chromium and representative touch Chromium/WebKit against the built renderer
@@ -755,6 +768,7 @@ tasks:
           BROWSERS: chromium webkit
           PROJECTS: --project=chromium --project=responsive-chromium-touch --project=responsive-webkit-phone --project=responsive-webkit-tablet
           PLAYWRIGHT_DEPS: '{{.PLAYWRIGHT_DEPS}}'
+          SIBLING: all
 
   # The two halves CI runs as parallel jobs (ci.yml `playwright` matrix, in
   # the Playwright image, which has both browsers and their system packages).
@@ -768,6 +782,7 @@ tasks:
           BROWSERS: chromium
           PROJECTS: --project=chromium
           PLAYWRIGHT_DEPS: '{{.PLAYWRIGHT_DEPS}}'
+          SIBLING: desktop
 
   test:web:e2e:responsive:
     desc: Run the touch Chromium and WebKit phone/tablet Playwright projects against the built renderer
@@ -777,6 +792,7 @@ tasks:
           BROWSERS: chromium webkit
           PROJECTS: --project=responsive-chromium-touch --project=responsive-webkit-phone --project=responsive-webkit-tablet
           PLAYWRIGHT_DEPS: '{{.PLAYWRIGHT_DEPS}}'
+          SIBLING: responsive
 
   test:web:visual:
     # The visual-regression baseline (frontends/web/e2e/visual/README.md):
@@ -821,9 +837,17 @@ tasks:
     # loopback. E2E_NETNS=off runs on the host's network; =require fails
     # where the namespace cannot be made. The Playwright image on GitHub's
     # runners cannot make one (docker's seccomp profile) and runs as before.
+    #
+    # Under a gate that began a forge test run (FORGE_TEST_RUN), the suite is
+    # recorded into it as lane playwright, its results from Playwright's JUnit
+    # report (scripts/test-capture.sh playwright; playwright.config.ts). Run
+    # alone, nothing is recorded and nothing changes. Lanes are stable: the
+    # desktop and responsive halves are shards of lane playwright, never lanes
+    # of their own, so the second half into one run records into the run
+    # beside it, <run>-SIBLING (scripts/test-capture.sh --sibling).
     internal: true
     requires:
-      vars: [BROWSERS, PROJECTS]
+      vars: [BROWSERS, PROJECTS, SIBLING]
     cmds:
       - |
         set -euo pipefail
@@ -835,30 +859,40 @@ tasks:
         cd frontends/web
         npm run build:alpha
         npx playwright install {{.BROWSERS}} {{.PLAYWRIGHT_DEPS}}
+        record=""
+        [ -z "${FORGE_TEST_RUN:-}" ] || record="../../scripts/test-capture.sh --sibling {{.SIBLING}} playwright playwright"
         mode="${E2E_NETNS:-auto}"
         if [ "$mode" != off ] && command -v unshare >/dev/null 2>&1 && command -v ip >/dev/null 2>&1 \
           && unshare --user --map-root-user --net -- ip link set lo up >/dev/null 2>&1; then
           echo "web:e2e: a private loopback-only network for the preview server and the browsers (E2E_NETNS=off for the host's)"
-          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" unshare --user --map-root-user --net -- \
+          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" $record unshare --user --map-root-user --net -- \
             sh -c 'ip link set lo up && exec "$0" "$@"' npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
         elif [ "$mode" = require ]; then
           echo "web:e2e: E2E_NETNS=require, but this host cannot make a user + network namespace (unshare -Urn): on Ubuntu with kernel.apparmor_restrict_unprivileged_userns=1 run under a profile that grants userns" >&2
           exit 1
         else
           echo "web:e2e: on the host's network (no private one here); a change of its interfaces aborts loads in flight (ERR_NETWORK_CHANGED)"
-          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
+          CI=true FORGE_RUNTIME_CONFIG_FILE="$doc" $record npm run test:e2e -- {{.PROJECTS}} {{.CLI_ARGS}}
         fi
 
   build:electron:smoke:
     # dist:pr runs with-release-config -> build:config -> build:web:alpha ->
     # electron-builder --dir: the same config path a release takes (the class
     # of defect that shipped v1.7.5). It compiles no Go and signs nothing.
+    # Under a gate that began a forge test run (FORGE_TEST_RUN), recorded into
+    # it as lane electron-smoke, a lane with no test results
+    # (scripts/test-capture.sh none).
     desc: Package the electron app without publishing (pnpm run dist:pr)
     dir: electron
     env:
       CI: 'true'
     cmds:
-      - pnpm run dist:pr
+      - |
+        if [ -n "${FORGE_TEST_RUN:-}" ]; then
+          ../scripts/test-capture.sh none electron-smoke pnpm run dist:pr
+        else
+          pnpm run dist:pr
+        fi
 
   contract:controlplane:check:
     # proto-vendor/controlplane/ is a generated `buf export` of control-plane's

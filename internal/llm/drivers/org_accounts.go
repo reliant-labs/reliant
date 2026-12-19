@@ -219,8 +219,8 @@ func admits(ctx context.Context, repo MemberGrantStore, scope Scope, facts membe
 	return false
 }
 
-// MemberGrantStore is the one read of grants the access rule needs; *db.Repo
-// satisfies it.
+// MemberGrantStore is the one read of grants the access rule needs;
+// provideraccounts.Service satisfies it.
 type MemberGrantStore interface {
 	ListMemberAccountGrants(ctx context.Context, orgID, userID string) (map[string]time.Time, error)
 }

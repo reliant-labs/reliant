@@ -3,7 +3,6 @@ package launch
 
 import (
 	"context"
-	"fmt"
 	"sync"
 
 	"github.com/reliant-labs/reliant/internal/config"
@@ -61,7 +60,7 @@ type pinnedResult struct {
 }
 
 // workflowDraftsReader reads many of a user's drafts in one query
-// (db.Repo.GetWorkflowDraftsBySlugs).
+// (rowreads.Repo.GetWorkflowDraftsBySlugs).
 type workflowDraftsReader interface {
 	GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error)
 }
@@ -181,21 +180,11 @@ func (r *requestResolver) WorkflowSourceDiagnostic(ctx context.Context, projectI
 	})
 }
 
-// pinnedStore is workflowsource.PinnedStore, which resolution asks its store
-// for by assertion when a scope carries a catalog pin.
-type pinnedStore interface {
-	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
-}
-
-// GetPinnedProjectCatalog serves a pinned scope when the wrapped store can;
-// otherwise it fails as resolution fails a store that cannot read pins.
+// GetPinnedProjectCatalog serves the wrapped store's pinned scope, once per
+// pin.
 func (r *requestResolver) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
-	pinned, ok := r.inner.(pinnedStore)
-	if !ok {
-		return nil, false, fmt.Errorf("this store cannot read pinned workflow catalogs")
-	}
 	got, err := r.pinnedCatalogs.get(pin, func() (pinnedResult, error) {
-		c, found, err := pinned.GetPinnedProjectCatalog(ctx, pin)
+		c, found, err := r.inner.GetPinnedProjectCatalog(ctx, pin)
 		return pinnedResult{c, found}, err
 	})
 	return got.catalog, got.found, err

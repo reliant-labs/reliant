@@ -50,10 +50,14 @@ import (
 )
 
 // GetLiveChatIDForWorktree returns one non-archived bound chat, or an empty
-// string. Query the base table by its indexed binding, never a project-sized list.
+// string: bound as its primary's workspace (chats.worktree_id) or as an
+// attached project's (chat_projects.worktree_id, a group chat's branch per
+// project). Query the base tables by their indexed bindings, never a
+// project-sized list.
 func GetLiveChatIDForWorktree(ctx context.Context, db orm.Context, worktreeID string) (string, error) {
 	var id string
-	err := db.Bun().NewRaw(`SELECT id FROM chats WHERE worktree_id = ? AND state <> ? LIMIT 1`, worktreeID, core.ChatStateArchived).Scan(ctx, &id)
+	err := db.Bun().NewRaw(`SELECT id FROM chats WHERE state <> ?1 AND (worktree_id = ?0
+    OR id IN (SELECT chat_id FROM chat_projects WHERE worktree_id = ?0)) LIMIT 1`, worktreeID, core.ChatStateArchived).Scan(ctx, &id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -106,8 +110,9 @@ LIMIT 1`, worktreeID, int32(core.WorkflowStatePending), int32(core.WorkflowState
 }
 
 // ListChatsForWorktree lists userID's chats bound to worktreeID, archived ones
-// included, most recently active first, at most limit. It reads the base
-// table by its indexed binding, like GetLiveChatIDForWorktree.
+// included, most recently active first, at most limit: as their primary's
+// workspace or an attached project's. It reads the base tables by their
+// indexed bindings, like GetLiveChatIDForWorktree.
 func ListChatsForWorktree(ctx context.Context, db orm.Context, userID, worktreeID string, limit int) ([]core.WorktreeChat, error) {
 	var rows []struct {
 		ID         string    `bun:"id"`
@@ -115,7 +120,9 @@ func ListChatsForWorktree(ctx context.Context, db orm.Context, userID, worktreeI
 		State      int32     `bun:"state"`
 		LastActive time.Time `bun:"last_active"`
 	}
-	if err := db.Bun().NewRaw(`SELECT id, title, state, last_active FROM chats WHERE worktree_id = ? AND user_id = ? ORDER BY last_active DESC, id LIMIT ?`, worktreeID, userID, limit).Scan(ctx, &rows); err != nil {
+	if err := db.Bun().NewRaw(`SELECT id, title, state, last_active FROM chats
+WHERE user_id = ?1 AND (worktree_id = ?0 OR id IN (SELECT chat_id FROM chat_projects WHERE worktree_id = ?0))
+ORDER BY last_active DESC, id LIMIT ?2`, worktreeID, userID, limit).Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("list chats bound to worktree: %w", err)
 	}
 	chats := make([]core.WorktreeChat, len(rows))

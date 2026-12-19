@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=47224a1d934593c82dd0c3cf6c96262942ca24d30230cbdf0bad83fd26ab75ea
+// forge:hash=0a74f49025cd51afaff2ccf7e5b69892861ce10ac5dcf584c53c48a2bf9f6d64
 
 // MockService is a test mock for the Service interface.
 //
@@ -43,7 +43,7 @@ type MockService struct {
 	ResumeDaemonForRunFunc                  func(context.Context, string, string) (bool, error)
 	UpsertAutopilotReceiverFunc             func(context.Context, AutopilotReceiver) error
 	DeleteAutopilotReceiverFunc             func(context.Context, string) error
-	ListAutopilotReceiversFunc              func(context.Context) ([]string, error)
+	ListAutopilotReceiversFunc              func(context.Context) ([]ListedAutopilotReceiver, error)
 	PrepareProjectOrgMoveFunc               func(context.Context, ProjectOrgMoveStep, string) (int, error)
 	AbortProjectOrgMoveFunc                 func(context.Context, ProjectOrgMoveStep) error
 	RecordProjectOrgMoveFunc                func(context.Context, ProjectOrgMoveStep, string, map[string]int64) error
@@ -222,7 +222,7 @@ func (m *MockService) DeleteAutopilotReceiver(ctx context.Context, activationID 
 }
 
 // ListAutopilotReceivers records the call and delegates to ListAutopilotReceiversFunc when set.
-func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
+func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error) {
 	m.Recorder.Record("ListAutopilotReceivers", ctx)
 	if m.ListAutopilotReceiversFunc != nil {
 		return m.ListAutopilotReceiversFunc(ctx)

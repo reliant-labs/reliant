@@ -4,6 +4,7 @@ package tools
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
@@ -11,7 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // ToolsOptions contains all potential dependency injection parameters for tools
@@ -38,12 +39,18 @@ type ToolsOptions struct {
 	// is its own decision, independent of the daemon-wide egress setting that
 	// also covers local model endpoints (see FetchNetwork).
 	FetchNetwork *FetchNetwork
-	// Repo is the database the tools read and write. The factory is
-	// composition: it hands Repo to each tool as the role that tool declares
-	// (deps.go), through store(). Optional: nil means every database-backed
-	// tool reports that it is unavailable here (the daemon runtime, catalog
+	// Repo is the database the tools read and write: forge's client rather
+	// than an orm.Context, because the catalog reads behind the tools' roles
+	// cache by its pool (catalogreads.DB). The factory is composition: it
+	// hands Repo, joined with its row reads (RepoWithChats), to each tool as
+	// the role that tool declares (deps.go), through store(). Optional: nil
+	// means every database-backed tool reports that it is unavailable here (the daemon runtime, catalog
 	// listings).
-	Repo *db.Repo
+	Repo *orm.Client
+	// Publisher is where the updates the tools' writes over Repo commit go
+	// out (the app's update hubs). Nil publishes nothing: the daemon, which
+	// has no Repo, and the tests.
+	Publisher core.UpdatePublisher
 	// SpawnQuestions reads the pending questions spawn_status reports agents
 	// parked on. store.QuestionExtStore satisfies it. Optional: nil makes
 	// spawn_status report it is unavailable here, like every database tool.
@@ -158,6 +165,16 @@ type ToolsOptions struct {
 	// owner's card (internal/gtm/email's Approver). Optional: nil refuses
 	// every send.
 	GTMEmail GTMEmailSender
+	// Memory is the memory store (memory.Service) behind recall, remember
+	// and revise_memory, which act on it as an agent for the calling chat's
+	// owner. Optional: nil means they report memory is unavailable here (the
+	// daemon runtime).
+	Memory MemoryService
+	// MemoryToolHistory tells remember whether the calling thread has run a
+	// tool whose output is outside text (store.ToolCallExtStore). Optional:
+	// nil treats every thread as having read outside text, so every fact an
+	// agent writes is unconfirmed until a person approves it.
+	MemoryToolHistory MemoryToolHistory
 	// ConnectionProposer checks a propose_connection call (the chat's org,
 	// the person's org role, an identical proposal already waiting) and reads
 	// back the connection the person made. Optional: nil means the tool
@@ -270,7 +287,7 @@ func (f *ToolsFactory) GetMCPToolSet(runtime MCPRuntime) MCPToolSet {
 
 // toolStore is every role the factory hands its database to. The factory
 // forwards Repo to each tool, so it needs exactly what they need; the compiler
-// checks *db.Repo against it in store(), and it against each tool's role at
+// checks RepoWithChats against it in store(), and it against each tool's role at
 // each constructor.
 type toolStore interface {
 	addDependencyStore
@@ -335,6 +352,22 @@ func (f *ToolsFactory) refetch() Refetcher {
 	return f.opts.Refetch
 }
 
+// memory is Memory, a nil interface when there is none.
+func (f *ToolsFactory) memory() MemoryService {
+	if f.opts == nil || f.opts.Memory == nil {
+		return nil
+	}
+	return f.opts.Memory
+}
+
+// memoryToolHistory is MemoryToolHistory, a nil interface when there is none.
+func (f *ToolsFactory) memoryToolHistory() MemoryToolHistory {
+	if f.opts == nil || f.opts.MemoryToolHistory == nil {
+		return nil
+	}
+	return f.opts.MemoryToolHistory
+}
+
 // inboxNotices is InboxNotices, a nil interface when there is none.
 func (f *ToolsFactory) inboxNotices() InboxNoticeWriter {
 	if f.opts == nil || f.opts.InboxNotices == nil {
@@ -360,7 +393,7 @@ func (f *ToolsFactory) drafts() WorkflowDrafts {
 }
 
 // store is Repo as the tools' roles: a nil interface when the factory has no
-// database. A nil *db.Repo converted to an interface is NOT nil, so handing
+// database. A nil *orm.Client converted to an interface is NOT nil, so handing
 // opts.Repo through as is would defeat every tool's "requires a database
 // connection" check and turn an unavailable tool into a nil dereference.
 // placement is opts.Placement as report_bug's role: nil stays a nil
@@ -391,7 +424,7 @@ func (f *ToolsFactory) store() toolStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 // spawnStatusStore is store() as spawn_status's role: nil when there is no
@@ -400,7 +433,7 @@ func (f *ToolsFactory) spawnStatusStore() spawnStatusStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 // spawnSendStore and spawnStopStore are store() as those tools' roles, nil when
@@ -409,14 +442,14 @@ func (f *ToolsFactory) spawnSendStore() spawnSendStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 func (f *ToolsFactory) spawnStopStore() spawnStopStore {
 	if f.opts == nil || f.opts.Repo == nil {
 		return nil
 	}
-	return WithChats(f.opts.Repo)
+	return ChatsPublishing(f.opts.Repo, f.opts.Publisher)
 }
 
 // cloneOpts copies this factory's options so a With* helper can override one
@@ -851,10 +884,14 @@ func (f *ToolsFactory) workflowToolOptions() []WorkflowToolOption {
 	if f.opts == nil {
 		return nil
 	}
+	var opts []WorkflowToolOption
 	if filer, ok := f.opts.SecretRequester.(DeclaredSecretFiler); ok && filer != nil {
-		return []WorkflowToolOption{WithDeclaredSecretFiler(filer)}
+		opts = append(opts, WithDeclaredSecretFiler(filer))
 	}
-	return nil
+	if src := gtmTemplateSource(f.store(), f.gtm()); src != nil {
+		opts = append(opts, WithGTMTemplateSource(src))
+	}
+	return opts
 }
 
 // Workflow discovery tools
@@ -892,7 +929,7 @@ func (f *ToolsFactory) GetPreset() Tool {
 
 // Scenario tools
 func (f *ToolsFactory) ListScenarios() Tool {
-	return NewListScenariosTool(f.store(), f.drafts())
+	return NewListScenariosTool(f.store(), f.drafts(), f.opts.Scenarios)
 }
 
 func (f *ToolsFactory) ViewScenario() Tool {
@@ -999,6 +1036,8 @@ Before asking, call list_pending_questions if you may have asked already: never 
 
 Each question stands on its own: the user may see it alone in their inbox, without this chat. Name what it is about (the issue, PR, file or system, not a bare id: "PR #123, retrying on daemon reconnect", not "#123"), why you are asking now, and what you will do by default. No internal shorthand, no "above" or "earlier". Each option's description says what choosing it means in practice and its main trade-off, never the label again.
 
+Markdown renders, in the chat and the inbox: a question, a to-do and an option's description as Markdown (lists, `+"`code`"+`, code blocks, links), an option's label as inline Markdown only (bold, `+"`code`"+`, links). Use it where it helps the reader scan; raw HTML and images are not shown.
+
 Voice: "I" is you, the agent; "you" is the reader. Never write "the user", "they", "the agent" or "we"; name anyone else ("the PR author", "the sub-agent fixing the build"). Every option names who acts, the same party in its label and its description: "I…" when you will do it once it is picked, "You…" when the reader must do it. A bare verb ("Apply it") is ambiguous.
 - Good: label "I add the label (Recommended)", description "I add breaking:approved to PR #4174 once the fixes are in; you do nothing more."
 - Bad: label "You apply it", description "I add breaking:approved to #4174…" (who acts: the reader or you?)
@@ -1017,7 +1056,7 @@ The user can always answer in free text. List the option you recommend first, wi
 						"properties": map[string]interface{}{
 							"question": map[string]interface{}{
 								"type":        "string",
-								"description": "The question, able to stand alone (the user may see it without this chat): what it is about, why now, and your default. 'I' is you, the agent; 'you' is the reader.",
+								"description": "The question, able to stand alone (the user may see it without this chat): what it is about, why now, and your default. 'I' is you, the agent; 'you' is the reader. Rendered as Markdown.",
 							},
 							"options": map[string]interface{}{
 								"type":        "array",
@@ -1029,11 +1068,11 @@ The user can always answer in free text. List the option you recommend first, wi
 									"properties": map[string]interface{}{
 										"label": map[string]interface{}{
 											"type":        "string",
-											"description": "1-5 words naming who acts: 'I…' (you, the agent, once picked) or 'You…' (the reader must), the same party as the description.",
+											"description": "1-5 words naming who acts: 'I…' (you, the agent, once picked) or 'You…' (the reader must), the same party as the description. Rendered as inline Markdown.",
 										},
 										"description": map[string]interface{}{
 											"type":        "string",
-											"description": "What choosing it means in practice and its main trade-off, not the label again; names the same actor as the label.",
+											"description": "What choosing it means in practice and its main trade-off, not the label again; names the same actor as the label. Rendered as Markdown.",
 										},
 										"preview": map[string]interface{}{
 											"type":        "string",

@@ -23,11 +23,13 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -42,6 +44,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/netports"
@@ -111,6 +114,10 @@ type daemonClient struct {
 	runtimeType string
 	// host is what the platform declared about this daemon (StartOptions.Host).
 	host Host
+	// spans is the tracer provider the daemon's own spans are recorded on:
+	// the span relay's (trace_relay.go). Nil records on the global provider,
+	// the no-op one: the relay is off.
+	spans trace.TracerProvider
 
 	// session is the gateway stream new work goes on: the newest one the
 	// gateway has registered. Nil until the first registers. While the daemon
@@ -322,6 +329,10 @@ type StartOptions struct {
 	// Supervisor is what starts the daemon again when it exits for a
 	// restart, as the runtime record names it (daemonstate.State.Supervisor).
 	Supervisor string
+	// NoTraceRelay is the owner's opt-out of the span relay (DaemonConfig
+	// no_trace_relay; trace_relay.go). OTEL_SDK_DISABLED=true and
+	// OTEL_TRACES_EXPORTER=none turn it off too.
+	NoTraceRelay bool
 }
 
 // Guards is the daemon's policy for heavy commands (internal/heavyjob), a
@@ -347,6 +358,9 @@ type Guards struct {
 	// daemon's own (proctree, memory.go); zero fields derive, negative sets
 	// none.
 	Memory proctree.MemoryBounds
+	// CPUTiers is the weight of each CPU tier's cgroup (cputier.Parse);
+	// nil makes no tiers.
+	CPUTiers cputier.Weights
 	// CommandThreads is each command's thread limit; zero derives it from
 	// the machine (proctree.Size).
 	CommandThreads int
@@ -441,6 +455,19 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client, err := newDaemonClient(opts.BootstrapConfig, opts.Host, opts.Guards, mcp.WithChromeBrowserURL(opts.ChromeBrowserURL))
 	if err != nil {
 		return err
+	}
+
+	// The span relay (trace_relay.go): on unless the owner turned it off. A
+	// relay that cannot be built costs the spans, never the daemon. Flushed
+	// when the runtime stops, onto a stream if one is still open.
+	if off, reason := TraceRelayOff(opts.NoTraceRelay, os.Getenv); off { //nolint:forbidigo // the standard OTEL_SDK_DISABLED / OTEL_TRACES_EXPORTER switches, not reliant config
+		logging.InfoContext(ctx, logPrefix+" Span relay off: this daemon records and sends no spans", "turned_off_by", reason)
+	} else if relay, relayErr := startTraceRelay(ctx, client.relaySpans); relayErr != nil {
+		logging.WarnContext(ctx, logPrefix+" Span relay unavailable; this daemon's spans are not sent", "error", relayErr)
+	} else {
+		logging.InfoContext(ctx, logPrefix+" Span relay on: spans of the tool calls and commands the platform dispatches are sent to the gateway (turn off with --no-trace-relay)")
+		client.spans = relay.provider
+		defer relay.shutdown()
 	}
 
 	// The runtime stops when the caller cancels — or when the workspace guard
@@ -810,6 +837,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
 		Memory:         guards.Memory,
+		CPUTiers:       guards.CPUTiers,
 		WorktreeRoots:  goTreeRoots(worktreereclaim.DefaultRoot),
 		ScratchRoots:   goTreeRoots(idlereclaim.DefaultScratchRoot),
 	})
@@ -1074,6 +1102,17 @@ func (d *daemonClient) registerLabels() map[string]string {
 		out[config.DaemonRuntimeTypeLabelKey] = d.runtimeType
 	}
 	return out
+}
+
+// machineFingerprint is DaemonRegister.machine_fingerprint: the salted hash of
+// this machine's OS machine id and OS user (internal/machinefingerprint), "" on
+// a managed daemon, whose identity is its bound credential, and wherever
+// Compute reports none (a container, no readable machine id).
+func (d *daemonClient) machineFingerprint() string {
+	if d.host.Managed() {
+		return ""
+	}
+	return machinefingerprint.Compute()
 }
 
 // machineLabels are the durable labels this daemon declares for its machine
@@ -1456,6 +1495,9 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 			// survives restarts and hostname changes instead of being re-derived
 			// from the (volatile) hostname.
 			DaemonId: d.currentDaemonID(),
+			// Lets the gateway find this machine again when DaemonId is
+			// empty (machineFingerprint).
+			MachineFingerprint: d.machineFingerprint(),
 			// This daemon moves to another replica when its gateway drains,
 			// and holds tool results until they are acknowledged
 			// (gateway_session.go).
@@ -1647,6 +1689,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 			// any predecessor, and receives every result still waiting for
 			// a gateway.
 			if s != nil {
+				s.acceptsTraceSpans.Store(m.RegistrationAck.GetAcceptsTraceSpans())
 				d.activateSession(s)
 			}
 			// The account first: the connected notice names it, so a daemon
@@ -1853,8 +1896,16 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	// a draining stream is held open until then.
 	defer d.requestDone(s)
 	// Continue the gateway span that forwarded the command, so every log line
-	// written for it carries the dispatching request's trace_id.
-	root := commandDispatchContext(req)
+	// written for it carries the dispatching request's trace_id, with the
+	// daemon's own span for it in between; that span ends with the command's
+	// outcome, a refusal below included.
+	root, span := d.startCommandSpan(commandDispatchContext(req), req)
+	var failed error
+	defer func() { endCommandSpan(span, failed) }()
+	fail := func(err error) {
+		failed = err
+		d.sendCommandFailure(s, req, err)
+	}
 	ctx, cancel := context.WithCancel(root)
 	if req.TimeoutMs > 0 {
 		cancel()
@@ -1879,7 +1930,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 			"command_type", req.CommandType, "request_id", req.RequestId,
 			"elapsed_ms", 0, "outcome", "denied",
 			"grantID", policy.GrantIDForLog(), "error", err)
-		d.sendCommandFailure(s, req, err)
+		fail(err)
 		return
 	}
 	ctx = daemonpolicy.NewContext(ctx, policy)
@@ -1894,7 +1945,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	if req.CommandType == toolexec.ToolStatusCommand {
 		payload, err := d.handleToolStatus(req.Payload)
 		if err != nil {
-			d.sendCommandFailure(s, req, err)
+			fail(err)
 			return
 		}
 		if sendErr := d.reply(s, &reliantv1.DaemonMessage{
@@ -1913,7 +1964,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 
 	ctx, releaseRecovery, admissionErr := beginRecoveryCommand(ctx, req.CommandType, req.Payload)
 	if admissionErr != nil {
-		d.sendCommandFailure(s, req, admissionErr)
+		fail(admissionErr)
 		return
 	}
 	defer releaseRecovery()
@@ -1921,7 +1972,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
 	if !d.upgrade.beginCommand(req.CommandType) {
-		d.sendCommandFailure(s, req, fmt.Errorf("this machine is restarting and does not start %s until it is back; retry after the restart", req.CommandType))
+		fail(fmt.Errorf("this machine is restarting and does not start %s until it is back; retry after the restart", req.CommandType))
 		return
 	}
 	defer d.upgrade.endCommand()
@@ -1932,7 +1983,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		logging.Warn(logPrefix+" daemon command handled",
 			"command_type", req.CommandType, "request_id", req.RequestId,
 			"elapsed_ms", 0, "outcome", "refused: workspace directory changed", "error", refusal)
-		d.sendCommandFailure(s, req, refusal)
+		fail(refusal)
 		return
 	}
 
@@ -1962,6 +2013,7 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 
 	watchdog.Stop()
 	logDaemonCommandHandled(ctx, req, time.Since(start), err, d.sendBacklog())
+	failed = err
 
 	resp := &reliantv1.DaemonMessage{
 		Message: &reliantv1.DaemonMessage_DaemonCommandResponse{
@@ -1970,8 +2022,8 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 				CommandType: req.CommandType,
 				Success:     err == nil,
 				Payload:     resultPayload,
-				// The gateway's span splits the round trip with it: the
-				// daemon exports no spans of its own.
+				// The gateway's span splits the round trip with it: a
+				// daemon whose span relay is off sends no spans of its own.
 				HandlerElapsedMs: time.Since(start).Milliseconds(),
 				TraceContext:     echoTraceContext(req.GetTraceContext()),
 			},
@@ -2357,7 +2409,18 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// Its end is activity too: an auto-update's idle time starts there.
 	defer d.upgrade.markActivity()
 
-	execCtx, cancel := context.WithCancel(dispatchContext(req))
+	// The daemon's span for the execution, under the gateway's that
+	// dispatched it; it ends with whatever result the call gets, including
+	// a refusal below.
+	spanCtx, span := d.startToolSpan(dispatchContext(req), req)
+	var finished *toolexec.ExecutionResult
+	defer func() { endToolSpan(span, finished) }()
+	finish := func(result *toolexec.ExecutionResult) {
+		finished = result
+		d.sendToolResultFor(s, req, result)
+	}
+
+	execCtx, cancel := context.WithCancel(spanCtx)
 	// Registered under both ids. request_id is the transport's correlation key
 	// (a fresh timestamp per dispatch, known only to the server that sent it);
 	// tool_call_id is the LLM's identifier, and the only one a user cancelling
@@ -2400,7 +2463,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 		if err := d.results.markRunStep(req.RequestId, time.Duration(req.TimeoutMs)*time.Millisecond); err != nil {
 			logging.Warn(logPrefix+" Not running a run step: its tombstone could not be persisted",
 				"request_id", req.RequestId, "error", err)
-			d.sendToolResultFor(s, req, failClosedRunStep(req.RequestId, err))
+			finish(failClosedRunStep(req.RequestId, err))
 			return
 		}
 	}
@@ -2422,7 +2485,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// that worktree, and a worktree being retired refuses it.
 	releaseRecovery, admissionErr := beginRecoveryWorkIn(workspaceRoot)
 	if admissionErr != nil {
-		d.sendToolResultFor(s, req, &toolexec.ExecutionResult{
+		finish(&toolexec.ExecutionResult{
 			Success: false, IsError: true, Content: admissionErr.Error(),
 			ErrorMessage: admissionErr.Error(), ErrorCode: toolexec.ErrorCodeRecoveryFinalizing,
 		})
@@ -2430,7 +2493,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	}
 	defer releaseRecovery()
 	if refused := d.guard.preflight(workspaceRoot); refused != nil {
-		d.sendToolResultFor(s, req, refused)
+		finish(refused)
 		return
 	}
 
@@ -2500,7 +2563,7 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	}
 
 	logToolFinished(req.ToolName, result, time.Since(toolStart))
-	d.sendToolResultFor(s, req, result)
+	finish(result)
 }
 
 // toolResponse is the wire reply to a tool request.
@@ -2952,6 +3015,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	scenarios, scenarioBytes := indexScenarios(definitions)
 	skills, skillBytes := indexSkills(projectPath)
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
+	fileMemories, fileMemoriesBytes := collectFileMemories(projectPath)
 	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
 	heads := readRepoHeads(projectPath, nestedRepos)
 	states := repoStates(ctx, projectPath, heads)
@@ -2972,6 +3036,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		scenarioBytes,
 		skillBytes,
 		repoMemoriesBytes,
+		fileMemoriesBytes,
 		headsVersion(heads),
 		statesVersion(states),
 		forgeVersion,
@@ -2999,6 +3064,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		RepoMemoriesMd:  repoMemories,
 		RepoStates:      states,
 		IsGitRepo:       isGitRepo,
+		FileMemories:    fileMemories,
 	}
 	setSnapshotForgeFacts(snapshot, forgeName, forgeApps)
 	return snapshot, nil
@@ -3214,7 +3280,10 @@ func buildSkillsIndex(projectPath string) ([]*reliantv1.IndexedSkill, []byte) {
 	indexed := make(map[skillIdentity]struct{}, len(snapshot.Definitions))
 
 	for _, def := range snapshot.Definitions {
-		h := hashBytes([]byte(def.Body), []byte(def.Description), []byte(def.SkillPath))
+		// Keywords are hashed because forge's rendered body drops them, so a
+		// keyword-only edit must still change the hash. hashBytes skips an
+		// empty chunk: a skill with no keywords keeps the hash it had.
+		h := hashBytes([]byte(def.Body), []byte(def.Description), []byte(def.SkillPath), []byte(strings.Join(def.Keywords, "\n")))
 		id := skillIdentity{path: def.SkillPath, scope: string(def.Scope), hash: h}
 		if _, dup := indexed[id]; dup {
 			continue
@@ -3261,6 +3330,7 @@ func buildSkillsIndex(projectPath string) ([]*reliantv1.IndexedSkill, []byte) {
 			ArgumentHint:           def.ArgumentHint,
 			Paths:                  def.Paths,
 			Source:                 def.Source,
+			Keywords:               def.Keywords,
 		})
 
 		acc.WriteString(def.SkillPath)

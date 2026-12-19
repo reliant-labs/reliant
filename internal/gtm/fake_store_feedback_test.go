@@ -20,6 +20,18 @@ func (f *fakeStore) CreateDraftFeedback(_ context.Context, row *store.GtmDraftFe
 	return nil
 }
 
+func (f *fakeStore) ListDraftFeedbackReasons(_ context.Context, orgID, campaignID string, limit int) ([]*store.GtmDraftFeedback, error) {
+	var out []*store.GtmDraftFeedback
+	for i := len(f.feedback) - 1; i >= 0 && len(out) < limit; i-- {
+		r := f.feedback[i]
+		if r.OrgID == orgID && r.Reason != "" && (campaignID == "" || deref(r.CampaignID) == campaignID) {
+			c := *r
+			out = append(out, &c)
+		}
+	}
+	return out, nil
+}
+
 // feedbackOf is the feedback rows written for itemID, oldest first.
 func (f *fakeStore) feedbackOf(itemID string) []*store.GtmDraftFeedback {
 	var out []*store.GtmDraftFeedback

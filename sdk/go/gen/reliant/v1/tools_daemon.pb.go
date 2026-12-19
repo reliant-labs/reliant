@@ -329,6 +329,58 @@ func (RestartUrgency) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{4}
 }
 
+// FileMemoryOrigin is which memory directory a file was read from.
+type FileMemoryOrigin int32
+
+const (
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_UNSPECIFIED FileMemoryOrigin = 0
+	// {project_path}/.claude/memory: facts learned in the project.
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_PROJECT FileMemoryOrigin = 1
+	// ~/.claude/memory: the machine user's own, of no one project.
+	FileMemoryOrigin_FILE_MEMORY_ORIGIN_HOME FileMemoryOrigin = 2
+)
+
+// Enum value maps for FileMemoryOrigin.
+var (
+	FileMemoryOrigin_name = map[int32]string{
+		0: "FILE_MEMORY_ORIGIN_UNSPECIFIED",
+		1: "FILE_MEMORY_ORIGIN_PROJECT",
+		2: "FILE_MEMORY_ORIGIN_HOME",
+	}
+	FileMemoryOrigin_value = map[string]int32{
+		"FILE_MEMORY_ORIGIN_UNSPECIFIED": 0,
+		"FILE_MEMORY_ORIGIN_PROJECT":     1,
+		"FILE_MEMORY_ORIGIN_HOME":        2,
+	}
+)
+
+func (x FileMemoryOrigin) Enum() *FileMemoryOrigin {
+	p := new(FileMemoryOrigin)
+	*p = x
+	return p
+}
+
+func (x FileMemoryOrigin) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FileMemoryOrigin) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_tools_daemon_proto_enumTypes[5].Descriptor()
+}
+
+func (FileMemoryOrigin) Type() protoreflect.EnumType {
+	return &file_reliant_v1_tools_daemon_proto_enumTypes[5]
+}
+
+func (x FileMemoryOrigin) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FileMemoryOrigin.Descriptor instead.
+func (FileMemoryOrigin) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{5}
+}
+
 type TerminalSessionEvent_EventType int32
 
 const (
@@ -365,11 +417,11 @@ func (x TerminalSessionEvent_EventType) String() string {
 }
 
 func (TerminalSessionEvent_EventType) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_tools_daemon_proto_enumTypes[5].Descriptor()
+	return file_reliant_v1_tools_daemon_proto_enumTypes[6].Descriptor()
 }
 
 func (TerminalSessionEvent_EventType) Type() protoreflect.EnumType {
-	return &file_reliant_v1_tools_daemon_proto_enumTypes[5]
+	return &file_reliant_v1_tools_daemon_proto_enumTypes[6]
 }
 
 func (x TerminalSessionEvent_EventType) Number() protoreflect.EnumNumber {
@@ -378,7 +430,7 @@ func (x TerminalSessionEvent_EventType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TerminalSessionEvent_EventType.Descriptor instead.
 func (TerminalSessionEvent_EventType) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{66, 0}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{68, 0}
 }
 
 type WhoAmIRequest struct {
@@ -494,6 +546,7 @@ type DaemonMessage struct {
 	//	*DaemonMessage_DaemonCommandFailed
 	//	*DaemonMessage_LocalModelHttpChunk
 	//	*DaemonMessage_LocalModelInventory
+	//	*DaemonMessage_TraceSpans
 	Message       isDaemonMessage_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -671,6 +724,15 @@ func (x *DaemonMessage) GetLocalModelInventory() *LocalModelInventory {
 	return nil
 }
 
+func (x *DaemonMessage) GetTraceSpans() *DaemonTraceSpans {
+	if x != nil {
+		if x, ok := x.Message.(*DaemonMessage_TraceSpans); ok {
+			return x.TraceSpans
+		}
+	}
+	return nil
+}
+
 type isDaemonMessage_Message interface {
 	isDaemonMessage_Message()
 }
@@ -746,6 +808,12 @@ type DaemonMessage_LocalModelInventory struct {
 	LocalModelInventory *LocalModelInventory `protobuf:"bytes,15,opt,name=local_model_inventory,json=localModelInventory,proto3,oneof"`
 }
 
+type DaemonMessage_TraceSpans struct {
+	// Spans the daemon recorded while executing work the gateway dispatched
+	// to it, relayed to the gateway's collector. See DaemonTraceSpans.
+	TraceSpans *DaemonTraceSpans `protobuf:"bytes,16,opt,name=trace_spans,json=traceSpans,proto3,oneof"`
+}
+
 func (*DaemonMessage_Register) isDaemonMessage_Message() {}
 
 func (*DaemonMessage_ToolResponse) isDaemonMessage_Message() {}
@@ -776,6 +844,63 @@ func (*DaemonMessage_LocalModelHttpChunk) isDaemonMessage_Message() {}
 
 func (*DaemonMessage_LocalModelInventory) isDaemonMessage_Message() {}
 
+func (*DaemonMessage_TraceSpans) isDaemonMessage_Message() {}
+
+// DaemonTraceSpans carries one batch of spans a daemon recorded, for the
+// gateway to forward to the collector it exports to: the daemon holds no
+// collector credential, so its spans ride the stream it is already
+// authenticated on. They carry names, ids, outcomes and timing only. The
+// gateway forwards only spans of traces it dispatched to this connection, and
+// overwrites their resource's identity (service.name, reliant.daemon.id, ...)
+// with what it knows of the connection; it may drop any batch. A daemon whose
+// owner turned the relay off (DaemonConfig no_trace_relay, OTEL_SDK_DISABLED,
+// OTEL_TRACES_EXPORTER=none) sends none.
+type DaemonTraceSpans struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// otlp_traces is an OTLP ExportTraceServiceRequest
+	// (opentelemetry.proto.collector.trace.v1), protobuf-encoded.
+	OtlpTraces    []byte `protobuf:"bytes,1,opt,name=otlp_traces,json=otlpTraces,proto3" json:"otlp_traces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DaemonTraceSpans) Reset() {
+	*x = DaemonTraceSpans{}
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DaemonTraceSpans) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DaemonTraceSpans) ProtoMessage() {}
+
+func (x *DaemonTraceSpans) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DaemonTraceSpans.ProtoReflect.Descriptor instead.
+func (*DaemonTraceSpans) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *DaemonTraceSpans) GetOtlpTraces() []byte {
+	if x != nil {
+		return x.OtlpTraces
+	}
+	return nil
+}
+
 // LocalModelInventory is a daemon's complete, current view of the local model
 // servers it can reach.
 type LocalModelInventory struct {
@@ -789,7 +914,7 @@ type LocalModelInventory struct {
 
 func (x *LocalModelInventory) Reset() {
 	*x = LocalModelInventory{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[3]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -801,7 +926,7 @@ func (x *LocalModelInventory) String() string {
 func (*LocalModelInventory) ProtoMessage() {}
 
 func (x *LocalModelInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[3]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -814,7 +939,7 @@ func (x *LocalModelInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelInventory.ProtoReflect.Descriptor instead.
 func (*LocalModelInventory) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *LocalModelInventory) GetEndpoints() []*LocalModelEndpoint {
@@ -855,7 +980,7 @@ type LocalModelEndpoint struct {
 
 func (x *LocalModelEndpoint) Reset() {
 	*x = LocalModelEndpoint{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[4]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +992,7 @@ func (x *LocalModelEndpoint) String() string {
 func (*LocalModelEndpoint) ProtoMessage() {}
 
 func (x *LocalModelEndpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[4]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -880,7 +1005,7 @@ func (x *LocalModelEndpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelEndpoint.ProtoReflect.Descriptor instead.
 func (*LocalModelEndpoint) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *LocalModelEndpoint) GetId() string {
@@ -949,7 +1074,7 @@ type LocalModelInfo struct {
 
 func (x *LocalModelInfo) Reset() {
 	*x = LocalModelInfo{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[5]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -961,7 +1086,7 @@ func (x *LocalModelInfo) String() string {
 func (*LocalModelInfo) ProtoMessage() {}
 
 func (x *LocalModelInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[5]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -974,7 +1099,7 @@ func (x *LocalModelInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelInfo.ProtoReflect.Descriptor instead.
 func (*LocalModelInfo) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LocalModelInfo) GetName() string {
@@ -1043,7 +1168,7 @@ type LocalModelRefresh struct {
 
 func (x *LocalModelRefresh) Reset() {
 	*x = LocalModelRefresh{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[6]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1180,7 @@ func (x *LocalModelRefresh) String() string {
 func (*LocalModelRefresh) ProtoMessage() {}
 
 func (x *LocalModelRefresh) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[6]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1193,7 @@ func (x *LocalModelRefresh) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelRefresh.ProtoReflect.Descriptor instead.
 func (*LocalModelRefresh) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{7}
 }
 
 // LocalModelHTTPRequest relays one HTTP request to a local model endpoint on
@@ -1095,7 +1220,7 @@ type LocalModelHTTPRequest struct {
 
 func (x *LocalModelHTTPRequest) Reset() {
 	*x = LocalModelHTTPRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[7]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1107,7 +1232,7 @@ func (x *LocalModelHTTPRequest) String() string {
 func (*LocalModelHTTPRequest) ProtoMessage() {}
 
 func (x *LocalModelHTTPRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[7]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1120,7 +1245,7 @@ func (x *LocalModelHTTPRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelHTTPRequest.ProtoReflect.Descriptor instead.
 func (*LocalModelHTTPRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *LocalModelHTTPRequest) GetRequestId() string {
@@ -1182,7 +1307,7 @@ type LocalModelHTTPCancel struct {
 
 func (x *LocalModelHTTPCancel) Reset() {
 	*x = LocalModelHTTPCancel{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[8]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1194,7 +1319,7 @@ func (x *LocalModelHTTPCancel) String() string {
 func (*LocalModelHTTPCancel) ProtoMessage() {}
 
 func (x *LocalModelHTTPCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[8]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1207,7 +1332,7 @@ func (x *LocalModelHTTPCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelHTTPCancel.ProtoReflect.Descriptor instead.
 func (*LocalModelHTTPCancel) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *LocalModelHTTPCancel) GetRequestId() string {
@@ -1236,7 +1361,7 @@ type LocalModelHTTPChunk struct {
 
 func (x *LocalModelHTTPChunk) Reset() {
 	*x = LocalModelHTTPChunk{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[9]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1248,7 +1373,7 @@ func (x *LocalModelHTTPChunk) String() string {
 func (*LocalModelHTTPChunk) ProtoMessage() {}
 
 func (x *LocalModelHTTPChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[9]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1261,7 +1386,7 @@ func (x *LocalModelHTTPChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalModelHTTPChunk.ProtoReflect.Descriptor instead.
 func (*LocalModelHTTPChunk) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *LocalModelHTTPChunk) GetRequestId() string {
@@ -1370,13 +1495,25 @@ type DaemonRegister struct {
 	// drains before it does. A gateway sends RestartRequested only to a daemon
 	// that set it; false from a daemon that predates the drain protocol.
 	DrainsOnRestartRequest bool `protobuf:"varint,18,opt,name=drains_on_restart_request,json=drainsOnRestartRequest,proto3" json:"drains_on_restart_request,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// machine_fingerprint identifies the physical machine and OS user a
+	// self-hosted daemon runs as: lowercase hex of a salted HMAC-SHA256 of the
+	// OS machine id (IOPlatformUUID, /etc/machine-id, MachineGuid) and the OS
+	// user id. The raw machine id never leaves the machine. A gateway that is
+	// sent no daemon_id matches it to the owner's one offline machine with the
+	// same fingerprint before falling back to the hostname, so a daemon that
+	// lost its saved id (or started from another directory) does not become a
+	// new machine when the hostname also changed. Empty from a managed or
+	// containerized daemon, one that cannot read a machine id, and one that
+	// predates the field; a server that predates it ignores it. Nothing here
+	// is trusted for authorisation.
+	MachineFingerprint string `protobuf:"bytes,19,opt,name=machine_fingerprint,json=machineFingerprint,proto3" json:"machine_fingerprint,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *DaemonRegister) Reset() {
 	*x = DaemonRegister{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[10]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1388,7 +1525,7 @@ func (x *DaemonRegister) String() string {
 func (*DaemonRegister) ProtoMessage() {}
 
 func (x *DaemonRegister) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[10]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1401,7 +1538,7 @@ func (x *DaemonRegister) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonRegister.ProtoReflect.Descriptor instead.
 func (*DaemonRegister) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DaemonRegister) GetHostname() string {
@@ -1509,6 +1646,13 @@ func (x *DaemonRegister) GetDrainsOnRestartRequest() bool {
 	return false
 }
 
+func (x *DaemonRegister) GetMachineFingerprint() string {
+	if x != nil {
+		return x.MachineFingerprint
+	}
+	return ""
+}
+
 // ToolResponse contains the result of tool execution. The daemon keeps it until
 // the gateway acknowledges it (ToolResultAck) and sends it again on every new
 // stream until then, so a gateway may receive the same response more than
@@ -1543,7 +1687,7 @@ type ToolResponse struct {
 
 func (x *ToolResponse) Reset() {
 	*x = ToolResponse{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[11]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +1699,7 @@ func (x *ToolResponse) String() string {
 func (*ToolResponse) ProtoMessage() {}
 
 func (x *ToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[11]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +1712,7 @@ func (x *ToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResponse.ProtoReflect.Descriptor instead.
 func (*ToolResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ToolResponse) GetRequestId() string {
@@ -1654,7 +1798,7 @@ type ToolResponseMedia struct {
 
 func (x *ToolResponseMedia) Reset() {
 	*x = ToolResponseMedia{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[12]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1666,7 +1810,7 @@ func (x *ToolResponseMedia) String() string {
 func (*ToolResponseMedia) ProtoMessage() {}
 
 func (x *ToolResponseMedia) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[12]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1679,7 +1823,7 @@ func (x *ToolResponseMedia) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResponseMedia.ProtoReflect.Descriptor instead.
 func (*ToolResponseMedia) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ToolResponseMedia) GetMimeType() string {
@@ -1768,7 +1912,7 @@ type DaemonHeartbeat struct {
 
 func (x *DaemonHeartbeat) Reset() {
 	*x = DaemonHeartbeat{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[13]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1780,7 +1924,7 @@ func (x *DaemonHeartbeat) String() string {
 func (*DaemonHeartbeat) ProtoMessage() {}
 
 func (x *DaemonHeartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[13]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1793,7 +1937,7 @@ func (x *DaemonHeartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonHeartbeat.ProtoReflect.Descriptor instead.
 func (*DaemonHeartbeat) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DaemonHeartbeat) GetTimestamp() int64 {
@@ -1936,7 +2080,7 @@ type MachineStats struct {
 
 func (x *MachineStats) Reset() {
 	*x = MachineStats{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[14]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1948,7 +2092,7 @@ func (x *MachineStats) String() string {
 func (*MachineStats) ProtoMessage() {}
 
 func (x *MachineStats) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[14]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1961,7 +2105,7 @@ func (x *MachineStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineStats.ProtoReflect.Descriptor instead.
 func (*MachineStats) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *MachineStats) GetLoad1() float64 {
@@ -2090,7 +2234,7 @@ type DaemonProcessStats struct {
 
 func (x *DaemonProcessStats) Reset() {
 	*x = DaemonProcessStats{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[15]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2102,7 +2246,7 @@ func (x *DaemonProcessStats) String() string {
 func (*DaemonProcessStats) ProtoMessage() {}
 
 func (x *DaemonProcessStats) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[15]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2115,7 +2259,7 @@ func (x *DaemonProcessStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonProcessStats.ProtoReflect.Descriptor instead.
 func (*DaemonProcessStats) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DaemonProcessStats) GetCpuCores() float64 {
@@ -2207,7 +2351,7 @@ type DaemonCgroupStats struct {
 
 func (x *DaemonCgroupStats) Reset() {
 	*x = DaemonCgroupStats{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[16]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2219,7 +2363,7 @@ func (x *DaemonCgroupStats) String() string {
 func (*DaemonCgroupStats) ProtoMessage() {}
 
 func (x *DaemonCgroupStats) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[16]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2232,7 +2376,7 @@ func (x *DaemonCgroupStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonCgroupStats.ProtoReflect.Descriptor instead.
 func (*DaemonCgroupStats) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DaemonCgroupStats) GetCpuSomeAvg10() float64 {
@@ -2313,7 +2457,7 @@ type DaemonResourceStats struct {
 
 func (x *DaemonResourceStats) Reset() {
 	*x = DaemonResourceStats{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[17]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2325,7 +2469,7 @@ func (x *DaemonResourceStats) String() string {
 func (*DaemonResourceStats) ProtoMessage() {}
 
 func (x *DaemonResourceStats) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[17]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2338,7 +2482,7 @@ func (x *DaemonResourceStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonResourceStats.ProtoReflect.Descriptor instead.
 func (*DaemonResourceStats) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DaemonResourceStats) GetMachine() *MachineStats {
@@ -2387,7 +2531,7 @@ type DaemonUpgradeStatus struct {
 
 func (x *DaemonUpgradeStatus) Reset() {
 	*x = DaemonUpgradeStatus{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[18]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2399,7 +2543,7 @@ func (x *DaemonUpgradeStatus) String() string {
 func (*DaemonUpgradeStatus) ProtoMessage() {}
 
 func (x *DaemonUpgradeStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[18]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2412,7 +2556,7 @@ func (x *DaemonUpgradeStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonUpgradeStatus.ProtoReflect.Descriptor instead.
 func (*DaemonUpgradeStatus) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DaemonUpgradeStatus) GetState() DaemonUpgradeState {
@@ -2502,7 +2646,7 @@ type DiskReport struct {
 
 func (x *DiskReport) Reset() {
 	*x = DiskReport{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[19]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2514,7 +2658,7 @@ func (x *DiskReport) String() string {
 func (*DiskReport) ProtoMessage() {}
 
 func (x *DiskReport) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[19]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2527,7 +2671,7 @@ func (x *DiskReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskReport.ProtoReflect.Descriptor instead.
 func (*DiskReport) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DiskReport) GetVolumes() []*DiskVolume {
@@ -2590,7 +2734,7 @@ type WorktreeReclaimProposals struct {
 
 func (x *WorktreeReclaimProposals) Reset() {
 	*x = WorktreeReclaimProposals{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[20]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2602,7 +2746,7 @@ func (x *WorktreeReclaimProposals) String() string {
 func (*WorktreeReclaimProposals) ProtoMessage() {}
 
 func (x *WorktreeReclaimProposals) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[20]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2615,7 +2759,7 @@ func (x *WorktreeReclaimProposals) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeReclaimProposals.ProtoReflect.Descriptor instead.
 func (*WorktreeReclaimProposals) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *WorktreeReclaimProposals) GetMode() string {
@@ -2689,7 +2833,7 @@ type WorktreeReclaimProposal struct {
 
 func (x *WorktreeReclaimProposal) Reset() {
 	*x = WorktreeReclaimProposal{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[21]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2701,7 +2845,7 @@ func (x *WorktreeReclaimProposal) String() string {
 func (*WorktreeReclaimProposal) ProtoMessage() {}
 
 func (x *WorktreeReclaimProposal) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[21]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2714,7 +2858,7 @@ func (x *WorktreeReclaimProposal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeReclaimProposal.ProtoReflect.Descriptor instead.
 func (*WorktreeReclaimProposal) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WorktreeReclaimProposal) GetKey() string {
@@ -2869,7 +3013,7 @@ type ProcessReport struct {
 
 func (x *ProcessReport) Reset() {
 	*x = ProcessReport{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[22]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2881,7 +3025,7 @@ func (x *ProcessReport) String() string {
 func (*ProcessReport) ProtoMessage() {}
 
 func (x *ProcessReport) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[22]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2894,7 +3038,7 @@ func (x *ProcessReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessReport.ProtoReflect.Descriptor instead.
 func (*ProcessReport) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ProcessReport) GetCount() uint64 {
@@ -2953,7 +3097,7 @@ type ProcessTree struct {
 
 func (x *ProcessTree) Reset() {
 	*x = ProcessTree{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[23]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2965,7 +3109,7 @@ func (x *ProcessTree) String() string {
 func (*ProcessTree) ProtoMessage() {}
 
 func (x *ProcessTree) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[23]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2978,7 +3122,7 @@ func (x *ProcessTree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessTree.ProtoReflect.Descriptor instead.
 func (*ProcessTree) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ProcessTree) GetChatId() string {
@@ -3045,7 +3189,7 @@ type MachineHealth struct {
 
 func (x *MachineHealth) Reset() {
 	*x = MachineHealth{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[24]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3057,7 +3201,7 @@ func (x *MachineHealth) String() string {
 func (*MachineHealth) ProtoMessage() {}
 
 func (x *MachineHealth) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[24]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3070,7 +3214,7 @@ func (x *MachineHealth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineHealth.ProtoReflect.Descriptor instead.
 func (*MachineHealth) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *MachineHealth) GetState() MachineHealthState {
@@ -3148,7 +3292,7 @@ type DiskVolume struct {
 
 func (x *DiskVolume) Reset() {
 	*x = DiskVolume{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[25]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3160,7 +3304,7 @@ func (x *DiskVolume) String() string {
 func (*DiskVolume) ProtoMessage() {}
 
 func (x *DiskVolume) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[25]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3173,7 +3317,7 @@ func (x *DiskVolume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskVolume.ProtoReflect.Descriptor instead.
 func (*DiskVolume) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DiskVolume) GetLabel() string {
@@ -3314,7 +3458,7 @@ type DiskConsumer struct {
 
 func (x *DiskConsumer) Reset() {
 	*x = DiskConsumer{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[26]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3326,7 +3470,7 @@ func (x *DiskConsumer) String() string {
 func (*DiskConsumer) ProtoMessage() {}
 
 func (x *DiskConsumer) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[26]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3339,7 +3483,7 @@ func (x *DiskConsumer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskConsumer.ProtoReflect.Descriptor instead.
 func (*DiskConsumer) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DiskConsumer) GetKind() string {
@@ -3439,7 +3583,7 @@ type ServerMessage struct {
 
 func (x *ServerMessage) Reset() {
 	*x = ServerMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[27]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3451,7 +3595,7 @@ func (x *ServerMessage) String() string {
 func (*ServerMessage) ProtoMessage() {}
 
 func (x *ServerMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[27]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3464,7 +3608,7 @@ func (x *ServerMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerMessage.ProtoReflect.Descriptor instead.
 func (*ServerMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ServerMessage) GetMessage() isServerMessage_Message {
@@ -3872,7 +4016,7 @@ type RestartRequested struct {
 
 func (x *RestartRequested) Reset() {
 	*x = RestartRequested{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[28]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3884,7 +4028,7 @@ func (x *RestartRequested) String() string {
 func (*RestartRequested) ProtoMessage() {}
 
 func (x *RestartRequested) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[28]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3897,7 +4041,7 @@ func (x *RestartRequested) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestartRequested.ProtoReflect.Descriptor instead.
 func (*RestartRequested) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RestartRequested) GetTargetVersion() string {
@@ -3972,7 +4116,7 @@ type GatewayHello struct {
 
 func (x *GatewayHello) Reset() {
 	*x = GatewayHello{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[29]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3984,7 +4128,7 @@ func (x *GatewayHello) String() string {
 func (*GatewayHello) ProtoMessage() {}
 
 func (x *GatewayHello) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[29]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3997,7 +4141,7 @@ func (x *GatewayHello) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayHello.ProtoReflect.Descriptor instead.
 func (*GatewayHello) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{30}
 }
 
 // GatewayDrain tells a daemon that the replica serving this stream is shutting
@@ -4022,7 +4166,7 @@ type GatewayDrain struct {
 
 func (x *GatewayDrain) Reset() {
 	*x = GatewayDrain{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[30]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4034,7 +4178,7 @@ func (x *GatewayDrain) String() string {
 func (*GatewayDrain) ProtoMessage() {}
 
 func (x *GatewayDrain) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[30]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4047,7 +4191,7 @@ func (x *GatewayDrain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GatewayDrain.ProtoReflect.Descriptor instead.
 func (*GatewayDrain) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GatewayDrain) GetDeadlineUnixMs() int64 {
@@ -4072,7 +4216,7 @@ type ToolResultAck struct {
 
 func (x *ToolResultAck) Reset() {
 	*x = ToolResultAck{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[31]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4084,7 +4228,7 @@ func (x *ToolResultAck) String() string {
 func (*ToolResultAck) ProtoMessage() {}
 
 func (x *ToolResultAck) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[31]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4097,7 +4241,7 @@ func (x *ToolResultAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolResultAck.ProtoReflect.Descriptor instead.
 func (*ToolResultAck) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ToolResultAck) GetRequestId() string {
@@ -4127,7 +4271,7 @@ type ToolRequest struct {
 
 func (x *ToolRequest) Reset() {
 	*x = ToolRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[32]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4139,7 +4283,7 @@ func (x *ToolRequest) String() string {
 func (*ToolRequest) ProtoMessage() {}
 
 func (x *ToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[32]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4152,7 +4296,7 @@ func (x *ToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolRequest.ProtoReflect.Descriptor instead.
 func (*ToolRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ToolRequest) GetRequestId() string {
@@ -4229,7 +4373,7 @@ type ServerHeartbeat struct {
 
 func (x *ServerHeartbeat) Reset() {
 	*x = ServerHeartbeat{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[33]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4241,7 +4385,7 @@ func (x *ServerHeartbeat) String() string {
 func (*ServerHeartbeat) ProtoMessage() {}
 
 func (x *ServerHeartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[33]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4254,7 +4398,7 @@ func (x *ServerHeartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServerHeartbeat.ProtoReflect.Descriptor instead.
 func (*ServerHeartbeat) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ServerHeartbeat) GetTimestamp() int64 {
@@ -4282,14 +4426,19 @@ type RegistrationAck struct {
 	// connect (WhoAmIResponse.account_email). The daemon names it in its
 	// connected banner, so a machine signed in as the wrong person is obvious.
 	// Empty when the authority names none.
-	AccountEmail  string `protobuf:"bytes,5,opt,name=account_email,json=accountEmail,proto3" json:"account_email,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	AccountEmail string `protobuf:"bytes,5,opt,name=account_email,json=accountEmail,proto3" json:"account_email,omitempty"`
+	// accepts_trace_spans: this gateway forwards the spans a daemon relays
+	// (DaemonTraceSpans) to a collector. A daemon relays spans only on a
+	// stream whose gateway said so, so a gateway that predates the field, or
+	// exports no traces, is sent none.
+	AcceptsTraceSpans bool `protobuf:"varint,6,opt,name=accepts_trace_spans,json=acceptsTraceSpans,proto3" json:"accepts_trace_spans,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RegistrationAck) Reset() {
 	*x = RegistrationAck{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[34]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4301,7 +4450,7 @@ func (x *RegistrationAck) String() string {
 func (*RegistrationAck) ProtoMessage() {}
 
 func (x *RegistrationAck) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[34]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4314,7 +4463,7 @@ func (x *RegistrationAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistrationAck.ProtoReflect.Descriptor instead.
 func (*RegistrationAck) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RegistrationAck) GetAccepted() bool {
@@ -4352,6 +4501,13 @@ func (x *RegistrationAck) GetAccountEmail() string {
 	return ""
 }
 
+func (x *RegistrationAck) GetAcceptsTraceSpans() bool {
+	if x != nil {
+		return x.AcceptsTraceSpans
+	}
+	return false
+}
+
 type LoadProjectConfigsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProjectPath   string                 `protobuf:"bytes,1,opt,name=project_path,json=projectPath,proto3" json:"project_path,omitempty"` // normalized absolute path
@@ -4362,7 +4518,7 @@ type LoadProjectConfigsRequest struct {
 
 func (x *LoadProjectConfigsRequest) Reset() {
 	*x = LoadProjectConfigsRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[35]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4374,7 +4530,7 @@ func (x *LoadProjectConfigsRequest) String() string {
 func (*LoadProjectConfigsRequest) ProtoMessage() {}
 
 func (x *LoadProjectConfigsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[35]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4387,7 +4543,7 @@ func (x *LoadProjectConfigsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadProjectConfigsRequest.ProtoReflect.Descriptor instead.
 func (*LoadProjectConfigsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *LoadProjectConfigsRequest) GetProjectPath() string {
@@ -4415,7 +4571,7 @@ type LoadProjectConfigsResponse struct {
 
 func (x *LoadProjectConfigsResponse) Reset() {
 	*x = LoadProjectConfigsResponse{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[36]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4427,7 +4583,7 @@ func (x *LoadProjectConfigsResponse) String() string {
 func (*LoadProjectConfigsResponse) ProtoMessage() {}
 
 func (x *LoadProjectConfigsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[36]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4440,7 +4596,7 @@ func (x *LoadProjectConfigsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadProjectConfigsResponse.ProtoReflect.Descriptor instead.
 func (*LoadProjectConfigsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LoadProjectConfigsResponse) GetRequestId() string {
@@ -4474,7 +4630,7 @@ type WatchProjectConfigsRequest struct {
 
 func (x *WatchProjectConfigsRequest) Reset() {
 	*x = WatchProjectConfigsRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[37]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4486,7 +4642,7 @@ func (x *WatchProjectConfigsRequest) String() string {
 func (*WatchProjectConfigsRequest) ProtoMessage() {}
 
 func (x *WatchProjectConfigsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[37]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4499,7 +4655,7 @@ func (x *WatchProjectConfigsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchProjectConfigsRequest.ProtoReflect.Descriptor instead.
 func (*WatchProjectConfigsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *WatchProjectConfigsRequest) GetProjectPath() string {
@@ -4525,7 +4681,7 @@ type UnwatchProjectConfigsRequest struct {
 
 func (x *UnwatchProjectConfigsRequest) Reset() {
 	*x = UnwatchProjectConfigsRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[38]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4537,7 +4693,7 @@ func (x *UnwatchProjectConfigsRequest) String() string {
 func (*UnwatchProjectConfigsRequest) ProtoMessage() {}
 
 func (x *UnwatchProjectConfigsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[38]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4550,7 +4706,7 @@ func (x *UnwatchProjectConfigsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnwatchProjectConfigsRequest.ProtoReflect.Descriptor instead.
 func (*UnwatchProjectConfigsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UnwatchProjectConfigsRequest) GetProjectPath() string {
@@ -4603,14 +4759,21 @@ type ProjectConfigSnapshot struct {
 	// Every forge app in each repo of the checkout (repo.FindForgeApps). Set by
 	// a daemon that scanned for them; unset from a daemon older than the field,
 	// whose forge apps the server then asks for (repo.discover) instead.
-	ForgeApps     *SyncedForgeApps `protobuf:"bytes,18,opt,name=forge_apps,json=forgeApps,proto3" json:"forge_apps,omitempty"`
+	ForgeApps *SyncedForgeApps `protobuf:"bytes,18,opt,name=forge_apps,json=forgeApps,proto3" json:"forge_apps,omitempty"`
+	// The agent-written memory files on the machine: every *.md under
+	// {project_path}/.claude/memory and ~/.claude/memory except the MEMORY.md
+	// index, which only lists them. They are not rules: the server imports
+	// each into the memory store as a fact (memory.ImportFiles) and never
+	// injects them as written. Empty from a daemon older than the field, or
+	// with no such files, and then nothing is imported.
+	FileMemories  []*FileMemory `protobuf:"bytes,19,rep,name=file_memories,json=fileMemories,proto3" json:"file_memories,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProjectConfigSnapshot) Reset() {
 	*x = ProjectConfigSnapshot{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[39]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4622,7 +4785,7 @@ func (x *ProjectConfigSnapshot) String() string {
 func (*ProjectConfigSnapshot) ProtoMessage() {}
 
 func (x *ProjectConfigSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[39]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4635,7 +4798,7 @@ func (x *ProjectConfigSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectConfigSnapshot.ProtoReflect.Descriptor instead.
 func (*ProjectConfigSnapshot) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{39}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ProjectConfigSnapshot) GetProjectPath() string {
@@ -4764,6 +4927,77 @@ func (x *ProjectConfigSnapshot) GetForgeApps() *SyncedForgeApps {
 	return nil
 }
 
+func (x *ProjectConfigSnapshot) GetFileMemories() []*FileMemory {
+	if x != nil {
+		return x.FileMemories
+	}
+	return nil
+}
+
+// FileMemory is one memory file an agent wrote (.claude/memory/<name>.md):
+// YAML frontmatter naming its type (user, feedback, project or reference),
+// then the fact.
+type FileMemory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// path is the file's absolute path on the machine.
+	Path          string           `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Content       []byte           `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	Origin        FileMemoryOrigin `protobuf:"varint,3,opt,name=origin,proto3,enum=reliant.v1.FileMemoryOrigin" json:"origin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FileMemory) Reset() {
+	*x = FileMemory{}
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FileMemory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FileMemory) ProtoMessage() {}
+
+func (x *FileMemory) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FileMemory.ProtoReflect.Descriptor instead.
+func (*FileMemory) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *FileMemory) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FileMemory) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *FileMemory) GetOrigin() FileMemoryOrigin {
+	if x != nil {
+		return x.Origin
+	}
+	return FileMemoryOrigin_FILE_MEMORY_ORIGIN_UNSPECIFIED
+}
+
 // SyncedForgeApps is a daemon's forge-app scan of one checkout, per repo.
 type SyncedForgeApps struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -4776,7 +5010,7 @@ type SyncedForgeApps struct {
 
 func (x *SyncedForgeApps) Reset() {
 	*x = SyncedForgeApps{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[40]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4788,7 +5022,7 @@ func (x *SyncedForgeApps) String() string {
 func (*SyncedForgeApps) ProtoMessage() {}
 
 func (x *SyncedForgeApps) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[40]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4801,7 +5035,7 @@ func (x *SyncedForgeApps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedForgeApps.ProtoReflect.Descriptor instead.
 func (*SyncedForgeApps) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{40}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *SyncedForgeApps) GetRepos() []*SyncedRepoForgeApps {
@@ -4829,7 +5063,7 @@ type SyncedRepoForgeApps struct {
 
 func (x *SyncedRepoForgeApps) Reset() {
 	*x = SyncedRepoForgeApps{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[41]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4841,7 +5075,7 @@ func (x *SyncedRepoForgeApps) String() string {
 func (*SyncedRepoForgeApps) ProtoMessage() {}
 
 func (x *SyncedRepoForgeApps) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[41]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4854,7 +5088,7 @@ func (x *SyncedRepoForgeApps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedRepoForgeApps.ProtoReflect.Descriptor instead.
 func (*SyncedRepoForgeApps) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{41}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SyncedRepoForgeApps) GetRepo() string {
@@ -4892,7 +5126,7 @@ type SyncedForgeApp struct {
 
 func (x *SyncedForgeApp) Reset() {
 	*x = SyncedForgeApp{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[42]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4904,7 +5138,7 @@ func (x *SyncedForgeApp) String() string {
 func (*SyncedForgeApp) ProtoMessage() {}
 
 func (x *SyncedForgeApp) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[42]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4917,7 +5151,7 @@ func (x *SyncedForgeApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedForgeApp.ProtoReflect.Descriptor instead.
 func (*SyncedForgeApp) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{42}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SyncedForgeApp) GetSubpath() string {
@@ -4958,7 +5192,7 @@ type SyncedRepoState struct {
 
 func (x *SyncedRepoState) Reset() {
 	*x = SyncedRepoState{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[43]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4970,7 +5204,7 @@ func (x *SyncedRepoState) String() string {
 func (*SyncedRepoState) ProtoMessage() {}
 
 func (x *SyncedRepoState) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[43]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4983,7 +5217,7 @@ func (x *SyncedRepoState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedRepoState.ProtoReflect.Descriptor instead.
 func (*SyncedRepoState) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{43}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SyncedRepoState) GetRepo() string {
@@ -5041,7 +5275,7 @@ type ProjectConfigDelta struct {
 
 func (x *ProjectConfigDelta) Reset() {
 	*x = ProjectConfigDelta{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[44]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5053,7 +5287,7 @@ func (x *ProjectConfigDelta) String() string {
 func (*ProjectConfigDelta) ProtoMessage() {}
 
 func (x *ProjectConfigDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[44]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5066,7 +5300,7 @@ func (x *ProjectConfigDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectConfigDelta.ProtoReflect.Descriptor instead.
 func (*ProjectConfigDelta) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{44}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ProjectConfigDelta) GetProjectPath() string {
@@ -5115,7 +5349,7 @@ type ChangedFile struct {
 
 func (x *ChangedFile) Reset() {
 	*x = ChangedFile{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[45]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5127,7 +5361,7 @@ func (x *ChangedFile) String() string {
 func (*ChangedFile) ProtoMessage() {}
 
 func (x *ChangedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[45]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5140,7 +5374,7 @@ func (x *ChangedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangedFile.ProtoReflect.Descriptor instead.
 func (*ChangedFile) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{45}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ChangedFile) GetRelativePath() string {
@@ -5176,7 +5410,7 @@ type FileSystemChanged struct {
 
 func (x *FileSystemChanged) Reset() {
 	*x = FileSystemChanged{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[46]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5188,7 +5422,7 @@ func (x *FileSystemChanged) String() string {
 func (*FileSystemChanged) ProtoMessage() {}
 
 func (x *FileSystemChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[46]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5201,7 +5435,7 @@ func (x *FileSystemChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileSystemChanged.ProtoReflect.Descriptor instead.
 func (*FileSystemChanged) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{46}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *FileSystemChanged) GetProjectPath() string {
@@ -5237,7 +5471,7 @@ type DaemonCommandFailed struct {
 
 func (x *DaemonCommandFailed) Reset() {
 	*x = DaemonCommandFailed{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[47]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5249,7 +5483,7 @@ func (x *DaemonCommandFailed) String() string {
 func (*DaemonCommandFailed) ProtoMessage() {}
 
 func (x *DaemonCommandFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[47]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5262,7 +5496,7 @@ func (x *DaemonCommandFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonCommandFailed.ProtoReflect.Descriptor instead.
 func (*DaemonCommandFailed) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{47}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *DaemonCommandFailed) GetRequestId() string {
@@ -5307,7 +5541,7 @@ type IndexedWorkflow struct {
 
 func (x *IndexedWorkflow) Reset() {
 	*x = IndexedWorkflow{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[48]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5319,7 +5553,7 @@ func (x *IndexedWorkflow) String() string {
 func (*IndexedWorkflow) ProtoMessage() {}
 
 func (x *IndexedWorkflow) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[48]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5332,7 +5566,7 @@ func (x *IndexedWorkflow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexedWorkflow.ProtoReflect.Descriptor instead.
 func (*IndexedWorkflow) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{48}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *IndexedWorkflow) GetSlug() string {
@@ -5390,7 +5624,7 @@ type IndexedPreset struct {
 
 func (x *IndexedPreset) Reset() {
 	*x = IndexedPreset{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[49]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5402,7 +5636,7 @@ func (x *IndexedPreset) String() string {
 func (*IndexedPreset) ProtoMessage() {}
 
 func (x *IndexedPreset) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[49]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5415,7 +5649,7 @@ func (x *IndexedPreset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexedPreset.ProtoReflect.Descriptor instead.
 func (*IndexedPreset) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{49}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *IndexedPreset) GetName() string {
@@ -5467,7 +5701,7 @@ type IndexedScenario struct {
 
 func (x *IndexedScenario) Reset() {
 	*x = IndexedScenario{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[50]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5479,7 +5713,7 @@ func (x *IndexedScenario) String() string {
 func (*IndexedScenario) ProtoMessage() {}
 
 func (x *IndexedScenario) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[50]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5492,7 +5726,7 @@ func (x *IndexedScenario) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexedScenario.ProtoReflect.Descriptor instead.
 func (*IndexedScenario) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{50}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *IndexedScenario) GetWorkflowSlug() string {
@@ -5562,14 +5796,18 @@ type IndexedSkill struct {
 	// source identifies which nested repo the skill was discovered in. "" means
 	// the project root scope; otherwise it's the repo's relative path
 	// (e.g. "api", "web"). Used to disambiguate same-named skills across repos.
-	Source        string `protobuf:"bytes,16,opt,name=source,proto3" json:"source,omitempty"`
+	Source string `protobuf:"bytes,16,opt,name=source,proto3" json:"source,omitempty"`
+	// keywords are the frontmatter `keywords:` search phrases (forge's, and a
+	// reliant skill's own): the skill tool's search scores them like path
+	// words. Empty from a daemon older than the field.
+	Keywords      []string `protobuf:"bytes,17,rep,name=keywords,proto3" json:"keywords,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IndexedSkill) Reset() {
 	*x = IndexedSkill{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[51]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5581,7 +5819,7 @@ func (x *IndexedSkill) String() string {
 func (*IndexedSkill) ProtoMessage() {}
 
 func (x *IndexedSkill) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[51]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5594,7 +5832,7 @@ func (x *IndexedSkill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexedSkill.ProtoReflect.Descriptor instead.
 func (*IndexedSkill) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{51}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *IndexedSkill) GetSkillPath() string {
@@ -5709,6 +5947,13 @@ func (x *IndexedSkill) GetSource() string {
 	return ""
 }
 
+func (x *IndexedSkill) GetKeywords() []string {
+	if x != nil {
+		return x.Keywords
+	}
+	return nil
+}
+
 // ProjectDiscovery reports projects discovered by the daemon.
 type ProjectDiscovery struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -5719,7 +5964,7 @@ type ProjectDiscovery struct {
 
 func (x *ProjectDiscovery) Reset() {
 	*x = ProjectDiscovery{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[52]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5731,7 +5976,7 @@ func (x *ProjectDiscovery) String() string {
 func (*ProjectDiscovery) ProtoMessage() {}
 
 func (x *ProjectDiscovery) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[52]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5744,7 +5989,7 @@ func (x *ProjectDiscovery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectDiscovery.ProtoReflect.Descriptor instead.
 func (*ProjectDiscovery) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{52}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ProjectDiscovery) GetProjects() []*DiscoveredProject {
@@ -5774,7 +6019,7 @@ type DiscoveredProject struct {
 
 func (x *DiscoveredProject) Reset() {
 	*x = DiscoveredProject{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[53]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5786,7 +6031,7 @@ func (x *DiscoveredProject) String() string {
 func (*DiscoveredProject) ProtoMessage() {}
 
 func (x *DiscoveredProject) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[53]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5799,7 +6044,7 @@ func (x *DiscoveredProject) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscoveredProject.ProtoReflect.Descriptor instead.
 func (*DiscoveredProject) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{53}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *DiscoveredProject) GetPath() string {
@@ -5841,7 +6086,7 @@ type ToolExecutionCancel struct {
 
 func (x *ToolExecutionCancel) Reset() {
 	*x = ToolExecutionCancel{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[54]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5853,7 +6098,7 @@ func (x *ToolExecutionCancel) String() string {
 func (*ToolExecutionCancel) ProtoMessage() {}
 
 func (x *ToolExecutionCancel) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[54]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5866,7 +6111,7 @@ func (x *ToolExecutionCancel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolExecutionCancel.ProtoReflect.Descriptor instead.
 func (*ToolExecutionCancel) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{54}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ToolExecutionCancel) GetRequestId() string {
@@ -5905,7 +6150,7 @@ type ToolExecutionBackground struct {
 
 func (x *ToolExecutionBackground) Reset() {
 	*x = ToolExecutionBackground{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[55]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5917,7 +6162,7 @@ func (x *ToolExecutionBackground) String() string {
 func (*ToolExecutionBackground) ProtoMessage() {}
 
 func (x *ToolExecutionBackground) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[55]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5930,7 +6175,7 @@ func (x *ToolExecutionBackground) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolExecutionBackground.ProtoReflect.Descriptor instead.
 func (*ToolExecutionBackground) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{55}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ToolExecutionBackground) GetRequestId() string {
@@ -5967,7 +6212,7 @@ type ReportToolResultRequest struct {
 
 func (x *ReportToolResultRequest) Reset() {
 	*x = ReportToolResultRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[56]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5979,7 +6224,7 @@ func (x *ReportToolResultRequest) String() string {
 func (*ReportToolResultRequest) ProtoMessage() {}
 
 func (x *ReportToolResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[56]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5992,7 +6237,7 @@ func (x *ReportToolResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportToolResultRequest.ProtoReflect.Descriptor instead.
 func (*ReportToolResultRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{56}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ReportToolResultRequest) GetRequestId() string {
@@ -6074,7 +6319,7 @@ type ReportToolResultResponse struct {
 
 func (x *ReportToolResultResponse) Reset() {
 	*x = ReportToolResultResponse{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[57]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6086,7 +6331,7 @@ func (x *ReportToolResultResponse) String() string {
 func (*ReportToolResultResponse) ProtoMessage() {}
 
 func (x *ReportToolResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[57]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6099,7 +6344,7 @@ func (x *ReportToolResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportToolResultResponse.ProtoReflect.Descriptor instead.
 func (*ReportToolResultResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{57}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ReportToolResultResponse) GetAccepted() bool {
@@ -6119,7 +6364,7 @@ type DaemonKillProcessRequest struct {
 
 func (x *DaemonKillProcessRequest) Reset() {
 	*x = DaemonKillProcessRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[58]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6131,7 +6376,7 @@ func (x *DaemonKillProcessRequest) String() string {
 func (*DaemonKillProcessRequest) ProtoMessage() {}
 
 func (x *DaemonKillProcessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[58]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6144,7 +6389,7 @@ func (x *DaemonKillProcessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonKillProcessRequest.ProtoReflect.Descriptor instead.
 func (*DaemonKillProcessRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{58}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *DaemonKillProcessRequest) GetProcessId() string {
@@ -6166,7 +6411,7 @@ type DaemonKillProcessResponse struct {
 
 func (x *DaemonKillProcessResponse) Reset() {
 	*x = DaemonKillProcessResponse{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[59]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6178,7 +6423,7 @@ func (x *DaemonKillProcessResponse) String() string {
 func (*DaemonKillProcessResponse) ProtoMessage() {}
 
 func (x *DaemonKillProcessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[59]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6191,7 +6436,7 @@ func (x *DaemonKillProcessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonKillProcessResponse.ProtoReflect.Descriptor instead.
 func (*DaemonKillProcessResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{59}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *DaemonKillProcessResponse) GetProcessId() string {
@@ -6244,7 +6489,7 @@ type DaemonCommandRequest struct {
 
 func (x *DaemonCommandRequest) Reset() {
 	*x = DaemonCommandRequest{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[60]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6256,7 +6501,7 @@ func (x *DaemonCommandRequest) String() string {
 func (*DaemonCommandRequest) ProtoMessage() {}
 
 func (x *DaemonCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[60]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6269,7 +6514,7 @@ func (x *DaemonCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonCommandRequest.ProtoReflect.Descriptor instead.
 func (*DaemonCommandRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{60}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DaemonCommandRequest) GetRequestId() string {
@@ -6344,7 +6589,7 @@ type ConnectorPolicy struct {
 
 func (x *ConnectorPolicy) Reset() {
 	*x = ConnectorPolicy{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[61]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6356,7 +6601,7 @@ func (x *ConnectorPolicy) String() string {
 func (*ConnectorPolicy) ProtoMessage() {}
 
 func (x *ConnectorPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[61]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6369,7 +6614,7 @@ func (x *ConnectorPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorPolicy.ProtoReflect.Descriptor instead.
 func (*ConnectorPolicy) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{61}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ConnectorPolicy) GetGrantId() string {
@@ -6423,9 +6668,10 @@ type DaemonCommandResponse struct {
 	Payload      []byte                 `protobuf:"bytes,4,opt,name=payload,proto3" json:"payload,omitempty"` // JSON-encoded response
 	ErrorMessage string                 `protobuf:"bytes,5,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
 	// handler_elapsed_ms is how long the daemon spent running the command, from
-	// receipt to the response being built. The daemon exports no spans, so this
-	// is the gateway span's only view of the daemon side: the rest of the round
-	// trip is the stream in both directions and the daemon's send backlog.
+	// receipt to the response being built. It is the gateway span's own view
+	// of the daemon side (a daemon whose span relay is off sends no spans): the
+	// rest of the round trip is the stream in both directions and the daemon's
+	// send backlog.
 	// 0 when the daemon refused the command before running it.
 	HandlerElapsedMs int64 `protobuf:"varint,7,opt,name=handler_elapsed_ms,json=handlerElapsedMs,proto3" json:"handler_elapsed_ms,omitempty"`
 	// The traceparent of the DaemonCommandRequest this answers, echoed by the
@@ -6438,7 +6684,7 @@ type DaemonCommandResponse struct {
 
 func (x *DaemonCommandResponse) Reset() {
 	*x = DaemonCommandResponse{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[62]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6450,7 +6696,7 @@ func (x *DaemonCommandResponse) String() string {
 func (*DaemonCommandResponse) ProtoMessage() {}
 
 func (x *DaemonCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[62]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6463,7 +6709,7 @@ func (x *DaemonCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonCommandResponse.ProtoReflect.Descriptor instead.
 func (*DaemonCommandResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{62}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *DaemonCommandResponse) GetRequestId() string {
@@ -6530,7 +6776,7 @@ type TerminalInputMessage struct {
 
 func (x *TerminalInputMessage) Reset() {
 	*x = TerminalInputMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[63]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6542,7 +6788,7 @@ func (x *TerminalInputMessage) String() string {
 func (*TerminalInputMessage) ProtoMessage() {}
 
 func (x *TerminalInputMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[63]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6555,7 +6801,7 @@ func (x *TerminalInputMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalInputMessage.ProtoReflect.Descriptor instead.
 func (*TerminalInputMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{63}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *TerminalInputMessage) GetSessionId() string {
@@ -6594,7 +6840,7 @@ type TerminalResizeMessage struct {
 
 func (x *TerminalResizeMessage) Reset() {
 	*x = TerminalResizeMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[64]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6606,7 +6852,7 @@ func (x *TerminalResizeMessage) String() string {
 func (*TerminalResizeMessage) ProtoMessage() {}
 
 func (x *TerminalResizeMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[64]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6619,7 +6865,7 @@ func (x *TerminalResizeMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalResizeMessage.ProtoReflect.Descriptor instead.
 func (*TerminalResizeMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{64}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *TerminalResizeMessage) GetSessionId() string {
@@ -6661,7 +6907,7 @@ type TerminalOutputMessage struct {
 
 func (x *TerminalOutputMessage) Reset() {
 	*x = TerminalOutputMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[65]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6673,7 +6919,7 @@ func (x *TerminalOutputMessage) String() string {
 func (*TerminalOutputMessage) ProtoMessage() {}
 
 func (x *TerminalOutputMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[65]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6686,7 +6932,7 @@ func (x *TerminalOutputMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOutputMessage.ProtoReflect.Descriptor instead.
 func (*TerminalOutputMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{65}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *TerminalOutputMessage) GetSessionId() string {
@@ -6716,7 +6962,7 @@ type TerminalSessionEvent struct {
 
 func (x *TerminalSessionEvent) Reset() {
 	*x = TerminalSessionEvent{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[66]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6728,7 +6974,7 @@ func (x *TerminalSessionEvent) String() string {
 func (*TerminalSessionEvent) ProtoMessage() {}
 
 func (x *TerminalSessionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[66]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6741,7 +6987,7 @@ func (x *TerminalSessionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalSessionEvent.ProtoReflect.Descriptor instead.
 func (*TerminalSessionEvent) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{66}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *TerminalSessionEvent) GetSessionId() string {
@@ -6789,7 +7035,7 @@ type TerminalOutputSubscribeMessage struct {
 
 func (x *TerminalOutputSubscribeMessage) Reset() {
 	*x = TerminalOutputSubscribeMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[67]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6801,7 +7047,7 @@ func (x *TerminalOutputSubscribeMessage) String() string {
 func (*TerminalOutputSubscribeMessage) ProtoMessage() {}
 
 func (x *TerminalOutputSubscribeMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[67]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6814,7 +7060,7 @@ func (x *TerminalOutputSubscribeMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminalOutputSubscribeMessage.ProtoReflect.Descriptor instead.
 func (*TerminalOutputSubscribeMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{67}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *TerminalOutputSubscribeMessage) GetSessionId() string {
@@ -6845,7 +7091,7 @@ type ProcessOutputSubscribeMessage struct {
 
 func (x *ProcessOutputSubscribeMessage) Reset() {
 	*x = ProcessOutputSubscribeMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[68]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6857,7 +7103,7 @@ func (x *ProcessOutputSubscribeMessage) String() string {
 func (*ProcessOutputSubscribeMessage) ProtoMessage() {}
 
 func (x *ProcessOutputSubscribeMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[68]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6870,7 +7116,7 @@ func (x *ProcessOutputSubscribeMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessOutputSubscribeMessage.ProtoReflect.Descriptor instead.
 func (*ProcessOutputSubscribeMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{68}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ProcessOutputSubscribeMessage) GetProcessId() string {
@@ -6904,7 +7150,7 @@ type ProcessOutputUnsubscribeMessage struct {
 
 func (x *ProcessOutputUnsubscribeMessage) Reset() {
 	*x = ProcessOutputUnsubscribeMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[69]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6916,7 +7162,7 @@ func (x *ProcessOutputUnsubscribeMessage) String() string {
 func (*ProcessOutputUnsubscribeMessage) ProtoMessage() {}
 
 func (x *ProcessOutputUnsubscribeMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[69]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6929,7 +7175,7 @@ func (x *ProcessOutputUnsubscribeMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessOutputUnsubscribeMessage.ProtoReflect.Descriptor instead.
 func (*ProcessOutputUnsubscribeMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{69}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ProcessOutputUnsubscribeMessage) GetProcessId() string {
@@ -6954,7 +7200,7 @@ type ProcessOutputChunkMessage struct {
 
 func (x *ProcessOutputChunkMessage) Reset() {
 	*x = ProcessOutputChunkMessage{}
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[70]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6966,7 +7212,7 @@ func (x *ProcessOutputChunkMessage) String() string {
 func (*ProcessOutputChunkMessage) ProtoMessage() {}
 
 func (x *ProcessOutputChunkMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[70]
+	mi := &file_reliant_v1_tools_daemon_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6979,7 +7225,7 @@ func (x *ProcessOutputChunkMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessOutputChunkMessage.ProtoReflect.Descriptor instead.
 func (*ProcessOutputChunkMessage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{70}
+	return file_reliant_v1_tools_daemon_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ProcessOutputChunkMessage) GetProcessId() string {
@@ -7033,7 +7279,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\rWhoAmIRequest\"N\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12#\n" +
-	"\raccount_email\x18\x02 \x01(\tR\faccountEmail\"\xf4\t\n" +
+	"\raccount_email\x18\x02 \x01(\tR\faccountEmail\"\xb5\n" +
+	"\n" +
 	"\rDaemonMessage\x128\n" +
 	"\bregister\x18\x01 \x01(\v2\x1a.reliant.v1.DaemonRegisterH\x00R\bregister\x12?\n" +
 	"\rtool_response\x18\x02 \x01(\v2\x18.reliant.v1.ToolResponseH\x00R\ftoolResponse\x12;\n" +
@@ -7050,8 +7297,13 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x13file_system_changed\x18\f \x01(\v2\x1d.reliant.v1.FileSystemChangedH\x00R\x11fileSystemChanged\x12U\n" +
 	"\x15daemon_command_failed\x18\r \x01(\v2\x1f.reliant.v1.DaemonCommandFailedH\x00R\x13daemonCommandFailed\x12V\n" +
 	"\x16local_model_http_chunk\x18\x0e \x01(\v2\x1f.reliant.v1.LocalModelHTTPChunkH\x00R\x13localModelHttpChunk\x12U\n" +
-	"\x15local_model_inventory\x18\x0f \x01(\v2\x1f.reliant.v1.LocalModelInventoryH\x00R\x13localModelInventoryB\t\n" +
-	"\amessage\"p\n" +
+	"\x15local_model_inventory\x18\x0f \x01(\v2\x1f.reliant.v1.LocalModelInventoryH\x00R\x13localModelInventory\x12?\n" +
+	"\vtrace_spans\x18\x10 \x01(\v2\x1c.reliant.v1.DaemonTraceSpansH\x00R\n" +
+	"traceSpansB\t\n" +
+	"\amessage\"3\n" +
+	"\x10DaemonTraceSpans\x12\x1f\n" +
+	"\votlp_traces\x18\x01 \x01(\fR\n" +
+	"otlpTraces\"p\n" +
 	"\x13LocalModelInventory\x12<\n" +
 	"\tendpoints\x18\x01 \x03(\v2\x1e.reliant.v1.LocalModelEndpointR\tendpoints\x12\x1b\n" +
 	"\tprobed_at\x18\x02 \x01(\tR\bprobedAt\"\xb5\x01\n" +
@@ -7100,7 +7352,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x05error\x18\a \x01(\tR\x05error\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd4\x05\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x85\x06\n" +
 	"\x0eDaemonRegister\x12\x1a\n" +
 	"\bhostname\x18\x03 \x01(\tR\bhostname\x12\x1a\n" +
 	"\bplatform\x18\x04 \x01(\tR\bplatform\x12\x1f\n" +
@@ -7119,7 +7371,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x10commit_time_unix\x18\x0f \x01(\x03R\x0ecommitTimeUnix\x12#\n" +
 	"\rforge_version\x18\x10 \x01(\tR\fforgeVersion\x12T\n" +
 	"\x0emachine_labels\x18\x11 \x03(\v2-.reliant.v1.DaemonRegister.MachineLabelsEntryR\rmachineLabels\x129\n" +
-	"\x19drains_on_restart_request\x18\x12 \x01(\bR\x16drainsOnRestartRequest\x1a9\n" +
+	"\x19drains_on_restart_request\x18\x12 \x01(\bR\x16drainsOnRestartRequest\x12/\n" +
+	"\x13machine_fingerprint\x18\x13 \x01(\tR\x12machineFingerprint\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a@\n" +
@@ -7388,13 +7641,14 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"e\n" +
 	"\x0fServerHeartbeat\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\x124\n" +
-	"\x16acked_daemon_heartbeat\x18\x02 \x01(\x03R\x14ackedDaemonHeartbeat\"\xc0\x01\n" +
+	"\x16acked_daemon_heartbeat\x18\x02 \x01(\x03R\x14ackedDaemonHeartbeat\"\xf0\x01\n" +
 	"\x0fRegistrationAck\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x126\n" +
 	"\x17requested_project_paths\x18\x02 \x03(\tR\x15requestedProjectPaths\x12\x1b\n" +
 	"\tdaemon_id\x18\x03 \x01(\tR\bdaemonId\x12\x17\n" +
 	"\auser_id\x18\x04 \x01(\tR\x06userId\x12#\n" +
-	"\raccount_email\x18\x05 \x01(\tR\faccountEmail\"]\n" +
+	"\raccount_email\x18\x05 \x01(\tR\faccountEmail\x12.\n" +
+	"\x13accepts_trace_spans\x18\x06 \x01(\bR\x11acceptsTraceSpans\"]\n" +
 	"\x19LoadProjectConfigsRequest\x12!\n" +
 	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\x12\x1d\n" +
 	"\n" +
@@ -7408,7 +7662,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\x12'\n" +
 	"\x0finclude_initial\x18\x02 \x01(\bR\x0eincludeInitial\"A\n" +
 	"\x1cUnwatchProjectConfigsRequest\x12!\n" +
-	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\"\x83\t\n" +
+	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\"\xc0\t\n" +
 	"\x15ProjectConfigSnapshot\x12!\n" +
 	"\fproject_path\x18\x01 \x01(\tR\vprojectPath\x12%\n" +
 	"\x0econfig_version\x18\x02 \x01(\tR\rconfigVersion\x127\n" +
@@ -7431,7 +7685,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\vis_git_repo\x18\x10 \x01(\bH\x00R\tisGitRepo\x88\x01\x01\x121\n" +
 	"\x12forge_project_name\x18\x11 \x01(\tH\x01R\x10forgeProjectName\x88\x01\x01\x12:\n" +
 	"\n" +
-	"forge_apps\x18\x12 \x01(\v2\x1b.reliant.v1.SyncedForgeAppsR\tforgeApps\x1a=\n" +
+	"forge_apps\x18\x12 \x01(\v2\x1b.reliant.v1.SyncedForgeAppsR\tforgeApps\x12;\n" +
+	"\rfile_memories\x18\x13 \x03(\v2\x16.reliant.v1.FileMemoryR\ffileMemories\x1a=\n" +
 	"\x0fMcpConfigsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\x1aA\n" +
@@ -7439,7 +7694,12 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01B\x0e\n" +
 	"\f_is_git_repoB\x15\n" +
-	"\x13_forge_project_name\"H\n" +
+	"\x13_forge_project_name\"p\n" +
+	"\n" +
+	"FileMemory\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\x124\n" +
+	"\x06origin\x18\x03 \x01(\x0e2\x1c.reliant.v1.FileMemoryOriginR\x06origin\"H\n" +
 	"\x0fSyncedForgeApps\x125\n" +
 	"\x05repos\x18\x01 \x03(\v2\x1f.reliant.v1.SyncedRepoForgeAppsR\x05repos\"w\n" +
 	"\x13SyncedRepoForgeApps\x12\x12\n" +
@@ -7496,7 +7756,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\rrelative_path\x18\x03 \x01(\tR\frelativePath\x12!\n" +
 	"\fcontent_hash\x18\x04 \x01(\tR\vcontentHash\x12\"\n" +
 	"\rmtime_unix_ms\x18\x05 \x01(\x03R\vmtimeUnixMs\x12!\n" +
-	"\fyaml_content\x18\x06 \x01(\fR\vyamlContent\"\xf6\x04\n" +
+	"\fyaml_content\x18\x06 \x01(\fR\vyamlContent\"\x92\x05\n" +
 	"\fIndexedSkill\x12\x1d\n" +
 	"\n" +
 	"skill_path\x18\x01 \x01(\tR\tskillPath\x12\x12\n" +
@@ -7515,7 +7775,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x0euser_invocable\x18\r \x01(\tR\ruserInvocable\x12#\n" +
 	"\rargument_hint\x18\x0e \x01(\tR\fargumentHint\x12\x14\n" +
 	"\x05paths\x18\x0f \x01(\tR\x05paths\x12\x16\n" +
-	"\x06source\x18\x10 \x01(\tR\x06source\x1a;\n" +
+	"\x06source\x18\x10 \x01(\tR\x06source\x12\x1a\n" +
+	"\bkeywords\x18\x11 \x03(\tR\bkeywords\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"M\n" +
@@ -7679,7 +7940,11 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x17RESTART_URGENCY_ROUTINE\x10\x01\x12\x1a\n" +
 	"\x16RESTART_URGENCY_NORMAL\x10\x02\x12\x1c\n" +
 	"\x18RESTART_URGENCY_SECURITY\x10\x03\x12\x1d\n" +
-	"\x19RESTART_URGENCY_EMERGENCY\x10\x042\x98\x05\n" +
+	"\x19RESTART_URGENCY_EMERGENCY\x10\x04*s\n" +
+	"\x10FileMemoryOrigin\x12\"\n" +
+	"\x1eFILE_MEMORY_ORIGIN_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aFILE_MEMORY_ORIGIN_PROJECT\x10\x01\x12\x1b\n" +
+	"\x17FILE_MEMORY_ORIGIN_HOME\x10\x022\x98\x05\n" +
 	"\x12ToolsDaemonService\x12\xa7\x01\n" +
 	"\rConnectDaemon\x12\x19.reliant.v1.DaemonMessage\x1a\x19.reliant.v1.ServerMessage\"\\\xa2\xbb\x18X:V:Tthe daemon's tool-execution transport stream: each tool call records its own outcome(\x010\x01\x12\xb6\x01\n" +
 	"\x0eConnectGateway\x12\x19.reliant.v1.ServerMessage\x1a\x19.reliant.v1.DaemonMessage\"j\xa2\xbb\x18f:d:bthe gateway-dialed twin of ConnectDaemon: daemon transport, each tool call records its own outcome(\x010\x01\x12\xca\x01\n" +
@@ -7698,205 +7963,211 @@ func file_reliant_v1_tools_daemon_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_tools_daemon_proto_rawDescData
 }
 
-var file_reliant_v1_tools_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_reliant_v1_tools_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 86)
+var file_reliant_v1_tools_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_reliant_v1_tools_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 88)
 var file_reliant_v1_tools_daemon_proto_goTypes = []any{
 	(FileChangeType)(0),                     // 0: reliant.v1.FileChangeType
 	(DaemonUpgradeState)(0),                 // 1: reliant.v1.DaemonUpgradeState
 	(MachineHealthState)(0),                 // 2: reliant.v1.MachineHealthState
 	(DiskGuardState)(0),                     // 3: reliant.v1.DiskGuardState
 	(RestartUrgency)(0),                     // 4: reliant.v1.RestartUrgency
-	(TerminalSessionEvent_EventType)(0),     // 5: reliant.v1.TerminalSessionEvent.EventType
-	(*WhoAmIRequest)(nil),                   // 6: reliant.v1.WhoAmIRequest
-	(*WhoAmIResponse)(nil),                  // 7: reliant.v1.WhoAmIResponse
-	(*DaemonMessage)(nil),                   // 8: reliant.v1.DaemonMessage
-	(*LocalModelInventory)(nil),             // 9: reliant.v1.LocalModelInventory
-	(*LocalModelEndpoint)(nil),              // 10: reliant.v1.LocalModelEndpoint
-	(*LocalModelInfo)(nil),                  // 11: reliant.v1.LocalModelInfo
-	(*LocalModelRefresh)(nil),               // 12: reliant.v1.LocalModelRefresh
-	(*LocalModelHTTPRequest)(nil),           // 13: reliant.v1.LocalModelHTTPRequest
-	(*LocalModelHTTPCancel)(nil),            // 14: reliant.v1.LocalModelHTTPCancel
-	(*LocalModelHTTPChunk)(nil),             // 15: reliant.v1.LocalModelHTTPChunk
-	(*DaemonRegister)(nil),                  // 16: reliant.v1.DaemonRegister
-	(*ToolResponse)(nil),                    // 17: reliant.v1.ToolResponse
-	(*ToolResponseMedia)(nil),               // 18: reliant.v1.ToolResponseMedia
-	(*DaemonHeartbeat)(nil),                 // 19: reliant.v1.DaemonHeartbeat
-	(*MachineStats)(nil),                    // 20: reliant.v1.MachineStats
-	(*DaemonProcessStats)(nil),              // 21: reliant.v1.DaemonProcessStats
-	(*DaemonCgroupStats)(nil),               // 22: reliant.v1.DaemonCgroupStats
-	(*DaemonResourceStats)(nil),             // 23: reliant.v1.DaemonResourceStats
-	(*DaemonUpgradeStatus)(nil),             // 24: reliant.v1.DaemonUpgradeStatus
-	(*DiskReport)(nil),                      // 25: reliant.v1.DiskReport
-	(*WorktreeReclaimProposals)(nil),        // 26: reliant.v1.WorktreeReclaimProposals
-	(*WorktreeReclaimProposal)(nil),         // 27: reliant.v1.WorktreeReclaimProposal
-	(*ProcessReport)(nil),                   // 28: reliant.v1.ProcessReport
-	(*ProcessTree)(nil),                     // 29: reliant.v1.ProcessTree
-	(*MachineHealth)(nil),                   // 30: reliant.v1.MachineHealth
-	(*DiskVolume)(nil),                      // 31: reliant.v1.DiskVolume
-	(*DiskConsumer)(nil),                    // 32: reliant.v1.DiskConsumer
-	(*ServerMessage)(nil),                   // 33: reliant.v1.ServerMessage
-	(*RestartRequested)(nil),                // 34: reliant.v1.RestartRequested
-	(*GatewayHello)(nil),                    // 35: reliant.v1.GatewayHello
-	(*GatewayDrain)(nil),                    // 36: reliant.v1.GatewayDrain
-	(*ToolResultAck)(nil),                   // 37: reliant.v1.ToolResultAck
-	(*ToolRequest)(nil),                     // 38: reliant.v1.ToolRequest
-	(*ServerHeartbeat)(nil),                 // 39: reliant.v1.ServerHeartbeat
-	(*RegistrationAck)(nil),                 // 40: reliant.v1.RegistrationAck
-	(*LoadProjectConfigsRequest)(nil),       // 41: reliant.v1.LoadProjectConfigsRequest
-	(*LoadProjectConfigsResponse)(nil),      // 42: reliant.v1.LoadProjectConfigsResponse
-	(*WatchProjectConfigsRequest)(nil),      // 43: reliant.v1.WatchProjectConfigsRequest
-	(*UnwatchProjectConfigsRequest)(nil),    // 44: reliant.v1.UnwatchProjectConfigsRequest
-	(*ProjectConfigSnapshot)(nil),           // 45: reliant.v1.ProjectConfigSnapshot
-	(*SyncedForgeApps)(nil),                 // 46: reliant.v1.SyncedForgeApps
-	(*SyncedRepoForgeApps)(nil),             // 47: reliant.v1.SyncedRepoForgeApps
-	(*SyncedForgeApp)(nil),                  // 48: reliant.v1.SyncedForgeApp
-	(*SyncedRepoState)(nil),                 // 49: reliant.v1.SyncedRepoState
-	(*ProjectConfigDelta)(nil),              // 50: reliant.v1.ProjectConfigDelta
-	(*ChangedFile)(nil),                     // 51: reliant.v1.ChangedFile
-	(*FileSystemChanged)(nil),               // 52: reliant.v1.FileSystemChanged
-	(*DaemonCommandFailed)(nil),             // 53: reliant.v1.DaemonCommandFailed
-	(*IndexedWorkflow)(nil),                 // 54: reliant.v1.IndexedWorkflow
-	(*IndexedPreset)(nil),                   // 55: reliant.v1.IndexedPreset
-	(*IndexedScenario)(nil),                 // 56: reliant.v1.IndexedScenario
-	(*IndexedSkill)(nil),                    // 57: reliant.v1.IndexedSkill
-	(*ProjectDiscovery)(nil),                // 58: reliant.v1.ProjectDiscovery
-	(*DiscoveredProject)(nil),               // 59: reliant.v1.DiscoveredProject
-	(*ToolExecutionCancel)(nil),             // 60: reliant.v1.ToolExecutionCancel
-	(*ToolExecutionBackground)(nil),         // 61: reliant.v1.ToolExecutionBackground
-	(*ReportToolResultRequest)(nil),         // 62: reliant.v1.ReportToolResultRequest
-	(*ReportToolResultResponse)(nil),        // 63: reliant.v1.ReportToolResultResponse
-	(*DaemonKillProcessRequest)(nil),        // 64: reliant.v1.DaemonKillProcessRequest
-	(*DaemonKillProcessResponse)(nil),       // 65: reliant.v1.DaemonKillProcessResponse
-	(*DaemonCommandRequest)(nil),            // 66: reliant.v1.DaemonCommandRequest
-	(*ConnectorPolicy)(nil),                 // 67: reliant.v1.ConnectorPolicy
-	(*DaemonCommandResponse)(nil),           // 68: reliant.v1.DaemonCommandResponse
-	(*TerminalInputMessage)(nil),            // 69: reliant.v1.TerminalInputMessage
-	(*TerminalResizeMessage)(nil),           // 70: reliant.v1.TerminalResizeMessage
-	(*TerminalOutputMessage)(nil),           // 71: reliant.v1.TerminalOutputMessage
-	(*TerminalSessionEvent)(nil),            // 72: reliant.v1.TerminalSessionEvent
-	(*TerminalOutputSubscribeMessage)(nil),  // 73: reliant.v1.TerminalOutputSubscribeMessage
-	(*ProcessOutputSubscribeMessage)(nil),   // 74: reliant.v1.ProcessOutputSubscribeMessage
-	(*ProcessOutputUnsubscribeMessage)(nil), // 75: reliant.v1.ProcessOutputUnsubscribeMessage
-	(*ProcessOutputChunkMessage)(nil),       // 76: reliant.v1.ProcessOutputChunkMessage
-	nil,                                     // 77: reliant.v1.LocalModelHTTPRequest.HeadersEntry
-	nil,                                     // 78: reliant.v1.LocalModelHTTPChunk.HeadersEntry
-	nil,                                     // 79: reliant.v1.DaemonRegister.LabelsEntry
-	nil,                                     // 80: reliant.v1.DaemonRegister.MachineLabelsEntry
-	nil,                                     // 81: reliant.v1.ToolResponse.TraceContextEntry
-	nil,                                     // 82: reliant.v1.ToolRequest.TraceContextEntry
-	nil,                                     // 83: reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
-	nil,                                     // 84: reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
-	nil,                                     // 85: reliant.v1.IndexedSkill.MetadataEntry
-	nil,                                     // 86: reliant.v1.DaemonCommandRequest.TraceContextEntry
-	nil,                                     // 87: reliant.v1.DaemonCommandResponse.TraceContextEntry
-	nil,                                     // 88: reliant.v1.TerminalInputMessage.TraceContextEntry
-	nil,                                     // 89: reliant.v1.TerminalResizeMessage.TraceContextEntry
-	nil,                                     // 90: reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntry
-	nil,                                     // 91: reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntry
+	(FileMemoryOrigin)(0),                   // 5: reliant.v1.FileMemoryOrigin
+	(TerminalSessionEvent_EventType)(0),     // 6: reliant.v1.TerminalSessionEvent.EventType
+	(*WhoAmIRequest)(nil),                   // 7: reliant.v1.WhoAmIRequest
+	(*WhoAmIResponse)(nil),                  // 8: reliant.v1.WhoAmIResponse
+	(*DaemonMessage)(nil),                   // 9: reliant.v1.DaemonMessage
+	(*DaemonTraceSpans)(nil),                // 10: reliant.v1.DaemonTraceSpans
+	(*LocalModelInventory)(nil),             // 11: reliant.v1.LocalModelInventory
+	(*LocalModelEndpoint)(nil),              // 12: reliant.v1.LocalModelEndpoint
+	(*LocalModelInfo)(nil),                  // 13: reliant.v1.LocalModelInfo
+	(*LocalModelRefresh)(nil),               // 14: reliant.v1.LocalModelRefresh
+	(*LocalModelHTTPRequest)(nil),           // 15: reliant.v1.LocalModelHTTPRequest
+	(*LocalModelHTTPCancel)(nil),            // 16: reliant.v1.LocalModelHTTPCancel
+	(*LocalModelHTTPChunk)(nil),             // 17: reliant.v1.LocalModelHTTPChunk
+	(*DaemonRegister)(nil),                  // 18: reliant.v1.DaemonRegister
+	(*ToolResponse)(nil),                    // 19: reliant.v1.ToolResponse
+	(*ToolResponseMedia)(nil),               // 20: reliant.v1.ToolResponseMedia
+	(*DaemonHeartbeat)(nil),                 // 21: reliant.v1.DaemonHeartbeat
+	(*MachineStats)(nil),                    // 22: reliant.v1.MachineStats
+	(*DaemonProcessStats)(nil),              // 23: reliant.v1.DaemonProcessStats
+	(*DaemonCgroupStats)(nil),               // 24: reliant.v1.DaemonCgroupStats
+	(*DaemonResourceStats)(nil),             // 25: reliant.v1.DaemonResourceStats
+	(*DaemonUpgradeStatus)(nil),             // 26: reliant.v1.DaemonUpgradeStatus
+	(*DiskReport)(nil),                      // 27: reliant.v1.DiskReport
+	(*WorktreeReclaimProposals)(nil),        // 28: reliant.v1.WorktreeReclaimProposals
+	(*WorktreeReclaimProposal)(nil),         // 29: reliant.v1.WorktreeReclaimProposal
+	(*ProcessReport)(nil),                   // 30: reliant.v1.ProcessReport
+	(*ProcessTree)(nil),                     // 31: reliant.v1.ProcessTree
+	(*MachineHealth)(nil),                   // 32: reliant.v1.MachineHealth
+	(*DiskVolume)(nil),                      // 33: reliant.v1.DiskVolume
+	(*DiskConsumer)(nil),                    // 34: reliant.v1.DiskConsumer
+	(*ServerMessage)(nil),                   // 35: reliant.v1.ServerMessage
+	(*RestartRequested)(nil),                // 36: reliant.v1.RestartRequested
+	(*GatewayHello)(nil),                    // 37: reliant.v1.GatewayHello
+	(*GatewayDrain)(nil),                    // 38: reliant.v1.GatewayDrain
+	(*ToolResultAck)(nil),                   // 39: reliant.v1.ToolResultAck
+	(*ToolRequest)(nil),                     // 40: reliant.v1.ToolRequest
+	(*ServerHeartbeat)(nil),                 // 41: reliant.v1.ServerHeartbeat
+	(*RegistrationAck)(nil),                 // 42: reliant.v1.RegistrationAck
+	(*LoadProjectConfigsRequest)(nil),       // 43: reliant.v1.LoadProjectConfigsRequest
+	(*LoadProjectConfigsResponse)(nil),      // 44: reliant.v1.LoadProjectConfigsResponse
+	(*WatchProjectConfigsRequest)(nil),      // 45: reliant.v1.WatchProjectConfigsRequest
+	(*UnwatchProjectConfigsRequest)(nil),    // 46: reliant.v1.UnwatchProjectConfigsRequest
+	(*ProjectConfigSnapshot)(nil),           // 47: reliant.v1.ProjectConfigSnapshot
+	(*FileMemory)(nil),                      // 48: reliant.v1.FileMemory
+	(*SyncedForgeApps)(nil),                 // 49: reliant.v1.SyncedForgeApps
+	(*SyncedRepoForgeApps)(nil),             // 50: reliant.v1.SyncedRepoForgeApps
+	(*SyncedForgeApp)(nil),                  // 51: reliant.v1.SyncedForgeApp
+	(*SyncedRepoState)(nil),                 // 52: reliant.v1.SyncedRepoState
+	(*ProjectConfigDelta)(nil),              // 53: reliant.v1.ProjectConfigDelta
+	(*ChangedFile)(nil),                     // 54: reliant.v1.ChangedFile
+	(*FileSystemChanged)(nil),               // 55: reliant.v1.FileSystemChanged
+	(*DaemonCommandFailed)(nil),             // 56: reliant.v1.DaemonCommandFailed
+	(*IndexedWorkflow)(nil),                 // 57: reliant.v1.IndexedWorkflow
+	(*IndexedPreset)(nil),                   // 58: reliant.v1.IndexedPreset
+	(*IndexedScenario)(nil),                 // 59: reliant.v1.IndexedScenario
+	(*IndexedSkill)(nil),                    // 60: reliant.v1.IndexedSkill
+	(*ProjectDiscovery)(nil),                // 61: reliant.v1.ProjectDiscovery
+	(*DiscoveredProject)(nil),               // 62: reliant.v1.DiscoveredProject
+	(*ToolExecutionCancel)(nil),             // 63: reliant.v1.ToolExecutionCancel
+	(*ToolExecutionBackground)(nil),         // 64: reliant.v1.ToolExecutionBackground
+	(*ReportToolResultRequest)(nil),         // 65: reliant.v1.ReportToolResultRequest
+	(*ReportToolResultResponse)(nil),        // 66: reliant.v1.ReportToolResultResponse
+	(*DaemonKillProcessRequest)(nil),        // 67: reliant.v1.DaemonKillProcessRequest
+	(*DaemonKillProcessResponse)(nil),       // 68: reliant.v1.DaemonKillProcessResponse
+	(*DaemonCommandRequest)(nil),            // 69: reliant.v1.DaemonCommandRequest
+	(*ConnectorPolicy)(nil),                 // 70: reliant.v1.ConnectorPolicy
+	(*DaemonCommandResponse)(nil),           // 71: reliant.v1.DaemonCommandResponse
+	(*TerminalInputMessage)(nil),            // 72: reliant.v1.TerminalInputMessage
+	(*TerminalResizeMessage)(nil),           // 73: reliant.v1.TerminalResizeMessage
+	(*TerminalOutputMessage)(nil),           // 74: reliant.v1.TerminalOutputMessage
+	(*TerminalSessionEvent)(nil),            // 75: reliant.v1.TerminalSessionEvent
+	(*TerminalOutputSubscribeMessage)(nil),  // 76: reliant.v1.TerminalOutputSubscribeMessage
+	(*ProcessOutputSubscribeMessage)(nil),   // 77: reliant.v1.ProcessOutputSubscribeMessage
+	(*ProcessOutputUnsubscribeMessage)(nil), // 78: reliant.v1.ProcessOutputUnsubscribeMessage
+	(*ProcessOutputChunkMessage)(nil),       // 79: reliant.v1.ProcessOutputChunkMessage
+	nil,                                     // 80: reliant.v1.LocalModelHTTPRequest.HeadersEntry
+	nil,                                     // 81: reliant.v1.LocalModelHTTPChunk.HeadersEntry
+	nil,                                     // 82: reliant.v1.DaemonRegister.LabelsEntry
+	nil,                                     // 83: reliant.v1.DaemonRegister.MachineLabelsEntry
+	nil,                                     // 84: reliant.v1.ToolResponse.TraceContextEntry
+	nil,                                     // 85: reliant.v1.ToolRequest.TraceContextEntry
+	nil,                                     // 86: reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
+	nil,                                     // 87: reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
+	nil,                                     // 88: reliant.v1.IndexedSkill.MetadataEntry
+	nil,                                     // 89: reliant.v1.DaemonCommandRequest.TraceContextEntry
+	nil,                                     // 90: reliant.v1.DaemonCommandResponse.TraceContextEntry
+	nil,                                     // 91: reliant.v1.TerminalInputMessage.TraceContextEntry
+	nil,                                     // 92: reliant.v1.TerminalResizeMessage.TraceContextEntry
+	nil,                                     // 93: reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntry
+	nil,                                     // 94: reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntry
 }
 var file_reliant_v1_tools_daemon_proto_depIdxs = []int32{
-	16, // 0: reliant.v1.DaemonMessage.register:type_name -> reliant.v1.DaemonRegister
-	17, // 1: reliant.v1.DaemonMessage.tool_response:type_name -> reliant.v1.ToolResponse
-	19, // 2: reliant.v1.DaemonMessage.heartbeat:type_name -> reliant.v1.DaemonHeartbeat
-	58, // 3: reliant.v1.DaemonMessage.project_discovery:type_name -> reliant.v1.ProjectDiscovery
-	42, // 4: reliant.v1.DaemonMessage.load_project_configs_response:type_name -> reliant.v1.LoadProjectConfigsResponse
-	50, // 5: reliant.v1.DaemonMessage.project_config_delta:type_name -> reliant.v1.ProjectConfigDelta
-	65, // 6: reliant.v1.DaemonMessage.kill_process_response:type_name -> reliant.v1.DaemonKillProcessResponse
-	68, // 7: reliant.v1.DaemonMessage.daemon_command_response:type_name -> reliant.v1.DaemonCommandResponse
-	71, // 8: reliant.v1.DaemonMessage.terminal_output:type_name -> reliant.v1.TerminalOutputMessage
-	72, // 9: reliant.v1.DaemonMessage.terminal_session_event:type_name -> reliant.v1.TerminalSessionEvent
-	76, // 10: reliant.v1.DaemonMessage.process_output_chunk:type_name -> reliant.v1.ProcessOutputChunkMessage
-	52, // 11: reliant.v1.DaemonMessage.file_system_changed:type_name -> reliant.v1.FileSystemChanged
-	53, // 12: reliant.v1.DaemonMessage.daemon_command_failed:type_name -> reliant.v1.DaemonCommandFailed
-	15, // 13: reliant.v1.DaemonMessage.local_model_http_chunk:type_name -> reliant.v1.LocalModelHTTPChunk
-	9,  // 14: reliant.v1.DaemonMessage.local_model_inventory:type_name -> reliant.v1.LocalModelInventory
-	10, // 15: reliant.v1.LocalModelInventory.endpoints:type_name -> reliant.v1.LocalModelEndpoint
-	11, // 16: reliant.v1.LocalModelEndpoint.models:type_name -> reliant.v1.LocalModelInfo
-	77, // 17: reliant.v1.LocalModelHTTPRequest.headers:type_name -> reliant.v1.LocalModelHTTPRequest.HeadersEntry
-	78, // 18: reliant.v1.LocalModelHTTPChunk.headers:type_name -> reliant.v1.LocalModelHTTPChunk.HeadersEntry
-	79, // 19: reliant.v1.DaemonRegister.labels:type_name -> reliant.v1.DaemonRegister.LabelsEntry
-	80, // 20: reliant.v1.DaemonRegister.machine_labels:type_name -> reliant.v1.DaemonRegister.MachineLabelsEntry
-	18, // 21: reliant.v1.ToolResponse.media:type_name -> reliant.v1.ToolResponseMedia
-	81, // 22: reliant.v1.ToolResponse.trace_context:type_name -> reliant.v1.ToolResponse.TraceContextEntry
-	25, // 23: reliant.v1.DaemonHeartbeat.disk:type_name -> reliant.v1.DiskReport
-	30, // 24: reliant.v1.DaemonHeartbeat.health:type_name -> reliant.v1.MachineHealth
-	24, // 25: reliant.v1.DaemonHeartbeat.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
-	20, // 26: reliant.v1.DaemonHeartbeat.machine_stats:type_name -> reliant.v1.MachineStats
-	21, // 27: reliant.v1.DaemonHeartbeat.process_stats:type_name -> reliant.v1.DaemonProcessStats
-	22, // 28: reliant.v1.DaemonHeartbeat.cgroup_stats:type_name -> reliant.v1.DaemonCgroupStats
-	20, // 29: reliant.v1.DaemonResourceStats.machine:type_name -> reliant.v1.MachineStats
-	21, // 30: reliant.v1.DaemonResourceStats.process:type_name -> reliant.v1.DaemonProcessStats
-	22, // 31: reliant.v1.DaemonResourceStats.cgroup:type_name -> reliant.v1.DaemonCgroupStats
-	1,  // 32: reliant.v1.DaemonUpgradeStatus.state:type_name -> reliant.v1.DaemonUpgradeState
-	31, // 33: reliant.v1.DiskReport.volumes:type_name -> reliant.v1.DiskVolume
-	28, // 34: reliant.v1.DiskReport.processes:type_name -> reliant.v1.ProcessReport
-	26, // 35: reliant.v1.DiskReport.worktree_reclaim:type_name -> reliant.v1.WorktreeReclaimProposals
-	27, // 36: reliant.v1.WorktreeReclaimProposals.proposals:type_name -> reliant.v1.WorktreeReclaimProposal
-	29, // 37: reliant.v1.ProcessReport.top:type_name -> reliant.v1.ProcessTree
-	2,  // 38: reliant.v1.MachineHealth.state:type_name -> reliant.v1.MachineHealthState
-	32, // 39: reliant.v1.DiskVolume.consumers:type_name -> reliant.v1.DiskConsumer
-	3,  // 40: reliant.v1.DiskVolume.guard:type_name -> reliant.v1.DiskGuardState
-	38, // 41: reliant.v1.ServerMessage.tool_request:type_name -> reliant.v1.ToolRequest
-	39, // 42: reliant.v1.ServerMessage.heartbeat:type_name -> reliant.v1.ServerHeartbeat
-	40, // 43: reliant.v1.ServerMessage.registration_ack:type_name -> reliant.v1.RegistrationAck
-	60, // 44: reliant.v1.ServerMessage.tool_cancel:type_name -> reliant.v1.ToolExecutionCancel
-	41, // 45: reliant.v1.ServerMessage.load_project_configs:type_name -> reliant.v1.LoadProjectConfigsRequest
-	43, // 46: reliant.v1.ServerMessage.watch_project_configs:type_name -> reliant.v1.WatchProjectConfigsRequest
-	44, // 47: reliant.v1.ServerMessage.unwatch_project_configs:type_name -> reliant.v1.UnwatchProjectConfigsRequest
-	64, // 48: reliant.v1.ServerMessage.kill_process:type_name -> reliant.v1.DaemonKillProcessRequest
-	66, // 49: reliant.v1.ServerMessage.daemon_command:type_name -> reliant.v1.DaemonCommandRequest
-	69, // 50: reliant.v1.ServerMessage.terminal_input:type_name -> reliant.v1.TerminalInputMessage
-	70, // 51: reliant.v1.ServerMessage.terminal_resize:type_name -> reliant.v1.TerminalResizeMessage
-	74, // 52: reliant.v1.ServerMessage.process_output_subscribe:type_name -> reliant.v1.ProcessOutputSubscribeMessage
-	75, // 53: reliant.v1.ServerMessage.process_output_unsubscribe:type_name -> reliant.v1.ProcessOutputUnsubscribeMessage
-	73, // 54: reliant.v1.ServerMessage.terminal_output_subscribe:type_name -> reliant.v1.TerminalOutputSubscribeMessage
-	35, // 55: reliant.v1.ServerMessage.hello:type_name -> reliant.v1.GatewayHello
-	61, // 56: reliant.v1.ServerMessage.tool_background:type_name -> reliant.v1.ToolExecutionBackground
-	13, // 57: reliant.v1.ServerMessage.local_model_http_request:type_name -> reliant.v1.LocalModelHTTPRequest
-	14, // 58: reliant.v1.ServerMessage.local_model_http_cancel:type_name -> reliant.v1.LocalModelHTTPCancel
-	12, // 59: reliant.v1.ServerMessage.local_model_refresh:type_name -> reliant.v1.LocalModelRefresh
-	36, // 60: reliant.v1.ServerMessage.drain:type_name -> reliant.v1.GatewayDrain
-	37, // 61: reliant.v1.ServerMessage.tool_result_ack:type_name -> reliant.v1.ToolResultAck
-	34, // 62: reliant.v1.ServerMessage.restart_requested:type_name -> reliant.v1.RestartRequested
-	4,  // 63: reliant.v1.RestartRequested.urgency:type_name -> reliant.v1.RestartUrgency
-	82, // 64: reliant.v1.ToolRequest.trace_context:type_name -> reliant.v1.ToolRequest.TraceContextEntry
-	45, // 65: reliant.v1.LoadProjectConfigsResponse.snapshot:type_name -> reliant.v1.ProjectConfigSnapshot
-	83, // 66: reliant.v1.ProjectConfigSnapshot.mcp_configs:type_name -> reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
-	54, // 67: reliant.v1.ProjectConfigSnapshot.workflows:type_name -> reliant.v1.IndexedWorkflow
-	55, // 68: reliant.v1.ProjectConfigSnapshot.presets:type_name -> reliant.v1.IndexedPreset
-	56, // 69: reliant.v1.ProjectConfigSnapshot.scenarios:type_name -> reliant.v1.IndexedScenario
-	57, // 70: reliant.v1.ProjectConfigSnapshot.skills:type_name -> reliant.v1.IndexedSkill
-	84, // 71: reliant.v1.ProjectConfigSnapshot.repo_memories_md:type_name -> reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
-	49, // 72: reliant.v1.ProjectConfigSnapshot.repo_states:type_name -> reliant.v1.SyncedRepoState
-	46, // 73: reliant.v1.ProjectConfigSnapshot.forge_apps:type_name -> reliant.v1.SyncedForgeApps
-	47, // 74: reliant.v1.SyncedForgeApps.repos:type_name -> reliant.v1.SyncedRepoForgeApps
-	48, // 75: reliant.v1.SyncedRepoForgeApps.apps:type_name -> reliant.v1.SyncedForgeApp
-	51, // 76: reliant.v1.ProjectConfigDelta.changed_files:type_name -> reliant.v1.ChangedFile
-	45, // 77: reliant.v1.ProjectConfigDelta.snapshot_if_compacted:type_name -> reliant.v1.ProjectConfigSnapshot
-	0,  // 78: reliant.v1.ChangedFile.change_type:type_name -> reliant.v1.FileChangeType
-	85, // 79: reliant.v1.IndexedSkill.metadata:type_name -> reliant.v1.IndexedSkill.MetadataEntry
-	59, // 80: reliant.v1.ProjectDiscovery.projects:type_name -> reliant.v1.DiscoveredProject
-	67, // 81: reliant.v1.DaemonCommandRequest.policy:type_name -> reliant.v1.ConnectorPolicy
-	86, // 82: reliant.v1.DaemonCommandRequest.trace_context:type_name -> reliant.v1.DaemonCommandRequest.TraceContextEntry
-	87, // 83: reliant.v1.DaemonCommandResponse.trace_context:type_name -> reliant.v1.DaemonCommandResponse.TraceContextEntry
-	88, // 84: reliant.v1.TerminalInputMessage.trace_context:type_name -> reliant.v1.TerminalInputMessage.TraceContextEntry
-	89, // 85: reliant.v1.TerminalResizeMessage.trace_context:type_name -> reliant.v1.TerminalResizeMessage.TraceContextEntry
-	5,  // 86: reliant.v1.TerminalSessionEvent.event_type:type_name -> reliant.v1.TerminalSessionEvent.EventType
-	90, // 87: reliant.v1.TerminalOutputSubscribeMessage.trace_context:type_name -> reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntry
-	91, // 88: reliant.v1.ProcessOutputSubscribeMessage.trace_context:type_name -> reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntry
-	8,  // 89: reliant.v1.ToolsDaemonService.ConnectDaemon:input_type -> reliant.v1.DaemonMessage
-	33, // 90: reliant.v1.ToolsDaemonService.ConnectGateway:input_type -> reliant.v1.ServerMessage
-	62, // 91: reliant.v1.ToolsDaemonService.ReportToolResult:input_type -> reliant.v1.ReportToolResultRequest
-	6,  // 92: reliant.v1.ToolsDaemonService.WhoAmI:input_type -> reliant.v1.WhoAmIRequest
-	33, // 93: reliant.v1.ToolsDaemonService.ConnectDaemon:output_type -> reliant.v1.ServerMessage
-	8,  // 94: reliant.v1.ToolsDaemonService.ConnectGateway:output_type -> reliant.v1.DaemonMessage
-	63, // 95: reliant.v1.ToolsDaemonService.ReportToolResult:output_type -> reliant.v1.ReportToolResultResponse
-	7,  // 96: reliant.v1.ToolsDaemonService.WhoAmI:output_type -> reliant.v1.WhoAmIResponse
-	93, // [93:97] is the sub-list for method output_type
-	89, // [89:93] is the sub-list for method input_type
-	89, // [89:89] is the sub-list for extension type_name
-	89, // [89:89] is the sub-list for extension extendee
-	0,  // [0:89] is the sub-list for field type_name
+	18, // 0: reliant.v1.DaemonMessage.register:type_name -> reliant.v1.DaemonRegister
+	19, // 1: reliant.v1.DaemonMessage.tool_response:type_name -> reliant.v1.ToolResponse
+	21, // 2: reliant.v1.DaemonMessage.heartbeat:type_name -> reliant.v1.DaemonHeartbeat
+	61, // 3: reliant.v1.DaemonMessage.project_discovery:type_name -> reliant.v1.ProjectDiscovery
+	44, // 4: reliant.v1.DaemonMessage.load_project_configs_response:type_name -> reliant.v1.LoadProjectConfigsResponse
+	53, // 5: reliant.v1.DaemonMessage.project_config_delta:type_name -> reliant.v1.ProjectConfigDelta
+	68, // 6: reliant.v1.DaemonMessage.kill_process_response:type_name -> reliant.v1.DaemonKillProcessResponse
+	71, // 7: reliant.v1.DaemonMessage.daemon_command_response:type_name -> reliant.v1.DaemonCommandResponse
+	74, // 8: reliant.v1.DaemonMessage.terminal_output:type_name -> reliant.v1.TerminalOutputMessage
+	75, // 9: reliant.v1.DaemonMessage.terminal_session_event:type_name -> reliant.v1.TerminalSessionEvent
+	79, // 10: reliant.v1.DaemonMessage.process_output_chunk:type_name -> reliant.v1.ProcessOutputChunkMessage
+	55, // 11: reliant.v1.DaemonMessage.file_system_changed:type_name -> reliant.v1.FileSystemChanged
+	56, // 12: reliant.v1.DaemonMessage.daemon_command_failed:type_name -> reliant.v1.DaemonCommandFailed
+	17, // 13: reliant.v1.DaemonMessage.local_model_http_chunk:type_name -> reliant.v1.LocalModelHTTPChunk
+	11, // 14: reliant.v1.DaemonMessage.local_model_inventory:type_name -> reliant.v1.LocalModelInventory
+	10, // 15: reliant.v1.DaemonMessage.trace_spans:type_name -> reliant.v1.DaemonTraceSpans
+	12, // 16: reliant.v1.LocalModelInventory.endpoints:type_name -> reliant.v1.LocalModelEndpoint
+	13, // 17: reliant.v1.LocalModelEndpoint.models:type_name -> reliant.v1.LocalModelInfo
+	80, // 18: reliant.v1.LocalModelHTTPRequest.headers:type_name -> reliant.v1.LocalModelHTTPRequest.HeadersEntry
+	81, // 19: reliant.v1.LocalModelHTTPChunk.headers:type_name -> reliant.v1.LocalModelHTTPChunk.HeadersEntry
+	82, // 20: reliant.v1.DaemonRegister.labels:type_name -> reliant.v1.DaemonRegister.LabelsEntry
+	83, // 21: reliant.v1.DaemonRegister.machine_labels:type_name -> reliant.v1.DaemonRegister.MachineLabelsEntry
+	20, // 22: reliant.v1.ToolResponse.media:type_name -> reliant.v1.ToolResponseMedia
+	84, // 23: reliant.v1.ToolResponse.trace_context:type_name -> reliant.v1.ToolResponse.TraceContextEntry
+	27, // 24: reliant.v1.DaemonHeartbeat.disk:type_name -> reliant.v1.DiskReport
+	32, // 25: reliant.v1.DaemonHeartbeat.health:type_name -> reliant.v1.MachineHealth
+	26, // 26: reliant.v1.DaemonHeartbeat.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
+	22, // 27: reliant.v1.DaemonHeartbeat.machine_stats:type_name -> reliant.v1.MachineStats
+	23, // 28: reliant.v1.DaemonHeartbeat.process_stats:type_name -> reliant.v1.DaemonProcessStats
+	24, // 29: reliant.v1.DaemonHeartbeat.cgroup_stats:type_name -> reliant.v1.DaemonCgroupStats
+	22, // 30: reliant.v1.DaemonResourceStats.machine:type_name -> reliant.v1.MachineStats
+	23, // 31: reliant.v1.DaemonResourceStats.process:type_name -> reliant.v1.DaemonProcessStats
+	24, // 32: reliant.v1.DaemonResourceStats.cgroup:type_name -> reliant.v1.DaemonCgroupStats
+	1,  // 33: reliant.v1.DaemonUpgradeStatus.state:type_name -> reliant.v1.DaemonUpgradeState
+	33, // 34: reliant.v1.DiskReport.volumes:type_name -> reliant.v1.DiskVolume
+	30, // 35: reliant.v1.DiskReport.processes:type_name -> reliant.v1.ProcessReport
+	28, // 36: reliant.v1.DiskReport.worktree_reclaim:type_name -> reliant.v1.WorktreeReclaimProposals
+	29, // 37: reliant.v1.WorktreeReclaimProposals.proposals:type_name -> reliant.v1.WorktreeReclaimProposal
+	31, // 38: reliant.v1.ProcessReport.top:type_name -> reliant.v1.ProcessTree
+	2,  // 39: reliant.v1.MachineHealth.state:type_name -> reliant.v1.MachineHealthState
+	34, // 40: reliant.v1.DiskVolume.consumers:type_name -> reliant.v1.DiskConsumer
+	3,  // 41: reliant.v1.DiskVolume.guard:type_name -> reliant.v1.DiskGuardState
+	40, // 42: reliant.v1.ServerMessage.tool_request:type_name -> reliant.v1.ToolRequest
+	41, // 43: reliant.v1.ServerMessage.heartbeat:type_name -> reliant.v1.ServerHeartbeat
+	42, // 44: reliant.v1.ServerMessage.registration_ack:type_name -> reliant.v1.RegistrationAck
+	63, // 45: reliant.v1.ServerMessage.tool_cancel:type_name -> reliant.v1.ToolExecutionCancel
+	43, // 46: reliant.v1.ServerMessage.load_project_configs:type_name -> reliant.v1.LoadProjectConfigsRequest
+	45, // 47: reliant.v1.ServerMessage.watch_project_configs:type_name -> reliant.v1.WatchProjectConfigsRequest
+	46, // 48: reliant.v1.ServerMessage.unwatch_project_configs:type_name -> reliant.v1.UnwatchProjectConfigsRequest
+	67, // 49: reliant.v1.ServerMessage.kill_process:type_name -> reliant.v1.DaemonKillProcessRequest
+	69, // 50: reliant.v1.ServerMessage.daemon_command:type_name -> reliant.v1.DaemonCommandRequest
+	72, // 51: reliant.v1.ServerMessage.terminal_input:type_name -> reliant.v1.TerminalInputMessage
+	73, // 52: reliant.v1.ServerMessage.terminal_resize:type_name -> reliant.v1.TerminalResizeMessage
+	77, // 53: reliant.v1.ServerMessage.process_output_subscribe:type_name -> reliant.v1.ProcessOutputSubscribeMessage
+	78, // 54: reliant.v1.ServerMessage.process_output_unsubscribe:type_name -> reliant.v1.ProcessOutputUnsubscribeMessage
+	76, // 55: reliant.v1.ServerMessage.terminal_output_subscribe:type_name -> reliant.v1.TerminalOutputSubscribeMessage
+	37, // 56: reliant.v1.ServerMessage.hello:type_name -> reliant.v1.GatewayHello
+	64, // 57: reliant.v1.ServerMessage.tool_background:type_name -> reliant.v1.ToolExecutionBackground
+	15, // 58: reliant.v1.ServerMessage.local_model_http_request:type_name -> reliant.v1.LocalModelHTTPRequest
+	16, // 59: reliant.v1.ServerMessage.local_model_http_cancel:type_name -> reliant.v1.LocalModelHTTPCancel
+	14, // 60: reliant.v1.ServerMessage.local_model_refresh:type_name -> reliant.v1.LocalModelRefresh
+	38, // 61: reliant.v1.ServerMessage.drain:type_name -> reliant.v1.GatewayDrain
+	39, // 62: reliant.v1.ServerMessage.tool_result_ack:type_name -> reliant.v1.ToolResultAck
+	36, // 63: reliant.v1.ServerMessage.restart_requested:type_name -> reliant.v1.RestartRequested
+	4,  // 64: reliant.v1.RestartRequested.urgency:type_name -> reliant.v1.RestartUrgency
+	85, // 65: reliant.v1.ToolRequest.trace_context:type_name -> reliant.v1.ToolRequest.TraceContextEntry
+	47, // 66: reliant.v1.LoadProjectConfigsResponse.snapshot:type_name -> reliant.v1.ProjectConfigSnapshot
+	86, // 67: reliant.v1.ProjectConfigSnapshot.mcp_configs:type_name -> reliant.v1.ProjectConfigSnapshot.McpConfigsEntry
+	57, // 68: reliant.v1.ProjectConfigSnapshot.workflows:type_name -> reliant.v1.IndexedWorkflow
+	58, // 69: reliant.v1.ProjectConfigSnapshot.presets:type_name -> reliant.v1.IndexedPreset
+	59, // 70: reliant.v1.ProjectConfigSnapshot.scenarios:type_name -> reliant.v1.IndexedScenario
+	60, // 71: reliant.v1.ProjectConfigSnapshot.skills:type_name -> reliant.v1.IndexedSkill
+	87, // 72: reliant.v1.ProjectConfigSnapshot.repo_memories_md:type_name -> reliant.v1.ProjectConfigSnapshot.RepoMemoriesMdEntry
+	52, // 73: reliant.v1.ProjectConfigSnapshot.repo_states:type_name -> reliant.v1.SyncedRepoState
+	49, // 74: reliant.v1.ProjectConfigSnapshot.forge_apps:type_name -> reliant.v1.SyncedForgeApps
+	48, // 75: reliant.v1.ProjectConfigSnapshot.file_memories:type_name -> reliant.v1.FileMemory
+	5,  // 76: reliant.v1.FileMemory.origin:type_name -> reliant.v1.FileMemoryOrigin
+	50, // 77: reliant.v1.SyncedForgeApps.repos:type_name -> reliant.v1.SyncedRepoForgeApps
+	51, // 78: reliant.v1.SyncedRepoForgeApps.apps:type_name -> reliant.v1.SyncedForgeApp
+	54, // 79: reliant.v1.ProjectConfigDelta.changed_files:type_name -> reliant.v1.ChangedFile
+	47, // 80: reliant.v1.ProjectConfigDelta.snapshot_if_compacted:type_name -> reliant.v1.ProjectConfigSnapshot
+	0,  // 81: reliant.v1.ChangedFile.change_type:type_name -> reliant.v1.FileChangeType
+	88, // 82: reliant.v1.IndexedSkill.metadata:type_name -> reliant.v1.IndexedSkill.MetadataEntry
+	62, // 83: reliant.v1.ProjectDiscovery.projects:type_name -> reliant.v1.DiscoveredProject
+	70, // 84: reliant.v1.DaemonCommandRequest.policy:type_name -> reliant.v1.ConnectorPolicy
+	89, // 85: reliant.v1.DaemonCommandRequest.trace_context:type_name -> reliant.v1.DaemonCommandRequest.TraceContextEntry
+	90, // 86: reliant.v1.DaemonCommandResponse.trace_context:type_name -> reliant.v1.DaemonCommandResponse.TraceContextEntry
+	91, // 87: reliant.v1.TerminalInputMessage.trace_context:type_name -> reliant.v1.TerminalInputMessage.TraceContextEntry
+	92, // 88: reliant.v1.TerminalResizeMessage.trace_context:type_name -> reliant.v1.TerminalResizeMessage.TraceContextEntry
+	6,  // 89: reliant.v1.TerminalSessionEvent.event_type:type_name -> reliant.v1.TerminalSessionEvent.EventType
+	93, // 90: reliant.v1.TerminalOutputSubscribeMessage.trace_context:type_name -> reliant.v1.TerminalOutputSubscribeMessage.TraceContextEntry
+	94, // 91: reliant.v1.ProcessOutputSubscribeMessage.trace_context:type_name -> reliant.v1.ProcessOutputSubscribeMessage.TraceContextEntry
+	9,  // 92: reliant.v1.ToolsDaemonService.ConnectDaemon:input_type -> reliant.v1.DaemonMessage
+	35, // 93: reliant.v1.ToolsDaemonService.ConnectGateway:input_type -> reliant.v1.ServerMessage
+	65, // 94: reliant.v1.ToolsDaemonService.ReportToolResult:input_type -> reliant.v1.ReportToolResultRequest
+	7,  // 95: reliant.v1.ToolsDaemonService.WhoAmI:input_type -> reliant.v1.WhoAmIRequest
+	35, // 96: reliant.v1.ToolsDaemonService.ConnectDaemon:output_type -> reliant.v1.ServerMessage
+	9,  // 97: reliant.v1.ToolsDaemonService.ConnectGateway:output_type -> reliant.v1.DaemonMessage
+	66, // 98: reliant.v1.ToolsDaemonService.ReportToolResult:output_type -> reliant.v1.ReportToolResultResponse
+	8,  // 99: reliant.v1.ToolsDaemonService.WhoAmI:output_type -> reliant.v1.WhoAmIResponse
+	96, // [96:100] is the sub-list for method output_type
+	92, // [92:96] is the sub-list for method input_type
+	92, // [92:92] is the sub-list for extension type_name
+	92, // [92:92] is the sub-list for extension extendee
+	0,  // [0:92] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_tools_daemon_proto_init() }
@@ -7920,11 +8191,12 @@ func file_reliant_v1_tools_daemon_proto_init() {
 		(*DaemonMessage_DaemonCommandFailed)(nil),
 		(*DaemonMessage_LocalModelHttpChunk)(nil),
 		(*DaemonMessage_LocalModelInventory)(nil),
+		(*DaemonMessage_TraceSpans)(nil),
 	}
-	file_reliant_v1_tools_daemon_proto_msgTypes[14].OneofWrappers = []any{}
 	file_reliant_v1_tools_daemon_proto_msgTypes[15].OneofWrappers = []any{}
 	file_reliant_v1_tools_daemon_proto_msgTypes[16].OneofWrappers = []any{}
-	file_reliant_v1_tools_daemon_proto_msgTypes[27].OneofWrappers = []any{
+	file_reliant_v1_tools_daemon_proto_msgTypes[17].OneofWrappers = []any{}
+	file_reliant_v1_tools_daemon_proto_msgTypes[28].OneofWrappers = []any{
 		(*ServerMessage_ToolRequest)(nil),
 		(*ServerMessage_Heartbeat)(nil),
 		(*ServerMessage_RegistrationAck)(nil),
@@ -7948,15 +8220,15 @@ func file_reliant_v1_tools_daemon_proto_init() {
 		(*ServerMessage_ToolResultAck)(nil),
 		(*ServerMessage_RestartRequested)(nil),
 	}
-	file_reliant_v1_tools_daemon_proto_msgTypes[39].OneofWrappers = []any{}
-	file_reliant_v1_tools_daemon_proto_msgTypes[60].OneofWrappers = []any{}
+	file_reliant_v1_tools_daemon_proto_msgTypes[40].OneofWrappers = []any{}
+	file_reliant_v1_tools_daemon_proto_msgTypes[62].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_tools_daemon_proto_rawDesc), len(file_reliant_v1_tools_daemon_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   86,
+			NumEnums:      7,
+			NumMessages:   88,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

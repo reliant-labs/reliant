@@ -111,6 +111,7 @@
                   "integrations/gmail",
                   "integrations/google-calendar",
                   "integrations/google-sheets",
+                  "integrations/google-workspace",
                   "integrations/slack",
                   "integrations/http",
                   "integrations/twilio"
@@ -339,6 +340,7 @@
                 "group": "Automate your repo",
                 "pages": [
                   "guides/workflows/review-pull-requests-with-ai",
+                  "guides/workflows/run-ci-and-review-on-your-machines",
                   "guides/workflows/github-issues-to-pull-requests",
                   "guides/workflows/production-alerts-to-github-issues",
                   "guides/workflows/production-error-to-fix",
@@ -400,6 +402,7 @@
                   "guides/machines/manage-cloud-machines-cli",
                   "guides/machines/share-dev-server-preview-url",
                   "guides/machines/sandbox-agent-commands-credentials-none",
+                  "guides/machines/share-cpu-with-tiers",
                   "guides/machines/troubleshoot-offline-machine",
                   "guides/machines/run-several-daemons-one-computer",
                   "guides/machines/reclaim-restore-worktrees"
@@ -477,6 +480,7 @@
                   "guides/forge/scan-dependencies-vulnerabilities",
                   "guides/forge/connect-claude-code-cursor-mcp",
                   "guides/forge/keep-test-suite-fast",
+                  "guides/forge/track-test-runs-coverage-and-flaky-tests",
                   "guides/forge/debug-go-service-delve-cli",
                   "guides/forge/upgrade-forge-version"
                 ]
@@ -511,6 +515,7 @@
                   "guides/hosting/promote-release-staging-to-production",
                   "guides/hosting/gate-production-deploy-release-health",
                   "guides/hosting/recover-from-bad-deploy",
+                  "guides/hosting/measure-delivery-with-dora",
                   "guides/hosting/deploy-from-github-actions",
                   "guides/hosting/detect-config-drift"
                 ]

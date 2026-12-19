@@ -1,0 +1,13 @@
+name: no_checkout_of_the_project_fails
+description: >-
+  No checkout of the event's forge project is in the run's directory: nothing is investigated and the run ends failed
+  saying where it looked.
+inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "no_project", "dir": "", "brief": "", "unread": [], "release": "", "previous_release": "", "trace_id": "", "issue_status": "", "suspect_commits": []}
+expect:
+  outcome: failed
+  completed: [no_checkout]
+  not_reached: [agent, report_message]

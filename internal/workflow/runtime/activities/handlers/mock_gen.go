@@ -2307,7 +2307,7 @@ func (m *MockAutomationFailureMessageWriter) SaveMessageToThreadOnceCalls() []Mo
 var _ AutomationFailureMessageWriter = (*MockAutomationFailureMessageWriter)(nil)
 
 // forge:section MockChatTransitioner
-// forge:hash=bebf33cb3b83b9cca4d58555afc47d15f3567e36a1b66e16bb64f7f0f4396fa0
+// forge:hash=3ebc4544789c378fc152f8d8b9c74ad0ae442fc18b806822dfe0bddcb79f6895
 
 // MockChatTransitioner is a test mock for the ChatTransitioner interface.
 //
@@ -2320,12 +2320,12 @@ type MockChatTransitioner struct {
 	contractkit.Recorder
 	UpdateChatFunc                     func(context.Context, *db.Chat) error
 	GetProjectPresetsJSONFunc          func(context.Context, string) (*string, error)
+	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetProjectWorkflowsJSONFunc        func(context.Context, string) (*string, error)
 	GetUsableWorkflowBySlugFunc        func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorkflowDraftBySlugFunc         func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetProjectMachineWorkflowsJSONFunc func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc   func(context.Context, string, string) (*string, bool, error)
-	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	PinProjectCatalogFunc              func(context.Context, db.CatalogPinScope) (string, error)
 	GetProjectFunc                     func(context.Context, string) (*db.Project, error)
 	GetWorktreeFunc                    func(context.Context, string) (*db.Worktree, error)
@@ -2347,6 +2347,15 @@ func (m *MockChatTransitioner) GetProjectPresetsJSON(ctx context.Context, projec
 		return m.GetProjectPresetsJSONFunc(ctx, projectID)
 	}
 	return nil, contractkit.MockNotSet("MockChatTransitioner", "GetProjectPresetsJSON")
+}
+
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockChatTransitioner) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockChatTransitioner", "GetPinnedProjectCatalog")
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -2392,15 +2401,6 @@ func (m *MockChatTransitioner) GetProjectMachinePresetsJSON(ctx context.Context,
 		return m.GetProjectMachinePresetsJSONFunc(ctx, projectID, daemonID)
 	}
 	return nil, false, contractkit.MockNotSet("MockChatTransitioner", "GetProjectMachinePresetsJSON")
-}
-
-// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
-func (m *MockChatTransitioner) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
-	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
-	if m.GetPinnedProjectCatalogFunc != nil {
-		return m.GetPinnedProjectCatalogFunc(ctx, pin)
-	}
-	return nil, false, contractkit.MockNotSet("MockChatTransitioner", "GetPinnedProjectCatalog")
 }
 
 // PinProjectCatalog records the call and delegates to PinProjectCatalogFunc when set.
@@ -2465,6 +2465,26 @@ func (m *MockChatTransitioner) GetProjectPresetsJSONCalls() []MockChatTransition
 		var r MockChatTransitionerGetProjectPresetsJSONCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatTransitionerGetPinnedProjectCatalogCall is one recorded call of MockChatTransitioner.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockChatTransitionerGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockChatTransitioner) GetPinnedProjectCatalogCalls() []MockChatTransitionerGetPinnedProjectCatalogCall {
+	var out []MockChatTransitionerGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockChatTransitionerGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -2578,26 +2598,6 @@ func (m *MockChatTransitioner) GetProjectMachinePresetsJSONCalls() []MockChatTra
 	return out
 }
 
-// MockChatTransitionerGetPinnedProjectCatalogCall is one recorded call of MockChatTransitioner.GetPinnedProjectCatalog, one
-// field per parameter.
-type MockChatTransitionerGetPinnedProjectCatalogCall struct {
-	Ctx context.Context
-	Pin string
-}
-
-// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
-func (m *MockChatTransitioner) GetPinnedProjectCatalogCalls() []MockChatTransitionerGetPinnedProjectCatalogCall {
-	var out []MockChatTransitionerGetPinnedProjectCatalogCall
-	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
-		var r MockChatTransitionerGetPinnedProjectCatalogCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Pin, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockChatTransitionerPinProjectCatalogCall is one recorded call of MockChatTransitioner.PinProjectCatalog, one
 // field per parameter.
 type MockChatTransitionerPinProjectCatalogCall struct {
@@ -2662,7 +2662,7 @@ func (m *MockChatTransitioner) GetWorktreeCalls() []MockChatTransitionerGetWorkt
 var _ ChatTransitioner = (*MockChatTransitioner)(nil)
 
 // forge:section MockApprovalCreateStore
-// forge:hash=47d50aae4816b1f7d577b89f01170317bfd86157660de97276df96eb04ec28dc
+// forge:hash=c842bdd1cc45d75775034e674f362f6eadb9e91cdc932932d5c05c3a3364d864
 
 // MockApprovalCreateStore is a test mock for the ApprovalCreateStore interface.
 //
@@ -2674,7 +2674,6 @@ var _ ChatTransitioner = (*MockChatTransitioner)(nil)
 type MockApprovalCreateStore struct {
 	contractkit.Recorder
 	RunTxFunc            func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	CreateApprovalFunc   func(context.Context, *db.Approval) error
 	UpdateChatUnreadFunc func(context.Context, string, bool, string) error
 	CreateChatUpdateFunc func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 }
@@ -2686,15 +2685,6 @@ func (m *MockApprovalCreateStore) RunTx(p0 context.Context, policy orm.TxPolicy,
 		return m.RunTxFunc(p0, policy, f)
 	}
 	return contractkit.MockNotSet("MockApprovalCreateStore", "RunTx")
-}
-
-// CreateApproval records the call and delegates to CreateApprovalFunc when set.
-func (m *MockApprovalCreateStore) CreateApproval(ctx context.Context, approval *db.Approval) error {
-	m.Recorder.Record("CreateApproval", ctx, approval)
-	if m.CreateApprovalFunc != nil {
-		return m.CreateApprovalFunc(ctx, approval)
-	}
-	return contractkit.MockNotSet("MockApprovalCreateStore", "CreateApproval")
 }
 
 // UpdateChatUnread records the call and delegates to UpdateChatUnreadFunc when set.
@@ -2732,26 +2722,6 @@ func (m *MockApprovalCreateStore) RunTxCalls() []MockApprovalCreateStoreRunTxCal
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Policy, _ = c.Args[1].(orm.TxPolicy)
 		r.F, _ = c.Args[2].(func(ctx context.Context) error)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockApprovalCreateStoreCreateApprovalCall is one recorded call of MockApprovalCreateStore.CreateApproval, one
-// field per parameter.
-type MockApprovalCreateStoreCreateApprovalCall struct {
-	Ctx      context.Context
-	Approval *db.Approval
-}
-
-// CreateApprovalCalls returns every recorded CreateApproval call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CreateApproval").
-func (m *MockApprovalCreateStore) CreateApprovalCalls() []MockApprovalCreateStoreCreateApprovalCall {
-	var out []MockApprovalCreateStoreCreateApprovalCall
-	for _, c := range m.Recorder.Calls("CreateApproval") {
-		var r MockApprovalCreateStoreCreateApprovalCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Approval, _ = c.Args[1].(*db.Approval)
 		out = append(out, r)
 	}
 	return out
@@ -2856,6 +2826,53 @@ func (m *MockApprovalLookup) GetApprovalByEntityIDCalls() []MockApprovalLookupGe
 
 // Compile-time check.
 var _ ApprovalLookup = (*MockApprovalLookup)(nil)
+
+// forge:section MockApprovalWriter
+// forge:hash=351f3567978eb2176dd188767eb4eb88749b1d7bae999f18a38329b8ae831dc5
+
+// MockApprovalWriter is a test mock for the ApprovalWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovalWriter.<Method>Func not set" error.
+type MockApprovalWriter struct {
+	contractkit.Recorder
+	CreateApprovalFunc func(context.Context, *db.Approval) error
+}
+
+// CreateApproval records the call and delegates to CreateApprovalFunc when set.
+func (m *MockApprovalWriter) CreateApproval(ctx context.Context, approval *db.Approval) error {
+	m.Recorder.Record("CreateApproval", ctx, approval)
+	if m.CreateApprovalFunc != nil {
+		return m.CreateApprovalFunc(ctx, approval)
+	}
+	return contractkit.MockNotSet("MockApprovalWriter", "CreateApproval")
+}
+
+// MockApprovalWriterCreateApprovalCall is one recorded call of MockApprovalWriter.CreateApproval, one
+// field per parameter.
+type MockApprovalWriterCreateApprovalCall struct {
+	Ctx      context.Context
+	Approval *db.Approval
+}
+
+// CreateApprovalCalls returns every recorded CreateApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateApproval").
+func (m *MockApprovalWriter) CreateApprovalCalls() []MockApprovalWriterCreateApprovalCall {
+	var out []MockApprovalWriterCreateApprovalCall
+	for _, c := range m.Recorder.Calls("CreateApproval") {
+		var r MockApprovalWriterCreateApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Approval, _ = c.Args[1].(*db.Approval)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ApprovalWriter = (*MockApprovalWriter)(nil)
 
 // forge:section MockToolCallResults
 // forge:hash=972a5bc9173f04ac0718e3139e30bb70d8c5080cf2f003067c5d3181ab0006ed
@@ -8664,87 +8681,164 @@ func (m *MockLoadPresetParamsStore) GetPinnedProjectCatalogCalls() []MockLoadPre
 // Compile-time check.
 var _ LoadPresetParamsStore = (*MockLoadPresetParamsStore)(nil)
 
-// forge:section MockRunSourceRecorder
-// forge:hash=60e8b1acf9d4eb26f7e47d3e1fafecd4195519918ae4bf08eb54f02ef7e65fcd
+// forge:section MockRunSourceStore
+// forge:hash=f72f09b49f056ab16f229f7bc01d010c444e3ab8fc38a03e752a9d3ab12d7ca6
 
-// MockRunSourceRecorder is a test mock for the RunSourceRecorder interface.
+// MockRunSourceStore is a test mock for the RunSourceStore interface.
 //
 // The embedded contractkit.Recorder records every call so tests can
 // assert call counts and captured arguments; each method's <Method>Calls
 // returns its calls with every argument as a named, typed field. Set
 // XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockRunSourceRecorder.<Method>Func not set" error.
-type MockRunSourceRecorder struct {
+// canonical "MockRunSourceStore.<Method>Func not set" error.
+type MockRunSourceStore struct {
 	contractkit.Recorder
-	RecordRunWorkflowSourceFunc func(context.Context, string, db.RunWorkflowSource) (bool, error)
-	MarkRunShadowedChildrenFunc func(context.Context, string) error
+	RecordWorkflowSourceFunc         func(context.Context, string, string) (bool, error)
+	GetWorkflowSourceJSONFunc        func(context.Context, string) (*string, error)
+	MarkWorkflowShadowedChildrenFunc func(context.Context, string) error
 }
 
-// RecordRunWorkflowSource records the call and delegates to RecordRunWorkflowSourceFunc when set.
-func (m *MockRunSourceRecorder) RecordRunWorkflowSource(ctx context.Context, workflowID string, src db.RunWorkflowSource) (bool, error) {
-	m.Recorder.Record("RecordRunWorkflowSource", ctx, workflowID, src)
-	if m.RecordRunWorkflowSourceFunc != nil {
-		return m.RecordRunWorkflowSourceFunc(ctx, workflowID, src)
+// RecordWorkflowSource records the call and delegates to RecordWorkflowSourceFunc when set.
+func (m *MockRunSourceStore) RecordWorkflowSource(ctx context.Context, id string, sourceJSON string) (bool, error) {
+	m.Recorder.Record("RecordWorkflowSource", ctx, id, sourceJSON)
+	if m.RecordWorkflowSourceFunc != nil {
+		return m.RecordWorkflowSourceFunc(ctx, id, sourceJSON)
 	}
-	return false, contractkit.MockNotSet("MockRunSourceRecorder", "RecordRunWorkflowSource")
+	return false, contractkit.MockNotSet("MockRunSourceStore", "RecordWorkflowSource")
 }
 
-// MarkRunShadowedChildren records the call and delegates to MarkRunShadowedChildrenFunc when set.
-func (m *MockRunSourceRecorder) MarkRunShadowedChildren(ctx context.Context, workflowID string) error {
-	m.Recorder.Record("MarkRunShadowedChildren", ctx, workflowID)
-	if m.MarkRunShadowedChildrenFunc != nil {
-		return m.MarkRunShadowedChildrenFunc(ctx, workflowID)
+// GetWorkflowSourceJSON records the call and delegates to GetWorkflowSourceJSONFunc when set.
+func (m *MockRunSourceStore) GetWorkflowSourceJSON(ctx context.Context, id string) (*string, error) {
+	m.Recorder.Record("GetWorkflowSourceJSON", ctx, id)
+	if m.GetWorkflowSourceJSONFunc != nil {
+		return m.GetWorkflowSourceJSONFunc(ctx, id)
 	}
-	return contractkit.MockNotSet("MockRunSourceRecorder", "MarkRunShadowedChildren")
+	return nil, contractkit.MockNotSet("MockRunSourceStore", "GetWorkflowSourceJSON")
 }
 
-// MockRunSourceRecorderRecordRunWorkflowSourceCall is one recorded call of MockRunSourceRecorder.RecordRunWorkflowSource, one
+// MarkWorkflowShadowedChildren records the call and delegates to MarkWorkflowShadowedChildrenFunc when set.
+func (m *MockRunSourceStore) MarkWorkflowShadowedChildren(ctx context.Context, id string) error {
+	m.Recorder.Record("MarkWorkflowShadowedChildren", ctx, id)
+	if m.MarkWorkflowShadowedChildrenFunc != nil {
+		return m.MarkWorkflowShadowedChildrenFunc(ctx, id)
+	}
+	return contractkit.MockNotSet("MockRunSourceStore", "MarkWorkflowShadowedChildren")
+}
+
+// MockRunSourceStoreRecordWorkflowSourceCall is one recorded call of MockRunSourceStore.RecordWorkflowSource, one
 // field per parameter.
-type MockRunSourceRecorderRecordRunWorkflowSourceCall struct {
+type MockRunSourceStoreRecordWorkflowSourceCall struct {
 	Ctx        context.Context
-	WorkflowID string
-	Src        db.RunWorkflowSource
+	ID         string
+	SourceJSON string
 }
 
-// RecordRunWorkflowSourceCalls returns every recorded RecordRunWorkflowSource call, oldest first, with
-// its arguments typed. It reads the same log as Calls("RecordRunWorkflowSource").
-func (m *MockRunSourceRecorder) RecordRunWorkflowSourceCalls() []MockRunSourceRecorderRecordRunWorkflowSourceCall {
-	var out []MockRunSourceRecorderRecordRunWorkflowSourceCall
-	for _, c := range m.Recorder.Calls("RecordRunWorkflowSource") {
-		var r MockRunSourceRecorderRecordRunWorkflowSourceCall
+// RecordWorkflowSourceCalls returns every recorded RecordWorkflowSource call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordWorkflowSource").
+func (m *MockRunSourceStore) RecordWorkflowSourceCalls() []MockRunSourceStoreRecordWorkflowSourceCall {
+	var out []MockRunSourceStoreRecordWorkflowSourceCall
+	for _, c := range m.Recorder.Calls("RecordWorkflowSource") {
+		var r MockRunSourceStoreRecordWorkflowSourceCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.WorkflowID, _ = c.Args[1].(string)
-		r.Src, _ = c.Args[2].(db.RunWorkflowSource)
+		r.ID, _ = c.Args[1].(string)
+		r.SourceJSON, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
 }
 
-// MockRunSourceRecorderMarkRunShadowedChildrenCall is one recorded call of MockRunSourceRecorder.MarkRunShadowedChildren, one
+// MockRunSourceStoreGetWorkflowSourceJSONCall is one recorded call of MockRunSourceStore.GetWorkflowSourceJSON, one
 // field per parameter.
-type MockRunSourceRecorderMarkRunShadowedChildrenCall struct {
-	Ctx        context.Context
-	WorkflowID string
+type MockRunSourceStoreGetWorkflowSourceJSONCall struct {
+	Ctx context.Context
+	ID  string
 }
 
-// MarkRunShadowedChildrenCalls returns every recorded MarkRunShadowedChildren call, oldest first, with
-// its arguments typed. It reads the same log as Calls("MarkRunShadowedChildren").
-func (m *MockRunSourceRecorder) MarkRunShadowedChildrenCalls() []MockRunSourceRecorderMarkRunShadowedChildrenCall {
-	var out []MockRunSourceRecorderMarkRunShadowedChildrenCall
-	for _, c := range m.Recorder.Calls("MarkRunShadowedChildren") {
-		var r MockRunSourceRecorderMarkRunShadowedChildrenCall
+// GetWorkflowSourceJSONCalls returns every recorded GetWorkflowSourceJSON call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWorkflowSourceJSON").
+func (m *MockRunSourceStore) GetWorkflowSourceJSONCalls() []MockRunSourceStoreGetWorkflowSourceJSONCall {
+	var out []MockRunSourceStoreGetWorkflowSourceJSONCall
+	for _, c := range m.Recorder.Calls("GetWorkflowSourceJSON") {
+		var r MockRunSourceStoreGetWorkflowSourceJSONCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.WorkflowID, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunSourceStoreMarkWorkflowShadowedChildrenCall is one recorded call of MockRunSourceStore.MarkWorkflowShadowedChildren, one
+// field per parameter.
+type MockRunSourceStoreMarkWorkflowShadowedChildrenCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// MarkWorkflowShadowedChildrenCalls returns every recorded MarkWorkflowShadowedChildren call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkWorkflowShadowedChildren").
+func (m *MockRunSourceStore) MarkWorkflowShadowedChildrenCalls() []MockRunSourceStoreMarkWorkflowShadowedChildrenCall {
+	var out []MockRunSourceStoreMarkWorkflowShadowedChildrenCall
+	for _, c := range m.Recorder.Calls("MarkWorkflowShadowedChildren") {
+		var r MockRunSourceStoreMarkWorkflowShadowedChildrenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
 }
 
 // Compile-time check.
-var _ RunSourceRecorder = (*MockRunSourceRecorder)(nil)
+var _ RunSourceStore = (*MockRunSourceStore)(nil)
+
+// forge:section MockChatRowReader
+// forge:hash=34f606ce88cda4278f312cb343e022ddefd2c9db1b91f836520c66d81dcea4ac
+
+// MockChatRowReader is a test mock for the ChatRowReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockChatRowReader.<Method>Func not set" error.
+type MockChatRowReader struct {
+	contractkit.Recorder
+	GetChatRowFunc func(context.Context, string) (*core.ChatRow, error)
+}
+
+// GetChatRow records the call and delegates to GetChatRowFunc when set.
+func (m *MockChatRowReader) GetChatRow(ctx context.Context, id string) (*core.ChatRow, error) {
+	m.Recorder.Record("GetChatRow", ctx, id)
+	if m.GetChatRowFunc != nil {
+		return m.GetChatRowFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockChatRowReader", "GetChatRow")
+}
+
+// MockChatRowReaderGetChatRowCall is one recorded call of MockChatRowReader.GetChatRow, one
+// field per parameter.
+type MockChatRowReaderGetChatRowCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatRowCalls returns every recorded GetChatRow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChatRow").
+func (m *MockChatRowReader) GetChatRowCalls() []MockChatRowReaderGetChatRowCall {
+	var out []MockChatRowReaderGetChatRowCall
+	for _, c := range m.Recorder.Calls("GetChatRow") {
+		var r MockChatRowReaderGetChatRowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ChatRowReader = (*MockChatRowReader)(nil)
 
 // forge:section MockLoadWorkflowStore
-// forge:hash=31a946a713ef23e8c647fff6b9bd4a4d4b4e3177d5035fe05b4fa6aa62f703e1
+// forge:hash=d692d3bec75bc7b4bc1d266f982c567e54c72e9b23afb6e4205c4472261e1d66
 
 // MockLoadWorkflowStore is a test mock for the LoadWorkflowStore interface.
 //
@@ -8756,12 +8850,12 @@ var _ RunSourceRecorder = (*MockRunSourceRecorder)(nil)
 type MockLoadWorkflowStore struct {
 	contractkit.Recorder
 	GetProjectPresetsJSONFunc          func(context.Context, string) (*string, error)
+	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetProjectWorkflowsJSONFunc        func(context.Context, string) (*string, error)
 	GetUsableWorkflowBySlugFunc        func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorkflowDraftBySlugFunc         func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetProjectMachineWorkflowsJSONFunc func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc   func(context.Context, string, string) (*string, bool, error)
-	GetPinnedProjectCatalogFunc        func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	PinProjectCatalogFunc              func(context.Context, db.CatalogPinScope) (string, error)
 }
 
@@ -8772,6 +8866,15 @@ func (m *MockLoadWorkflowStore) GetProjectPresetsJSON(ctx context.Context, proje
 		return m.GetProjectPresetsJSONFunc(ctx, projectID)
 	}
 	return nil, contractkit.MockNotSet("MockLoadWorkflowStore", "GetProjectPresetsJSON")
+}
+
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockLoadWorkflowStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockLoadWorkflowStore", "GetPinnedProjectCatalog")
 }
 
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
@@ -8819,15 +8922,6 @@ func (m *MockLoadWorkflowStore) GetProjectMachinePresetsJSON(ctx context.Context
 	return nil, false, contractkit.MockNotSet("MockLoadWorkflowStore", "GetProjectMachinePresetsJSON")
 }
 
-// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
-func (m *MockLoadWorkflowStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
-	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
-	if m.GetPinnedProjectCatalogFunc != nil {
-		return m.GetPinnedProjectCatalogFunc(ctx, pin)
-	}
-	return nil, false, contractkit.MockNotSet("MockLoadWorkflowStore", "GetPinnedProjectCatalog")
-}
-
 // PinProjectCatalog records the call and delegates to PinProjectCatalogFunc when set.
 func (m *MockLoadWorkflowStore) PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error) {
 	m.Recorder.Record("PinProjectCatalog", ctx, scope)
@@ -8852,6 +8946,26 @@ func (m *MockLoadWorkflowStore) GetProjectPresetsJSONCalls() []MockLoadWorkflowS
 		var r MockLoadWorkflowStoreGetProjectPresetsJSONCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockLoadWorkflowStoreGetPinnedProjectCatalogCall is one recorded call of MockLoadWorkflowStore.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockLoadWorkflowStoreGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockLoadWorkflowStore) GetPinnedProjectCatalogCalls() []MockLoadWorkflowStoreGetPinnedProjectCatalogCall {
+	var out []MockLoadWorkflowStoreGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockLoadWorkflowStoreGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -8960,26 +9074,6 @@ func (m *MockLoadWorkflowStore) GetProjectMachinePresetsJSONCalls() []MockLoadWo
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
 		r.DaemonID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockLoadWorkflowStoreGetPinnedProjectCatalogCall is one recorded call of MockLoadWorkflowStore.GetPinnedProjectCatalog, one
-// field per parameter.
-type MockLoadWorkflowStoreGetPinnedProjectCatalogCall struct {
-	Ctx context.Context
-	Pin string
-}
-
-// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
-func (m *MockLoadWorkflowStore) GetPinnedProjectCatalogCalls() []MockLoadWorkflowStoreGetPinnedProjectCatalogCall {
-	var out []MockLoadWorkflowStoreGetPinnedProjectCatalogCall
-	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
-		var r MockLoadWorkflowStoreGetPinnedProjectCatalogCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -11736,7 +11830,7 @@ func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetC
 var _ MachinePause = (*MockMachinePause)(nil)
 
 // forge:section MockWorkflowStatusStore
-// forge:hash=a5cdde5eabad2f54d8b31adb921770a80f57157fd60da313db56d929d47c2d61
+// forge:hash=998fc0ef18c9a4024b7381be1efe8f52f2af5bd756d690f008fd74519267ab1b
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -11794,12 +11888,12 @@ type MockWorkflowStatusStore struct {
 	SeedSeqCounterForForkFunc                                func(context.Context, string, string) error
 	UpdateChatFunc                                           func(context.Context, *db.Chat) error
 	GetProjectPresetsJSONFunc                                func(context.Context, string) (*string, error)
+	GetPinnedProjectCatalogFunc                              func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetProjectWorkflowsJSONFunc                              func(context.Context, string) (*string, error)
 	GetUsableWorkflowBySlugFunc                              func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorkflowDraftBySlugFunc                               func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetProjectMachineWorkflowsJSONFunc                       func(context.Context, string, string) (*string, bool, error)
 	GetProjectMachinePresetsJSONFunc                         func(context.Context, string, string) (*string, bool, error)
-	GetPinnedProjectCatalogFunc                              func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
 	GetProjectFunc                                           func(context.Context, string) (*db.Project, error)
 	GetWorktreeFunc                                          func(context.Context, string) (*db.Worktree, error)
@@ -12228,6 +12322,15 @@ func (m *MockWorkflowStatusStore) GetProjectPresetsJSON(ctx context.Context, pro
 	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "GetProjectPresetsJSON")
 }
 
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockWorkflowStatusStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockWorkflowStatusStore", "GetPinnedProjectCatalog")
+}
+
 // GetProjectWorkflowsJSON records the call and delegates to GetProjectWorkflowsJSONFunc when set.
 func (m *MockWorkflowStatusStore) GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error) {
 	m.Recorder.Record("GetProjectWorkflowsJSON", ctx, projectID)
@@ -12271,15 +12374,6 @@ func (m *MockWorkflowStatusStore) GetProjectMachinePresetsJSON(ctx context.Conte
 		return m.GetProjectMachinePresetsJSONFunc(ctx, projectID, daemonID)
 	}
 	return nil, false, contractkit.MockNotSet("MockWorkflowStatusStore", "GetProjectMachinePresetsJSON")
-}
-
-// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
-func (m *MockWorkflowStatusStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
-	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
-	if m.GetPinnedProjectCatalogFunc != nil {
-		return m.GetPinnedProjectCatalogFunc(ctx, pin)
-	}
-	return nil, false, contractkit.MockNotSet("MockWorkflowStatusStore", "GetPinnedProjectCatalog")
 }
 
 // PinProjectCatalog records the call and delegates to PinProjectCatalogFunc when set.
@@ -13301,6 +13395,26 @@ func (m *MockWorkflowStatusStore) GetProjectPresetsJSONCalls() []MockWorkflowSta
 	return out
 }
 
+// MockWorkflowStatusStoreGetPinnedProjectCatalogCall is one recorded call of MockWorkflowStatusStore.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockWorkflowStatusStoreGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockWorkflowStatusStore) GetPinnedProjectCatalogCalls() []MockWorkflowStatusStoreGetPinnedProjectCatalogCall {
+	var out []MockWorkflowStatusStoreGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockWorkflowStatusStoreGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockWorkflowStatusStoreGetProjectWorkflowsJSONCall is one recorded call of MockWorkflowStatusStore.GetProjectWorkflowsJSON, one
 // field per parameter.
 type MockWorkflowStatusStoreGetProjectWorkflowsJSONCall struct {
@@ -13404,26 +13518,6 @@ func (m *MockWorkflowStatusStore) GetProjectMachinePresetsJSONCalls() []MockWork
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
 		r.DaemonID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockWorkflowStatusStoreGetPinnedProjectCatalogCall is one recorded call of MockWorkflowStatusStore.GetPinnedProjectCatalog, one
-// field per parameter.
-type MockWorkflowStatusStoreGetPinnedProjectCatalogCall struct {
-	Ctx context.Context
-	Pin string
-}
-
-// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
-func (m *MockWorkflowStatusStore) GetPinnedProjectCatalogCalls() []MockWorkflowStatusStoreGetPinnedProjectCatalogCall {
-	var out []MockWorkflowStatusStoreGetPinnedProjectCatalogCall
-	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
-		var r MockWorkflowStatusStoreGetPinnedProjectCatalogCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -13700,6 +13794,55 @@ func (m *MockMailboxQueue) SetAgentMessagesDeliveredMessageIDCalls() []MockMailb
 
 // Compile-time check.
 var _ MailboxQueue = (*MockMailboxQueue)(nil)
+
+// forge:section MockWaitResults
+// forge:hash=24d99c8b7e22cc225ee567deb0abda870285ef8aa1f2ac35d03ed27b44eded62
+
+// MockWaitResults is a test mock for the WaitResults interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockWaitResults.<Method>Func not set" error.
+type MockWaitResults struct {
+	contractkit.Recorder
+	GetWaitByToolCallFunc func(context.Context, string, string) (*core.Wait, error)
+}
+
+// GetWaitByToolCall records the call and delegates to GetWaitByToolCallFunc when set.
+func (m *MockWaitResults) GetWaitByToolCall(ctx context.Context, chatID string, toolCallID string) (*core.Wait, error) {
+	m.Recorder.Record("GetWaitByToolCall", ctx, chatID, toolCallID)
+	if m.GetWaitByToolCallFunc != nil {
+		return m.GetWaitByToolCallFunc(ctx, chatID, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockWaitResults", "GetWaitByToolCall")
+}
+
+// MockWaitResultsGetWaitByToolCallCall is one recorded call of MockWaitResults.GetWaitByToolCall, one
+// field per parameter.
+type MockWaitResultsGetWaitByToolCallCall struct {
+	Ctx        context.Context
+	ChatID     string
+	ToolCallID string
+}
+
+// GetWaitByToolCallCalls returns every recorded GetWaitByToolCall call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWaitByToolCall").
+func (m *MockWaitResults) GetWaitByToolCallCalls() []MockWaitResultsGetWaitByToolCallCall {
+	var out []MockWaitResultsGetWaitByToolCallCall
+	for _, c := range m.Recorder.Calls("GetWaitByToolCall") {
+		var r MockWaitResultsGetWaitByToolCallCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ToolCallID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ WaitResults = (*MockWaitResults)(nil)
 
 // forge:section MockMailboxReader
 // forge:hash=f04c771c9392f0fcd6d43c26bb618800d6439f2eabba229c6244dbdaa35076ac

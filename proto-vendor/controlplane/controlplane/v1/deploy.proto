@@ -1226,6 +1226,16 @@ message DeployRelease {
   // promoted only to an environment whose promotions forge does not apply.
   // Readers label it "recorded by CI".
   bool record_only = 16;
+
+  // The versions of the separately versioned products this release ships,
+  // as forge recorded them at the cut (forge's
+  // release.Release.ComponentVersions), name -> version: a control-plane
+  // release names the reliant release it carries, {"reliant": "v1.60.0"},
+  // so a reader can show the pair ("v1.59.1-rc.1 (reliant v1.60.0)").
+  // Empty when none was recorded (a forge that predates it, or a cut that
+  // ships no other product's release). Evidence, not identity: a re-cut is
+  // still a retry whatever it carries here.
+  map<string, string> component_versions = 17;
 }
 
 // DeployMigrationManifest is forge's release.MigrationManifest: one set per
@@ -1438,8 +1448,9 @@ enum DeployRolloutPhase {
   // or failure: "we cannot see it" is not permission.
   DEPLOY_ROLLOUT_PHASE_UNKNOWN = 7;
   // The promotion was ACCEPTED and RECORDED and is waiting on a human action
-  // before anything applies it — today, billing (DeployRollout.holds says
-  // which and what to do). It proceeds on its own when the hold clears.
+  // before anything applies it — billing, or a credential's approval
+  // (DeployRollout.holds says which and what to do). It proceeds on its own
+  // when the hold clears.
   //
   // Not in flight: a newer promote supersedes a held one without
   // supersede_in_flight. Not a failure and not a timeout: nothing is wrong
@@ -1459,6 +1470,12 @@ enum DeployHoldKind {
   // hosted workload, a managed database, or static sites beyond the free
   // tier — and the organization has none.
   DEPLOY_HOLD_KIND_BILLING = 1;
+  // The release reads an access token the control plane mints only once an
+  // org owner or admin approves it, and none is in the store yet. The
+  // credential request was filed at promotion; reason names each secret and
+  // request id, and fix how to approve it. The deploy starts once the token is
+  // minted.
+  DEPLOY_HOLD_KIND_CREDENTIAL_APPROVAL = 2;
 }
 
 // DeployHold is one reason an ACCEPTED deploy has not started.
@@ -1665,6 +1682,20 @@ message DeployPromoteRefusal {
   // target fails, one sentence each in `detail`. Lower or lift the floor
   // (an audited act with a reason), or roll forward; waiting fixes nothing.
   repeated DeployRollbackFloor floors = 9;
+
+  // For `vuln_gate_unscanned`: true when WAITING can change the answer — every
+  // artifact the gate could not judge has an SBOM whose scan is queued or
+  // running (the vuln_scan worker starts one within seconds of the upload),
+  // so the same promote, retried once the scans land, is judged on findings.
+  // False when any artifact has no SBOM, its newest scan failed, or the
+  // findings come from a vulnerability database older than five days: the
+  // same promote would be refused again, so a caller must not wait for it.
+  //
+  // The reason stays `vuln_gate_unscanned` either way (one vocabulary with
+  // forge's own gate); this is the bit that tells the two apart without
+  // reading `detail`. Unset on every other reason, and from a control plane
+  // older than the field, which reads as "do not wait".
+  bool vuln_scan_pending = 10;
 }
 
 // DeployPromotion is one entry in the append-only ledger: this environment ran
@@ -2597,6 +2628,13 @@ message DeployLiveEnvironment {
   // How the bundle's trees stand against the current promotion, counted.
   // Unset when no tree has been observed, which is not "all healthy".
   DeployTreeHealth tree_health = 13;
+
+  // The environments this one's releases come through first: its declared
+  // shape's `delivery_policy.health_gate.after`, whatever the gate's mode (an
+  // `off` gate still declares the order). Empty when the environment declares
+  // none, or has no declared shape. A client orders the environments it lists
+  // by it (the release pipeline) and never infers one from names.
+  repeated string pipeline_after = 14;
 }
 
 // DeployBundleSummary identifies a bundle without carrying it: the fields a

@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -49,7 +50,7 @@ type TranscriptBodies struct {
 //     large input, a finished small view, and a finished create_plan with a
 //     large input — each with its durable tool_calls row;
 //   - tool: the edit's large tool_result.
-func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, userID string) TranscriptBodies {
+func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.TestDB, userID string) TranscriptBodies {
 	t.Helper()
 	now := time.Now().UTC()
 	id := func() string { return uuid.New().String() }
@@ -84,19 +85,19 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 	})
 	f.Result = strings.Repeat("edit applied; diff line\n", 2000)
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID: f.ChatID, Title: "transcript bodies", ProjectID: "test-project", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: f.ThreadID, ChatID: f.ChatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &db.Thread{ID: f.ThreadID, ChatID: f.ChatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: f.ContextWindowID, ThreadID: f.ThreadID, CreatedAt: now,
 	})
 	require.NoError(t, err)
 
 	message := func(msgID string, ordinal int64, role reliantv1.MessageRole) {
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: f.ChatID, Ordinal: ordinal, Seq: ordinal, ThreadID: f.ThreadID,
 			ContextWindowID: f.ContextWindowID, Role: role, CreatedAt: now, UpdatedAt: now,
 		}))
@@ -104,7 +105,7 @@ func SeedTranscriptBodies(t *testing.T, ctx context.Context, repo *db.Repo, user
 	block := func(b *db.MessageContentBlock) {
 		b.Version = ptr.Of(1)
 		b.CreatedAt, b.UpdatedAt = now, now
-		require.NoError(t, repo.CreateContentBlock(ctx, b))
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, b))
 	}
 	call := func(blockID, msgID string, pos int, callID, tool, input string, status core.ToolCallStatus) {
 		block(&db.MessageContentBlock{

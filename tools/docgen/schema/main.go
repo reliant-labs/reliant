@@ -97,7 +97,7 @@ var toolHints = map[string]string{
 		"`finally:` runs, its firing records run status cancelled and \"superseded by event <id>\", and the new firing " +
 		"takes the slot under `waiting`.",
 	"placement": "How the workflow's runs queue for a slot on a machine pool, and how they share its CPU once placed: " +
-		"{priority: <int | CEL>, cpu_weight: <int>}, at least one. priority orders runs of EVERY workflow sharing the " +
+		"{priority: <int | CEL>, cpu_weight: <int>, tier: <name>}, at least one. priority orders runs of EVERY workflow sharing the " +
 		"pool (concurrency.priority orders only this workflow's own waiting firings). See WorkflowPlacement below.",
 	"WorkflowPlacement.priority": "An integer (`priority: 10`) or a CEL expression over `trigger` (no `{{ }}`) " +
 		"yielding one, e.g. `\"'main-red:fix' in trigger.payload.labels ? 10 : 0\"`, evaluated once per firing when it " +
@@ -113,6 +113,14 @@ var toolHints = map[string]string{
 		"gives each command a cgroup with the cpu controller (Linux, a delegated cgroup), ignored elsewhere; a daemon " +
 		"older than the field ignores it. E.g. `placement: {cpu_weight: 600}` on a review pipeline sharing a machine " +
 		"with agents' chats.",
+	"WorkflowPlacement.tier": "The CPU tier every command the run starts on a machine runs in: release, gate, pr, " +
+		"automation, chat, or another name of lowercase letters, digits, '-' and '_'. A machine that configures CPU tiers " +
+		"(daemon setting cpu_tiers, env RELIANT_CPU_TIERS) runs each tier's commands under one cgroup with the machine's " +
+		"weight for the tier, so a tier's share of a busy machine does not grow with how many commands it runs; cpu_weight " +
+		"then divides the tier's share. It is the root workflow's, like cpu_weight. Unset: chat for an interactive agent " +
+		"chat, automation for any other run. A tier the machine does not configure runs in its default tier; a machine " +
+		"without tiers, or a daemon older than the field, ignores it. E.g. `placement: {tier: gate}` on a main-branch " +
+		"merge gate.",
 	"check": "A GitHub check run the engine owns, one per run an event trigger fires, written as the Reliant App: " +
 		"queued when the firing is recorded, in_progress when the first node starts, and concluded on every ending " +
 		"(success, failure, cancelled, timed_out; never neutral or skipped). `check: <name>` or {name, repository, " +

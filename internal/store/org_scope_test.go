@@ -9,10 +9,12 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 func orgp(s string) *string { return &s }
@@ -33,7 +35,7 @@ func TestOrgScopedListsAndBackfill(t *testing.T) {
 		{ID: "p-home", UserID: user, Name: "home", Path: "/srv/home", OrgID: orgp("home"), CreatedAt: at, UpdatedAt: at, LastActive: at.Add(time.Second)},
 		{ID: "p-legacy", UserID: user, Name: "legacy", Path: "/srv/legacy", CreatedAt: at, UpdatedAt: at, LastActive: at.Add(2 * time.Second)},
 	} {
-		if err := env.Repo.CreateProject(ctx, p); err != nil {
+		if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 			t.Fatalf("CreateProject(%s): %v", p.ID, err)
 		}
 	}
@@ -62,7 +64,7 @@ func TestOrgScopedListsAndBackfill(t *testing.T) {
 
 	projectIDs := func(scope *core.OrgScope) []string {
 		t.Helper()
-		ps, err := env.Repo.ListProjects(ctx, core.ProjectFilters{UserID: user, Org: scope})
+		ps, err := store.ListProjects(ctx, env.Repo.ORM(), core.ProjectFilters{UserID: user, Org: scope})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,10 +112,10 @@ func TestOrgScopedListsAndBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg: %v", err)
 	}
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg is idempotent: %v", err)
 	}
 	wantOrg := map[string]string{"c-acme": "acme", "c-home": "home", "c-legacy": "home", "c-unresolved": "acme", "c-other": ""}
@@ -155,7 +157,7 @@ func TestAssignUnassignedOrg_SpansBatches(t *testing.T) {
 		projects[fmt.Sprintf("p-legacy-%d", i)] = nil
 	}
 	for id, org := range projects {
-		if err := env.Repo.CreateProject(ctx, &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id, OrgID: org,
+		if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id, OrgID: org,
 			CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 			t.Fatalf("CreateProject(%s): %v", id, err)
 		}
@@ -207,7 +209,7 @@ func TestOrgOfTriggersSavedWorkflowsAndRuns(t *testing.T) {
 	at := time.Now().UTC().Truncate(time.Microsecond).Add(-time.Hour)
 	user := storetest.SeedUserID
 
-	if err := env.Repo.CreateProject(ctx, &core.Project{ID: "p-acme", UserID: user, Name: "acme", Path: "/srv/acme",
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "p-acme", UserID: user, Name: "acme", Path: "/srv/acme",
 		OrgID: orgp("acme"), CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -320,18 +322,18 @@ func TestOrgOfTriggersSavedWorkflowsAndRuns(t *testing.T) {
 		t.Fatalf("unlaunched events, no org = %v, want both", ids)
 	}
 
-	if err := env.Repo.CreateWorkflowDraft(ctx, &core.WorkflowDraft{ID: "d-legacy", UserID: user, Name: "d", Slug: "d",
+	if err := workflowdraftstest.New(t, env.Repo).CreateWorkflowDraft(ctx, &core.WorkflowDraft{ID: "d-legacy", UserID: user, Name: "d", Slug: "d",
 		Definition: "name: d", CreatedAt: at, UpdatedAt: at}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+	if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 		t.Fatalf("AssignUnassignedOrg: %v", err)
 	}
 	if tr, _ := store.GetTrigger(ctx, env.Repo.ORM(), "t-legacy"); tr.OrgID == nil || *tr.OrgID != "acme" {
 		t.Fatalf("legacy trigger org = %v, want its project's (acme)", tr.OrgID)
 	}
-	if d, _ := env.Repo.GetWorkflowDraft(ctx, "d-legacy"); d.OrgID == nil || *d.OrgID != "home" {
+	if d, _ := workflowdraftstest.New(t, env.Repo).GetWorkflowDraft(ctx, "d-legacy"); d.OrgID == nil || *d.OrgID != "home" {
 		t.Fatalf("legacy saved workflow org = %v, want the default org", d.OrgID)
 	}
 	if org := runOrg("w-legacy"); org == nil || *org != "home" {
@@ -353,7 +355,7 @@ func TestAssignUnassignedOrg_ChatsWaitForTheirProject(t *testing.T) {
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	user := storetest.SeedUserID
 	for _, id := range []string{"p-held", "p-free"} {
-		if err := env.Repo.CreateProject(ctx, &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id,
+		if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: id, UserID: user, Name: id, Path: "/srv/" + id,
 			CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 			t.Fatal(err)
 		}
@@ -446,7 +448,7 @@ func TestAssignUnassignedOrg_TriggersWaitForTheirProject(t *testing.T) {
 	ctx := context.Background()
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	user := storetest.SeedUserID
-	if err := env.Repo.CreateProject(ctx, &core.Project{ID: "p-held", UserID: user, Name: "held", Path: "/srv/held",
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "p-held", UserID: user, Name: "held", Path: "/srv/held",
 		CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +503,7 @@ func TestUserUpdatesAreStampedWithTheirOrg(t *testing.T) {
 	ctx := context.Background()
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 	user := storetest.SeedUserID
-	if err := env.Repo.CreateProject(ctx, &core.Project{ID: "p-acme-u", UserID: user, Name: "acme", Path: "/srv/acme-u", OrgID: orgp("acme"),
+	if err := store.InsertProject(ctx, env.Repo.ORM(), &core.Project{ID: "p-acme-u", UserID: user, Name: "acme", Path: "/srv/acme-u", OrgID: orgp("acme"),
 		CreatedAt: at, UpdatedAt: at, LastActive: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -515,7 +517,7 @@ func TestUserUpdatesAreStampedWithTheirOrg(t *testing.T) {
 		{UserID: user, ProjectID: &project, EntityType: reliantv1.EntityType_ENTITY_TYPE_PROJECT, EntityID: project, Data: []byte(`{}`)},
 		{UserID: user, EntityType: reliantv1.EntityType_ENTITY_TYPE_SYSTEM, EntityID: "sys", Data: []byte(`{}`)},
 	} {
-		if err := env.Repo.CreateUserUpdate(ctx, u); err != nil {
+		if err := chatupdates.Over(env.Repo).CreateUserUpdate(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}

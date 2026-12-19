@@ -11,7 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func insertTestWorkflowWithParent(t *testing.T, repo *Repo, id, chatID string, parentID *string, status WorkflowStatus) {
+func insertTestWorkflowWithParent(t *testing.T, repo *TestDB, id, chatID string, parentID *string, status WorkflowStatus) {
 	t.Helper()
 	wf := &Workflow{
 		ID:           id,
@@ -22,7 +22,7 @@ func insertTestWorkflowWithParent(t *testing.T, repo *Repo, id, chatID string, p
 		Status:       status,
 		CreatedAt:    time.Now(),
 	}
-	if err := repo.CreateWorkflow(context.Background(), wf); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(context.Background(), wf); err != nil {
 		t.Fatalf("insertTestWorkflowWithParent: %v", err)
 	}
 }
@@ -53,7 +53,7 @@ func TestCascadeTerminalStatusToDescendants_CascadesRecursively(t *testing.T) {
 	// Unrelated root in the same chat must be untouched.
 	insertTestWorkflowWithParent(t, repo, siblingChatWorkflowID, chatID, nil, Active())
 
-	if err := repo.CascadeTerminalStatusToDescendants(context.Background(), rootID, StopReasonCompleted); err != nil {
+	if err := statusWrites(repo).CascadeTerminalStatusToDescendants(context.Background(), rootID, StopReasonCompleted); err != nil {
 		t.Fatalf("CascadeTerminalStatusToDescendants: %v", err)
 	}
 
@@ -118,7 +118,7 @@ func TestCascadeTerminalStatusToDescendants_TerminationIsNotCompletion(t *testin
 			insertTestWorkflowWithParent(t, repo, childID, chatID, &rootID, Active())
 			insertTestWorkflowWithParent(t, repo, grandchildID, chatID, &childID, Paused())
 
-			if err := repo.CascadeTerminalStatusToDescendants(ctx, rootID, tc.reason); err != nil {
+			if err := statusWrites(repo).CascadeTerminalStatusToDescendants(ctx, rootID, tc.reason); err != nil {
 				t.Fatalf("CascadeTerminalStatusToDescendants: %v", err)
 			}
 

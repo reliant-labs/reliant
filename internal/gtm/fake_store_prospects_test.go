@@ -191,6 +191,14 @@ func (f *fakeStore) checkContact(ctx context.Context, row *store.GtmContact) err
 			return ErrContactExists
 		}
 	}
+	// The unique source key leaves out a marked duplicate.
+	if row.SourceRef != "" && row.SourceRefDuplicateOf == nil {
+		for _, r := range f.pr().contacts {
+			if r.ID != row.ID && r.OrgID == row.OrgID && r.Source == row.Source && r.SourceRef == row.SourceRef && r.SourceRefDuplicateOf == nil {
+				return ErrContactSourceRefExists
+			}
+		}
+	}
 	return nil
 }
 

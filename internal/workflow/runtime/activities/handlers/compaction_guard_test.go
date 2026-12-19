@@ -16,10 +16,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // countingSummaryDriver counts summarization requests.
@@ -84,7 +86,7 @@ func TestCompact_SkipsCompactionThatCannotShrinkTheContext(t *testing.T) {
 	ctx := context.Background()
 
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser,
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser,
 		"Work in reliant-compose-stack branch fix/docker-compose-stack. Apply the previously described compose fixes comprehensively.",
 		&thread, nil, nil)
 	require.NoError(t, err)
@@ -92,7 +94,7 @@ func TestCompact_SkipsCompactionThatCannotShrinkTheContext(t *testing.T) {
 
 	driver := &countingSummaryDriver{}
 	captured := &capturedSkips{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
 	compact.skips = captured.notices()
 
 	input := CompactInput{ChatID: chatID, Thread: thread}
@@ -104,7 +106,7 @@ func TestCompact_SkipsCompactionThatCannotShrinkTheContext(t *testing.T) {
 	}
 
 	assert.Zero(t, driver.calls.Load(), "a compaction that cannot shrink the context must not call the summarizer")
-	seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+	seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 	require.NoError(t, err)
 	assert.Zero(t, seq, "no new context window may be opened")
 
@@ -123,13 +125,13 @@ func TestCompact_ForceCompactsEvenWhenItCannotShrinkTheContext(t *testing.T) {
 	ctx := context.Background()
 
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
 	require.NoError(t, err)
 	saveTurn(t, svc, chatID, thread, "call_1", 246_838, 8_707)
 
 	driver := &countingSummaryDriver{}
 	captured := &capturedSkips{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
 	compact.skips = captured.notices()
 
 	input := CompactInput{ChatID: chatID, Thread: thread}.V3()
@@ -152,14 +154,14 @@ func TestCompact_CompactsWhenHistoryIsReclaimable(t *testing.T) {
 	ctx := context.Background()
 
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Refactor the billing module.", &thread, nil, nil)
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Refactor the billing module.", &thread, nil, nil)
 	require.NoError(t, err)
 	saveTurn(t, svc, chatID, thread, "call_1", 40_000, 4_000)
 	saveTurn(t, svc, chatID, thread, "call_2", 231_500, 2_000)
 
 	driver := &countingSummaryDriver{}
 	captured := &capturedSkips{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
 	compact.skips = captured.notices()
 
 	var out CompactOutput
@@ -169,7 +171,7 @@ func TestCompact_CompactsWhenHistoryIsReclaimable(t *testing.T) {
 	require.NotNil(t, out.GetMessage())
 	assert.Contains(t, out.GetMessage().GetText(), "Mock response")
 	assert.EqualValues(t, 1, driver.calls.Load())
-	seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+	seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 	require.NoError(t, err)
 	assert.Equal(t, 1, seq, "compaction opens the next context window")
 	assert.Empty(t, captured.skips)

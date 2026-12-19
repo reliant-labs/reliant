@@ -18,9 +18,11 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
@@ -34,7 +36,7 @@ import (
 // asyncAnswerFixture is a chat with a main thread and a sub-agent, on a real
 // database, with the chat service's send paths recorded.
 type asyncAnswerFixture struct {
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	mainID   string
 	spawnID  string
@@ -105,18 +107,18 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	now := time.Now().UTC()
 
 	projectID := "test-project-async-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Async Answers",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: "test-user", Title: "Async", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &chatID, CreatedAt: now, UpdatedAt: now,
 	}))
 
 	messages := &recordingMessenger{}
-	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: repo, ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), Messages: messages, Signals: noSignals{t}}))
+	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Messages: messages, Signals: noSignals{t}}))
 	return &asyncAnswerFixture{
 		repo: repo, chatID: chatID, mainID: chatID, spawnID: "spawn-" + uuid.NewString(),
 		svc: svc, messages: messages,
@@ -144,7 +146,7 @@ func (f *asyncAnswerFixture) answer(t *testing.T, id, responseData string) error
 
 func (f *asyncAnswerFixture) status(t *testing.T, id string) *db.Question {
 	t.Helper()
-	q, err := f.repo.GetQuestionByID(context.Background(), id)
+	q, err := rowreads.Of(f.repo).GetQuestionByID(context.Background(), id)
 	require.NoError(t, err)
 	require.NotNil(t, q)
 	return q
@@ -415,13 +417,13 @@ func TestResolveAsyncQuestion_ThreadParkedOnABlockingQuestionGetsItInItsMailboxO
 			ctx := context.Background()
 			// The mailbox row names threads: the main thread (its sender)
 			// and the asker.
-			_, err := f.repo.CreateThread(ctx, &db.Thread{
+			_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 				ID: f.mainID, ChatID: f.chatID, Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 			})
 			require.NoError(t, err)
 			if asker != f.mainID {
 				parent := f.mainID
-				_, err := f.repo.CreateThread(ctx, &db.Thread{
+				_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 					ID: asker, ChatID: f.chatID, ParentThreadID: &parent, Origin: db.ThreadOriginSpawn,
 					Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
 				})

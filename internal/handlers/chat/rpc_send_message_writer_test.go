@@ -13,9 +13,11 @@ import (
 	"go.temporal.io/api/enums/v1"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -38,7 +40,7 @@ type writerCall struct {
 	content string
 }
 
-func newRecordingWriter(t *testing.T, repo *db.Repo) *recordingWriter {
+func newRecordingWriter(t *testing.T, repo *db.TestDB) *recordingWriter {
 	t.Helper()
 	o := repo.ORM()
 	svc, err := messagewrite.New(messagewrite.Deps{
@@ -50,7 +52,7 @@ func newRecordingWriter(t *testing.T, repo *db.Repo) *recordingWriter {
 		Workflows:   store.NewWorkflowExtStore(o),
 		Blocks:      store.NewMessageContentBlockExtStore(o),
 		Attachments: store.NewAttachmentExtStore(o),
-		Updates:     repo,
+		Updates:     chatupdates.Over(repo),
 	})
 	require.NoError(t, err)
 	return &recordingWriter{Service: messagewrite.NewServiceWithForgeMiddleware(svc)}
@@ -105,7 +107,7 @@ func TestSendMessage_UnnamedSendSavesThroughMessageWriter(t *testing.T) {
 	}, writer.recorded())
 	assert.Equal(t, 1, countUserMessages(t, ctx, repo, fx.chatID, "a note"))
 	assert.Equal(t, 1, countUserMessages(t, ctx, repo, fx.chatID, "hello"))
-	saved, err := repo.GetMessage(ctx, resp.Msg.MessageId)
+	saved, err := rowreads.Of(repo).GetMessage(ctx, resp.Msg.MessageId)
 	require.NoError(t, err)
 	require.NotNil(t, saved)
 	assert.Equal(t, fx.chatID, saved.ChatID)
@@ -179,7 +181,7 @@ func TestSaveIncomingMessages_OnceLoserRollsBackItsNotes(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, created)
 
-	chat, err := repo.GetChat(ctx, fx.chatID)
+	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
 	require.NoError(t, err)
 	req := sendNamed(t, fx.chatID, "named", id)
 	notes := []*reliantv1.InputMessage{{Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, Content: "a losing note"}}

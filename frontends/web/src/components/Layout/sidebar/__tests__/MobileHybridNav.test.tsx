@@ -36,6 +36,8 @@ import { consolePath, obsOverviewPath } from "../../../Forge/Console/paths";
 vi.mock("../shellProject", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shellProject")>()),
   useShellProject: () => ({ mode: "one", ids: ["p1"], key: "p1", name: "shopfront", projectId: "p1", app: "shopfront", deployed: true, row: undefined, catalog: undefined }),
+  // One project: no scope for the marks to share (ProjectMark.tsx).
+  useScopeMarkPeers: () => null,
 }));
 vi.mock("../../../Forge/Console/useConsoleNavModel", () => ({
   useConsoleNavModel: () => ({ project: "shopfront", page: { kind: "overview" }, env: "prod", envs: [], alertsFiring: 0, starred: [], customDashboards: [] }),
@@ -132,7 +134,7 @@ describe("the phone's nav", () => {
     renderAt(mobileInboxPath());
     expect(screen.getByTestId("nav-top")).toBeInTheDocument();
     expect(screen.getByTestId("sidebar-inbox-button")).toHaveAttribute("aria-current", "page");
-    for (const id of ["agents", "dashboards", "observability", "analytics", "deployments", "data", "storage", "auth", "configure"]) {
+    for (const id of ["agents", "services", "observability", "tests", "data", "insights", "security", "configure"]) {
       expect(screen.getByTestId(`nav-${id}`)).toBeInTheDocument();
     }
     expect(screen.getByTestId("nav-usage-billing")).toBeInTheDocument();
@@ -195,17 +197,28 @@ describe("the phone's nav", () => {
     expect(screen.getByTestId(row)).toHaveAttribute("aria-current", "page");
   });
 
-  it("drills into Observability, landing on its Overview, with the divider's rows showing", () => {
+  it("opens Observability's Overview from its label, a destination, not a drill", () => {
     const onNavigate = renderAt(inboxPath());
     fireEvent.click(screen.getByTestId("nav-observability"));
-    expect(onNavigate).toHaveBeenLastCalledWith(expect.stringContaining(obsOverviewPath("shopfront")), { drill: true });
+    expect(onNavigate).toHaveBeenLastCalledWith(expect.stringContaining(obsOverviewPath("shopfront")));
+    expect(onNavigate.mock.calls.at(-1)).toHaveLength(1);
   });
 
-  it("shows Observability's rows on one of its pages, and a destination is not a drill", () => {
+  it("follows the desktop's tree: Observability open in place on one of its pages, its rows drawn flat with icons", () => {
     const onNavigate = renderAt(consolePath("shopfront", { kind: "obs-view", view: "logs" }));
-    expect(screen.getByTestId("nav-drill-in")).toHaveAttribute("data-area", "observability");
-    expect(screen.getByText("Performance & issues")).toBeInTheDocument();
+    expect(screen.queryByTestId("nav-drill-in")).toBeNull();
+    expect(screen.getByTestId("nav-observability-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("nav-obs-logs")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("nav-obs-logs").querySelector("svg")).not.toBeNull();
+    expect(screen.getByTestId("nav-obs-more")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("nav-obs-errors"));
     expect(onNavigate.mock.calls.at(-1)).toHaveLength(1);
+  });
+
+  it("puts Secrets and Activity under Security on the phone too", () => {
+    renderAt(consolePath("shopfront", { kind: "activity" }));
+    const security = screen.getByTestId("nav-security-group");
+    expect(security).toContainElement(screen.getByTestId("nav-secrets"));
+    expect(security).toContainElement(screen.getByRole("link", { name: "Activity (audit log)" }));
   });
 });

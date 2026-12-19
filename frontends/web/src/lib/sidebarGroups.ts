@@ -211,6 +211,17 @@ export function groupChatListed(chat: GroupScopedChat, group: SectionGroup, scop
   return scope.mode === "all" || (scope.mode === "many" && (group.id === scope.lensGroupId || scope.projectIds.includes(chat.projectId)));
 }
 
+/**
+ * Whether `scope` lists `chat` as far as its group decides: a chat of a group
+ * the viewer sees by groupChatListed, any other chat always (its project
+ * decides). For a list read by project that the sidebar's rule must narrow,
+ * as chat search's hits are.
+ */
+export function scopeListsGroupChat(chat: GroupScopedChat, groups: readonly SectionGroup[] | undefined, scope: GroupSectionScope): boolean {
+  const group = chatGroupOf(chat, groups);
+  return !group || groupChatListed(chat, group, scope);
+}
+
 export interface SplitGroupChats<T extends GroupScopedChat> {
   /** The group sections listed: the lens's group first, then by leading chat. */
   sections: GroupChatSection<T>[];

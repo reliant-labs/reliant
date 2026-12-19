@@ -796,7 +796,7 @@ var (
 type Scope struct {
 	UserID, ProjectID, DaemonID string
 	ProjectFirst                bool
-	// CatalogPin resolves against a catalog snapshot (db.Repo.PinProjectCatalog)
+	// CatalogPin resolves against a catalog snapshot (catalogpin.Service.PinProjectCatalog)
 	// instead of the live one: the catalog a trigger's firing was decided
 	// against, so its admission reads exactly what it recorded and runs.
 	CatalogPin string
@@ -1148,7 +1148,7 @@ func loadPresetFromDB(ctx context.Context, repo WorkflowResolver, userID, projec
 
 // ProjectWorkflowLoader is the one repository read LoadProjectWorkflowBySlugFromDB
 // needs. Declared at the consumer so both ChatService and WorkflowService can
-// call the function with their own *db.Repo.
+// call the function with their own rowreads.Repo.
 type ProjectWorkflowLoader interface {
 	GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error)
 }

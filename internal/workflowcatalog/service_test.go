@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -330,7 +331,7 @@ func TestPinnedRunKeepsItsVersion(t *testing.T) {
 	}
 
 	// The catalog the pin names is v1's bundle, and says so.
-	catalog, found, err := f.env.Repo.GetPinnedProjectCatalog(ctx, pinned.CatalogPin)
+	catalog, found, err := catalogpintest.Repo(t, f.env.Repo).GetPinnedProjectCatalog(ctx, pinned.CatalogPin)
 	if err != nil || !found {
 		t.Fatalf("GetPinnedProjectCatalog = %v, %v", found, err)
 	}
@@ -341,10 +342,10 @@ func TestPinnedRunKeepsItsVersion(t *testing.T) {
 	// Run start's admission: the root and the child it runs resolve and
 	// validate against v1, with no project catalog and no account workflows.
 	scope := launch.Scope{UserID: userA, ProjectID: storetest.SeedProjectID, CatalogPin: pinned.CatalogPin}
-	if _, err := launch.ResolveValidatedRunWorkflowOn(ctx, rowreads.WithRepo(f.env.Repo), scope, pinned.RootRef); err != nil {
+	if _, err := launch.ResolveValidatedRunWorkflowOn(ctx, catalogpintest.Repo(t, f.env.Repo), scope, pinned.RootRef); err != nil {
 		t.Fatalf("admission of the pinned version: %v", err)
 	}
-	childWf, err := workflowsource.Resolve(ctx, f.env.Repo, workflowsource.Options{UserID: userA, ProjectID: storetest.SeedProjectID, CatalogPin: pinned.CatalogPin}, "classify")
+	childWf, err := workflowsource.Resolve(ctx, catalogpintest.Repo(t, f.env.Repo), workflowsource.Options{UserID: userA, ProjectID: storetest.SeedProjectID, CatalogPin: pinned.CatalogPin}, "classify")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,7 +354,7 @@ func TestPinnedRunKeepsItsVersion(t *testing.T) {
 	}
 
 	// The run's root load: v1, recorded as a published source.
-	load := handlers.NewLoadWorkflowActivity(f.env.Repo, nil)
+	load := handlers.NewLoadWorkflowActivity(catalogpintest.Repo(t, f.env.Repo), nil)
 	out, err := load.Execute(ctx, handlers.LoadWorkflowInput{WorkflowName: pinned.RootRef, CatalogPin: pinned.CatalogPin, Root: true})
 	if err != nil {
 		t.Fatalf("root load: %v", err)
@@ -383,7 +384,7 @@ func TestPinnedRunReadsItsBundlesPresets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	presets, err := workflowsource.PinnedPresets(ctx, f.env.Repo, pinned.CatalogPin)
+	presets, err := workflowsource.PinnedPresets(ctx, catalogpintest.Repo(t, f.env.Repo), pinned.CatalogPin)
 	if err != nil {
 		t.Fatal(err)
 	}

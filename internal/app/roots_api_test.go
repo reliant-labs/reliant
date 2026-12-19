@@ -54,7 +54,7 @@ func TestAPIStopsTakingCallsFirst(t *testing.T) {
 		"temporal_client",
 		"nats_conn",
 		"api_debug_server",
-		"db_repo",
+		"db_pools",
 		"probe_listener",
 	}, plan.Stop())
 
@@ -96,18 +96,19 @@ func TestAPIReadiness(t *testing.T) {
 			ready = append(ready, n.Name)
 		}
 	}
-	require.Equal(t, []string{"probe_listener", "db_repo", "nats_conn", "temporal_client", "streaming_hub", "api_listener"}, ready)
+	require.Equal(t, []string{"probe_listener", "db_pools", "nats_conn", "temporal_client", "streaming_hub", "api_listener"}, ready)
 }
 
 // The process-wide state is installed before anything could read it: the
 // api-server's own config and the config-only settings before
 // every other node, the database-backed globals (the LLM key provider and
 // Reliant-key healer, analytics, the error reporter) right after the
-// database they read (the analytics consent is read through privacy, which
-// is built first for it).
+// database they read, its repository and its orm handle (the analytics
+// consent is read through privacy, and the healer locks through locks, which
+// are built first for it).
 func TestAPIInstallsProcessStateFirst(t *testing.T) {
 	names := PlanAPI().Names()
-	require.Equal(t, []string{"probe_listener", "api_settings", "integration_settings", "process_settings", "db_repo", "database", "vault", "credentials_provideraccounts", "privacy", "process_runtime"}, names[:10])
+	require.Equal(t, []string{"probe_listener", "api_settings", "integration_settings", "process_settings", "db_pools", "orm", "vault", "credentials_provideraccounts", "locks", "privacy", "process_runtime"}, names[:11])
 }
 
 // The api root reaches only the api's variants: never the worker's router —

@@ -37,6 +37,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -96,8 +97,6 @@ const (
 	// maxFailedSends bounds the requests a group may fail (a batch and its
 	// bisected halves) before the daemon is left alone until the next pass.
 	maxFailedSends = 8
-
-	sweepLockKey int64 = 0x7265_6c69_616e_7401 // "reliant\x01"
 )
 
 // KeepFilesSetting says whether the user chose "Keep everything" on archive.
@@ -121,11 +120,17 @@ type Store interface {
 	UpdateWorktreeCleanupMetadata(ctx context.Context, id string, metadata *core.CleanupMetadata) error
 	AdoptWorktreeDaemon(ctx context.Context, id, daemonID string) (string, error)
 	ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error)
-	TryAdvisoryLock(ctx context.Context, key int64) (release func(), ok bool, err error)
 	// ListDaemonStorageState is each of a user's daemons' stored disk
 	// report (diskwatch), read for its disk-guard episode.
 	ListDaemonStorageState(ctx context.Context, userID string) (map[string]string, error)
 }
+
+// LeaderLock elects the one replica that sweeps at a time: dblock.Service.
+type LeaderLock interface {
+	TryLock(ctx context.Context, key dblock.Key) (release func(), ok bool, err error)
+}
+
+var _ LeaderLock = dblock.Service(nil)
 
 // Sender runs a command on ONE named daemon of a user.
 type Sender interface {
@@ -195,6 +200,7 @@ type Sweeper struct {
 	shed     *liveShed
 	recovery *recoveryEngine
 	use      UseStore
+	leader   LeaderLock
 	// candidates and archived count this pass's finished active worktrees.
 	idleDone      atomic.Int64
 	blockedByChat atomic.Int64
@@ -396,9 +402,21 @@ func (s *Sweeper) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// SweepAsLeader runs one pass if this replica wins the advisory lock.
+// WithLeaderLock gives the sweep the lock SweepAsLeader (and so Run) takes,
+// so only one replica sweeps at a time.
+func (s *Sweeper) WithLeaderLock(l LeaderLock) *Sweeper {
+	s.leader = l
+	return s
+}
+
+// SweepAsLeader runs one pass if this replica wins the advisory lock
+// (dblock.WorktreeSweep). A sweeper built without WithLeaderLock refuses:
+// sweeping unelected would race every other replica's pass.
 func (s *Sweeper) SweepAsLeader(ctx context.Context) error {
-	release, ok, err := s.store.TryAdvisoryLock(ctx, sweepLockKey)
+	if s.leader == nil {
+		return errors.New("worktreesweep: SweepAsLeader needs a leader lock (WithLeaderLock)")
+	}
+	release, ok, err := s.leader.TryLock(ctx, dblock.WorktreeSweep)
 	if err != nil {
 		return err
 	}
@@ -1602,19 +1620,17 @@ func ptrString(p *string) string {
 	return *p
 }
 
-// facade is the sweep's reads that only the repository facade answers, and
-// the ORM handle NewStores builds the repos role over.
+// facade is the sweep's reads that only the shared row reads answer, and
+// the database handle NewStores builds the repos role over.
 type facade interface {
-	ORM() *orm.Client
-	UpdateWorktreeCleanupMetadata(ctx context.Context, id string, metadata *core.CleanupMetadata) error
+	orm.Context
 	ListAttachedDaemonIDsForUser(ctx context.Context, userID string, staleThreshold time.Duration) ([]string, error)
-	TryAdvisoryLock(ctx context.Context, key int64) (release func(), ok bool, err error)
 	ListDaemonStorageState(ctx context.Context, userID string) (map[string]string, error)
 }
 
 // Stores is the sweep's Store (and StorageStore): the worktree rows through
 // store.WorktreeExtStore, a project's repos through store.RepoExtStore, and
-// the reads other areas share through the repository facade (*db.Repo).
+// the reads other areas share through the repository facade.
 type Stores struct {
 	facade
 	store.WorktreeExtStore
@@ -1624,7 +1640,16 @@ type Stores struct {
 // NewStores joins the repository facade's shared reads with the worktree rows
 // and the repos role over the facade's ORM.
 func NewStores(shared facade, rows store.WorktreeExtStore) Stores {
-	return Stores{facade: shared, WorktreeExtStore: rows, repos: store.NewRepoExtStore(shared.ORM())}
+	return Stores{facade: shared, WorktreeExtStore: rows, repos: store.NewRepoExtStore(shared)}
+}
+
+// UpdateWorktreeCleanupMetadata replaces a worktree's cleanup metadata (nil
+// clears it; store.SetWorktreeCleanupMetadata).
+func (s Stores) UpdateWorktreeCleanupMetadata(ctx context.Context, id string, metadata *core.CleanupMetadata) error {
+	if id == "" {
+		return fmt.Errorf("worktree ID cannot be empty")
+	}
+	return store.SetWorktreeCleanupMetadata(ctx, s.facade, id, metadata)
 }
 
 // ListReposByProject is the project's nested repos (store.RepoExtStore).

@@ -5,21 +5,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// testHelper wraps db.Repo and provides convenience methods for testing.
+// testHelper wraps db.TestDB and provides convenience methods for testing.
 // It uses a real Postgres database (via SetupTestDB) instead of mocks.
 type testHelper struct {
 	t    *testing.T
-	repo *db.Repo
+	repo *db.TestDB
 	svc  *Service
+	// attempts counts the transactions svc opens and their attempts.
+	attempts *dbtest.TxCounter
 
 	// Track created entities for cleanup/reference
 	chatID    string
@@ -45,7 +48,8 @@ func newTestHelper(t *testing.T) *testHelper {
 	// ID would collide (chats_pkey) across every test function that builds a helper.
 	h.chatID = h.createChat("")
 
-	h.svc = New(Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	h.attempts = dbtest.CountTx(rowreads.WithRepo(repo))
+	h.svc = New(Deps{Repo: countedRepository{Repo: rowreads.WithRepo(repo), tx: h.attempts}, Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
 	return h
 }
 
@@ -67,7 +71,7 @@ func (h *testHelper) createChat(id string) string {
 		ProjectID: h.projectID,
 		Title:     "Test Chat",
 	}
-	if err := h.repo.CreateChat(ctx, chat); err != nil {
+	if err := rowreads.Of(h.repo).CreateChat(ctx, chat); err != nil {
 		h.t.Fatalf("failed to create chat: %v", err)
 	}
 	return id
@@ -121,7 +125,7 @@ func (h *testHelper) messageIDAtOrdinal(contextWindowID string, forkAtOrdinal in
 		return nil
 	}
 	ctx := context.Background()
-	msgs, err := h.repo.GetMessagesByContextWindow(ctx, contextWindowID, nil)
+	msgs, err := rowreads.Of(h.repo).GetMessagesByContextWindow(ctx, contextWindowID, nil)
 	if err != nil {
 		h.t.Fatalf("failed to list messages for fork resolution: %v", err)
 	}
@@ -151,7 +155,7 @@ func (h *testHelper) addMessageWithID(id, chatID, threadID, contextWindowID stri
 	h.t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	if err != nil {
 		h.t.Fatalf("failed to get next seq: %v", err)
 	}
@@ -166,7 +170,7 @@ func (h *testHelper) addMessageWithID(id, chatID, threadID, contextWindowID stri
 		Role:            reliantv1.MessageRole(role),
 		CreatedAt:       time.Now(),
 	}
-	if err := h.repo.CreateMessage(ctx, msg); err != nil {
+	if err := messagewrite.Over(h.repo).CreateMessage(ctx, msg); err != nil {
 		h.t.Fatalf("failed to create message: %v", err)
 	}
 	return msg
@@ -178,7 +182,7 @@ func (h *testHelper) addMessageWithTokens(chatID, threadID, contextWindowID stri
 	h.t.Helper()
 	ctx := context.Background()
 
-	_, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	if err != nil {
 		h.t.Fatalf("failed to get next seq: %v", err)
 	}
@@ -195,7 +199,7 @@ func (h *testHelper) addMessageWithTokens(chatID, threadID, contextWindowID stri
 		TokenCount:      &tc,
 		CreatedAt:       time.Now(),
 	}
-	if err := h.repo.CreateMessage(ctx, msg); err != nil {
+	if err := messagewrite.Over(h.repo).CreateMessage(ctx, msg); err != nil {
 		h.t.Fatalf("failed to create message: %v", err)
 	}
 	return msg
@@ -212,7 +216,7 @@ func (h *testHelper) createAttachment(id, filename, attachmentType string) *db.A
 		AttachmentType: attachmentType,
 		CreatedAt:      time.Now(),
 	}
-	if err := h.repo.CreateAttachment(ctx, att); err != nil {
+	if err := rowreads.Of(h.repo).CreateAttachment(ctx, att); err != nil {
 		h.t.Fatalf("failed to create attachment: %v", err)
 	}
 	return att

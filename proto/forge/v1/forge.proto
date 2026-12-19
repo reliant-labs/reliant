@@ -40,6 +40,10 @@ extend google.protobuf.FieldOptions {
   // A List request field's filter facet: the column it compares and how.
   // See ListFilterOptions.
   ListFilterOptions filter = 50500;
+  // How an admin action's form treats this field of the request of an rpc
+  // declaring (forge.v1.method).admin, or that a response field is cleared
+  // for operators. See AdminFieldOptions.
+  AdminFieldOptions admin_field = 50600;
 }
 
 // ListFilterOptions declares how a generated List op applies one request
@@ -369,6 +373,125 @@ message MethodOptions {
   // read-named). Without it a mutating rpc is never served, whatever mcp
   // says; with it the tool is announced with destructiveHint.
   bool mcp_mutating = 9;
+
+  // Offer this rpc as an admin action: an operation an operator runs
+  // against a deployed env from the Forge console, the CLI or a workflow.
+  // Unset: not an action (the default). There is no service-wide default:
+  // each action is its own decision. `forge generate` records every action
+  // under gen/forge_admin_actions/ and refuses one on a streaming rpc. See
+  // AdminAction.
+  AdminAction admin = 10;
+}
+
+// AdminAction declares an rpc an operator may run against a deployed env.
+// The control plane calls it with a short-lived operator token on the app's
+// internal admin listener. The rpc's leading comment is the action's help
+// text, each request field's leading comment its form help, and its
+// buf.validate rules become form validation (the app re-checks them).
+//
+//   // Refunds an order in full and emails the customer a receipt.
+//   rpc RefundOrder(RefundOrderRequest) returns (RefundOrderResponse) {
+//     option (forge.v1.method) = {
+//       admin: { roles: ["billing"], subject: "orders", confirm: ADMIN_CONFIRM_TYPED }
+//     };
+//   }
+message AdminAction {
+  // The action's name in the console ("Refund order"). Empty: the rpc's
+  // name, spaced ("Refund order" for RefundOrder).
+  string label = 1;
+
+  // The operator roles that may run it, lower_snake ("support",
+  // "billing"). At least one. Who holds a role is declared per env.
+  repeated string roles = 2;
+
+  // A table name, as db/migrations creates it, whose rows offer this
+  // action in the console's data browser. Request fields name the row's
+  // columns they take with (forge.v1.admin_field).from_row.
+  string subject = 3;
+
+  // How the operator confirms a run. Unspecified is CLICK.
+  AdminConfirm confirm = 4;
+
+  // Whether the operator must give a reason. Unspecified is REQUIRED;
+  // OPTIONAL is for an rpc that does not mutate (named with a read verb, or
+  // declaring idempotency_level = NO_SIDE_EFFECTS).
+  AdminReason reason = 5;
+
+  // The console sends an Idempotency-Key header with each run, so the
+  // handler may deduplicate a retried run.
+  bool idempotent = 6;
+
+  // The action may run "as user X": the handler sees that user as the
+  // caller and the operator as the actor. The env must allow
+  // impersonation too.
+  bool impersonate = 7;
+
+  // A destructive action: the console shows it in red, forces the typed
+  // confirmation, never runs it in bulk and never offers it to an agent.
+  bool dangerous = 8;
+
+  // Also serve the rpc to the app's own users on its public listener.
+  // Unset (the default): the rpc is admin-only, and the public listener
+  // answers 404 for it. Until forge ships the admin listener, every rpc is
+  // still served on the public listener, behind its usual authentication.
+  bool user_callable = 9;
+
+  // The handler honours a dry run (it computes and reports without
+  // changing anything), which enables dry-running a bulk run first.
+  bool dry_run = 10;
+
+  // The most rows one bulk run may cover; 0 (the default) is not
+  // bulk-runnable. Capped by the env and by a hard ceiling of 1000.
+  int32 bulk_max_rows = 11;
+}
+
+// AdminConfirm selects how an operator confirms an admin action.
+enum AdminConfirm {
+  // ADMIN_CONFIRM_UNSPECIFIED is CLICK.
+  ADMIN_CONFIRM_UNSPECIFIED = 0;
+
+  // ADMIN_CONFIRM_CLICK: one confirming click.
+  ADMIN_CONFIRM_CLICK = 1;
+
+  // ADMIN_CONFIRM_TYPED: the operator types the env's name.
+  ADMIN_CONFIRM_TYPED = 2;
+}
+
+// AdminReason selects whether an operator gives a reason for a run.
+enum AdminReason {
+  // ADMIN_REASON_UNSPECIFIED is REQUIRED.
+  ADMIN_REASON_UNSPECIFIED = 0;
+
+  // ADMIN_REASON_REQUIRED: every run records the operator's reason.
+  ADMIN_REASON_REQUIRED = 1;
+
+  // ADMIN_REASON_OPTIONAL: a reason may be given. Only for an rpc that
+  // does not mutate.
+  ADMIN_REASON_OPTIONAL = 2;
+}
+
+// AdminFieldOptions is how an admin action's form treats one field,
+// `[(forge.v1.admin_field) = { ... }]`:
+//
+//   message RefundOrderRequest {
+//     // The order to refund.
+//     string order_id = 1 [(forge.v1.admin_field) = { from_row: "id", hidden: true }];
+//   }
+message AdminFieldOptions {
+  // The column of the action's subject row that prefills this request
+  // field ("id"). Needs (forge.v1.method).admin.subject.
+  string from_row = 1;
+
+  // Not shown in the form: the value comes from the row (from_row) or the
+  // field is optional and left unset.
+  bool hidden = 2;
+
+  // The field's label in the form. Empty: the field name, spaced.
+  string label = 3;
+
+  // On a response field: cleared before an operator sees the response,
+  // as debug_redact fields are.
+  bool redact = 4;
 }
 
 // ActivityOptions declares the activity event an rpc records, or that it
