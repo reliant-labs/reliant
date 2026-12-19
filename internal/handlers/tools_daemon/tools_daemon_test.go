@@ -35,20 +35,16 @@ import (
 func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 	var co MachineCheckouts = &MockMachineCheckouts{}
 	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo), Catalogs: &MockMachineCatalogs{}}
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
+	if r, ok := repo.(orm.Context); ok {
 		// A real repository also gets the stores over its database, as the
 		// composition root wires them; a fake gets none, so the writes it
 		// would observe go through newTestServiceWithLeases.
-		co = store.NewProjectDaemonDetachmentExtStore(r.ORM())
-		deps.Dismissals = store.NewProjectPathDismissalExtStore(r.ORM())
+		co = store.NewProjectDaemonDetachmentExtStore(r)
+		deps.Dismissals = store.NewProjectPathDismissalExtStore(r)
 		deps.Attachments, deps.LocalModels = realLeases(r)
-		deps.Projects, deps.Installs = store.NewProjectExtStore(r.ORM()), store.NewProjectDaemonExtStore(r.ORM())
-		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r.ORM(), nil)
-		var tx machinecatalog.Tx = r.ORM()
-		if t, ok := repo.(machinecatalog.Tx); ok {
-			tx = t
-		}
-		deps.Catalogs = machinecatalog.NewFromORM(r.ORM(), tx)
+		deps.Projects, deps.Installs = store.NewProjectExtStore(r), store.NewProjectDaemonExtStore(r)
+		deps.Refetch = chatupdates.NewFromORM(r, r, nil)
+		deps.Catalogs = machinecatalog.NewFromORM(r, r)
 	} else {
 		// A fake repository stands for the project roles too when it answers
 		// them; otherwise the project lookup is an unset mock and the
@@ -102,15 +98,15 @@ func newTestServiceWithLeases(repo Repository, leases Attachments, models LocalM
 
 // realLeases is the generated stores over a real database: what the composition
 // root hands the gateway.
-func realLeases(repo interface{ ORM() *orm.Client }) (Attachments, LocalModels) {
-	return store.NewDaemonAttachmentExtStore(repo.ORM()), store.NewDaemonExtStore(repo.ORM())
+func realLeases(db orm.Context) (Attachments, LocalModels) {
+	return store.NewDaemonAttachmentExtStore(db), store.NewDaemonExtStore(db)
 }
 
 // poolsOf is the generated machine pool store over repo when it is a database,
 // else an empty stub.
 func poolsOf(repo Repository) MachinePools {
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
-		return store.NewMachinePoolExtStore(r.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return store.NewMachinePoolExtStore(o)
 	}
 	return &StubPools{}
 }

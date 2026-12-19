@@ -18,7 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// Repository is the slice of *db.Repo the run handlers use.
+// Repository is the slice of rowreads.Repo the run handlers use.
 // OrgResolver answers the org questions of these rpcs. *orgs.Resolver is
 // one; nil (or a nil *orgs.Resolver) is a deployment with no orgs.
 type OrgResolver interface {

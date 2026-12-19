@@ -571,7 +571,7 @@ func leaseTime(t time.Time) time.Time {
 
 // releaseLease deletes this session's reachability lease as its stream ends:
 // the row for the daemon whose attached_at is this session's or older
-// (db.Repo.ReleaseDaemonAttachment), never a newer session's.
+// (store.DaemonAttachmentExtStore.ReleaseDaemonAttachment), never a newer session's.
 //
 // A daemon id is held by one stream at a time, but not by one PROCESS. A
 // daemon that loses this gateway reconnects to another replica, while this

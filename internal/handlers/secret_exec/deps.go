@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package secret_exec
 
 import (
@@ -14,7 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
 
-// Repository is the slice of *db.Repo that raises a card beside its approval
+// Repository is the slice of rowreads.Repo that raises a card beside its approval
 // row: the chat feed update and the chat's unread mark, in one transaction.
 type Repository interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error

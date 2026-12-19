@@ -35,7 +35,8 @@ type Accounts interface {
 	LatestServingAccount(ctx context.Context, threadID string) (string, error)
 }
 
-// Store is the slice of the repository this service uses; *db.Repo satisfies it.
+// Store is the slice of the repository this service uses; rowreads.Repo
+// satisfies it.
 type Store interface {
 	GetRootThread(ctx context.Context, chatID string) (*db.Thread, error)
 	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
