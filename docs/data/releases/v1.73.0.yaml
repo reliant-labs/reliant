@@ -1,0 +1,15 @@
+version: "v1.73.0"
+date: "2026-12-20"
+title: "2 new features and 1 other change"
+summary: "Every pull request merged since v1.72.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "inbox: admin action approvals you can decide appear in the Inbox"
+        description: "[#4834](https://github.com/reliant-labs/reliant/pull/4834)"
+      - title: "console: a live client releases card on each env"
+        description: "[#4861](https://github.com/reliant-labs/reliant/pull/4861)"
+  - title: "Changed"
+    items:
+      - title: "pin: forge@b4d0c5d1d4ad (newest full-green forge main)"
+        description: "[#4881](https://github.com/reliant-labs/reliant/pull/4881)"
