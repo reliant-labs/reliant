@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { supabase } from '@/lib/supabase'
 import { logger } from '@/lib/logger'
-import { mintProxySessionCallbackUrl } from '@/lib/proxy-session'
+import { mintProxySessionCallbackUrl, proxyCallbackPath } from '@/lib/proxy-session'
 import { isForgeAuth } from '@/lib/auth/forge-api'
 import { getAuthIdentity } from '@/lib/auth/use-auth'
 import { useAuthStore } from '@/store/authStore'
@@ -14,19 +14,22 @@ import { authPath, homePath, proxyAuthPath } from '@/lib/paths'
  * ProxyAuth handles the proxy session authentication flow.
  *
  * Flow:
- * 1. Proxy redirects browser to /auth/proxy?return={originalURL}
+ * 1. Proxy redirects browser to /auth/proxy?return={originalURL}[&callback={path}]
  * 2. This component checks for a valid session (Supabase's, or forge's cookie session)
- * 3. If no session → redirect to /auth with return back here
+ * 3. If no session → redirect to /auth with return back here (callback kept)
  * 4. If session → POST to platform-api (control-plane) /api/proxy-session to mint a proxy token
  *    (forge sign-in: same-origin under /_api/@cp with the cookie, no Authorization header)
- * 5. Redirect to {return_url_origin}/__proxy/callback?token={token}
+ * 5. Redirect to {return_url_origin}{callback}?token={token}. callback is
+ *    /__proxy/callback when absent (the workspace-proxy), or another path
+ *    from PROXY_CALLBACK_PATHS (a protected deployment's gate:
+ *    /__reliant/protect/callback); anything else is refused, never followed.
  *
  * The embedded browser skips this bounce: lib/proxy-session mints the token
  * before it opens a preview (see signedInPreviewUrl).
  */
 export function ProxyAuth() {
   const navigate = useNavigate()
-  const { return: returnURL } = useSearch({ from: '/auth/proxy' })
+  const { return: returnURL, callback } = useSearch({ from: '/auth/proxy' })
   const [error, setError] = useState<string | null>(null)
   const started = useRef(false)
 
@@ -49,6 +52,12 @@ export function ProxyAuth() {
         return
       }
 
+      const callbackPath = proxyCallbackPath(callback)
+      if (!callbackPath) {
+        setError('Invalid callback.')
+        return
+      }
+
       // Check for an existing session: Supabase's, or (forge sign-in) the
       // login broker's, as the auth store restored it from the cookie.
       let accessToken: string | null = null
@@ -65,10 +74,10 @@ export function ProxyAuth() {
       if (!signedIn) {
         // No session — redirect to login, then back here.
         logger.info('[ProxyAuth] No session, redirecting to login')
-        navigate({
-          to: authPath(),
-          search: { redirect: `${proxyAuthPath()}?return=${encodeURIComponent(returnURL)}` },
-        })
+        const back = callback
+          ? `${proxyAuthPath()}?return=${encodeURIComponent(returnURL)}&callback=${encodeURIComponent(callbackPath)}`
+          : `${proxyAuthPath()}?return=${encodeURIComponent(returnURL)}`
+        navigate({ to: authPath(), search: { redirect: back } })
         return
       }
 
@@ -76,7 +85,7 @@ export function ProxyAuth() {
       // redirect to the proxy callback on the workspace domain.
       try {
         logger.info('[ProxyAuth] Minting proxy session token')
-        const callbackURL = await mintProxySessionCallbackUrl(returnURL, accessToken)
+        const callbackURL = await mintProxySessionCallbackUrl(returnURL, accessToken, callbackPath)
         logger.info('[ProxyAuth] Redirecting to proxy callback', { origin: parsedReturn.origin })
         window.location.href = callbackURL
       } catch (err) {
@@ -86,7 +95,7 @@ export function ProxyAuth() {
     }
 
     void handleProxyAuth()
-  }, [navigate, returnURL])
+  }, [navigate, returnURL, callback])
 
   if (error) {
     return (

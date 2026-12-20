@@ -18,7 +18,7 @@ vi.mock('../auth/forge-api', async (importOriginal) => ({
   isForgeAuth: () => forge.on,
 }));
 
-import { signedInPreviewUrl } from '../proxy-session';
+import { mintProxySessionCallbackUrl, proxyCallbackPath, signedInPreviewUrl } from '../proxy-session';
 
 const PREVIEW = 'https://5173-d1.workspaces.example.com/app?x=1';
 const fetchMock = vi.fn();
@@ -83,5 +83,37 @@ describe('signedInPreviewUrl', () => {
       fetchMock.mockResolvedValue(new Response('unauthorized', { status: 401 }));
       expect(await signedInPreviewUrl(PREVIEW)).toBe(PREVIEW);
     });
+  });
+});
+
+describe('proxyCallbackPath', () => {
+  it.each([
+    [undefined, '/__proxy/callback'],
+    ['', '/__proxy/callback'],
+    ['/__proxy/callback', '/__proxy/callback'],
+    ['/__reliant/protect/callback', '/__reliant/protect/callback'],
+    ['https://evil.example.com/__proxy/callback', null],
+    ['//evil.example.com/__reliant/protect/callback', null],
+    ['/__reliant/protect/callback?redirect=https://evil.example.com', null],
+    ['/__PROXY/callback', null],
+    ['/admin', null],
+  ])('%j -> %j', (callback, want) => {
+    expect(proxyCallbackPath(callback)).toBe(want);
+  });
+});
+
+describe('mintProxySessionCallbackUrl', () => {
+  it("sends the token to an allowed callback path on the return URL's own origin", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ token: 'a+b' }), { status: 200 }));
+    expect(await mintProxySessionCallbackUrl(PREVIEW, 'jwt', '/__reliant/protect/callback')).toBe(
+      'https://5173-d1.workspaces.example.com/__reliant/protect/callback?token=a%2Bb',
+    );
+  });
+
+  it('refuses a path outside the allow-list without minting', async () => {
+    await expect(mintProxySessionCallbackUrl(PREVIEW, 'jwt', '//evil.example.com/x')).rejects.toThrow(
+      'Invalid callback path.',
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

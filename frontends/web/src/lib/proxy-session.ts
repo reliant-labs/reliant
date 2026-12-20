@@ -23,13 +23,41 @@ import { controlPlaneForgeBase, credentialedFetch, isForgeAuth } from "./auth/fo
  * header (the control plane reads the cookie only on a header-less request).
  */
 
+/** The workspace-proxy's callback: the default when the proxy names none. */
+export const DEFAULT_PROXY_CALLBACK_PATH = "/__proxy/callback";
+
 /**
- * Mints a proxy session for returnURL and returns its `/__proxy/callback` URL. Throws on failure.
+ * Every callback path the proxy may ask /auth/proxy to send the token to
+ * (`?callback=`): the workspace-proxy's, and a protected deployment's gate
+ * (control-plane `ProtectCallbackPath`). A fixed list, never a URL: the
+ * callback always runs on the return URL's own origin, so the parameter can
+ * choose a path but never a host.
+ */
+export const PROXY_CALLBACK_PATHS: readonly string[] = [DEFAULT_PROXY_CALLBACK_PATH, "/__reliant/protect/callback"];
+
+/**
+ * The callback path for a `?callback=` parameter: the default when absent,
+ * null when it is not exactly one of PROXY_CALLBACK_PATHS.
+ */
+export function proxyCallbackPath(callback: string | undefined): string | null {
+  if (callback === undefined || callback === "") return DEFAULT_PROXY_CALLBACK_PATH;
+  return PROXY_CALLBACK_PATHS.includes(callback) ? callback : null;
+}
+
+/**
+ * Mints a proxy session for returnURL and returns its callback URL (on
+ * returnURL's origin, at callbackPath, which must be one of
+ * PROXY_CALLBACK_PATHS). Throws on failure.
  *
  * accessToken is the Supabase session's bearer. forge sign-in ignores it (pass
  * null): the session cookie is the credential.
  */
-export async function mintProxySessionCallbackUrl(returnURL: string, accessToken: string | null): Promise<string> {
+export async function mintProxySessionCallbackUrl(
+  returnURL: string,
+  accessToken: string | null,
+  callbackPath: string = DEFAULT_PROXY_CALLBACK_PATH,
+): Promise<string> {
+  if (!PROXY_CALLBACK_PATHS.includes(callbackPath)) throw new Error("Invalid callback path.");
   const controlPlaneURL = getControlPlaneURL();
   if (!controlPlaneURL) throw new Error("Control plane API URL not configured.");
 
@@ -60,7 +88,7 @@ export async function mintProxySessionCallbackUrl(returnURL: string, accessToken
     throw new Error(`Failed to authenticate: ${text}`);
   }
   const { token } = (await response.json()) as { token: string };
-  return `${new URL(returnURL).origin}/__proxy/callback?token=${encodeURIComponent(token)}`;
+  return `${new URL(returnURL).origin}${callbackPath}?token=${encodeURIComponent(token)}`;
 }
 
 /**

@@ -329,6 +329,9 @@ export const connectionOAuthCallbackSearchSchema = z.object({
 
 export const proxyAuthSearchSchema = z.object({
   return: z.string().optional(),
+  // The callback path on the return URL's host; only a path from
+  // PROXY_CALLBACK_PATHS (lib/proxy-session) is followed.
+  callback: z.string().optional(),
 });
 
 // Workflow builder search params — `drill` is a one-shot signal used by the
