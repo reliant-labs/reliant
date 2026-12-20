@@ -1,0 +1,5 @@
+--- FAIL: TestStory03_StringifiedArrayArgIsRepaired
+--- FAIL: TestStory07_CompactionTriggersAndConversationContinues
+--- FAIL: TestStory14_MachineReconnectResumesBreakerPausedChat
+--- FAIL: TestStory05_DaemonOfflineCircuitBreakerPausesAndResumes
+FAIL github.com/reliant-labs/reliant/e2e/stories
