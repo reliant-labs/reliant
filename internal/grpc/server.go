@@ -316,6 +316,11 @@ var corsAllowedHeaders = []string{
 	// The browser's IANA time zone (frontends/web/src/api/transport.ts): the
 	// zone the daily brief is turned on at 08:00 in (internal/briefdefault).
 	"Reliant-Time-Zone",
+	// forge's release handshake (serverkit.ReleaseInterceptor, in the user
+	// chain): the release the tab loaded and its sequence, which the forge web
+	// runtime's release interceptor sends. Missing here, a frontend that sends
+	// them cross-origin fails CORS on every RPC.
+	serverkit.ReleaseHeader, serverkit.ReleaseSeqHeader,
 }
 
 // corsExposedHeaders are the response headers cross-origin JavaScript may
@@ -354,6 +359,11 @@ var corsExposedHeaders = []string{
 	// (errreason.OriginalRunIDHeader), for a browser client of the public
 	// run API.
 	"X-Reliant-Original-Run-Id",
+	// forge's release handshake: this server's release and sequence, which
+	// the web runtime compares with the release its tab loaded, and the
+	// release floor a client_outdated refusal names. Hidden, a cross-origin
+	// tab never learns a new release is out.
+	serverkit.ReleaseHeader, serverkit.ReleaseSeqHeader, serverkit.MinClientReleaseHeader,
 }
 
 // newCORSHandler builds the CORS middleware that wraps the entire mux. An
