@@ -227,4 +227,23 @@ describe("backing chat", () => {
     await delegate.poll();
     expect(news).toEqual(["README finished: README added and pushed", "A sub-agent has a question for you: Which license? (answer it in the app)."]);
   });
+
+  // What a live run writes (seen on the dev stack): no sender row reaches the
+  // delegate's thread, only Reliant's system line and then the delegate's answer.
+  it("speaks a sub-agent's end from the system line, once the delegate has answered it", async () => {
+    const f = fakeReliant();
+    const news: string[] = [];
+    const delegate = delegateFor(f, (t) => news.push(t));
+    f.runRequests(() => ({ content: "Spawned \"ocean poem\" as agent_id: agent-9 (status: running)" }));
+    await createVoiceTools(delegate).run("spawn", '{"preset":"general","prompt":"x"}');
+
+    f.add({ role: MessageRole.SYSTEM, blocks: [{ type: ContentBlockType.TEXT, content: 'spawn "ocean poem" completed' }] });
+    await delegate.poll();
+    expect(news).toEqual([]);
+
+    f.add({ role: MessageRole.ASSISTANT, blocks: [{ type: ContentBlockType.TEXT, content: "The poem is done: the tide writes secrets in foam." }] });
+    await delegate.poll();
+    await delegate.poll();
+    expect(news).toEqual(["ocean poem finished: The poem is done: the tide writes secrets in foam."]);
+  });
 });

@@ -106,6 +106,9 @@ export function relayMessage(tool: RelayedTool, args: Record<string, unknown>): 
 
 const SPAWNED = /agent_id: ([\w-]+)/;
 
+/** The line Reliant writes into a parent's thread when its sub-agent ends (drain_agent_messages.go spawnNotification). */
+const SPAWN_REPORT = /^spawn "(.+)" (completed|failed|cancelled)$/;
+
 function textOf(m: Message): string {
   return m.contentBlocks
     .filter((b) => b.type === ContentBlockType.TEXT && b.content)
@@ -267,7 +270,9 @@ export function createDelegate(clients: DelegateClients, opts: DelegateOptions) 
   async function poll(): Promise<void> {
     for (const d of delegates.values()) {
       const msgs = await history(d);
-      for (const m of msgs) {
+      let seen = d.lastReportSeq;
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i];
         if (m.seq <= d.lastReportSeq) continue;
         const kind = m.sender?.kind;
         if (kind === AgentMessageKind.COMPLETION || kind === AgentMessageKind.FAILED || kind === AgentMessageKind.CANCELLED) {
@@ -276,8 +281,20 @@ export function createDelegate(clients: DelegateClients, opts: DelegateOptions) 
           const about = clip(m.sender?.subject || textOf(m), 220);
           opts.onNews?.(`${who} ${verb}${about ? `: ${about}` : "."}`);
         }
+        // How a report actually reaches the delegate's own thread: Reliant's
+        // drain writes a system line, `spawn "<title>" completed`, and the
+        // delegate's model then answers with what the sub-agent reported. The
+        // update is spoken once that answer exists, so it carries the result.
+        const report = m.role === MessageRole.SYSTEM ? SPAWN_REPORT.exec(textOf(m)) : null;
+        if (report) {
+          const answer = msgs.slice(i + 1).find((r) => r.role === MessageRole.ASSISTANT && textOf(r) && r.streamingState !== StreamingState.STREAMING);
+          if (!answer) break; // not answered yet: the next poll speaks it
+          const verb = report[2] === "completed" ? "finished" : report[2] === "failed" ? "failed" : "was cancelled";
+          opts.onNews?.(`${report[1]} ${verb}: ${clip(textOf(answer), 220)}`);
+        }
+        seen = m.seq;
       }
-      if (msgs.length) d.lastReportSeq = msgs[msgs.length - 1].seq > d.lastReportSeq ? msgs[msgs.length - 1].seq : d.lastReportSeq;
+      d.lastReportSeq = seen;
       const q = await clients.questions.listPendingQuestions({ chatId: d.chatId });
       for (const question of q.questions) {
         if (d.questionsSeen.has(question.questionId)) continue;
