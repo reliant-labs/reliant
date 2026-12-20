@@ -137,6 +137,103 @@ It attaches to an environment, a workload, a frontend, a database and an alert r
 
 Investigate an issue can also be started by hand: **Run investigation** on an issue or a firing alert in the console's Observability views opens **Run…** on it, filled in, as your own run.
 
+## Verify automatic adoption and recover delivery
+
+Use this post-deploy check for an existing Autopilot on-call activation of
+`alertmanager` moving to `platform-events`. Run it as the activation's owner;
+operators also need access to the API logs and the deployment's Temporal UI.
+Use a designated test project and a harmless alert, not a production outage.
+Keep the observations and timestamps in the deployment record. A healthy badge
+alone is not proof of delivery.
+
+1. **Before adoption**, run `reliant trigger list --project-id <project-id> --json`
+   and `reliant trigger get <activation-id>`. Record the ID, declared trigger,
+   workflow, settings/params (including repository routing), project, machine,
+   connection if any, and enabled/paused state. Do not record webhook tokens.
+   In the app, open the workflow's **Triggers** list and expand this activation;
+   keep its **History** for comparison. Choose an enabled representative with
+   a verifiable Reliant Cloud connection and a forge project to follow.
+2. **After the next 10-minute upgrade pass**, repeat those commands. The same
+   ID must now activate `platform-events` as an integration, with its owner's
+   Reliant Cloud connection and the intended `forge_projects`. Name, workflow,
+   machine, enabled state and existing settings must remain unchanged (the
+   project input may be added). Check the connection's organization and alert
+   scope (`obs:read`, or `events:read`) and any environment restriction. A paused
+   activation must remain paused, not begin delivery.
+3. **Check polling, not just the definition.** For the enabled representative,
+   inspect Temporal schedule `trigger-<activation-id>` in the deployment's
+   Temporal UI: it must exist, be unpaused and execute successful polls (every
+   five minutes by default). Wait for its first successful poll to establish
+   the initial cursor before producing the test event; that poll intentionally
+   does not replay history. `reliant trigger get <activation-id>` must show no
+   polling/authentication failure or source-gap warning. Inspect failed poll
+   executions if health is degraded. A schedule with no successful executions
+   is not a passing check, even if health is still healthy.
+4. **Prove end-to-end delivery.** In the selected forge test environment, cause
+   one harmless, uniquely identifiable alert rule to transition to firing
+   (for example, temporarily exceed its test workload's configured threshold).
+   Confirm it appears in the signed-in console's Observability alert view.
+   Ensure its project/environment match the activation and `agent_eligible`
+   is not false; avoid silence, dedupe and rate-limit exclusions. Record the
+   event ID and time from the activation's **Events** tab. After a successful
+   poll, correlate that event to its outcome in **History** (also available with
+   `reliant trigger events <activation-id>`) and follow its run link. Require
+   exactly one started workflow run for that event and the correct project and
+   machine. Preview matches and `reliant trigger fire` do not prove polling
+   delivery. Return the test workload to normal afterward.
+5. **Verify legacy retirement.** After the alert-receiver reconciliation pass,
+   find the API log message `removed an alert receiver whose trigger is gone,
+   paused or no longer alerting` for this ID. Reconciliation normally runs
+   within fifteen minutes; a failed pass is not retirement. Confirm the
+   activation no longer exposes an alerting webhook, and inspect all on-call
+   activations in the project for a separately enabled legacy receiver. For
+   the controlled event above, require no new legacy webhook firing/run in
+   their histories, including through another successful poll cycle. If the
+   removal message or delivery evidence is missing, leave the check open.
+6. **Negative case: keep unverifiable legacy delivery.** In a separate test
+   setup whose owner has no connection verifiably able to read alerts (for
+   example, an API-key connection whose access cannot be verified), record
+   the same baseline. After an upgrade pass, require the same ID to remain an
+   enabled `alertmanager` webhook with its settings and legacy delivery intact,
+   not a new platform-event activation. Check the API's retained-activation
+   diagnostic for the ID and its reason. Generate a separate controlled alert
+   and confirm one legacy run, with no replacement run. Do not revoke a working
+   production connection just to exercise this case.
+
+### Fix forward when the check fails
+
+Keep the existing legacy activation while adoption has not happened; do not
+remove it to force migration. Inspect its deprecation/health detail and the API
+upgrade diagnostics for its ID. Repair the owner's connection in **Connections**:
+reconnect to the intended organization with permission to read alerts, or replace
+an expired/revoked or insufficiently scoped credential. Scope omissions may
+silently return no events, so successful authentication alone is insufficient.
+Confirm the project is linked to the intended forge project; in the activation's
+settings select the correct forge projects and repository mappings and save.
+Check for an already-active replacement before treating retained legacy as an
+error: automatic adoption deliberately does not add another replacement.
+
+If adoption committed but delivery did not, fix the connection and routing on
+that same activation rather than creating a second one. In its **Events** tab,
+inspect the event's filter decision and history's skip/failure reason: correct
+project/environment matches, eligibility, required settings and rate limits as
+appropriate. An absent event may be a scope/routing problem, not a filter problem.
+Check the Temporal schedule and failed poll executions for authentication or
+infrastructure errors. Repair API/worker access to Temporal or the failing poll
+dependency when schedule creation or polling failed. The upgrader retries schedule
+convergence on the next 10-minute pass even if adoption already committed;
+transient polls retry on their next scheduled poll (five minutes by default).
+Reconnect a connection that needs reauthorization before waiting for those retries.
+
+After repair, repeat the schedule/cursor check and generate a **new** eligible
+controlled event, then prove exactly one run and legacy retirement as above.
+Events before the initial cursor, or across a reported cursor gap, are not proof
+of restored delivery and are not automatically replayed. Inspect **History** and
+use its replay action for a missed recorded firing only after confirming no run
+already started. Escalate an unrecorded missed alert for manual investigation.
+This is fix-forward recovery, not a production release rollback; this procedure
+does not restore a retired legacy receiver or change an adopted row back by hand.
+
 ## Related topics
 
 - [Reliant Cloud integration](/integrations/reliant-cloud): the connection, its scopes and its read actions

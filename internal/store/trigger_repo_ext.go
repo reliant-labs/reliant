@@ -66,12 +66,8 @@ func InsertTrigger(ctx context.Context, db orm.Context, t *core.Trigger) error {
 	// (project_schedule.go).
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		if t.WorkflowTrigger != nil {
-			free, err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger)
-			if err != nil {
+			if err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger); err != nil {
 				return err
-			}
-			if !free {
-				return svcerr.AlreadyExists("this workflow trigger already has an activation in this project")
 			}
 		}
 		return projectDeletedError(CreateTrigger(ctx, db, row))
@@ -87,17 +83,20 @@ func activationWorkflowKey(ref string) string {
 	return workflowref.ProjectSlug(ref)
 }
 
-// lockActivationSlot serializes both adoption and creation, including callers
-// whose activation snapshot predates another replica's commit. READ COMMITTED
-// lets the existence check see the winner after waiting for the lock.
-func lockActivationSlot(ctx context.Context, db orm.Context, t *core.Trigger, name string) (bool, error) {
+// lockActivationSlot serializes adoption with explicit creation and editing.
+// Explicit actions may share a declaration; only adoption checks for a collision.
+func lockActivationSlot(ctx context.Context, db orm.Context, t *core.Trigger, name string) error {
 	key, err := json.Marshal([]string{"activation-slot", t.UserID, t.ProjectID, activationWorkflowKey(t.Workflow), name})
 	if err != nil {
-		return false, err
+		return err
 	}
-	if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, string(key)).Exec(ctx); err != nil {
-		return false, err
-	}
+	_, err = db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, string(key)).Exec(ctx)
+	return err
+}
+
+// activationSlotFree must be called after locking, in READ COMMITTED, so its
+// existence check sees a competing writer's commit after waiting for the lock.
+func activationSlotFree(ctx context.Context, db orm.Context, t *core.Trigger, name string) (bool, error) {
 	rows, err := ListTrigger(ctx, db, orm.WhereEq(TriggerFieldUserID, t.UserID),
 		orm.WhereEq(TriggerFieldProjectID, t.ProjectID), orm.WhereEq(TriggerFieldWorkflowTrigger, name))
 	if err != nil {
@@ -485,7 +484,10 @@ func UpgradeTriggerActivation(ctx context.Context, db orm.Context, id, from stri
 		if err != nil {
 			return err
 		}
-		free, err := lockActivationSlot(ctx, db, t, up.WorkflowTrigger)
+		if err := lockActivationSlot(ctx, db, t, up.WorkflowTrigger); err != nil {
+			return err
+		}
+		free, err := activationSlotFree(ctx, db, t, up.WorkflowTrigger)
 		if err != nil || !free {
 			return err
 		}

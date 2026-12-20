@@ -9,13 +9,70 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
+
+func TestExplicitActivationsMayShareDeclaration(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 2; i++ {
+		act := newStoreTrigger(fmt.Sprint("explicit-", i), fmt.Sprint("named-", i), base)
+		act.WorkflowTrigger = strp("nightly")
+		act.DaemonID = fmt.Sprint("machine-", i)
+		require.NoError(t, store.InsertTrigger(ctx, env.ORM, act))
+	}
+	for i := 0; i < 2; i++ {
+		act, err := store.GetTrigger(ctx, env.ORM, fmt.Sprint("explicit-", i))
+		require.NoError(t, err)
+		act.Message = "saved settings"
+		act.Params = map[string]any{"setting": "saved"}
+		require.NoError(t, env.ORM.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+			return store.UpdateTriggerInOrg(ctx, env.ORM, act)
+		}))
+		fresh, err := store.GetTrigger(ctx, env.ORM, act.ID)
+		require.NoError(t, err)
+		require.Equal(t, act.Message, fresh.Message)
+		require.Equal(t, act.Params, fresh.Params)
+		require.Equal(t, act.DaemonID, fresh.DaemonID)
+	}
+}
+
+// Exercise both serial orders as well as the concurrent race below.
+func TestUpgradeTriggerActivation_ExplicitCreationOrder(t *testing.T) {
+	t.Parallel()
+	for _, createFirst := range []bool{false, true} {
+		t.Run(fmt.Sprint("createFirst=", createFirst), func(t *testing.T) {
+			env := storetest.New(t)
+			ctx := context.Background()
+			base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			legacy := newStoreTrigger("legacy", "legacy", base)
+			legacy.WorkflowTrigger = strp("legacy")
+			require.NoError(t, store.InsertTrigger(ctx, env.ORM, legacy))
+			create := func() {
+				act := newStoreTrigger("explicit", "explicit", base)
+				act.WorkflowTrigger = strp("replacement")
+				require.NoError(t, store.InsertTrigger(ctx, env.ORM, act))
+			}
+			if createFirst {
+				create()
+			}
+			moved, err := store.UpgradeTriggerActivation(ctx, env.ORM, legacy.ID, "legacy",
+				core.TriggerUpgrade{ExpectedUpdatedAt: base, WorkflowTrigger: "replacement", Kind: legacy.Kind})
+			require.NoError(t, err)
+			require.Equal(t, !createFirst, moved)
+			if !createFirst {
+				create()
+			}
+		})
+	}
+}
 
 func TestUpgradeTriggerActivation_ConcurrentSettingsWin(t *testing.T) {
 	t.Parallel()
@@ -59,6 +116,7 @@ func TestUpgradeTriggerActivation_SerializesWithCreation(t *testing.T) {
 			}
 			start := make(chan struct{})
 			errs := make(chan error, 2)
+			adopted := make(chan bool, 2)
 			var wg sync.WaitGroup
 			for i := 0; i < 2; i++ {
 				wg.Add(1)
@@ -68,15 +126,12 @@ func TestUpgradeTriggerActivation_SerializesWithCreation(t *testing.T) {
 					if create && i == 1 {
 						act := newStoreTrigger("new", "new", base)
 						act.WorkflowTrigger = strp("replacement")
-						err := store.InsertTrigger(ctx, env.ORM, act)
-						if svcerr.Code(err) == svcerr.Code(svcerr.AlreadyExists("")) {
-							err = nil
-						}
-						errs <- err
+						errs <- store.InsertTrigger(ctx, env.ORM, act)
 						return
 					}
-					_, err := store.UpgradeTriggerActivation(ctx, env.ORM, fmt.Sprint("legacy-", i), fmt.Sprint("legacy-", i),
+					moved, err := store.UpgradeTriggerActivation(ctx, env.ORM, fmt.Sprint("legacy-", i), fmt.Sprint("legacy-", i),
 						core.TriggerUpgrade{ExpectedUpdatedAt: base, WorkflowTrigger: "replacement", Kind: core.TriggerKindSchedule})
+					adopted <- moved
 					errs <- err
 				}(i)
 			}
@@ -88,7 +143,17 @@ func TestUpgradeTriggerActivation_SerializesWithCreation(t *testing.T) {
 			}
 			var count int
 			require.NoError(t, env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM triggers WHERE workflow_trigger = 'replacement'`).Scan(&count))
-			require.Equal(t, 1, count)
+			if create {
+				// Creation always succeeds. If it committed first adoption
+				// declined; otherwise the explicit duplicate remains supported.
+				want := 1
+				if <-adopted {
+					want++
+				}
+				require.Equal(t, want, count)
+			} else {
+				require.Equal(t, 1, count, "only one automatic upgrader may adopt")
+			}
 		})
 	}
 }

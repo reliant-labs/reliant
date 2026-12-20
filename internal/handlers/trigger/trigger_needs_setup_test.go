@@ -242,11 +242,9 @@ func TestSetTriggerEnabledDoesNotResumeAnUnfinishedActivation(t *testing.T) {
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	assert.Contains(t, err.Error(), "needs setup: repos is required")
 
-	// Pausing needs no setup. Use a separate setup so this activation does
-	// not duplicate the paused activation's workflow-trigger slot.
-	enabledEnv := setupNeedsSetup(t)
-	enabled := enabledEnv.seedUnfinished(t, true)
-	_, err = enabledEnv.svc.SetTriggerEnabled(enabledEnv.ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: enabled.ID, Enabled: false}))
+	// Pausing needs no setup.
+	enabled := env.seedUnfinished(t, true)
+	_, err = env.svc.SetTriggerEnabled(env.ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: enabled.ID, Enabled: false}))
 	require.NoError(t, err)
 }
 
@@ -297,12 +295,8 @@ func TestHealthIsNeedsSetupForAnActivationMissingARequiredParam(t *testing.T) {
 	assert.Equal(t, reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_NEEDS_SETUP, listed.Msg.GetTriggers()[0].GetHealth().GetStatus(), "the list reads it the same way")
 
 	// Paused or running makes no difference: resuming would not make it fire.
-	// Pause the same activation: a second one would occupy the same slot.
-	_, err = env.svc.SetTriggerEnabled(env.ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: row.ID, Enabled: false}))
-	require.NoError(t, err)
-	paused := env.get(t, row.ID)
-	assert.False(t, paused.GetEnabled())
-	assert.Equal(t, reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_NEEDS_SETUP, paused.GetHealth().GetStatus())
+	paused := env.seedUnfinished(t, false)
+	assert.Equal(t, reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_NEEDS_SETUP, env.get(t, paused.ID).GetHealth().GetStatus())
 }
 
 // A workflow edit that adds a required input needs no data migration: the

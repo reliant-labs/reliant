@@ -34,8 +34,6 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	ctx := context.Background()
 	const path = "control-plane/.reliant/workflows/triage.yaml"
 	projectYAML := strings.Replace(declaringWorkflowYAML, "name: triage\n", "name: triage\ndescription: the project's\n", 1)
-	// Each machine's activation uses a distinct declared slot.
-	projectYAML = strings.Replace(projectYAML, "triggers:\n", "triggers:\n  - name: nightly-fresh\n    schedule: {cron: \"0 9 * * *\", timezone: America/New_York}\n", 1)
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: projectYAML}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, env.daemonID)
@@ -68,7 +66,7 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	fresh := uuid.NewString()
 	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(ctx, &db.Daemon{ID: fresh, UserID: env.userID}))
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, fresh)
-	other := env.create(t, env.activation("nightly-fresh", func(d *reliantv1.TriggerDefinition) {
+	other := env.create(t, env.activation("nightly", func(d *reliantv1.TriggerDefinition) {
 		d.Name = "nightly on the new machine"
 		d.DaemonId = fresh
 	}))

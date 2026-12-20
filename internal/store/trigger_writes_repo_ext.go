@@ -88,12 +88,8 @@ func UpdateTriggerInOrg(ctx context.Context, db orm.Context, t *core.Trigger, re
 		}
 	}
 	if t.WorkflowTrigger != nil {
-		free, err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger)
-		if err != nil {
+		if err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger); err != nil {
 			return err
-		}
-		if !free {
-			return svcerr.AlreadyExists("this workflow trigger already has an activation in this project")
 		}
 	}
 	if err := LockTrigger(ctx, db, t.ID); err != nil {

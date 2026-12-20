@@ -80,8 +80,12 @@ func TestForgeGateListsEveryTreeWalker(t *testing.T) {
 	}
 }
 
-// Keep the previous selector until forge can route nested manifests to root
-// readers too. SDK tests alone do not enforce the publishing contract.
+// An SDK manifest change (sdk/go/go.mod, go.sum) must run the root publishing
+// guards that name it (internal/buildmode), not only the SDK's own tests,
+// whichever planner picks task ci's Go tests. forge's affected gate does when
+// its reader scan sees nested-module files (affected_readers with
+// affected_modules: auto, forge#3837); tools/test-affected does through its
+// own reader scan, checked below.
 func TestForgeGateSDKManifestReaders(t *testing.T) {
 	root := filepath.Join("..", "..")
 	raw, err := os.ReadFile(filepath.Join(root, "forge.yaml"))
@@ -91,7 +95,9 @@ func TestForgeGateSDKManifestReaders(t *testing.T) {
 	var cfg struct {
 		CI struct {
 			Gate struct {
-				AffectedModules string `yaml:"affected_modules"`
+				AffectedModules string   `yaml:"affected_modules"`
+				AffectedReaders bool     `yaml:"affected_readers"`
+				AffectedIgnore  []string `yaml:"affected_ignore"`
 				ExtraChecks     []struct {
 					Replaces string   `yaml:"replaces"`
 					Command  []string `yaml:"command"`
@@ -102,17 +108,22 @@ func TestForgeGateSDKManifestReaders(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.CI.Gate.AffectedModules == "auto" {
-		t.Fatal("nested manifests must keep root reader selection before enabling affected_modules")
-	}
-	found := false
-	for _, check := range cfg.CI.Gate.ExtraChecks {
+	gate := cfg.CI.Gate
+	selector := false
+	for _, check := range gate.ExtraChecks {
 		if check.Replaces == "unit-tests" {
-			found = slices.Equal(check.Command, []string{"go", "run", "./tools/test-affected", "run", "-lanes", "go"})
+			selector = slices.Equal(check.Command, []string{"go", "run", "./tools/test-affected", "run", "-lanes", "go"})
 		}
 	}
-	if !found {
-		t.Fatal("Go gate must retain the selector that preserves SDK manifest readers")
+	if !selector {
+		if gate.AffectedModules != "auto" || !gate.AffectedReaders {
+			t.Fatal("forge's unit-tests row picks task ci's Go tests: it needs affected_readers and affected_modules: auto, or an SDK manifest change skips internal/buildmode")
+		}
+		for _, glob := range gate.AffectedIgnore {
+			if matchGlob(glob, "sdk/go/go.mod") || matchGlob(glob, "sdk/go/go.sum") || matchGlob(glob, "sdk/go/**") {
+				t.Fatalf("affected_ignore %q covers sdk/go's manifest: its root readers would not run", glob)
+			}
+		}
 	}
 
 	// Scan the actual root readers, without spawning go list or a child that

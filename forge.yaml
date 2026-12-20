@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.42.0
+forge_version: v1.43.0
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
@@ -375,11 +375,11 @@ ci:
                 Transitive from go.temporal.io/api via nexus-rpc/sdk-go. Delete
                 once upstream tags a release containing 835bd8d4.
     gate:
-        # `task ci` = forge's checks + these. Keep tools/test-affected's Go
-        # row until forge preserves root readers for nested-module manifests.
-        # The prepared affected rules mirror tools/test-affected's rules.go;
-        # the web, electron and docs-generate rows also use that selector
-        # (dev-docs/testing-affected.md).
+        # `task ci` = forge's checks + these. forge's unit-tests row picks the
+        # Go tests a branch reaches (affected mode); tools/test-affected keeps
+        # the web, electron and docs-generate rows below, which forge has no
+        # lane for. The claims mirror tools/test-affected's rules.go, so the
+        # two planners select the same Go packages (dev-docs/testing-affected.md).
         #
         # Files no Go test reads unless its sources name them. With
         # affected_ignore_keeps_readers an ignored file still selects the
@@ -440,9 +440,11 @@ ci:
         affected_ignore_keeps_readers: true
         # Every Go test package is scanned for the repo paths it names.
         affected_readers: true
-        # Defer affected_modules: auto until forge preserves root readers
-        # for nested-module manifests. The Go row below keeps the previous
-        # selector, including SDK publishing guards and nested-module tests.
+        # sdk/go (go.mod replaces it with ./sdk/go): its own tests run in a
+        # test-mod-sdk-go row, the root packages linking it run too, and so
+        # do the root guards naming its files (internal/buildmode reads
+        # sdk/go/go.mod; forge#3837).
+        affected_modules: auto
         affected_rules:
             # Tests that read every Go file of the module run on any Go
             # change: `go run ./tools/test-affected walkers` lists them, and
@@ -494,10 +496,6 @@ ci:
               full: true
               reason: the forge pin or forge's configuration changed
         extra_checks:
-            - name: test-affected
-              replaces: unit-tests
-              command: [go, run, ./tools/test-affected, run, -lanes, go]
-              heavy: true
             - name: web
               lane: test
               command: [go, run, ./tools/test-affected, run, -lanes, web]

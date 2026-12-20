@@ -82,13 +82,9 @@ func TestReconcileKeepsInstallationOnlyRouting(t *testing.T) {
 		if installation != "" {
 			cfg += `,"installation":"` + installation + `"`
 		}
-		workflow := "triage"
-		if installation == "" {
-			workflow = "triage-unbound"
-		}
 		tr := &core.Trigger{
 			ID: uuid.NewString(), UserID: user, ProjectID: project, Name: "t-" + uuid.NewString()[:6],
-			Kind: core.TriggerKindIntegration, Enabled: true, Workflow: workflow, WorkflowTrigger: &issue,
+			Kind: core.TriggerKindIntegration, Enabled: true, Workflow: "triage", WorkflowTrigger: &issue,
 			Message: "go", DaemonID: "d", Config: json.RawMessage(cfg + `}`), CreatedAt: now, UpdatedAt: now,
 		}
 		require.NoError(t, triggertest.Create(ctx, repo, tr))
@@ -99,7 +95,7 @@ func TestReconcileKeepsInstallationOnlyRouting(t *testing.T) {
 		{AccountKey: "100", ResourceKey: "1"}, {AccountKey: "200", ResourceKey: "9"},
 	}))
 
-	report, err := NewReconciler(NewStores(repo), fakeWorkflows{yaml: map[string]string{"triage": declaringWorkflow, "triage-unbound": declaringWorkflow}}, nil).ReconcileAll(ctx)
+	report, err := NewReconciler(NewStores(repo), fakeWorkflows{yaml: map[string]string{"triage": declaringWorkflow}}, nil).ReconcileAll(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 2, report.Updated, "both projections were stale and rewritten")
 
