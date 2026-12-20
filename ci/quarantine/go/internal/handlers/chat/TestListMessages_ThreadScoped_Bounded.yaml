@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/handlers/chat
+test: TestListMessages_ThreadScoped_Bounded
+issue: https://github.com/reliant-labs/reliant/issues/4894
+reason: failed, then passed on the same tree
+signature: 95218a732e694807
+quarantined_at: 2026-12-20T22:38:31Z
+expires_at: 2026-12-22T22:38:31Z
+commit: 7ca6ee2eda9747d61f4e6bb2996bb20f03bf5d12
+run: tests-run-17615

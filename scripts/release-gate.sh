@@ -998,8 +998,8 @@ pg_lost_packages() {
 # panic output; other running tests get synthetic fail events without that
 # output. Earlier completed failures must carry their own database-loss evidence
 # (possibly from a failed descendant). Only the final contiguous FAIL-output
-# chain (victim followed by its ancestors) belongs to the panic; a preceding
-# sibling failure is independent even if it printed nothing else.
+# chain (the victim and its ancestors, in either order) belongs to the panic;
+# a preceding sibling failure is independent even if it printed nothing else.
 pg_panicked_packages() {
   local re=$1 d; shift
   for d in "$@"; do
@@ -1017,7 +1017,9 @@ pg_panicked_packages() {
           if $e.Action == "run" then []
           elif $e.Action != "output" then .
           elif (($e.Output // "") | test("^\\s*--- FAIL:")) then
-            if length > 0 and (.[-1] | startswith($e.Test + "/")) then . + [$e.Test]
+            if length > 0 and all(.[]; . as $t |
+                startswith($e.Test + "/") or ($e.Test | startswith($t + "/")))
+            then . + [$e.Test]
             else [$e.Test] end
           else [] end)) as $victims
       | [$events[] | select(.Action == "fail" and (.Test // "") != "") | .Test] | unique as $failed

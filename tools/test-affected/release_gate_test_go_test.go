@@ -54,7 +54,7 @@ for p in "$@"; do
             echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestDB\",\"Output\":\"    db_test.go:9: $msg\\n\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestDB\"}" >>"$out"
             echo "{\"Action\":\"fail\",\"Package\":\"$p\"}" >>"$out"; rc=1 ;;
-    pgpanic|nilpanic|pgpanic-mixed|pgpanic-attributed|pgpanic-subtest|pgpanic-nested)
+    pgpanic|nilpanic|pgpanic-mixed|pgpanic-attributed|pgpanic-subtest|pgpanic-nested|pgpanic-nested-sibling)
             # A completed failure is not explained by a later panic. A DB
             # failure can carry its own evidence, including from a subtest.
             case "$o" in
@@ -74,12 +74,19 @@ for p in "$@"; do
             [ "$o" != pgpanic-subtest ] || echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestBroken\"}" >>"$out"
             echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestRunning\"}" >>"$out"
             echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"    2026/12/20 DEBUG an unrelated log line\\n\"}" >>"$out"
-            if [ "$o" = pgpanic-nested ]; then
-              echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\"}" >>"$out"
-              echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\",\"Output\":\"--- FAIL: TestRunning/child (0.00s)\\n\"}" >>"$out"
-              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\"}" >>"$out"
-            fi
+            case "$o" in pgpanic-nested*)
+              echo "{\"Action\":\"run\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\"}" >>"$out" ;;
+            esac
             echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"--- FAIL: TestRunning (0.00s)\\n\"}" >>"$out"
+            if [ "$o" = pgpanic-nested-sibling ]; then
+              echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning/sibling\",\"Output\":\"    --- FAIL: TestRunning/sibling (0.00s)\\n\"}" >>"$out"
+              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning/sibling\"}" >>"$out"
+            fi
+            # Go flushes the enclosing parent before the buffered child report.
+            case "$o" in pgpanic-nested*)
+              echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\",\"Output\":\"    --- FAIL: TestRunning/child (0.00s)\\n\"}" >>"$out"
+              echo "{\"Action\":\"fail\",\"Package\":\"$p\",\"Test\":\"TestRunning/child\"}" >>"$out" ;;
+            esac
             echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]\\n\"}" >>"$out"
             echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"database/sql.(*DB).conn(0x0, {0x3f8cc30, 0x265f0a636d20}, 0x1)\\n\"}" >>"$out"
             [ "$o" = nilpanic ] || echo "{\"Action\":\"output\",\"Package\":\"$p\",\"Test\":\"TestRunning\",\"Output\":\"github.com/reliant-labs/forge/pkg/pgtest.cloneTemplate(0x265f0a87de40, {0x265f09f16528, 0x14})\\n\"}" >>"$out"
@@ -198,6 +205,9 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		{"a panicking subtest and its parent's FAIL output are both explained by the pgtest panic",
 			map[string]string{slow: "pass", a: "pgpanic-nested pass", c: "pass"}, true,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow, "run=run-rerun-1 lane=unit timeout=300s pkgs=" + a}, "", `{"` + a + `":"PASS"}`, ""},
+		{"a nested panic does not explain an independent sibling's buffered FAIL output",
+			map[string]string{slow: "pass", a: "pgpanic-nested-sibling pass", c: "pass"}, false,
+			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestRunning"]}`},
 		{"a completed unrelated failure before a pgtest panic is never rerun, even if a rerun would pass",
 			map[string]string{slow: "pass", a: "pgpanic-mixed pass", c: "pass"}, false,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", `{"` + a + `":["TestBroken","TestRunning"]}`},
