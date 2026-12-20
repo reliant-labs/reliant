@@ -412,6 +412,46 @@ func SetTriggerProjection(ctx context.Context, db orm.Context, id string, p core
 	return nil
 }
 
+// UpgradeTriggerActivation moves activation id off the declared trigger from
+// onto up.WorkflowTrigger (core.TriggerUpgrade), only while it still
+// activates from: a second upgrader, or an edit that re-activated it, wins,
+// and this reports false and writes nothing. The config keeps the row's own
+// installation binding, as a projection does.
+func UpgradeTriggerActivation(ctx context.Context, db orm.Context, id, from string, up core.TriggerUpgrade) (bool, error) {
+	if id == "" || from == "" || up.WorkflowTrigger == "" {
+		return false, errors.New("trigger ID, its current and its new declared trigger are required")
+	}
+	params, err := triggerJSONObject(up.Params)
+	if err != nil {
+		return false, err
+	}
+	var conn *string
+	if up.ConnectionID != "" {
+		conn = &up.ConnectionID
+	}
+	cfg := string(triggerConfigJSON(up.Projection.Config))
+	res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+		Set(projectionConfigSQL, cfg, cfg, core.ActivationInstallationKey, core.ActivationInstallationKey,
+			core.ActivationInstallationKey, core.ActivationInstallationKey, cfg).
+		Set("filter = ?", up.Projection.Filter).
+		Set("workflow_trigger = ?", up.WorkflowTrigger).
+		Set("kind = ?", up.Kind).
+		Set("connection_id = ?", conn).
+		Set("params = ?::jsonb", string(params)).
+		Set("updated_at = NOW()").
+		Where("id = ?", id).
+		Where("workflow_trigger = ?", from).
+		Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to upgrade trigger activation: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // projectionConfigSQL is the new config: the projection without any
 // "installation", plus the row's own "installation" when it has one. A
 // projection that is not an object is stored as it is.

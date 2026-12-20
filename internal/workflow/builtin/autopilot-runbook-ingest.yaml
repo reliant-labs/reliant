@@ -15,8 +15,9 @@ description: |
   ```telemetry block, never as the page's own words. A revision that repeats it anywhere else is refused before it is
   written. Nothing runs from a page.
 
-  Triggered on Reliant's hosted platform by the control plane's IssueResolved notification, which a person's resolve
-  raises (an automation token resolving on its own raises none). Before anything is written the issue is read again:
+  Triggered by the Reliant Cloud platform event issue.resolved when a person resolves an issue (an automation token
+  resolving on its own starts nothing); the older Alertmanager trigger (issue-resolved, the control plane's
+  IssueResolved notification) is deprecated and keeps working. Before anything is written the issue is read again:
   an issue that is no longer resolved (a resolve undone, or the error back) gets nothing written. Each ingest is an
   ordinary run billed as LLM usage, so it is off until you turn it on for a project. Part of the Autopilot pack.
 automation_only: true
@@ -39,21 +40,71 @@ inputs:
     min: 1
     max: 10
     description: The most resolved issues ingested per notification; the rest are reported and skipped
+  forge_projects:
+    type: reliant_cloud.project
+    multi: true
+    max_items: 20
+    default: []
+    description: >-
+      The forge projects, by the names in their forge.yaml, whose resolved issues are ingested. Empty: follows none.
+      Only the platform-issue-resolved trigger reads it.
   group_key:
     type: string
     default: ""
-    description: The notification's group key (set by the trigger)
+    description: The event's id, or the Alertmanager notification's group key (set by the trigger)
   alerts:
     type: array
     default: []
-    description: The notification's firing IssueResolved alerts, at most the first 20 (set by the trigger)
+    description: The resolved issue as one IssueResolved alert, or the notification's firing IssueResolved alerts, at most the first 20 (set by the trigger)
 
 triggers:
+  - name: platform-issue-resolved
+    description: >-
+      An issue of a forge project you follow, resolved by a person, as the Reliant Cloud platform event
+      issue.resolved (an automation resolving an issue starts nothing). Turning it on asks for a Reliant Cloud
+      connection (an access token carrying obs:read or events:read) and the projects. One run per resolution
+      (dedupe_key), at most 10 runs an hour (rate_limit).
+    integration:
+      integration: reliant_cloud
+      events: [issue.resolved]
+      match: {project: {input: forge_projects}}
+    filter: >-
+      trigger.payload.data.agent_eligible != false
+      && trigger.payload.data.?actor.?kind.orValue('') == 'user'
+    dedupe_key: "issue.resolved:{{ trigger.payload.data.issue_id }}:{{ trigger.payload.data.?occurred_at.orValue('') }}"
+    dedupe_window: 4h
+    rate_limit: {runs: 10, per: 1h}
+    # The event as the one firing IssueResolved alert of a notification, which is what the plan reads.
+    inputs:
+      group_key: "{{ trigger.payload.data.id }}"
+      alerts: >-
+        {{ [{
+             'fingerprint': trigger.payload.data.issue_id,
+             'status': 'firing',
+             'labels': {
+               'alertname': 'IssueResolved', 'issue_id': trigger.payload.data.issue_id,
+               'env': trigger.payload.attributes.environment, 'reliant_env_id': trigger.payload.attributes.environment_id,
+               'project': trigger.payload.attributes.project, 'service': trigger.payload.data.service,
+               'resolved_by': trigger.payload.data.resolved_by != '' ? trigger.payload.data.resolved_by
+                   : trigger.payload.data.?actor.?name.orValue(''),
+               'resolved_at': trigger.payload.data.?occurred_at.orValue(''),
+               'title': trigger.payload.data.title, 'console_url': trigger.payload.data.console_url}
+           }] }}
+    prompt: >-
+      Ingest resolved issue {{ trigger.payload.data.issue_id }} of {{ trigger.payload.attributes.project }}
+      ({{ trigger.payload.attributes.environment }}) into the project's runbooks.
+
   - name: issue-resolved
     description: >-
-      An issue of this project resolved by a person. On Reliant's hosted platform, Enable connects this automation to
-      the control plane's IssueResolved notifications for this project's environments, with no token to copy; every
-      other alert the connection delivers is ignored. Disabling disconnects it.
+      DEPRECATED: use platform-issue-resolved. An issue of this project resolved by a person. On Reliant's hosted
+      platform, Enable connects this automation to the control plane's IssueResolved notifications for this
+      project's environments, with no token to copy; every other alert the connection delivers is ignored.
+      Disabling disconnects it.
+    deprecated: >-
+      Resolved issues now arrive as the Reliant Cloud platform event issue.resolved (the platform-issue-resolved
+      trigger), without an Alertmanager route. This activation keeps working, and switches by itself once you have a
+      Reliant Cloud connection that reads issues.
+    replaced_by: platform-issue-resolved
     webhook:
       source: alerting
     # One run per resolution: an IssueResolved alert's labels carry the moment of the resolve, so its fingerprint is

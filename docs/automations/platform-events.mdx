@@ -1,0 +1,145 @@
+---
+title: "Platform events"
+description: "Start a workflow when Reliant Cloud records something about your forge projects: a release promoted, a failed health verdict, an alert firing, a new error, a test run"
+---
+
+Reliant Cloud records what happens to your [forge](/hosting/overview) projects as **platform events**: a release cut or promoted, a health verdict, a gate, an alert firing or resolving, an error that is new, regressed or spiking, a test run, a vulnerability scan. Each is a typed trigger of the **Reliant Cloud** integration, so a workflow can start on any of them, filtered in CEL on fields the editor knows and completes.
+
+```yaml
+triggers:
+  - name: prod-verdict-failed
+    integration:
+      integration: reliant_cloud
+      events: [release.health_verdict]
+      match: {project: {input: forge_projects}, environment: prod}
+    filter: trigger.payload.data.verdict == "fail"
+    rate_limit: {runs: 4, per: 1h}
+    dedupe_key: "{{ trigger.payload.data.release.id }}"
+    dedupe_window: 24h
+    inputs:
+      release: "{{ trigger.payload.data.release.version }}"
+      env: "{{ trigger.payload.attributes.environment }}"
+    prompt: "Release {{ trigger.payload.data.release.version }} failed its health verdict in prod."
+```
+
+Turning the workflow on asks for a [Reliant Cloud connection](/integrations/reliant-cloud) and the forge projects to follow (`forge_projects` above, a `reliant_cloud.project` input). Nothing is delivered for a project the activation does not follow.
+
+## The event catalog
+
+Every type, by family. Each family is read with its own access-token scope (see [Who sees which events](#who-sees-which-events)).
+
+| Family | Events | Scope |
+|--------|--------|-------|
+| Releases and deploys | `release.cut`, `release.promoted`, `release.rolled_back`, `promotion.refused`, `deploy.failed`, `preview.created`, `preview.deleted` | `deploy:read` |
+| Health and gates | `release.health_verdict`, `gate.recorded` | `deploy:read` |
+| Alerts | `alert.firing`, `alert.resolved` | `obs:read` |
+| Issues (grouped errors) | `issue.new`, `issue.regressed`, `issue.spiking`, `issue.resolved`, `issue.assigned` | `obs:read` |
+| Tests | `test_run.recorded`, `test.flake_detected` | `tests:read` |
+| Security | `vulnerability.found`, `vulnerability.scan_completed`, `sbom.recorded` | `vuln:read` |
+| Site audits | `site_audit.completed` | `deploy:read` |
+| Admin actions | `admin_action.invoked`, `admin_action.completed`, `admin_action.failed`, `admin_action.approval_requested`, `admin_action.decided` | `admin:read` |
+
+`events:` takes exact types or a family pattern (`issue.*`). The trigger editor in the app groups the types the same way, and its preview shows how many of the last 50 events of those types your automation would have started ([Write a filter in the app, and preview it](/automations/overview#write-a-filter-in-the-app-and-preview-it)).
+
+Each event is recorded once per change, in the same transaction as the change itself. Alert transitions and `issue.spiking` are the exceptions: they are recorded just after the alert evaluator commits, best effort, and a repeat of one carries the same `dedupe_key`, so it starts one run.
+
+## What a run sees
+
+`trigger.payload` is the integration envelope:
+
+| Field | What it holds |
+|-------|---------------|
+| `trigger.payload.event` | The type, e.g. `alert.firing` |
+| `trigger.payload.attributes` | String match keys, the same on every event: `project`, `environment`, `environment_id`, `environment_kind` (`persistent`, `preview`, `self_managed`), `workload`, `release_version`; plus the family's own: `verdict` (health verdict), `gate` and `result` (gate), `reason_code` (refused promotion), `phase` (failed deploy), `rule` and `severity` (alerts), `platform` and `service` (issues), `lane` and `branch` (test runs) |
+| `trigger.payload.data` | The event itself: its envelope (`id`, `type`, `occurred_at`, `project`, `environment`, `workload`, `release`, `actor`, `subject`, `dedupe_key`, `agent_eligible`) and the type's own fields beside it, flattened |
+
+`match:` routes on attributes before anything is recorded, so an event of another project or environment never reaches the activation's history. `filter:` then decides on anything in `data`. Validation type-checks filters, inputs and prompts against each type's schema, so a field the event does not carry is an error when you save, not when it fires.
+
+**How fields render.** Strings and booleans as they are; numbers as numbers; times as RFC 3339 strings (`2026-12-18T10:00:00Z`); `labels` and `annotations` as objects. A plain field is always present, its zero value included (`silenced` is `false`, `count_24h` is `0`); an optional one (a time, the `environment` and `release` objects) only when it is set, so read those with `has()` or `.?field.orValue(...)`.
+
+**Untrusted text.** An error's title and culprit, an alert's labels, annotations and summary, a test's name: these are written by whoever can reach your app. Filter on them freely, but quote them to an agent with `untrustedText()` rather than pasting them into a prompt.
+
+### CEL examples
+
+```cel
+// A failed verdict in prod
+trigger.payload.data.verdict == "fail" && trigger.payload.attributes.environment == "prod"
+
+// A critical alert that no silence matched
+trigger.payload.data.severity == "critical" && !trigger.payload.data.silenced
+
+// A database error, whatever its transition
+trigger.payload.event.startsWith("issue.") && trigger.payload.data.platform == "database"
+
+// An error a person resolved (not an automation's token)
+trigger.payload.event == "issue.resolved" && trigger.payload.data.?actor.?kind.orValue("") == "user"
+
+// Coverage fell on a pull request (coverage_delta is set only when the run recorded coverage)
+trigger.payload.data.?coverage_delta.orValue(0.0) < -1.0 && trigger.payload.data.pull_request > 0
+```
+
+Try one against a sample before turning anything on:
+
+```bash
+reliant workflow eval --scope trigger --integration reliant_cloud --event alert.firing \
+  'trigger.payload.data.severity == "critical"'
+```
+
+## How events are delivered
+
+Delivery is a **poll plus a doorbell**:
+
+- **The poll** reads the organization's event log after the trigger's own cursor, through its connection, every 5 minutes by default. The control plane filters on the trigger's types, projects, environments and workloads before answering. The poll is the source of truth: it never skips an event and never delivers one twice.
+- **The doorbell.** When an event is recorded, Reliant Cloud asks Reliant to poll that organization's platform-event triggers at once. A burst of events is a few polls, not one per event. In practice an event starts its run within seconds.
+
+A lost doorbell costs latency, never an event: the next poll reads it. The first poll after you turn an automation on starts from the log's head, so an automation never replays history. A cursor the control plane no longer recognizes starts from the head again and records the gap.
+
+A connection whose token is revoked or expired pauses the automation's polling, and its health says so, until you reconnect.
+
+## Storm control
+
+An alert can flap, and one bad release can raise a dozen issues. Each trigger keeps its runs in hand with the same two rules every event-driven trigger has ([Storm control](/automations/overview#storm-control-dedupe-and-rate-limits)):
+
+- `dedupe_key` names what an event is about (`"issue:{{ trigger.payload.data.issue_id }}"`), so its repeats within `dedupe_window` are one run.
+- `rate_limit: {runs: 6, per: 1h}` caps runs per activation. An event over the cap is recorded **skipped** and can be replayed from the automation's history.
+
+## Who sees which events
+
+The connection's access token decides what the poll may read. Each family is read with its scope in the table above. The umbrella `events:read` reads the release, health, gate, alert, issue and test families, never vulnerabilities or admin actions. The control plane leaves a family the token cannot read out of the answer, **silently**: an automation through a token without `obs:read` hears no alert. A token bound to one environment reads only that environment's events.
+
+When you connect with **Connect with your Reliant account**, Reliant mints a token with `vuln:read` and, among `deploy:read`, `obs:read` and `tests:read`, the scopes you hold in the organization.
+
+## Keeping events from automations: `forge.AgentEvents`
+
+A project can declare, in its KCL, which events may reach any automation. It only narrows: it never turns an automation on.
+
+```python
+forge.Bundle {
+    agent_events = forge.AgentEvents {enabled = False}   # dev: no automation runs on it
+}
+forge.AlertRule {
+    alert = "QueueDepthHigh"
+    agent_events = forge.AgentEvents {min_severity = "critical"}
+}
+```
+
+It attaches to an environment, a workload, a frontend, a database and an alert rule, and an event must pass every declaration on its path. An excluded event is still recorded, with `agent_eligible: false`, and the poll leaves it out, so no automation starts from it. Declarations take effect once the environment's control plane has converged them; until then every event is eligible. The built-in Autopilot workflows also check `trigger.payload.data.agent_eligible != false` in their filters.
+
+## The built-ins that run on platform events
+
+| Workflow | Events |
+|----------|--------|
+| [Autopilot on-call](/guides/autopilot#alerts-and-errors) | `alert.firing`, `alert.resolved`, `issue.new`, `issue.regressed`, `issue.spiking` |
+| [Autopilot runbook ingest](/guides/autopilot#runbook-ingest) | `issue.resolved` |
+| Autopilot investigate an issue (`autopilot-investigate-issue`) | `issue.new`, `issue.regressed`, `issue.spiking`, `alert.firing` |
+| Release guard (`release-guard`) | `release.health_verdict` |
+| Vulnerability patch (`vuln-patch`) | `vulnerability.found` |
+
+Investigate an issue can also be started by hand: **Run investigation** on an issue or a firing alert in the console's Observability views opens **Run…** on it, filled in, as your own run.
+
+## Related topics
+
+- [Reliant Cloud integration](/integrations/reliant-cloud): the connection, its scopes and its read actions
+- [Automations overview](/automations/overview): declaring, enabling, filters and storm control
+- [How automations fire](/deep-dives/how-automations-fire): what happens between an event and a run
+- [Webhooks](/automations/webhooks#your-organizations-alerts): the deprecated `source: alerting` path

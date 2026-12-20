@@ -30,7 +30,7 @@ flowchart TD
     subgraph SRC["Sources"]
         S["Schedule: one durable schedule per trigger"]
         W["Webhook: POST /hooks/trigger-id"]
-        I["Integration event: GitHub, Slack, Twilio push; Gmail polled"]
+        I["Integration event: GitHub, Slack, Twilio push; Gmail and Reliant Cloud polled"]
         E["Workflow event: a run finished, failed or blocked"]
     end
     W --> AUTH["Authenticate: token or HMAC signature<br/>404 unknown · 409 disabled · 413 over 1 MiB"]
@@ -82,6 +82,8 @@ The record is written **before** the fire starts. If the start is lost, the firi
 ### 4. App events and workflow events
 
 GitHub, Slack and Twilio **push** events to Reliant's provider endpoints, each verified with the provider's own signature. Gmail is **polled**, every five minutes by default; a missed poll isn't run late, since the next one reads everything since the last.
+
+Reliant Cloud's [platform events](/automations/platform-events) (releases, health verdicts, alerts, errors, tests) are polled too, from the organization's event log, after each trigger's own cursor, through its connection. The poll is also rung: when Reliant Cloud records an event it tells Reliant, which polls that organization's platform-event triggers at once, so an event usually starts its run within seconds, not at the next five-minute poll. The ring carries nothing the poll trusts, so a lost ring costs latency and never an event. The first poll of a new trigger starts at the log's head: turning an automation on never replays history.
 
 Routing comes before any record. An event of a type the trigger doesn't listen to, or whose attributes miss its `match` (another repository, say), writes **nothing**, so a busy GitHub organization can't bury a trigger's history in events it never asked for.
 
@@ -160,7 +162,8 @@ A failed run never pauses a schedule: a trigger that retired itself quietly woul
 - **A schedule created without `--workflow` records nothing when it fires** (v1.21.3). Pass `--workflow`.
 - **`reliant trigger deactivate` without `--project-id` pauses the workflow in every project.**
 - **The agent-shell refusal is a guardrail, not a boundary.** `create`, `update`, `enable` and `activate` refuse when the daemon's agent-shell marker is set, but that is an environment variable in a shell that holds your CLI login. The intended path is an agent's activation request, which you approve in chat.
-- **Alert delivery to a `source: alerting` trigger is unconfirmed.** Enabling one provisions the organization's alert receiver (`reliant forge obs receivers list` shows it), but no alert was seen to arrive in testing.
+- **`source: alerting` is deprecated.** Alerts and errors are [platform events](/automations/platform-events) now; a `source: alerting` trigger keeps working, and validation warns on it. Its delivery is unconfirmed: enabling one provisions the organization's alert receiver (`reliant forge obs receivers list` shows it), but no alert was seen to arrive in testing.
+- **An activation of a deprecated trigger moves onto its replacement only through a connection Reliant can verify** (a minted Reliant Cloud token whose scopes read the replacement's events), looked at about every ten minutes. Until then it stays on the deprecated trigger, still firing.
 - **No fallback machine, and a six-hour cap** on waiting for one.
 - **The payload is fenced, not sanitized.** Scope what an automation can write ([Who an automation acts as](/automations/overview#who-an-automation-acts-as)).
 
@@ -236,7 +239,7 @@ The chat ids are name-based UUIDs derived from each slot, which is why a retried
 - [Start an agent from any webhook](/guides/workflows/start-agent-from-webhook): a webhook trigger, every response code, and the run it starts
 - [Review every pull request with AI](/guides/workflows/review-pull-requests-with-ai): GitHub events that start a review run
 - [Turn labelled issues into pull requests](/guides/workflows/github-issues-to-pull-requests): a label event starts an agent that opens a PR for a person to merge
-- [Turn production alerts into GitHub issues](/guides/workflows/production-alerts-to-github-issues): the `source: alerting` webhook behind Autopilot on-call
+- [Turn production alerts into GitHub issues](/guides/workflows/production-alerts-to-github-issues): the deprecated `source: alerting` webhook; Autopilot on-call now runs on [platform events](/automations/platform-events)
 - [Call any API without exposing the key](/guides/workflows/call-api-without-exposing-key): what an unattended run can call, and with what credential
 - [Run a nightly dependency sweep](/guides/workflows/nightly-dependency-security-sweep): a schedule that files issues for what it finds
 - [Post a daily digest to Slack](/guides/workflows/daily-slack-digest): a no-machine schedule that only talks to Slack

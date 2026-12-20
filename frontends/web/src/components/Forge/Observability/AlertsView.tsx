@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 
 import { AlertReceivers } from "./AlertReceivers";
 import { AskReliantActions, AskReliantMenu } from "./AskReliant/AskReliant";
+import { RunInvestigation, type InvestigationTarget } from "./AskReliant/RunInvestigation";
 import type { AskSubject } from "./AskReliant/askReliantPrompt";
 import { AlertSilences, SilenceDialog } from "./AlertSilences";
 import { ruleAsCode, starterRuleKcl, type RuleAsCode } from "./alertsAsCode";
@@ -242,6 +243,11 @@ export function alertAskSubject(alert: Pick<AlertInstance, "rule" | "fingerprint
     state: alert.state,
     sinceMs: (alert.state === "firing" ? alert.firingAtMs : alert.activeAtMs) ?? null,
   };
+}
+
+/** What Run investigation on a firing alert instance is about: its fingerprint, rule and environment. */
+export function alertInvestigation(alert: Pick<AlertInstance, "rule" | "fingerprint">, env: string | null): Extract<InvestigationTarget, { kind: "alert" }> {
+  return { kind: "alert", alertId: alert.fingerprint, rule: alert.rule, env };
 }
 
 /** The instance a rule's actions are about: the longest-firing one, else the longest-pending. */
@@ -461,6 +467,12 @@ function FiringTab({
                   <LabelChips labels={a.labels} skip={["alertname", "severity"]} />
                 </div>
                 <div className="flex shrink-0 gap-2">
+                  {a.state === "firing" && (
+                    <RunInvestigation
+                      target={alertInvestigation(a, environments.find((env) => env.id === a.envId)?.name ?? null)}
+                      testId={`obs-alert-investigate-${a.rule}`}
+                    />
+                  )}
                   <AskReliantMenu
                     subject={alertAskSubject(a, environments.find((env) => env.id === a.envId)?.name ?? null)}
                     appearance="button"

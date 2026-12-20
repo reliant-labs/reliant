@@ -1,0 +1,24 @@
+name: platform_event_alert_resolved_without_an_issue_files_nothing
+description: >-
+  An alert.resolved platform event fires the platform-events trigger: it becomes one resolved alert, its labels the
+  alert's own with the rule as alertname and the platform's facts beside them, routed by its service. No open issue
+  carries its fingerprint, so nothing is filed.
+trigger:
+  name: platform-events
+  payload:
+    event: alert.resolved
+    attributes: {project: shop, environment: prod, environment_id: env-prod, environment_kind: persistent, workload: api, release_version: v1.5.0, rule: ServiceErrorRateHigh, severity: critical}
+    data: {id: 5c1d0e2f-0000-4000-8000-000000000002, type: alert.resolved, agent_eligible: true, alert_id: 469e6b810b31bcc6, rule: ServiceErrorRateHigh, severity: critical, summary: "api errors 12%", silenced: false, labels: {service: api}, annotations: {summary: "api errors 12%"}, started_at: "2026-12-18T09:00:00Z", resolved_at: "2026-12-18T09:20:00Z", console_url: "https://app.example.test/a"}
+  activation_params: {forge_projects: [shop]}
+inputs: {"service_repos": {"api": "acme/shop"}, "default_repo": ""}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+expect:
+  outcome: completed
+  completed: [classify, fresh]
+  not_reached: [classify.comment, file.created]
+  node_outputs:
+    routes: {repos: acme/shop}
+    verdicts: {summary: "469e6b810b31bcc6=resolved_no_issue"}
+    fresh: {new: []}
