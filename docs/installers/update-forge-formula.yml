@@ -1,0 +1,229 @@
+# MIRROR of reliant-labs/homebrew-reliant/.github/workflows/update-forge-formula.yml,
+# as of homebrew-reliant #142. Everything below the "# ---- end of forge's
+# header ----" line is byte-identical to the tap's file; keep it that way.
+#
+# The tap's copy is authoritative. The workflow publishes through scripts that
+# live only in the tap (.github/scripts/: render-forge-formula.sh,
+# brew-verify.sh, publish.sh, supersede.sh, behind-since.sh, staleness.sh,
+# tap-version.sh), so change the tap first and mirror the result here. Never
+# copy an older version of this file over the tap's: the version this mirror
+# replaced opened an approval-only pull request for every release and nothing
+# merged them, which left `brew install reliant-labs/reliant/forge` at 1.1.0
+# for a month while forge reached 1.30.1. To compare:
+#
+#   gh api repos/reliant-labs/homebrew-reliant/contents/.github/workflows/update-forge-formula.yml \
+#     --jq .content | base64 -d | diff - <(sed '1,/^# ---- end of forge.s header ----$/d' docs/installers/update-forge-formula.yml)
+#
+# It is kept in forge because what it consumes is forge's: the asset names of
+# scripts/build-release-assets.sh, the renderer scripts/render-homebrew-formula.sh
+# (fetched from the tag being published), and the release-attest.yml signer
+# identity that render-forge-formula.sh pins. A change to any of those must be
+# checked against this workflow; internal/installers pins its publish path.
+#
+# What it does: on forge's "forge-release-published" dispatch
+# (scripts/release-forge.sh) and every 30 minutes, it verifies the release's
+# signature and checksums, renders Formula/forge.rb, `brew install`s and
+# `brew test`s it on macOS and Linux, then pushes it to the tap's main with the
+# tap's deploy key. Without the key (until an admin runs the tap's
+# scripts/setup-automation.sh) it falls back to a pull request that needs one
+# approval; each run closes the bump pull requests a newer one supersedes, and
+# fails with an issue when the tap is behind for more than 3 hours.
+# ---- end of forge's header ----
+# Publishes Formula/forge.rb for every forge release, with no human step.
+#
+# TRIGGERS. forge's scripts/release-forge.sh dispatches "forge-release-published"
+# the moment a release is created. The schedule is the safety net: every 30
+# minutes it compares this tap with forge's latest release and publishes
+# whatever a lost dispatch missed. A bump therefore never waits on a person.
+#
+# THE GATE (what a human reviewer used to check), in order:
+#   1. render-forge-formula.sh: the release's archives and checksums.txt verify
+#      against forge's Sigstore release signature (release-attest.yml, the
+#      identity install.sh and the npm shim pin); every archive matches
+#      checksums.txt; the formula is rendered by the tag's own
+#      scripts/render-homebrew-formula.sh and every url/sha256 in it is
+#      re-checked against the signed checksums.txt;
+#   2. brew-verify.sh on macOS (arm64) and Linux (amd64): `brew install`,
+#      `brew test`, and the installed `forge version` must name the release;
+#   3. both legs must render a byte-identical formula.
+# Only then does publish.sh push the one-file change to main, as the tap's
+# deploy key (the only bypass of the "main" ruleset's review). Never a
+# downgrade, never a prerelease.
+#
+# THE ALARM. The `staleness` job runs after every trigger: if the tap installs an
+# older forge than the latest release for more than STALE_AFTER_HOURS, it fails
+# and opens (or updates) the issue "forge on Homebrew is behind its latest
+# release"; catching up closes it.
+#
+# BY HAND. Re-publish a version: `gh workflow run update-forge-formula.yml
+# --repo reliant-labs/homebrew-reliant -f version=X.Y.Z`. Verify without
+# publishing: add `-f dry_run=true`.
+name: Update forge formula
+
+on:
+  repository_dispatch:
+    types: [forge-release-published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "forge version (X.Y.Z); empty means the latest release"
+        required: false
+        type: string
+      dry_run:
+        description: "Verify only: run the whole gate for the version, publish nothing"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "7,37 * * * *"
+
+permissions:
+  contents: read
+
+# A dispatch and a scheduled run must not race; the second finds main current.
+concurrency:
+  group: update-forge-formula
+  cancel-in-progress: false
+
+env:
+  STALE_AFTER_HOURS: "3"
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      update: ${{ steps.resolve.outputs.update }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Resolve the version to publish
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
+        run: |
+          latest="$(gh api repos/reliant-labs/forge/releases/latest --jq .tag_name)"
+          VERSION="${INPUT_VERSION:-${PAYLOAD_VERSION:-$latest}}"
+          VERSION="${VERSION#v}"
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::version must look like X.Y.Z (got: '$VERSION'); prereleases are not published to Homebrew"
+            exit 1
+          fi
+          HAVE="$(.github/scripts/tap-version.sh formula || true)"
+          echo "tap installs forge ${HAVE:-nothing}; latest release ${latest}; requested ${VERSION}"
+          update=true
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::dry run: verifying forge $VERSION; nothing will be published"
+          elif [ "$HAVE" = "$VERSION" ]; then
+            echo "Formula/forge.rb already installs $VERSION; nothing to do"
+            update=false
+          elif [ -n "$HAVE" ] && [ "$(printf '%s\n%s\n' "$HAVE" "$VERSION" | sort -V | tail -n1)" = "$HAVE" ]; then
+            echo "::notice::not downgrading Formula/forge.rb from $HAVE to $VERSION"
+            update=false
+          fi
+          echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+          echo "update=$update" >>"$GITHUB_OUTPUT"
+
+  verify-macos:
+    needs: resolve
+    if: needs.resolve.outputs.update == 'true'
+    runs-on: macos-latest
+    outputs:
+      formula_sha256: ${{ steps.render.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Render Formula/forge.rb from the signed release
+        id: render
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          .github/scripts/render-forge-formula.sh "$VERSION" Formula/forge.rb
+          cat Formula/forge.rb
+          echo "sha256=$(shasum -a 256 Formula/forge.rb | awk '{print $1}')" >>"$GITHUB_OUTPUT"
+
+      - name: brew install and brew test (macOS)
+        run: .github/scripts/brew-verify.sh formula "${{ needs.resolve.outputs.version }}"
+
+  publish:
+    needs: [resolve, verify-macos]
+    if: needs.resolve.outputs.update == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The deploy key is the only identity the "main" ruleset lets push
+          # without a review. Unset, checkout falls back to GITHUB_TOKEN and
+          # publish.sh opens a pull request instead.
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+
+      - name: Render Formula/forge.rb from the signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          MACOS_SHA256: ${{ needs.verify-macos.outputs.formula_sha256 }}
+        run: |
+          .github/scripts/render-forge-formula.sh "$VERSION" Formula/forge.rb
+          cat Formula/forge.rb
+          got="$(sha256sum Formula/forge.rb | awk '{print $1}')"
+          if [ "$got" != "$MACOS_SHA256" ]; then
+            echo "::error::the Linux leg rendered a different formula ($got) than the macOS leg verified ($MACOS_SHA256)"
+            exit 1
+          fi
+
+      - name: brew install and brew test (Linux)
+        run: .github/scripts/brew-verify.sh formula "${{ needs.resolve.outputs.version }}"
+
+      - name: Publish to main
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.resolve.outputs.version }}
+          DEPLOY_KEY_CONFIGURED: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
+        run: .github/scripts/publish.sh formula "$VERSION" "forge $VERSION"
+
+  supersede:
+    # After publish, so a fallback pull request it just opened is the newest
+    # and the ones it replaces are closed. Runs on every trigger, the 30-minute
+    # schedule included, so pull requests a human merged past get cleaned up.
+    needs: [resolve, verify-macos, publish]
+    if: always() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # delete the closed pull requests' branches
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Close the automated formula pull requests that can no longer land
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/supersede.sh formula
+
+  staleness:
+    needs: [resolve, verify-macos, publish]
+    if: always() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fail and raise an issue if the tap is behind forge's latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --quiet origin main
+          HAVE="$(.github/scripts/tap-version.sh formula origin/main || true)"
+          read -r LATEST PUBLISHED_AT < <(gh api repos/reliant-labs/forge/releases/latest --jq '"\(.tag_name) \(.published_at)"')
+          # The clock starts at the first release the formula is missing, not
+          # at the latest one (several ship a day).
+          BEHIND_SINCE="$(.github/scripts/behind-since.sh reliant-labs/forge "$HAVE")"
+          .github/scripts/staleness.sh forge "$HAVE" "${LATEST#v}" "${BEHIND_SINCE:-$PUBLISHED_AT}" "$STALE_AFTER_HOURS"
