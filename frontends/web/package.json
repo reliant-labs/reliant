@@ -58,6 +58,7 @@
         "gen_dir": "controlplane",
         "services": [
           "controlplane.v1.AccessTokenService",
+          "controlplane.v1.AdminActionsService",
           "controlplane.v1.ActivityService",
           "controlplane.v1.AlertingService",
           "controlplane.v1.AppDatabaseService",

@@ -209,6 +209,8 @@ const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
 const DataPreview = lazyRoute(
   () => import('./components/Forge/Data/__preview__/DataPreview'), 'default')
+const AdminActionsPreview = lazyRoute(
+  () => import('./components/Forge/Actions/__preview__/AdminActionsPreview'), 'default')
 const WorkloadsPreview = lazyRoute(
   () => import('./components/Forge/Workloads/__preview__/WorkloadsPreview'), 'default')
 const StoragePreview = lazyRoute(
@@ -906,6 +908,15 @@ const forgeDataPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><DataPreview /></DevOnlyRoute>,
 })
 
+// Admin actions (the list, an action's form and confirmation, the runs), inside
+// the real console chrome, over the shop fixture pack and an AdminActionsService
+// overlay — every state in every scheme, no backend.
+const forgeAdminActionsPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/forge-admin-actions-preview',
+  component: () => <DevOnlyRoute><AdminActionsPreview /></DevOnlyRoute>,
+})
+
 // The Dashboards index and a dashboard, in the real console, over the shop
 // fixture pack — every state in every scheme, no backend.
 const forgeDashboardsPreviewRoute = createRoute({
@@ -1466,6 +1477,7 @@ export const routeTree = rootRoute.addChildren([
   forgeWorkloadsPreviewRoute,
   forgeStoragePreviewRoute,
   forgeDataPreviewRoute,
+  forgeAdminActionsPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,
   forgeMlPreviewRoute,

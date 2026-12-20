@@ -45,8 +45,7 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/platform
 //   - alert, issue: obs:read (every member of the org holds it)
 //   - test_run, test: tests:read (a person: deploy:read, as TestsService)
 //   - vulnerability, sbom: vuln:read
-//   - admin_action: db:query, until forge's scope vocabulary carries
-//     admin:read (AdminActionsService's read scope), which replaces it
+//   - admin_action: admin:read (also implied by admin:invoke), as AdminActionsService
 //
 // A person must be a member of the org; a machine credential belongs to it
 // (the request's org_id may name only its own org). A grant or token bound to
@@ -261,6 +260,10 @@ message PlatformEvent {
     AdminActionApprovalEvent admin_action_decided = 164 [(platform_event_type) = "admin_action.decided"];
 
     SiteAuditCompletedEvent site_audit_completed = 170 [(platform_event_type) = "site_audit.completed"];
+
+    DeployFreezeEvent freeze_set = 180 [(platform_event_type) = "freeze.set"];
+    DeployFreezeEvent freeze_lifted = 181 [(platform_event_type) = "freeze.lifted"];
+    DeployFreezeOverriddenEvent freeze_overridden = 182 [(platform_event_type) = "freeze.overridden"];
   }
 }
 
@@ -627,6 +630,42 @@ message VulnerabilityScanCompletedEvent {
   int32 resolved = 6;
 }
 
+// DeployFreezeEvent: an ad-hoc deploy freeze of the envelope's environment
+// was set (freeze.set) or lifted (freeze.lifted). The subject is the freeze.
+message DeployFreezeEvent {
+  string freeze_id = 1;
+  google.protobuf.Timestamp starts_at = 2;
+  google.protobuf.Timestamp ends_at = 3;
+  // Why it was set. UNTRUSTED: written by an org member.
+  string reason = 4;
+  // freeze.lifted: why it was lifted. UNTRUSTED: written by an org member.
+  string lift_reason = 5;
+}
+
+// DeployFreezeOverriddenEvent: a person promoted into the envelope's
+// environment through the deploy freezes in force (freeze.overridden). The
+// subject is the promotion; the envelope's release is the one promoted.
+message DeployFreezeOverriddenEvent {
+  string promotion_id = 1;
+  // Why. UNTRUSTED: written by an org member.
+  string override_reason = 2;
+  // The freezes overridden.
+  repeated PlatformEventFreezePeriod freezes = 3;
+}
+
+// PlatformEventFreezePeriod is one freeze in force: an occurrence of a
+// declared window, or an ad-hoc freeze.
+message PlatformEventFreezePeriod {
+  // The declared window's name; empty for an ad-hoc freeze.
+  string window = 1;
+  // The ad-hoc freeze's id; empty for a declared window.
+  string freeze_id = 2;
+  // UNTRUSTED: written by an org member.
+  string reason = 3;
+  google.protobuf.Timestamp starts_at = 4;
+  google.protobuf.Timestamp ends_at = 5;
+}
+
 // PlatformEventSeverityCounts counts findings by severity.
 message PlatformEventSeverityCounts {
   int32 critical = 1;
@@ -636,7 +675,7 @@ message PlatformEventSeverityCounts {
   int32 unknown = 5;
 }
 
-// === Admin actions (db:query until admin:read exists) ===
+// === Admin actions (admin:read) ===
 //
 // An operator ran one of an app's admin actions against the envelope's
 // environment (AdminActionsService). The envelope's actor is the operator,

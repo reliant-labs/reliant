@@ -5,6 +5,11 @@
   "message": "ReliantWebConfig",
   "keys": [
     {
+      "name": "ADMIN_ACTIONS_UI",
+      "type": "string",
+      "source": "config"
+    },
+    {
       "name": "ANALYTICS_MODE",
       "type": "string",
       "source": "runtime"

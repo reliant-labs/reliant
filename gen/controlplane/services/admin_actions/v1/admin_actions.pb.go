@@ -1127,8 +1127,14 @@ type MintOperatorTokenRequest struct {
 	ActAsUserId    string `protobuf:"bytes,7,opt,name=act_as_user_id,json=actAsUserId,proto3" json:"act_as_user_id,omitempty"`
 	DryRun         bool   `protobuf:"varint,8,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	ReleaseId      string `protobuf:"bytes,9,opt,name=release_id,json=releaseId,proto3" json:"release_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The pod the CLI will call (a ready pod of the action's workload it
+	// picked before minting): the token is bound to it (its inst claim, which
+	// the app checks against its HOSTNAME), so it is useless on any other pod.
+	// A DNS-1123 name. Required: an environment MintOperatorToken serves is
+	// reached only through a pod the CLI port-forwards to.
+	Pod           string `protobuf:"bytes,10,opt,name=pod,proto3" json:"pod,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MintOperatorTokenRequest) Reset() {
@@ -1220,6 +1226,13 @@ func (x *MintOperatorTokenRequest) GetDryRun() bool {
 func (x *MintOperatorTokenRequest) GetReleaseId() string {
 	if x != nil {
 		return x.ReleaseId
+	}
+	return ""
+}
+
+func (x *MintOperatorTokenRequest) GetPod() string {
+	if x != nil {
+		return x.Pod
 	}
 	return ""
 }
@@ -2430,7 +2443,7 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\"p\n" +
 	"\x1eInvokeAdminActionBatchResponse\x12\x19\n" +
 	"\bbatch_id\x18\x01 \x01(\tR\abatchId\x123\n" +
-	"\x04runs\x18\x02 \x03(\v2\x1f.controlplane.v1.AdminActionRunR\x04runs\"\xc1\x02\n" +
+	"\x04runs\x18\x02 \x03(\v2\x1f.controlplane.v1.AdminActionRunR\x04runs\"\xd3\x02\n" +
 	"\x18MintOperatorTokenRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1c\n" +
 	"\tprocedure\x18\x02 \x01(\tR\tprocedure\x12!\n" +
@@ -2442,7 +2455,9 @@ const file_services_admin_actions_v1_admin_actions_proto_rawDesc = "" +
 	"\x0eact_as_user_id\x18\a \x01(\tR\vactAsUserId\x12\x17\n" +
 	"\adry_run\x18\b \x01(\bR\x06dryRun\x12\x1d\n" +
 	"\n" +
-	"release_id\x18\t \x01(\tR\treleaseId\"\x92\x03\n" +
+	"release_id\x18\t \x01(\tR\treleaseId\x12\x10\n" +
+	"\x03pod\x18\n" +
+	" \x01(\tR\x03pod\"\x92\x03\n" +
 	"\x19MintOperatorTokenResponse\x121\n" +
 	"\x03run\x18\x01 \x01(\v2\x1f.controlplane.v1.AdminActionRunR\x03run\x12\x19\n" +
 	"\x05token\x18\x02 \x01(\tB\x03\x80\x01\x01R\x05token\x129\n" +
