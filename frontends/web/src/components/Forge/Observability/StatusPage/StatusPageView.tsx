@@ -75,10 +75,14 @@ export function StatusPageView({ environmentId, envName, incidentId, includeReso
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = list;
   const loaded = list.data?.incidents ?? [];
   const listed = !!incidentId && loaded.some((incident) => incident.id === incidentId);
+  // A failed page stops the seeking: hasNextPage stays true after it, so
+  // without this guard the effect would ask again at once, forever, around
+  // statusRetry. The person retries from the error instead.
+  const listFailed = !!list.error || list.isFetchNextPageError;
   // Keyed on how many are loaded: a page can land without a render that saw it fetching.
   useEffect(() => {
-    if (incidentId && !openIncident && !listed && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [incidentId, openIncident, listed, hasNextPage, isFetchingNextPage, fetchNextPage, loaded.length]);
+    if (incidentId && !openIncident && !listed && !listFailed && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [incidentId, openIncident, listed, listFailed, hasNextPage, isFetchingNextPage, fetchNextPage, loaded.length]);
 
   const header = (actions = false) => (
     <Header
@@ -139,7 +143,13 @@ export function StatusPageView({ environmentId, envName, incidentId, includeReso
             <SkeletonLoader variant="table-row" count={3} />
           </Card>
         ) : list.error ? (
-          <EmptyState icon={<Activity className="h-7 w-7" aria-hidden="true" />} title="Couldn't load the incident" description={describeStatusError(list.error)} />
+          <EmptyState
+            icon={<Activity className="h-7 w-7" aria-hidden="true" />}
+            title="Couldn't load the incident"
+            description={describeStatusError(list.error)}
+            actionLabel="Retry"
+            onAction={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())}
+          />
         ) : (
           <EmptyState
             icon={<Activity className="h-7 w-7" aria-hidden="true" />}

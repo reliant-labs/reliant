@@ -277,6 +277,28 @@ describe("one incident", () => {
     expect(fake.callsOf("ListStatusIncidents").map((call) => call.req.pageToken)).toEqual(["", "2", "4"]);
   });
 
+  it("stops reading the history when a page fails, and reads on only when the person retries", async () => {
+    const user = userEvent.setup();
+    const old = Array.from({ length: 5 }, (_, i) =>
+      fakeIncident({ id: `si-old-${i}`, title: `Old incident ${i}`, status: StatusIncidentStatus.RESOLVED, publishedAt: timestampFromMs(NOW - (i + 2) * 86_400_000), updates: [] })
+    );
+    const fake = statusFake({ incidents: [fakeIncident(), ...old], pageSize: 2 });
+    fake.refusePage("2", reasonError(Code.PermissionDenied, "scope_missing", "you may not read this environment's incidents"));
+    mount(fake, <Harness initialIncident="si-old-4" />);
+    expect(await screen.findByText("Couldn't load the incident")).toBeInTheDocument();
+    const pages = () => fake.callsOf("ListStatusIncidents").map((call) => call.req.pageToken);
+    expect(pages()).toEqual(["", "2"]);
+    // Several renders and effect runs later, still no automatic request.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.getByText("Couldn't load the incident")).toBeInTheDocument();
+    expect(pages()).toEqual(["", "2"]);
+
+    fake.allowPage("2");
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByTestId("status-incident-detail")).toHaveTextContent("Old incident 4");
+    expect(pages()).toEqual(["", "2", "2", "4"]);
+  });
+
   it("says an incident is not there only once the whole history was read", async () => {
     const old = Array.from({ length: 3 }, (_, i) => fakeIncident({ id: `si-old-${i}`, status: StatusIncidentStatus.RESOLVED, updates: [] }));
     const fake = statusFake({ incidents: [fakeIncident(), ...old], pageSize: 2 });

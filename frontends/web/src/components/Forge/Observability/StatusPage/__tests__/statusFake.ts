@@ -84,6 +84,8 @@ export interface StatusFakeOptions {
 export function statusFake({ declared = true, canDraft = true, canPublish = true, incidents = [fakeIncident()], pageSize = 50 }: StatusFakeOptions = {}) {
   const calls: { rpc: string; req: Record<string, unknown> }[] = [];
   const refusals = new Map<string, Error>();
+  // ListStatusIncidents pages that fail every time they are asked for, by page token.
+  const pageRefusals = new Map<string, Error>();
   let store = incidents.map((incident) => clone(StatusIncidentSchema, incident));
   let clock = NOW;
   let seq = 0;
@@ -129,6 +131,8 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
       refusals.delete(name);
       throw refusal;
     }
+    const pageRefusal = name === "ListStatusIncidents" ? pageRefusals.get(String((input as ListStatusIncidentsRequest).pageToken)) : undefined;
+    if (pageRefusal) throw pageRefusal;
     if (!declared) throw reasonError(Code.NotFound, "status_page_not_declared");
     return fn(req);
   };
@@ -216,6 +220,9 @@ export function statusFake({ declared = true, canDraft = true, canPublish = true
     calls,
     /** The next call of `rpc` fails with `error`. */
     refuse: (rpc: string, error: Error) => refusals.set(rpc, error),
+    /** Every ListStatusIncidents call for the page at `pageToken` fails with `error`, until `allowPage`. */
+    refusePage: (pageToken: string, error: Error) => pageRefusals.set(pageToken, error),
+    allowPage: (pageToken: string) => pageRefusals.delete(pageToken),
     /** Someone else changes the incident: its revision moves on. */
     touch: (incidentId: string) => {
       const incident = store.find((i) => i.id === incidentId)!;
