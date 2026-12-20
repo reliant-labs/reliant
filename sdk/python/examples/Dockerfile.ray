@@ -1,0 +1,28 @@
+# A CPU Ray image for examples/ray_train_example.py: the Ray image forge's
+# deploy/ray template runs, with reliant-forge[ray,otlp] from this build context.
+# Use it for the head and every worker group (the train loop runs on workers).
+#
+#   docker build -f sdk/python/examples/Dockerfile.ray -t forge-ray-train:dev sdk/python
+#   docker run --rm --shm-size=1g -e OTEL_SDK_DISABLED=true -e STEP_SLEEP_SECONDS=0 \
+#     forge-ray-train:dev python ray_train_example.py
+#
+# As a RayJob: image forge-ray-train:dev, entrypoint "python ray_train_example.py"
+# (the script is in the image's working directory, /home/ray).
+FROM rayproject/ray:2.52.0-py311-cpu
+
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONUNBUFFERED=1
+
+# The image runs as its non-root ray user (uid 1000), which owns its Python.
+# Ray and the OpenTelemetry API and SDK Ray itself uses stay at the image's
+# versions (its Prometheus exporter pins the SDK), so the OTLP exporter
+# resolves to the matching release; that one needs protobuf 5, which Ray takes.
+WORKDIR /tmp/reliant-forge
+COPY --chown=1000:100 pyproject.toml README.md LICENSE NOTICE ./
+COPY --chown=1000:100 src ./src
+RUN pip list --format=freeze | grep -E '^(ray|opentelemetry-(api|sdk|semantic-conventions))==' > /tmp/ray-image.txt \
+ && echo 'protobuf<6' >> /tmp/ray-image.txt \
+ && pip install -c /tmp/ray-image.txt ".[ray,otlp]" \
+ && rm -rf /tmp/reliant-forge /tmp/ray-image.txt
+
+WORKDIR /home/ray
+COPY --chown=1000:100 examples/ray_train_example.py ./
