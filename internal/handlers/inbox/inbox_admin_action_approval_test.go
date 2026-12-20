@@ -66,6 +66,13 @@ func listAdmin(t *testing.T, svc *Service, msg *reliantv1.ListInboxRequest) ([]*
 	return got, resp.Msg
 }
 
+func TestOrgAdminApprovals_Unconfigured(t *testing.T) {
+	deps := mockDeps(newInflightRepo(0))
+	deps.AdminActionApprovals = nil
+	svc := NewTestInbox(t, withDeps(deps))
+	assert.Empty(t, svc.orgAdminApprovals(context.Background(), "session-jwt", "acme", "acme-slug", adminAskedAt))
+}
+
 // An approval of each of the caller's orgs is listed whole, as a decision
 // waiting on them that blocks no run of theirs: a dot, not a count.
 func TestListInbox_AdminActionApprovalsListed(t *testing.T) {

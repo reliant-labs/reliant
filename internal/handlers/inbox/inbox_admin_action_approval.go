@@ -93,6 +93,9 @@ func (s *Service) adminApprovalItems(ctx context.Context, userID string) []*reli
 // orgAdminApprovals is one org's approvals as inbox items; none on any
 // failure, remembering an org whose control plane lacks the rpc.
 func (s *Service) orgAdminApprovals(ctx context.Context, jwt, orgID, slug string, now time.Time) []*reliantv1.InboxItem {
+	if s.deps.AdminActionApprovals == nil {
+		return nil
+	}
 	cctx, cancel := context.WithTimeout(ctx, adminApprovalsTimeout)
 	defer cancel()
 	approvals, err := s.deps.AdminActionApprovals.ListPendingAdminActionApprovals(cctx, jwt, orgID, now)
