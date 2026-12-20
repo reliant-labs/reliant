@@ -94,7 +94,8 @@ export function EnvClientReleases({ env, releaseHref }: EnvClientReleasesProps) 
 
 function ClientReleasesBody({ skew, releaseHref }: { skew: ReleaseSkew; releaseHref: (version: string) => string }) {
   const sessions = skew.clients.reduce((n, c) => n + c.sessions, 0);
-  const behind = skew.clients.filter((c) => !c.live).reduce((n, c) => n + c.sessions, 0);
+  const behind = skew.clients.filter((c) => !c.live && c.releasesBehind !== null && c.releasesBehind > 0).reduce((n, c) => n + c.sessions, 0);
+  const unknown = skew.clients.filter((c) => !c.live && c.releasesBehind === null).reduce((n, c) => n + c.sessions, 0);
   const inForce = backendRelease(skew) || skew.liveRelease;
   const lagging = servicesOffRelease(skew);
   return (
@@ -107,9 +108,13 @@ function ClientReleasesBody({ skew, releaseHref }: { skew: ReleaseSkew; releaseH
                 <>
                   <span className="font-medium">{behind}</span> of {sessions} sessions still run an older release
                 </>
+              ) : unknown > 0 ? (
+                <>{sessions - unknown} of {sessions} sessions run the live release</>
               ) : (
                 <>All {sessions} sessions run the live release</>
               )}
+              {unknown > 0 && <> · {unknown} sessions run releases not promoted here</>}
+              {skew.truncated && <> · listed sessions only</>}
               {" · "}
             </>
           ) : null}

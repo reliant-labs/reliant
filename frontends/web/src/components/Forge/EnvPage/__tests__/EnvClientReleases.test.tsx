@@ -35,6 +35,7 @@ vi.mock("@/hooks/observability-queries", () => ({
 }));
 
 const { EnvClientReleases } = await import("../EnvClientReleases");
+const { ClientReleasesLine, ReleaseSkewChart } = await import("../../Observability/ReleaseSkewChart");
 
 const client = (over: Partial<ClientRelease>): ClientRelease => ({
   release: "v3",
@@ -120,6 +121,8 @@ describe("EnvClientReleases", () => {
     expect(row.dataset.standing).toBe("unknown");
     expect(within(row).queryByRole("link")).toBeNull();
     expect(within(row).getByText("not promoted here")).toBeInTheDocument();
+    expect(screen.getByTestId("env-client-releases-summary")).toHaveTextContent("2 sessions run releases not promoted here");
+    expect(screen.getByTestId("env-client-releases-summary")).not.toHaveTextContent("older release");
   });
 
   it("says all sessions are live when none is behind", () => {
@@ -145,6 +148,25 @@ describe("EnvClientReleases", () => {
     state.error = new ConnectError("unimplemented", Code.Unimplemented);
     renderCard();
     expect(screen.getByTestId("env-client-releases-not-available")).toBeInTheDocument();
+  });
+
+  it("does not invent older traffic when client rows are truncated", () => {
+    state.data = skew({ clients: [client({ release: "v3", live: true, share: 0.6, requests: 60, releasesBehind: 0 })], truncated: true });
+    render(<><ClientReleasesLine orgId="org-1" envId="env-prod" /><ReleaseSkewChart orgId="org-1" envId="env-prod" /></>);
+    expect(screen.getByTestId("release-health-clients")).toHaveTextContent("60% on the live release · release mix incomplete");
+    expect(screen.getByTestId("obs-release-skew")).toHaveTextContent("release mix incomplete");
+    expect(screen.queryByText(/older pages/)).toBeNull();
+  });
+
+  it("separates never-promoted releases from known older pages in both summaries", () => {
+    state.data = skew({ clients: [
+      client({ release: "v3", live: true, share: 0.6, requests: 60, releasesBehind: 0 }),
+      client({ release: "v2", share: 0.1, requests: 10, releasesBehind: 1 }),
+      client({ release: "dev-build", share: 0.3, requests: 30 }),
+    ] });
+    render(<><ClientReleasesLine orgId="org-1" envId="env-prod" /><ReleaseSkewChart orgId="org-1" envId="env-prod" /></>);
+    expect(screen.getByTestId("release-health-clients")).toHaveTextContent("60% on the live release · 10% on older pages · 30% not promoted here");
+    expect(screen.getByTestId("obs-release-skew")).toHaveTextContent("10% of requests from older pages");
   });
 
   it("shows a failed read with a retry", () => {

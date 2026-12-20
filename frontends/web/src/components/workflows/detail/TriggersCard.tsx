@@ -47,7 +47,7 @@ import { useProjectStore } from "@/store/projectStore";
 import { automationHealth } from "@/lib/automationHealth";
 import { automationUnits, type AutomationUnit } from "@/lib/automationUnits";
 import { describeSchedule, describeTriggerSource } from "@/lib/cronText";
-import { describeDeclaredSource, type DeclaredTrigger } from "@/lib/declaredTriggers";
+import { deprecationOf, describeDeclaredSource, isAlertingWebhook, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { triggerRunsWorkflow } from "@/lib/triggerRail";
 import { automationAnchorId, triggerAnchorId } from "@/lib/workflowsArea";
@@ -365,6 +365,7 @@ function TriggerRow({
   const what = declared ? describeDeclaredSource(declared, describeSchedule, naming) : describeTriggerSource(trigger.source, naming);
   const label = triggerLabel(trigger);
   const panelId = `${triggerAnchorId(trigger.id)}-detail`;
+  const deprecation = declared ? deprecationOf(declared) : undefined;
 
   return (
     <li id={triggerAnchorId(trigger.id)} className="scroll-mt-24" data-testid={`trigger-row-${trigger.id}`}>
@@ -418,6 +419,22 @@ function TriggerRow({
             <AutomationCta cta={health.cta} triggers={[trigger]} workflowRef={trigger.workflow} projectId={trigger.projectId} subject={label} />
           )}
         </div>
+      )}
+      {deprecation && (
+        // Still firing: a deprecated trigger keeps every activation made of
+        // it working. Reliant moves it onto the replacement by itself once
+        // it can; this says what that is and how to switch sooner.
+        <p role="note" className="px-3 pb-2 pl-9 text-xs text-muted-foreground" data-testid="trigger-deprecated">
+          <span className="font-medium text-foreground">Deprecated.</span> {deprecation.message}
+          {deprecation.replacedBy && (
+            <>
+              {" "}
+              {declared && isAlertingWebhook(declared) ? "Switch to platform events" : "Switch"} now: remove this trigger and turn the
+              workflow on again, which turns on <span className="font-mono">{deprecation.replacedBy}</span>
+              {declared && isAlertingWebhook(declared) ? " and asks for a Reliant Cloud connection" : ""}.
+            </>
+          )}
+        </p>
       )}
       {expanded && (
         <div id={panelId} className="space-y-3 border-t border-border/60 px-3 py-3">

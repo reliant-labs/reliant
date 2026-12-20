@@ -20,7 +20,7 @@ import Link from "@/components/forge-ui/link";
 import { useReleaseSkew } from "@/hooks/observability-queries";
 import { obsErrorMessage, releaseHealthErrorKind } from "@/services/controlPlane/observability/errors";
 
-import { CLIENT_RELEASES_WINDOW_MS, ClientReleaseMix, pct } from "../EnvPage/clientReleases";
+import { CLIENT_RELEASES_WINDOW_MS, ClientReleaseMix, pct, standingOf } from "../EnvPage/clientReleases";
 import { shortVersion } from "../Releases/releaseModel";
 import { INK_LINK } from "../Releases/releaseParts";
 
@@ -49,7 +49,7 @@ export function ReleaseSkewChart({ orgId, projectId, envId, envHref }: ReleaseSk
   if (!data || data.clients.length === 0) return null;
 
   const releases = data.clients.length;
-  const behind = data.clients.filter((c) => !c.live).reduce((n, c) => n + c.share, 0);
+  const behind = data.clients.filter((c) => !c.live && c.releasesBehind !== null && c.releasesBehind > 0).reduce((n, c) => n + c.share, 0);
   return (
     <div className={line} data-testid="obs-release-skew" data-status="ok">
       <p className="flex flex-wrap items-center gap-2">
@@ -63,6 +63,7 @@ export function ReleaseSkewChart({ orgId, projectId, envId, envHref }: ReleaseSk
             </>
           )}
           {behind > 0 && <> · {pct(behind)} of requests from older pages</>} · {pct(data.mismatchRate)} mismatched
+          {data.truncated && <> · release mix incomplete</>}
         </span>
         {envHref && (
           <Link href={envHref} className={`${INK_LINK} ml-auto`} data-testid="obs-release-skew-env">
@@ -88,11 +89,14 @@ export function ClientReleasesLine({ orgId, projectId, envId }: Omit<ReleaseSkew
   const clients = data.clients;
   const share = (pick: (c: (typeof clients)[number]) => boolean) => clients.filter(pick).reduce((n, c) => n + c.share, 0);
   const live = share((c) => c.live);
-  const outdated = share((c) => !c.live && c.requests > 0 && c.outdatedRequests >= c.requests / 2);
-  const older = Math.max(0, 1 - live - outdated);
+  const outdated = share((c) => standingOf(c) === "outdated");
+  const older = share((c) => standingOf(c) === "behind" && c.releasesBehind !== null && c.releasesBehind > 0);
+  const unknown = share((c) => standingOf(c) === "unknown");
   const parts = [`${pct(live)} on the live release`];
   if (older > 0.0005) parts.push(`${pct(older)} on older pages`);
   if (outdated > 0.0005) parts.push(`${pct(outdated)} turned away`);
+  if (unknown > 0.0005) parts.push(`${pct(unknown)} not promoted here`);
+  if (data.truncated) parts.push("release mix incomplete");
   return (
     <div className="mt-3 space-y-1.5" data-testid="release-health-clients">
       <p className="text-xs text-ink-muted">

@@ -835,6 +835,23 @@ type TriggerProjection struct {
 	Filter string
 }
 
+// TriggerUpgrade moves an activation from a deprecated declared trigger onto
+// the one that replaces it (WorkflowTrigger.replaced_by), in place: the row
+// keeps its id, owner, project, machine, history and enabled state, and
+// takes the replacement's name, kind, projection, connection and the params
+// it needs. See triggers.Upgrader.
+type TriggerUpgrade struct {
+	// ExpectedUpdatedAt is the activation snapshot used to plan this move.
+	ExpectedUpdatedAt time.Time
+	WorkflowTrigger   string
+	Kind              TriggerKind
+	Projection        TriggerProjection
+	// ConnectionID is the connection an integration replacement listens
+	// through; "" for another kind (the row's is cleared).
+	ConnectionID string
+	Params       map[string]any
+}
+
 // TriggerFilters narrows ListTriggers. UserID is required: the unscoped
 // listing is ListAllTriggers.
 type TriggerFilters struct {

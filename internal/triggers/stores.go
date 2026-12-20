@@ -78,7 +78,16 @@ func (s AdmissionStores) AdmitTriggerEvent(ctx context.Context, ev *core.Trigger
 // and the lock and projection writes of the syncer, reconciler and alerting.
 // Forwarded one by one for the same reason as EventStores.
 type TriggerStores struct {
-	triggers store.TriggerExtStore
+	triggers    store.TriggerExtStore
+	connections store.ConnectionExtStore
+}
+
+func (s TriggerStores) UpgradeTriggerActivation(ctx context.Context, id, from string, up core.TriggerUpgrade) (bool, error) {
+	return s.triggers.UpgradeTriggerActivation(ctx, id, from, up)
+}
+
+func (s TriggerStores) ListUserConnections(ctx context.Context, userID, integrationID string) ([]*core.Connection, error) {
+	return s.connections.ListUserConnections(ctx, userID, integrationID)
 }
 
 func (s TriggerStores) SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error {
@@ -157,7 +166,7 @@ func NewStoresPublishing(repo orm.Context, pub core.UpdatePublisher) Stores {
 		},
 		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(repo)},
 		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(repo)},
-		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(repo)},
+		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(repo), connections: store.NewConnectionExtStore(repo)},
 		Reads:           rowreads.New(repo),
 		Workflows:       rowreads.WorkflowsPublishing(repo, pub),
 	}
@@ -171,6 +180,7 @@ var (
 	_ Repo            = Stores{}
 	_ ProjectionStore = Stores{}
 	_ AlertingStore   = Stores{}
+	_ UpgradeStore    = Stores{}
 	_ ReceiptStore    = ReceiptStores{}
 	_ AdmissionStore  = AdmissionStores{}
 )

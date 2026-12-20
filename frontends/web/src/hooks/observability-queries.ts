@@ -1124,13 +1124,16 @@ export function useReleaseHealth(scope: DeliveryScope | null, promotionId: strin
  */
 export function useReleaseSkew(orgId: string | null, projectId: string | undefined, envId: string | null, lastMs: number) {
   const request = releaseSkewRequest({ orgId: orgId ?? "", projectId, envId: envId ?? "", lastMs });
-  return useGetReleaseSkew(request, {
+  const enabled = !!orgId && !!envId;
+  const query = useGetReleaseSkew(request, {
     select: toReleaseSkew,
-    enabled: !!orgId && !!envId,
+    enabled,
     staleTime: 60_000,
     retry: releaseHealthRetry, retryDelay: obsRetryDelay,
     callOptions: obsRead,
   });
+  usePolled(observabilityServiceKeys.getReleaseSkew(request), query.error && !releaseHealthRetry(0, query.error) ? false : 60_000, enabled);
+  return query;
 }
 
 /**

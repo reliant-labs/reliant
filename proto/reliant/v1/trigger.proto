@@ -596,6 +596,12 @@ message WebhookSource {
   // Only a workflow's declared trigger may set it; an ad hoc trigger is
   // refused, because Reliant reconciles provisioned receivers against
   // activations.
+  //
+  // DEPRECATED: "alerting". Alerts and issues are Reliant Cloud platform
+  // events now: `integration: {integration: reliant_cloud, events:
+  // [alert.firing, issue.new, ...]}`, typed, filterable and delivered by poll
+  // plus doorbell. "alerting" keeps working (validation warns) for
+  // deployments that have no Reliant Cloud connection.
   string source = 2;
 
   // The alert severities (the alert's `severity` label) delivered, with
@@ -757,6 +763,24 @@ message WorkflowTrigger {
   // The lineage depth cap (5 hops) is a loop guard no expression overrides: a
   // run whose chain is already that deep launches nothing, whatever this says.
   string origin_filter = 8;
+
+  // Set on a trigger kept only so the activations already made of it keep
+  // working: what to use instead, for the person who sees it, e.g. "Alerts
+  // now arrive as Reliant Cloud platform events". Empty: a current trigger.
+  //
+  // Enabling the workflow (EnableWorkflow with no `triggers`) skips a
+  // deprecated trigger, unless the caller already has an activation of it in
+  // the project and none of its replaced_by: that setup keeps the trigger it
+  // has. Naming it in `triggers` still enables it. An activation of it keeps
+  // firing; the console marks it deprecated with this text.
+  string deprecated = 10;
+
+  // With deprecated: the name of the trigger, declared in the same workflow
+  // and not itself deprecated, that replaces this one. An activation of this
+  // trigger is moved onto that one in place (same id, history and settings)
+  // once it can follow it: for an integration replacement, when its owner has
+  // a connection the move can verify reaches the replacement's events.
+  string replaced_by = 11;
 
   // What makes it fire.
   oneof source {

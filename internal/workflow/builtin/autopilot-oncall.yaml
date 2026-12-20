@@ -5,14 +5,17 @@ description: |
   GitHub issue in the repository its service maps to (see service_repos), investigated read-only and written
   up with severity, evidence, suspected cause and a proposed fix.
 
-  Alerts and errors arrive the same way: as Alertmanager webhook notifications (payload v4: alerts[], status,
-  groupKey, commonLabels; per alert a fingerprint, labels, annotations and startsAt). On Reliant's hosted
-  platform an error is an issue alert (NewIssue, IssueRegressed, IssueSpike) whose labels name the issue
-  (issue_id, service, fingerprint, title, culprit, console_url), and silences mute both kinds.
+  Alerts and errors arrive as Reliant Cloud platform events (the platform-events trigger): an alert that fires or
+  resolves, and an issue that is new, regressed or spiking, of the forge projects it follows, through a Reliant
+  Cloud connection. A silenced alert is recorded but starts nothing. Each event becomes one alert in the
+  Alertmanager shape the rest of the workflow reads (a fingerprint, labels, annotations, startsAt), and an error is
+  an issue alert (NewIssue, IssueRegressed, IssueSpike) whose labels name the issue (issue_id, service,
+  fingerprint, title, culprit, console_url). The alertmanager trigger, an Alertmanager webhook, is DEPRECATED:
+  an activation of it keeps working, and moves onto platform-events by itself once its owner has a Reliant
+  Cloud connection that reads alerts.
 
-  A re-sent alert never makes a second issue. Alertmanager sends no Idempotency-Key and repeats a group on
-  every repeat_interval, so the webhook de-duplicates a group within a window (dedupe_key), and across
-  windows each alert's key is searched for among the repository's open issues: a match gets an occurrence
+  A re-sent alert never makes a second issue. Each event is de-duplicated within a window (dedupe_key), and
+  across windows each alert's key is searched for among the repository's open issues: a match gets an occurrence
   (or "Resolved") comment. The key is the alert's fingerprint, or for an issue alert the issue's id, so a
   new error, its regression and its spike are one GitHub issue. A new key gets an issue labelled
   agent:triage, a lease, a read-only investigation (a shell with no credentials, no edit tools) and the
@@ -80,22 +83,105 @@ inputs:
     min: 10
     max: 200
     description: The most agent turns for one investigation
+  forge_projects:
+    type: reliant_cloud.project
+    multi: true
+    max_items: 20
+    default: []
+    description: >-
+      The forge projects, by the names in their forge.yaml, whose alerts and errors are triaged. Empty: follows none.
+      Only the platform-events trigger reads it.
+  alert_severities:
+    type: array
+    default: [critical, error]
+    description: >-
+      The alert severities (the alert's severity label) that start a run; a single "*" is every alert. Errors (issue
+      events) and the platform's ReleaseRegressed and ServiceAnomaly alerts start one whatever their severity. Only
+      the platform-events trigger reads it.
   group_key:
     type: string
     default: ""
-    description: The notification's group key (set by the trigger)
+    description: The event's id, or the Alertmanager notification's group key (set by the trigger)
   alerts:
     type: array
     default: []
-    description: The notification's alerts, at most the first 20 (set by the trigger)
+    description: The event as one alert, or the Alertmanager notification's alerts, at most the first 20 (set by the trigger)
 
 triggers:
+  - name: platform-events
+    description: >-
+      Alerts and errors of the forge projects you follow, as Reliant Cloud platform events: an alert at one of
+      alert_severities that fires or resolves (never a silenced one), and an issue that is new, regressed or
+      spiking. Turning it on asks for a Reliant Cloud connection (an access token carrying obs:read or events:read)
+      and the projects. One run per event (dedupe_key), at most 20 runs an hour (rate_limit); the rest are recorded
+      skipped and can be replayed.
+    integration:
+      integration: reliant_cloud
+      events: [alert.firing, alert.resolved, issue.new, issue.regressed, issue.spiking]
+      match: {project: {input: forge_projects}}
+    # The platform's own issue alerts (NewIssue, IssueRegressed, IssueSpike, IssueResolved) arrive as issue events,
+    # so as alerts they are left out: one error is never two runs. An alert's fields and an issue's differ, so each
+    # expression reads the event through dyn() and only the fields of its own type (the check reads the type first).
+    filter: >-
+      trigger.payload.data.agent_eligible != false
+      && cel.bind(d, dyn(trigger.payload.data),
+           trigger.payload.event.startsWith('issue.')
+           || (d.silenced != true
+               && !(string(d.rule) in ['NewIssue', 'IssueRegressed', 'IssueSpike', 'IssueResolved'])
+               && (string(d.rule) in ['ReleaseRegressed', 'ServiceAnomaly']
+                   || '*' in trigger.activation.params.alert_severities
+                   || string(d.severity).lowerAscii() in trigger.activation.params.alert_severities)))
+    dedupe_key: >-
+      {{ trigger.payload.event }}:{{ cel.bind(d, dyn(trigger.payload.data), trigger.payload.event.startsWith('issue.') ? string(d.issue_id) : string(d.alert_id)) }}
+    dedupe_window: 4h
+    rate_limit: {runs: 20, per: 1h}
+    # The event as the one alert of an Alertmanager notification, which is what the plan reads: labels and
+    # annotations are the event's (untrusted, only ever compared and printed), with the platform's facts beside them.
+    inputs:
+      group_key: "{{ trigger.payload.data.id }}"
+      alerts: >-
+        {{ cel.bind(d, dyn(trigger.payload.data), cel.bind(at, trigger.payload.attributes,
+           [trigger.payload.event.startsWith('issue.')
+            ? {
+                'fingerprint': d.issue_id,
+                'status': 'firing',
+                'startsAt': d.?occurred_at.orValue(''),
+                'labels': {
+                  'alertname': trigger.payload.event == 'issue.new' ? 'NewIssue'
+                      : (trigger.payload.event == 'issue.regressed' ? 'IssueRegressed' : 'IssueSpike'),
+                  'issue_id': d.issue_id, 'fingerprint': d.fingerprint, 'service': d.service, 'platform': d.platform,
+                  'title': d.title, 'culprit': d.culprit, 'first_build': d.first_release, 'console_url': d.console_url,
+                  'env': at.environment, 'reliant_env_id': at.environment_id, 'project': at.project},
+                'annotations': {'summary': d.title, 'reliant_project': at.project, 'reliant_env_name': at.environment}
+              }
+            : {
+                'fingerprint': d.alert_id,
+                'status': trigger.payload.event == 'alert.resolved' ? 'resolved' : 'firing',
+                'startsAt': d.?started_at.orValue(''),
+                'endsAt': d.?resolved_at.orValue(''),
+                'labels': merge(d.labels, {
+                  'alertname': d.rule, 'severity': d.severity,
+                  'env': at.environment, 'reliant_env_id': at.environment_id, 'project': at.project}),
+                'annotations': merge(d.annotations, {
+                  'summary': d.summary, 'reliant_project': at.project, 'reliant_env_name': at.environment})
+              }])) }}
+    prompt: >-
+      Triage {{ trigger.payload.event }}
+      {{ cel.bind(d, dyn(trigger.payload.data), trigger.payload.event.startsWith('issue.') ? string(d.issue_id) : string(d.rule)) }} in
+      {{ trigger.payload.attributes.environment }} of {{ trigger.payload.attributes.project }}.
+
   - name: alertmanager
     description: >-
-      Your organization's alerts. On Reliant's hosted platform, Enable connects this automation to every alert of
-      this project's environments that is critical or error (and to the platform's new and regressed issue alerts),
-      with no token to copy and no route to write; disabling disconnects it. Self-hosted, it is a plain
-      Alertmanager webhook_config target (Authorization Bearer, with the token shown once at Enable).
+      DEPRECATED: use platform-events. Your organization's alerts as Alertmanager notifications. On Reliant's
+      hosted platform, Enable connects this automation to every alert of this project's environments that is
+      critical or error (and to the platform's new and regressed issue alerts), with no token to copy and no route
+      to write; disabling disconnects it. Self-hosted, it is a plain Alertmanager webhook_config target
+      (Authorization Bearer, with the token shown once at Enable).
+    deprecated: >-
+      Alerts and errors now arrive as Reliant Cloud platform events (the platform-events trigger): typed, filterable,
+      rate-limited, and without an Alertmanager route. This activation keeps working, and switches by itself once
+      you have a Reliant Cloud connection that reads alerts.
+    replaced_by: platform-events
     webhook:
       source: alerting
     # One run per alert group and status within the window: a repeat_interval re-send of a firing group does
