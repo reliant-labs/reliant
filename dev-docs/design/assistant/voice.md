@@ -10,8 +10,10 @@ design depends on does not yet work end to end. Everything below is labelled
 **merged**, **in review** or **prototype**, and a prototype is a working
 experiment, not a product.
 
-Voice is parked until a key path exists (see [The key problem](#the-key-problem)).
-It has never run a live call against Deepgram.
+On 2026-12-19 the prototype was brought up on a dev worktree stack: the session,
+the `fast` think and the backing chat's real `spawn` run live (see
+[Running the prototype](#running-the-prototype-dev)). The Deepgram stages wait
+on the key reaching dev's LiteLLM.
 
 ## Where each piece stands
 
@@ -163,6 +165,58 @@ private Artifact Registry, so host dev would need `gcloud` credentials for every
 developer; prod nodes already read that registry, but the k3d environments (e2e and
 dev-k8s) stay on the unpatched image for the same reason. The owner's record leaves
 this open with a recommendation: official image in dev, patched image in prod only.
+
+## Running the prototype (dev)
+
+The prototype runs on control-plane's full dev stack, with this repo beside it.
+Both checkouts are on `proto/voice-front-agent`, as siblings named
+`voice` (control-plane) and `reliant`: the stack builds `../reliant`.
+
+1. **Lay out the checkouts** (worktrees are fine):
+   `git worktree add <dir>/reliant proto/voice-front-agent` here and
+   `git worktree add <dir>/voice proto/voice-front-agent` in control-plane.
+2. **Give LiteLLM the Deepgram key.** It reads `DEEPGRAM_API_KEY` from the
+   compose process environment (docker-compose.yml `litellm`), filled from
+   control-plane's dev store. Put the key in control-plane's
+   `secrets/dev.yaml` (`printf %s "$KEY" | reliant forge env secret set --env dev DEEPGRAM_API_KEY`),
+   copy that file into the `voice` worktree, and recreate the shared compose
+   LiteLLM with it, from the primary control-plane checkout:
+   `LITELLM_MASTER_KEY=<store value> DEEPGRAM_API_KEY=<store value> docker compose -p control-plane up -d --force-recreate --no-deps litellm`.
+   Pass the master key too: compose's default is not the stack's.
+   `reliant secret exec` cannot do this on a BYO machine today (its daemon
+   credential is not machine-bound), so the key goes in by hand.
+3. **Bring the stack up** in `voice`: `reliant forge env up dev --watch`.
+   `reliant forge env config dev --workload reliant-web` names the web port
+   (`FRONTEND_PORT`). `/v1/voice/session` is mounted when platform-api logs
+   `voice-proto: mounted /v1/voice/session (dev only)` with `think_model`
+   (the `fast` tag, `claude-haiku-4-5` in dev).
+4. **Sign in** with a dev link (dev accepts HS256 tokens; control-plane
+   `docs/runbooks/deploy-e2e.md`), as the dev owner who holds a machine plan:
+   `go run ./cmd/control-plane auth mint-dev-token --sub 27fc6b17-0d71-4684-9643-2c337b91b4a0 --ttl 24h --web-url http://localhost:<web port>`.
+   The user needs a funded org wallet (voice and think bill like any gateway
+   call), a machine (`DaemonService/CreateDaemon`, managed) and a project on it
+   for the backing chat. In the app, Settings syncs the Reliant provider; by
+   hand it is `reliant.v1.SettingsService/SyncReliantProvider`.
+5. **Open** `http://localhost:<web port>/voice-proto` (dev builds only, not in
+   the nav) and press the mic.
+
+**Live E2E.** `frontends/web/scripts/voice-proto-e2e.sh <voice dir>` runs
+`src/components/VoiceProto/__live__/` (vitest.voice-live.config.ts) against the
+running stack: Deepgram TTS (through LiteLLM) speaks the user's lines into the
+page's own `VoiceSession`, which asserts the transcript, a streamed think
+(`llm_streamed`), TTS audio before the LLM finished, end-of-speech to first
+audio byte, a barge-in (`barge_in`, `turn_cut`), and one `spawn` that starts a
+real sub-agent through the backing chat followed by its spoken completion.
+`--backing-chat-only` runs only the spawn half, which needs no Deepgram key.
+
+**Dev-stack traps met on 2026-12-19** (none are voice code):
+- A managed daemon pod's dockerd puts its own `docker0` on 172.17.0.1, which is
+  also `host.k3d.internal`, so the daemon cannot reach the gateway (reported).
+- `~/.config/gcloud/application_default_credentials.json` must be a FILE:
+  docker creates a directory there when it is missing, and every Vertex think
+  call then fails with `Is a directory`.
+- `forge env up dev --target …` leaves out the stack's Gateway objects; run it
+  untargeted once so the daemon gateway's listener exists.
 
 ## Public surfaces
 
