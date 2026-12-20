@@ -53,11 +53,15 @@
 #     for the signed-in person, and revokes it when the connection is
 #     deleted; a token made by hand (Settings > Access tokens, or
 #     `reliant forge` with the scope) can still be pasted instead. The mint
-#     also asks for the read scopes of the other platform event families
+#     also asks for the read scopes of the other platform event families as
+#     optional scopes: events:read, the platform event log's umbrella read
+#     (every family but vulnerabilities), and each family's own read scope
 #     (deploy:read: releases, promotions, gates, deploys, previews; obs:read:
-#     alerts, issues; tests:read: test runs, flakes) as optional scopes: a
-#     person who holds one gets it, one who does not still connects, and the
-#     control plane leaves that family's events out. No identity probe: the
+#     alerts, issues; tests:read: test runs, flakes), which the read actions
+#     of a step naming this connection need and which a connection made
+#     before events:read existed carries instead. A person who holds one gets
+#     it, one who does not still connects, and the control plane leaves out
+#     the events of a family the token reads by neither. No identity probe: the
 #     API has no "who am I" a vuln:read token may call, so a connection is
 #     checked on its first poll (a refused token pauses the trigger for a
 #     reconnect).
@@ -94,10 +98,7 @@ connection:
         label: Reliant Cloud access token with vuln:read
         reliant_token:
           scopes: [vuln:read]
-          # TODO(forge#3728): add events:read, the umbrella read scope of the
-          # deploy, obs and tests families, once forge's scope vocabulary
-          # carries it and reliant and control-plane pin that forge.
-          optional_scopes: [deploy:read, obs:read, tests:read]
+          optional_scopes: [events:read, deploy:read, obs:read, tests:read]
     - delegated: { broker: controlplane-user, scopes: ["obs:read", "deploy:read", "tests:read"] }
 
 # The value type a workflow input scoping the trigger is typed as: the forge

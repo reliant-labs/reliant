@@ -106,6 +106,23 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 	assert.Equal(t, []string{"vuln:read"}, connect[0].GetApiKey().GetReliantToken().GetScopes())
 }
 
+// A minted connection asks for events:read, the platform event log's
+// umbrella read, and still for every scope a read action needs: a step that
+// names the connection reads with it, and events:read reads only the log.
+// All of them are optional, so a person who holds none still connects.
+func TestMintedConnectionAsksForEventsReadAndEveryActionScope(t *testing.T) {
+	m := shipped(t)
+	key, ok := manifest.Method(m.GetConnection(), manifest.AuthAPIKey)
+	require.True(t, ok)
+	optional := key.GetApiKey().GetReliantToken().GetOptionalScopes()
+	assert.Contains(t, optional, "events:read")
+	for _, a := range m.GetActions() {
+		for _, scope := range a.GetRequiredScopes() {
+			assert.Contains(t, optional, scope, "action %s needs %s, so a minted connection asks for it", a.GetId(), scope)
+		}
+	}
+}
+
 // Nothing is written: every action is one List/Get rpc run by the read
 // executor, declares no mutation, needs only scopes the broker mints, and is
 // a workflow step only, never an agent tool. The trigger needs vuln:read,

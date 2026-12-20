@@ -462,6 +462,7 @@ func TestPlatformRefusals(t *testing.T) {
 		var ce *httpaction.CredentialError
 		require.ErrorAs(t, err, &ce, "code %v", code)
 		assert.Equal(t, httpaction.CodeNeedsReauth, ce.Code)
+		assert.Contains(t, ce.Message, "events:read")
 		assert.Contains(t, ce.Message, "deploy:read")
 	}
 	r := newPlatformRig(t)
