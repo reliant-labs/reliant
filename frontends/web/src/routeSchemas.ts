@@ -1154,6 +1154,18 @@ export const forgeConsoleRunbookSearchSchema = z.object({
 });
 
 /**
+ * Observability › Uptime & Status page (Observability/StatusPage): the
+ * incident open in its detail (`incident`, an id) and whether the incidents
+ * list includes resolved ones (`resolved`). `env` is the scope: a status page
+ * is one environment's.
+ */
+export const forgeConsoleStatusPageSearchSchema = z.object({
+  env: envScopeParam,
+  incident: z.string().optional().catch(undefined),
+  resolved: z.boolean().optional().catch(undefined),
+});
+
+/**
  * Admin actions (Actions/AdminActionsPages.tsx): the Actions tab (no `view`)
  * or the environment's runs (`view=runs`), narrowed to one status (`status`).
  * One action's page reads `status` for its runs too.
